@@ -7,9 +7,11 @@ and the advice asked for then is today's with the options in the planner's order
 advice stands. While a plan is being worked out the advice says so (``plan_pending``),
 and the draft is notified when it ends, whether or not it made one, so that flag clears:
 
-* one thread works out all plans, one at a time, at a lower priority than the rest of
-  the server; at most one plan per draft and team, and at most :data:`MAX_WAITING` at
-  once;
+* one thread works out all plans, one at a time, at the priority of the rest of the
+  server; while one is wanted, pick odds and advice for teams far from their turn wait
+  (:attr:`Planning.busy`, :mod:`.urgency`). At most one plan per draft and team, and at
+  most :data:`MAX_WAITING` at once, one of them for each account: the account's next
+  draft waits its turn and is told to ask again when that one ends;
 * no plan is started while the server's container is using more than
   :data:`MEMORY_CEILING` of its memory;
 * a plan has ``seconds`` from the moment it is asked for. A late one ends by itself at
@@ -28,7 +30,6 @@ import asyncio
 import contextlib
 import hashlib
 import logging
-import os
 import threading
 import time
 from collections import OrderedDict
@@ -59,15 +60,14 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MAX_WAITING = 2
-"""Plans running or waiting for the planner's thread (one runs, one waits); past that a
-pick gets none."""
+MAX_WAITING = 5
+"""Plans running or waiting for the planner's thread (one runs, four wait); past that a
+pick gets none. With 2, a third final answer wanted at once was turned away (load test of
+25 December 2026: 16 to 21 of 46 turns at 100 drafts on one CPU)."""
 MEMORY_CEILING = 0.85
 """The share of the container's memory in use above which no plan is started."""
 CGROUP = Path("/sys/fs/cgroup")
 MAX_KEPT = 200
-NICENESS = 5
-"""How much lower the planner's thread is scheduled than the server's others."""
 
 
 def _memory_use(root: Path) -> tuple[int, int] | None:
@@ -292,12 +292,17 @@ class _State:
     """(today's advice, the same marked ``plan_pending``), so that it is made once."""
     limit: asyncio.TimerHandle | None = None
     """Ends ``running`` at the time limit, also for a plan still waiting for the thread."""
+    client: str | None = None
 
 
-def _low_priority() -> None:
-    with contextlib.suppress(AttributeError, OSError):  # not on every system
-        # On Linux a thread id is a process id here: only this thread is lowered.
-        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), NICENESS)
+@dataclass(frozen=True)
+class _Parked:
+    """A board whose account already has a plan running or waiting."""
+
+    client: str
+    session: DraftSession
+    served: ServedAdvice
+    marked: ServedAdvice
 
 
 class Planning:
@@ -311,14 +316,16 @@ class Planning:
         self._clock = clock
         self._states: OrderedDict[tuple[object, ...], _State] = OrderedDict()
         self._waiting: set[asyncio.Future[Plan]] = set()
+        self._owners: dict[asyncio.Future[Plan], _State] = {}
+        self._parked: OrderedDict[tuple[object, ...], _Parked] = OrderedDict()
         self._closed = False
+        self._ended: list[Callable[[], None]] = []
         self._broken: str | None = None
         """Why no plan can be made on this server (numba missing)."""
         self._pool: ThreadPoolExecutor | None = None
         if seconds > 0:
-            self._pool = ThreadPoolExecutor(
-                max_workers=1, thread_name_prefix="planner", initializer=_low_priority
-            )
+            # At the priority of the rest of the server: somebody on the clock waits for it.
+            self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="planner")
             self.ready: Future[None] | None = self._pool.submit(self._warm)
         else:
             self.ready = None
@@ -384,6 +391,20 @@ class Planning:
     def pending(self) -> int:
         return len(self._waiting)
 
+    @property
+    def busy(self) -> bool:
+        """Whether a final answer is being worked out or waits for the planner's thread."""
+        return bool(self._waiting) and not self._closed
+
+    def on_end(self, call: Callable[[], None]) -> None:
+        """``call`` (on the event loop) whenever a plan ends, however it ends, and at
+        shutdown."""
+        self._ended.append(call)
+
+    def _tell_ended(self) -> None:
+        for call in self._ended:
+            call()
+
     def _forget(self, key: tuple[object, ...]) -> None:
         state = self._states.pop(key, None)
         if state is not None:
@@ -400,6 +421,7 @@ class Planning:
         request: Callable[[PlanningBasis, AvailabilityReport], PlanRequest],
         report: AvailabilityReport | None,
         words: object = (),
+        client: str | None = None,
     ) -> ServedAdvice:
         """``served`` (today's advice for the board as it is) in the planner's order if
         the plan for this board is in; else ``served`` itself, with a plan started for
@@ -409,7 +431,14 @@ class Planning:
         key = (session.draft_id, manager_id, words)  # a plan per account's marks
         try:
             return self._applied(
-                key, session, served, stamp=stamp, basis=basis, request=request, report=report
+                key,
+                session,
+                served,
+                stamp=stamp,
+                basis=basis,
+                request=request,
+                report=report,
+                client=client,
             )
         except Exception:
             log.exception("no plan for draft %s", session.draft_id)
@@ -425,10 +454,12 @@ class Planning:
         basis: Callable[[], PlanningBasis | None],
         request: Callable[[PlanningBasis, AvailabilityReport], PlanRequest],
         report: AvailabilityReport | None,
+        client: str | None,
     ) -> ServedAdvice:
         advice = served.advice
         version = session.engine.version
         if not advice.on_the_clock or advice.engine_version != version:
+            self._parked.pop(key, None)
             held = self._states.get(key)
             if held is not None and held.version != version:
                 self._forget(key)
@@ -443,7 +474,10 @@ class Planning:
         state = self._states.get(key)
         if state is None or state.session is not session or state.key != board:
             self._forget(key)
-            state = _State(session, board, version)
+            if why is None and client is not None and self._planning_for(client):
+                return self._park(key, client, session, served)
+            self._parked.pop(key, None)
+            state = _State(session, board, version, client=client)
             self._states[key] = state
             while len(self._states) > MAX_KEPT:
                 self._states.popitem(last=False)[1].stop.set()
@@ -474,6 +508,34 @@ class Planning:
             state.applied = (served, reordered(served, state.plan))
         return state.applied[1]
 
+    def _planning_for(self, client: str) -> bool:
+        """Whether a plan of this account is running or waiting for a board that stands."""
+        return any(
+            state.client == client
+            and not state.stop.is_set()
+            and state.session.engine.version == state.version
+            for state in self._owners.values()
+        )
+
+    def _park(
+        self, key: tuple[object, ...], client: str, session: DraftSession, served: ServedAdvice
+    ) -> ServedAdvice:
+        """``served``, marked as waiting for its plan; the draft is told to ask again when
+        the account's plan ends."""
+        parked = self._parked.get(key)
+        if parked is None or parked.served is not served or parked.session is not session:
+            marked = served.model_copy(update={"plan_pending": True})
+            parked = self._parked[key] = _Parked(client, session, served, marked)
+            while len(self._parked) > MAX_KEPT:
+                self._parked.popitem(last=False)
+        return parked.marked
+
+    def _next_of(self, client: str) -> None:
+        for key, parked in list(self._parked.items()):
+            if parked.client == client:
+                del self._parked[key]
+                parked.session.notify()
+
     @staticmethod
     def _marked(state: _State, served: ServedAdvice) -> ServedAdvice:
         """``served``, saying so while a plan for its board is being worked out."""
@@ -501,6 +563,7 @@ class Planning:
         state.limit = asyncio.get_running_loop().call_later(self.seconds, self._expired, state)
         work = asyncio.wrap_future(self._pool.submit(make_plan, request, stop))
         self._waiting.add(work)
+        self._owners[work] = state
         work.add_done_callback(lambda done: self._finished(state, done, asked))
 
     @staticmethod
@@ -512,6 +575,10 @@ class Planning:
 
     def _finished(self, state: _State, done: asyncio.Future[Plan], asked: float) -> None:
         self._waiting.discard(done)
+        self._owners.pop(done, None)
+        if state.client is not None:
+            self._next_of(state.client)
+        self._tell_ended()
         if state.limit is not None:
             state.limit.cancel()
         told = not state.running  # the limit already said "checking" is over
@@ -569,5 +636,7 @@ class Planning:
             if state.limit is not None:
                 state.limit.cancel()
         self._states.clear()
+        self._parked.clear()
+        self._tell_ended()  # no longer busy
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)

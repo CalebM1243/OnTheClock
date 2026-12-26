@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut } from "../src/core/api.gen";
-import { setStarters, Starters, startersLine } from "../src/league/Starters";
+import { faceScore, setStarters, Starters, startersLine } from "../src/league/Starters";
+import { PlayerMeta } from "../src/ui/PlayerMeta";
 
 afterEach(cleanup);
 
@@ -68,6 +69,41 @@ describe("the set lineup", () => {
     expect(named(setStarters(lineup({ changes })))).toEqual(["A", "Bench*", "C"]);
   });
 
+  it("leaves out a defender we don't rate, in the faces and in the counts", () => {
+    const defender = player("Defender", { position: null, team: null });
+    const found = lineup({
+      best: [
+        { slot: "RB", player: done("A") },
+        { slot: "LB", player: defender },
+        { slot: "DL", player: { ...defender, scored: 3, low: 3, high: 3 } },
+      ],
+    });
+    expect(named(setStarters(found))).toEqual(["A"]);
+    expect(startersLine(found, true)).toBe("1 done");
+  });
+
+  it("is what the server says is set, also when the better swap is too small to advise", () => {
+    const setSeats = ["A", "Set", "C"].map((name) => ({ slot: "RB", player: player(name) }));
+    expect(named(setStarters(lineup({ fine: true, setSeats })))).toEqual(["A", "Set", "C"]);
+    const changes = [swap(player("B"), player("Set"))];
+    expect(named(setStarters(lineup({ changes, setSeats })))).toEqual(["A", "Set*", "C"]);
+  });
+
+  it("marks an empty slot and a player who can't score, and leaves out defender seats", () => {
+    const resting = player("Resting");
+    const setSeats = [
+      { slot: "RB", player: null },
+      { slot: "TE", player: resting },
+      { slot: "LB", player: player("Defender", { position: null, team: null }) },
+      { slot: "WR", player: player("A") },
+    ];
+    const holes = [
+      { slot: "RB", player: null, reason: "empty", fix: null },
+      { slot: "TE", player: resting, reason: "bye", fix: null },
+    ];
+    expect(named(setStarters(lineup({ holes, setSeats })))).toEqual(["empty*", "Resting*", "A"]);
+  });
+
   it("has an empty slot where a fix fills one", () => {
     const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(player("A"), null) }];
     expect(named(setStarters(lineup({ holes })))).toEqual(["empty*", "B", "C"]);
@@ -93,13 +129,36 @@ describe("the line under the faces", () => {
   const stages = (...players: LineupPlayerOut[]): LineupOut =>
     lineup({ best: players.map((p) => ({ slot: "RB", player: p })) });
 
-  it("says how many are set and the best total before any game", () => {
-    expect(startersLine(lineup({}), true)).toBe("3 set, best lineup 128.1");
+  /** Set lineup of A, B and C, with `n` of them to sit for someone better. */
+  const changing = (n: number, more: Partial<LineupOut> = {}): LineupOut => {
+    const set = ["A", "B", "C"].map((name) => ({ slot: "RB", player: player(name) }));
+    const out = set.slice(0, n).map((seat) => swap(player(`New ${seat.player.name}`), seat.player));
+    const best = set.map((seat, i) => ({ slot: seat.slot, player: out[i]?.start ?? seat.player }));
+    return lineup({ best, changes: out, pointsSet: 128.1, ...more });
+  };
+
+  it("says all is set, with the best total, when nothing should change", () => {
+    expect(startersLine(changing(0), true)).toBe("All set: 128.1 points");
   });
 
-  it("does not count an empty slot as set", () => {
+  it("says how many to change", () => {
+    expect(startersLine(changing(1, { pointsSet: 120 }), true)).toBe(
+      "1 to change. Best lineup: 128.1 points",
+    );
+    expect(startersLine(changing(2, { pointsSet: 110 }), true)).toBe(
+      "2 to change. Best lineup: 128.1 points",
+    );
+  });
+
+  it("counts an empty slot as one to change", () => {
     const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(player("A"), null) }];
-    expect(startersLine(lineup({ holes }), true)).toBe("2 set, best lineup 128.1");
+    expect(startersLine(lineup({ holes }), true)).toBe("1 to change. Best lineup: 128.1 points");
+  });
+
+  it("names the best possible when a swap too small to advise is left", () => {
+    expect(startersLine(changing(0, { pointsSet: 127.8 }), true)).toBe(
+      "Lineup set. Best possible: 128.1 points",
+    );
   });
 
   it("counts playing, done and to come during games", () => {
@@ -136,7 +195,7 @@ describe("the card", () => {
     const onOpen = show();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Your starters: 3 set, best lineup 128.1. Open Lineup",
+        name: "Your starters: Lineup set. Best possible: 128.1 points. Open Lineup",
       }),
     );
     expect(onOpen).toHaveBeenCalledOnce();
@@ -179,5 +238,95 @@ describe("the card", () => {
     const best = [playing("A"), player("B")].map((p) => ({ slot: "RB", player: p }));
     show({ live, best });
     screen.getByText("1 started, 1 to come");
+  });
+});
+
+describe("points under the faces on game day", () => {
+  const starting = (more: Partial<LineupPlayerOut> = {}): LineupPlayerOut =>
+    player("A", { kickoff: "2026-12-27T21:05:00Z", ...more });
+
+  it("shows a projection, marked as one, before his game", () => {
+    const found = faceScore(starting(), true);
+    expect(found).toMatchObject({ points: 10, scored: false, live: false, tag: null });
+    expect(found.when).toMatch(/^\w{3} \d{1,2}:\d\d$/);
+  });
+
+  it("says AM of a morning game, which would read as the evening without it", () => {
+    const morning = new Date(2026, 11, 27, 8, 30).toISOString();
+    expect(faceScore(starting({ kickoff: morning }), true).when).toMatch(/^\w{3} 8:30 AM$/);
+  });
+
+  it("shows real points and playing, then final", () => {
+    expect(faceScore(playing("A"), true)).toMatchObject({
+      points: 4,
+      scored: true,
+      when: "playing",
+      live: true,
+    });
+    expect(faceScore(done("A"), true)).toMatchObject({ points: 12, when: "final", live: false });
+  });
+
+  it("says locked when his game has begun with no points in", () => {
+    expect(faceScore(starting({ locked: true }), true)).toMatchObject({
+      scored: false,
+      when: "locked",
+    });
+  });
+
+  it("shows an injury tag, not 0.0, for one ruled out who scored nothing", () => {
+    for (const scored of [undefined, 0]) {
+      const out = starting({ injury: "Out", ...(scored === undefined ? {} : { scored }) });
+      expect(faceScore(out, true)).toMatchObject({ points: null, tag: "Out" });
+    }
+    expect(faceScore(starting({ injury: "Questionable" }), true).points).toBe(10);
+  });
+
+  it("says bye for one with no game", () => {
+    const off = { ...player("A"), projected: 0, low: 0, high: 0 };
+    expect(faceScore(off, true)).toMatchObject({ points: null, when: "bye" });
+    // With points to come, it is only the schedule that is missing.
+    expect(faceScore(player("A"), true)).toMatchObject({ points: 10, when: "" });
+  });
+
+  it("can't say who plays from an older read", () => {
+    expect(faceScore(playing("A"), false)).toMatchObject({ when: "started", live: false });
+  });
+
+  it("says each number in words and leaves the card alone before the first kickoff", () => {
+    const best = [playing("A"), starting()].map((p) => ({ slot: "RB", player: p }));
+    render(<Starters lineup={lineup({ best })} onOpen={() => undefined} />);
+    const faces = [...document.querySelectorAll(".otl-face-pts")].map((f) => f.textContent);
+    expect(faces).toEqual(["4.0 so far", "projected 10.0"]);
+    cleanup();
+    render(<Starters lineup={lineup({})} onOpen={() => undefined} />);
+    expect(document.querySelector(".otl-face-score")).toBeNull();
+  });
+
+  it("draws no score under an empty slot", () => {
+    const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(starting(), null) }];
+    const best = [starting(), playing("B")].map((p) => ({ slot: "RB", player: p }));
+    render(<Starters lineup={lineup({ holes, best })} onOpen={() => undefined} />);
+    expect(document.querySelectorAll(".otl-faces li")).toHaveLength(2);
+    expect(document.querySelectorAll(".otl-face-score")).toHaveLength(1);
+  });
+});
+
+describe("an IR tag beside words that say to IR", () => {
+  afterEach(cleanup);
+  const tag = (status: string, beside: string) =>
+    render(<PlayerMeta player={{ injury: status }} beside={beside} />).container;
+
+  it("is only read out", () => {
+    const shown = tag("IR", "Move Ann to IR");
+    expect(shown.querySelector(".op-injury")).toBeNull();
+    expect(shown.querySelector(".ot-sr")?.textContent).toBe("on injured reserve");
+  });
+
+  it("stays for any other status, and beside other words", () => {
+    expect(tag("Out", "Move Ann to IR").querySelector(".op-injury")).not.toBeNull();
+    cleanup();
+    expect(tag("IR", "Move Ann out of IR").querySelector(".op-injury")).not.toBeNull();
+    cleanup();
+    expect(tag("IR", "Drop Ann").querySelector(".op-injury")).not.toBeNull();
   });
 });

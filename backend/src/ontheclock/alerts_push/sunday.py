@@ -7,10 +7,14 @@ added now and whose game hasn't started.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from ontheclock.alerts_push.order import only_after, stands
+from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.night import waking
+from ontheclock.alerts_push.order import only_after, span, stands
+from ontheclock.alerts_push.words import PICKUPS_LOCKED
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.addable import MONDAY, SUNDAY
 from ontheclock.waivers.matchup import EASTERN, Slate
@@ -101,66 +105,74 @@ class SaturdayLook:
     kickoff: datetime
 
 
-def saturday_look(slate: Slate, now: datetime) -> SaturdayLook | None:
+def saturday_look(slate: Slate, now: datetime, zone: str = "") -> SaturdayLook | None:
     """The Saturday evening message due now, or ``None``: inside 8:00 to 8:30 PM Eastern
-    on a Saturday, and only if a game of the week on the next day (Eastern) hasn't
-    started."""
-    today = now.astimezone(EASTERN)
-    if today.weekday() != SATURDAY:
-        return None
-    start = datetime.combine(today.date(), SATURDAY_FROM, tzinfo=EASTERN)
-    end = datetime.combine(today.date(), SATURDAY_UNTIL, tzinfo=EASTERN)
-    if not start <= now <= end:
-        return None
-    sunday = today.date() + timedelta(days=1)
-    ahead = [
-        k for k in slate.kickoffs.values() if k > now and k.astimezone(EASTERN).date() == sunday
-    ]
-    return SaturdayLook(end, min(ahead)) if ahead else None
-
-
-def _span(last_week: bool) -> str:
-    return "this week" if last_week else "over the next weeks"
+    on a Saturday (or the half hour from 9 PM before it, for a person whose ``zone`` has
+    that window in their night), and only if a game of the week on the next day (Eastern)
+    hasn't started."""
+    today = now.astimezone(EASTERN).date()
+    for day in (today, today + timedelta(days=1)):
+        start = datetime.combine(day, SATURDAY_FROM, tzinfo=EASTERN)
+        end = datetime.combine(day, SATURDAY_UNTIL, tzinfo=EASTERN)
+        opens, closes = waking(start, end, zone)
+        if day.weekday() != SATURDAY or not opens <= now <= closes:
+            continue
+        sunday = day + timedelta(days=1)
+        ahead = [
+            k for k in slate.kickoffs.values() if k > now and k.astimezone(EASTERN).date() == sunday
+        ]
+        return SaturdayLook(end, min(ahead)) if ahead else None
+    return None
 
 
 def _move(move: WaiverMove, last_week: bool = False) -> str:
-    text = f"add {move.add.name}"
+    text = f"add {player_name(move.add)}"
     if move.drop is not None:
-        text += f", drop {move.drop.name}"
+        text += f", drop {player_name(move.drop)}"
     elif move.to_ir is not None:
-        text += f", move {move.to_ir.name} to IR"
-    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} {_span(last_week)})."
+        text += f", move {player_name(move.to_ir)} to IR"
+    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} {span(move, last_week)})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 
 
 def _stream(swap: WaiverStream) -> str:
-    text = f"Defense this week: add {swap.add.name}"
+    text = f"Defense this week: add {player_name(swap.add)}"
     if swap.drop is not None:
-        return f"{text}, drop {swap.drop.name}."
+        return f"{text}, drop {player_name(swap.drop)}."
     return f"{text}, drop someone to make room." if swap.needs_drop else f"{text}."
 
 
-def waiver_lines(advice: WaiverAdvice) -> list[str]:
-    """What to say about one league; empty when there is nothing to do now."""
+def waiver_lines(advice: WaiverAdvice, told: Collection[str] = ()) -> list[str]:
+    """What to say about one league; empty when there is nothing to do now. ``told``: players
+    this account was already told to add, left out unless a later move named needs one."""
     chopped = advice.guillotine
     if chopped is not None and (chopped.you_are_out or chopped.over):
         return []
     # A guillotine team is only told of players it can certainly add.
     open_ = ("now",) if chopped is not None else ("now", "unknown")
-    lines: list[str] = []
+    moves: list[WaiverMove] = []
     named: set[str] = set()
     for move in advice.moves[:MOVES_NAMED]:
         # Each move assumes those above it, so stop at the first that can't be made.
         if move.addable not in open_ or move.from_next_week or not stands(move, named):
             break
         named.add(move.add.player_id)
-        caution = CHECK.format(name=move.add.name) if move.addable == "unknown" else ""
-        lines.append(_move(move, advice.last_week) + caution)
+        moves.append(move)
+    needed: set[str] = set()
+    lines: list[str] = []
+    for move in reversed(moves):
+        if move.add.player_id in told and move.add.player_id not in needed:
+            continue
+        needed.update(p.player_id for p in move.after)
+        caution = CHECK.format(name=player_name(move.add)) if move.addable == "unknown" else ""
+        lines.insert(0, _move(move, advice.last_week) + caution)
     swap = next((s for s in advice.streams if s.addable in open_), None)
-    if swap is not None:
-        caution = CHECK.format(name=swap.add.name) if swap.addable == "unknown" else ""
+    if swap is not None and swap.add.player_id not in told:
+        caution = CHECK.format(name=player_name(swap.add)) if swap.addable == "unknown" else ""
         lines.append(_stream(swap) + caution)
     if lines and advice.ir_returns:
         lines.insert(0, f"First move {advice.ir_returns[0].player.name} out of IR.")
+    if lines and advice.over_roster is not None:
+        lines.insert(0, PICKUPS_LOCKED)
     return lines

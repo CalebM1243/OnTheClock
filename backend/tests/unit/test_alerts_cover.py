@@ -5,6 +5,7 @@ only when such a spot exists."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -77,13 +78,13 @@ def test_the_cover_is_the_first_listed_move_that_fits_and_can_be_added_now() -> 
 def test_the_kickoff_alert_names_the_free_player(store: PushStore) -> None:
     world = lonely(store, WaiverRead(tab(Add.NOW)))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Player N is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Player N."]
 
 
 def test_waiver_messages_off_still_names_him(store: PushStore) -> None:
     world = lonely(store, WaiverRead(tab(Add.NOW)), waivers=False)
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Player N is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Player N."]
     assert world.waivers_asked == ["1"]
 
 
@@ -151,7 +152,7 @@ def test_saturday_sends_for_a_spot_with_a_free_player(store: PushStore) -> None:
     world.waivers["1"] = WaiverRead(tab(Add.NOW))
     world.run_to(SATURDAY + timedelta(hours=3))
     assert len(world.sent) == 1
-    assert f"{STUCK}: Player N is free." in world.bodies[0]
+    assert f"{STUCK}. Add free agent Player N." in world.bodies[0]
 
 
 def test_saturday_stays_silent_for_a_lonely_spot_with_nobody_to_name(store: PushStore) -> None:
@@ -193,7 +194,7 @@ def test_a_pickup_who_scores_nothing_this_week_is_passed_over(store: PushStore) 
     out = _mv("Hurt", projected=0.0)
     world = lonely(store, _answer([out, _mv("Healthy")]))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Healthy is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Healthy."]
 
 
 def test_only_zero_pickups_means_nobody_is_named(store: PushStore) -> None:
@@ -206,7 +207,7 @@ def test_what_counts_this_week_beats_the_projection(store: PushStore) -> None:
     # A Questionable man counted for 0 while his projection is 9: passed over.
     world = lonely(store, _answer([_mv("Doubt", projected=9.0, counted=0.0), _mv("Fine")]))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Fine is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Fine."]
 
 
 def test_saturday_passes_over_a_bye_and_an_out_player(store: PushStore) -> None:
@@ -215,7 +216,7 @@ def test_saturday_passes_over_a_bye_and_an_out_player(store: PushStore) -> None:
     moves = [_mv("Bye", team="NYJ"), _mv("Hurt", projected=0.0), _mv("Plays")]
     world.waivers["1"] = _answer(moves)
     world.run_to(SATURDAY + timedelta(hours=3))
-    assert f"{STUCK}: Plays is free." in world.bodies[0]
+    assert f"{STUCK}. Add free agent Plays." in world.bodies[0]
 
 
 def test_saturday_names_nobody_whose_team_has_no_game(store: PushStore) -> None:
@@ -238,22 +239,22 @@ def test_each_open_spot_gets_the_next_listed_player(store: PushStore) -> None:
     world = _two_spots(store, [_mv("One"), _mv("Two")])
     world.run_to(EARLY)
     [body] = world.bodies
-    assert "Player A is on IR. No one on your bench can fill in: One is free." in body
-    assert "Player B is on IR. No one on your bench can fill in: Two is free." in body
+    assert "Player A is on IR. No one on your bench can fill in. Add free agent One." in body
+    assert "Player B is on IR. No one on your bench can fill in. Add free agent Two." in body
 
 
 def test_with_one_listed_the_second_spot_is_not_filled_twice(store: PushStore) -> None:
     world = _two_spots(store, [_mv("One")])
     world.run_to(EARLY)
     [body] = world.bodies
-    assert body.count("One is free") == 1
+    assert body.count("Add free agent One.") == 1
     assert body.endswith("Player B is on IR. No one on your bench can fill in.")
 
 
 def test_the_message_skips_a_claim_and_looks_further(store: PushStore) -> None:
     world = lonely(store, _answer([_mv("Claim", addable="claim"), _mv("Now")]))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Now is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Now."]
 
 
 class _Held:
@@ -318,7 +319,7 @@ def test_a_later_check_reads_again_after_a_slow_one_used_the_limit(
     world.run_to(LATE)
     assert calls == ["1", "2"]
     assert any(
-        "Player A is on IR. No one on your bench can fill in: Now is free." in b
+        "Player A is on IR. No one on your bench can fill in. Add free agent Now." in b
         for b in world.bodies
     )
 
@@ -340,7 +341,8 @@ def test_stuck_alert_due_only_when_an_alert_can_still_be_sent() -> None:
     mine = week(LONELY, ["A"])
     advice = advise(mine)
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told()) is True
-    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is False
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS)) is True  # ruled out
+    assert stuck_alert_due(mine, advice, kickoffs, EARLY, Told(MAX_ALERTS + 1)) is False
     assert stuck_alert_due(mine, advice, kickoffs, LATE, Told()) is False  # another kickoff
     named = Told(1, frozenset({"A"}))
     assert stuck_alert_due(mine, advice, kickoffs, EARLY, named) is False  # already told
@@ -363,7 +365,7 @@ def _empty_world(store: PushStore, answer: WaiverRead | None) -> Sunday:
 def test_an_empty_spot_is_told_once_at_the_first_kickoff(store: PushStore) -> None:
     world = _empty_world(store, _answer([_mv("Now", team="MIA")]))
     world.run_to(LATE)
-    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    spot = "Your RB spot is empty. No one on your bench can fill in. Add free agent Now."
     assert [b for b in world.bodies if spot in b] == [spot] or any(spot in b for b in world.bodies)
     assert sum(spot in b for b in world.bodies) == 1  # not again at the 4:25 kickoff
     assert world.waivers_asked.count("1") == 1  # and no read for it then
@@ -429,7 +431,7 @@ def test_an_empty_spot_is_told_in_an_espn_league_too(store: PushStore) -> None:
     assert asked == ["espn"]
     assert (
         sum(
-            "Your RB spot is empty. No one on your bench can fill in: Now is free." in b
+            "Your RB spot is empty. No one on your bench can fill in. Add free agent Now." in b
             for b in world.bodies
         )
         == 1
@@ -457,7 +459,7 @@ def test_an_empty_spot_is_not_told_for_a_thursday_game(store: PushStore) -> None
 def test_a_spot_emptied_after_thursday_is_told_on_sunday(store: PushStore) -> None:
     world = _with_thursday(store, EARLY - timedelta(minutes=60))
     world.run_to(LATE)
-    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    spot = "Your RB spot is empty. No one on your bench can fill in. Add free agent Now."
     assert sum(spot in b for b in world.bodies) == 1
 
 
@@ -467,5 +469,114 @@ def test_two_empty_spots_of_one_kind_are_both_told(store: PushStore) -> None:
     world.waivers["1"] = _answer([_mv("One", team="MIA"), _mv("Two", team="MIA")])
     world.run_to(LATE)
     text = " ".join(world.bodies)
-    assert "One is free" in text
-    assert "Two is free" in text
+    assert "Add free agent One." in text
+    assert "Add free agent Two." in text
+
+
+def test_a_late_out_with_a_free_player_gets_the_third_message() -> None:
+    from ontheclock.alerts_push.decide import alert_for
+    from ontheclock.alerts_push.store import Told
+    from ontheclock.lineups.advice import advise
+
+    kickoffs = slate(BUF=EARLY, MIA=LATE).kickoffs
+    mine = week(LONELY, ["A"])
+    pickups = _answer([_mv("Now", team="BUF")]).advice
+    alert = alert_for(mine, advise(mine), kickoffs, EARLY, 40.0, Told(2), pickups=pickups)
+    assert alert is not None
+    assert alert.lines[0].startswith(STUCK)
+    assert "Now" in alert.lines[0]
+    assert alert.told.count == 3
+
+
+def test_after_both_alerts_a_late_out_nobody_can_replace_is_looked_up_twice(
+    store: PushStore,
+) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=EARLY), EARLY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 7.0),
+        player("E", "BUF", 10.0),
+    ]
+    world.watch("1", Read(week(list(squad), ["A", "C", "E"])))
+    world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
+    world.run_to(world.now)
+    squad[2] = replace(squad[2], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+    world.run_to(world.now)
+    assert len(world.sent) == 2
+    before = len(world.waivers_asked)
+    squad[4] = replace(squad[4], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E"]))
+    world.run_to(EARLY)
+    assert len(world.sent) == 2
+    assert len(world.waivers_asked) == before + 2
+
+
+def test_a_second_late_out_is_looked_up_after_the_first_used_the_reads(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=EARLY), EARLY - timedelta(minutes=80))
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 11.0),
+        player("D", "MIA", 7.0),
+        player("E", "BUF", 10.0),
+        player("G", "BUF", 9.0),
+    ]
+    world.watch("1", Read(week(list(squad), ["A", "C", "E", "G"])))
+    world.waivers["1"] = WaiverRead(tab(Add.CLAIM))
+    world.run_to(world.now)
+    squad[2] = replace(squad[2], injury="Out")
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(world.now)
+    assert len(world.sent) == 2
+    squad[4] = replace(squad[4], injury="Out")  # nobody for him
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.run_to(EARLY - timedelta(minutes=40))
+    before = len(world.waivers_asked)
+    squad[5] = replace(squad[5], injury="Out")  # and now a free player
+    world.reads["1"] = Read(week(list(squad), ["A", "C", "E", "G"]))
+    world.waivers["1"] = _answer([_mv("One", team="BUF"), _mv("Two", team="BUF")])
+    world.run_to(EARLY)
+    assert len(world.waivers_asked) == before + 1
+    assert len(world.sent) == 3
+    assert "Add free agent" in world.bodies[2]
+
+
+# ------------------ a starter on a bye nobody can cover: told like an empty spot, once and early
+
+
+def _bye_world(store: PushStore, answer: WaiverRead, **teams: datetime) -> Sunday:
+    """A starter whose team has no game, and nobody on the bench who can fill in."""
+    games = slate(BUF=EARLY, MIA=LATE, **teams)
+    world = Sunday(store, games, EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("A", "KC", 0.0)], ["A"])))
+    world.waivers["1"] = answer
+    return world
+
+
+WHOLE_WEEK = {f"T{i}": LATE for i in range(24)}
+ON_BYE = "Player A is on a bye. No one on your bench can fill in. Add free agent Now."
+
+
+def test_a_bye_nobody_covers_is_told_once_at_the_first_kickoff(store: PushStore) -> None:
+    world = _bye_world(store, _answer([_mv("Now", team="MIA")]), **WHOLE_WEEK)
+    world.run_to(EARLY)
+    assert world.bodies == [ON_BYE]
+    world.run_to(LATE)
+    assert world.bodies == [ON_BYE]  # not again at the 4:25 kickoff
+    assert world.waivers_asked == ["1"]
+
+
+def test_a_bye_with_nobody_free_to_name_says_nothing(store: PushStore) -> None:
+    world = _bye_world(store, _answer([_mv("Claim", team="MIA", addable="claim")]), **WHOLE_WEEK)
+    world.run_to(LATE)
+    assert world.bodies == []
+
+
+def test_a_short_schedule_is_not_taken_for_a_bye(store: PushStore) -> None:
+    world = _bye_world(store, _answer([_mv("Now", team="MIA")]))
+    world.run_to(LATE)
+    assert world.bodies == []
+    assert world.waivers_asked == []

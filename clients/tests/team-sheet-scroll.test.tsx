@@ -1,8 +1,9 @@
 /** Opening "My team" (#1016): focus the sheet without scrolling the page around it, and
  * bring its title row into view the least it takes. */
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { OverContext, type Over } from "../src/ui/back-closes";
 import { useTeamSheet } from "../src/ui/MyTeam";
 
 afterEach(() => {
@@ -14,7 +15,7 @@ function Harness() {
   const sheet = useTeamSheet("t-sheet", false, true);
   return (
     <div>
-      <button type="button" onClick={sheet.toggle}>
+      <button type="button" ref={sheet.footerRef} onClick={sheet.toggle}>
         open
       </button>
       {sheet.open ? (
@@ -41,5 +42,25 @@ describe("opening the team sheet", () => {
     expect(scrolled).toHaveLength(1);
     expect(scrolled[0]?.element.className).toBe("otc-sheet-head");
     expect(scrolled[0]?.options).toEqual({ block: "nearest" });
+  });
+});
+
+describe("Back over the team sheet", () => {
+  it("closes it and gives the keyboard back to the button that opened it", () => {
+    const gone: (() => void)[] = [];
+    const over: Over = (onGone) => {
+      gone.push(onGone);
+      return { back: () => {}, stop: () => {}, drop: () => {} };
+    };
+    render(
+      <OverContext.Provider value={over}>
+        <Harness />
+      </OverContext.Provider>,
+    );
+    fireEvent.click(screen.getByText("open"));
+    expect(document.activeElement).toBe(screen.getByTestId("sheet"));
+    void act(() => gone.at(-1)?.());
+    expect(screen.queryByTestId("sheet")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText("open"));
   });
 });

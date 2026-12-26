@@ -6,6 +6,8 @@
  * storage key, per league, and only player ids with a status).
  */
 import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
+import { plural } from "./plural";
+import { nextWeeks } from "./weeks";
 
 /** Player id -> his status as last seen: an injury designation, or `rising`. */
 export type Seen = Readonly<Record<string, string>>;
@@ -94,17 +96,74 @@ export function cleared(advice: WaiverAdvice, before: Seen | null): readonly Wai
   );
 }
 
+/** Whether an alert asks for something the moves below don't cover: a starter who can't
+ * play, one in doubt to look at before kickoff, a rising player where no move adds
+ * anyone at his position, or a pickup the page doesn't list. The rest (a man on the bench who is hurt) waits below. */
+export function asks(alert: WaiverAlert, moves: readonly WaiverMove[]): boolean {
+  const listed = (id: string): boolean => moves.some((move) => move.add.playerId === id);
+  if (alert.kind === "rising") {
+    return !moves.some((move) => move.add.position === alert.player.position);
+  }
+  if (alert.action === "played") return false;
+  if (alert.action === "watch") {
+    if (alert.inSetLineup === true && !alert.inLineup) return true;
+    return alert.inLineup && !alert.inactivesOut;
+  }
+  if (alert.inSetLineup ?? alert.inLineup) return true;
+  return alert.replacement !== null && !listed(alert.replacement.add.playerId);
+}
+
+/** Rising players that may stand over the moves: more would bury the advice. */
+const RISING_ABOVE = 2;
+
+/** Which alerts stand over the moves and which fold under them; each is in one of the two.
+ * An injured player who is news leads. A rising player leads only where `asks` says so,
+ * new or not, and only the two worth the most. */
+export function sortAlerts(
+  alerts: readonly WaiverAlert[],
+  moves: readonly WaiverMove[],
+  before: Seen | null,
+): { readonly above: readonly WaiverAlert[]; readonly below: readonly WaiverAlert[] } {
+  const rising = alerts
+    .filter((alert) => alert.kind === "rising" && asks(alert, moves))
+    .sort((a, b) => b.pointsAtStake - a.pointsAtStake)
+    .slice(0, RISING_ABOVE);
+  const injured = alerts.filter(
+    (alert) => alert.kind !== "rising" && (isNew(alert, before) || asks(alert, moves)),
+  );
+  const above = [...injured, ...rising];
+  return { above, below: alerts.filter((alert) => !above.includes(alert)) };
+}
+
+/** The closed line over the alerts under the moves: what is in it. */
+export function restLabel(alerts: readonly WaiverAlert[]): string {
+  const injured = alerts.filter((alert) => alert.kind !== "rising");
+  const rising = alerts.length - injured.length;
+  const benched = injured.every((alert) => alert.inSetLineup === false);
+  const onBench = benched ? " on your bench" : "";
+  if (rising === 0) return plural(injured.length, "injured player") + onBench;
+  const lead = plural(rising, "rising player");
+  return injured.length === 0 ? lead : `${lead}, ${injured.length} injured${onBench}`;
+}
+
+/** A rising player under the moves: why he is listed, without asking for a claim. */
+export function foldedRisingText(alert: WaiverAlert): string {
+  const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
+  const limit = limitText(alert.overLimit, alert.player);
+  return `Rising fast${adds}.${limit && ` ${limit}`}`;
+}
+
 /** A rising player who adds under 0.1 points over several weeks (his claim comes from the
  * next few weeks' estimate, which weighs near weeks most). */
 function noHelpOver(alert: WaiverAlert): string {
-  return `Under 0.1 pts over ${alert.weeks} weeks`;
+  return `Under 0.1 pts, ${nextWeeks(alert.weeks)}`;
 }
 
 /** What an alert is worth, for the right of its row. */
 export interface Stake {
   /** "−12.4 pts", or null where it moves nothing. */
   readonly points: string | null;
-  /** The weeks it counts ("over 6 weeks"), or in words that nothing moves. */
+  /** The weeks it counts ("next 6 weeks"), or in words that nothing moves. */
   readonly span: string;
 }
 
@@ -113,7 +172,7 @@ export function stakeOf(alert: WaiverAlert): Stake {
   if (alert.pointsAtStake >= 0.05) {
     return {
       points: `${rising ? "+" : "−"}${alert.pointsAtStake.toFixed(1)} pts`,
-      span: alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`,
+      span: nextWeeks(alert.weeks),
     };
   }
   if (rising) {
@@ -147,7 +206,7 @@ function watchText(
   if (!inLineup) {
     if (inSet === true) return "He's in your lineup. See the Lineup tab.";
     if (inSet === null) return "See the Lineup tab.";
-    return "Bench player: no change needed.";
+    return ""; // "No effect on your lineup" already stands on the right
   }
   // The inactive list is out and he is still projected to play: nothing left to check.
   if (inactivesOut === true) {
@@ -158,6 +217,13 @@ function watchText(
   return benched
     ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`
     : `He still starts for now. ${BEFORE_KICKOFF}.`;
+}
+
+/** The weeks a fix's points count, inside a sentence. */
+function gainWeeks(move: WaiverMove): string {
+  const weeks = move.weeks ?? move.weeksLeft;
+  if (typeof weeks !== "number") return "over the next weeks";
+  return weeks <= 1 ? nextWeeks(weeks) : `over the ${nextWeeks(weeks)}`;
 }
 
 /** Why a fix only counts from next week: a claim runs later; anyone else has played. */
@@ -173,22 +239,26 @@ function nextWeek(move: WaiverMove): string {
 
 /** The first sentence for a player who is ruled out: it follows where he sits in the
  * lineup the person set (`undefined`: a server from before it was sent; `null`: not known).
- * With no word on that he is told to sit only if he'd start healthy, else kept on the bench. */
+ * With no word on that he is told to look only if he'd start healthy, else kept on the bench. */
 function sitFirst(alert: WaiverAlert): string {
   if (alert.bestBall === true) return "He can't score this week.";
-  if (alert.inSetLineup === true) return "Bench him.";
+  if (alert.inSetLineup === true) return "In your lineup and out this week.";
   if (alert.inSetLineup === false) return "He's already on your bench.";
-  return alert.inLineup ? "Bench him." : "Keep him on the bench.";
+  return alert.inLineup ? "He's out this week. Check your lineup." : "Keep him on the bench.";
 }
 
-/** What follows it: a pickup at his position, else the pickups the page lists, else none.
- * `listed`: the pickup is a row of its own on the page, so its drop and gain stand there. */
+/** Whether he is in the lineup the person set and can't play: his row leads to Lineup. */
+export const mustSit = (alert: WaiverAlert): boolean =>
+  (alert.action === "sit" || alert.action === "replace") &&
+  alert.inSetLineup === true &&
+  alert.bestBall !== true;
+
+/** What follows it: a pickup at his position, or that there is none; "" where the page's
+ * moves say the rest. `listed`: the pickup is a row of its own, so its drop and gain stand there. */
 function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string {
   const move = alert.replacement;
-  if (move === null) {
-    return hasMoves ? "See the pickups below." : "No free agent is worth a claim right now.";
-  }
-  if (listed) return `Best pickup: ${move.add.name}.`;
+  if (move === null) return hasMoves ? "" : "No free agent is worth a claim right now.";
+  if (listed) return mustSit(alert) ? "" : `Best pickup: ${move.add.name}.`;
   const drop =
     move.drop !== null
       ? `, dropping ${move.drop.name}`
@@ -196,7 +266,7 @@ function sitRest(alert: WaiverAlert, hasMoves: boolean, listed: boolean): string
         ? `, moving ${move.toIr.name} to IR`
         : "";
   const limit = limitText(move.overLimit, move.add);
-  return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}.${limit && ` ${limit}`}`;
+  return `Best pickup: ${move.add.name}${drop}, +${move.gain.toFixed(1)} pts ${gainWeeks(move)}${nextWeek(move)}.${limit && ` ${limit}`}`;
 }
 
 /** A free player rising fast: how many added him, and that he is worth a claim. */
@@ -226,11 +296,13 @@ export function actionText(
   switch (alert.action) {
     case "replace":
     case "sit":
-      return addsOff ? sitFirst(alert) : `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`;
+      return addsOff
+        ? sitFirst(alert)
+        : `${sitFirst(alert)} ${sitRest(alert, hasMoves, listed)}`.trim();
     case "watch":
       return watchFor(alert, benched);
     case "played":
-      return "His game has started, so only the weeks after this one count.";
+      return "His team's game has started, so only the weeks after this one count.";
     case "claim":
       return claimText(alert);
   }

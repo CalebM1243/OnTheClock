@@ -19,6 +19,22 @@ const LONG = "The Extraordinarily Long League Name of Old Friends From School";
 const calm = { ...waiverAdvice(), moves: [], streams: [], irReturns: [], lockHold: "" };
 const fine = { ...lineupAdvice(false, false, true), holes: [], changes: [] };
 
+/** Games under way that ESPN was last read before: the card says when its scores are from. */
+const behind = (advice) => ({
+    ...advice,
+    live: {
+        asOf: "2026-12-27T17:22:00Z",
+        ended: false,
+        known: true,
+        left: 3,
+        opponentLeft: 2,
+        opponentPoints: 18.5,
+        points: 38.9,
+        rough: false,
+        unscored: true,
+    },
+});
+
 const LEAGUES = {
     "1180208371531350016": { site: "sleeper", name: "Office League", lineup: lineupAdvice() },
     "1180208371531350017": {
@@ -26,8 +42,8 @@ const LEAGUES = {
         name: "Last One Standing",
         lineup: lineupAdvice(false, true),
     },
-    424242: { site: "espn", name: LONG, lineup: lineupAdvice(true) },
-    434343: { site: "espn", name: "Family League", lineup: fine, waivers: calm },
+    424242: { site: "espn", name: LONG, lineup: behind(lineupAdvice(true)) },
+    434343: { site: "espn", name: "Family League", lineup: behind(fine), waivers: calm },
 };
 
 const of = (site) => Object.entries(LEAGUES).filter(([, league]) => league.site === site);
@@ -76,7 +92,7 @@ async function answerAll(page) {
                     seasonOver: false,
                 })),
             );
-        return json(route, { detail: "Not in this test." }, 404);
+        return json(route, { detail: "Not in this test." }, 503);
     });
 }
 
@@ -113,12 +129,64 @@ try {
             await remember(page);
             await page.goto(url);
             await settled(page);
+            const notes = page.getByText(/ESPN · scores from \w{3} \d+:22/);
+            await notes.nth(1).waitFor({ timeout: WAIT });
+            const beside = await notes.nth(1).evaluate((note) => {
+                const title = note.previousElementSibling;
+                const { right } = title.getBoundingClientRect();
+                const button = title.firstElementChild;
+                return (
+                    note.getBoundingClientRect().left - right < 12 &&
+                    button.scrollWidth <= button.clientWidth
+                );
+            });
+            check(beside, `${name}: the note stands beside a short name, which is whole`);
+            if (process.env.SHOTS)
+                await page.screenshot({
+                    path: `${process.env.SHOTS}/${name.replace(" ", "")}-${colorScheme}.png`,
+                });
             const found = await pageProblems(page, ".ots-frame", device);
             if (found.length > 0) console.log(found);
             check(
                 found.length === 0,
                 `all leagues, ${name}, ${colorScheme}: no layout or a11y problem`,
             );
+            await context.close();
+        }
+
+    // The row for another league's draft (issue #1484), over a League tab.
+    for (const colorScheme of ["dark", "light"])
+        for (const [name, device] of [
+            ["390 px", PHONE],
+            ["320 px", SMALL_PHONE],
+            ["1366 px", LAPTOP],
+        ]) {
+            const context = await browser.newContext({ ...device, colorScheme });
+            const page = await context.newPage();
+            await answerAll(page);
+            await remember(page);
+            await page.addInitScript((league) => {
+                const start = Date.now() + 19 * 60_000;
+                const draft = { platform: "sleeper", leagueId: "99", name: league };
+                const drafts = [{ ...draft, draftId: "222", start, onNow: false }];
+                const note = JSON.stringify({ at: Date.now(), drafts });
+                globalThis.localStorage.setItem("ontheclock.league.drafts.v1", note);
+            }, LONG);
+            await page.goto(`${url}#lineup`);
+            await page.getByRole("link", { name: "Open the draft" }).waitFor({ timeout: WAIT });
+            const found = await pageProblems(page, ".ots-frame", device);
+            if (found.length > 0) console.log(found);
+            check(
+                found.length === 0,
+                `another draft's row, ${name}, ${colorScheme}: no layout or a11y problem`,
+            );
+            if (process.env.OTC_PICTURES)
+                await page.screenshot({
+                    path: join(
+                        process.env.OTC_PICTURES,
+                        `row-${device.viewport.width}-${colorScheme}.png`,
+                    ),
+                });
             await context.close();
         }
 

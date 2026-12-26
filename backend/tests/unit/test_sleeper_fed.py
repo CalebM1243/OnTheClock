@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
+from ontheclock.accounts import AccountStore
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.source import FOLLOW_UP_SECONDS
+from ontheclock.config import Settings
 from ontheclock.domain.events import (
     ContextLoaded,
     DraftEvent,
@@ -19,6 +23,7 @@ from ontheclock.domain.events import (
     PicksInvalidated,
     StatusChanged,
 )
+from ontheclock.main import create_app
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
@@ -382,6 +387,34 @@ async def test_a_third_viewer_changes_nothing_on_a_shared_draft(
     driver.at(20.0, set_picks(all_picks), set_status("complete"))
     await collect(source)
     assert synced == [True, True]
+
+
+async def test_a_viewer_arriving_after_the_draft_ended_clears_nothing(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("a")
+    driver.at(5.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert source.synced  # the last read came from Sleeper itself
+    source.watched_by("b")
+    assert source.synced
+    assert not source._reread
+
+
+async def test_a_stream_run_again_starts_clean(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "complete"}
+    source = driver.source(sleeper_client)
+    await collect(source)
+    assert source._finished
+    stream = source.events()
+    await anext(stream)  # the first thing a new run says
+    assert not source._finished
+    await stream.aclose()
 
 
 async def test_fed_picks_are_offered_only_while_one_viewer_is_there(
@@ -1635,3 +1668,25 @@ async def test_a_new_pick_fed_while_the_draft_is_not_running_is_looked_at_at_onc
     driver.at(60, set_status("complete"))
     await collect(source)
     assert reads[1] > reads[0]
+
+
+def test_only_fed_picks_count_as_a_read_draft_room(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    picks = copy.deepcopy(fake_sleeper.responses[PICKS_PATH])
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        key = store.create("jake")[1]
+    headers = {"Authorization": f"Bearer {key}"}
+    url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+    with TestClient(create_app(Settings(environment="test", accounts_db=path))) as api:
+
+        def read() -> Any:
+            return api.get("/api/v1/account/draft-reading", headers=headers).json()["sleeper"]
+
+        assert api.get(LIVE, headers=headers).status_code == 200  # the server's own reads
+        assert api.post(url, json={"picks": []}, headers=headers).status_code == 200
+        assert read() is None
+        assert api.post(url, json={"picks": picks}, headers=headers).json() == {"taken": True}
+        assert read()["picks"] == len(picks)

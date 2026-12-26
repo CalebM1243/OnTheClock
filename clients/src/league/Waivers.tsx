@@ -3,6 +3,8 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { AfterDrop } from "./OverRosterCard";
+import { afterDrops } from "./after-drops";
 import { Problem } from "../site/Problem";
 import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
@@ -10,19 +12,41 @@ import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
+import {
+  allMarkedText,
+  DoneButton,
+  DoneLines,
+  isMarked,
+  MarkNote,
+  MarkedLeague,
+  MarksContext,
+  type MarkedJob,
+} from "./marked";
+import { MARKED_CSS } from "./marked.styles";
+import { pickupMark, streamMark } from "./this-week";
+import type { TextStore } from "../dashboard/remembered";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
-import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
+import type {
+  Guillotine,
+  WaiverAdvice,
+  WaiverMove,
+  WaiverStream,
+  WaiverTrend,
+} from "../core/api.gen";
+import { ratesDefenders } from "../core/idp";
 import { GetExtension } from "../ui/GetExtension";
-import { about, ifHePlays, shownPoints, sinceRead } from "./counted";
+import { about, asShown, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
   howToAdd,
   limitTags,
+  lineTotals,
   MoveRow,
   oldNumbers,
   oldTags,
   pickupMove,
+  SMALL_GAIN,
   streamMove,
 } from "./move-row";
 import { GuillotineSection } from "./Guillotine";
@@ -33,6 +57,7 @@ import {
   loadChoice,
   loadEspnAdvice,
   espnLeagueWasKnown,
+  EXPIRED_VISIT,
   dropEspnListRead,
   loadEspnLeagues,
   rememberEspnLeagues,
@@ -42,16 +67,27 @@ import {
 } from "./load";
 
 import { About } from "../site/About";
-import { ALERTS_CSS, ALERTS_HOW, AlertsSection, moveId, type SeenStore } from "./NewsAlerts";
+import { useSlide } from "../ui/motion";
+import {
+  ALERTS_HOW,
+  AlertsFold,
+  AlertsSection,
+  moveId,
+  useSortedAlerts,
+  type SeenStore,
+} from "./NewsAlerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
-import { chosenEspnLeague } from "./espn-choice";
+import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
+import { WAIVERS_CSS } from "./waivers.styles";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
-import { Freshness, useLiveRead, type Fresh } from "./keep-current";
+import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
 import { Stale } from "./Stale";
 import { Sure } from "./Sure";
+import { useTwoColumns } from "./two-columns";
+import { nextWeeks } from "./weeks";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -92,6 +128,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       onRetry={retry}
       onOpenTab={props.onOpenTab}
       go={{ platform: "sleeper", leagueId: choice.leagueId }}
+      marks={{ storage, token, platform: "sleeper", leagueId: choice.leagueId }}
       onAgain={read.restart}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
@@ -107,34 +144,32 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-const EXPIRED_VISIT_TITLE = "The last ESPN read has expired";
-
 function NoEspnLeague(props: {
   readonly onRetry: () => void;
   readonly storage: { getItem(key: string): string | null };
   readonly token: string;
 }): JSX.Element {
+  const { storage, token, onRetry } = props;
+  if (espnLeagueWasKnown(storage, token)) {
+    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
+  }
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
-      <h2 id="otl-espn-title">
-        {espnLeagueWasKnown(props.storage, props.token)
-          ? EXPIRED_VISIT_TITLE
-          : "No ESPN league yet"}
+      <h2 id="otl-espn-title" data-page-heading>
+        No ESPN league yet
       </h2>
       <p>
-        ESPN leagues come from the Handcuff extension: open your league on ESPN (your team, the
-        league home or the free agents page) in a browser where the extension is signed in. It reads
-        the league with your ESPN login and sends it here. Opening the league on ESPN always
-        refreshes it; the extension also tries to keep it current in the background while Chrome
-        runs (not yet seen working with real ESPN). If it ever needs something from you, the
-        extension's toolbar button shows a "!" and its settings page says what to do.
+        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
+        seconds later.
         <GetExtension />
       </p>
-      <p>
-        Sign in with your own account on both the extension and this page: with a shared access key,
-        a phone only sees leagues sent from the same network.
-      </p>
-      <button type="button" class="otl-refresh" onClick={props.onRetry}>
+      {token !== "" && (
+        <p>
+          Sign in with your own account on both the extension and this page: with a shared access
+          key, a phone only sees leagues sent from the same network.
+        </p>
+      )}
+      <button type="button" class="otl-refresh" onClick={onRetry}>
         Look again
       </button>
     </section>
@@ -154,6 +189,8 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
+      const first = result.kind === "ok" ? result.leagues[0] : undefined;
+      if (first !== undefined) keepOpenedEspnLeague(storage, first.leagueId);
       setLeagues(result);
     });
     return () => {
@@ -202,7 +239,9 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       go={{ platform: "espn", leagueId: league.leagueId }}
       onAgain={read.restart}
       seen={{ storage, key: `espn:${league.leagueId}` }}
+      marks={{ storage, token, platform: "espn", leagueId: league.leagueId }}
       sources={espnSources(loaded, league.readAt, now())}
+      visit={league.readAt}
     />
   );
 }
@@ -249,6 +288,29 @@ export function espnSourceLine(
   );
 }
 
+/** The league whose jobs can be marked done. */
+interface Marked {
+  readonly storage: TextStore;
+  readonly token: string;
+  readonly platform: "sleeper" | "espn";
+  readonly leagueId: string;
+}
+
+/** One league's advice, with its marks. */
+function marked(
+  marks: Marked | undefined,
+  advice: WaiverAdvice,
+  now: number,
+  page: JSX.Element,
+): JSX.Element {
+  if (marks === undefined) return page;
+  return (
+    <MarkedLeague {...marks} advice={advice} now={now}>
+      {page}
+    </MarkedLeague>
+  );
+}
+
 function Body(props: {
   readonly loaded: Loaded | null;
   /** The live read behind `loaded`, when the page keeps it current. */
@@ -265,11 +327,18 @@ function Body(props: {
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
+  /** Whose jobs can be marked done. */
+  readonly marks?: Marked;
+  /** When an ESPN league was last read there. */
+  readonly visit?: string | undefined;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
   if (loaded.kind === "ok")
-    return (
+    return marked(
+      props.marks,
+      loaded.advice,
+      props.now,
       <AdviceView
         advice={loaded.advice}
         now={props.now}
@@ -279,8 +348,9 @@ function Body(props: {
         news={props.news}
         onOpenTab={props.onOpenTab}
         {...(props.sources ? { sources: props.sources } : {})}
+        visit={props.visit}
         {...(props.go ? { go: props.go } : {})}
-      />
+      />,
     );
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
@@ -288,6 +358,8 @@ function Body(props: {
     return (
       <Stale
         message={loaded.message}
+        leagueId={props.go?.leagueId}
+        over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : props.onRetry}
       />
     );
@@ -304,17 +376,35 @@ function noStream(advice: WaiverAdvice): boolean {
   return Boolean(advice.linesAt) && advice.streams.length === 0;
 }
 
+/** Over the moves of a league that keeps its players: what they leave out (issue #1567). */
+const KEEPS_PLAYERS =
+  "This league keeps its players. These moves count this season only, and players worth " +
+  "keeping are never the drop.";
+
+/** Whether the first claim is worth enough to stand large: a small gain never is. */
+const leads = (move: WaiverMove | undefined): boolean =>
+  move !== undefined && move.gain >= SMALL_GAIN;
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
+  /** Given when nothing to do follows this card. */
   readonly go: Go | undefined;
+  /** Named where a lock is the site's, with or without the button. */
+  readonly platform: Go["platform"] | undefined;
   /** The tab's fold of explanations, last in this card. */
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
+  const marks = useContext(MarksContext);
+  const { moves, marked, all } = useWaiverMarks(advice);
+  const list = useSlide<HTMLOListElement>(moves.map((move) => move.add.playerId).join(), true);
   return (
-    <section class="ots-card" aria-labelledby="otl-moves-title">
+    <section
+      class={leads(moves[0]) ? "ots-card otl-leadcard" : "ots-card"}
+      aria-labelledby="otl-moves-title"
+    >
       <p class="otl-heading-tags">
         {advice.budgetLeft !== null && (
           <Tag
@@ -326,33 +416,49 @@ function MovesSection(props: {
           <Tag short={ageText(advice.projectionsAt, props.now)} />
         )}
       </p>
-      <h2 id="otl-moves-title" tabIndex={-1}>
+      <h2 id="otl-moves-title" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
-      {advice.resting?.map((line) => (
+      {[...(advice.notes ?? []), ...(advice.resting ?? [])].map((line) => (
         <p key={line} class="otl-window">
           {line}
         </p>
       ))}
-      <IrNotices returns={advice.irReturns} addsOff={advice.addsOff === true} />
-      <LockNote hold={advice.lockHold} platform={props.go?.platform} />
+      <IrNotices
+        returns={advice.irReturns}
+        over={advice.overRoster}
+        addsOff={advice.addsOff === true}
+      />
+      <LockNote hold={advice.lockHold} platform={props.platform} />
       {advice.moves.length === 0 ? (
         !advice.lockHold && <p>{noMovesText(advice)}</p>
       ) : (
-        <ol class="otl-jobs">
-          {advice.moves.map((move) => (
-            <li
-              key={move.add.playerId}
-              id={moveId(move.add.playerId)}
-              tabIndex={-1}
-              class="otl-advice otl-row"
-            >
-              <MoveRow move={pickupMove(move, advice, props.now)} />
-            </li>
-          ))}
-        </ol>
+        <>
+          {advice.keepsPlayers && <p class="otl-note">{KEEPS_PLAYERS}</p>}
+          <ol ref={list} class="otl-jobs">
+            {moves.map((move, i) => (
+              <li
+                key={move.add.playerId}
+                data-lead={i === 0 && leads(move) ? "" : undefined}
+                id={moveId(move.add.playerId)}
+                tabIndex={-1}
+                class="otl-advice otl-row"
+                data-row
+              >
+                <MoveRow move={pickupMove(move, advice, props.now)} />
+                <DoneButton
+                  mark={move.addable === "no" ? undefined : pickupMark(move)}
+                  what={pickupMove(move, advice, props.now).first.text}
+                  claim={move.addable === "claim"}
+                />
+              </li>
+            ))}
+          </ol>
+        </>
       )}
-      {advice.moves.length > 0 && <GoLink go={props.go} what="move" />}
+      {marks !== null && all && <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>}
+      <DoneLines jobs={marked} />
+      <GoLink go={props.go} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
     </section>
@@ -368,7 +474,7 @@ function movesTitle(advice: WaiverAdvice): string {
 
 /** What the card says without a move. */
 function noMovesText(advice: WaiverAdvice): string {
-  if (advice.addsOff === true) return "Your commissioner can turn them back on in Sleeper.";
+  if (advice.addsOff === true) return "Your commissioner can turn pickups back on in Sleeper.";
   return streamed(advice).length > 0
     ? "No other pickup is worth a claim. The defense below is worth a look."
     : "No add beats your roster by enough to be worth a claim this week.";
@@ -382,7 +488,10 @@ function AboutWaivers(props: {
   readonly onRefresh: () => void;
   /** The last read failed: "checked every N min" would not be true. */
   readonly readFailed: boolean;
+  readonly fresh?: Fresh | undefined;
   readonly sources: readonly string[];
+  readonly visit: string | undefined;
+  readonly platform: Go["platform"] | undefined;
 }): JSX.Element {
   const { advice, now, out } = props;
   const age = ageText(advice.projectionsAt, now);
@@ -390,6 +499,9 @@ function AboutWaivers(props: {
   const lines = [
     age === "" ? "Projection age unknown." : "",
     ...props.sources,
+    hasShownNumbers(advice)
+      ? "This week's points: average of Sleeper's and ESPN's projections. Moves are still worked out from Sleeper's."
+      : "",
     newsLine,
     weeklySourceText(advice.weeklySource),
     advice.wednesdayForecast
@@ -398,16 +510,30 @@ function AboutWaivers(props: {
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
   ].filter((line) => line !== "");
   return (
-    <About age={age}>
+    <About
+      state={<Since read={props.fresh} at={advice.projectionsAt} now={now} visit={props.visit} />}
+    >
       <p>
-        <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+        <button
+          type="button"
+          class="otl-refresh"
+          data-busy={props.fresh?.checking === true}
+          onClick={props.onRefresh}
+        >
           Refresh
         </button>
       </p>
       {lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
-      {!out && <MovesNote advice={advice} />}
+      <MarkNote
+        jobs={[
+          ...advice.moves.map(moveJob),
+          ...(advice.linesAt ? advice.streams : []).map(streamJob),
+          ...(advice.irReturns ?? []).map((b) => ({ mark: `ir-${b.player.playerId}` })),
+        ]}
+      />
+      {!out && <MovesNote advice={advice} platform={props.platform} />}
       {!out && (
         <>
           {suggestedAges(advice, now).map((line) => (
@@ -420,6 +546,11 @@ function AboutWaivers(props: {
       <TrendingSource advice={advice} now={now} />
     </About>
   );
+}
+
+/** Whether any number printed for this week is the average of the two sites'. */
+function hasShownNumbers(advice: WaiverAdvice): boolean {
+  return [...advice.roster, ...advice.moves.map((m) => m.add)].some((p) => p.shown !== undefined);
 }
 
 /** How old Sleeper's numbers on each suggested player are: news may have moved since. */
@@ -443,11 +574,18 @@ export function lookAgainText(at: string): string {
 }
 
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
-function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
+function MovesNote(props: {
+  readonly advice: WaiverAdvice;
+  readonly platform: Go["platform"] | undefined;
+}): JSX.Element {
   const { moves, smallMoves, hasDefenders } = props.advice;
   // Missing from an answer saved or served before the field existed.
   const late = moves.some((move) => typeof move.weeksLeft === "number");
-  const span = props.advice.lastWeek === true ? "for this week" : "over the next few weeks";
+  const weeks = props.advice.lastWeek === true ? 1 : moves[0]?.weeks;
+  const span =
+    weeks === 1
+      ? "for this week"
+      : `over the ${weeks === undefined ? "next few weeks" : nextWeeks(weeks)}, this week counting most`;
   return (
     <>
       <Sure lineup={null} lateBid={late} platform={undefined} />
@@ -463,7 +601,11 @@ function MovesNote(props: { readonly advice: WaiverAdvice }): JSX.Element {
         overnight.
       </p>
       {hasDefenders && (
-        <p>We don't have projections for defensive players, so we never suggest dropping them.</p>
+        <p>
+          {ratesDefenders(props.platform)
+            ? "We never suggest dropping a defensive player."
+            : "We don't have projections for defensive players, so we never suggest dropping them."}
+        </p>
       )}
     </>
   );
@@ -477,6 +619,9 @@ function AboutFor(props: {
   readonly onRefresh: () => void;
   readonly fresh?: Fresh | undefined;
   readonly sources?: readonly string[];
+  /** When an ESPN league was last read there. */
+  readonly visit?: string | undefined;
+  readonly go?: Go | undefined;
 }): JSX.Element {
   return (
     <AboutWaivers
@@ -486,7 +631,10 @@ function AboutFor(props: {
       out={props.out || props.advice.addsOff === true}
       onRefresh={props.onRefresh}
       readFailed={props.fresh?.failed === true}
+      fresh={props.fresh}
       sources={props.sources ?? []}
+      visit={props.visit}
+      platform={props.go?.platform}
     />
   );
 }
@@ -507,9 +655,16 @@ function OnlyTable(props: {
 }
 
 export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
+  const over = props.advice.overRoster;
+  const advice = useMemo(() => afterDrops(props.advice, over), [props.advice, over]);
   const league = outOf(props.advice.guillotine);
-  if (league === null) return <PlayingView {...props} />;
-  return <OnlyTable league={league} fresh={props.fresh} />;
+  if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
+  return (
+    <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
+      {/* The card over the limit has the button to the site already. */}
+      <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
+    </AfterDrop>
+  );
 }
 
 function PlayingView(props: {
@@ -521,55 +676,45 @@ function PlayingView(props: {
   readonly fresh?: Fresh | undefined;
   readonly news?: JSX.Element | undefined;
   /** Where the moves are made, for the link under them. */
-  readonly go?: Go;
+  readonly go?: Go | undefined;
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
+  /** When an ESPN league was last read there. */
+  readonly visit?: string | undefined;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
   const out = advice.guillotine?.youAreOut === true;
-  const guillotine = advice.guillotine ?? null;
-  // The table of teams leads only when there's no advice of your own to put above it.
-  const table = guillotine === null ? null : <GuillotineSection league={guillotine} />;
-  const tableFirst = out || guillotine?.over === true;
-  // News worth acting on leads; "no news" waits below the moves.
-  const loud = advice.alerts.length > 0;
-  const quiet = !loud && noStream(advice);
-  const news = (
-    <News
-      advice={advice}
-      seen={props.seen}
-      now={props.now}
-      out={out}
-      also={quiet ? NO_STREAM : null}
-      onOpenTab={props.onOpenTab}
-    />
-  );
+  const { table, tableFirst } = teamsTable(advice, out);
+  const { alerts, first, later, quiet } = useNewsCard(props, out);
   const about = <AboutFor {...props} out={out} />;
+  // On a phone the defense follows the moves; with a second column it stands beside them.
+  const beside = useTwoColumns();
+  const defense = !out && !quiet && <StreamSection advice={advice} />;
   return (
     <div class="otl-wv">
       <div class="otl-wv-head">
         {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
         {tableFirst && table}
-        {loud && news}
+        {first}
       </div>
       <div class="otl-wv-left">
         {!out && (
-          <MovesSection advice={advice} now={props.now} go={props.go}>
-            {about}
-          </MovesSection>
+          <MovesColumn advice={advice} now={props.now} go={props.go} about={about} beside={beside}>
+            {!beside && defense}
+          </MovesColumn>
         )}
+        {!out && <AlertsFold advice={advice} alerts={alerts} onOpenTab={props.onOpenTab} />}
       </div>
       <div class="otl-wv-right">
         <WaiverAside
           advice={advice}
           now={props.now}
-          out={out}
-          quiet={quiet}
+          defense={beside && defense}
           guillotine={tableFirst ? null : table}
         >
-          {!loud && news}
+          {later}
           {/* A knocked-out team has no moves card to hold it. */}
           {out && <div class="ots-card">{about}</div>}
         </WaiverAside>
@@ -582,43 +727,97 @@ function PlayingView(props: {
   );
 }
 
-function News(props: {
-  readonly advice: WaiverAdvice;
-  readonly seen: SeenStore | undefined;
-  readonly now: number;
-  /** A knocked-out team gets no news about its players. */
-  readonly out: boolean;
-  /** What else was checked and needs nothing. */
-  readonly also: string | null;
-  readonly onOpenTab?: ((id: string) => void) | undefined;
-}): JSX.Element | null {
-  const { advice, seen, now } = props;
-  if (props.out) return null;
-  return (
+/** The news card and where it goes: news that asks for something leads the tab (`first`),
+ * "no news" stands last (`later`), and what the moves cover folds under them (`alerts`). */
+function useNewsCard(
+  props: {
+    readonly advice: WaiverAdvice;
+    readonly now: number;
+    readonly seen?: SeenStore | undefined;
+    readonly onOpenTab?: ((id: string) => void) | undefined;
+  },
+  out: boolean,
+) {
+  const { advice } = props;
+  const alerts = useSortedAlerts(advice, out ? undefined : props.seen, props.now);
+  const loud = !out && alerts.above.length + alerts.back.length > 0;
+  const silent = !out && !loud && alerts.below.length === 0;
+  const quiet = silent && noStream(advice);
+  const card = (
     <AlertsSection
-      key={seen?.key}
       advice={advice}
-      seen={seen}
-      now={now}
-      also={props.also}
+      alerts={alerts}
+      also={quiet ? noStreamText(advice) : null}
       onOpenTab={props.onOpenTab}
     />
+  );
+  return { alerts, first: loud && card, later: silent && card, quiet };
+}
+
+/** A guillotine league's table of teams. It leads only when there's no advice of your own to
+ * put above it. */
+function teamsTable(advice: WaiverAdvice, out: boolean) {
+  const guillotine = advice.guillotine ?? null;
+  return {
+    table:
+      guillotine === null ? null : (
+        <GuillotineSection league={guillotine} addsOff={advice.addsOff === true} />
+      ),
+    tableFirst: out || guillotine?.over === true,
+  };
+}
+
+/** Whether anything on the tab can be done today, for the button to where it is done. */
+function doable(advice: WaiverAdvice): boolean {
+  const back: readonly unknown[] | undefined = advice.irReturns; // an older answer has none
+  if (back !== undefined && back.length > 0) return true;
+  return [...advice.moves, ...streamed(advice)].some((move) => move.addable !== "no");
+}
+
+/** The moves, the defense under them where there is one column, and the one button under
+ * whichever comes last. */
+function MovesColumn(props: {
+  readonly advice: WaiverAdvice;
+  readonly now: number;
+  readonly go: Go | undefined;
+  /** The tab's fold of explanations, last in the moves card. */
+  readonly about: JSX.Element;
+  /** The defense stands in the second column. */
+  readonly beside: boolean;
+  /** The defense card, where it stands here. */
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { advice } = props;
+  const go = doable(advice) ? props.go : undefined;
+  const last = props.beside || streamed(advice).length === 0;
+  return (
+    <>
+      <MovesSection
+        advice={advice}
+        now={props.now}
+        go={last ? go : undefined}
+        platform={props.go?.platform}
+      >
+        {props.about}
+      </MovesSection>
+      {props.children}
+      {!last && <GoLink go={go} />}
+    </>
   );
 }
 
 function WaiverAside(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
-  readonly out: boolean;
-  /** No defense to stream: the news card says so among what was checked. */
-  readonly quiet: boolean;
+  /** This week's defense, where it stands beside the moves. */
+  readonly defense: ComponentChildren;
   readonly guillotine: JSX.Element | null;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
   return (
     <>
-      {!props.out && !props.quiet && <StreamSection advice={advice} />}
+      {props.defense}
       {props.guillotine}
       <TrendingSection advice={advice} now={props.now} />
       {props.children}
@@ -632,7 +831,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
     <section class="ots-card" aria-labelledby="otl-roster-title">
       <h2 id="otl-roster-title">Your roster, projected points this week</h2>
       <ul class="otl-rows">
-        {advice.roster.map((player) => (
+        {advice.roster.map(asShown).map((player) => (
           <li key={player.playerId}>
             <Pic player={player} />
             <span class="otl-row-words">
@@ -648,7 +847,11 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
                 ]}
               />
             </span>{" "}
-            <Figure>{shownPoints(player).toFixed(1)}</Figure>
+            {player.unrated === true ? (
+              <span class="otl-team-sub">not rated</span>
+            ) : (
+              <Figure>{shownPoints(player).toFixed(1)}</Figure>
+            )}
           </li>
         ))}
       </ul>
@@ -656,24 +859,72 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
   );
 }
 
-const NO_STREAM = "No defense swap to make this week beyond any move above.";
+const noStreamText = (advice: WaiverAdvice): string =>
+  `No defense swap to make this week${advice.moves.length > 0 ? " beyond the moves above" : ""}.`;
+
+const streamJob = (stream: WaiverStream) => ({
+  ...(stream.addable === "no" ? {} : { mark: streamMark(stream) }),
+  claim: stream.addable === "claim",
+});
+
+const moveJob = (move: WaiverMove) => ({
+  ...(move.addable === "no" ? {} : { mark: pickupMark(move) }),
+  claim: move.addable === "claim",
+});
+
+/** The moves not marked done, and every one marked: moves, the defense and IR, listed at
+ * the end of the moves card. `all`: there is nothing left that isn't marked. */
+function useWaiverMarks(advice: WaiverAdvice) {
+  const marks = useContext(MarksContext);
+  const isDone = (job: { readonly mark?: string; readonly claim?: boolean }): boolean =>
+    marks !== null && isMarked(marks, job);
+  const back = advice.irReturns ?? [];
+  const streams = streamed(advice);
+  const added = (p: WaiverMove | WaiverStream): string =>
+    `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`;
+  const marked: MarkedJob[] = [
+    ...back.flatMap((b) => {
+      const mark = `ir-${b.player.playerId}`;
+      return isDone({ mark }) ? [{ mark, what: `Move ${b.player.name} out of IR` }] : [];
+    }),
+    ...advice.moves
+      .filter((move) => isDone(moveJob(move)))
+      .map((move) => ({ mark: pickupMark(move), what: added(move) })),
+    ...streams
+      .filter((stream) => isDone(streamJob(stream)))
+      .map((stream) => ({ mark: streamMark(stream), what: added(stream) })),
+  ];
+  const moves = advice.moves.filter((move) => !isDone(moveJob(move)));
+  const listed = back.length + advice.moves.length + streams.length;
+  return { moves, marked, all: marked.length > 0 && marked.length === listed };
+}
 
 /** This week's defense swaps from the betting line, apart from the moves above. Shown
  * whenever the lines were read, so "no swap" reads differently from "no lines". */
 function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
+  const marks = useContext(MarksContext);
   // A server from before the stream sends neither field.
   if (!advice.linesAt) return null;
-  const streams = advice.streams;
+  const streams = advice.streams.filter(
+    (stream) => marks === null || !isMarked(marks, streamJob(stream)),
+  );
+  // Every defense listed is marked done: it stands with the done moves, and no card here.
+  if (streams.length === 0 && advice.streams.length > 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
       {streams.length === 0 ? (
-        <p>{NO_STREAM}</p>
+        <p>{noStreamText(advice)}</p>
       ) : (
         <ul class="otl-jobs">
           {streams.map((stream) => (
             <li key={stream.add.playerId} class="otl-advice otl-row">
               <MoveRow move={streamMove(stream)} />
+              <DoneButton
+                mark={streamJob(stream).mark}
+                what={streamMove(stream).first.text}
+                claim={stream.addable === "claim"}
+              />
             </li>
           ))}
         </ul>
@@ -692,6 +943,7 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
       The defense is for this week only, from the betting line, in default scoring (not your
       league's). Betting lines from <a href="https://github.com/nflverse/nflverse-data">nflverse</a>{" "}
       (CC BY 4.0){age === "" ? "" : `, read ${age.replace(" old", " ago")}`}.
+      {streamed(props.advice).map((stream) => ` By the line: ${lineTotals(stream)}.`)}
     </p>
   );
 }
@@ -774,7 +1026,13 @@ function TrendItem(props: {
   return (
     <li class="otl-advice otl-row">
       <PlayerRow
-        first={<Half player={trend.player} text={trend.player.name} note={about(trend.player)} />}
+        first={
+          <Half
+            player={trend.player}
+            text={trend.player.name}
+            note={about(asShown(trend.player))}
+          />
+        }
         tags={[
           ...(props.suggested ? [{ short: "Suggested above" }] : []),
           ...(!props.suggested && trend.worthClaim
@@ -823,46 +1081,62 @@ function IrNotices(props: {
   readonly returns: WaiverAdvice["irReturns"] | undefined;
   /** Nobody can be added in this league anyway, so that is no reason to do it. */
   readonly addsOff: boolean;
+  /** The team holds more players than the league allows. */
+  readonly over: WaiverAdvice["overRoster"];
 }): JSX.Element {
+  const marks = useContext(MarksContext);
+  const returns = (props.returns ?? []).filter(
+    (back) => marks === null || !isMarked(marks, { mark: `ir-${back.player.playerId}` }),
+  );
   return (
     <>
-      {(props.returns ?? []).map((back) => (
-        <p key={back.player.playerId} class="otl-ir">
-          {back.drop?.playerId === back.player.playerId ? (
-            <>
-              <strong>Drop {back.player.name}</strong>.{" "}
-              {props.addsOff
-                ? "He may not stay in IR, and your roster has no room for him."
-                : "He may not stay in IR, your roster has no room for him, and you can't add anyone while he's there."}
-            </>
-          ) : (
-            <>
-              <strong>Move {back.player.name} out of IR</strong>.{" "}
-              {props.addsOff
-                ? "He may not stay there."
-                : "He may not stay there, and you can't add anyone until he's out."}
-              {irRoom(back)}
-            </>
-          )}
-        </p>
+      {returns.map((back) => (
+        <div key={back.player.playerId}>
+          <p class="otl-ir">
+            {back.drop?.playerId === back.player.playerId ? (
+              <>
+                <strong>Drop {back.player.name}</strong>.{" "}
+                {props.addsOff
+                  ? "He may not stay in IR, and your roster has no room for him."
+                  : "He may not stay in IR, your roster has no room for him, and you can't add anyone while he's there."}
+              </>
+            ) : (
+              <>
+                <strong>Move {back.player.name} out of IR</strong>.{" "}
+                {props.addsOff
+                  ? "He may not stay there."
+                  : "He may not stay there, and you can't add anyone until he's out."}
+                {irRoom(back, props.over)}
+              </>
+            )}
+          </p>
+          <DoneButton
+            mark={`ir-${back.player.playerId}`}
+            what={`Move ${back.player.name} out of IR`}
+          />
+        </div>
       ))}
     </>
   );
 }
 
 /** How room is made for a player coming out of IR ("" when there is an open spot). */
-function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
+function irRoom(
+  back: NonNullable<WaiverAdvice["irReturns"]>[number],
+  over: WaiverAdvice["overRoster"],
+): string {
   if (back.noRoom) {
     return " Your roster is full, and we can't suggest who to drop without projections for defensive players, so choose who goes yourself.";
   }
   if (back.toIr !== null) return ` Move ${back.toIr.name} to IR to make room.`;
-  return back.drop === null ? "" : ` Drop ${back.drop.name} to make room.`;
+  if (back.drop !== null) return ` Drop ${back.drop.name} to make room.`;
+  return over ? " That needs one more open spot." : "";
 }
 
 export const waiversTab: LeagueTab = {
   id: "waivers",
   label: "Waivers",
-  css: ALERTS_CSS,
+  css: `${MARKED_CSS}${WAIVERS_CSS}`,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}

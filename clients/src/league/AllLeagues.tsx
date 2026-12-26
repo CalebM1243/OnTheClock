@@ -4,8 +4,13 @@
  * that league's own This week. The leagues are read one at a time (all-leagues.ts), and the
  * cards change places once, when all are in, never while the person is using the page.
  */
+import type { OverRosterOut } from "../core/api.gen";
+import { tooMany } from "./OverRosterCard";
+import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+
+import { keptEspnLeague } from "../site/espn-names";
 
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
@@ -14,10 +19,11 @@ import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
 import { aimWords, outcomeOf, outOf, SITES, teamsLeftText } from "./guillotine-week";
 import {
+  allMarked,
   allSet,
   BUSY_MS,
-  firstLock,
   inOrder,
+  jobsOf,
   KEEP_MS,
   leagueKey,
   loadMyLeagues,
@@ -26,8 +32,13 @@ import {
   type LeagueWeek,
   type MyLeague,
   type MyLeagues,
+  withLastWeek,
 } from "./all-leagues";
+import { lastShown } from "./news-day";
+import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
+import { useOrder } from "./card-order";
+import { Finished, forgetFinishes } from "./FinishedLeagues";
 import { chance, RAIN_RETRY_MS } from "./Lineup";
 import { dayAndTime } from "./move-row";
 import { StatusTag } from "../ui/StatusTag";
@@ -39,17 +50,23 @@ import {
   ESPN_CHOICE_KEY,
   loadPlatform,
 } from "./load";
+import { neverAnswered } from "./linked";
 import { Loading } from "./Loading";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
 import { barChances, resultText, stageOf } from "./MatchupCard";
+import { ownName } from "./names";
 import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
-import type { Job, Work } from "./this-week";
+import { dueFirst, dueOf, oneDefense, withoutDone, type Job, type Work } from "./this-week";
+import { marksOf } from "./marked-done";
+import { allMarkedText, canMark, shownOf, whoseMarks } from "./marked";
 import type { TextStore } from "../dashboard/remembered";
-import { LEAGUES_LABEL, rememberCount } from "./league-count";
+import { keepDrafts } from "./draft-note";
+import { LEAGUES_LABEL, myUsername, rememberCount } from "./league-count";
 
 export { ALL_LEAGUES_CSS } from "./all-leagues.styles";
 export { loadMyLeagues } from "./all-leagues";
+export { keepDrafts } from "./draft-note";
 
 interface Kept {
   readonly week: LeagueWeek;
@@ -60,10 +77,11 @@ interface Kept {
 const kept = new Map<string, Kept>();
 const keptLists = new Map<string, MyLeagues>();
 
-/** For tests: nothing is kept from the page before. */
+/** Read everything again: a tapped alert about several leagues (and tests). */
 export function forgetWeeks(): void {
   kept.clear();
   keptLists.clear();
+  forgetFinishes();
 }
 
 interface Reading {
@@ -76,7 +94,19 @@ interface Reading {
 function startReader(
   load: (league: MyLeague) => Promise<LeagueWeek>,
   keep: (league: MyLeague, week: LeagueWeek) => void,
+  /** What the cards can do without: read once none is waiting for its own reads. */
+  more: (league: MyLeague, week: LeagueWeek) => Promise<void>,
 ) {
+  const extras: [MyLeague, LeagueWeek][] = [];
+  let telling = false;
+  const tell = async (): Promise<void> => {
+    if (telling) return;
+    telling = true;
+    for (let extra = extras.shift(); extra && !stopped; extra = extras.shift()) {
+      await more(...extra);
+    }
+    telling = false;
+  };
   const queue: MyLeague[] = [];
   const askedForRain = new Set<string>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -98,7 +128,8 @@ function startReader(
     later(RAIN_RETRY_MS, () => add([league]));
   };
   const next = async (): Promise<void> => {
-    if (reading || queue.length === 0) return;
+    if (reading) return;
+    if (queue.length === 0) return void tell();
     reading = true;
     const league = queue[0] as MyLeague;
     const week = await load(league);
@@ -113,6 +144,7 @@ function startReader(
     }
     queue.shift();
     rainToo(league, week);
+    extras.push([league, week]);
     reading = false;
     void next();
   };
@@ -140,13 +172,31 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
     // A lost answer never replaces a good one that is on screen; "last week's read", a
     // finished season or a refused key does, or old advice would stay up.
     const lost = week.kind === "problem" || week.kind === "busy";
-    if (!lost || kept.get(id(league))?.week.kind !== "ok") {
-      kept.set(id(league), { week, at: week.kind === "ok" ? now() : -Infinity });
+    const was = kept.get(id(league))?.week;
+    // Last week's line stays while the rest is read again.
+    const next =
+      week.kind === "ok" && week.last === undefined && was?.kind === "ok"
+        ? { ...week, last: was.last }
+        : week;
+    if (!lost || was?.kind !== "ok") {
+      kept.set(id(league), { week: next, at: week.kind === "ok" ? now() : -Infinity });
     }
     draw((n) => n + 1);
   };
   useEffect(() => {
-    const mine = startReader((league) => loadWeek({ fetch, serverUrl, token }, league), keep);
+    const at = { fetch, serverUrl, token };
+    const mine = startReader(
+      (league) => loadWeek(at, league),
+      keep,
+      async (league, week) => {
+        const fuller = await withLastWeek(at, league, week, now);
+        // Onto the week that is kept now: it may have been read again meanwhile.
+        const was = kept.get(id(league));
+        if (fuller.kind !== "ok" || was?.week.kind !== "ok") return;
+        kept.set(id(league), { ...was, week: { ...was.week, last: fuller.last } });
+        draw((n) => n + 1);
+      },
+    );
     reader.current = mine;
     const isOldRead = (league: MyLeague): boolean =>
       now() - (kept.get(id(league))?.at ?? -Infinity) >= KEEP_MS;
@@ -237,7 +287,7 @@ function Gone(props: { readonly work: Work; readonly lineup: LineupOut }): JSX.E
   const out = week === null ? "Your team is out" : `Out in week ${week}`;
   return (
     <div class="ola-match">
-      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine plain />
       <span class="ola-words">
         <strong>{lineup.team}</strong>
         <span class="ola-line">
@@ -262,9 +312,9 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
   return (
     <>
       <div class="ola-match">
-        <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+        <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine plain />
         <span class="ola-words">
-          <strong>{lineup.team}</strong>
+          <strong>{ownName(lineup.team)}</strong>
           <MatchLine lineup={lineup} />
         </span>
         {bar !== null && (
@@ -291,6 +341,28 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
   );
 }
 
+/** A team over the limit: that comes before any lineup change. */
+function DropFirst(props: { readonly over: OverRosterOut; readonly more: number }): JSX.Element {
+  const { over, more } = props;
+  const [player] = over.drop;
+  const rest = over.drop.length - 1;
+  const named = player && `Drop ${player.name}${rest > 0 ? ` and ${rest} more` : ""}`;
+  return (
+    <div class="ola-job">
+      {player !== undefined && <Pic player={player} />}
+      <span class="ola-words">
+        <strong>{over.pickupsOnly ? "Drop a player to add one" : "Drop a player first"}</strong>
+        <span class="ola-detail ola-who">{named ?? tooMany(over.count)}</span>
+      </span>
+      {more > 0 && (
+        <span class="ola-worth">
+          <small>{more} more to do</small>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** The first thing to do, as its own page words it, and how many more there are. */
 function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Element {
   const { job, more } = props;
@@ -301,11 +373,13 @@ function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Elem
       <span class="ola-words">
         <span class="op-name-line">
           <strong>{first.text}</strong>{" "}
-          {first.player?.injury && <StatusTag status={first.player.injury} />}
+          {first.player?.injury && <StatusTag status={first.player.injury} beside={first.text} />}
         </span>
         <span class="op-name-line">
           <span class="ola-detail">{second?.text ?? job.notes[0]}</span>{" "}
-          {second?.player?.injury && <StatusTag status={second.player.injury} />}
+          {second?.player?.injury && (
+            <StatusTag status={second.player.injury} beside={second.text} />
+          )}
         </span>
       </span>
       <span class="ola-worth">
@@ -318,12 +392,6 @@ function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Elem
   );
 }
 
-const jobsOf = (work: Work): readonly Job[] => [
-  ...work.ir,
-  ...work.jobs,
-  ...(work.picked?.pickups ?? []),
-];
-
 /** Why there is nothing to do or to show. */
 function Quiet(props: { readonly children: ComponentChildren }): JSX.Element {
   return <p class="ola-quiet">{props.children}</p>;
@@ -333,9 +401,7 @@ function Again(props: { readonly children: string; readonly onAgain: () => void 
   return (
     <div class="ola-again">
       <span>{props.children}</span>
-      <button type="button" class="ot-btn" onClick={props.onAgain}>
-        Try again
-      </button>
+      <AgainButton what={props.children} onClick={props.onAgain} />
     </div>
   );
 }
@@ -343,9 +409,36 @@ function Again(props: { readonly children: string; readonly onAgain: () => void 
 const LAST_WEEK =
   "This is last week's read. Open the league on ESPN on your computer to see this week.";
 
+/** The job a card shows and how many others there are; two defenses for one spot are one. */
+function toSay(work: Work, now: number) {
+  const jobs = jobsOf(work);
+  const listed = jobs.length - (work.twin ? 1 : 0);
+  return { first: dueFirst(jobs, now), listed, more: listed - 1 };
+}
+
+/** How last week ended, or its place until that is read. */
+function LastNews(props: {
+  readonly last: LastWeek | null | undefined;
+  readonly week: number | undefined;
+  readonly now: number;
+}): JSX.Element | null {
+  const { last, lastComing } = lastShown(props.last, props.now, props.week);
+  if (lastComing)
+    return (
+      <p class="ola-news" data-wait aria-hidden="true">
+        <span>Last week: won 111.1 to 111.1</span>
+      </p>
+    );
+  if (!last || !(props.now < last.until)) return null;
+  return (
+    <p class="ola-news">Last week: {last.short.charAt(0).toLowerCase() + last.short.slice(1)}</p>
+  );
+}
+
 /** What stands under the league's name, by what is known of its week. */
 function WeekPart(props: {
   readonly week: Exclude<LeagueWeek, { kind: "needs-key" }>;
+  readonly now: number;
   readonly onAgain: () => void;
 }): JSX.Element {
   const { week, onAgain } = props;
@@ -355,12 +448,19 @@ function WeekPart(props: {
     return <Quiet>{week.message === ESPN_REOPEN ? LAST_WEEK : week.message}</Quiet>;
   if (week.kind === "problem")
     return <Again onAgain={onAgain}>We couldn&apos;t load this league.</Again>;
-  const { work, missing } = week;
-  const [first, ...rest] = jobsOf(work);
+  const { work, missing, last } = week;
+  // The job due first; without any time, the one its own page lists first.
+  const { first, listed, more } = toSay(work, props.now);
   return (
     <>
+      <LastNews last={last} week={work.mine?.week} now={props.now} />
       <Match work={work} />
-      {first !== undefined && <FirstJob job={first} more={rest.length} />}
+      {listed === 0 && allMarked(work) && <Quiet>{allMarkedText(work.done.length)}</Quiet>}
+      {work.over ? (
+        <DropFirst over={work.over} more={listed} />
+      ) : (
+        first !== undefined && listed > 0 && <FirstJob job={first} more={more} />
+      )}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
   );
@@ -379,11 +479,34 @@ function Waiting(): JSX.Element {
   );
 }
 
+/** By when the card's job has to be done (ms), `null` without a time. */
+function byWhen(work: Work, now: number): number | null {
+  const job = work.count === 0 ? undefined : dueFirst(jobsOf(work), now);
+  const due = job === undefined ? Infinity : dueOf(job, now);
+  return due === Infinity ? null : due;
+}
+
+/** A league's week without the jobs marked done on its own page. */
+function unmarked(
+  week: LeagueWeek | null,
+  league: MyLeague,
+  at: Pick<AllLeaguesProps, "storage" | "token" | "now">,
+): LeagueWeek | null {
+  if (week?.kind !== "ok") return week;
+  const { platform, leagueId } = league;
+  const { mine, theirs } = week.work;
+  const shown = shownOf(platform, { lineup: mine, advice: theirs }, at.now());
+  if (shown === null) return { ...week, work: oneDefense(week.work) };
+  const done = marksOf(whoseMarks({ ...at, platform, leagueId }), shown);
+  const isDone = (job: Job): boolean =>
+    job.mark !== undefined && canMark(platform, job.claim === true) && done.has(job.mark);
+  return { ...week, work: oneDefense(withoutDone(week.work, isDone)) };
+}
+
 /** What stands at the end of the league's name: by when, or that all is done. */
 function Corner(props: { readonly week: LeagueWeek | null; readonly now: number }) {
   if (props.week?.kind !== "ok") return null;
-  const { mine } = props.week.work;
-  const at = firstLock(mine);
+  const at = byWhen(props.week.work, props.now);
   if (at !== null)
     return (
       <span class="ola-by">
@@ -400,8 +523,19 @@ function Corner(props: { readonly week: LeagueWeek | null; readonly now: number 
 }
 
 function draftText(league: MyLeague, now: number): string {
+  if (league.onNow === true) return "Drafting now";
   if (league.draftAt === null || league.draftAt < now) return "Hasn't drafted yet";
   return `Drafts ${dayAndTime(new Date(league.draftAt).toISOString(), now)}`;
+}
+
+/** "scores from Sun 11:22 AM" once games have begun or ended since ESPN was read, "" otherwise:
+ * those scores are not the game's, however new the read is. */
+function behind(lineup: LineupOut | null): string {
+  const live = lineup?.live;
+  // "read" is also a matchup of two weeks, whose scores can be new.
+  if (!live || stageOf(lineup) !== "read" || !(live.unscored || live.ended)) return "";
+  const at = live.asOf === null ? "" : dayAndTime(live.asOf);
+  return at === "" ? "older scores" : `scores from ${at}`;
 }
 
 function LeagueCard(props: {
@@ -414,9 +548,10 @@ function LeagueCard(props: {
 }): JSX.Element {
   const { league, reading, now } = props;
   const week = reading.weekOf(league);
-  // Said when it matters, as the league's own pages do; what is that old is not live.
-  const read = isOld(league.readAt, now) ? ageText(league.readAt, now) : "";
   const mine = week?.kind === "ok" ? week.work.mine : null;
+  // Said when it matters, as the league's own pages do; what is that old is not live.
+  const stale = behind(mine);
+  const read = stale || (isOld(league.readAt, now) ? ageText(league.readAt, now) : "");
   const live = read === "" && mine !== null && stageOf(mine) === "live";
   return (
     <li class="ots-card ola-card">
@@ -426,7 +561,7 @@ function LeagueCard(props: {
             {league.name}
           </button>
         </h2>
-        <span class="ola-site">
+        <span class="ola-site" data-behind={stale !== ""}>
           {SITE[league.platform]}
           {read !== "" && ` · ${read}`}
           {live && (
@@ -442,7 +577,7 @@ function LeagueCard(props: {
         {league.undrafted ? (
           <Quiet>{draftText(league, now)}</Quiet>
         ) : week?.kind === "needs-key" ? null : week !== null ? (
-          <WeekPart week={week} onAgain={() => reading.read(league)} />
+          <WeekPart week={week} now={now} onAgain={() => reading.read(league)} />
         ) : props.byHand ? (
           <button type="button" class="ot-btn ola-check" onClick={() => reading.read(league)}>
             Check this league
@@ -459,6 +594,27 @@ function LeagueCard(props: {
 const notLoaded = (week: LeagueWeek | null): boolean =>
   week?.kind === "problem" || (week?.kind === "ok" && week.missing !== null);
 
+/** How many leagues nobody can speak for: ", 1 not read this week" for an old read of ESPN,
+ * a Yahoo league to connect again or an answer that was lost. */
+function unread(weeks: readonly (LeagueWeek | null)[]): string {
+  const n = weeks.filter(
+    (week) =>
+      week?.kind === "problem" ||
+      week?.kind === "needs-key" ||
+      (week?.kind === "quiet" && week.message === ESPN_REOPEN),
+  ).length;
+  return n === 0 ? "" : `, ${n} not read this week`;
+}
+
+/** What is said where no league needs anything. */
+function quietSummary(works: readonly Work[], leagues: number, lost: string): string {
+  const marked = works.some((work) => work.done.length > 0);
+  if (works.length === leagues && works.every((work) => allSet(work) || allMarked(work))) {
+    return marked ? "Nothing left to do in any league" : "All set in every league";
+  }
+  return `${marked ? "Nothing left to do" : "Nothing to do right now"}${lost}`;
+}
+
 /** "2 of 4 leagues need something", said once all have been looked at. The leagues past the
  * ten read by themselves count once they have been checked. */
 function summary(
@@ -474,10 +630,13 @@ function summary(
     return week?.kind === "ok" ? [week.work] : [];
   });
   const need = works.filter((work) => work.count > 0).length;
+  const lost = unread(read.map(reading.weekOf));
+  if (need > 0 && lost !== "")
+    return `${need} ${need === 1 ? "league needs" : "leagues need"} something${lost}`;
   if (need > 0) {
     if (leagues.length === 1) return "1 league needs something";
     return need === leagues.length
-      ? `All ${need} leagues need something`
+      ? `${need === 2 ? "Both" : `All ${need}`} leagues need something`
       : `${need} of ${read.length} leagues ${need === 1 ? "needs" : "need"} something`;
   }
   const bad = read.map(reading.weekOf).filter(notLoaded).length;
@@ -487,18 +646,18 @@ function summary(
       ? "Your leagues didn't fully load"
       : `${bad} of ${read.length} leagues didn't fully load`;
   }
-  return works.length === leagues.length && works.every(allSet)
-    ? "All set in every league"
-    : "Nothing to do right now";
+  return quietSummary(works, leagues.length, lost);
 }
 
-/** The list of leagues, read once per visit. */
-function useMyLeagues(props: AllLeaguesProps): {
+/** The list of leagues, read once per visit. The one kept from before shows at once. */
+export function useMyLeagues(
+  props: Pick<AllLeaguesProps, "fetch" | "serverUrl" | "token" | "storage" | "now">,
+): {
   readonly mine: MyLeagues | null;
   readonly again: () => void;
 } {
   const { fetch, serverUrl, token, storage, now } = props;
-  const username = loadChoice(storage)?.username ?? null;
+  const username = myUsername(storage);
   const who = [serverUrl, token, username ?? ""].join(" ");
   const [mine, setMine] = useState<MyLeagues | null>(() => keptLists.get(who) ?? null);
   const [round, setRound] = useState(0);
@@ -507,6 +666,7 @@ function useMyLeagues(props: AllLeaguesProps): {
     void loadMyLeagues({ fetch, serverUrl, token }, username).then((found) => {
       if (!live) return;
       rememberCount(storage, found, now());
+      keepDrafts(storage, found, now());
       if (found.failed.length === 0 && found.needsKey === null) keptLists.set(who, found);
       setMine((was) => (JSON.stringify(was) === JSON.stringify(found) ? was : found));
     });
@@ -517,47 +677,21 @@ function useMyLeagues(props: AllLeaguesProps): {
   return { mine, again: () => setRound((n) => n + 1) };
 }
 
-/** The order the cards are in: it settles when every league has been looked at, and stays
- * while the person is scrolling or has touched the page. */
-function useOrder(
-  leagues: readonly MyLeague[],
-  first: readonly MyLeague[],
-  reading: Reading,
-): readonly MyLeague[] {
-  const [order, setOrder] = useState<readonly string[] | null>(null);
-  const touched = useRef(false);
-  useEffect(() => {
-    const touch = (): void => {
-      touched.current = true;
-    };
-    const events = ["pointerdown", "keydown", "wheel", "touchmove"] as const;
-    events.forEach((name) => addEventListener(name, touch, { passive: true }));
-    return () => events.forEach((name) => removeEventListener(name, touch));
-  }, []);
-  const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
-  const best = inOrder(leagues, reading.weekOf).map(leagueKey);
-  useEffect(() => {
-    if (settled && !touched.current) setOrder(best);
-  }, [settled, best.join()]);
-  if (order === null) return leagues;
-  const at = new Map(order.map((key, i) => [key, i]));
-  const place = (league: MyLeague): number => at.get(leagueKey(league)) ?? order.length;
-  return [...leagues].sort((a, b) => place(a) - place(b));
-}
-
-const NONE: readonly MyLeague[] = [];
-
 function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Element {
   const { mine } = props;
-  const reading = useWeeks(props, mine.leagues);
+  const read = useWeeks(props, mine.leagues);
+  const reading: Reading = {
+    read: read.read,
+    weekOf: (league) => unmarked(read.weekOf(league), league, props),
+  };
   const first = readFirst(mine.leagues);
   const refused = mine.leagues.map(reading.weekOf).find((week) => week?.kind === "needs-key");
   const over = (league: MyLeague): boolean =>
     league.over || reading.weekOf(league)?.kind === "over";
   const active = mine.leagues.filter((league) => !over(league));
   const playing = active.filter(canRead);
-  const shown = useOrder(active.length === 0 ? NONE : active, first, reading);
-  const ended = mine.leagues.filter(over);
+  const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
+  const shown = useOrder(active, inOrder(active, reading.weekOf, props.now()), settled);
   const card = (league: MyLeague): JSX.Element => (
     <LeagueCard
       key={leagueKey(league)}
@@ -576,28 +710,13 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {summary(playing, first, reading)}
         </p>
       )}
-      <ul class="ola-list">{shown.map(card)}</ul>
-      {ended.length > 0 && (
-        <details class="otl-more ola-ended">
-          <summary>
-            {ended.length === 1 ? "1 finished league" : `${ended.length} finished leagues`}
-          </summary>
-          <ul class="ola-list">
-            {ended.map((league) => (
-              <li key={leagueKey(league)} class="ots-card ola-card">
-                <div class="ola-head">
-                  <h2>
-                    <button type="button" class="ola-open" onClick={() => props.onOpen(league)}>
-                      {league.name}
-                    </button>
-                  </h2>
-                  <span class="ola-site">{SITE[league.platform]}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {shown.length > 0 && <ul class="ola-list">{shown.map(card)}</ul>}
+      <Finished
+        {...props}
+        ended={mine.leagues.filter(over)}
+        active={active}
+        playing={playing.length > 0}
+      />
     </>
   );
 }
@@ -633,7 +752,9 @@ function Other(props: { readonly chooser: ChooserProps }): JSX.Element {
 function lastUsed(storage: TextStore): OpenedLeague | null {
   if (loadPlatform(storage) === "espn") {
     const leagueId = storage.getItem(ESPN_CHOICE_KEY);
-    return leagueId === null ? null : { platform: "espn", leagueId, name: "", username: null };
+    if (leagueId === null) return null;
+    const name = keptEspnLeague(storage, leagueId)?.name ?? "";
+    return { platform: "espn", leagueId, name, username: null };
   }
   const choice = loadChoice(storage);
   return choice === null
@@ -650,9 +771,15 @@ function lastUsed(storage: TextStore): OpenedLeague | null {
 function LastUsed(
   props: AllLeaguesProps & { readonly mine: MyLeagues | null },
 ): JSX.Element | null {
-  const last = lastUsed(props.storage);
+  const used = lastUsed(props.storage);
+  // One a link named and that never answered gets no card.
+  const last =
+    used !== null && neverAnswered(props.storage, used.platform, used.leagueId) ? null : used;
+  // Listed, or renewed into a league that is: last year's would show its name twice.
   const listed = props.mine?.leagues.some(
-    (league) => league.platform === last?.platform && league.leagueId === last.leagueId,
+    (league) =>
+      league.platform === last?.platform &&
+      (league.leagueId === last.leagueId || league.renewedFrom === last.leagueId),
   );
   if (last === null || listed === true) return null;
   return (

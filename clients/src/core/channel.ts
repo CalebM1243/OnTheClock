@@ -25,7 +25,10 @@
  *   browser nothing: no close arrives, and the socket looks open for minutes while
  *   the board on the panel goes stale. A server that says `beatSeconds` on its board
  *   sends something at least that often, so hearing nothing for `QUIET_BEATS` beats
- *   (at least `QUIET_MIN_MS`) means the connection is gone;
+ *   (at least `QUIET_MIN_MS`) means the connection is gone. When the page is looked at
+ *   again or the network comes back (`online()`), one beat late is enough: a phone that
+ *   was locked, or in another app, or changed networks, comes back to a dead connection
+ *   that still looks open, and the person looks now;
  * - a close code that trying again cannot fix (wrong token, no such draft, a client
  *   bug) stops it at once.
  *
@@ -58,6 +61,9 @@ export interface Timers {
   clear(handle: unknown): void;
   /** Milliseconds from any fixed point; only differences are used. */
   now(): number;
+  /** The same by the wall clock, which goes on while a phone sleeps (`Date.now` unless
+   * a test gives its own). */
+  wall?(): number;
 }
 
 export type StopReason =
@@ -204,6 +210,10 @@ export const QUIET_MIN_MS = 15_000;
 /** The longest a server's beat is believed (a longer one would leave a dead connection
  * unnoticed for minutes). */
 const BEAT_MAX_SECONDS = 60;
+/** Looked at again: a beat may be this late before the connection counts as gone. */
+export const LOOK_LATE_MS = 1_000;
+/** ... and what arrived meanwhile has this long to be read first. */
+export const LOOK_MIN_MS = 700;
 
 export class ChannelClient {
   private readonly url: string;
@@ -230,6 +240,9 @@ export class ChannelClient {
    * sends no beats, so silence means nothing). */
   private quietMs: number | null = null;
   private quietTimer: unknown = null;
+  private beatMs = 0;
+  /** When the last message came, by the wall clock. */
+  private lastHeard = 0;
 
   constructor(private readonly options: ChannelOptions) {
     this.url = channelUrl(options.baseUrl, options.draftId);
@@ -264,9 +277,9 @@ export class ChannelClient {
     this.open();
   }
 
-  /** The browser says the network is back: try now instead of waiting out the
-   * back-off, or start again if it had given up. An open channel is left alone (if it
-   * died with the network, its silence ends it). */
+  /** The browser says the network is back, or the page is looked at again: try now
+   * instead of waiting out the back-off, or start again if it had given up. An open
+   * channel stays, but has to say something soon (`doubt`). */
   online(): void {
     const phase = this.current.phase;
     if (phase === "waiting") {
@@ -275,7 +288,23 @@ export class ChannelClient {
       this.open();
     } else if (phase === "stopped" && this.current.reason === "gaveUp") {
       this.retry();
+    } else if (phase === "open") {
+      this.doubt();
     }
+  }
+
+  /** An open connection that may have died while nobody looked: it has one beat to show
+   * that it is alive, not three, and is then made again without a wait. */
+  private doubt(): void {
+    const socket = this.socket;
+    if (socket === null || this.quietMs === null) return;
+    const silent = this.wall() - this.lastHeard;
+    const left = Math.max(LOOK_MIN_MS, this.beatMs + LOOK_LATE_MS - silent);
+    this.awaitWord(socket, Math.min(left, this.quietMs), true);
+  }
+
+  private wall(): number {
+    return this.timers.wall?.() ?? Date.now();
   }
 
   /** The browser says the network is gone: drop an open or connecting channel and go
@@ -363,14 +392,20 @@ export class ChannelClient {
   /** Something came: start counting the silence again (if the server beats). */
   private listen(socket: SocketLike): void {
     this.stopListening();
-    const quietMs = this.quietMs;
-    if (quietMs === null) return;
+    this.lastHeard = this.wall();
+    if (this.quietMs !== null) this.awaitWord(socket, this.quietMs, false);
+  }
+
+  /** The connection counts as gone unless something comes within `ms`. */
+  private awaitWord(socket: SocketLike, ms: number, atOnce: boolean): void {
+    this.stopListening();
     this.quietTimer = this.timers.set(() => {
       this.quietTimer = null;
       if (this.socket !== socket) return;
       this.drop();
       this.afterClose(1006, "the server went quiet");
-    }, quietMs);
+      if (atOnce) this.online();
+    }, ms);
   }
 
   private open(): void {
@@ -428,6 +463,7 @@ export class ChannelClient {
       if (result.message.type === "live") {
         this.takesHints = result.message.takesHints === true;
         this.quietMs = quietFor(result.message.beatSeconds);
+        this.beatMs = beatFor(result.message.beatSeconds);
       }
       this.listen(socket);
       if (result.message.type === "beat") return; // only says the connection is alive
@@ -505,7 +541,12 @@ export class ChannelClient {
 /** How long a connection to a server that beats every `beatSeconds` may be silent;
  * null when the server says nothing of beats (an older one: it sends none). */
 export function quietFor(beatSeconds: unknown): number | null {
-  if (typeof beatSeconds !== "number" || !(beatSeconds > 0)) return null;
-  const beat = Math.min(beatSeconds, BEAT_MAX_SECONDS) * 1000;
-  return Math.max(QUIET_MIN_MS, QUIET_BEATS * beat);
+  const beat = beatFor(beatSeconds);
+  return beat === 0 ? null : Math.max(QUIET_MIN_MS, QUIET_BEATS * beat);
+}
+
+/** The server's beat in milliseconds, 0 when it sends none. */
+function beatFor(beatSeconds: unknown): number {
+  if (typeof beatSeconds !== "number" || !(beatSeconds > 0)) return 0;
+  return Math.min(beatSeconds, BEAT_MAX_SECONDS) * 1000;
 }

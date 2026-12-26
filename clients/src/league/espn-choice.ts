@@ -26,6 +26,20 @@ export function chosenEspnLeague(store: { getItem(key: string): string | null })
   return kept !== null && /^\d{1,12}$/.test(kept) ? kept : null;
 }
 
+/** Keeps the league a tab opens by itself. Once its read expires the list is empty, and the
+ * button to open it on ESPN still needs its number. */
+export function keepOpenedEspnLeague(
+  store: { getItem(key: string): string | null; setItem(key: string, value: string): void },
+  leagueId: string,
+): void {
+  if (chosenEspnLeague(store) !== null) return;
+  try {
+    store.setItem(ESPN_CHOICE_KEY, leagueId);
+  } catch {
+    // A full or blocked store only loses the number.
+  }
+}
+
 export function useEspnChoice(props: {
   readonly serverUrl: string;
   readonly storage: {
@@ -64,6 +78,7 @@ export function useEspnChoice(props: {
         return;
       }
       const league = result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0];
+      if (league !== undefined) keepOpenedEspnLeague(storage, league.leagueId);
       setChoice(
         league === undefined ? { kind: "none" } : { kind: "league", leagueId: league.leagueId },
       );

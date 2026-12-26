@@ -1,6 +1,8 @@
 // Runs the browser checks (tests/e2e/*.e2e.mjs) of one part: `node scripts/run-e2e.mjs <part>`.
 // A new check needs only its file: it joins "rest" by itself. a11y and league-pages are
-// parts of their own (they are the two long ones); everything else is "rest".
+// parts of their own (they are the two long ones), and the slowest of the others are "slow";
+// everything else is "rest". When "rest" nears its limit in CI (clients.yml), move its slowest
+// files to "slow".
 //
 // Files run a few at a time, each in its own process group. A file that fails does not stop
 // the others; a file that outlasts the limit is killed together with the browser it started
@@ -15,8 +17,24 @@ import { readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const OWN_PARTS = { a11y: "a11y.e2e.mjs", league: "league-pages.e2e.mjs" };
-export const PARTS = ["a11y", "league", "rest"];
+export const OWN_PARTS = {
+    a11y: ["a11y.e2e.mjs"],
+    league: ["league-pages.e2e.mjs"],
+    // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
+    slow: [
+        "boot-guard.e2e.mjs",
+        "offline.e2e.mjs",
+        "keepers-fill.e2e.mjs",
+        "large-text.e2e.mjs",
+        "google-signin.e2e.mjs",
+        "crowding.e2e.mjs",
+        "espn-league-note.e2e.mjs",
+        "live-board.e2e.mjs",
+        "by-hand-carry.e2e.mjs",
+        "prep-players.e2e.mjs",
+    ],
+};
+export const PARTS = ["a11y", "league", "slow", "rest"];
 // The checks that also run in WebKit (Safari's engine) as a part of their own, with
 // OTC_ENGINE=webkit: `node scripts/run-e2e.mjs webkit`. They are also in "rest", which runs
 // them in Chromium. Only checks that need no extension belong here. boot-guard joins once
@@ -27,29 +45,22 @@ export const WEBKIT_FILES = [
     "practice-top.e2e.mjs",
     "site-frame.e2e.mjs",
     "turned.e2e.mjs",
+    "sheets-by-touch.e2e.mjs",
 ];
-// Slowest first, so the last file started is a short one. A name missing here, or listed
-// here but gone, only changes the order: it is never an error.
-const SLOW_FIRST = ["boot-guard.e2e.mjs", "espn-league-note.e2e.mjs", "by-hand-carry.e2e.mjs"];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
 const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000, "league-pages.e2e.mjs": 8 * 60 * 1000 };
 const AT_ONCE = 2;
 
-/** The check files of `part` (names, slowest first), from the file names in `names`. */
+/** The check files of `part` (names, in the order they run), from the file names in `names`. */
 export function filesOf(part, names) {
     if (part === "webkit") return WEBKIT_FILES.filter((name) => names.includes(name));
     if (!PARTS.includes(part))
         throw new Error(`unknown part "${part}" (one of ${[...PARTS, "webkit"].join(", ")})`);
     const all = names.filter((name) => name.endsWith(".e2e.mjs")).sort();
-    const owned = new Set(Object.values(OWN_PARTS));
-    const mine =
-        part === "rest"
-            ? all.filter((name) => !owned.has(name))
-            : all.filter((name) => name === OWN_PARTS[part]);
-    const rank = (name) =>
-        SLOW_FIRST.includes(name) ? SLOW_FIRST.indexOf(name) : SLOW_FIRST.length;
-    return mine.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    if (part !== "rest") return OWN_PARTS[part].filter((name) => all.includes(name));
+    const owned = new Set(Object.values(OWN_PARTS).flat());
+    return all.filter((name) => !owned.has(name));
 }
 
 /** Kill `child` and everything it started (the browser outlives a killed Node process). */

@@ -55,10 +55,16 @@ export function followInAddress(location: Where, history: Past, draftId: string)
   } catch {
     return;
   }
+  // Followed by choice: a name it once had, or gave up, no longer counts.
+  renamed.get(history)?.delete(draftId);
   if (url.searchParams.get("draft") === draftId) return;
   url.searchParams.set("draft", draftId);
   history.pushState({ [FOLLOW_MARK]: true }, "", url.toString());
 }
+
+/** Drafts that go on under another id. Only the entry the page is on can be renamed; the
+ * ones under it (Find or My team open over the draft) are when Back lands on them. */
+const renamed = new WeakMap<object, Map<string, string>>();
 
 /** The followed draft goes on under another id: the same history entry names it now, so one
  * Back still leaves the draft. Nothing changes when the address names no draft. */
@@ -67,10 +73,28 @@ export function moveInAddress(
   history: Pick<History, "replaceState" | "state">,
   draftId: string,
 ): void {
-  if (draftInAddress(location.href) === null) return;
+  const was = draftInAddress(location.href);
+  if (was === null || was === draftId) return;
+  const names = renamed.get(history) ?? new Map<string, string>();
+  renamed.set(history, names.set(was, draftId));
+  // The id in use now always stands for itself, so no name leads round in a circle.
+  names.delete(draftId);
   const url = new URL(location.href);
   url.searchParams.set("draft", draftId);
   history.replaceState(history.state, "", url.toString());
+}
+
+/** The draft named where Back or Forward landed, under the id it goes by now: an entry that
+ * still has the old one is put right. */
+export function landedInAddress(
+  location: Where,
+  history: Pick<History, "replaceState" | "state">,
+): string | null {
+  const named = draftInAddress(location.href);
+  let now = named;
+  for (let next = now; next !== null; next = renamed.get(history)?.get(next) ?? null) now = next;
+  if (now !== null && now !== named) moveInAddress(location, history, now);
+  return now;
 }
 
 /** Leave the draft for the setup form. Returns true when it went back one history entry

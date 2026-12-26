@@ -16,6 +16,7 @@
  * Nothing here talks to anything; `espn-league.ts` does, and the tests check these
  * on their own.
  */
+import { espnPicture } from "./team-pictures";
 
 export interface LeaguePage {
   readonly leagueId: string;
@@ -161,6 +162,8 @@ export interface WaiverSnapshot {
    * Lineup tab's win odds); absent when the schedule couldn't be read. */
   readonly opponentTeamId?: number;
   readonly matchupWeeks?: number;
+  /** Every game of this matchup by team number, for the league's other scores. */
+  readonly games?: [number, number][];
   /** The last scoring period, playoffs included: no week after it is valued. */
   readonly finalScoringPeriod: number | null;
   /** The league's first scoring period (a Knockout league may start mid-season). */
@@ -207,6 +210,8 @@ export interface SnapshotTeam {
   /** ESPN's team name (never a manager's), and the record so far: the trade
    * analyzer's labels and playoff odds. */
   readonly name?: string;
+  /** The team's picture, only when ESPN's own picture servers hold it. */
+  readonly logo?: string;
   readonly wins?: number;
   readonly losses?: number;
   readonly ties?: number;
@@ -322,7 +327,7 @@ function slotCounts(settings: Json): Record<string, number> {
 }
 
 /** `{ name }` from `settings.name`, or nothing: whole characters, at most 100. */
-function leagueName(settings: Json): { name?: string } {
+export function leagueName(settings: Json): { name?: string } {
   const given = typeof settings.name === "string" ? settings.name.trim() : "";
   const name = Array.from(given).slice(0, 100).join("").trim();
   return name === "" ? {} : { name };
@@ -382,17 +387,22 @@ export function matchupOf(
   league: Json,
   schedule: unknown,
   teamId: number,
-): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks"> {
+): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks" | "games"> {
   const status = isObject(league.status) ? league.status : {};
   const period = int(status.currentMatchupPeriod);
   if (period === null) return {};
   const weeks = matchupWeeks(league, period);
+  const games = gamesIn(schedule, period);
   const other = opponentIn(schedule, period, teamId);
   return {
     ...(weeks === null ? {} : { matchupWeeks: weeks }),
     ...(other === null ? {} : { opponentTeamId: other }),
+    ...(games.length === 0 ? {} : { games }),
   };
 }
+
+/** More than any league plays in one matchup (the server takes no more). */
+const MAX_GAMES = 32;
 
 function matchupWeeks(league: Json, period: number): number | null {
   const settings = isObject(league.settings) ? league.settings : {};
@@ -400,6 +410,18 @@ function matchupWeeks(league: Json, period: number): number | null {
   const periods = isObject(shape.matchupPeriods) ? shape.matchupPeriods : {};
   const weeks = list(periods[String(period)]).length;
   return weeks >= 1 && weeks <= 18 ? weeks : null;
+}
+
+/** The matchup's games with a team on both sides; a bye has one. */
+function gamesIn(schedule: unknown, period: number): [number, number][] {
+  const games: [number, number][] = [];
+  for (const game of list(isObject(schedule) ? schedule.schedule : null).slice(0, 1000)) {
+    if (!isObject(game) || game.matchupPeriodId !== period) continue;
+    const home = isObject(game.home) ? int(game.home.teamId) : null;
+    const away = isObject(game.away) ? int(game.away.teamId) : null;
+    if (home !== null && away !== null && games.length < MAX_GAMES) games.push([home, away]);
+  }
+  return games;
 }
 
 function opponentIn(schedule: unknown, period: number, teamId: number): number | null {
@@ -611,7 +633,7 @@ export function waiverSnapshot(
       lineupSlotCounts: slotCounts(settings),
       faabBudget: faab ? budget : null,
       faabSpent,
-      teams: withNames(teams, teamNames(league)),
+      teams: withPictures(withNames(teams, teamNames(league)), league),
       // Rostered players went in first, so a cut only ever drops free agents.
       players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
       ...seasonShape(settings),
@@ -627,6 +649,21 @@ export function waiverSnapshot(
       actuals: true,
     },
   };
+}
+
+/** Each team's `logo`, only when it is on ESPN's own picture servers. */
+function withPictures(teams: SnapshotTeam[], league: Json): SnapshotTeam[] {
+  const logos = new Map<number, string>();
+  for (const team of list(league.teams).slice(0, 32)) {
+    if (!isObject(team)) continue;
+    const id = int(team.id);
+    const logo = espnPicture(team.logo);
+    if (id !== null && logo !== null) logos.set(id, logo);
+  }
+  return teams.map((t) => {
+    const logo = logos.get(t.id);
+    return logo === undefined ? t : { ...t, logo };
+  });
 }
 
 function withNames(teams: SnapshotTeam[], names: { id: number; name: string }[]): SnapshotTeam[] {

@@ -15,6 +15,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.api import transactions as transactions_api
 from ontheclock.api.transactions import TransactionCard
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -110,6 +111,27 @@ def test_the_sleeper_three_for_one_is_graded_for_the_star(league: FakeSleeperAPI
         assert len(league.calls) == calls  # kept for a few minutes
 
 
+def test_each_asker_gets_their_own_team_from_one_read_of_the_league(
+    league: FakeSleeperAPI,
+) -> None:
+    league.responses["/user/ann"] = {"user_id": "1", "username": "ann"}
+    league.responses["/user/bob"] = {"user_id": "2", "username": "bob"}
+    league.responses["/user/visitor"] = {"user_id": "9", "username": "visitor"}
+    with _api() as api:
+        mine = {u: api.get(ROUTE, params={"user": u}).json().get("mine") for u in ("ann", "bob")}
+        assert mine == {"ann": 1, "bob": 2}
+        # Not in the league, no such user, and nobody named: no team, never an error.
+        for user in ("visitor", "nobody"):
+            answer = api.get(ROUTE, params={"user": user})
+            assert (answer.status_code, answer.json().get("mine")) == (200, None)
+        assert api.get(ROUTE).json().get("mine") is None
+        league.broken["/user/broken"] = 500
+        assert api.get(ROUTE, params={"user": "broken"}).json().get("mine") is None
+        assert api.get(ROUTE, params={"user": "bad name"}).status_code == 422
+    assert league.calls.count(f"/league/{LEAGUE}") == 1
+    assert league.calls.count(f"/league/{LEAGUE}/rosters") == 1
+
+
 def test_a_league_before_week_one_has_no_card(league: FakeSleeperAPI) -> None:
     for week in (1, 2, 3):
         league.responses[f"/league/{LEAGUE}/matchups/{week}"] = []
@@ -160,6 +182,17 @@ def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) ->
         assert profiles[2]["tradeNet"] == -17.0
         assert profiles[1]["lineupEfficiency"] is not None
         assert profiles[1]["dropRegret"] is None
+
+
+@pytest.mark.parametrize(("team", "mine"), [(2, 2), (77, None), (None, None)])
+def test_the_espn_answer_names_the_team_the_read_belongs_to(
+    monkeypatch: pytest.MonkeyPatch, team: int | None, mine: int | None
+) -> None:
+    monkeypatch.setattr(transactions_api, "own_team", lambda app, caller, league: team)
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=_history()).status_code == 200
+        assert api.get(url).json().get("mine") == mine
 
 
 def test_the_espn_history_carries_the_what_if_schedule() -> None:
@@ -277,8 +310,49 @@ def test_too_many_moves_are_refused_and_grading_runs_one_at_a_time() -> None:
         assert slot._value == 1  # released after each grading
 
 
-def test_a_second_history_is_turned_away_while_one_is_graded() -> None:
+def test_histories_are_read_by_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.api import transactions as module
+
+    monkeypatch.setattr(module, "_caller_key", lambda request: "second")
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        module._reading(api.app).add("first")  # type: ignore[arg-type]
+        assert api.post(url, json=_history()).status_code == 200
+
+
+def test_an_account_sends_one_history_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.api import transactions as module
+
+    monkeypatch.setattr(module, "_caller_key", lambda request: "me")
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        module._reading(api.app).add("me")  # type: ignore[arg-type]
+        busy = api.post(url, json=_history())
+        assert busy.status_code == 429
+        assert busy.headers["Retry-After"] == "10"
+        module._reading(api.app).discard("me")  # type: ignore[arg-type]
+        assert api.post(url, json=_history()).status_code == 200
+
+
+def test_only_so_many_histories_are_read_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.api import transactions as module
+
+    monkeypatch.setattr(module, "_caller_key", lambda request: "late")
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        reading = module._reading(api.app)  # type: ignore[arg-type]
+        reading.update(f"other{n}" for n in range(module.HISTORIES_READ_AT_ONCE))
+        assert api.post(url, json=_history()).status_code == 429
+        reading.pop()
+        assert api.post(url, json=_history()).status_code == 200
+        assert len(reading) == module.HISTORIES_READ_AT_ONCE - 1  # its place was given back
+
+
+def test_a_history_waits_for_the_grading_slot_instead_of_being_turned_away() -> None:
     import asyncio
+    import threading
 
     from ontheclock.api.transactions import grading_slot
 
@@ -286,11 +360,12 @@ def test_a_second_history_is_turned_away_while_one_is_graded() -> None:
         url = "/api/v1/espn/leagues/555/transactions"
         slot = grading_slot(api.app)  # type: ignore[arg-type]
         asyncio.run(slot.acquire())  # one is being graded
-        busy = api.post(url, json=_history())
-        assert busy.status_code == 429
-        assert busy.headers["Retry-After"] == "10"
-        slot.release()
-        assert api.post(url, json=_history()).status_code == 200
+        release = threading.Timer(0.3, slot.release)
+        release.start()
+        try:
+            assert api.post(url, json=_history()).status_code == 200
+        finally:
+            release.cancel()
 
 
 def test_a_refused_history_gives_the_slot_back() -> None:

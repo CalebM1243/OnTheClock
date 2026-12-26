@@ -4,10 +4,11 @@ or between three teams or more). Read beside :mod:`.season`, which the backtests
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ontheclock.inseason.seasons import LeagueSeason, TransactionStatus, TransactionType
-from ontheclock.transactions.grade import Move
+from ontheclock.transactions.grade import Move, MoveKind
 
 MoveKey = tuple[int, frozenset[tuple[int, frozenset[str], frozenset[str]]]]
 
@@ -22,6 +23,18 @@ class Extras:
 
 def move_key(move: Move) -> MoveKey:
     return move.week, frozenset((s.team, s.gets, s.gives) for s in move.sides)
+
+
+def beside_players(
+    moves: Iterable[Move], money: frozenset[MoveKey]
+) -> tuple[tuple[int, bool], ...]:
+    """The draft picks that changed hands in each trade of the what-if, and whether
+    waiver money did: the same trades in the same order as ``whatif_of`` lists them."""
+    return tuple(
+        (m.picks, move_key(m) in money)
+        for m in moves
+        if m.kind is MoveKind.TRADE and len(m.sides) == 2
+    )
 
 
 def extras_of(season: LeagueSeason) -> Extras:

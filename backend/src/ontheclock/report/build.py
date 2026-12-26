@@ -33,10 +33,11 @@ from dataclasses import replace
 from typing import Literal
 
 import numpy as np
+from numpy.typing import NDArray
 from pydantic import Field
 
 from ontheclock.backtest.season import SeasonFormat
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.models import DomainModel, DraftContext, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import RosterEntry, TeamState
@@ -164,10 +165,11 @@ class TeamReport(DomainModel):
     playoffs: float | None
     title: float | None
     """``None`` for a league too small for the common playoffs, when its own settings
-    aren't known."""
+    aren't known, and in a guillotine league, which has none."""
     finish_best: int = Field(ge=1)
     finish_worst: int = Field(ge=1)
-    """The 80% range of the team's regular-season place (1 = first seed)."""
+    """The 80% range of the team's regular-season place (1 = first seed); in a guillotine
+    league, which has no games to win, of its place by points."""
     lineup: tuple[SlotStrength, ...]
     strengths: tuple[str, ...]
     weak_spots: tuple[str, ...]
@@ -196,6 +198,8 @@ class DraftReport(DomainModel):
     """Each team also plays the league median every regular week."""
     divisions: int = Field(default=0, ge=0)
     """Divisions whose winners take the top playoff seeds (0: no divisions)."""
+    guillotine: bool = False
+    """The lowest score is out each week: no games between two teams, no playoffs."""
     teams: tuple[TeamReport, ...]
     """Best first (the power ranking)."""
 
@@ -438,6 +442,11 @@ def _lineups(
     return out
 
 
+def _places_by_points(points: NDArray[np.float64]) -> NDArray[np.int64]:
+    """Each team's place (0 = the most) in every simulated season, by points alone."""
+    return np.argsort(np.argsort(-points, axis=1, kind="stable"), axis=1, kind="stable")
+
+
 def report_draft(
     engine: DraftEngine,
     baselines: Sequence[Baseline],
@@ -501,7 +510,9 @@ def report_draft(
     lineups = _lineups(sims, context.roster, wire)
     win = played.win_rate.mean(axis=0)
     low, high = np.percentile(played.points, RANGE, axis=0)
-    best, worst = np.percentile(played.seed, RANGE, axis=0)
+    guillotine = context.league_kind is LeagueKind.GUILLOTINE
+    places = _places_by_points(played.points) if guillotine else played.seed
+    best, worst = np.percentile(places, RANGE, axis=0)
     rows = []
     for t, (state, slot) in enumerate(board):
         lineup, strengths, weak = lineups[t]
@@ -531,8 +542,11 @@ def report_draft(
         range(len(rows)),
         key=lambda t: (-rows[t].win_rate, -(rows[t].title or 0.0), rows[t].slot or 0),
     )
+    # Ranked with the title chance as the tiebreak, as every league is; then not shown.
+    hidden = {"playoffs": None, "title": None} if guillotine else {}
     teams = tuple(
-        rows[t].model_copy(update={"power_rank": place}) for place, t in enumerate(ranked, start=1)
+        rows[t].model_copy(update={"power_rank": place, **hidden})
+        for place, t in enumerate(ranked, start=1)
     )
     fmt = played.fmt
     return DraftReport(
@@ -541,11 +555,12 @@ def report_draft(
         draft_type=context.settings.draft_type,
         seasons=settings.seasons,
         regular_weeks=fmt.regular_weeks if fmt is not None else SEASON_WEEKS,
-        playoff_teams=fmt.playoff_teams if fmt is not None else None,
+        playoff_teams=fmt.playoff_teams if fmt is not None and not guillotine else None,
         league_settings=own is not None,
         round_weeks=fmt.round_weeks if fmt is not None else (),
         reseed=fmt is not None and fmt.reseed,
         median_game=fmt is not None and fmt.median_game,
         divisions=len({d for d in fmt.divisions if d is not None}) if fmt is not None else 0,
+        guillotine=guillotine,
         teams=teams,
     )

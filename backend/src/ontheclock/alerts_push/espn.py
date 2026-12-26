@@ -13,12 +13,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from ontheclock.alerts_push.store import League
 from ontheclock.alerts_push.words import AGE_LINE
 from ontheclock.api.waivers import WaiverAdvice
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.practice.espn import KeptLeague
 from ontheclock.waivers.espn import EspnWaiverSnapshot, season_ended
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
@@ -47,6 +49,8 @@ OPEN_ESPN = "Open your league on ESPN to see Sunday's waiver moves."
 
 KeptReader = Callable[[int, str], Awaitable[Kept | None]]
 """``(account, league id)``: the league as last read, restored after a restart."""
+PageReader = Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]]
+"""``account``: the ESPN league pages kept for practice drafts, each with its age."""
 NewsReader = Callable[[int, int, float], Awaitable[News | None]]
 """``(season, week, max age in seconds)``: Sleeper's injury news."""
 WeekOf = Callable[
@@ -54,6 +58,9 @@ WeekOf = Callable[
 ]
 """``(snapshot, read at, news)``: the week the Lineup tab works from, and when the injury
 news in it was read."""
+EndedReader = Callable[[int, str], Awaitable[int]]
+"""``(account, league id)``: the last week (season * 100 + week) of a league whose finished
+season is still kept, else 0."""
 Labeler = Callable[[int, str, LineupWeek], Awaitable[LineupWeek]]
 """``(account, league id, week)``: the week, with what a playoff week is called."""
 
@@ -76,7 +83,11 @@ class EspnReader:
         week_of: WeekOf,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         label: Labeler | None = None,
+        pages: PageReader | None = None,
+        ended: EndedReader | None = None,
     ) -> None:
+        self._pages = pages
+        self._ended = ended
         self._label = label
         self._kept = kept
         self._news = news
@@ -94,18 +105,24 @@ class EspnReader:
     async def _read(self, account: int, league: League, slate: Slate) -> Read:
         kept = await self._kept(account, league.league_id)
         if kept is None or not kept.upload:
-            return Read(missing=True)
-        if kept.season == slate.season and self._over(kept, slate.week):
+            # The read expires after 7 days; a finished season's history is kept for longer.
+            ended = 0 if self._ended is None else await self._ended(account, league.league_id)
+            if ended // 100 == slate.season and ended < slate.season * 100 + slate.week:
+                return Read(last_week=ended)
+            return Read(missing=True, unopened=True)
+        last_week = self._last_week(kept)
+        now_week = slate.season * 100 + max(slate.week, kept.period)
+        if last_week and kept.season == slate.season and now_week > last_week:
             # The league's last period is behind this NFL week, whichever week it was read
             # in (the background reader stops by itself once the league is over): there
             # is nothing to alert about, and no "couldn't check".
-            return Read()
+            return Read(last_week=last_week)
         if (kept.season, kept.period) != (slate.season, slate.week):
-            return Read(missing=True)
+            return Read(missing=True, unopened=self._drafted(kept), last_week=last_week)
         snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
-            return Read(missing=True)
+            return Read(missing=True, unopened=snapshot.drafted is not False)
         week, injuries_at = await self._week_of(snapshot, kept.read_at, news)
         now = self._clock()
         current = injuries_at is not None and now - injuries_at <= STALE
@@ -117,16 +134,45 @@ class EspnReader:
             return Read(missing=True, outdated=True)
         if self._label is not None:
             week = await self._label(account, league.league_id, week)
-        return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
+        name = await self._name(account, kept)
+        if name:
+            week = replace(week, league_name=name)
+        note = read_note(kept.read_at, league.zone)
+        return Read(week, note=note, read_at=kept.read_at, last_week=last_week)
+
+    async def _name(self, account: int, kept: Kept) -> str:
+        """The league's own name: from this read, else from the page kept for practice
+        drafts; ``""`` when neither has one (the person's team names it then)."""
+        if kept.shape is not None and kept.shape.name:
+            return kept.shape.name
+        if self._pages is None:
+            return ""
+        try:
+            pages = await self._pages(account)
+        except Exception as exc:  # a name is never worth the check
+            log.warning("phone alerts: an ESPN league's name wasn't read (%s)", type(exc).__name__)
+            return ""
+        named = (p.league.settings.name for p, _ in pages if p.league_id == kept.league_id)
+        return next(named, None) or ""
 
     @staticmethod
-    def _over(kept: Kept, week: int) -> bool:
-        """Whether the kept read says the league's season ended before ``week``; a read
-        that can't be parsed says nothing."""
+    def _drafted(kept: Kept) -> bool:
+        """Whether the league has drafted, as far as the kept read says; one that can't
+        be parsed counts as drafted."""
         try:
-            return season_ended(EspnWaiverSnapshot.model_validate_json(kept.sent()), week)
+            return EspnWaiverSnapshot.model_validate_json(kept.sent()).drafted is not False
         except Exception:
-            return False
+            return True
+
+    @staticmethod
+    def _last_week(kept: Kept) -> int:
+        """The league's last week (season * 100 + week) as the kept read says it, else 0."""
+        try:
+            sent = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        except Exception:
+            return 0
+        final = sent.final_scoring_period
+        return 0 if final is None else sent.season * 100 + final
 
 
 class EspnWaiverReader:

@@ -192,6 +192,8 @@ def test_two_picks_back_to_back_are_advised_as_one_turn() -> None:
     assert [by_id[f"sleeper:{pid}"].stays for pid in ("q1", "w1", "r2", "q2")] == [
         1.0, 0.2, 0.5, 1.0
     ]  # fmt: skip
+    # Those chances are about the pick after the pair, and the answer says so.
+    assert (result.following_pick_no, result.waiting_pick_no) == (3, 6)
     # The receivers would be gone, so the team can expect less of the position later
     # than the passers leave: the receiver adds more over that, and goes first.
     left = [190.0, 170.0, 140.0, 90.0]
@@ -204,10 +206,14 @@ def test_two_picks_back_to_back_are_advised_as_one_turn() -> None:
     apart = paired.model_copy(update={"picks_before_following": 1})
     result = advise_draft(engine, "m2", BASELINES, report=apart, team=PLAIN, settings=BY_SCORE)
     assert {option.stays for option in result.advice.options} <= {1.0, None}
+    assert result.waiting_pick_no == 3
     # And with no pick after the pair there is nothing to wait for.
     last = paired.model_copy(update={"after_pick_no": None, "picks_before_after": None})
     result = advise_draft(engine, "m2", BASELINES, report=last, team=PLAIN, settings=BY_SCORE)
     assert {option.stays for option in result.advice.options} <= {1.0, None}
+    assert result.waiting_pick_no == 3
+    # Without odds no pick is named.
+    assert advise_draft(engine, "m2", BASELINES).waiting_pick_no is None
 
 
 def test_before_the_turn_the_chances_of_being_there_are_the_reports() -> None:
@@ -400,6 +406,7 @@ def test_draft_advice_reads_in_camel_case_for_the_clients() -> None:
     sent = advise_draft(engine, "m1", BASELINES).model_dump(mode="json")
     assert set(sent) == {
         "draftId", "engineVersion", "managerId", "onTheClock", "pickNo", "followingPickNo",
+        "waitingPickNo",
         "oddsEngineVersion", "replacement", "waiver", "rosterWithoutProjection",
         "findingsWithoutAPlayer", "advice", "auction",
     }  # fmt: skip

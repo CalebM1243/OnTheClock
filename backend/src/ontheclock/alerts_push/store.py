@@ -18,9 +18,10 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ontheclock.alerts_push.webpush import Subscription, VapidKey
+from ontheclock.damaged import DataHealth, opened_or_replaced, verify
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS drafts (
 );
 """
 _KEY_CONTEXT = "phone-alerts\nsigning-key"
+_SIGNING_KEY = "SELECT data FROM server WHERE name = 'vapid'"
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,9 @@ class League:
     """The person's time zone, for saying when an ESPN league was read."""
     warned: int = 0
     """The week (season * 100 + week) they were last told it couldn't be checked."""
+    deadline: str = ""
+    """The trade deadline last told, as :mod:`~ontheclock.alerts_push.deadline_day`
+    writes it; another one (the commissioner moved it, or a new season) is told again."""
     title: str = field(default="", repr=False)
     """What the league was called when last read (Sleeper: its name; ESPN: the person's own
     team), to say which league a line is about when two or more are on."""
@@ -101,6 +106,30 @@ class League:
     season: int = 0
     """ESPN: the season it was found for. A found ESPN league stays when a look finds
     nothing (the extension's read expires after 7 days) until a newer season's are found."""
+    last_week: int = 0
+    """ESPN: the league's last week (season * 100 + week) as a read said it, 0 when none has.
+    Reads expire after 7 days; this still says that a finished league is finished."""
+    recap: bool = False
+    """Also alert on Tuesday when the week's recap is ready."""
+    recap_week: int = 0
+    """The week (season * 100 + week) whose recap was last told."""
+    kickoff: bool = True
+    """Alerted before kickoff, and on Saturday evening."""
+    muted: bool = False
+    """Left out on the alerts settings: kept, so it can be put back, but nothing is sent."""
+
+    @property
+    def wants_kickoff(self) -> bool:
+        return self.kickoff and not self.muted
+
+    @property
+    def wants_waivers(self) -> bool:
+        """The waiver alerts, and the message before the trade deadline."""
+        return self.waivers and not self.muted
+
+    @property
+    def wants_recap(self) -> bool:
+        return self.recap and not self.muted
 
 
 @dataclass(frozen=True)
@@ -130,6 +159,9 @@ class Setting:
     """"Remind me before my drafts"."""
     drafts_looked: float = 0.0
     """When the drafts' dates were last looked up."""
+    kickoff: bool = True
+    """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
+    recap: bool = False
 
 
 @dataclass(frozen=True)
@@ -176,6 +208,20 @@ class Told:
     """When the last message for this kickoff went out (epoch seconds; 0 if unknown)."""
     reminded: bool = False
     """Whether the one reminder for this kickoff was sent."""
+    added: frozenset[str] = frozenset()
+    """The free players a message said to add, so the Sunday waiver alert doesn't again."""
+
+
+Kind = Literal["kickoff", "waivers", "recap"]
+"""One kind of league alert (draft reminders are their own switch)."""
+
+
+def _with_kind[T: (League, Setting)](kept: T, kind: Kind, on: bool) -> T:
+    if kind == "kickoff":
+        return replace(kept, kickoff=on)
+    if kind == "waivers":
+        return replace(kept, waivers=on)
+    return replace(kept, recap=on)
 
 
 def _number(league_id: str) -> int:
@@ -197,6 +243,7 @@ class PushStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+            verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
             erase_deleted(self._db)
             self._db.execute("PRAGMA journal_mode=WAL")
             self._db.executescript(_SCHEMA)
@@ -237,24 +284,49 @@ class PushStore:
             erase_log(self._db)
 
     def signing_key(self) -> VapidKey:
-        """The server's key, made on the first call and kept. If the data key was
-        changed the old one can't be opened: a new one is made, and the subscriptions
-        made under it (which only it could use) are dropped."""
+        """The server's key, made on the first call and kept. Raises
+        :class:`~ontheclock.sealing.SealError` when the data key can't open it, and
+        deletes nothing: with the old data key set back, every phone works again
+        (#1297)."""
         with self._writing() as db:
-            row = db.execute("SELECT data FROM server WHERE name = 'vapid'").fetchone()
-            if row is not None:
-                try:
-                    return VapidKey.from_bytes(self._key.open_bytes(row[0], _KEY_CONTEXT))
-                except (SealError, ValueError):
-                    log.warning("phone alerts: the signing key can't be opened; making a new one")
-                    for table in ("devices", "leagues", "sent", "account_alerts", "drafts"):
-                        db.execute(f"DELETE FROM {table}")  # noqa: S608
-            made = VapidKey.new()
-            db.execute(
-                "INSERT OR REPLACE INTO server VALUES ('vapid', ?)",
-                (self._key.seal_bytes(made.to_bytes(), _KEY_CONTEXT),),
-            )
-            return made
+            row = db.execute(_SIGNING_KEY).fetchone()
+            return self._new_key(db) if row is None else self._opened_key(row[0])
+
+    def drop_unreadable(self) -> int | None:
+        """For a data key lost for good. If the signing key can't be opened, make a new
+        one and forget what was kept under the old one; returns how many phones that was.
+        ``None``, and nothing changes, when the key opens (or there is no data key)."""
+        if not self.usable:
+            return None
+        with self._writing() as db:
+            row = db.execute(_SIGNING_KEY).fetchone()
+            if row is None:
+                return None
+            try:
+                self._opened_key(row[0])
+                return None
+            except SealError:
+                pass
+            phones = int(db.execute("SELECT COUNT(*) FROM devices").fetchone()[0])
+            for table in ("devices", "leagues", "sent", "account_alerts", "drafts"):
+                db.execute(f"DELETE FROM {table}")  # noqa: S608
+            self._new_key(db)
+        self._erase()
+        return phones
+
+    def _opened_key(self, data: bytes) -> VapidKey:
+        try:
+            return VapidKey.from_bytes(self._key.open_bytes(data, _KEY_CONTEXT))
+        except ValueError as exc:
+            raise SealError("the phone alerts signing key can't be read") from exc
+
+    def _new_key(self, db: sqlite3.Connection) -> VapidKey:
+        made = VapidKey.new()
+        db.execute(
+            "INSERT OR REPLACE INTO server VALUES ('vapid', ?)",
+            (self._key.seal_bytes(made.to_bytes(), _KEY_CONTEXT),),
+        )
+        return made
 
     @staticmethod
     def _context(account: int, device: str) -> str:
@@ -303,6 +375,18 @@ class PushStore:
                 log.warning("phone alerts: a saved phone can't be opened")
         return out
 
+    def accounts_with_a_phone(self) -> int:
+        """How many accounts have alerts on for at least one phone."""
+        with self._lock:
+            row = self._db.execute("SELECT COUNT(DISTINCT account) FROM devices").fetchone()
+        return int(row[0])
+
+    def leagues_watched(self) -> int:
+        """How many leagues all accounts have on, of every platform."""
+        with self._lock:
+            row = self._db.execute("SELECT COUNT(*) FROM leagues").fetchone()
+        return int(row[0])
+
     def remove(self, account: int, endpoint: str) -> bool:
         with self._writing() as db:
             gone = db.execute(
@@ -312,6 +396,14 @@ class PushStore:
         if gone:
             self._erase()
         return bool(gone)
+
+    def remove_all(self, account: int) -> int:
+        """Forget every phone of the account (its leagues and settings stay). How many."""
+        with self._writing() as db:
+            gone = db.execute("DELETE FROM devices WHERE account = ?", (account,)).rowcount
+        if gone:
+            self._erase()
+        return gone
 
     def _league_key(self, platform: str, league_id: str) -> str:
         return self._key.tag(f"{platform}\n{league_id}")
@@ -325,14 +417,20 @@ class PushStore:
         :data:`MAX_LEAGUES` others already."""
         tag = self._league_key(league.platform, league.league_id)
         with self._writing() as db:
-            if not league.title:
-                # Switching a setting on or off doesn't forget the name last read.
-                row = db.execute(
-                    "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
-                ).fetchone()
-                kept = None if row is None else self._opened_league(account, tag, row[0])
-                if kept is not None:
-                    league = replace(league, title=kept.title)
+            # Switching a setting on or off doesn't forget the name last read, the trade
+            # deadline or recap already told, or that an ESPN league is over.
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            kept = None if row is None else self._opened_league(account, tag, row[0])
+            if kept is not None:
+                league = replace(
+                    league,
+                    title=league.title or kept.title,
+                    deadline=kept.deadline,
+                    last_week=league.last_week or kept.last_week,
+                    recap_week=kept.recap_week,
+                )
             sealed = self._sealed_league(db, account, tag, league)
             others = db.execute(
                 "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
@@ -389,9 +487,15 @@ class PushStore:
                 "waivers": league.waivers,
                 "zone": league.zone,
                 "warned": league.warned,
+                "deadline": league.deadline,
                 "title": league.title,
                 "auto": league.auto,
                 "season": league.season,
+                "lastWeek": league.last_week,
+                "recap": league.recap,
+                "recapWeek": league.recap_week,
+                "kickoff": league.kickoff,
+                "muted": league.muted,
             },
         )
 
@@ -408,12 +512,60 @@ class PushStore:
                 return
             kept = self._opened_league(account, tag, row[0])
             if kept is not None:
-                league = replace(league, waivers=kept.waivers, auto=kept.auto)
+                league = replace(
+                    league,
+                    waivers=kept.waivers,
+                    kickoff=kept.kickoff,
+                    muted=kept.muted,
+                    auto=kept.auto,
+                    deadline=kept.deadline,
+                    recap=kept.recap,
+                    recap_week=kept.recap_week,
+                )
             sealed = self._sealed_league(db, account, tag, league)
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                 (sealed, account, tag),
             )
+
+    def mark_recap(self, account: int, league: League, week: int) -> bool:
+        """Note that ``week``'s recap is told. ``False``, and nothing noted: the league
+        no longer asks for recaps."""
+        return self._mark(
+            account,
+            league,
+            lambda kept: replace(kept, recap_week=week) if kept.wants_recap else None,
+        )
+
+    def mark_deadline(self, account: int, league: League, deadline: str) -> bool:
+        """Note that this trade ``deadline`` is told. ``False``, and nothing noted: the
+        league no longer asks for the waiver messages it belongs to."""
+        return self._mark(
+            account,
+            league,
+            lambda kept: replace(kept, deadline=deadline) if kept.wants_waivers else None,
+        )
+
+    def _mark(
+        self, account: int, league: League, change: Callable[[League], League | None]
+    ) -> bool:
+        """Save ``change`` of the league as it is kept now; ``False``, and nothing saved,
+        when it is no longer kept or ``change`` says ``None``."""
+        tag = self._league_key(league.platform, league.league_id)
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            kept = None if row is None else self._opened_league(account, tag, row[0])
+            changed = None if kept is None else change(kept)
+            if changed is None:
+                return False
+            sealed = self._sealed_league(db, account, tag, changed)
+            db.execute(
+                "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
+                (sealed, account, tag),
+            )
+        return True
 
     def unwatch(self, account: int, platform: str, league_id: str) -> None:
         tag = self._league_key(platform, league_id)
@@ -421,6 +573,33 @@ class PushStore:
             db.execute("DELETE FROM leagues WHERE account = ? AND league = ?", (account, tag))
             db.execute("DELETE FROM sent WHERE account = ? AND league = ?", (account, tag))
         self._erase()
+
+    def set_kind(self, account: int, kind: Kind, on: bool) -> None:
+        """Switch one kind of alert for every league kept, and for those added later."""
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM account_alerts WHERE account = ?", (account,)
+            ).fetchone()
+            setting = self._opened_setting(account, row[0]) if row is not None else Setting()
+            db.execute(
+                "INSERT OR REPLACE INTO account_alerts VALUES (?, ?)",
+                (account, self._sealed_setting(db, account, _with_kind(setting, kind, on))),
+            )
+            for tag, data in db.execute(
+                "SELECT league, data FROM leagues WHERE account = ?", (account,)
+            ).fetchall():
+                league = self._opened_league(account, tag, data)
+                if league is not None:
+                    sealed = self._sealed_league(db, account, tag, _with_kind(league, kind, on))
+                    db.execute(
+                        "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
+                        (sealed, account, tag),
+                    )
+
+    def mute(self, account: int, platform: str, league_id: str, muted: bool) -> None:
+        """Leave a kept league out, or put it back. Nothing for a league that isn't kept."""
+        league = League(platform, league_id)
+        self._mark(account, league, lambda kept: replace(kept, muted=muted))
 
     def leagues(self, account: int) -> list[League]:
         with self._lock:
@@ -443,9 +622,15 @@ class PushStore:
                 waivers=bool(told.get("waivers", False)),
                 zone=told.get("zone", ""),
                 warned=told.get("warned", 0),
+                deadline=str(told.get("deadline", "")),
                 title=str(told.get("title", "")),
                 auto=bool(told.get("auto", False)),
                 season=int(told.get("season", 0)),
+                last_week=int(told.get("lastWeek", 0)),
+                recap=bool(told.get("recap", False)),
+                recap_week=int(told.get("recapWeek", 0)),
+                kickoff=bool(told.get("kickoff", True)),
+                muted=bool(told.get("muted", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -483,10 +668,21 @@ class PushStore:
                 data["checked"],
                 float(data.get("last", 0.0)),
                 bool(data.get("reminded", False)),
+                frozenset(str(x) for x in data.get("added", [])),
             )
         except (SealError, ValueError, KeyError, TypeError):
             # Can't tell what was sent: say nothing more rather than repeat it.
             return Told(count=99, checked=True)
+
+    def drop_old_sent(self) -> None:
+        """Sent records past their time go. :meth:`tell` drops them too, but says nothing
+        from February to August."""
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,)
+            ).rowcount
+        if gone:
+            self._erase()
 
     def tell(self, account: int, league: League, kickoff: float, told: Told) -> None:
         tag = self._league_key(league.platform, league.league_id)
@@ -496,6 +692,7 @@ class PushStore:
             "checked": told.checked,
             "last": told.last,
             "reminded": told.reminded,
+            "added": sorted(told.added),
         }
         with self._writing() as db:
             row = db.execute(
@@ -553,6 +750,8 @@ class PushStore:
                 left_out=tuple((str(a), str(b), str(c)) for a, b, c in told.get("leftOut", [])),
                 drafts=bool(told.get("drafts", False)),
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
+                kickoff=bool(told.get("kickoff", True)),
+                recap=bool(told.get("recap", False)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved setting can't be opened")
@@ -575,6 +774,8 @@ class PushStore:
                 "chosen": setting.chosen,
                 "drafts": setting.drafts,
                 "draftsLooked": setting.drafts_looked,
+                "kickoff": setting.kickoff,
+                "recap": setting.recap,
             },
         )
 
@@ -708,9 +909,15 @@ class PushStore:
                     waivers=setting.waivers,
                     zone=setting.zone,
                     warned=prev.warned if prev else 0,
+                    deadline=prev.deadline if prev else "",
                     title=(prev.title if prev and prev.title else item.title),
                     auto=True,
                     season=item.season or (prev.season if prev else 0),
+                    last_week=prev.last_week if prev else 0,
+                    recap=prev.recap if prev else setting.recap,
+                    kickoff=prev.kickoff if prev else setting.kickoff,
+                    muted=prev.muted if prev else False,
+                    recap_week=prev.recap_week if prev else 0,
                 )
                 db.execute(
                     "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",
@@ -829,16 +1036,18 @@ class PushStore:
 
 
 @contextlib.contextmanager
-def opened_push_store(path: Path | None, key: DataKey | None) -> Iterator[PushStore | None]:
+def opened_push_store(
+    path: Path | None, key: DataKey | None, health: DataHealth | None = None
+) -> Iterator[PushStore | None]:
     """The store for the server's life. ``None``: nothing is kept (no accounts file, or
     no data key and no file from before), or the file can't be opened. Phone alerts are
-    then off; the rest of the server works."""
+    then off; the rest of the server works. A damaged file is moved aside and a new one
+    opened; ``health`` says so on ``/healthz``."""
     store = None
     if path is not None and (key is not None or path.exists()):
-        try:
-            store = PushStore(path, key=key)
-        except (sqlite3.Error, OSError) as exc:
-            log.error("phone alerts are off: the file can't be opened (%s)", type(exc).__name__)
+        store = opened_or_replaced(
+            lambda: PushStore(path, key=key), path, "phone alerts", health or DataHealth()
+        )
     try:
         yield store
     finally:

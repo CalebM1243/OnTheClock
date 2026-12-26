@@ -28,8 +28,11 @@ from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.espn.schemas import EspnScoringItem
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.domain.enums import Position
+from ontheclock.domain.nfl import name_key, normalize_team
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.tasks import looked_at
+from ontheclock.waivers.defenders import Defender
 from ontheclock.waivers.espn import (
     AVERAGED,
     INJURY,
@@ -56,6 +59,8 @@ not measured: there are no past weeks with both sources to measure it on."""
 _log = logging.getLogger(__name__)
 
 
+DEFENSIVE = frozenset({Position.DL, Position.LB, Position.DB})
+WEEKS_AHEAD = 2
 PAST_SEASON = 99
 """``EspnNews.week_now`` once the season is over: later than any week a league plays."""
 
@@ -133,8 +138,8 @@ class EspnNews:
                 kind == "post" or (kind == "regular" and now_week > week)
             ):
                 return News(True, {}, None, None)
-            if not 1 <= week <= MAX_WEEK:
-                return None
+            if now_season != str(season) or not 1 <= week <= _last_read(kind, now_week):
+                return None  # not being played yet: ESPN's own statuses are kept
             rows, read_at = await self._waivers.week_rows(str(season), week, max_age=max_age)
             players = None if self._players is None else await self._players.index()
         except Exception as exc:  # an extra: it must never fail the page
@@ -142,6 +147,17 @@ class EspnNews:
             self._failed = self._monotonic()
             return None
         return News(False, {row.player_id: row for row in rows}, read_at, players)
+
+    async def defenders(self, season: int, week: int) -> Mapping[str, Defender]:
+        """Sleeper's defensive players this week, by its ids: the copy the Sleeper leagues
+        use. A read that takes long gets the last good copy (the read serves the next ask);
+        empty when there is none."""
+        task = self._start(self._waivers.defenders(str(season), week), "espn-defenders")
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), self._read_seconds)
+        except Exception as exc:  # an extra: it must never fail the page
+            _log.warning("the defenders' news could not be read (%s)", type(exc).__name__)
+            return self._waivers.kept_defenders(str(season), week)
 
     async def week_now(self, season: int) -> int | None:
         """The NFL week it is now in ``season``: past any league's last week once the
@@ -168,6 +184,14 @@ class EspnNews:
         return season, kind, week
 
 
+def _last_read(kind: str, now_week: int) -> int:
+    """The last week whose news is read: ESPN's week can be ahead of Sleeper's. All of them
+    while Sleeper's calendar has no week in the season."""
+    if kind == "regular" and now_week == 0:
+        return MAX_WEEK
+    return min(now_week + WEEKS_AHEAD, MAX_WEEK)
+
+
 def sleeper_id(player: EspnSnapshotPlayer, players: SleeperIndex) -> str | None:
     """The Sleeper id of this ESPN player, ``None`` when there is no sure match. Team
     defenses have no injury status and are never matched."""
@@ -188,22 +212,69 @@ def newer_statuses(
     a row's ``updated_at`` also moves when Sleeper merely projects him again."""
     if news.players is None:
         return {}
-    read_ms = read_at.timestamp() * 1000
-    clear_ms = read_ms + CLEAR_AFTER.total_seconds() * 1000
     newer: dict[int, SleeperStatus] = {}
     for player in players:
         key = sleeper_id(player, news.players)
         row = None if key is None else news.rows.get(key)
         if row is None or row.player is None:
             continue
-        stamp = row.player.news_updated
-        if stamp is None or stamp <= read_ms:
+        said = row.player
+        projected = "pts_std" in row.stats
+        if found := _newer(player, said.injury_status, said.news_updated, projected, read_at):
+            newer[player.id] = found
+    return newer
+
+
+def _newer(
+    player: EspnSnapshotPlayer,
+    injury: str | None,
+    news_updated: float | None,
+    projected: bool,
+    read_at: datetime,
+) -> SleeperStatus | None:
+    read_ms = read_at.timestamp() * 1000
+    if news_updated is None or news_updated <= read_ms:
+        return None
+    status = (injury or "").strip()[:40]
+    espn = INJURY.get((player.injury_status or "").upper())
+    clear_ms = read_ms + CLEAR_AFTER.total_seconds() * 1000
+    if _chance(status) > _chance(espn) and news_updated <= clear_ms:
+        return None
+    return SleeperStatus(status or None, projected=projected)
+
+
+def newer_defenders(
+    players: Sequence[EspnSnapshotPlayer],
+    defenders: Mapping[str, Defender],
+    index: SleeperIndex,
+    read_at: datetime,
+) -> dict[int, SleeperStatus]:
+    """:func:`newer_statuses` for the defensive players (issue #1692). By Sleeper's ESPN
+    id, else by the same name at the same club when one man fits: names are shared and
+    clubs change more often among defenders, and a wrong match benches a healthy one."""
+    named: dict[tuple[str, str], list[Defender]] = {}
+    for defender in defenders.values():
+        if defender.team is not None:
+            key = (name_key(defender.name), normalize_team(defender.team) or "")
+            named.setdefault(key, []).append(defender)
+    newer: dict[int, SleeperStatus] = {}
+    for player in players:
+        if POSITIONS.get(player.default_position_id) not in DEFENSIVE:
             continue
-        status = (row.player.injury_status or "").strip()[:40]
-        espn = INJURY.get((player.injury_status or "").upper())
-        if _chance(status) > _chance(espn) and stamp <= clear_ms:
+        known = index.by_espn_id(player.id)
+        if known is not None:
+            found = defenders.get(known.player_id)
+        else:
+            club = nfl_team(player.pro_team_id)
+            fits = named.get((name_key(player.full_name), club), []) if club else []
+            found = fits[0] if len(fits) == 1 else None
+        if found is None:
             continue
-        newer[player.id] = SleeperStatus(status or None, projected="pts_std" in row.stats)
+        # Cleared, he counts at ESPN's average whether or not Sleeper has a number for him
+        # yet: ESPN's 0 was for a man who couldn't play, and Sleeper's are never used.
+        status = _newer(player, found.injury, found.news_updated, True, read_at)
+        if status is not None:
+            newer[player.id] = status
     return newer
 
 

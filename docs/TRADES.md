@@ -46,7 +46,9 @@ Sleeper keeps trades open through the last game of that week
 so it has passed once the league is in a later week. The page says when trades close in
 the last seven days (ESPN: the day, in the reader's time zone; Sleeper: in the deadline
 week), and afterwards that the deadline has passed. The analyzer stays usable and its
-numbers don't change. An older extension sends no deadline: the page says nothing.
+numbers don't change. With `disable_trades` 1 on Sleeper the answer says `tradesOff` in place
+of a deadline: the page says "Your league has trades switched off.", offers no ideas and no way
+to send a trade, and no phone message names a deadline. An older extension sends no deadline: the page says nothing.
 
 At most 10 players a side; analyses are worked out two at a time, off the event loop,
 and give up after 30 seconds (503). An analysis answers, per side, the players given and
@@ -340,7 +342,11 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
 ## Trade ideas ("Trades worth offering")
 
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
-for your own team (ESPN: [below](#trade-ideas-on-espn-leagues)). Each opens in the analyzer with both sides filled in. Nothing is ever sent.
+for your own team (ESPN: [below](#trade-ideas-on-espn-leagues)). One tap on an idea fills in both sides and checks
+them. The analyzer shows points a week, with the total over the weeks left under it, the same
+unit as an idea. Under the answer to a trade your own team gives in, "Send it" has a link to
+your team page on the site ("Open Sleeper"), the offer as one sentence to copy, and
+"I offered this". Nothing is ever sent.
 
 **Method** (`trades/finder.py`). Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks,
 running backs, receivers and tight ends between your team and each other team:

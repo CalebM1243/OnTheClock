@@ -2,19 +2,20 @@ import { TWO_FROM } from "../site/wide";
 
 /** The account page's own styles, over the shared site look and the stats page's. */
 export const ACCOUNT_CSS = `
-/* The frame is as wide as every other page's (#1308); reading text stays narrow. */
-.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
 /* Two columns, each card as tall as what it holds: the person's own things on the left, what
    is kept and deleting it on the right. Not CSS columns: Safari carries the last card's margin
    and shadow over to the top of the second one. */
 @media ${TWO_FROM} {
+  /* The frame is as wide as every other page's (#1308); reading text stays narrow. In one
+     column (a tablet held upright) the cards are as wide as the page. */
+  .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
   .ots-frame > .ots-cards2.ots-cards2 { display: flow-root; max-width: 1180px; }
   .ots-cards2 > * { margin-bottom: var(--ot-space-4); }
   .ots-cards2 > :not(.ota-slot ~ *) { float: left; clear: left; width: calc(50% - var(--ot-space-2)); }
   .ots-cards2 > .ota-slot ~ * { margin-left: calc(50% + var(--ot-space-2)); }
 }
 .ots-card p { color: var(--ot-text-2); }
-.ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(0, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
+.ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(9em, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
 /* A phone has no room for two columns: each value goes under its name. */
 @media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: var(--ot-space-3); } }
 /* Counts stay beside their names at every width. */
@@ -29,6 +30,18 @@ export const ACCOUNT_CSS = `
 .ots-card .ota-more { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-6); margin: 0 0 var(--ot-space-2); }
 .ota-more a { display: inline-flex; align-items: center; min-height: 44px; }
 .ota-slot:empty { display: none; }
+.ota-alerts { scroll-margin-top: var(--ot-space-3); }
+.ota-alerts h3 { margin: var(--ot-space-4) 0 var(--ot-space-2); font-size: var(--ot-text-sm); font-weight: 650; color: var(--ot-text-2); }
+.ota-switch label { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 500; }
+.ota-switch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
+.ota-switch input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
+.ota-switch span { min-width: 0; overflow-wrap: anywhere; }
+.ots-card .ota-switch p { margin: -4px 0 var(--ot-space-2); padding-left: calc(22px + var(--ot-space-3)); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-card .ota-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: var(--ot-space-3) 0 0; }
+.ota-alert-actions:empty { display: none; }
+.ota-alerts .ot-btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+.ota-alerts .otl-steps { padding-left: 1.4rem; }
+.ota-alerts .otl-more summary { min-height: 44px; display: flex; align-items: center; color: var(--ot-muted); }
 .ota-fold { margin-top: var(--ot-space-3); }
 .ota-fold summary { cursor: pointer; min-height: var(--ot-control); display: flex; align-items: center; font-weight: 600; }
 .ota-fold .ota-fold { margin-left: var(--ot-space-3); }

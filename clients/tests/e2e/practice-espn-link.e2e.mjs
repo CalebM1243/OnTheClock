@@ -43,7 +43,8 @@ const json = (route, body, status = 200) =>
 /** The League page's card, then the practice page, with a stand-in server that starts the
  * draft it is asked for (12 teams, the person's spot 4). */
 async function open(browser, base, { chosen, kept }) {
-    const page = await browser.newPage();
+    // A small phone: Start must be on the first screen the card opens.
+    const page = await browser.newPage({ viewport: { width: 390, height: 664 } });
     page.setDefaultTimeout(WAIT);
     const posts = [];
     // The real server serves the build under /app/; the stand-in serves it at the root.
@@ -93,10 +94,22 @@ async function main() {
             chosen: "22",
             kept: [keptLeague("11"), keptLeague("22")],
         });
-        await card.page.getByRole("button", { name: "Lineup", exact: true }).click();
+        await card.page.getByRole("button", { name: "Your draft", exact: true }).click();
         await card.page.getByRole("link", { name: "Practice in this league" }).click();
-        await card.page.getByText(/ESPN league Family \(12 teams, snake/).waitFor();
-        await card.page.getByRole("button", { name: "Start the practice draft" }).click();
+        await card.page.getByRole("heading", { name: "Family" }).waitFor();
+        const start = card.page.getByRole("button", { name: "Start the practice draft" });
+        await start.and(card.page.locator(":enabled")).waitFor();
+        // Before any scroll: the whole button is in the window, and nothing lies over it.
+        const inSight = await start.evaluate((button) => {
+            const box = button.getBoundingClientRect();
+            const at = (y) => document.elementFromPoint(box.x + box.width / 2, y);
+            return (
+                globalThis.scrollY === 0 &&
+                [box.top + 2, box.bottom - 2].every((y) => at(y) === button)
+            );
+        });
+        check(inSight, "Start is on the first screen of a phone");
+        await start.click();
         await card.page.getByText("You're on the clock.").waitFor();
         check(card.posts[0]?.espnLeague === "22", "the draft starts in the card's league");
         check(
@@ -110,12 +123,9 @@ async function main() {
         const missing = await open(browser, base, { chosen: "22", kept: [keptLeague("22")] });
         await missing.page.goto(`${base}/app/practice/?espn=99`);
         await missing.page.getByText(/Open this league on ESPN on your computer once/).waitFor();
-        check(
-            await missing.page
-                .getByRole("button", { name: "Start the practice draft" })
-                .isDisabled(),
-            "an unkept league starts nothing in another one",
-        );
+        await missing.page.getByRole("button", { name: "Start the practice draft" }).click();
+        await missing.page.waitForTimeout(300);
+        check(missing.posts.length === 0, "an unkept league starts nothing in another one");
         await missing.page.close();
     } finally {
         await browser.close();

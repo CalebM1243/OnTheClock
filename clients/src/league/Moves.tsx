@@ -8,7 +8,8 @@ import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platf
 import type { TabProps } from "./types";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
-import { useEspnChoice } from "./espn-choice";
+import { Stale } from "./Stale";
+import { chosenEspnLeague, useEspnChoice } from "./espn-choice";
 
 /** What a tab is told about its league: an id; `undefined` while ESPN leagues load; `null`
  * for none; or the failed read of the ESPN league list, with the way to try it again. */
@@ -59,14 +60,18 @@ export function NoLeague(props: {
       />
     );
   }
+  if (
+    props.platform === "espn" &&
+    props.storage !== undefined &&
+    props.token !== undefined &&
+    espnLeagueWasKnown(props.storage, props.token)
+  ) {
+    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(props.storage)} />;
+  }
   return (
     <p class="ots-status">
       {props.platform === "sleeper" ? (
         "Choose your league above."
-      ) : props.storage !== undefined &&
-        props.token !== undefined &&
-        espnLeagueWasKnown(props.storage, props.token) ? (
-        EXPIRED_VISIT
       ) : (
         <>
           No ESPN league yet: open your league on ESPN with the extension.

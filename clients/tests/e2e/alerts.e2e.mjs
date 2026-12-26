@@ -53,6 +53,7 @@ const CSP =
 function standIn(asked) {
     const held = new Set();
     let all = null;
+    let leagues = [];
     return createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const json = (body, status = 200) => {
@@ -68,15 +69,11 @@ function standIn(asked) {
                 asked.push({ route, body });
                 if (route === "/devices") held.add(body.endpoint);
                 if (route === "/devices/remove") held.delete(body.endpoint);
-                if (route === "/all") {
-                    all = body.on;
-                    json({ on: body.on, found: 0, leftOut: [] });
-                    return;
-                }
-                if (route === "/leagues") {
-                    json({ leagues: body.on ? [body] : [] });
-                    return;
-                }
+                if (route === "/all") all = body.on;
+                if (route === "/leagues")
+                    leagues = body.on
+                        ? [{ ...body, found: false, waivers: false, recap: false, muted: false }]
+                        : [];
                 json(
                     route === ""
                         ? {
@@ -84,14 +81,16 @@ function standIn(asked) {
                               reason: null,
                               publicKey: KEY,
                               devices: held.size,
-                              leagues: [],
+                              leagues,
                               allLeagues: all,
                               allWaivers: false,
                               leftOut: [],
                           }
                         : route === "/test"
                           ? { sent: true }
-                          : { devices: held.size },
+                          : route === "/devices/check"
+                            ? { kept: held.has(body.endpoint) }
+                            : { devices: held.size, leagues, on: all, found: 0, leftOut: [] },
                 );
             });
             return;
@@ -110,6 +109,10 @@ function standIn(asked) {
                 return;
             }
         }
+        // The league waits for week 1: a 404 would mean it is gone (#1549), and a lineup that
+        // fails takes the alerts card with it (#1551).
+        if (path.startsWith("/api/v1/sleeper/leagues/"))
+            return void json({ detail: "lineup advice is for the regular season" }, 409);
         json({ detail: "Not found" }, 404);
     });
 }
@@ -197,13 +200,12 @@ async function main() {
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).click();
         // One tap is enough: alerts for every league are on without ticking anything.
-        await page.getByRole("checkbox", { name: /all my leagues/ }).waitFor();
+        await page.getByRole("checkbox", { name: /before kickoff/ }).waitFor();
         check(
             asked.some((a) => a.route === "/all" && a.body.on === true),
             "one tap on Turn on alerts switches alerts on for every league",
         );
         await page.getByRole("checkbox", { name: /before kickoff/ }).check();
-        await page.getByRole("checkbox", { name: /claims run, Sunday and Monday night$/ }).check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(
@@ -251,8 +253,8 @@ async function main() {
         await page.locator(".otl-alerts").waitFor();
         check(true, "a tap opens the Lineup tab");
         check(
-            asked.some((a) => a.route === "/leagues" && a.body.waivers === true),
-            "the Sunday waiver alert is switched on",
+            (await page.locator('.otl-alerts a[href="/app/account/#alerts"]').count()) === 1,
+            "the other alerts are chosen on the account page",
         );
         if (SHOTS) {
             await page
@@ -278,6 +280,11 @@ async function main() {
         check(linked(), "a tapped waiver alert opens that league's Waivers tab");
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
 
+        // Found on for this league, the card is one closed line on a phone; a tap opens it.
+        const line = page.locator("details.otl-alerts > summary");
+        await line.waitFor();
+        check(!(await page.locator(".otl-alerts[open]").count()), "alerts on are one closed line");
+        await line.click();
         await page.getByRole("button", { name: "Turn off" }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).waitFor();
         check(
@@ -285,6 +292,32 @@ async function main() {
             "turning off removes this phone",
         );
         check(errors.length === 0, `no page or policy errors: ${errors.join("; ")}`);
+
+        // The app open on the Board: a tap takes that same window to the league's Lineup.
+        const home = await browser.newContext({ viewport: { width: 390, height: 844 } });
+        await home.grantPermissions(["notifications"], { origin });
+        home.setDefaultTimeout(WAIT);
+        const app = await home.newPage();
+        await app.addInitScript(prepare);
+        await app.addInitScript(() => {
+            Object.defineProperty(navigator, "standalone", { value: true });
+        });
+        await app.goto(`${origin}/app/board/`);
+        await app.waitForFunction(() => navigator.serviceWorker.controller !== null);
+        const [appWorker] = home.serviceWorkers();
+        // The page listens (app-mode.js) once it has drawn.
+        await app.waitForSelector('script[src$="app-mode.js"]', { state: "attached" });
+        await app.waitForLoadState("networkidle");
+        await appWorker.evaluate(async () => {
+            await self.registration.showNotification("Lineup", {
+                data: { url: "/app/league/#lineup" },
+            });
+            const [notification] = await self.registration.getNotifications();
+            self.dispatchEvent(new NotificationEvent("notificationclick", { notification }));
+        });
+        await app.waitForURL(/\/app\/league\//);
+        await app.getByRole("button", { name: "Lineup", pressed: true }).waitFor();
+        check(home.pages().length === 1, "a tap takes the open app from the Board to the Lineup");
 
         // An iPhone's Safari, before the page is on the Home Screen.
         const phone = await browser.newContext({

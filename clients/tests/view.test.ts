@@ -43,6 +43,7 @@ describe("buildView: on the clock", () => {
       headline: "You're on the clock",
       sub: "Round 3, pick 7 · 31st overall",
       secondsLeft: 52,
+      turn: "pick-31",
     });
   });
 
@@ -56,7 +57,7 @@ describe("buildView: on the clock", () => {
       projectedPoints: 214,
     });
     expect(view.advice.best?.reasons).toEqual([
-      "Only 7% to still be there at your next pick (4.06).",
+      "Only 7% likely to last to 4.06.",
       "Fills your TE slot.",
       "11 points of team value ahead of the next option, Kyren Williams.",
     ]);
@@ -122,7 +123,7 @@ describe("buildView: waiting for a turn", () => {
     expect(view.clock).toMatchObject({
       mode: "waiting",
       headline: "You're up in 4 picks",
-      sub: "Pick 3.03 · Sunday Scaries is picking · yours is 3.07",
+      sub: "Yours is 3.07 · Sunday Scaries is picking",
     });
     expect(buildView(demoState({ picksMade: 29 }), 7, NOW).clock?.headline).toBe("You're up next");
   });
@@ -417,16 +418,7 @@ describe("buildView: what can be missing or wrong", () => {
       7,
       NOW,
     );
-    expect(auction.clock).toMatchObject({ mode: "noOrder", sub: "30 players bought" });
-    const one = buildView(
-      withLive(base, (live) => {
-        live.snapshot.context.settings.draftType = "auction";
-        live.snapshot.picksMade = 1;
-      }),
-      7,
-      NOW,
-    );
-    expect(one.clock).toMatchObject({ sub: "1 player bought" });
+    expect(auction.clock).toMatchObject({ mode: "noOrder", headline: "Sale 31" });
     // No notice for an auction's missing odds: it has no "who lasts" tab to explain.
     expect(auction.notices).toEqual([]);
     expect(
@@ -626,28 +618,28 @@ describe("reasonsFor", () => {
 
   it("words the chance to last by how likely it is", () => {
     expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
-      "80% to still be there at your next pick (5.02), but still the best value now.",
+      "80% likely to last to 5.02, but still the best value.",
     );
     // A best pick sure to last (a defense at 97%, say) is not a bug: nothing is in a
     // hurry, so the panel says the order barely matters.
     expect(reasonsFor({ ...option, stays: 0.97 }, undefined, true, "5.02", null)[0]).toBe(
-      "97% to still be there at your next pick (5.02). Nothing better is at risk before then, so the order barely matters.",
+      "97% likely to last to 5.02. The order barely matters.",
     );
     expect(reasonsFor({ ...option, stays: 0.896 }, undefined, true, null, null)[0]).toBe(
-      "90% to still be there at your next pick. Nothing better is at risk before then, so the order barely matters.",
+      "90% likely to last to your next pick. The order barely matters.",
     );
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
-      "50% to still be there at your next pick: about a coin flip.",
+      "50% likely to last to your next pick: about a coin flip.",
     );
     // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
     expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
-      "Only 35% to still be there at your next pick.",
+      "Only 35% likely to last to your next pick.",
     );
     expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
       /about a coin flip/,
     );
     expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
-      /but still the best value now/,
+      /but still the best value/,
     );
   });
 
@@ -670,6 +662,10 @@ describe("reasonsFor", () => {
     const runnerUp = { ...option, name: "Next Guy", behindBest: 1 };
     expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
       "1 point of team value ahead of the next option, Next Guy.",
+    );
+    const junior = { ...runnerUp, name: "Omar Cooper Jr." };
+    expect(reasonsFor({ ...option, stays: null }, junior, true, null, null)).toContain(
+      "1 point of team value ahead of the next option, Omar Cooper Jr.",
     );
   });
 
@@ -695,6 +691,19 @@ describe("reasonsFor", () => {
     expect(
       reasonsFor({ ...starter, slot: null, replaces: null }, undefined, false, null, "2.01")[1],
     ).toBe("Fills your lineup.");
+  });
+
+  it("says a player fills a slot only when the team list shows it open", () => {
+    const starter: Option = { ...option, role: "starter", slot: "WR", replaces: null };
+    const said = (teamOpen: Record<string, number> | null, more: Partial<Option> = {}) =>
+      reasonsFor({ ...starter, ...more }, undefined, false, null, null, [], false, { teamOpen })[1];
+    expect(said({ WR: 1, FLEX: 2 })).toBe("Fills your WR slot.");
+    expect(said({ FLEX: 2 })).toBe("Good enough to start at WR.");
+    expect(said(null)).toBe("Fills your WR slot.");
+    expect(said({}, { slot: null })).toBe("Fills your lineup.");
+    expect(said({}, { replaces: "Old Starter" })).toBe(
+      "Starts in your WR slot, moving Old Starter to the bench.",
+    );
   });
 });
 
@@ -998,7 +1007,7 @@ describe("buildView: an auction", () => {
     expect(view.advice).toMatchObject({ status: "ready", title: "Worth to you", best: null });
     expect(view.advice.others).toEqual([]);
     const sheet = view.advice.auction!;
-    expect(sheet).toMatchObject({ budget: "$112 left · 13 spots to fill", maxBid: 100 });
+    expect(sheet).toMatchObject({ maxBid: 100 });
     expect(sheet.othersMaxBid).toBe(128);
     expect(sheet.rows.map((row) => [row.name, row.worth, row.price, row.bargain])).toEqual([
       ["Player a1", 60, 48, true],
@@ -1059,7 +1068,6 @@ describe("buildView: an auction", () => {
     );
     const one = buildView(auctionState({ pricesMissing: 1, spotsLeft: 1 }), 7, NOW).advice;
     expect(one.notes[1]).toMatch(/no price for 1 sale:/);
-    expect(one.auction!.budget).toBe("$112 left · 1 spot to fill");
     expect(buildView(auctionState({ spotsLeft: 0 }), 7, NOW).advice).toMatchObject({
       status: "none",
       reason: "Your roster is full.",
@@ -1119,8 +1127,11 @@ describe("buildView: the player on the block", () => {
       secondsLeft: 31,
       verdict: "bid",
       headline: "Bid up to $60",
-      detail: "Worth $60 to you · likely $48",
+      detail: "Worth $60 to you · likely to go for $48",
       bidUpTo: 60,
+      stranger: "A player not on our list",
+      bid: 10,
+      likelyPrice: 48,
     });
   });
 
@@ -1151,6 +1162,21 @@ describe("buildView: the player on the block", () => {
       headline: "Let go",
       detail: "Past the $60 he's worth to you",
       bidUpTo: 60,
+      likelyPrice: 48,
+    });
+  });
+
+  it("calls a team defense it, not he", () => {
+    const def = (worth: number) =>
+      auctionState({ options: [{ ...auctionOption("a1", worth, 1), position: "DEF" }] });
+    expect(onBlock(up({ bid: 1 }, def(1)))).toMatchObject({
+      detail: "Past the $1 it's worth to you",
+    });
+    expect(onBlock(up({ bid: 1 }, def(0)))).toMatchObject({
+      detail: "No better than a free agent. You still need a DEF, and $2 is fine if you like it.",
+    });
+    expect(onBlock(up({ bidderSlot: 7 }, def(1)))).toMatchObject({
+      detail: "Worth $1 to you: let it go if someone raises",
     });
   });
 
@@ -1174,13 +1200,19 @@ describe("buildView: the player on the block", () => {
     expect(onBlock(up({}, poorer))).toMatchObject({
       verdict: "bid",
       headline: "Bid up to $40",
-      detail: "Worth $60 to you, more than you can bid · likely $48",
+      detail: "Worth $60 to you, more than you can bid · likely to go for $48",
       bidUpTo: 40,
     });
     expect(onBlock(up({ bid: 45 }, poorer))).toMatchObject({
       verdict: "letGo",
       detail: "You can bid at most $40",
     });
+  });
+
+  it("drops the likely price once the bids have passed it", () => {
+    const at = (bid: number) => onBlock(up({ playerId: "a1", bid, bidderSlot: 3 }))!.detail;
+    expect(at(48)).toBe("Worth $60 to you · likely to go for $48");
+    expect(at(49)).toBe("Worth $60 to you");
   });
 
   it("uses the row the server sent for a player who ranks past the list", () => {
@@ -1192,7 +1224,7 @@ describe("buildView: the player on the block", () => {
       position: "WR",
       verdict: "bid",
       headline: "Bid up to $7",
-      detail: "Worth $7 to you · likely $16",
+      detail: "Worth $7 to you · likely to go for $16",
     });
     // The same row at or over his worth: let him go; when you lead: hold.
     expect(onBlock(up({ playerId: "zz", bid: 7 }, sheet))).toMatchObject({ verdict: "letGo" });
@@ -1239,13 +1271,104 @@ describe("buildView: the player on the block", () => {
     });
   });
 
+  describe("a player with no row, from a server that sends rows", () => {
+    const spots = { QB: 1, DB: 1, IDP_FLEX: 1, BN: 2 };
+    function card(
+      onBlockRow: unknown,
+      lead: boolean,
+      slots: Record<string, number>,
+      open: Record<string, number>,
+    ) {
+      const base = auctionState({ onBlock: onBlockRow });
+      const live = structuredClone(base.live!) as any;
+      Object.assign(live.snapshot.context.roster.slots, slots);
+      for (const team of live.snapshot.teams) team.openSlots = open;
+      const news = up({ playerId: "zz", bid: 3, bidderSlot: lead ? 7 : 1 }, { ...base, live });
+      return onBlock(news)!;
+    }
+    const none = { verdict: "letGo", bidUpTo: null };
+
+    it("says it is working out his price while the row is another player's", () => {
+      const other = auctionOption("yy", 7, 16);
+      expect(card(other, false, {}, {})).toMatchObject({
+        ...none,
+        headline: "Working out his price…",
+        detail: "",
+      });
+      expect(card(other, true, {}, {})).toMatchObject({
+        headline: "You lead at $3",
+        detail: "Working out his price…",
+        bidUpTo: null,
+      });
+    });
+
+    it("says a league with defenders doesn't rate him, and what is still needed", () => {
+      expect(card(null, false, spots, { DB: 1, IDP_FLEX: 1 })).toMatchObject({
+        ...none,
+        stranger: "A player we don't rate",
+        headline: "No number for him",
+        detail: "We don't rate defenders. You still need a DB and an IDP.",
+      });
+      expect(card(null, true, spots, { DB: 2 })).toMatchObject({
+        headline: "You lead at $3",
+        detail: "No number for him. We don't rate defenders. You still need 2 DBs.",
+      });
+      expect(card(null, false, spots, { QB: 1 }).detail).toBe(
+        "We don't rate defenders. Your defender spots are full.",
+      );
+    });
+
+    it("keeps the usual words in any other league", () => {
+      expect(card(null, true, {}, {})).toMatchObject({
+        stranger: "A player not on our list",
+        headline: "You lead at $3",
+        detail: "No number for him. No projection for him, or it is still being worked out",
+      });
+    });
+
+    it("never says what he is worth or how high to bid", () => {
+      for (const row of [null, auctionOption("yy", 7, 16)]) {
+        for (const lead of [false, true]) {
+          for (const [slots, open] of [
+            [spots, { DB: 1 }],
+            [spots, {}],
+            [{}, { QB: 1 }],
+          ] as const) {
+            const said = card(row, lead, slots, open);
+            expect(`${said.headline} ${said.detail}`).not.toMatch(
+              /Worth|[Bb]id up to|adds nothing/,
+            );
+          }
+        }
+      }
+    });
+
+    it("says whom to put up once only defender spots are left", () => {
+      const options = [auctionOption("a1", 0, 1)];
+      const base = auctionState({ options, nominate: [] });
+      const live = structuredClone(base.live!) as any;
+      Object.assign(live.snapshot.context.roster.slots, spots);
+      for (const team of live.snapshot.teams) {
+        team.openSlots = { DB: 1, IDP_FLEX: 1 };
+        team.rosterSpotsLeft = 2;
+      }
+      const words = (state: DraftState) => buildView(state, 7, NOW).advice.auction!.putUpWords;
+      expect(words({ ...base, live })).toBe(
+        "Put up a defender you want: you still need a DB and an IDP.",
+      );
+      for (const team of live.snapshot.teams) team.rosterSpotsLeft = 4;
+      expect(words({ ...base, live })).toBeNull();
+    });
+  });
+
   it("says when a player adds nothing, or isn't on the sheet at all", () => {
     const sheet = auctionState({
       options: [auctionOption("a1", 60, 48), auctionOption("a9", 0, 1)],
     });
     expect(onBlock(up({ playerId: "a9", bid: 1 }, sheet))).toMatchObject({
       verdict: "letGo",
-      detail: "He adds nothing to your team",
+      headline: "No need to bid",
+      detail: "No better than a free agent. You still need an RB, and $2 is fine if you like him.",
     });
     // The sheet's last player is worth $5, so anyone not on it is worth no more.
     expect(onBlock(up({ playerId: "zz" }))).toMatchObject({
@@ -1254,11 +1377,11 @@ describe("buildView: the player on the block", () => {
       nflTeam: null,
       verdict: "letGo",
       headline: "Let go",
-      detail: "Not on your sheet: worth at most $5 to you",
+      detail: "Worth at most $5 to you",
       bidUpTo: null,
     });
     expect(onBlock(up({ playerId: "zz" }, sheet))).toMatchObject({
-      detail: "Not on your sheet: he adds nothing to your team",
+      detail: "He adds nothing to your team",
     });
     expect(onBlock(up({ playerId: "zz", bidderSlot: 7, bid: 1 }))).toMatchObject({
       verdict: "lead",
@@ -1496,5 +1619,39 @@ describe("buildView: an ESPN player the server couldn't match", () => {
       },
     };
     expect(buildView(bare, 7, NOW).odds.rows.map((row) => row.playerId)).toContain(otherBare);
+  });
+});
+
+describe("the countdown on a device with a wrong clock (#1216)", () => {
+  // The server's true moment is NOW: 52 of the pick's 90 seconds are left.
+  /** A state that heard the demo board `skew` ms off the server's clock (less than 0:
+   * the device is slow), each message `delay` ms after it was sent. */
+  function heard(skew: number, delays: readonly number[] = [0], stamped = true): DraftState {
+    let state = reduce(EMPTY_STATE, { kind: "status", status: { phase: "open" } });
+    for (const delay of delays) {
+      for (const message of demoMessages(demo({ picksMade: 30 }))) {
+        const sent =
+          message.type === "live" && stamped
+            ? { ...message, sentAt: new Date(NOW - delay).toISOString() }
+            : message;
+        state = reduce(state, { kind: "message", message: sent, heardAt: NOW + skew });
+      }
+    }
+    return state;
+  }
+
+  const left = (state: DraftState, skew: number): number | null | undefined =>
+    buildView(state, 7, NOW + skew).clock?.secondsLeft;
+
+  it.each([-10_000, 60_000])("counts true with the device %i ms off", (skew) => {
+    expect(left(heard(skew), skew)).toBe(52);
+  });
+
+  it("is not moved by one message delayed 5 s after quick ones", () => {
+    expect(left(heard(0, [0, 0, 0, 5_000]), 0)).toBe(52);
+  });
+
+  it("without sentAt (an older server) counts from the device's clock, as before", () => {
+    expect(left(heard(-10_000, [0], false), -10_000)).toBe(62);
   });
 });

@@ -32,6 +32,7 @@ import hashlib
 import hmac
 import html
 import logging
+from functools import partial
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode
 
@@ -39,19 +40,26 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import Field
 
+from ontheclock import unused_accounts
 from ontheclock.accounts import (
     SESSION_MAX,
     Account,
     AccountError,
     AccountStore,
+    CannotJudgeError,
     SignInRefusedError,
     looks_like_session,
+    normal_email,
 )
+from ontheclock.alerts_push.store import PushStore
+from ontheclock.api import usage
+from ontheclock.api.pages import PRODUCT_NAME, page
 from ontheclock.api.security import (
     ClientRateLimit,
     bearer,
     client_address,
     cookie_session,
+    request_address,
     same_origin,
 )
 from ontheclock.domain.models import DomainModel
@@ -61,18 +69,20 @@ from ontheclock.signin import (
     FLOW_SECONDS,
     SESSION_COOKIE,
     Flow,
+    MissingFlowCookieError,
     SignIn,
     SignInError,
 )
+from ontheclock.usage.tags import link_tag
 
 log = logging.getLogger(__name__)
 
 SIGNIN_REQUESTS_PER_MINUTE = 30
 """Sign-in steps one address may take a minute (each start holds a little memory)."""
 MAX_FORM_BYTES = 4096
-PAGE_CSP = (
-    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; "
-    "frame-ancestors 'none'; base-uri 'none'"
+IPHONE_WAY = (
+    "On an iPhone: close this page, then sign in in Safari, remove the app from your "
+    "Home Screen and add it again."
 )
 
 router = APIRouter(include_in_schema=False)
@@ -102,39 +112,17 @@ def _limited(request: Request) -> bool:
     return limit.retry_after(client_address(request)) is not None
 
 
-def page(title: str, body: str, *, status: int = 200) -> HTMLResponse:
-    """A small server-made page (``body`` is HTML the caller has escaped)."""
-    text = f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{html.escape(title)} · Handcuff</title>
-<style>
-html{{background:#0f1318;color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}}
-body{{margin:0 auto;max-width:640px;padding:48px 20px}}
-h1{{font-size:26px;margin:0 0 12px}} h2{{font-size:19px;margin:32px 0 10px}}
-p{{color:#c3cad4}} a{{color:#8ab8ff}}
-.button{{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px;
-border-radius:10px;background:#eef1f5;color:#14181f;font-weight:600;text-decoration:none;
-border:0;font-size:16px;cursor:pointer}}
-.quiet{{background:#1b212a;color:#eef1f5;border:1px solid #3a4452}}
-.button:focus-visible,input:focus-visible{{outline:2px solid #8ab8ff;outline-offset:2px}}
-table{{width:100%;border-collapse:collapse;font-size:15px}}
-td,th{{text-align:left;padding:8px 6px;border-bottom:1px solid #2a323d;vertical-align:middle}}
-th{{color:#a7b1bf;font-weight:600}}
-form.inline{{display:inline}}
-input[type=email]{{min-height:44px;border-radius:10px;border:1px solid #3a4452;background:#171c23;
-color:#eef1f5;padding:0 12px;font:inherit;min-width:16em}}
-.note{{color:#5fe3b5}} .bad{{color:#ff8a5c}}
-</style></head><body>{body}</body></html>"""
-    response = HTMLResponse(text, status_code=status)
-    response.headers["Content-Security-Policy"] = PAGE_CSP
-    return response
-
-
 def _message_page(title: str, text: str, *, status: int, again: bool = True) -> HTMLResponse:
-    link = '<p><a class="button" href="/auth/google/start">Sign in again</a></p>' if again else ""
+    link = (
+        '<p><a class="button primary" href="/auth/google/start">Sign in again</a></p>'
+        if again
+        else ""
+    )
     return page(
-        title, f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>{link}", status=status
+        title,
+        f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>{link}",
+        status=status,
+        block=True,
     )
 
 
@@ -174,11 +162,17 @@ def start(
         )
     if client == "extension":
         try:
-            url = signin.start_extension(redirect_uri or "", code_challenge or "", state or "")
+            url = signin.start_extension(
+                redirect_uri or "", code_challenge or "", state or "", request_address(request)
+            )
         except SignInError as exc:
             return _message_page("Sign-in refused", str(exc), status=400, again=False)
         return RedirectResponse(url, status_code=302)
-    url, binding = signin.start_web(next_path)
+    tag = link_tag(request.query_params.getlist("from"))
+    tried = request.query_params.getlist("tried") == ["1"]
+    url, binding = signin.start_web(
+        next_path, tag=tag, tried=tried, address=request_address(request)
+    )
     response = RedirectResponse(url, status_code=302)
     _set_cookie(response, FLOW_COOKIE, binding, int(FLOW_SECONDS))
     return response
@@ -199,6 +193,8 @@ async def callback(
         )
     try:
         flow = signin.take_flow(state, request.cookies.get(FLOW_COOKIE))
+    except MissingFlowCookieError as exc:
+        return _message_page("Sign-in didn't finish", f"{exc} {IPHONE_WAY}", status=400)
     except SignInError as exc:
         return _message_page("Sign-in didn't finish", str(exc), status=400)
     if error is not None:
@@ -207,9 +203,22 @@ async def callback(
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
+    source = "extension" if flow.for_extension else flow.tag or "direct"
     try:
-        account = await asyncio.to_thread(store.admit_google, user.subject, user.email)
+        account = await asyncio.to_thread(
+            store.admit_google,
+            user.subject,
+            user.email,
+            on_new=partial(
+                usage.signed_up,
+                request.app,
+                user.email.strip().lower(),
+                source,
+                tried=flow.tried,
+            ),
+        )
     except SignInRefusedError as exc:
+        usage.turned_away(request.app, exc.reason)
         return _refused(flow, *_REFUSALS[exc.reason](user.email))
     except AccountError as exc:
         return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
@@ -333,8 +342,9 @@ class Me(DomainModel):
     """``invite``: only invited people may sign up; ``open``: anyone may; ``full``: open,
     but at a cap right now. Pages word themselves by it."""
     features: list[str] = Field(default_factory=list)
-    """The switchable features that are on for this person, sorted; none when signed out.
-    A page uses it only to show or hide things: the server checks every feature itself."""
+    """The switchable features that are on for this person, sorted; signed out, only
+    those open to strangers. A page uses it only to show or hide things: the server
+    checks every feature itself."""
     front_results: bool = False
     """Whether the public front page may show the replay results (a server setting, off by
     default)."""
@@ -357,10 +367,18 @@ def me(request: Request) -> Me:
     signup = store.signup_stats().state if store is not None else "invite"
     results = request.app.state.settings.front_results
     account = _session_account(request, bearer(request) or cookie_session(request))
-    if account is None:
-        return Me(signed_in=False, google=google, signup=signup, front_results=results)
-    admins: frozenset[str] = request.app.state.settings.admin_email_set
     features: Features = request.app.state.features
+    if account is None:
+        return Me(
+            signed_in=False,
+            google=google,
+            signup=signup,
+            front_results=results,
+            features=features.names_for_strangers(),
+        )
+    admins: frozenset[str] = request.app.state.settings.admin_email_set
+    if store is not None:
+        store.note_use(account.id)  # an open page is use (ontheclock.unused_accounts)
     return Me(
         signed_in=True,
         features=features.names_on(account),
@@ -382,6 +400,33 @@ def signout(request: Request) -> Response:
     response = Response(status_code=204)
     _clear_cookie(response, SESSION_COOKIE)
     return response
+
+
+class SignedOutElsewhere(DomainModel):
+    sessions_ended: int
+    phones_removed: int
+
+
+@router.post("/auth/signout-others", response_model=SignedOutElsewhere)
+async def signout_others(request: Request) -> SignedOutElsewhere:
+    """Sign out everywhere else: ends the account's other sessions and turns its phone
+    alerts off. The session that asks stays signed in."""
+    store = _store(request)
+    token = bearer(request) or cookie_session(request)
+    if cookie_session(request) is not None and not same_origin(request):
+        raise HTTPException(status_code=403, detail="not from this site")
+    account = _session_account(request, token)
+    if store is None or token is None or account is None:
+        raise HTTPException(status_code=401, detail="sign in first")
+    ended = await asyncio.to_thread(store.end_other_sessions, account.id, token)
+    removed = await asyncio.to_thread(_remove_phones, request, account.id)
+    return SignedOutElsewhere(sessions_ended=ended, phones_removed=removed)
+
+
+def _remove_phones(request: Request, account_id: int) -> int:
+    """Take every phone of the account off alerts (none when alerts are not set up)."""
+    held: PushStore | None = getattr(request.app.state, "alerts_store", None)
+    return 0 if held is None else held.remove_all(account_id)
 
 
 # ------------------------------------------------------------- the admin page
@@ -419,7 +464,17 @@ def admin_page(
     if isinstance(checked, Response):
         return checked
     store, token = checked
-    return _admin_html(store, form_token(token), note, page, request.app.state.features)
+    reports = getattr(request.app.state, "problems", None)
+    waiting = reports.open_count() if reports is not None and reports.on else None
+    return _admin_html(
+        store,
+        form_token(token),
+        note,
+        page,
+        request.app.state.features,
+        forget_after_days=request.app.state.settings.forget_after_days,
+        open_reports=waiting,
+    )
 
 
 def _admin_html(
@@ -428,6 +483,9 @@ def _admin_html(
     note: str | None,
     page_number: int = 0,
     features: Features | None = None,
+    *,
+    forget_after_days: int = 0,
+    open_reports: int | None = None,
 ) -> HTMLResponse:
     def form(action: str, label: str, fields: dict[str, str], *, quiet: bool = True) -> str:
         hidden = "".join(
@@ -495,7 +553,13 @@ def _admin_html(
         else ""
     )
     note_html = f'<p class="note" role="status">{html.escape(note)}</p>' if note else ""
-    body = f"""<h1>Handcuff admin</h1>{note_html}
+    reports_html = (
+        ""
+        if open_reports is None
+        else f'<p><a href="/admin/problems">Problem reports: {open_reports} open</a></p>'
+    )
+    body = f"""<h1>{PRODUCT_NAME} admin</h1>{note_html}{reports_html}
+<p><a href="/admin/usage">Usage: sign-ups, active people and what they use</a></p>
 <h2>Invite list</h2>
 <p>People whose Google email is here can sign in. Removing one signs them out at once.
 {open_note}</p>
@@ -510,13 +574,29 @@ def _admin_html(
 {stats.accounts} of {stats.max_accounts} places used (invited people skip the cap);
 {stats.new_today} of {stats.new_per_day} new today (UTC); {stats.seen_7_days} seen in the
 last 7 days. To change these, see docs/DEPLOY.md, "Opening sign-up".</p>
+<p>{_unused_line(store, forget_after_days)}</p>
 <table><thead><tr><th>Name</th><th>Email</th><th>Last seen</th><th>Signed in</th>
 <th>{"Features" if chosen else ""}</th><th></th>
 </tr></thead>
 <tbody>{"".join(rows) or '<tr><td colspan="6">No accounts yet.</td></tr>'}</tbody></table>
 {_pager(page_number, pages)}
 <p><a href="/app/">Back to the draft page</a></p>"""
-    return page("Admin", body)
+    return page("Admin", body, back=False)
+
+
+def _unused_line(store: AccountStore, days: int) -> str:
+    """Numbers only: how many accounts the removal of unused ones would take."""
+    rule = (
+        f"Unused accounts are removed after {days} days."
+        if days
+        else "Removing unused accounts is off."
+    )
+    asked = days or unused_accounts.SUGGESTED_DAYS
+    try:
+        count = str(unused_accounts.would_be_removed(store, asked))
+    except CannotJudgeError:
+        count = "can't tell (see the server's log)"
+    return f"{rule} Would be removed in the next 30 days at {asked} days: {count}."
 
 
 def _pager(page: int, pages: int) -> str:
@@ -579,8 +659,12 @@ async def admin_disallow(request: Request) -> Response:
     if isinstance(checked, Response):
         return checked
     store, fields = checked
+    email = fields.get("email", "")
     try:
-        ended = await asyncio.to_thread(store.disallow_email, fields.get("email", ""))
+        account_id = await asyncio.to_thread(store.id_with_email, email)
+        ended = await asyncio.to_thread(store.disallow_email, email)
+        if account_id is not None and normal_email(email) not in store.always_allowed:
+            await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)
     return _back(f"Removed. {ended} sign-in(s) ended.", fields)
@@ -592,8 +676,12 @@ async def admin_signout(request: Request) -> Response:
     if isinstance(checked, Response):
         return checked
     store, fields = checked
+    name = fields.get("name", "")
     try:
-        ended = await asyncio.to_thread(store.end_sessions, fields.get("name", ""))
+        ended = await asyncio.to_thread(store.end_sessions, name)
+        account_id = await asyncio.to_thread(store.id_named, name)
+        if account_id is not None:
+            await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)
     return _back(f"Signed out of {ended} place(s).", fields)

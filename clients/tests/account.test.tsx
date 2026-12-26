@@ -1,8 +1,9 @@
 /** The account page (`/app/account/`): what is kept, and deleting it. */
+import { startHref } from "../src/site/account-probe";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AccountApp, SIGN_IN_HREF } from "../src/account/AccountApp";
+import { AccountApp } from "../src/account/AccountApp";
 import {
   ACCOUNT_PATH,
   ALERTS_PATH,
@@ -14,6 +15,8 @@ import {
   IMPORTS_PATH,
   loadAccount,
   loadImports,
+  signOutOthers,
+  SIGN_OUT_OTHERS_PATH,
   looksLikeAccountData,
   type AccountFetch,
 } from "../src/account/load";
@@ -23,11 +26,11 @@ import { forgetAccountProbe } from "../src/site/account-probe";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 /** The server's `GET /auth/me`: whether it offers Google. */
-function stubGoogle(google: boolean): void {
+function stubGoogle(google: boolean, signedIn = false): void {
   forgetAccountProbe();
   vi.stubGlobal("fetch", () =>
     Promise.resolve(
-      new Response(JSON.stringify({ google, signedIn: false, email: null }), { status: 200 }),
+      new Response(JSON.stringify({ google, signedIn, email: null }), { status: 200 }),
     ),
   );
 }
@@ -249,7 +252,7 @@ describe("the page", () => {
   }
 
   function remembered(store: Store): string {
-    return (JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token ?? "";
+    return (JSON.parse(store.getItem(KEY) || "{}") as { token?: string }).token ?? "";
   }
 
   it("asks a signed-out person to sign in with Google or a key, then shows the account", async () => {
@@ -258,8 +261,8 @@ describe("the page", () => {
     const { fetch } = server();
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
     const google = await screen.findByRole("link", { name: "Sign in with Google" });
-    expect(google.getAttribute("href")).toBe(SIGN_IN_HREF);
-    expect(SIGN_IN_HREF).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
+    expect(google.getAttribute("href")).toBe(startHref("/app/account/"));
+    expect(startHref("/app/account/")).toBe("/auth/google/start?next=%2Fapp%2Faccount%2F");
     fireEvent.input(screen.getByLabelText("Access key"), {
       target: { value: ` ${TOKEN} ` },
     });
@@ -438,9 +441,13 @@ describe("the page's cards", () => {
     await waitFor(() => expect(card?.textContent).toContain("on for 1 phone"));
     expect(card?.textContent).toContain("2 browsers and extensions");
     expect(screen.getByRole("link", { name: "Get the Chrome extension" })).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "Set them up in the Lineup tab" }).getAttribute("href"),
-    ).toBe("/app/league/#lineup");
+    expect(screen.getByRole("link", { name: "Choose what you get" }).getAttribute("href")).toBe(
+      "#alerts",
+    );
+    expect(card?.querySelector('a[href="/app/guide/#add-to-phone"]')?.textContent).toBe(
+      "Put it on your phone",
+    );
+    expect(card?.textContent).toContain("signing out in Safari also signs out");
   });
 
   it("signs out: the key and saved league are forgotten and the sign-in form comes back", async () => {
@@ -457,19 +464,42 @@ describe("the page's cards", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await screen.findByLabelText("Access key");
     expect(posts).toEqual(["/auth/signout"]);
-    expect((JSON.parse(store.getItem(KEY) ?? "{}") as { token?: string }).token).toBe("");
+    expect(store.getItem(KEY) ?? "").toBe("");
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
     expect(screen.getByText("You're signed out.")).toBeTruthy();
+  });
+
+  it("doesn't say signed out when the server never heard it", async () => {
+    const store = keyed();
+    const { fetch } = server();
+    vi.stubGlobal("fetch", (url: string) =>
+      url === "/auth/signout"
+        ? Promise.reject(new TypeError("offline"))
+        : Promise.resolve(new Response(JSON.stringify({ google: true, signedIn: false }))),
+    );
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("still signed in");
+    expect(screen.queryByText("You're signed out.")).toBeNull();
+    expect(store.getItem(KEY) ?? "").toBe("");
   });
 
   it("leaves the same storage as the Draft page's sign-out (one shared function)", async () => {
     const { signOutHere } = await import("../src/site/sign-out");
     const a = keyed();
     const b = keyed();
-    await signOutHere(a, () => Promise.resolve());
-    await signOutHere(b, () => Promise.reject(new Error("offline")));
+    await signOutHere(
+      a,
+      () => Promise.resolve(),
+      () => Promise.resolve(),
+    );
+    await signOutHere(
+      b,
+      () => Promise.reject(new Error("offline")),
+      () => Promise.reject(new Error("x")),
+    );
     expect([...a.data]).toEqual([...b.data]);
-    expect((JSON.parse(a.getItem(KEY) ?? "{}") as { token?: string }).token).toBe("");
+    expect(a.getItem(KEY) ?? "").toBe("");
   });
 
   it("splits what is kept into places with something, a failed count, and empty ones", () => {
@@ -548,5 +578,77 @@ describe("the page's cards", () => {
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText("Signing out also forgets your access key on this device.");
     expect(screen.getByText("an access key")).toBeTruthy();
+  });
+});
+
+describe("Sign out everywhere else", () => {
+  const keyed = (): Store => {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN, draftId: null, slots: {} }));
+    return store;
+  };
+  const withOthers = (reply: { status: number; body: unknown }) => {
+    const base = server();
+    const posts: string[] = [];
+    const fetch: AccountFetch = (url, init) => {
+      if (init.method === "POST") {
+        posts.push(url);
+        return Promise.resolve(answer(reply.status, reply.body));
+      }
+      // A Google sign-in: the browser's cookie answers, with no key in the request.
+      const signedIn = { Authorization: `Bearer ${TOKEN}`, ...init.headers };
+      return base.fetch(url, { ...init, headers: signedIn });
+    };
+    stubGoogle(true, true);
+    return { fetch, posts };
+  };
+
+  it("reads the server's counts", async () => {
+    const { fetch, posts } = withOthers({
+      status: 200,
+      body: { sessionsEnded: 2, phonesRemoved: 1 },
+    });
+    expect(await signOutOthers(fetch, BASE, TOKEN)).toEqual({
+      kind: "done",
+      sessionsEnded: 2,
+      phonesRemoved: 1,
+    });
+    expect(posts).toEqual([`${BASE}${SIGN_OUT_OTHERS_PATH}`]);
+    expect(
+      await signOutOthers(withOthers({ status: 200, body: {} }).fetch, BASE, TOKEN),
+    ).toMatchObject({ kind: "problem" });
+    expect(
+      await signOutOthers(withOthers({ status: 401, body: {} }).fetch, BASE, TOKEN),
+    ).toMatchObject({ kind: "needs-key" });
+  });
+
+  it("says what was done and that this browser stays signed in", async () => {
+    const { fetch } = withOthers({ status: 200, body: { sessionsEnded: 1, phonesRemoved: 2 } });
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out everywhere else" }));
+    const note = await screen.findByRole("status");
+    expect(note.textContent).toBe(
+      "Signed out 1 other browser or extension and stopped alerts on 2 phones. This browser stays signed in.",
+    );
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(document.body.textContent).toContain("1 browser or extension");
+  });
+
+  it("isn't offered to someone who came in with an access key", async () => {
+    const { fetch } = withOthers({ status: 200, body: {} });
+    render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
+    await screen.findByRole("button", { name: "Sign out" });
+    expect(screen.queryByRole("button", { name: "Sign out everywhere else" })).toBeNull();
+  });
+
+  it("shows the server's words when it fails, and keeps connected apps separate", async () => {
+    const { fetch } = withOthers({ status: 503, body: { detail: "Try again in a moment." } });
+    render(<AccountApp serverUrl={BASE} storage={new Store()} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out everywhere else" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Try again in a moment.");
+    expect(screen.getByRole("link", { name: "connected apps page" }).getAttribute("href")).toBe(
+      "/oauth/connections",
+    );
+    expect(document.body.textContent).toContain("Access keys and connected apps are separate");
   });
 });

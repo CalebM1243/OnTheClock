@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import secrets
 import shutil
@@ -20,7 +21,7 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__
+from ontheclock import __version__, outside, outside_ask, unused_accounts, watched
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -41,13 +42,16 @@ from ontheclock.adapters.read_status import NOT_TRIED
 from ontheclock.adapters.sleeper import SharedSleeperClient, SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.adapters.sleeper.whole import SeasonSleeperClient
 from ontheclock.adapters.yahoo.source import YahooFeed, YahooFeeds
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.all_leagues import AppFinder
+from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
-from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
-from ontheclock.alerts_push.webpush import Sender
+from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
+from ontheclock.alerts_push.store import PUSH_FILE, League, PushStore, opened_push_store
+from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.api import (
     access,
     account,
@@ -56,6 +60,8 @@ from ontheclock.api import (
     admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_problems,
+    admin_usage,
     admin_wednesday,
     alerts,
     auth,
@@ -63,6 +69,7 @@ from ontheclock.api import (
     channel,
     draft_report,
     dynasty,
+    dynasty_roster,
     earlier_assets,
     espn,
     imports,
@@ -71,22 +78,29 @@ from ontheclock.api import (
     playoff_odds,
     powerrank,
     practice,
+    problems,
     rewind,
     rivalries,
     scouting,
     share,
     sheet,
     sleeper,
-    stats,
+    story,
     trades,
     transactions,
+    trydraft,
+    usage,
     waivers,
+    watching,
     web,
     yahoo,
 )
+from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
+from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -111,7 +125,9 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.features import EXPERT_MIX, STAND_IN, Features
+from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
@@ -130,9 +146,11 @@ from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.saved_league import SavedLeagues
 from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
@@ -170,6 +188,9 @@ from ontheclock.signin import SignIn
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
+from ontheclock.trydraft.build import PackBuilder
+from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
+from ontheclock.trydraft.pack import PackStore
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
@@ -209,8 +230,55 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
             await asyncio.gather(task, return_exceptions=True)
 
 
+@asynccontextmanager
+async def _trying_drafts(
+    app: FastAPI, settings: Settings, predictions: PredictionService, advice: AdviceService
+) -> AsyncIterator[None]:
+    """Keep the try-draft pack made, when switched on (:mod:`ontheclock.trydraft`)."""
+    app.state.try_draft = None
+    if not settings.try_draft_pack or settings.kept_dir is None:
+        yield
+        return
+    keeper = PackKeeper(
+        PackStore(settings.kept_dir / "try"),
+        builder_make(
+            lambda between: PackBuilder(
+                predictions, advice, planner=settings.planner_seconds > 0, between=between
+            )
+        ),
+        busy=lambda: _drafts_under_way(app) + _practice_in_use(app) > 0,
+        season=advice.upcoming_season,
+        models=lambda: models_fingerprint(settings.models_dir),
+    )
+    app.state.try_draft = keeper
+    task = asyncio.create_task(keeper.run(), name="try-draft-pack")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 PROBE_DELAY_SECONDS = 20.0
 """How long after a start the server waits before it tries its outside reads once."""
+
+
+@asynccontextmanager
+async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
+    """Read the depth charts for the handcuffs page a little after a start and daily."""
+    task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@asynccontextmanager
+async def _messages_to_the_owner(app: FastAPI) -> AsyncIterator[None]:
+    """The owner's phone messages: sign-ups, and that nobody checks the server."""
+    async with usage.telling_the_owner(app), watching.watching_the_watcher(app):
+        yield
 
 
 @asynccontextmanager
@@ -235,12 +303,22 @@ async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         except Exception as exc:  # an extra
             log.info("the start-up check of outside reads stopped (%s)", type(exc).__name__)
 
+    asking = asyncio.create_task(
+        outside_ask.keep_asking(
+            app.state.outside,
+            lambda: getattr(app.state, "sleeper_client", None),
+            after=PROBE_DELAY_SECONDS,
+        ),
+        name="outside-ask",
+    )
     task = asyncio.create_task(probe(), name="outside-reads-probe")
     try:
-        yield
+        with outside.listening(app.state.outside):
+            yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for running in (task, asking):
+            running.cancel()
+        await asyncio.gather(task, asking, return_exceptions=True)
 
 
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
@@ -287,7 +365,8 @@ def _sleeper_limits(
     drafts: list[DraftHub] = []
     pages = FairTurns(
         _page_limits(limiter, background, drafts),
-        max_wait_seconds=settings.sleeper_max_wait_seconds,
+        max_wait_seconds=settings.sleeper_page_wait_seconds,
+        finish_wait_seconds=2 * settings.sleeper_page_wait_seconds,
     )
     return limiter, background, pages, drafts
 
@@ -321,27 +400,33 @@ def create_app(
             counting_errors(_started_monitor(app)),
             _account_store(settings, app.state.data_health) as accounts,
             _import_store(settings, app.state.data_health) as imported,
+            _problem_store(settings, app.state.data_health) as reports,
             _board_stores(app, settings),
             _league_copies(app, settings),
             # Auction sheets' roster plans, off this process's interpreter lock.
             planning_in_a_process(),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
-            app.state.imports = imported
+            app.state.imports, app.state.problems = imported, reports
             try:
                 async with (
+                    usage.counting(app, settings),
                     _phone_alerts(app, settings),
+                    _messages_to_the_owner(app),
                     connector.running(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
+                    _handcuffs_kept(app),
                     _alert_loop(app),
+                    pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
+                    _tidying(app, settings, accounts),
                 ):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
-                app.state.imports = None
+                app.state.imports = app.state.problems = None
 
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
@@ -358,7 +443,7 @@ def create_app(
 
         async with (
             _sleeper_client(settings, limiter) as live,
-            _sleeper_client(settings, pages, shared=settings.sleeper_share_reads) as client,
+            _sleeper_client(settings, pages, _pages_client(settings)) as client,
             _sleeper_client(settings, LimiterChain(patient, background, limiter)) as reader,
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
@@ -402,6 +487,7 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
+                clocks=DraftClocks(client),
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no
@@ -411,7 +497,8 @@ def create_app(
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
             try:
-                yield
+                async with _trying_drafts(app, settings, predictions, advice):
+                    yield
             finally:
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
@@ -427,11 +514,14 @@ def create_app(
                 await hub.close()
 
     if problem := (
-        settings.api_token_problem or settings.signup_problem or settings.consensus_problem
+        settings.api_token_problem
+        or settings.signup_problem
+        or settings.consensus_problem
+        or settings.search_problem
     ):
         # Refuse to start with a token that could be guessed, sign-up open without the
-        # data key, or the expert ranks for everyone on an open server; the message has
-        # no secret.
+        # data key, the expert ranks for everyone on an open server, or search engines
+        # let in without the site's own address; the message has no secret.
         raise RuntimeError(problem)
     production = settings.environment == "production"
     # The interactive docs and the schema are for development; a deployed server keeps
@@ -445,8 +535,7 @@ def create_app(
         openapi_url=None if production else "/openapi.json",
     )
     app.state.settings = settings
-    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
-    app.add_middleware(AccountScope)
+    _add_request_notes(app)
     # The accounts file is opened when the server starts (the lifespan): until then the
     # gate has no accounts, which in production means closed.
     _start_without_accounts(app, settings)
@@ -454,16 +543,16 @@ def create_app(
     app.state.draft_allowance = DraftAllowance(
         settings.live_drafts_per_account, settings.live_idle_seconds
     )
-    if production and settings.api_token is None and settings.accounts_db is None:
-        logging.getLogger(__name__).warning(
-            "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
-            "the API answers 503 until one is"
-        )
+    _warn_if_closed(settings)
     _add_signin(app, settings)
-    web.add_security_headers(app, hsts=production, pictures=settings.player_pictures)
+    listing = SearchListing(settings)
+    web.add_security_headers(
+        app, hsts=production, listing=listing, pictures=settings.player_pictures
+    )
     for router in (
         sleeper.router,
         dynasty.router,
+        dynasty_roster.router,
         waivers.router,
         transactions.router,
         rewind.router,
@@ -471,6 +560,7 @@ def create_app(
         keepers.router,
         playoff_odds.router,
         powerrank.router,
+        story.router,
         draft_report.router,
         trades.router,
         lineup.router,
@@ -480,24 +570,55 @@ def create_app(
         espn.router,
         yahoo.router,
         imports.router,
+        problems.router,
         scouting.router,
         share.router,
         espn.channel_router,
         yahoo.channel_router,
         practice.router,
         practice.espn_router,
+        trydraft.router,
         practice.channel_router,
         sheet.router,
     ):
         app.include_router(router)
-    stats.add_routes(app)
+    practice.add_coded_errors(app)
+    handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
-    if settings.dashboard_dir is not None:
-        web.mount_dashboard(app, settings.dashboard_dir, settings.earlier_assets_dir)
-
+    _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_pages(app: FastAPI, settings: Settings, listing: SearchListing) -> None:
+    """The dashboard's files, where this server has them."""
+    if settings.dashboard_dir is not None:
+        web.mount_dashboard(
+            app,
+            settings.dashboard_dir,
+            listing,
+            settings,
+            handcuffs_api.page_fill(app.state.handcuffs),
+            settings.earlier_assets_dir,
+            forget_after_days=settings.forget_after_days,
+        )
+
+
+def _warn_if_closed(settings: Settings) -> None:
+    production = settings.environment == "production"
+    if production and settings.api_token is None and settings.accounts_db is None:
+        logging.getLogger(__name__).warning(
+            "neither ONTHECLOCK_ACCOUNTS_DB nor ONTHECLOCK_API_TOKEN is set: "
+            "the API answers 503 until one is"
+        )
+
+
+def _add_request_notes(app: FastAPI) -> None:
+    """The innermost layers, which note who a request is from."""
+    app.add_middleware(usage.CountUse)  # first: it reads the route and the caller
+    # Gives each request a place to say who it is from, so Sleeper calls can take turns.
+    app.add_middleware(AccountScope)
 
 
 def _data_key(settings: Settings) -> DataKey | None:
@@ -552,7 +673,7 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
     the data key. The signing key is made here on the first start and kept."""
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(PUSH_FILE)
-    with opened_push_store(path, _data_key(settings)) as store:
+    with opened_push_store(path, _data_key(settings), app.state.data_health) as store:
         async with httpx.AsyncClient(follow_redirects=False) as client:
             app.state.alerts = app.state.alerts_store = None
             app.state.alerts_store = store
@@ -561,6 +682,9 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                     signing = await asyncio.to_thread(store.signing_key)
                 except (sqlite3.Error, OSError) as exc:
                     log.error("phone alerts are off (%s)", type(exc).__name__)
+                except SealError:
+                    log.error("phone alerts are off: the data key can't open what is stored")
+                    app.state.data_health.off.add("phone alerts")
                 else:
                     app.state.alerts = alerts.Alerts(
                         store, Sender(signing, _push_subject(settings), client=client)
@@ -574,7 +698,8 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
 def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     """No accounts until the lifespan opens the file; the feature switches read them
     from ``app.state`` once it has."""
-    app.state.accounts = app.state.imports = None
+    app.state.accounts = app.state.imports = app.state.problems = None
+    app.state.problem_address_limit = AddressLimit()
     app.state.gate = Gate(settings, None)
     app.state.features = app.state.gate.features
 
@@ -634,8 +759,43 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
+            delivered=_delivered(app),
+            deadlines=DeadlineAlerts(
+                ready.store,
+                ready.sender,
+                lines,
+                {
+                    "sleeper": SleeperDeadlines(service.client),
+                    "espn": espn_deadlines(_espn_kept(app)),
+                },
+                active=active,
+            ),
+            recaps=RecapAlerts(
+                ready.store,
+                ready.sender,
+                lines,
+                _recap_readers(app),
+                active=active,
+            ),
         )
     )
+
+
+def _recap_readers(app: FastAPI) -> dict[str, RecapReader]:
+    """The last finished week of a league, from the reads the Week recap page uses."""
+
+    async def sleeper(account_id: int, league: League) -> Weekly | None:
+        service = transactions.get_service_of(app)
+        return weekly_of(await service.report(league.league_id))
+
+    async def espn(account_id: int, league: League) -> Weekly | None:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league.league_id, Kind.HISTORY):
+            store = transactions.get_card_store_of(app)
+            kept = store.get(caller_key(account_id), league.league_id)
+        return None if kept is None else weekly_of(kept.card)
+
+    return {"sleeper": sleeper, "espn": espn}
 
 
 def _espn_pages(app: FastAPI) -> Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]]:
@@ -648,6 +808,79 @@ def _espn_pages(app: FastAPI) -> Callable[[int], Awaitable[list[tuple[KeptLeague
             return [(k, leagues.age(k)) for k in leagues.leagues(caller_key(account_id))]
 
     return pages
+
+
+def _delivered(app: FastAPI) -> Callable[[int], None]:
+    def note(account_id: int) -> None:
+        accounts: AccountStore | None = app.state.accounts
+        if accounts is not None:
+            accounts.note_delivery(account_id)
+
+    return note
+
+
+def _forget_gone(app: FastAPI, settings: Settings, accounts: AccountStore | None) -> None:
+    """:mod:`ontheclock.gone_accounts`, once everything that keeps data is open."""
+    holders: AccountDataHolders | None = getattr(app.state, "account_data", None)
+    if accounts is None or holders is None or settings.accounts_db is None:
+        return
+    try:
+        forget_gone(accounts, holders, settings.accounts_db)
+    except Exception:  # never stops the server
+        logging.getLogger(__name__).exception("deleted accounts' data wasn't looked over")
+
+
+@contextlib.asynccontextmanager
+async def _forgetting_unused(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Removes unused accounts once a day, in a quiet hour
+    (:mod:`ontheclock.unused_accounts`). Off unless ``ONTHECLOCK_FORGET_AFTER_DAYS``."""
+    app.state.unused_accounts = None
+    if not settings.forget_after_days or app.state.accounts is None:
+        yield
+        return
+
+    async def loop() -> None:
+        while True:
+            accounts: AccountStore | None = app.state.accounts
+            if accounts is not None and accounts.now().hour == unused_accounts.QUIET_HOUR_UTC:
+                outcome = await unused_accounts.check(
+                    accounts,
+                    getattr(app.state, "account_data", None),
+                    settings.forget_after_days,
+                    notify=_unused_notice(app),
+                    healthy=_data_status(app, settings) == "ok",
+                )
+                if outcome.status != "waiting":
+                    app.state.unused_accounts = outcome.status
+            await asyncio.sleep(unused_accounts.LOOK_EVERY_SECONDS)
+
+    task = asyncio.create_task(loop(), name="unused-accounts")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
+def _unused_notice(app: FastAPI) -> unused_accounts.Notify:
+    """The one message before removal, to each phone with alerts on. Not noted as a
+    delivery: it must not count as use."""
+
+    async def notify(account_id: int) -> bool:
+        ready: alerts.Alerts | None = getattr(app.state, "alerts", None)
+        if ready is None:
+            return False
+        payload = json.dumps(unused_accounts.NOTICE).encode()
+        reached = False
+        for device in await asyncio.to_thread(ready.store.devices, account_id):
+            outcome = await ready.sender.send(device, payload, ttl=7 * 24 * 3600)
+            reached = reached or outcome is Delivery.SENT
+            if outcome is Delivery.GONE:
+                await asyncio.to_thread(ready.store.remove, account_id, device.endpoint)
+        return reached
+
+    return notify
 
 
 @contextlib.asynccontextmanager
@@ -667,12 +900,18 @@ async def _reading(
         yield
 
 
-def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
+def _espn_kept(app: FastAPI) -> espn_alerts.KeptReader:
+    """An ESPN league as the account's extension last sent it."""
+
     async def kept(account_id: int, league_id: str) -> Kept | None:
         restorer: Restorer | None = app.state.league_restorer
         async with _reading(app, restorer, account_id, league_id):
             return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
+    return kept
+
+
+def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
     async def news(season: int, week: int, max_age: float) -> News | None:
         service = waivers.get_espn_news(app)
         return None if service is None else await service.read(season, week, max_age)
@@ -688,7 +927,15 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
             store = playoff_odds.get_odds_store_of(app)
             return with_espn_playoffs(week, store.get(caller_key(account_id), league_id))
 
-    return espn_alerts.EspnReader(kept, news, week_of, label=label)
+    async def ended(account_id: int, league_id: str) -> int:
+        restorer: Restorer | None = app.state.league_restorer
+        async with _reading(app, restorer, account_id, league_id, Kind.HISTORY):
+            found = waivers.finished_season(app, caller_key(account_id), league_id)
+        return 0 if found is None else found[0] * 100 + found[1]
+
+    return espn_alerts.EspnReader(
+        _espn_kept(app), news, week_of, label=label, pages=_espn_pages(app), ended=ended
+    )
 
 
 def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
@@ -711,6 +958,50 @@ def _push_subject(settings: Settings) -> str:
 def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
     _add_alerts_holder(app, holders)
     connector.add_holder(app, holders)
+    _add_saved_league_holder(app, holders)
+    _add_draft_readings_holder(app, holders)
+
+
+def _add_saved_league_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def held() -> SavedLeagues | None:
+        accounts: AccountStore | None = app.state.accounts
+        return None if accounts is None else SavedLeagues(accounts)
+
+    def count(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.count(account_id)
+
+    def forget(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.forget(account_id)
+
+    holders.register(
+        "saved-league",
+        "The league you follow, so your other devices know it",
+        count=count,
+        forget=forget,
+    )
+
+
+def _add_draft_readings_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def held() -> DraftReadings | None:
+        accounts: AccountStore | None = app.state.accounts
+        return None if accounts is None else DraftReadings(accounts)
+
+    def count(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.count(account_id)
+
+    def forget(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.forget(account_id)
+
+    holders.register(
+        "draft-reading",
+        "When your browser last read a draft room, and how many picks",
+        count=count,
+        forget=forget,
+    )
 
 
 def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -765,7 +1056,10 @@ def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     beside = settings.accounts_db
     path = None if beside is None else beside.with_name(COPIES_FILE)
     with opened_copies(
-        path, _data_key(settings), max_total_bytes=settings.league_copies_limit_mb * 1_000_000
+        path,
+        _data_key(settings),
+        max_total_bytes=settings.league_copies_limit_mb * 1_000_000,
+        health=app.state.data_health,
     ) as store:
         app.state.league_restorer = (
             None
@@ -953,6 +1247,54 @@ def _add_prediction_marks(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+@contextlib.asynccontextmanager
+async def _tidying(
+    app: FastAPI, settings: Settings, accounts: AccountStore | None
+) -> AsyncIterator[None]:
+    """What clears old things away, once everything that keeps data is open (together,
+    because Python takes at most 20 blocks inside one another)."""
+    async with _pruning_reports(app), _forgetting_unused(app, settings), _dropping_old(app):
+        _forget_gone(app, settings, accounts)
+        yield
+
+
+TIDY_EVERY_SECONDS = 24 * 3600.0
+
+
+@contextlib.asynccontextmanager
+async def _dropping_old(app: FastAPI) -> AsyncIterator[None]:
+    """At the start and then once a day, drops what is past its time in the files that
+    otherwise clear it only as something is saved or opened, so a quiet server keeps to
+    the times too."""
+
+    async def loop() -> None:
+        while True:  # once at the start too: a server may restart more than once a day
+            restorer: Restorer | None = app.state.league_restorer
+            alerts_store: PushStore | None = app.state.alerts_store
+            imported: ImportStore | None = app.state.imports
+            jobs = [
+                ("league copies", restorer.store.purge if restorer else None),
+                ("sent alerts", alerts_store.drop_old_sent if alerts_store else None),
+                ("imported drafts", imported.expire if imported else None),
+            ]
+            for what, job in jobs:
+                if job is None:
+                    continue
+                try:
+                    await asyncio.to_thread(job)
+                except (sqlite3.Error, OSError) as exc:
+                    log.warning("old %s could not be dropped (%s)", what, type(exc).__name__)
+            await asyncio.sleep(TIDY_EVERY_SECONDS)
+
+    task = asyncio.create_task(loop(), name="drop-old")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
     """The ESPN head-to-head records kept per account (rivalry/store.py)."""
     app.state.espn_rivalries = RivalryStore()
@@ -1097,6 +1439,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_board_notes(app, holders)
+    usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
@@ -1170,7 +1513,41 @@ def _add_account_data(app: FastAPI) -> None:
         count=imports_count,
         forget=imports_forget,
     )
+    _add_problems_holder(app, holders)
     app.state.account_data = holders
+
+
+def _add_problems_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Problem reports the account sent (:mod:`ontheclock.problems`), kept on disk."""
+
+    def reports() -> ProblemStore | None:
+        return getattr(app.state, "problems", None)
+
+    def unopened() -> int:
+        """No store: nothing kept, unless there is a file this server couldn't open
+        (see the log). Then an account must not be deleted without its reports (as for
+        imported drafts): raising makes the delete answer 503 and keep the account."""
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None and (
+            settings.accounts_db.with_name(PROBLEMS_FILE).exists()
+        ):
+            raise RuntimeError("the problem reports file can't be opened")
+        return 0
+
+    def reports_count(account_id: int) -> int:
+        store = reports()
+        return unopened() if store is None else store.count(account_id)
+
+    def reports_forget(account_id: int) -> int:
+        store = reports()
+        return unopened() if store is None else store.delete_account(account_id)
+
+    holders.register(
+        "problem-reports",
+        "Problem reports you sent",
+        count=reports_count,
+        forget=reports_forget,
+    )
 
 
 def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -1206,6 +1583,8 @@ def _add_signin(app: FastAPI, settings: Settings) -> None:
     if problem is not None and settings.google_client_id is not None:
         logging.getLogger(__name__).warning("Sign in with Google is off: %s", problem)
     app.include_router(auth.router)
+    app.include_router(admin_problems.router)
+    app.include_router(admin_usage.router)
     app.include_router(access.router)
     _add_account_data(app)
     app.include_router(account.router)
@@ -1218,6 +1597,13 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
     # "present", "missing" or "unreadable" once a deployed server has read its models
     # at startup; None: not read yet (/healthz then looks for the files).
     app.state.models_status = None
+    app.state.outside = outside.Outside(
+        None if settings.accounts_db is None else settings.accounts_db.parent
+    )
+    app.state.watched = watched.Watched(
+        None if settings.accounts_db is None else settings.accounts_db.parent,
+        settings.deployed_commit or "unknown",
+    )
 
     @app.get("/healthz", tags=["ops"])
     async def healthz(request: Request) -> dict[str, Any]:
@@ -1228,6 +1614,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
         # In a thread: it reads the whole record of captures, about a second late in the
         # season, which must not hold up every other page (#1298).
         captured = await asyncio.to_thread(_captures_health, request.app)
+        watcher = await _watched_health(request)
         return {
             # Drafts under way that someone follows: an automatic deploy waits for none
             # (deploy/ci-deploy.sh), as a restart would cut them off mid-draft. A count
@@ -1256,9 +1643,13 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # can't be opened, and whether any account exists (#860). No names or counts.
             "data": _data_status(request.app, settings),
             "accounts": _accounts_status(request.app),
+            # Since when this server runs, how often this commit started today, and
+            # whether memory has stayed nearly full (#1665).
+            **watcher,
             # Numbers for the owner's alert (accounts near the cap, the day's cap
             # reached): counts only, and only for readers of the details.
             **_signup_health(request.app),
+            **_unused_health(request.app),
             **_disk_health(settings),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
@@ -1273,13 +1664,31 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether the whole-draft planner finishes its plans in time (#931): counts
             # and seconds since the server started, nothing about a draft or a person.
             **_planner_health(request.app),
+            # The try-draft pack (#1184): off, when it was made, or why there is none.
+            "tryDraftPack": _pack_status(request.app),
             # How much memory this container may use and the most it has used: plain
             # numbers about the machine, left out where it can't tell (#1020).
             **memory_mb(),
             # Whether the server's own outside reads last worked (off, ok, failed, or
             # not tried yet) and when they last did. They fail without a sign otherwise.
             **_outside_reads(request.app, settings),
+            # The same and more, for the alerts: each site we depend on (#1663).
+            "outside": request.app.state.outside.shown(),
         }
+
+
+async def _watched_health(request: Request) -> dict[str, str | int]:
+    keeper: watched.Watched = request.app.state.watched
+    memory = memory_mb()
+    if request.headers.get("user-agent") == watched.AGENT:
+        await asyncio.to_thread(keeper.checked, memory)
+    out: dict[str, str | int] = {
+        "startedAt": keeper.started_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "startsToday": keeper.starts_today(),
+    }
+    if keeper.memory_high:
+        out["memory"] = "high"
+    return out
 
 
 def _data_status(app: FastAPI, settings: Settings) -> str:
@@ -1293,6 +1702,11 @@ def _data_status(app: FastAPI, settings: Settings) -> str:
 def _planner_health(app: FastAPI) -> dict[str, str | int]:
     advice: AdviceService | None = getattr(app.state, "advice", None)
     return Planning(0).health() if advice is None else advice.planning.health()
+
+
+def _pack_status(app: FastAPI) -> str:
+    keeper: PackKeeper | None = getattr(app.state, "try_draft", None)
+    return "off" if keeper is None else keeper.status()
 
 
 def _accounts_status(app: FastAPI) -> str:
@@ -1370,6 +1784,12 @@ def _signup_health(app: FastAPI) -> dict[str, str | int]:
         "newToday": stats.new_today,
         "newTodayMax": stats.new_per_day,
     }
+
+
+def _unused_health(app: FastAPI) -> dict[str, str]:
+    """Only when the last daily check for unused accounts refused to act."""
+    status = getattr(app.state, "unused_accounts", None)
+    return {"unusedAccounts": "stopped"} if status in unused_accounts.TROUBLE else {}
 
 
 def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
@@ -1618,6 +2038,45 @@ def _import_limits(settings: Settings) -> _ImportLimits:
     }
 
 
+def _problem_store(
+    settings: Settings, health: DataHealth
+) -> contextlib.AbstractContextManager[ProblemStore | None]:
+    """Problem reports (:mod:`ontheclock.problems`): a file beside the accounts file. Without
+    the data key the store only deletes and prunes (reports are switched off); a file
+    that can't be opened leaves reports off and the server running."""
+    if settings.accounts_db is None:
+        return contextlib.nullcontext()
+    path = settings.accounts_db.with_name(PROBLEMS_FILE)
+    found = opened_or_replaced(
+        lambda: ProblemStore(path, key=_data_key(settings)), path, "problem reports", health
+    )
+    return contextlib.nullcontext() if found is None else found
+
+
+@contextlib.asynccontextmanager
+async def _pruning_reports(app: FastAPI) -> AsyncIterator[None]:
+    """Once a day, drop the reports past their time (also done as the store opens)."""
+
+    async def loop() -> None:
+        while True:
+            await asyncio.sleep(24 * 3600)
+            store: ProblemStore | None = app.state.problems
+            if store is None:
+                continue
+            try:
+                await asyncio.to_thread(store.expire)
+            except (sqlite3.Error, OSError) as exc:
+                log.error("old problem reports could not be dropped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 def _imports_for_deletion(
     path: Path, salt: bytes | None, settings: Settings
 ) -> contextlib.AbstractContextManager[ImportStore | None]:
@@ -1812,11 +2271,18 @@ def _model_store(settings: Settings) -> ModelStore | None:
     return ModelStore(settings.models_dir, runs=settings.prediction_runs)
 
 
-def _sleeper_client(settings: Settings, limit: Limiter, *, shared: bool = False) -> SleeperClient:
-    """A Sleeper client that waits its turn at ``limit``. ``shared``: the season pages'
-    and alerts' client, which keeps repeated answers for a short time
+def _pages_client(settings: Settings) -> type[SleeperClient]:
+    return SharedSleeperClient if settings.sleeper_share_reads else SeasonSleeperClient
+
+
+def _sleeper_client(
+    settings: Settings, limit: Limiter, kind: type[SleeperClient] = SleeperClient
+) -> SleeperClient:
+    """A Sleeper client that waits its turn at ``limit``. ``kind``: the season
+    pages' and alerts' client takes only whole answers
+    (:mod:`ontheclock.adapters.sleeper.whole`) and keeps repeated ones for a short time
     (:mod:`ontheclock.adapters.sleeper.shared`); the others read straight."""
-    return (SharedSleeperClient if shared else SleeperClient)(
+    return kind(
         base_url=settings.sleeper_base_url,
         projections_url=settings.sleeper_projections_url,
         timeout_seconds=settings.sleeper_timeout_seconds,
@@ -1973,11 +2439,11 @@ def _advice_service(
 
 
 def advised_drafts_limit(settings: Settings) -> int:
-    """Drafts advised at once (0: no limit): the setting, else 20 per advice worker, at
-    most 60 (docs/CAPACITY.md)."""
+    """Drafts advised at once (0: no limit): the setting, else 100 per advice worker,
+    at most 300 (docs/CAPACITY.md)."""
     if settings.max_advised_drafts is not None:
         return settings.max_advised_drafts
-    return min(60, 20 * (settings.advice_workers or advice_cores()))
+    return min(300, 100 * (settings.advice_workers or advice_cores()))
 
 
 def _expert_mix(settings: Settings) -> ExpertMix | None:
@@ -2238,6 +2704,7 @@ def _start_practice(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
     )
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
+    usage.watch_channels(app)  # the last of the channels to be made
     return parts
 
 

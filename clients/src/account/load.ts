@@ -18,7 +18,7 @@ export const LOAD_TIMEOUT_MS = 15_000;
 export type AccountFetch = (
   url: string,
   init: {
-    method?: "GET" | "DELETE";
+    method?: "GET" | "DELETE" | "POST";
     headers: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
@@ -40,7 +40,7 @@ async function call<R>(
   fetchFn: AccountFetch,
   baseUrl: string,
   token: string,
-  init: { method: "GET" | "DELETE"; body?: string },
+  init: { method: "GET" | "DELETE" | "POST"; body?: string },
   read: (status: number, body: unknown, sentKey: boolean) => R | Failure,
   timeoutMs: number,
   path: string = ACCOUNT_PATH,
@@ -236,7 +236,7 @@ export type LoadedAlerts =
   { readonly kind: "ok"; readonly available: boolean; readonly devices: number } | Failure;
 
 /** Whether phone alerts can be had here and on how many phones they are set up for this
- * account (the Lineup tab sets them). Never throws. */
+ * account. Never throws. */
 export function loadAlerts(
   fetchFn: AccountFetch,
   baseUrl: string,
@@ -277,4 +277,37 @@ export function splitKept(kept: readonly KeptOut[]): KeptSplit {
     shown: kept.filter((k) => k.count !== 0),
     empty: kept.filter((k) => k.count === 0),
   };
+}
+
+export const SIGN_OUT_OTHERS_PATH = "/auth/signout-others";
+
+export type OthersSignedOut =
+  | { readonly kind: "done"; readonly sessionsEnded: number; readonly phonesRemoved: number }
+  | Failure;
+
+/** End every other session of this account and stop alerts on all its phones; the session
+ * asking stays signed in. Never throws. */
+export function signOutOthers(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OthersSignedOut> {
+  return call<OthersSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const value = body as { sessionsEnded?: unknown; phonesRemoved?: unknown } | null;
+      const count = (n: unknown): n is number =>
+        typeof n === "number" && Number.isInteger(n) && n >= 0;
+      return count(value?.sessionsEnded) && count(value?.phonesRemoved)
+        ? { kind: "done", sessionsEnded: value.sessionsEnded, phonesRemoved: value.phonesRemoved }
+        : { kind: "problem", message: "That answer didn't make sense. Try again." };
+    },
+    timeoutMs,
+    SIGN_OUT_OTHERS_PATH,
+  );
 }

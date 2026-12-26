@@ -17,9 +17,10 @@ import pytest
 from ontheclock.alerts_push.all_leagues import AppFinder, refresh
 from ontheclock.alerts_push.decide import (
     MIN_POINTS,
-    _empty_here,
     _first_kickoff,
+    _no_game_here,
     _remind_due,
+    _Week,
     alert_for,
     saturday_lines,
     stuck_alert_due,
@@ -145,7 +146,7 @@ def test_the_saturday_message_goes_from_8_to_8_30(clock: str, due: bool) -> None
 
 
 def test_the_saturday_message_is_never_sent_on_another_day() -> None:
-    """Sunday night at 8:15 with a Monday game ahead must not say "Lineup for Sunday"."""
+    """Sunday night at 8:15 with a Monday game ahead must not say "Fix your Sunday lineup"."""
     games = slate(BUF=at(MON, "20:15"))
     assert saturday_look(games, at(SUN, "20:15")) is None
     friday = slate(BUF=at(SAT, "13:00"))
@@ -256,17 +257,18 @@ def test_an_empty_spot_is_told_only_when_nothing_can_fill_it_and_only_at_the_fir
 ):
     one, late = at(SUN, "13:00"), at(SUN, "16:25")
     kickoffs = {"BUF": one, "MIA": late}
-    assert _empty_here(empty_hole(), kickoffs, one) is True
-    assert _empty_here(empty_hole(), kickoffs, late) is False
+    look = _Week(week([player("A", "BUF", 12.0, "Out")], ["A"]), kickoffs)
+    assert _no_game_here(look, empty_hole(), one) is True
+    assert _no_game_here(look, empty_hole(), late) is False
     # a bench player who can fill it: the ordinary alert covers it, not the empty one
     found = week([player("B", "MIA", 8.4)], ["EMPTY"])
     [hole] = advise(found).holes
     assert hole.player is None
     assert hole.fix is not None
-    assert _empty_here(hole, kickoffs, one) is False
-    # a spot held by a player is not an empty one
+    assert _no_game_here(look, hole, one) is False
+    # a spot held by a player with a game is not an empty one
     held = Hole("RB", "A", "Out", None)
-    assert _empty_here(held, kickoffs, one) is False
+    assert _no_game_here(look, held, one) is False
 
 
 def test_the_stuck_check_skips_a_league_that_is_out_or_has_used_its_alerts() -> None:
@@ -276,7 +278,8 @@ def test_the_stuck_check_skips_a_league_that_is_out_or_has_used_its_alerts() -> 
     kickoff = kickoffs["BUF"]
     assert stuck_alert_due(found, advice, kickoffs, kickoff, Told()) is True
     assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=1)) is True
-    assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=2)) is False
+    assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=2)) is True  # ruled out
+    assert stuck_alert_due(found, advice, kickoffs, kickoff, Told(count=3)) is False
     gone = week([player("A", "BUF", 12.0, "IR")], ["A"], out=True)
     assert stuck_alert_due(gone, advice, kickoffs, kickoff, Told()) is False
     # already told for this player: no new read
@@ -583,7 +586,7 @@ def a_move(name: str, **more: object) -> WaiverMove:
 MINE = tab().roster
 DROPPED = MINE[0].model_copy(update={"name": "Dropper", "player_id": "D"})
 INJURED = MINE[1].model_copy(update={"name": "Injured", "player_id": "I"})
-GAIN = "(+39.2 over the next weeks)."
+GAIN = "(+39.2 over the next 4 weeks)."
 
 
 @pytest.mark.parametrize(

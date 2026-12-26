@@ -84,14 +84,23 @@ describe("saving a key", () => {
 });
 
 /** Kept on purpose: not part of a league (the key, the practice list, and the colour choice, which
- * stays on this device when someone signs out, #1168). */
+ * stays on this device when someone signs out, #1168). The form's own choices kept through a
+ * sign-in are in the tab's session storage, gone when it closes. */
 const KEPT = [
   "ontheclock.dashboard.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
+  "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
 ];
+
+/** A choice about share pictures on this device, not part of a league (#1179). */
+KEPT.push("ontheclock.share.leave-out.v1");
+/** Whether this device buzzes or sounds on a turn is about the device, not a league (#1346). */
+KEPT.push("ontheclock.turnsignal.v1");
+/** "Not now" on the keep-it-on-your-phone card is about the phone, not the league (#1192). */
+KEPT.push("ontheclock.add-to-phone.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -105,7 +114,9 @@ describe("every saved key", () => {
   it("is either cleared with the league or kept on purpose", () => {
     const used = new Set<string>();
     for (const file of sources("src")) {
-      for (const hit of readFileSync(file, "utf8").matchAll(/"(ontheclock\.[A-Za-z.-]+\.v\d+)"/g)) {
+      for (const hit of readFileSync(file, "utf8").matchAll(
+        /"(ontheclock\.(?:[A-Za-z.-]+\.v\d+|league\.sleeperUser))"/g,
+      )) {
         used.add(hit[1] ?? "");
       }
     }

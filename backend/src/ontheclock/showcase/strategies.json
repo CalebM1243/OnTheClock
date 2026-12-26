@@ -8,7 +8,7 @@
    "name": "Robust RB",
    "rule": "Take running backs with two of your first three picks.",
    "verdict": "helps",
-   "finding": "The one strategy that beat the advice in both seasons, and it still did with pick odds on. The advice takes running backs a little too late; the fix belongs in its value calculation, not in a position rule.",
+   "finding": "The one strategy that beat the advice in both seasons, and it still did with pick odds on.",
    "results": [
     {
      "season": "2025",
@@ -80,7 +80,7 @@
    "rule": "Avoid starters at one position who share a bye week.",
    "verdict": "too-small",
    "finding": "Clashing byes cost real teams only 0.7 points a season in 2025 and 1.5 in 2026: the bench or the waiver wire fills the second hole almost as well as the first. Not worth giving up projected points for.",
-   "evidence": "Issue #306: measured on every real roster of the tune drafts",
+   "evidence": "Issue #306: measured on every real roster of the drafts used to tune the advice",
    "results": [],
    "withOdds": []
   },
@@ -90,7 +90,7 @@
    "rule": "In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection.",
    "verdict": "noise",
    "finding": "No signal beat plain ADP or the projection in both seasons, and only 12 to 27 players break out a season, too few to learn who will. The advice keeps taking the best projection late.",
-   "evidence": "Issue #314: breakout classifiers, fit on one season and tested on the other",
+   "evidence": "Issue #314: models that spot breakouts, fit on one season and tested on the other",
    "results": [],
    "withOdds": []
   },
@@ -109,7 +109,7 @@
    "name": "Waiver handcuff",
    "rule": "Add your starting running back's backup off waivers: the waiver helper raises a backup's estimate by about a quarter of the starter's points per game when the starter may be out.",
    "verdict": "noise",
-   "finding": "No effect in the realistic test (2025 only; 2026 waivers are not finished). A midweek waiver run cannot know who is inactive on Sunday, so the helper only sees that the starter missed his last game, and that moved its lineups by 0.0 points over the 17 weeks, with an interval from about -0.3 to +0.3. It gained about 0.5 points a week only in the unrealistic mode that already knows game-day inactives. Handcuffs are not worth a special waiver rule, and the code for it is being removed.",
+   "finding": "No effect in the realistic test (2025 only; 2026 waivers are not finished). A midweek waiver run cannot know who is inactive on Sunday, so the helper only sees that the starter missed his last game, and that moved its lineups by 0.0 points over the 17 weeks, with an interval from about -0.3 to +0.3.",
    "results": [
     {
      "season": "2025",
@@ -374,7 +374,7 @@
    "name": "Draft handcuff",
    "rule": "In the last six rounds, take the backup of your best running back: the next-highest preseason projection at running back on his NFL team.",
    "verdict": "hurts",
-   "finding": "Costs points in both seasons. The pick spent on a backup replaces a better player, and the starter's injury that would make the backup worth it is too rare to pay that back.",
+   "finding": "Costs points in both seasons. The pick spent on a backup replaces a better player, and what the backup scored when his starter was out did not make up for it.",
    "results": [
     {
      "season": "2025",

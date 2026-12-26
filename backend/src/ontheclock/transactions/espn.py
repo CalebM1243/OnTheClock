@@ -175,6 +175,12 @@ class EspnHistorySnapshot(ExtensionModel):
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
     final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     """The league's last week as ESPN names it (older extensions send none)."""
+    league_name: Annotated[str, Field(max_length=400)] | None = None
+    """The league's own name, for after the season, when this read is all that is kept
+    (older extensions send none). Other people's text: cut by :func:`league_name`, shown
+    as text only, never logged."""
+    team_id: Annotated[int, Field(ge=0, le=1000)] | None = None
+    """The person's own team this season (older extensions send none)."""
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -256,8 +262,47 @@ def espn_about(snapshot: EspnHistorySnapshot) -> Callable[[str], tuple[str | Non
     return lambda player: (positions.get(player), None)
 
 
+def espn_finished_through(snapshot: EspnHistorySnapshot) -> int:
+    """The last week of the history that is over: the extension reads the weeks before
+    ESPN's current one (``period - 1``), so every week in it is finished."""
+    return last_week_in(snapshot)
+
+
+def espn_by_record(snapshot: EspnHistorySnapshot) -> bool:
+    """Whether the history says that all teams share one division, so that the record alone
+    decides the playoffs. An extension that sends no divisions leaves it open."""
+    divisions = {t.division for t in snapshot.teams}
+    return len(divisions) == 1 and None not in divisions
+
+
+def espn_pairings(snapshot: EspnHistorySnapshot) -> dict[int, list[tuple[int, int]]]:
+    """Who plays whom, by week: the games read (the newest week's are still to finish)
+    and the regular weeks not started."""
+    out: dict[int, list[tuple[int, int]]] = {}
+    for p in (*snapshot.games, *snapshot.pairings):
+        pair = (p.home, p.away)
+        week = out.setdefault(p.week, [])
+        if pair not in week and p.home != p.away:
+            week.append(pair)
+    return out
+
+
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
     return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
+
+
+MAX_LEAGUE_NAME = 100
+
+
+def league_name(snapshot: EspnHistorySnapshot) -> str | None:
+    return (snapshot.league_name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
+
+
+def sent_team(snapshot: EspnHistorySnapshot) -> int | None:
+    """The person's own team, when it is one of the teams in this history: a wrong team is
+    worse than none."""
+    teams = {t.id for week in snapshot.weeks for t in week.teams}
+    return snapshot.team_id if snapshot.team_id in teams else None
 
 
 def espn_input(
@@ -308,6 +353,12 @@ id, and names come from the weekly rosters."""
 def espn_draft_names(snapshot: EspnHistorySnapshot, names: dict[str, str]) -> dict[str, str]:
     """Player names for the draft card: drafted players never on a roster get a label."""
     return {**{str(p.player): NEVER_ROSTERED for p in snapshot.draft}, **names}
+
+
+def espn_other_positions(snapshot: EspnHistorySnapshot) -> frozenset[str]:
+    """The players ESPN lists at a position we have no name for (a punter). One it doesn't
+    list at all, cut before week 1, is not among them."""
+    return frozenset(str(p.id) for p in snapshot.players if p.default_position_id not in POSITIONS)
 
 
 def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:

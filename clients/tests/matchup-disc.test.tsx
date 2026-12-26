@@ -18,4 +18,11 @@ describe("the matchup card's discs", () => {
     expect(mine?.getAttribute("style")).toContain(teamFill(1));
     expect(theirs?.getAttribute("style")).toContain(teamFill(2));
   });
+
+  it("keeps the team's number on your own circle while the name reads You", () => {
+    const lineup = { ...(lineupAdvice() as unknown as LineupOut), team: "Team 10" };
+    const { container } = render(<MatchupCard lineup={lineup} changes={0} />);
+    expect(container.querySelector(".otl-crest")?.getAttribute("data-letters")).toBe("10");
+    expect(container.querySelector(".otl-mside-name")?.textContent).toBe("You");
+  });
 });

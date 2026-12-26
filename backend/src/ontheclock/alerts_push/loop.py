@@ -31,10 +31,13 @@ from ontheclock.alerts_push.decide import (
     CONSOLATION,
     FIRST_MINUTES,
     LAST_MINUTES,
+    MAX_ALERTS,
+    RULED_OUT,
     SATURDAY_TITLE,
     UNCHECKED_MINUTES,
     alert_for,
     consolation,
+    no_game,
     saturday_lines,
     stuck_alert_due,
     told_keys,
@@ -65,7 +68,17 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
-from ontheclock.alerts_push.words import AGE_LINE, NOBODY_TO_FILL, THEN_START
+from ontheclock.alerts_push.words import (
+    AGE_LINE,
+    DROP_FIRST,
+    LOCKED,
+    NOBODY_TO_FILL,
+    NOT_READ,
+    OPEN_SATURDAY,
+    PICKUP,
+    THEN_START,
+)
+from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
@@ -102,6 +115,8 @@ is only named from 45 minutes before)."""
 SAID = "said"
 """In a Sunday waiver alert's record: "open your league on ESPN" was sent, and the moves
 are still owed once ESPN has been read again."""
+OPEN_TITLE = "Open ESPN before Sunday"
+"""The Saturday message's title when all it asks is to open leagues."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
@@ -122,6 +137,11 @@ from every kickoff's alert, the waiver alert (:data:`WAIVER_MARK`) and the late 
 PICKUP_SECONDS = 20.0
 """The most a check waits, all of an account's leagues together, to read the Waivers
 answers for spots nobody can fill."""
+LATE_PICKUP_READS = 2
+"""The most Waivers reads for one league, kickoff and set of starters ruled out and not
+told, once both its alerts have gone: one is only told if somebody can replace him, so he
+stays untold and would be looked up again at every check until the kickoff (issue #1691).
+Another starter ruled out later is looked up too."""
 LEFT_OUT = frozenset({Position.K, Position.DEF})
 """The late looks add no kicker or defense (issue #747)."""
 
@@ -142,6 +162,11 @@ class Read:
     """A last line for any alert from this read (how old an ESPN read is)."""
     read_at: datetime | None = None
     """ESPN: when the extension read the league. The reminder (docs/ALERTS.md) needs it."""
+    unopened: bool = False
+    """With ``missing``: a league with no read from this NFL week, which opening it on
+    ESPN would give; the Saturday message asks for that."""
+    last_week: int = 0
+    """ESPN: the league's last week, when the read says it (see :attr:`League.last_week`)."""
 
 
 Reader = Callable[[int, League, Slate], Awaitable[Read]]
@@ -206,14 +231,16 @@ class SleeperWaiverReader:
     ) -> WaiverRead:
         try:
             async with asyncio.timeout(READ_SECONDS):
-                live = await self._waivers.advice(
+                live, over = await self._waivers.advice_and_roster_size(
                     league.league_id,
                     league.username,
                     lines=self._lines,
                     owner=self._owner(account),
                     leave_out=leave_out,
+                    names=False,
                 )
                 advice = await streamed(live, self._lines, live.guillotine)
+                advice = advice.model_copy(update={"over_roster": over_roster_out(over)})
         except (LeagueNotReadyError, NotFoundError):
             return WaiverRead()
         except Exception as exc:
@@ -222,7 +249,8 @@ class SleeperWaiverReader:
         read_at = advice.projections_at
         stale = read_at is not None and self._lines.now() - read_at > STALE
         weeks = (slate.week, slate.week - 1) if previous else (slate.week,)
-        if advice.week not in weeks or stale:
+        hurt = self._waivers.injuries_known(str(advice.season), advice.week)
+        if advice.week not in weeks or stale or not hurt:
             return WaiverRead(failed=True)
         return WaiverRead(advice)
 
@@ -241,10 +269,10 @@ class SleeperWaiverReader:
             return EveningLook(failed=True)
         settings = finite_numbers(raw.get("settings") if isinstance(raw, dict) else None)
         schedule = run_schedule(settings)
-        if schedule is None:
+        if schedule is None or settings.get("disable_adds") == 1:
             return EveningLook()
         run = next_run(now, *schedule)
-        if not is_due(now, run):
+        if not is_due(now, run, league.zone):
             return EveningLook(run)
         read = await self._read(account, league, slate, frozenset(), previous=True)
         return EveningLook(run, read=read)
@@ -283,7 +311,9 @@ class SleeperReader:
                 )
                 if self._clock() - read_at > STALE:
                     return Read(failed=True)
-                week = await self._lineups.week(league.league_id, league.username)
+                week = await self._lineups.week(
+                    league.league_id, league.username, drops=False, game_day=True
+                )
         except (LeagueNotReadyError, NotFoundError):
             return Read()
         except Exception as exc:
@@ -323,20 +353,35 @@ def _gain(line: str) -> float:
     return float(found[1]) if found else 0.0
 
 
+def _locked_first(week: LineupWeek, lines: list[str]) -> list[str]:
+    locked = week.over is not None and not week.over.pickups_only
+    return [LOCKED, *lines] if locked else lines
+
+
 def _rank(line: str) -> int:
-    """How much a line matters when the notification is too long: 0 a starter who is out
-    with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3 nobody
-    on the bench to fill in. The ESPN age line goes with its league (see
+    """How much a line matters: 0 a starter who is out with a cover, 1 a spot a free agent
+    can fill, 2 a swap, 3 anything else to do (a waiver move), 4 a league that wasn't
+    read, 5 nobody to fill a spot. The ESPN age line goes with its league (see
     :func:`_footer`)."""
+    if PICKUP in line:
+        return 1
     if NOBODY_TO_FILL in line:
-        return 3
+        return 5
     if _GAIN.search(line):
-        return 0 if f".{THEN_START}" in line else 1
-    return 2
+        return 0 if f".{THEN_START}" in line else 2
+    return 4 if line.startswith(NOT_READ) else 3
 
 
 def _footer(line: str) -> bool:
     return line.startswith(AGE_LINE)
+
+
+def _head(name: str, lines: list[str]) -> str:
+    """The row a league's lines come under."""
+    first = next((ln for ln in lines if ln.startswith(DROP_FIRST)), None)
+    if first is None:
+        return f"{name}:"
+    return f"{name}: d{first[1:].replace(': ', ', ', 1)}"
 
 
 def _block(lines: list[str], keep: int) -> list[str]:
@@ -348,20 +393,70 @@ def _block(lines: list[str], keep: int) -> list[str]:
     return [ln for i, ln in enumerate(lines) if _footer(ln) or i in chosen]
 
 
+def _urgent_first(due: list[_Due]) -> list[_Due]:
+    """The leagues with the most important line first: a locked phone shows only the first
+    few lines, and a tap opens the first league. Leagues that matter equally keep their
+    order, and one league's parts stay together."""
+    groups: dict[tuple[str, str], list[_Due]] = {}
+    for item in due:
+        groups.setdefault(_key(item.league), []).append(item)
+
+    def urgency(group: list[_Due]) -> tuple[int, float]:
+        lines = (ln for item in group for ln in item.lines if not _footer(ln))
+        return min(((_rank(ln), -_gain(ln)) for ln in lines), default=(9, 0.0))
+
+    return [item for group in sorted(groups.values(), key=urgency) for item in group]
+
+
+def open_link(leagues: list[League], tab: str) -> str:
+    """What a tap opens: "Your leagues" for a message about two leagues or more, so none
+    it lists is left behind, else the one league's ``tab``."""
+    if len({_key(league) for league in leagues}) > 1:
+        return ALL_LEAGUES_LINK
+    return link_to(leagues[0], tab)
+
+
+def _lineup_link(due: list[_Due]) -> str:
+    """What a tap on a lineup message opens: "Your leagues" for two leagues or more, else
+    the league's Lineup tab, or its Waivers tab when all there is to do is add a free
+    agent."""
+    ranks = {_rank(ln) for item in due for ln in item.lines}
+    tab = "waivers" if 1 in ranks and not ranks & {0, 2} else "lineup"
+    return open_link([item.league for item in due], tab)
+
+
+def _to_change(due: list[_Due]) -> bool:
+    """Whether a message names something to change, not only something to look at."""
+    return any(_rank(ln) <= 2 for item in due for ln in item.lines)
+
+
 def _also(left: list[str]) -> str:
     named = ", ".join(left[:ALSO_NAMES])
     more = len(left) - ALSO_NAMES
     return f"Also check: {named}{f' and {more} more' if more > 0 else ''}."
 
 
+ALL_LEAGUES_LINK = "/app/league/#leagues"
+""""Your leagues" (``LEAGUES_ID`` in clients/src/league/league-count.ts)."""
+
+
+def _open(due: list[_Due], tab: str) -> str:
+    """What a tap opens: "Your leagues" for a message about two leagues or more, so none
+    it lists is left behind, else the one league's ``tab``."""
+    if len({_key(item.league) for item in due}) > 1:
+        return ALL_LEAGUES_LINK
+    return link_to(due[0].league, tab)
+
+
 def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: str) -> list[str]:
     """The lines of one notification. With one league on, equal lines are merged and the
     rest is as it always was. With two or more, each league's lines come after its name;
-    equal lines merge only inside one league. When they all fit that is the message.
-    Otherwise the leagues come most important first, each shortened to its most important
-    lines (a starter who is out with a cover, then swaps by gain, then the rest, nobody to
-    fill in last) before a whole league is left out, and the last line names the
-    leagues left out. The limit counts the names too and the message never ends on one."""
+    equal lines merge only inside one league. ``due`` comes most important league first
+    (:func:`_urgent_first`). When they all fit that is the message. Otherwise each league
+    is shortened to its most important lines (:func:`_rank`) before a whole league is left
+    out, and the last line names the leagues left out. The limit counts the names too and
+    the message never ends on one. "Drop a player first" stands beside the league's name,
+    so it takes no line from who is out."""
     if names is None:
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
@@ -370,19 +465,15 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     blocks: dict[tuple[str, str], list[str]] = {}
     for item in due:
         blocks.setdefault(_key(item.league), []).extend(item.lines)
-    named = [(f"{names.get(k, 'League')}", list(dict.fromkeys(b))) for k, b in blocks.items()]
-    if sum(1 + len(b) for _, b in named) <= MAX_LINES:
-        return [row for n, b in named for row in (f"{n}:", *b)]
-    named.sort(
-        key=lambda nb: (
-            min((_rank(ln), -_gain(ln)) for ln in nb[1] if not _footer(ln)) if nb[1] else (9, 0.0)
-        )
-    )
+    raw = [(f"{names.get(k, 'League')}", list(dict.fromkeys(b))) for k, b in blocks.items()]
+    named = [(_head(n, b), n, [ln for ln in b if not ln.startswith(DROP_FIRST)]) for n, b in raw]
+    if sum(1 + len(b) for _, _, b in named) <= MAX_LINES:
+        return [row for head, _, b in named for row in (head, *b)]
     room = MAX_LINES - 1  # the last line says what was cut
     shown = len(named)
-    keep = max(len(b) for _, b in named)
+    keep = max(len(b) for _, _, b in named)
     while keep > 1 or shown > 1:
-        cost = sum(1 + len(_block(b, keep)) for _, b in named[:shown])
+        cost = sum(1 + len(_block(b, keep)) for _, _, b in named[:shown])
         if cost <= room:
             break
         if keep > 1:
@@ -390,12 +481,28 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
         else:
             shown -= 1
     out: list[str] = []
-    for name, block in named[:shown]:
-        out += [f"{name}:", *_block(block, keep)]
-    left = [n for n, _ in named[shown:]]
-    cut = any(len(_block(b, keep)) < len(b) for _, b in named[:shown])
+    for head, _, block in named[:shown]:
+        out += [head, *_block(block, keep)]
+    left = [n for _, n, _ in named[shown:]]
+    cut = any(len(_block(b, keep)) < len(b) for _, _, b in named[:shown])
     last = (more if cut else "") if not left else (f"{more} " if cut else "") + _also(left)
     return [*out[:room], last] if last else out[:room]
+
+
+def _saturday_body(due: list[_Due], names: dict[tuple[str, str], str] | None) -> list[str]:
+    """:func:`_compose` for the Saturday message, where asking to open a league never
+    takes the place of a change to make: if fitting everything would cut one, those
+    leagues are only named at the end."""
+    more = "More in your lineup."
+    lines = _compose(due, names, more)
+    fixes = [item for item in due if item.lines != (OPEN_SATURDAY,)]
+    if not fixes or len(fixes) == len(due):
+        return lines
+    alone = _compose(fixes, names, more)
+    if all(line in lines for line in alone):
+        return lines
+    left = [(names or {}).get(_key(i.league), "League") for i in due if i not in fixes]
+    return [*alone, _also(left)] if len(alone) < MAX_LINES else alone
 
 
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
@@ -419,6 +526,8 @@ def due_kickoffs(slate: Slate, now: datetime) -> list[datetime]:
 
 
 class DraftTick(Protocol):
+    """A check of its own in the loop: draft reminders, trade deadlines."""
+
     async def tick(self, now: datetime) -> None: ...
 
 
@@ -439,14 +548,21 @@ class AlertLoop:
         finder: Finder | None = None,
         evening_readers: dict[str, EveningReader] | None = None,
         drafts: DraftTick | None = None,
+        delivered: Callable[[int], None] | None = None,
+        deadlines: DraftTick | None = None,
+        recaps: DraftTick | None = None,
     ) -> None:
+        self.delivered = delivered
+        """Told the account each time a notification of this loop reaches a phone."""
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
         reminder for a change not made (Sleeper, and ESPN reads of the last 20 minutes,
         docs/ALERTS.md). ``rain``: the shared
         forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
         leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
-        are looked up). ``drafts``: the reminders before a draft, whatever the day."""
+        are looked up). ``drafts``: the reminders before a draft, whatever the day.
+        ``deadlines``: the message before a league's trade deadline. ``recaps``: the
+        Tuesday week recap alerts."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -460,11 +576,16 @@ class AlertLoop:
         self.finder = finder
         self.evening_readers = evening_readers or {}
         self.drafts = drafts
+        self.deadlines = deadlines
+        self.recaps = recaps
         self._no_lineup: set[tuple[int, str]] = set()
         """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
         self._pickup_left: dict[int, float] = {}
         """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
         in this check (reset at the start of each)."""
+        self._late_reads: dict[tuple[int, str, str, float, frozenset[str]], int] = {}
+        """Waivers reads by account, league, kickoff and who is ruled out, after both alerts
+        (:data:`LATE_PICKUP_READS`), until the kickoff has passed."""
 
     async def tick(self) -> None:
         now = self.clock()
@@ -472,11 +593,12 @@ class AlertLoop:
             await self._alerts(now)
         except Exception:  # not a cancel: stopping the server must not start a look
             log.exception("phone alerts: the round failed")
-        if self.drafts is not None:
-            try:
-                await self.drafts.tick(now)
-            except Exception:
-                log.exception("phone alerts: the draft reminders failed")
+        for extra in (self.drafts, self.deadlines, self.recaps):
+            if extra is not None:
+                try:
+                    await extra.tick(now)
+                except Exception:
+                    log.exception("phone alerts: the reminders, deadlines or recaps failed")
         # After the alerts, so a slow Sleeper never holds back one that is due.
         await self._look(now)
 
@@ -485,14 +607,7 @@ class AlertLoop:
         slate = await self.lines.upcoming()
         if slate is None:
             return
-        reading = bool(
-            due_kickoffs(slate, now) or late_look(slate, now) or saturday_look(slate, now)
-        )
-        if not (reading or tonight(now) is not None):
-            return
-        slot = asyncio.Semaphore(AT_ONCE)
-        loop = asyncio.get_running_loop()
-        started = loop.time()
+        reading = bool(due_kickoffs(slate, now) or late_look(slate, now))
         accounts: list[int] = []
         leagues: dict[int, list[League]] = {}
         for account in await asyncio.to_thread(self.store.listening):
@@ -500,12 +615,21 @@ class AlertLoop:
             try:
                 if not self.active(account):
                     continue
-                found = await asyncio.to_thread(self.store.leagues, account)
+                found = await self._playing(account, slate)
             except Exception:
                 log.exception("phone alerts: an account couldn't be read")
                 continue
             accounts.append(account)
-            leagues[account] = [x for x in found if x.platform in self.readers and reading]
+            leagues[account] = [
+                x
+                for x in found
+                if x.platform in self.readers
+                and x.wants_kickoff
+                and (reading or saturday_look(slate, now, x.zone))
+            ]
+        slot = asyncio.Semaphore(AT_ONCE)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
         due: dict[int, list[_Due]] = {account: [] for account in accounts}
         got: dict[int, dict[tuple[str, str], Read]] = {account: {} for account in accounts}
 
@@ -573,6 +697,12 @@ class AlertLoop:
         except TimeoutError:
             log.warning("phone alerts: the league look-up ran out of time")
 
+    async def _playing(self, account: int, slate: Slate) -> list[League]:
+        """The account's leagues, without those whose last week is known to be behind."""
+        week = slate.season * 100 + slate.week
+        found = await asyncio.to_thread(self.store.leagues, account)
+        return [x for x in found if x.last_week // 100 != slate.season or week <= x.last_week]
+
     async def _names(self, account: int) -> dict[tuple[str, str], str] | None:
         """What to call each league in a notification, or ``None`` when the account has
         only one league on (nothing to tell apart). The last name read is kept with the
@@ -580,7 +710,7 @@ class AlertLoop:
         leagues = [
             league
             for league in await asyncio.to_thread(self.store.leagues, account)
-            if league.platform in self.readers
+            if league.platform in self.readers and not league.muted
         ]
         if len(leagues) < 2:
             return None
@@ -626,24 +756,27 @@ class AlertLoop:
         next check, until the window ends). What a kickoff alert just said for the same
         league isn't repeated. It never marks anything told for a Sunday kickoff: a change
         still open then is alerted as usual."""
-        look = saturday_look(slate, self.clock())
-        if look is None:
-            return
-        mark = look.kickoff.timestamp() + SATURDAY_MARK
         said: dict[tuple[str, str], set[str]] = {}
         for item in sent:
             said.setdefault(_key(item.league), set()).update(
                 line.removeprefix(CONSOLATION) for line in item.lines
             )
         due: list[_Due] = []
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             read = reads.get(_key(league))
-            if read is None:
+            look = saturday_look(slate, self.clock(), league.zone)
+            if read is None or look is None:
                 continue
+            mark = look.kickoff.timestamp() + SATURDAY_MARK
             told = await asyncio.to_thread(self.store.told, account, league, mark)
             if told.count:
                 continue
-            if read.week is None:  # ESPN with no read of this week: its own message
+            if read.week is None:
+                # ESPN with no read of this week: asked once to open it, and the record
+                # stays at nothing sent, so the changes can still follow once it is read.
+                if read.unopened and SAID not in told.out:
+                    asked = Told(0, frozenset({SAID}), True)
+                    due.append(_Due(league, look.kickoff, (OPEN_SATURDAY,), asked, told))
                 continue
             try:
                 week = await self._worked(read.week, slate)
@@ -659,6 +792,7 @@ class AlertLoop:
             if lines:
                 lines = consolation(week, lines)
                 lines = [*lines, read.note] if read.note else lines
+                lines = _locked_first(week, lines)
                 due.append(_Due(league, look.kickoff, tuple(lines), done, told))
             else:
                 await asyncio.to_thread(self.store.tell, account, league, mark, done)
@@ -666,16 +800,18 @@ class AlertLoop:
             await self._send_saturday(account, due)
 
     async def _send_saturday(self, account: int, due: list[_Due]) -> None:
+        due = _urgent_first(due)
         kickoff = due[0].kickoff
-        lines = _compose(due, await self._names(account), "More in your lineup.")
+        lines = _saturday_body(due, await self._names(account))
+        only_open = all(item.lines == (OPEN_SATURDAY,) for item in due)
         await self._remember(account, due, SATURDAY_MARK)
         await self._deliver(
             account,
             due,
             {
-                "title": SATURDAY_TITLE,
+                "title": OPEN_TITLE if only_open else SATURDAY_TITLE,
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "lineup"),
+                "url": _lineup_link(due),
                 "tag": f"saturday-{int(kickoff.timestamp())}",
             },
             kickoff,
@@ -691,16 +827,21 @@ class AlertLoop:
         mark = kickoff.timestamp() + WAIVER_MARK
         due: list[_Due] = []
         # Read again: the lineup check may have saved what it read of each league.
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             reader = self.waiver_readers.get(league.platform)
-            if not league.waivers or reader is None:
+            if not league.wants_waivers or reader is None:
                 continue
             told = await asyncio.to_thread(self.store.told, account, league, mark)
             if told.count:
                 continue
             try:
                 read = await reader(account, league, slate)
-                lines = [] if read.advice is None else waiver_lines(read.advice)
+                said = await asyncio.to_thread(
+                    self.store.told, account, league, kickoff.timestamp()
+                )
+                lines = [] if read.advice is None else waiver_lines(read.advice, said.added)
+                if lines and await self._done_playing(account, league, slate, read.advice):
+                    lines = []
                 if lines and read.note:
                     lines.append(read.note)
                 if read.say:
@@ -732,9 +873,9 @@ class AlertLoop:
         if look is None:
             return
         due: list[_Due] = []
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
             reader = self.late_readers.get(league.platform)
-            if not league.waivers or reader is None:
+            if not league.wants_waivers or reader is None:
                 continue
             told = await asyncio.to_thread(self.store.told, account, league, self._late_at(look))
             if told.count:
@@ -742,6 +883,8 @@ class AlertLoop:
             try:
                 read = await reader(account, league, slate)
                 lines = [] if read.advice is None else waiver_lines(read.advice)
+                if lines and await self._done_playing(account, league, slate, read.advice):
+                    lines = []
             except Exception:
                 log.exception("phone alerts: a league's late waiver check failed")
                 continue
@@ -763,14 +906,14 @@ class AlertLoop:
         stops at a time budget (the first league always gets its turn) and what is due is
         sent; a league not reached is still due at the next check."""
         now = self.clock()
-        end = tonight(now)
-        if end is None:
-            return
         due: list[_Due] = []
         runs: dict[tuple[str, str], datetime] = {}
         clock = asyncio.get_running_loop().time
         started, tried = clock(), 0
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        for league in await self._playing(account, slate):
+            end = tonight(now, league.zone)
+            if end is None:
+                continue
             if tried and clock() - started > EVENING_READ_SECONDS:
                 break
             tried += 1
@@ -794,7 +937,7 @@ class AlertLoop:
     ) -> tuple[_Due | None, datetime | None]:
         """One league's part of tonight's notification, and the run it is for."""
         reader = self.evening_readers.get(league.platform)
-        if not league.waivers or reader is None:
+        if not league.wants_waivers or reader is None:
             return None, None
         mark, skip = end.timestamp() + EVENING_MARK, end.timestamp() + SKIP_MARK
         told = await asyncio.to_thread(self.store.told, account, league, mark)
@@ -811,6 +954,9 @@ class AlertLoop:
             return None, None
         if verdict == "wait":
             return None, None
+        advice = None if look.read is None else look.read.advice
+        if lines and await self._done_playing(account, league, slate, advice):
+            lines = []
         if not lines:
             await asyncio.to_thread(self.store.tell, account, league, mark, done)
             return None, None
@@ -818,6 +964,7 @@ class AlertLoop:
         return _Due(league, end, tuple(lines), done, told), named
 
     async def _send_evening(self, account: int, due: list[_Due], run: datetime) -> None:
+        due = _urgent_first(due)
         end = due[0].kickoff
         lines = _compose(due, await self._names(account), "More on your Waivers tab.")
         if any(SAID not in item.told.out for item in due):
@@ -829,12 +976,24 @@ class AlertLoop:
             {
                 "title": "Waiver claims run tonight",
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "waivers"),
+                "url": _open(due, "waivers"),
                 "tag": f"evening-{int(end.timestamp())}-{int(self.clock().timestamp())}",
             },
             run,
             EVENING_MARK,
         )
+
+    async def _done_playing(
+        self, account: int, league: League, slate: Slate, advice: WaiverAdvice | None
+    ) -> bool:
+        """Whether this is the league's last week and the team has no game in it: knocked
+        out with nobody to play, so no pickup helps it any more. Asked only when there are
+        moves to send; a lineup that can't be read holds nothing back."""
+        reader = self.readers.get(league.platform)
+        if reader is None or advice is None or not advice.last_week:
+            return False
+        week = (await reader(account, league, slate)).week
+        return week is not None and no_game(week)
 
     @staticmethod
     def _late_at(look: LateLook) -> float:
@@ -843,6 +1002,7 @@ class AlertLoop:
     async def _send_waivers(
         self, account: int, due: list[_Due], look: LateLook | None = None
     ) -> None:
+        due = _urgent_first(due)
         kickoff = due[0].kickoff
         mark = WAIVER_MARK if look is None else LATE_MARK
         lines = _compose(due, await self._names(account), "More on your Waivers tab.")
@@ -853,7 +1013,7 @@ class AlertLoop:
             {
                 "title": "Waivers before kickoff" if look is None else look.title,
                 "body": "\n".join(lines),
-                "url": _link(due[0].league, "waivers"),
+                "url": _open(due, "waivers"),
                 "tag": f"waivers-{int(kickoff.timestamp())}-{int(self.clock().timestamp())}",
             },
             kickoff,
@@ -861,6 +1021,9 @@ class AlertLoop:
         )
 
     async def _league(self, account: int, league: League, read: Read, slate: Slate) -> list[_Due]:
+        if read.last_week and read.last_week != league.last_week:
+            league = replace(league, last_week=read.last_week)
+            await asyncio.to_thread(self.store.remember, account, league)
         if read.missing:
             return self._missing(league, slate, read.outdated)
         if read.week is None:
@@ -893,7 +1056,11 @@ class AlertLoop:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
             minutes = (kickoff - now).total_seconds() / 60.0
-            if not read_pickups and stuck_alert_due(week, advice, slate.kickoffs, kickoff, told):
+            if (
+                not read_pickups
+                and stuck_alert_due(week, advice, slate.kickoffs, kickoff, told)
+                and self._may_look_late(account, league, at, told, advice)
+            ):
                 # Once for the league, and only when a message could name him.
                 read_pickups = True
                 pickups = await self._pickups(account, league, slate)
@@ -912,6 +1079,7 @@ class AlertLoop:
                 sent |= told_keys(alert.told)
                 lines = consolation(week, list(alert.lines))
                 lines = [*lines, read.note] if read.note else lines
+                lines = _locked_first(week, lines)
                 out.append(
                     _Due(
                         league,
@@ -926,6 +1094,24 @@ class AlertLoop:
                 seen = replace(told, checked=True)
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
         return out
+
+    def _may_look_late(
+        self, account: int, league: League, at: float, told: Told, advice: Advice
+    ) -> bool:
+        """Whether the Waivers answer may be read, counting it once both alerts have gone."""
+        if told.count < MAX_ALERTS:
+            return True
+        now = self.clock().timestamp()
+        self._late_reads = {key: n for key, n in self._late_reads.items() if key[3] > now}
+        ruled = frozenset(
+            h.player
+            for h in advice.holes
+            if h.player and h.player not in told.out and h.reason.strip().lower() in RULED_OUT
+        )
+        key = (account, league.platform, league.league_id, at, ruled)
+        looked = self._late_reads.get(key, 0)
+        self._late_reads[key] = looked + 1
+        return looked < LATE_PICKUP_READS
 
     async def _pickups(self, account: int, league: League, slate: Slate) -> WaiverAdvice | None:
         """The league's Waivers answer, asked for only when a spot has nobody on the bench
@@ -994,7 +1180,9 @@ class AlertLoop:
                 continue
             name = PLATFORMS.get(league.platform, league.platform)
             line = f"Couldn't check your {name} lineup. Look before kickoff."
-            out.append(_Due(league, kickoff, (line,), Told(1, told.out, False), told))
+            out.append(
+                _Due(league, kickoff, (line,), Told(1, told.out, False, added=told.added), told)
+            )
         return out
 
     async def _send(self, account: int, due: list[_Due]) -> None:
@@ -1003,18 +1191,19 @@ class AlertLoop:
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
         when = kickoff_clock(first.kickoff, first.league.zone)
+        due = _urgent_first(due)
+        if all(item.reminder for item in due):
+            title = f"Reminder: lineup by {when}"
+        else:
+            title = f"{'Fix' if _to_change(due) else 'Check'} your lineup by {when}"
         lines = _compose(due, await self._names(account), "More in your lineup.")
         await self._deliver(
             account,
             due,
             {
-                "title": (
-                    f"Reminder, kickoff at {when}"
-                    if all(item.reminder for item in due)
-                    else f"Kickoff at {when}"
-                ),
+                "title": title,
                 "body": "\n".join(lines),
-                "url": _link(first.league, "lineup"),
+                "url": _lineup_link(due),
                 "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,
@@ -1047,6 +1236,8 @@ class AlertLoop:
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        if Delivery.SENT in outcomes and self.delivered is not None:
+            await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
             # Nothing got through: leave it due, so the next check tries again.
             for item in due:
@@ -1122,7 +1313,7 @@ def _evening_words(
     return "go", lines, Told(1, checked=True)
 
 
-def _link(league: League, tab: str) -> str:
+def link_to(league: League, tab: str) -> str:
     """What a tap opens: the league's ``tab`` (clients/src/league/deep-link.ts)."""
     path = f"/app/league/#{tab}/{league.platform}/{quote(league.league_id, safe='')}"
     return f"{path}/{quote(league.username, safe='')}" if league.username else path

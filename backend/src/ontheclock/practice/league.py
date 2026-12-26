@@ -9,13 +9,14 @@ given.
 from __future__ import annotations
 
 import random
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.mapping import build_context
+from ontheclock.adapters.sleeper.mapping import build_context, map_traded_picks
 from ontheclock.domain.enums import (
     DraftStatus,
     DraftType,
@@ -31,6 +32,7 @@ from ontheclock.domain.models import (
     RosterRequirements,
     ScoringSettings,
 )
+from ontheclock.sessions.sheet import MAX_PER_STARTING_SLOT, MAX_STARTERS, SHEET_SLOTS
 
 MIN_TEAMS = 4
 MAX_TEAMS = 16
@@ -38,6 +40,8 @@ MAX_BENCH = 20
 MIN_BUDGET = 50
 MAX_BUDGET = 1000
 MAX_HAND_PICKS = 600
+MAX_ROUNDS = 36
+"""Starters and bench together: 16 teams of this many is inside ``MAX_HAND_PICKS``."""
 PPR: dict[str, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 YOU = "You"
@@ -53,8 +57,19 @@ class PracticeSettings(DomainModel):
     flex: int = Field(default=1, ge=0, le=3)
     kicker: bool = True
     te_premium: float = Field(default=0.0, ge=0.0, le=2.0)
+    pass_td: Literal[4, 6] = 4
+    """Points for a passing touchdown."""
+    slots: dict[RosterSlot, Annotated[int, Field(ge=0, le=MAX_BENCH)]] | None = Field(
+        default=None, max_length=len(SHEET_SLOTS)
+    )
+    """The league's own lineup and bench, slot by slot, as the site's "Your league" names
+    them. ``None``: the usual one built from ``lineup``, ``flex``, ``kicker`` and ``bench``.
+    With ``slots`` those four say nothing (only the offensive slots, flexes, K, DEF and
+    the bench may be set)."""
     slot: int | None = Field(default=None, ge=1, le=MAX_TEAMS)
-    """The person's place in the first round; ``None``: drawn at random."""
+    """The person's place in the first round; ``None``: drawn at random, or in a league
+    the league's own. With a league's snake draft, the person swaps spots with the team
+    that has this one."""
     sleeper_league: str | None = Field(default=None, pattern=r"^\d{1,25}$")
     """A Sleeper league to practice with: its settings and leaguemates replace the
     ones above, and their past drafts make the computer seats draft like them."""
@@ -78,6 +93,21 @@ class PracticeSettings(DomainModel):
     again after the server lost the draft)."""
 
     @model_validator(mode="after")
+    def _slots_fit(self) -> PracticeSettings:
+        if self.slots is None:
+            return self
+        if any(slot not in SHEET_SLOTS for slot in self.slots):
+            raise ValueError("only offensive, flex, K, DEF and bench slots can be set")
+        starting = {s: n for s, n in self.slots.items() if s is not RosterSlot.BENCH}
+        if not 1 <= sum(starting.values()) <= MAX_STARTERS:
+            raise ValueError(f"1 to {MAX_STARTERS} starting slots")
+        if any(n > MAX_PER_STARTING_SLOT for n in starting.values()):
+            raise ValueError(f"at most {MAX_PER_STARTING_SLOT} of one starting slot")
+        if sum(self.slots.values()) > MAX_ROUNDS:
+            raise ValueError(f"at most {MAX_ROUNDS} starting and bench slots together")
+        return self
+
+    @model_validator(mode="after")
     def _slot_fits(self) -> PracticeSettings:
         if self.sleeper_league is not None and self.espn_league is not None:
             raise ValueError("one league at a time")
@@ -96,6 +126,8 @@ def manager_id(slot: int) -> str:
 
 
 def roster_for(settings: PracticeSettings) -> RosterRequirements:
+    if settings.slots is not None:
+        return RosterRequirements(slots={slot: n for slot, n in settings.slots.items() if n})
     slots = {
         RosterSlot.QB: 2 if settings.lineup == "2qb" else 1,
         RosterSlot.RB: 2,
@@ -117,9 +149,11 @@ def context_for(
 ) -> DraftContext:
     """The league ``settings`` describe, with the person in board column ``slot``."""
     roster = roster_for(settings)
-    label = "2qb" if settings.lineup != "1qb" else LABEL[settings.scoring]
+    two_qbs = roster.slots.get(RosterSlot.QB, 0) >= 2 or RosterSlot.SUPER_FLEX in roster.slots
+    label = "2qb" if two_qbs else LABEL[settings.scoring]
     scoring = ScoringSettings(
         points_per_reception=PPR[settings.scoring],
+        passing_td_points=float(settings.pass_td),
         te_reception_bonus=settings.te_premium,
         platform_label=label,
     )
@@ -154,10 +188,73 @@ def context_for(
 
 
 class LeagueNotUsableError(Exception):
-    """The Sleeper league can't be practiced with; the message says why."""
+    """The Sleeper league can't be practiced with; the message says why. ``code`` names the
+    reason for a page that acts on it, so the words can change (#1618)."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
-ORDER_NOT_SET = "this league's draft order isn't set yet: use Settings and your draft spot"
+DYNASTY_CODE = "dynasty"
+
+
+KEEPERS_LEFT_OUT = "This league has keepers: they are not used here, so kept players can be picked."
+TRADES_LEFT_OUT = (
+    "This league has traded picks: they are not used here, so every team has its own picks."
+)
+
+
+@dataclass
+class LeftOut:
+    """What a league has that practice does not use, and what was changed for this
+    practice, noted while the league is read."""
+
+    keepers: bool = False
+    traded_picks: bool = False
+    swapped_with: str | None = None
+    """The team the person swapped first-round spots with."""
+
+    def notes(self, *, auction: bool) -> tuple[str, ...]:
+        """The sentences to show; an auction has no picks to trade."""
+        return (
+            *((KEEPERS_LEFT_OUT,) if self.keepers else ()),
+            *((TRADES_LEFT_OUT,) if self.traded_picks and not auction else ()),
+            *(
+                (f"You swapped spots with {self.swapped_with} for this practice.",)
+                if self.swapped_with and not auction
+                else ()
+            ),
+        )
+
+
+def swap_spot(context: DraftContext, me: str, slot: int) -> tuple[DraftContext, str | None]:
+    """``context`` with team ``me`` in first-round spot ``slot``, and the team that had
+    that spot moved to ``me``'s old one (``None``: it was already ``me``'s). Every other
+    team stays. Nothing about the league itself changes. Raises
+    :class:`LeagueNotUsableError` for a spot the league doesn't have."""
+    slot_map = dict(context.slot_to_manager_id)
+    if slot not in slot_map:
+        raise LeagueNotUsableError(f"this league's draft spots are 1 to {len(slot_map)}")
+    other = slot_map[slot]
+    if other == me:
+        return context, None
+    old = next(s for s, pid in slot_map.items() if pid == me)
+    slot_map[slot], slot_map[old] = me, other
+    slot_of = {me: slot, other: old}
+    managers = tuple(
+        m.model_copy(update={"draft_slot": slot_of[m.platform_id]})
+        if m.platform_id in slot_of
+        else m
+        for m in context.managers
+    )
+    return context.model_copy(update={"slot_to_manager_id": slot_map, "managers": managers}), other
+
+
+ORDER_NOT_SET = (
+    "This league's draft order isn't set yet. "
+    'Use "Your league\'s settings" and choose your draft spot.'
+)
 
 
 async def read_sleeper_league(
@@ -168,6 +265,7 @@ async def read_sleeper_league(
     season: str,
     rng: random.Random,
     need_order: bool = False,
+    left_out: LeftOut | None = None,
 ) -> DraftContext:
     """A Sleeper league's draft settings and leaguemates, as a draft still to be held.
 
@@ -177,22 +275,36 @@ async def read_sleeper_league(
     players up in). Raises :class:`LeagueNotUsableError` for a league that is not a
     redraft snake or auction, and the client's own errors when
     Sleeper can't be read. ``need_order``: a league whose order isn't set is refused, not
-    given a random one (a draft entered by hand needs the real order)."""
+    given a random one (a draft entered by hand needs the real order). ``left_out``
+    is told whether the league has keepers or traded picks."""
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     if not drafts:
-        raise LeagueNotUsableError("this league has no draft to read its settings from")
+        raise LeagueNotUsableError(
+            "This league has no draft yet, so we can't read its settings. "
+            'Use "Your league\'s settings".'
+        )
     draft = max(drafts, key=lambda d: (d.start_time or 0, d.season))
-    if draft.type not in ("snake", "auction"):
-        raise LeagueNotUsableError("only snake drafts and auctions can be practiced")
+    # A linear draft keeps the same order every round; the draft order knows that.
+    if draft.type not in ("snake", "linear", "auction"):
+        raise LeagueNotUsableError("You can practice snake drafts and auctions only.")
     users = await client.get_league_users(league_id)
     rosters = await client.get_league_rosters(league_id)
     try:
         read = build_context(draft, league=league, users=users, rosters=rosters)
     except (ValueError, KeyError, UnexpectedPayloadError) as exc:
-        raise LeagueNotUsableError("this league's settings can't be read") from exc
+        raise LeagueNotUsableError(
+            "We couldn't read this league's settings. Try again in a minute."
+        ) from exc
     if read.league_kind is LeagueKind.DYNASTY:
-        raise LeagueNotUsableError("dynasty leagues can't be practiced yet")
+        raise LeagueNotUsableError("You can't practice a dynasty draft yet.", DYNASTY_CODE)
+    if left_out is not None:
+        left_out.keepers = read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
+        # A finished draft's trades were for that draft, not the one to come.
+        if draft.status != "complete":
+            trades = await client.get_traded_picks(draft.draft_id)
+            ids = {m.platform_id for m in read.managers}
+            left_out.traded_picks = bool(map_traded_picks(draft, trades, ids))
     managers = [m for m in read.managers if m.platform_id]
     if len(managers) < MIN_TEAMS or len(managers) != read.settings.teams:
         raise LeagueNotUsableError("this league's teams can't be read")

@@ -4,9 +4,9 @@
  * own This week page asks, and its jobs come from the same functions (this-week.ts), so a
  * card here never says something else than the league's own page. No browser globals here.
  */
-import type { LineupOut, WaiverAdvice } from "../core/api.gen";
+import type { LastWeek } from "./last-week";
+import { askLastWeek } from "./news-day";
 import { outOf } from "./guillotine-week";
-import { deadline, swapPlayers } from "./move-row";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,
@@ -21,7 +21,7 @@ import {
   type Loaded,
   type Platform,
 } from "./load";
-import { nothingToDo, workOut, type Work } from "./this-week";
+import { dueFirst, dueOf, nothingToDo, workOut, type Job, type Work } from "./this-week";
 
 /** At most this many leagues are read by themselves; the rest wait for a tap. */
 export const MAX_READ = 10;
@@ -35,14 +35,26 @@ export interface MyLeague {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly name: string;
+  /** Sleeper: last year's league this one was renewed from. */
+  readonly renewedFrom?: string | null;
+  /** How many teams play in it, where the site says. */
+  readonly teams: number | null;
   /** Sleeper: whose team it is. */
   readonly username: string | null;
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
   readonly undrafted: boolean;
   readonly draftAt: number | null;
+  /** Sleeper: its draft, and whether the site says it is running (OtherDraft.tsx). */
+  readonly draftId?: string | null;
+  readonly onNow?: boolean;
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
+  /** Sleeper: a league of last season that hasn't been renewed. */
+  readonly lastSeason?: boolean;
+  readonly season?: string | null;
+  /** ESPN: the season of a finished league. */
+  readonly ended?: number | undefined;
 }
 
 export const leagueKey = (league: MyLeague): string => `${league.platform}:${league.leagueId}`;
@@ -96,11 +108,14 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
   const leagues = kept.leagues.map((l) => ({
     platform: "espn" as const,
     leagueId: l.leagueId,
-    name: more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
+    // The list itself names a league the practice copy no longer has.
+    name: l.name ?? more.get(l.leagueId)?.name ?? (l.name || `ESPN league ${l.leagueId}`),
+    teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,
     draftAt: more.get(l.leagueId)?.draftAt ?? null,
     over: l.seasonOver,
+    ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,
   }));
   return { leagues, failed: [], needsKey: null };
@@ -108,17 +123,33 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
 
 async function sleeperLeagues(at: Server, username: string | null): Promise<MyLeagues> {
   if (username === null || username === "") return { leagues: [], failed: [], needsKey: null };
-  const found = await loadUserLeagues(at.fetch, at.serverUrl, at.token, username);
+  // With last season's too: renewing one league must not take the others off the list.
+  const found = await loadUserLeagues(
+    at.fetch,
+    at.serverUrl,
+    at.token,
+    username,
+    LOAD_TIMEOUT_MS,
+    true,
+  );
   if (found.kind === "needs-key") return { leagues: [], failed: [], needsKey: found };
   if (found.kind !== "ok") return { leagues: [], failed: ["sleeper"], needsKey: null };
   const leagues = found.leagues.map((l) => ({
     platform: "sleeper" as const,
     leagueId: l.leagueId,
     name: l.name,
+    teams: l.teams,
     username,
-    undrafted: l.status === "pre_draft" || l.status === "drafting",
-    draftAt: null, // the list does not say when
-    over: l.status === "complete",
+    undrafted: !l.lastSeason && (l.status === "pre_draft" || l.status === "drafting"),
+    // `??`: a server from before this field sends nothing.
+    draftAt: l.draftStart ?? null,
+    draftId: l.draftId ?? null,
+    onNow: l.status === "drafting",
+    renewedFrom: l.previousLeagueId ?? null,
+    lastSeason: l.lastSeason,
+    season: l.season,
+    // Last season's is finished, whatever Sleeper left its status at.
+    over: l.lastSeason || l.status === "complete",
     readAt: null,
   }));
   return { leagues, failed: [], needsKey: null };
@@ -139,6 +170,9 @@ export type LeagueWeek =
   | {
       readonly kind: "ok";
       readonly work: Work;
+      /** How last week ended, while that is news (read after the rest): `null` once there
+       * is nothing to say. */
+      readonly last?: LastWeek | null | undefined;
       /** The part that didn't load, if one is missing. */
       readonly missing: "lineup" | "waiver moves" | null;
     }
@@ -153,7 +187,7 @@ export type LeagueWeek =
 const isBusy = (one: LoadedLineup | Loaded): boolean =>
   one.kind === "problem" && one.message === TOO_MANY;
 
-export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
+export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform): LeagueWeek {
   if (isBusy(lineup) || isBusy(advice)) return { kind: "busy" };
   for (const one of [lineup, advice]) {
     if (one.kind === "needs-key") return one;
@@ -164,7 +198,7 @@ export function weekFrom(lineup: LoadedLineup, advice: Loaded): LeagueWeek {
   if (lineup.kind === "problem" && advice.kind === "problem") return lineup;
   return {
     kind: "ok",
-    work: workOut(lineup, advice),
+    work: workOut(lineup, advice, site),
     missing: lineup.kind !== "ok" ? "lineup" : advice.kind !== "ok" ? "waiver moves" : null,
   };
 }
@@ -179,38 +213,59 @@ export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek
       ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
       : loadAdvice(fetch, serverUrl, token, leagueId, username),
   ]);
-  return weekFrom(lineup, advice);
+  return weekFrom(lineup, advice, platform);
 }
 
-/** The first kickoff a lineup change has to be made before (ms), `null` without one. */
-export function firstLock(lineup: LineupOut | null): number | null {
-  if (lineup === null) return null;
-  const players = [
-    ...lineup.holes.flatMap((h) => [h.player, ...(h.fix === null ? [] : swapPlayers(h.fix))]),
-    ...lineup.changes.flatMap(swapPlayers),
-  ];
-  const at = deadline(players);
-  return at === null ? null : Date.parse(at);
+/** The league's card with how last week ended, once that is read; else as it was. */
+export async function withLastWeek(
+  at: Server,
+  league: MyLeague,
+  week: LeagueWeek,
+  now: () => number,
+): Promise<LeagueWeek> {
+  if (week.kind !== "ok") return week;
+  const { platform, leagueId, username } = league;
+  const last = await askLastWeek(
+    { ...at, platform, leagueId, username: platform === "sleeper" ? (username ?? "") : "" },
+    now,
+  );
+  return { ...week, last };
 }
 
-/** Leagues with something to do first, the one that locks first on top; then the ones not
- * known yet or unreadable, the ones that are set, and those that haven't drafted. */
-function place(league: MyLeague, week: LeagueWeek | null): readonly [number, number] {
+/** A league's jobs, in the order its own page lists them. */
+export const jobsOf = (work: Work): readonly Job[] => [
+  ...work.ir,
+  ...work.jobs,
+  ...(work.picked?.pickups ?? []),
+];
+
+/** Nothing is left to do there, by the advice or by what is marked done. */
+const quiet = (work: Work): boolean => allSet(work) || allMarked(work);
+
+/** Leagues with something to do first, the one with the job due first on top; then the ones
+ * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
+function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
   if (league.undrafted) return [3, league.draftAt ?? Infinity];
   if (week?.kind !== "ok") return [1, 0];
   const { work } = week;
   // Knocked out: under every league still being played.
   if (work.mine?.knockedOut || outOf(work.theirs?.guillotine)) return [2.5, 0];
-  if (work.count > 0) return [0, firstLock(work.mine) ?? Infinity];
-  return [allSet(work) ? 2 : 1, 0];
+  // A locked lineup comes before everything that only locks at a kickoff.
+  if (work.over && !work.over.pickupsOnly) return [0, -Infinity];
+  if (work.count > 0 || work.over) {
+    const job = dueFirst(jobsOf(work), now);
+    return [0, job === undefined ? Infinity : dueOf(job, now)];
+  }
+  return [quiet(work) ? 2 : 1, 0];
 }
 
 export function inOrder(
   leagues: readonly MyLeague[],
   weekOf: (league: MyLeague) => LeagueWeek | null,
+  now = Date.now(),
 ): readonly MyLeague[] {
   return leagues
-    .map((league, i) => ({ league, i, at: place(league, weekOf(league)) }))
+    .map((league, i) => ({ league, i, at: place(league, weekOf(league), now) }))
     .sort((a, b) => a.at[0] - b.at[0] || compare(a.at[1], b.at[1]) || a.i - b.i)
     .map((one) => one.league);
 }
@@ -218,9 +273,12 @@ export function inOrder(
 /** Infinity - Infinity is not a number, so times are compared, not subtracted. */
 const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 
+type Listed = Pick<Work, "mine" | "theirs" | "count" | "done">;
+
 /** "All set" is said only where the league's own page says "Nothing to do right now". */
-export const allSet = (work: {
-  readonly mine: LineupOut | null;
-  readonly theirs: WaiverAdvice | null;
-  readonly count: number;
-}): boolean => nothingToDo(work.mine, work.theirs, work.count);
+export const allSet = (work: Listed): boolean =>
+  work.done.length === 0 && nothingToDo(work.mine, work.theirs, work.count);
+
+/** Everything there was to do is marked done. */
+export const allMarked = (work: Listed): boolean =>
+  work.done.length > 0 && nothingToDo(work.mine, work.theirs, work.count);

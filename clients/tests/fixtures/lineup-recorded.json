@@ -182,6 +182,34 @@
   "pointsBest": 49.0,
   "pointsSet": 20.0,
   "projectionsAt": "2026-12-15T00:00:00Z",
+  "setSeats": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": null,
+    "slot": "RB"
+   },
+   {
+    "player": null,
+    "slot": "WR"
+   },
+   {
+    "player": null,
+    "slot": "FLEX"
+   }
+  ],
   "startersKnown": true,
   "survive": {
    "chanceBest": 0.8511,
@@ -220,6 +248,7 @@
   "best": [
    {
     "player": {
+     "before": 20.0,
      "counted": null,
      "high": 24.6,
      "injury": null,
@@ -360,7 +389,31 @@
    "ended": false,
    "known": true,
    "left": 4,
+   "leftNames": [
+    {
+     "name": "Player 1",
+     "position": "QB"
+    },
+    {
+     "name": "Player 4",
+     "position": "WR"
+    },
+    {
+     "name": "Player 5",
+     "position": "WR"
+    },
+    {
+     "name": "Player 3",
+     "position": "RB"
+    }
+   ],
    "opponentLeft": 1,
+   "opponentLeftNames": [
+    {
+     "name": "Player 11",
+     "position": "RB"
+    }
+   ],
    "opponentPoints": 0.0,
    "points": 7.5,
    "rough": true,
@@ -377,6 +430,38 @@
   "pointsBest": 34.5,
   "pointsSet": 17.5,
   "projectionsAt": "2026-12-15T00:00:00Z",
+  "setSeats": [
+   {
+    "player": {
+     "before": 20.0,
+     "counted": null,
+     "high": 24.6,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "locked": true,
+     "low": 10.4,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 17.5,
+     "scored": 7.5,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": null,
+    "slot": "RB"
+   },
+   {
+    "player": null,
+    "slot": "WR"
+   },
+   {
+    "player": null,
+    "slot": "FLEX"
+   }
+  ],
   "startersKnown": true,
   "team": "Team 3",
   "teamId": "3",
@@ -578,6 +663,35 @@
   "pointsBest": 49.0,
   "pointsSet": 20.0,
   "projectionsAt": "2026-12-15T00:00:00Z",
+  "setSeats": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "kickoff": "2026-12-15T03:00:00Z",
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": null,
+    "slot": "RB"
+   },
+   {
+    "player": null,
+    "slot": "WR"
+   },
+   {
+    "player": null,
+    "slot": "FLEX"
+   }
+  ],
   "startersKnown": true,
   "team": "Team 3",
   "teamId": "3",
@@ -770,6 +884,35 @@
   "pointsBest": 49.0,
   "pointsSet": 20.0,
   "projectionsAt": "2026-12-15T00:00:00Z",
+  "setSeats": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "rain": true,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": null,
+    "slot": "RB"
+   },
+   {
+    "player": null,
+    "slot": "WR"
+   },
+   {
+    "player": null,
+    "slot": "FLEX"
+   }
+  ],
   "startersKnown": true,
   "team": "Team 3",
   "teamId": "3",
@@ -962,6 +1105,34 @@
   "pointsSet": 20.0,
   "projectionsAt": "2026-12-15T00:00:00Z",
   "rainPending": true,
+  "setSeats": [
+   {
+    "player": {
+     "counted": null,
+     "high": 30.1,
+     "injury": null,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "team": "KC"
+    },
+    "slot": "QB"
+   },
+   {
+    "player": null,
+    "slot": "RB"
+   },
+   {
+    "player": null,
+    "slot": "WR"
+   },
+   {
+    "player": null,
+    "slot": "FLEX"
+   }
+  ],
   "startersKnown": true,
   "team": "Team 3",
   "teamId": "3",

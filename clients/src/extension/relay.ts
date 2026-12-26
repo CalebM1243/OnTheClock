@@ -7,6 +7,8 @@
  * The person's word on who makes a team's picks goes to the server from here too,
  * so the token never reaches the page.
  */
+import type { AuctionOption } from "../core/api.gen";
+import { findPast } from "../core/find-past";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
@@ -118,6 +120,9 @@ export class DraftRelay {
     switch (message.kind) {
       case "presence":
         void this.presence(port, served, message);
+        return;
+      case "find":
+        void this.find(port, served, message);
         return;
       case "openSettings":
         this.deps.openSettings();
@@ -388,6 +393,37 @@ export class DraftRelay {
       clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     };
     return sayPresence(deps, watching.draftId, message.slot, message.presence);
+  }
+
+  /** A name looked up past the sheet's first players, in the draft this page watches. */
+  private async find(
+    port: PagePort,
+    served: Served,
+    message: Extract<ToWorker, { kind: "find" }>,
+  ): Promise<void> {
+    const rows = await this.found(served, message);
+    if (this.pages.get(port) === served) {
+      this.send(port, { kind: "found", ask: message.ask, rows });
+    }
+  }
+
+  private async found(
+    served: Served,
+    message: Extract<ToWorker, { kind: "find" }>,
+  ): Promise<readonly AuctionOption[] | null> {
+    const fetchFn = this.deps.fetchTags;
+    const watching = served.watching;
+    if (fetchFn === undefined || watching === null) return null;
+    let settings: ServerSettings;
+    try {
+      settings = await this.deps.loadSettings();
+    } catch {
+      return null;
+    }
+    const checked = serverFor(settings);
+    if (!checked.ok) return null;
+    const { slot, name } = message;
+    return findPast(fetchFn, checked.url, settings.token, watching.draftId, slot, name);
   }
 
   private unconfigured(port: PagePort, why: string): void {

@@ -88,6 +88,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "autopick-marks",
         "board-notes",
         "claude-connector",
+        "draft-reading",
         "draft-rewinds",
         "espn-league-copies",
         "espn-lineups",
@@ -104,7 +105,10 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "phone-alerts",
         "practice-drafts",
         "practice-espn-leagues",
+        "problem-reports",
+        "saved-league",
         "trade-offers",
+        "usage-days",
         "yahoo-live-drafts",
     )
 
@@ -133,6 +137,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "Apps connected to your account (Claude), and your saved Sleeper username",
             "count": 0,
         },
+        {"what": "When your browser last read a draft room, and how many picks", "count": 0},
         {"what": "Past drafts you rewound against the advice", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
         {"what": "ESPN leagues read for lineup advice", "count": 0},
@@ -155,7 +160,13 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
         {"what": "Practice drafts being held", "count": 0},
         {"what": "ESPN leagues sent for practice drafts", "count": 0},
+        {"what": "Problem reports you sent", "count": 0},
+        {"what": "The league you follow, so your other devices know it", "count": 0},
         {"what": "Trade ideas you marked as offered or not interested", "count": 0},
+        {
+            "what": "Days you used the app in the last 35 days, and which parts",
+            "count": 0,
+        },
         {"what": "Yahoo drafts being followed live (server memory only)", "count": 0},
     ]
     assert answer.headers["Cache-Control"] == "no-store"

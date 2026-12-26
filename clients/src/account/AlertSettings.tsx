@@ -1,0 +1,504 @@
+/**
+ * "Phone alerts" on the account page (`/app/account/#alerts`, docs/ALERTS.md): this phone,
+ * one switch for each kind of alert, and which leagues to leave out. Reachable all year,
+ * whatever state the leagues are in; the Lineup tab keeps a short card.
+ *
+ * Every change is followed by a read, so the card shows what the server really holds.
+ */
+import type { JSX } from "preact";
+import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
+
+import type { AlertsOut, WatchedOut } from "../core/api.gen";
+import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFetch } from "../league/load";
+import {
+  allBody,
+  blockedText,
+  FAILED,
+  loadAlerts,
+  LOST,
+  phoneKept,
+  pushBrowser,
+  SAVED,
+  sendAlerts,
+  TEST_SENT,
+  type Device,
+  type PushBrowser,
+} from "../league/phone-alerts";
+import { SLEEPER_USER_KEY } from "../site/league-link";
+
+export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
+export const WAIVERS_LABEL = "Waivers and trade deadline";
+export const RECAP_LABEL = "Week recap";
+export const DRAFTS_LABEL = "Before my drafts";
+export const ALL_LABEL = "All my leagues";
+export const ALL_NOTE =
+  "Adds each league you join. Turning it on turns draft reminders on too; off drops the " +
+  "leagues it added.";
+export const LEAGUES_HEAD = "Leagues";
+export const NO_LEAGUE =
+  "No league is chosen yet. Turn on all my leagues, or tick one on its Lineup tab.";
+export const LEFT_OUT = "Ten leagues is the most. Left out: ";
+export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
+export const THIS_OFF = "Turn off this phone";
+export const ALL_OFF = "Turn off on all phones";
+export const ONE_OFF = "Turn off alerts";
+export const UNREAD = "Couldn't check your alerts.";
+export const UNSURE_PHONE = "Couldn't check whether alerts are on for this phone.";
+export const UNSURE_SAVED = "Couldn't tell whether that was saved.";
+
+const NOTES = {
+  kickoff: "A starter who is out, or a swap worth a point or more",
+  waivers: "Before claims run and before your trade deadline",
+  recap: "Tuesday, when last week's recap is ready",
+  drafts: "The evening before and an hour before",
+} as const;
+const LABELS = { kickoff: KICKOFF_LABEL, waivers: WAIVERS_LABEL, recap: RECAP_LABEL } as const;
+type Kind = keyof typeof LABELS;
+/** The League page keeps the Sleeper name under this. */
+const LEAGUE_USER_KEY = "ontheclock.league.sleeperUser";
+
+export interface AlertSettingsProps {
+  readonly serverUrl: string;
+  readonly fetch: LeagueFetch;
+  readonly storage: TextStore;
+  readonly browser: PushBrowser;
+  /** The account page's key. */
+  readonly token: string;
+  /** Something was saved (the page's own count of phones may be old). */
+  readonly onChange?: () => void;
+}
+
+interface View {
+  readonly status: AlertsOut;
+  /** This phone's subscription, when the server keeps it. */
+  readonly device: Device | null;
+  /** This phone has a subscription but the server wouldn't say whether it keeps it. */
+  readonly unsure: boolean;
+}
+
+function sleeperName(storage: TextStore): string {
+  const name =
+    storage.getItem(LEAGUE_USER_KEY)?.trim() || storage.getItem(SLEEPER_USER_KEY)?.trim() || "";
+  return /^[A-Za-z0-9_]{0,40}$/.test(name) ? name : "";
+}
+
+async function read(props: AlertSettingsProps): Promise<View | null> {
+  const { serverUrl, fetch, token, browser } = props;
+  const got = await loadAlerts(fetch, serverUrl, token);
+  if (got.kind !== "ok") return null;
+  const { publicKey } = got.status;
+  const none = { status: got.status, device: null, unsure: false };
+  if (publicKey === null || !browser.supported || (browser.ios && !browser.installed)) return none;
+  const device = await browser.current(publicKey).catch(() => null);
+  if (device === null) return none;
+  // Turned off elsewhere, or another account's by now: say "on" only if the server keeps it.
+  const kept = await phoneKept(fetch, serverUrl, token, device);
+  if (typeof kept !== "boolean") return { ...none, unsure: true };
+  return kept ? { ...none, device } : none;
+}
+
+/** What the card shows and what its controls do. */
+function useSettings(props: AlertSettingsProps) {
+  const { serverUrl, fetch, token, browser } = props;
+  const [view, setView] = useState<View | null | "loading">("loading");
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** A box shows what was pressed until the server has answered. */
+  const [pressed, setPressed] = useState<{ key: string; on: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void read(props).then((found) => {
+      if (live) setView(found);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverUrl, fetch, token, browser, attempt]);
+
+  const send = (path: Parameters<typeof sendAlerts>[3], body: object) =>
+    sendAlerts(fetch, serverUrl, token, path, body);
+
+  /** One change: `work` says why it failed (or `null`), then the server is read again. */
+  const change = (
+    work: () => Promise<string | null>,
+    { done = SAVED, box }: { done?: string; box?: { key: string; on: boolean } } = {},
+  ): void => {
+    setBusy(true);
+    setNote(null);
+    setPressed(box ?? null);
+    void (async () => {
+      const problem = await work().catch(() => FAILED);
+      const found = await read(props);
+      if (found !== null) setView(found);
+      if (problem === LOST) setNote(found === null ? UNSURE_SAVED : null);
+      else setNote(problem ?? done);
+      if (problem === null) props.onChange?.();
+    })().finally(() => {
+      setBusy(false);
+      setPressed(null);
+    });
+  };
+  const retry = (): void => {
+    setView("loading");
+    setNote(null);
+    setAttempt((n) => n + 1);
+  };
+  return { view, note, busy, pressed, send, change, retry };
+}
+
+type Settings = ReturnType<typeof useSettings>;
+
+/** A switch and the line that explains it. A press while saving is ignored; the box keeps
+ * the keyboard focus, which a `disabled` one would lose. */
+function Box(props: {
+  readonly id: string;
+  readonly settings: Settings;
+  readonly label: string;
+  readonly note?: string;
+  readonly checked: boolean;
+  readonly onChange: (on: boolean) => void;
+}): JSX.Element {
+  const under = useId();
+  const { busy, pressed } = props.settings;
+  return (
+    <div class="ota-switch">
+      <label>
+        <input
+          type="checkbox"
+          checked={pressed?.key === props.id ? pressed.on : props.checked}
+          aria-describedby={props.note === undefined ? undefined : under}
+          aria-disabled={busy || undefined}
+          onClick={(event) => busy && event.preventDefault()}
+          onChange={(event) => !busy && props.onChange(event.currentTarget.checked)}
+        />
+        <span>{props.label}</span>
+      </label>
+      {props.note !== undefined && (
+        <p class="ots-meaning" id={under}>
+          {props.note}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Button(props: {
+  readonly busy: boolean;
+  readonly onPress: () => void;
+  readonly children: string;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="ot-btn"
+      aria-disabled={props.busy || undefined}
+      onClick={() => !props.busy && props.onPress()}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/** What the buttons about this phone, and the other ones, do. */
+function phoneActions(page: AlertSettingsProps, settings: Settings, view: View) {
+  const { change, send } = settings;
+  const { browser } = page;
+  const { device, status } = view;
+  const turnOn = (publicKey: string): void =>
+    change(
+      async () => {
+        // First: a browser only asks for permission while the tap is being handled.
+        const made = await browser.subscribe(publicKey);
+        if (made === null) return browser.blocked() ? blockedText() : FAILED;
+        const problem = await send("devices", made);
+        if (problem !== null) return problem;
+        // Someone who has chosen nothing yet gets alerts in every league.
+        if ((status.allLeagues ?? null) !== null || (status.leagues ?? []).length > 0) return null;
+        return send("all", allBody(sleeperName(page.storage), true, false));
+      },
+      { done: "Alerts are on for this phone." },
+    );
+  const turnOff = (held: Device): void =>
+    change(async () => {
+      const problem = await send("devices/remove", { endpoint: held.endpoint });
+      // No answer: this phone stops either way once the browser lets go of it.
+      if (problem !== null && problem !== LOST) return problem;
+      await browser.unsubscribe();
+      return problem;
+    });
+  const everywhere = (): void =>
+    change(async () => {
+      const problem = await send("off", {});
+      if (problem === null && device !== null) await browser.unsubscribe();
+      return problem;
+    });
+  return { turnOn, turnOff, everywhere };
+}
+
+type Actions = ReturnType<typeof phoneActions>;
+
+/** Whether this phone gets alerts, or what stands in the way. */
+function PhoneState(props: {
+  readonly page: AlertSettingsProps;
+  readonly settings: Settings;
+  readonly view: View;
+  readonly turnOn: Actions["turnOn"];
+}): JSX.Element {
+  const { page, view, turnOn } = props;
+  const { busy, retry } = props.settings;
+  const { browser } = page;
+  const { device, status } = view;
+  return view.unsure ? (
+    <>
+      <p>{UNSURE_PHONE}</p>
+      <Button busy={busy} onPress={retry}>
+        Try again
+      </Button>
+    </>
+  ) : browser.ios && !browser.installed ? (
+    <details class="otl-more">
+      <summary>An iPhone only sends alerts to apps on your Home Screen. Do this once</summary>
+      <ol class="otl-steps">
+        <li>
+          In Safari, tap the <strong>Share</strong> button.
+        </li>
+        <li>
+          Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>.
+        </li>
+        <li>Open Handcuff from your Home Screen and sign in again there.</li>
+        <li>Open Account there and turn alerts on.</li>
+      </ol>
+      <p class="otl-note">Needs iOS 16.4 or newer.</p>
+    </details>
+  ) : !browser.supported ? (
+    <p>This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
+  ) : device === null ? (
+    <>
+      <p>Alerts are off on this phone.</p>
+      <Button busy={busy} onPress={() => status.publicKey !== null && turnOn(status.publicKey)}>
+        Turn on alerts
+      </Button>
+    </>
+  ) : (
+    <p>Alerts are on for this phone.</p>
+  );
+}
+
+/** This phone: on, off and a test, and everything off in one tap. */
+function ThisPhone(props: {
+  readonly page: AlertSettingsProps;
+  readonly settings: Settings;
+  readonly view: View;
+}): JSX.Element {
+  const { page, settings, view } = props;
+  const { busy, change, send } = settings;
+  const { device, status } = view;
+  const elsewhere = status.devices - (device === null ? 0 : 1);
+  const { turnOn, turnOff, everywhere } = phoneActions(page, settings, view);
+  return (
+    <>
+      <PhoneState page={page} settings={settings} view={view} turnOn={turnOn} />
+      <p class="ota-alert-actions">
+        {device !== null && (
+          <>
+            <Button
+              busy={busy}
+              onPress={() =>
+                change(() => send("test", { endpoint: device.endpoint }), { done: TEST_SENT })
+              }
+            >
+              Send a test alert
+            </Button>
+            <Button busy={busy} onPress={() => turnOff(device)}>
+              {elsewhere > 0 ? THIS_OFF : ONE_OFF}
+            </Button>
+          </>
+        )}
+        {elsewhere > 0 && (
+          <Button busy={busy} onPress={everywhere}>
+            {ALL_OFF}
+          </Button>
+        )}
+      </p>
+    </>
+  );
+}
+
+/** One switch for each kind, for every league that isn't left out. */
+function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut }): JSX.Element {
+  const { status, settings } = props;
+  const { change, send } = settings;
+  const included = (status.leagues ?? []).filter((l) => !l.muted);
+  const chosen: Record<Kind, boolean> = {
+    kickoff: status.allKickoff ?? true,
+    waivers: status.allWaivers ?? false,
+    recap: status.allRecap ?? false,
+  };
+  const has = (league: WatchedOut, kind: Kind): boolean =>
+    kind === "kickoff" ? league.kickoff : league[kind];
+  return (
+    <>
+      {(Object.keys(LABELS) as Kind[]).map((kind) => {
+        const on = included.filter((l) => has(l, kind)).length;
+        const some = on > 0 && on < included.length;
+        return (
+          <Box
+            key={kind}
+            id={kind}
+            settings={settings}
+            label={LABELS[kind]}
+            note={some ? `On for ${on} of ${included.length} leagues.` : NOTES[kind]}
+            checked={included.length > 0 ? on > 0 : chosen[kind]}
+            onChange={(next) =>
+              change(() => send("kinds", { kind, on: next }), { box: { key: kind, on: next } })
+            }
+          />
+        );
+      })}
+      <Box
+        id="drafts"
+        settings={settings}
+        label={DRAFTS_LABEL}
+        note={NOTES.drafts}
+        checked={status.draftReminders ?? false}
+        onChange={(next) =>
+          change(
+            () =>
+              send("drafts", {
+                on: next,
+                username: "",
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              }),
+            { box: { key: "drafts", on: next } },
+          )
+        }
+      />
+    </>
+  );
+}
+
+/** A league's name, or its platform and place in the list until it has been read. */
+export function leagueNames(leagues: readonly WatchedOut[]): readonly string[] {
+  const seen = new Map<string, number>();
+  return leagues.map((l) => {
+    if (l.name) return l.name;
+    const platform = l.platform === "espn" ? "ESPN" : "Sleeper";
+    const n = (seen.get(platform) ?? 0) + 1;
+    seen.set(platform, n);
+    return n === 1 ? `${platform} league` : `${platform} league ${n}`;
+  });
+}
+
+function Leagues(props: {
+  readonly page: AlertSettingsProps;
+  readonly settings: Settings;
+  readonly status: AlertsOut;
+}): JSX.Element {
+  const { status, settings, page } = props;
+  const { change, send } = settings;
+  const leagues = status.leagues ?? [];
+  const names = leagueNames(leagues);
+  const all = status.allLeagues === true;
+  const leftOut = status.leftOut ?? [];
+  return (
+    <>
+      <h3>{LEAGUES_HEAD}</h3>
+      <Box
+        id="all"
+        settings={settings}
+        label={ALL_LABEL}
+        note={ALL_NOTE}
+        checked={all}
+        onChange={(next) =>
+          change(
+            () => send("all", allBody(sleeperName(page.storage), next, status.allWaivers ?? false)),
+            { box: { key: "all", on: next } },
+          )
+        }
+      />
+      {all &&
+        sleeperName(page.storage) === "" &&
+        !leagues.some((l) => l.platform === "sleeper") && <p class="ots-meaning">{SLEEPER_NOTE}</p>}
+      {leagues.length === 0 && <p class="ots-meaning">{NO_LEAGUE}</p>}
+      {leagues.length > 0 && <p class="ots-meaning">Untick a league to leave it out.</p>}
+      {leagues.map((league, i) => {
+        const key = `${league.platform}-${league.leagueId}`;
+        return (
+          <Box
+            key={key}
+            id={key}
+            settings={settings}
+            label={names[i] ?? ""}
+            checked={!league.muted}
+            onChange={(next) =>
+              change(
+                () =>
+                  send("leagues/leave", {
+                    platform: league.platform,
+                    leagueId: league.leagueId,
+                    out: !next,
+                  }),
+                { box: { key, on: next } },
+              )
+            }
+          />
+        );
+      })}
+      {all && leftOut.length > 0 && (
+        <p class="ots-meaning">{LEFT_OUT + leftOut.map((l) => l.name).join(", ")}.</p>
+      )}
+    </>
+  );
+}
+
+export function AlertSettings(props: AlertSettingsProps): JSX.Element {
+  const settings = useSettings(props);
+  const { view, note, pressed, busy, retry } = settings;
+  const card = useRef<HTMLElement>(null);
+  const ready = view !== "loading";
+  useEffect(() => {
+    // The card arrives after the page, so the browser can't find `#alerts` by itself.
+    if (ready && location.hash === "#alerts") card.current?.scrollIntoView();
+  }, [ready]);
+  return (
+    <section class="ots-card ota-alerts" id="alerts" aria-labelledby="ota-alerts" ref={card}>
+      <h2 id="ota-alerts">Phone alerts</h2>
+      {view === "loading" && <p class="ots-status">Loading…</p>}
+      {view === null && (
+        <>
+          <p>{UNREAD}</p>
+          <Button busy={false} onPress={retry}>
+            Try again
+          </Button>
+        </>
+      )}
+      {view !== "loading" && view !== null && !view.status.available && (
+        <p>{view.status.reason ?? "Phone alerts are not set up."}</p>
+      )}
+      {view !== "loading" && view !== null && view.status.available && (
+        <>
+          <ThisPhone page={props} settings={settings} view={view} />
+          {(view.device !== null || view.status.devices > 0) && (
+            <>
+              <h3>What to send</h3>
+              <Kinds settings={settings} status={view.status} />
+              <Leagues page={props} settings={settings} status={view.status} />
+            </>
+          )}
+        </>
+      )}
+      <div role="status">
+        {busy && pressed !== null ? <p class="ots-meaning">Saving…</p> : null}
+        {note !== null && <p class="ots-meaning">{note}</p>}
+      </div>
+    </section>
+  );
+}
+
+/** The card with this window's own push support, which the account page doesn't load first. */
+export function AccountAlerts(props: Omit<AlertSettingsProps, "browser">): JSX.Element {
+  const browser = useMemo(() => pushBrowser(window), []);
+  return <AlertSettings {...props} browser={browser} />;
+}

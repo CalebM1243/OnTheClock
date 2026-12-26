@@ -550,6 +550,10 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
+  (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
+  `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without
+  an account, `try_draft=off` to close it at once (a board already in a browser can stay a day).
 * **Chosen accounts.** With a feature at `chosen`, open `/admin`: each account has a button
   per such feature (`name: off` / `name: on`). The tick applies from that account's very next
   request; no sign-out, no restart. Deleting an account (by you or by the person) removes its
@@ -648,6 +652,41 @@ unsealed. Do this only after the security recheck in [SECURITY.md](SECURITY.md).
 * A person who deletes their own account comes off the invite list; while sign-up is open
   they may come straight back with a new account.
 
+### Being found on Google and Bing
+
+Search engines list nothing from this server until you say so: every answer carries
+`X-Robots-Tag: noindex`. `robots.txt` still lets them read the pages, on purpose: a page
+they may not read is a page whose "noindex" they never see, and its bare address can end up
+listed when someone links to it.
+
+When the site has its own address and is open to the public, set in Railway **Variables**:
+
+| Name | Value |
+| --- | --- |
+| `ONTHECLOCK_PUBLIC_URL` | `https://<your domain>` (needed: this is the one address that gets listed) |
+| `ONTHECLOCK_STATS_PUBLIC` | `true`, so the Stats and Strategies pages show without signing in |
+| `ONTHECLOCK_SEARCH_LISTING` | `true` (remove it, or `false`, to hide everything again) |
+
+The server **refuses to start** with the last one while the address is missing or still a
+`railway.app` one.
+
+* **What is listed**: the pages in `PAGES` (`backend/src/ontheclock/api/search.py`), each only
+  while a stranger can read it. Pages with a draft or league in their address, everything
+  behind a sign-in, `/admin` and the API stay out, and so does every page under another
+  host name of the server. A new page is unlisted until it is added there, with its
+  description in `clients/scripts/search-head-plugin.mjs`.
+* **Drawn pages**: the strategies page's words and numbers are built into its HTML
+  (`clients/scripts/drawn-page-plugin.mjs`), so it reads without scripts. While
+  `ONTHECLOCK_STATS_PUBLIC` is off the server takes them out again (`api/drawn.py`).
+  The handcuffs page (`/app/handcuffs/`) is drawn too; the server adds its 32 rows, which
+  it reads from nflverse's depth charts once a day and keeps in `ONTHECLOCK_KEPT_DIR`.
+* **To check**: `https://<your domain>/sitemap.xml` shows the list (404 while off).
+* **Taking it back** is slow: after switching off, pages leave the results as search
+  engines come back, which takes days to weeks. Search Console's "Removals" hides them in
+  about a day.
+* The full web address of each page and of its share picture is filled in from
+  `ONTHECLOCK_PUBLIC_URL` at start, listed or not, so link previews work before that.
+
 ### Expert ranks on a server others use
 
 `ONTHECLOCK_ADVICE_CONSENSUS` decides who is advised on the expert-rank mix
@@ -696,6 +735,73 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+### Unused accounts
+
+`ONTHECLOCK_FORGET_AFTER_DAYS` is **off** (not set, or 0). Leave it off until sign-up has
+been open a while and you decide to switch it on. 400 is suggested; less than 300 is
+refused. Look at `/admin` first: it says how many accounts would go in the next 30 days.
+
+On, the server checks once a day at about 3 AM Central and removes, as "Delete your
+account" does, at most 20 accounts the open sign-up made that nothing has used for that
+long (a visit, a signed-in page or extension, or a delivered phone alert). Never removed:
+your accounts, invited people, accounts you made by hand, turned off or ticked a feature
+for, and accounts made before this was deployed. An account is checked on 30 separate
+days before it goes (its phone alerts get one notice), and that count starts again if the
+checks were interrupted. After a clock that went back, or more than 30 days without a
+check (a wrong clock, an old copy of the accounts file put back, or the switch off),
+everyone's unused time starts again from that day. If more than a tenth of all accounts are due
+at once, or your email or the data key is missing, nothing is removed and `/healthz` says
+`unusedAccounts: stopped`. The privacy notice and terms say so only while it is on. Before
+restoring the whole volume from any backup, switch it off and leave it off for more than 30
+days: the note that shows an older accounts file goes back with the volume.
+
+## Reading problem reports
+
+People write "Report a problem" at `/app/problem/` (linked from every page's footer). Reports go to `problems.sqlite3` beside the
+accounts file and nowhere else (the repository is public, so never to GitHub).
+
+* **Read them:** sign in with an admin email (`ONTHECLOCK_ADMIN_EMAILS`), then open
+  `/admin`: its first line says "Problem reports: N open" and links to `/admin/problems`.
+  Open reports come first, newest first, 50 a page. "Handled", "Open again" and "Delete"
+  are buttons on each report.
+* **Needs** the accounts file (`ONTHECLOCK_ACCOUNTS_DB`) and the data key
+  (`ONTHECLOCK_DATA_KEY`): the text is sealed with it. Without either, the page says
+  "Reports are switched off on this server" and the route answers 503. Reports stored
+  before the key went missing can still be deleted, and go with their account.
+* **Kept** 180 days; a report marked handled goes 30 days after that; 1,000 at most (a
+  full store drops handled ones first and never an open one, and tells the sender "We
+  have more reports than we can take right now"). Of the 1,000, at most 500 may be from
+  people who are signed out. Pruned at start and once a day.
+* **Limits:** 5 a day per account; signed out, 3 an hour per address (counted in memory
+  only) and 30 a day in all.
+* Someone's email shows next to a report only when they ticked "You may email me about
+  this"; it is looked up from the account, never stored with the report.
+
+## Usage counts
+
+The server notes which parts of the app each account used on which day, for totals only
+(`usage.sqlite3` beside the accounts file; docs/DATA_MAP.md says what is kept and for how
+long). Days are Central time. Your own account and the shared token are not counted, nor
+are the extension's uploads. `ONTHECLOCK_USAGE_COUNTS=off` stops noting without a
+deploy; what is already kept is still deleted on time and with its account.
+
+**Read them:** sign in with an admin email, open `/admin` and follow "Usage" (or go to
+`/admin/usage`). `?days=7`, `30`, `90` or `365` picks how far back.
+
+* **New** counts accounts made by signing in; **active** is people who used any part.
+  "Before" is the same length of time just before, and shows once counting has run that long.
+* **Newcomers still here:** of the accounts made 8 to 35 days ago, how many used the app
+  in the last 7 days.
+* **What people used:** different people per part over the last 30 days, then how many
+  people used it on an average day of the chosen time (and the time before it).
+* Totals only: the page names nobody.
+
+**Where new people came from:** share a link with a tag on the end of the site's address,
+such as `/?from=reddit`. A tag is up to 24 letters, digits and `-`. A new account that
+signs in from that link counts under the tag on the usage page. Someone who goes to
+another page before signing in counts as `direct`, as does a bad tag. At most 20 different
+tags are counted a day; more go to `other`.
+
 ## If something goes wrong
 
 * **502 from the domain while the deploy is healthy**: the domain's target port is
@@ -724,7 +830,7 @@ session. The database keeps only hashes of sessions, like keys. Details:
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
@@ -732,7 +838,9 @@ session. The database keeps only hashes of sessions, like keys. Details:
   to do for notes, imports or saved trade offers unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
-  saved trade offers are off; free the disk or restart. A newer schema ("was written by a newer OnTheClock") or a
+  saved trade offers are off; free the disk or restart. After a damaged phone alerts file,
+  people turn alerts on again on each phone; while that file is locked or the disk is full,
+  alerts are off and `data` says `damaged` until a restart finds it readable. A newer schema ("was written by a newer OnTheClock") or a
   full disk still stops the start, as before.
 * **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
   key answers 401. After a damaged file this is expected: make an account again
@@ -764,7 +872,11 @@ session. The database keeps only hashes of sessions, like keys. Details:
   open and prints only how many. Accounts keep working by access key; a person who
   signed in with Google gets a new account at their next sign-in, once you add their
   email to the invite list again (the whole list has to be entered again). Imported
-  league drafts sealed with the lost key can't be read either; see SECURITY.md.
+  league drafts sealed with the lost key can't be read either; see SECURITY.md. It also
+  forgets the phones and leagues that phone alerts kept under the old key, and prints how
+  many phones: restart the service, and people turn alerts on again on each phone. Until
+  then alerts are off and `/healthz` says `data: damaged`; nothing kept for alerts is
+  deleted, so setting the old key back brings every phone back.
 * **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models

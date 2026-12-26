@@ -5,6 +5,7 @@
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
 import { Problem } from "../site/Problem";
+import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -28,14 +29,19 @@ import {
   pathOf,
   percent,
   roundText,
+  subjectOf,
   swingText,
   xAt,
   yAt,
+  type ChanceParts,
   type Metric,
   type OwnChance as Own,
 } from "./oddsChart";
 import { Loading } from "./Loading";
+import { ShareChance } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
+import { useMoreLines } from "./more-facts";
+import { oddsLine } from "./more-lines";
 
 export interface PlayoffOddsProps {
   readonly serverUrl: string;
@@ -89,11 +95,18 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useMoreLines(leagueId, loaded?.kind === "ok" ? { odds: oddsLine(loaded.odds) } : undefined);
   if (loaded === null) return <Loading>Playing out your league's season…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
-  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page="odds" message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
   if (loaded.kind !== "ok") {
     return (
       <Problem
@@ -129,6 +142,7 @@ function OddsView(props: {
         </h2>
         <OwnChance odds={odds} own={own} bar={own === null ? null : chanceOf(odds, metric, own)} />
         <BracketList odds={odds} picked={picked} />
+        <ShareChance odds={odds} team={subjectOf(odds, picked)} />
       </section>
       <div class="otl-col">
         <section class="ots-card" aria-labelledby="otl-oddsline-title">
@@ -199,18 +213,23 @@ function OwnChance(props: {
   }
   return (
     <div class="otl-now" role="group" aria-label={own.spoken}>
-      <TeamDisc
-        team={own.team}
-        name={teamLabel(odds.teamNames, own.team)}
-        mine={own.isMine}
-        size="l"
-      />
+      <div class="otl-now-about" aria-hidden="true">
+        <TeamDisc
+          team={own.team}
+          name={teamLabel(odds.teamNames, own.team)}
+          mine={own.isMine}
+          size="s"
+        />
+        <span>
+          {own.isMine && own.about.startsWith("to ") ? "Your chance " : ""}
+          {own.about}
+        </span>
+      </div>
       <div class="otl-now-num" aria-hidden="true">
-        {own.big}
+        {own.big.replace("under ", "<").replace("over ", ">")}
       </div>
       <div class="otl-now-text" aria-hidden="true">
-        <div class="otl-now-about">{own.about}</div>
-        <div class="otl-now-detail">{own.detail}</div>
+        {own.parts === undefined ? own.detail : <Parts parts={own.parts} />}
       </div>
       {bar !== null && (
         <span class="otl-chance otl-now-bar" aria-hidden="true">
@@ -218,6 +237,26 @@ function OwnChance(props: {
         </span>
       )}
     </div>
+  );
+}
+
+/** How the chance moved since last week, then the small facts, each led by its figure. */
+function Parts(props: { readonly parts: ChanceParts }): JSX.Element {
+  const { move, facts } = props.parts;
+  return (
+    <>
+      {move !== null && (
+        <span class="otl-now-move" data-way={move.way}>
+          {move.way !== "same" && (move.way === "up" ? "\u25b2 " : "\u25bc ")}
+          {move.text}
+        </span>
+      )}
+      {facts.map((fact) => (
+        <span key={fact.word} class="otl-now-fact">
+          <strong class="otl-fig-num">{fact.figure}</strong> {fact.word}
+        </span>
+      ))}
+    </>
   );
 }
 

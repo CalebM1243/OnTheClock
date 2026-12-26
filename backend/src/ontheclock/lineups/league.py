@@ -8,7 +8,9 @@ from datetime import datetime
 from typing import Literal
 
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.waivers.defenders import Defender
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.roster_size import OverRoster
 
 EMPTY = "0"
 """Sleeper's id for a starting slot left empty."""
@@ -40,6 +42,30 @@ class Knockout:
     """This is the league's last week: it decides the league, not just who goes out."""
     all_known: bool = True
     """No team starts a player the advice left out (a defensive player on ESPN)."""
+
+
+@dataclass(frozen=True)
+class WeekTeam:
+    """One team of the league this week, whoever it plays."""
+
+    team_id: str
+    name: str
+    points: float | None
+    """Its score so far."""
+    starters: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class WeekGames:
+    """The league's games this week (:mod:`ontheclock.lineups.around`)."""
+
+    games: tuple[tuple[WeekTeam, WeekTeam], ...] = ()
+    ranked: tuple[WeekTeam, ...] = ()
+    """Teams with a score but no known opponent."""
+    idle: tuple[WeekTeam, ...] = ()
+    """Teams without a game this week."""
+    read_at: datetime | None = None
+    """When the scores were read; ``None``: just now."""
 
 
 @dataclass(frozen=True)
@@ -125,3 +151,10 @@ class LineupWeek:
     its players for less (:mod:`ontheclock.lineups.rain`); empty when it doesn't."""
     playoffs: Playoffs | None = None
     """From the first playoff week: the round, a bye or out (``lineups/playoffs.py``)."""
+    defenders: Mapping[str, Defender] = field(default_factory=dict)
+    """Sleeper leagues that start defenders: who they are and whether they play
+    (:mod:`ontheclock.waivers.defenders`). Not in ``players``: the advice doesn't see them."""
+    around: WeekGames | None = None
+    """Every team's score this week, for "Around the league"."""
+    over: OverRoster | None = None
+    """Sleeper: the team holds more players than the league allows."""

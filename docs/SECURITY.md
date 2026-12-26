@@ -157,6 +157,18 @@ It is the one place where a client writes into draft state that other people fol
   way to know). Before opening sign-up to people who aren't vetted, decide whether an
   account that contradicted a feed twice should lose the right to feed.
 
+## The try-draft (public routes, #1185)
+
+Two routes answer people with no account, behind the switch `try_draft` (off by default):
+`GET /api/v1/try` (the newest pack's id, the date of its numbers and the first board) and
+`GET /api/v1/try/{pack}/{path}` (one saved board or ending). They hand out bytes made
+ahead and kept in memory: no calculation, disk read, outside call or write for a visitor,
+no body or query, and the normal limit per address. At level `all` no key or cookie is
+looked at or set. Below it only a signed-in person the feature is on for gets an answer.
+Off, no pack, an old pack and a wrong path are the same 404. What is sent is listed field
+by field (`trydraft/pack.py`): names, positions, NFL teams and our own numbers; never
+what is kept for signing in, the seed or which models made it.
+
 ## Request bodies (all routes)
 
 Every request body is capped before anything reads it (`api/body_limit.py`): at most
@@ -214,11 +226,21 @@ tool PRs (300-333).
 * **Logs.** No new log line carries a league id, team, owner or account; validation
   errors name fields, never values.
 * **Pictures.** Player pictures and team logos, on every page that lists players, load from `a.espncdn.com` and
-  `sleepercdn.com` only (the dashboard CSP's `img-src`), with no referrer; the privacy
+  `sleepercdn.com` (fantasy team pictures also from `g.espncdn.com`, below) only (the dashboard CSP's `img-src`), with no referrer; the privacy
   notice says so. Addresses are built on the server or the page from player ids and checked
-  to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops both hosts from `img-src`: no
+  to be plain numbers. `ONTHECLOCK_PLAYER_PICTURES=off` drops these hosts from `img-src`: no
   picture is requested and every player shows his letters on his team's color. ESPN faces are
   asked for in their small size (about 8 kB, not 235). The extension never loads pictures.
+* **Team pictures (issue #1454).** A manager chooses a fantasy team's picture, so what
+  Sleeper and ESPN hold is other people's text. Only three shapes are passed on: a Sleeper
+  picture id (letters, digits, `_`) or uploaded file name, from which the page builds the
+  `sleepercdn.com` address; and an ESPN address under `https://g.espncdn.com/lm-static/logo-packs/`
+  or `https://a.espncdn.com/i/` with no query, `..` or escapes. The server checks
+  (`team_pictures.py`), the page checks again (`core/team-pictures.ts`) and the extension
+  drops the rest before sending. `g.espncdn.com` is in `img-src` for these; an ESPN picture a
+  manager pasted from elsewhere is never loaded. Loaded lazily with no referrer, never
+  stored or proxied, never in share cards, alerts or the extension's panel; the off switch
+  above empties them too.
 * **News links (paid news checks, off by default).** Links are kept only if they are
   http(s), on the server and again in the panel.
 * **The real-league fixture (PR 332).** Its 36 recorded ESPN answers were checked for

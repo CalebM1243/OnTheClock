@@ -76,7 +76,7 @@ def test_a_swap_the_rain_takes_away_is_not_sent_saturday_or_sunday(store: PushSt
 
 def test_a_swap_the_rain_makes_goes_out_on_saturday_already(store: PushStore) -> None:  # noqa: F811
     world = play(store, receivers(20.0, "CHI", 19.9, "MIA"))
-    assert world.sent[0]["title"] == "Lineup for Sunday"
+    assert world.sent[0]["title"] == "Fix your Sunday lineup"
     assert world.bodies[0] == "Start Player B over Player A (+1.9). Rain forecast in Chicago."
     assert set(world.bodies) == {world.bodies[0]}  # Sunday's alert says the same thing
 
@@ -123,8 +123,8 @@ def test_the_saturday_message_and_the_kickoff_alert_give_the_same_number(
     store: PushStore,  # noqa: F811
 ) -> None:
     world = play(store, receivers(20.0, "CHI", 19.9, "MIA"))
-    saturday = [s for s in world.sent if s["title"] == "Lineup for Sunday"]
-    kickoff = [s for s in world.sent if s["title"] != "Lineup for Sunday"]
+    saturday = [s for s in world.sent if s["title"] == "Fix your Sunday lineup"]
+    kickoff = [s for s in world.sent if s["title"] != "Fix your Sunday lineup"]
     assert saturday
     assert kickoff
     number = re.compile(r"\(\+\d+\.\d\)")

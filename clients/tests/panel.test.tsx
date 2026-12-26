@@ -27,6 +27,10 @@ function chip(text: string) {
     element?.classList.contains("otc-chip") === true && element.textContent === text;
 }
 
+/** The cells of a player's row. */
+const rowOf = (part: HTMLElement, name: string): HTMLElement[] =>
+  within(within(part).getByText(name).closest<HTMLElement>("[role=row]")!).getAllByRole("cell");
+
 describe("Panel", () => {
   it("shows the best pick, its reasons and the other options when on the clock", () => {
     show(demoState());
@@ -252,18 +256,19 @@ describe("Panel", () => {
   });
 
   it("dims advice that is for an earlier board", () => {
-    // A newer board (same pick on the clock, one version on) than the advice is for.
-    const [live] = demoMessages(demo({ picksMade: 30 }));
+    // A newer board (one version on, another team picking) than the advice is for.
+    const [live] = demoMessages(demo({ picksMade: 29 }));
     const newer = structuredClone(live);
     (newer.snapshot as { version: number }).version += 1;
-    const { container } = show(reduce(demoState(), { kind: "message", message: newer }));
+    const { container } = show(
+      reduce(demoState({ picksMade: 29 }), { kind: "message", message: newer }),
+    );
     expect(container.querySelector(".otc-body")?.getAttribute("data-stale")).toBe("true");
   });
 
   it("shows an auction's value sheet, what to nominate and each team's budget", () => {
     show(auctionState());
     const budget = screen.getByLabelText("Your budget");
-    expect(within(budget).getByText("$112 left · 13 spots to fill")).toBeTruthy();
     expect(within(budget).getByText("$100")).toBeTruthy();
     expect(within(budget).getByText("most anyone else can bid")).toBeTruthy();
     const table = screen.getByRole("table", { name: "Worth to you" });
@@ -274,7 +279,15 @@ describe("Panel", () => {
     expect(within(first).getByText("$60")).toBeTruthy(); // the most to bid
     expect(within(first).getByText("$48")).toBeTruthy(); // the likely price
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(nominate.textContent).toContain("Player a2 · likely to go for $35, worth $30 to you");
+    expect(nominate.textContent).toContain("Others should pay more for them");
+    expect(
+      rowOf(nominate, "Player a2")
+        .map((cell) => cell.textContent)
+        .slice(1),
+    ).toEqual([
+      "$35", // likely
+      "$30", // worth
+    ]);
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
@@ -289,12 +302,15 @@ describe("Panel", () => {
   it("with nothing to drain, suggests the players worth most to put up and buy", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");
-    expect(within(nominate).getByText(/^Nominate: nobody left to drain/)).toBeTruthy();
-    expect(nominate.textContent).toContain("Player a1 · worth $60 to you, likely to go for $48");
+    expect(within(nominate).getByText(/^Nobody left to drain/)).toBeTruthy();
+    expect(
+      rowOf(nominate, "Player a1")
+        .map((cell) => cell.textContent)
+        .slice(1),
+    ).toEqual(["$48", "$60"]);
     // Listed by worth, but a player the room likely pays more for says so.
-    expect(nominate.textContent).toContain(
-      "Player a2 · worth $30 to you, likely to go for $35 (likely over your bid)",
-    );
+    expect(rowOf(nominate, "Player a1")[0]!.textContent).not.toContain("likely over your bid");
+    expect(rowOf(nominate, "Player a2")[0]!.textContent).toContain("likely over your bid");
   });
 
   it("shows no nomination section when no player is worth anything to the team", () => {
@@ -308,9 +324,9 @@ describe("Panel", () => {
     const card = screen.getByLabelText("On the block");
     expect(card.getAttribute("data-verdict")).toBe("bid");
     expect(within(card).getByText("Player a1")).toBeTruthy();
-    expect(within(card).getByText(/^KC · High bid \$10 by /)).toBeTruthy();
+    expect(card.textContent).toContain("KC · High bid $10 by ");
     expect(within(card).getByText("Bid up to $60")).toBeTruthy();
-    expect(within(card).getByText("Worth $60 to you · likely $48")).toBeTruthy();
+    expect(within(card).getByText("Worth $60 to you · likely to go for $48")).toBeTruthy();
     const left = within(card).getByLabelText("About 8 seconds left");
     expect(left.textContent).toBe("0:08 left");
     expect(left.getAttribute("data-low")).toBe("true");
@@ -324,7 +340,7 @@ describe("Panel", () => {
     });
     const unlisted = screen.getByLabelText("On the block");
     expect(unlisted.getAttribute("data-verdict")).toBe("lead");
-    expect(within(unlisted).getByText("Not on your sheet")).toBeTruthy();
+    expect(within(unlisted).getByText("A player not on our list")).toBeTruthy();
     expect(within(unlisted).getByText("You lead at $10")).toBeTruthy();
     expect(within(unlisted).queryByLabelText(/seconds left/)).toBeNull();
     cleanup();
@@ -350,7 +366,7 @@ describe("Panel", () => {
   });
 
   it("says it is updating while the advice is from before the latest pick", () => {
-    const state = demoState();
+    const state = demoState({ picksMade: 29 });
     show(state);
     expect(screen.queryByText("Updating for the latest pick…")).toBeNull();
     const live = structuredClone(state.live!) as any;

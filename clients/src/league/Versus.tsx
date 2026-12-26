@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
+import { pageTitle } from "../site/name";
 import { Problem } from "../site/Problem";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
@@ -22,7 +23,8 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { SlotName } from "./slot-name";
-import { seatStage, seatWhen } from "./seat-game";
+import { notRated, seatStage, seatWhen, type SeatStage } from "./seat-game";
+import { useShort } from "./two-columns";
 import type { WithBothProps } from "./WithBoth";
 
 export type VersusProps = Omit<WithBothProps, "children" | "lineup"> & {
@@ -36,10 +38,104 @@ const figure = (player: LineupPlayerOut): number => player.scored ?? shownPoints
 /** Whether `player` has the lower figure of his row. A score and a projection aren't
  * compared: a man who has just kicked off would always look the worse one. */
 export function isLower(player: LineupPlayerOut | null, other: LineupPlayerOut | null): boolean {
-  if (player === null || other === null) return false;
+  if (player === null || other === null || notRated(player) || notRated(other)) return false;
   if ((typeof player.scored === "number") !== (typeof other.scored === "number")) return false;
   // As printed: 12.04 and 12.0 look the same, so neither is the lower.
   return Number(figure(player).toFixed(1)) < Number(figure(other).toFixed(1));
+}
+
+/** How far he now stands from what we expected of him before his game, as printed; null
+ * before it (or in an answer without the figure), and within a point of it. */
+export function against(player: LineupPlayerOut): number | null {
+  if (typeof player.before !== "number") return null;
+  const off = Math.round((player.projected - player.before) * 10) / 10;
+  return Math.abs(off) > 1 ? off : null;
+}
+
+/** "+14.1" or "−4.2": his own sign, whoever's side he is on. */
+const signed = (off: number): string => `${off > 0 ? "+" : "−"}${Math.abs(off).toFixed(1)}`;
+
+/** His figure, and for a starter how far it stands from what we expected: a bench man's
+ * day moves nothing. */
+function Score(props: {
+  readonly player: LineupPlayerOut;
+  readonly starter: boolean;
+}): JSX.Element {
+  const off = props.starter ? against(props.player) : null;
+  return (
+    <span class="otvs-score">
+      <span class="otvs-pts">{figure(props.player).toFixed(1)}</span>
+      {off !== null && (
+        <span class="otvs-off" data-up={off > 0 ? "true" : "false"}>
+          <span class="ot-sr">against what we expected: </span>
+          {signed(off)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A man this far off is worth naming over the table. */
+const NAMED_FROM = 3;
+
+interface Stood {
+  readonly player: LineupPlayerOut;
+  readonly off: number;
+  readonly whose: "yours" | "theirs";
+}
+
+/** The starter furthest above what we expected, and the one furthest below, among those
+ * at least {@link NAMED_FROM} points off. */
+export function furthest(seats: MatchupOut["seats"]): {
+  readonly above: Stood | null;
+  readonly below: Stood | null;
+} {
+  const all = seats.flatMap(({ mine, theirs }) =>
+    (
+      [
+        [mine, "yours"],
+        [theirs, "theirs"],
+      ] as const
+    ).flatMap(([player, whose]) => {
+      const off = player === null ? null : against(player);
+      return player === null || off === null ? [] : [{ player, off, whose }];
+    }),
+  );
+  const [first = null, last = null] = [
+    [...all].sort((a, b) => b.off - a.off)[0],
+    [...all].sort((a, b) => a.off - b.off)[0],
+  ];
+  return {
+    above: first !== null && first.off >= NAMED_FROM ? first : null,
+    below: last !== null && last.off <= -NAMED_FROM ? last : null,
+  };
+}
+
+function Named({ lead, man }: { readonly lead: string; readonly man: Stood }): JSX.Element {
+  return (
+    <span class="otvs-stood-one">
+      {lead}: <span class="otvs-stood-who">{shortName(man.player.name, man.player.position)}</span>,{" "}
+      <span class="otvs-off" data-up={man.off > 0 ? "true" : "false"}>
+        {signed(man.off)}
+      </span>{" "}
+      ({man.whose}).
+    </span>
+  );
+}
+
+/** Who moved this week's score most against what we expected. Nothing of an older read,
+ * whose scores may be long out of date. */
+function WhoStood({ both }: { readonly both: MatchupOut }): JSX.Element | null {
+  const { above, below } = furthest(both.seats);
+  if (!both.current || (above === null && below === null)) return null;
+  return (
+    <p class="otl-note otvs-stood">
+      {above !== null && <Named lead="Most above what we expected" man={above} />}{" "}
+      {below !== null && (
+        <Named lead={above === null ? "Most below what we expected" : "Most below"} man={below} />
+      )}
+    </p>
+  );
 }
 
 /** Said beside a projection, so that it isn't read as a score. On a phone the dot goes where
@@ -55,6 +151,19 @@ function Guess(props: { readonly dotOnPhone: boolean }): JSX.Element {
   );
 }
 
+/** "proj" for a number that is a projection: not for a score, or where there is none. */
+function Guessed(props: {
+  readonly player: LineupPlayerOut;
+  readonly dotOnPhone: boolean;
+}): JSX.Element | null {
+  if (typeof props.player.scored === "number" || notRated(props.player)) return null;
+  return <Guess dotOnPhone={props.dotOnPhone} />;
+}
+
+/** Whether his expected score stands beside his points: while he plays, if we rate him. */
+const expected = (player: LineupPlayerOut, stage: SeatStage): boolean =>
+  stage === "playing" && player.unrated !== true;
+
 /** One player: his picture at the outer edge, his name, his points and his game. */
 function Man(props: {
   readonly player: LineupPlayerOut | null;
@@ -67,6 +176,19 @@ function Man(props: {
     return (
       <span class="otvs-man" data-empty>
         <span class="otvs-name">Empty</span>
+      </span>
+    );
+  }
+  // A defensive player: we have his points and nothing else of him.
+  if (player.position === null) {
+    const points = player.scored?.toFixed(1);
+    return (
+      <span class="otvs-man" data-lower={isLower(player, props.other)}>
+        <Pic player={player} />
+        <span class="otvs-name">{player.name}</span>
+        <span class="otvs-line">
+          <span class={points ? "otvs-pts" : "otvs-meta"}>{points ?? "not rated"}</span>
+        </span>
       </span>
     );
   }
@@ -85,16 +207,20 @@ function Man(props: {
         {stage === "before" && player.injury && <StatusTag status={player.injury} />}
       </strong>
       <span class="otvs-line">
-        <span class="otvs-pts">{figure(player).toFixed(1)}</span>{" "}
+        {notRated(player) ? (
+          <span class="otvs-meta">not rated</span>
+        ) : (
+          <Score player={player} starter={slot !== "BN"} />
+        )}{" "}
         <span class="otvs-meta">
           {position !== null && (
             <span class="op-pos" data-pos={position}>
               {position}
             </span>
           )}{" "}
-          {typeof player.scored !== "number" && <Guess dotOnPhone={stage !== "before"} />}
+          <Guessed player={player} dotOnPhone={stage !== "before"} />
           {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
-          {stage === "playing" ? (
+          {expected(player, stage) ? (
             <span>proj {player.projected.toFixed(1)}</span>
           ) : (
             when !== "" && <span class={stage === "before" ? "otvs-more" : undefined}>{when}</span>
@@ -111,15 +237,41 @@ interface Row {
   readonly theirs: LineupPlayerOut | null;
 }
 
+/** Whether some of his game is still to come and he may yet score in it. One ruled out, or on
+ * his bye, is projected for nothing and won't. */
+function toPlay(player: LineupPlayerOut | null): boolean {
+  if (player === null) return false;
+  const stage = seatStage(player);
+  return stage !== "done" && !(stage === "before" && player.projected === 0);
+}
+
+interface Group {
+  /** The small heading over its rows; none for the table in its own order. */
+  readonly head: string | null;
+  readonly rows: readonly Row[];
+}
+
+/** The starters with those still to play first, once at least half the rows are done; before
+ * that, and when nobody or everybody is done, in their own order. */
+export function playOrder(rows: readonly Row[]): readonly Group[] {
+  const left = rows.filter(({ mine, theirs }) => toPlay(mine) || toPlay(theirs));
+  const done = rows.filter((row) => !left.includes(row));
+  if (left.length === 0 || done.length * 2 < rows.length) return [{ head: null, rows }];
+  return [
+    { head: "Still to play", rows: left },
+    { head: "Done", rows: done },
+  ];
+}
+
 function Rows(props: {
   readonly caption: string;
   readonly heads: readonly [string, string];
-  readonly rows: readonly Row[];
+  readonly groups: readonly Group[];
   readonly current: boolean;
   /** A bench row has nobody on one side when that bench is shorter: nothing is missing. */
   readonly bench?: boolean;
 }): JSX.Element {
-  const { rows, heads, current, bench = false } = props;
+  const { groups, heads, current, bench = false } = props;
   const man = (player: LineupPlayerOut | null, other: LineupPlayerOut | null, slot: string) =>
     bench && player === null ? null : (
       <Man player={player} other={bench ? null : other} slot={slot} current={current} />
@@ -136,17 +288,26 @@ function Rows(props: {
           <th scope="col">{heads[1]}</th>
         </tr>
       </thead>
-      <tbody>
-        {rows.map(({ slot, mine, theirs }, i) => (
-          <tr key={`${slot}-${i}`}>
-            <td>{man(mine, theirs, slot)}</td>
-            <th scope="row" class="otvs-slot">
-              <SlotName slot={slot} />
-            </th>
-            <td>{man(theirs, mine, slot)}</td>
-          </tr>
-        ))}
-      </tbody>
+      {groups.map(({ head, rows }) => (
+        <tbody key={head ?? ""}>
+          {head !== null && (
+            <tr class="otvs-group">
+              <th scope="colgroup" colSpan={3}>
+                {head}
+              </th>
+            </tr>
+          )}
+          {rows.map(({ slot, mine, theirs }, i) => (
+            <tr key={`${slot}-${i}`}>
+              <td>{man(mine, theirs, slot)}</td>
+              <th scope="row" class="otvs-slot">
+                <SlotName slot={slot} />
+              </th>
+              <td>{man(theirs, mine, slot)}</td>
+            </tr>
+          ))}
+        </tbody>
+      ))}
     </table>
   );
 }
@@ -202,16 +363,20 @@ function Lineups(props: {
   const { both } = props;
   const heads = [`Your ${kind(both.mine)} lineup`, `Their ${kind(both.theirs)} lineup`] as const;
   const bench = benchRows(both);
+  // Of an older read nobody knows who has played.
+  const short = useShort() && both.current;
+  const starters = short ? playOrder(both.seats) : [{ head: null, rows: both.seats }];
   return (
     <section class="ots-card otvs-card" aria-label="Both lineups, slot by slot">
       <Said {...props} />
-      <Rows caption="Starters" heads={heads} rows={both.seats} current={both.current} />
+      <WhoStood both={both} />
+      <Rows caption="Starters" heads={heads} groups={starters} current={both.current} />
       {bench.length > 0 && (
         <More label="Both benches">
           <Rows
             caption="Benches"
             heads={["Your bench", "Their bench"]}
-            rows={bench}
+            groups={[{ head: null, rows: bench }]}
             current={both.current}
             bench
           />
@@ -282,7 +447,7 @@ export function Versus(props: VersusProps): JSX.Element {
     globalThis.scrollTo?.(0, 0);
     top.current?.querySelector("button")?.focus({ preventScroll: true });
     const was = document.title;
-    document.title = `${BOTH_LABEL} - Handcuff`;
+    document.title = pageTitle(BOTH_LABEL, "League");
     return () => {
       document.title = was;
     };
@@ -291,7 +456,7 @@ export function Versus(props: VersusProps): JSX.Element {
   return (
     <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
       <style>{BOTH_CSS}</style>
-      <Back to={props.tab} onBack={props.onBack} />
+      <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
       <MatchupCard lineup={lineup} changes={changes} />
       <Body {...props} />
     </div>

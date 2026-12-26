@@ -7,14 +7,70 @@
  * separate, each at its own address.
  */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
-import { Logo } from "../ui/common";
+import { Brand } from "./Brand";
 import { PageTitle } from "./PageTitle";
-import { ALL_PAGES, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+import { keepersLast } from "./league-kind";
 
-/** The tier list and the cheat sheet have their `h1` for screen readers only: the players
- * stay within the first screen, and the cheat sheet's setup names itself. */
-const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board", "cheatsheet"];
+/** The Board has its `h1` for screen readers only: the players stay within the first
+ * screen. */
+const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
+
+/** Prep's pages, with Keepers moved to the end for a league that keeps nobody. */
+function keepersMoved<T extends { readonly page: SitePage }>(pages: readonly T[]): readonly T[] {
+  return [
+    ...pages.filter((p) => p.page !== "keepers"),
+    ...pages.filter((p) => p.page === "keepers"),
+  ];
+}
+
+/** A group's links: the hidden ones left out (never the page you are on). */
+function useLinks(
+  section: ReturnType<typeof sectionOf>,
+  page: SitePage | null,
+  hide: readonly SitePage[] = [],
+) {
+  // Decided once: a link never moves while it is looked at.
+  const [atEnd] = useState(() => keepersLast({ getItem: (key) => localStorage.getItem(key) }));
+  const shown = section?.pages.filter((p) => p.page === page || !hide.includes(p.page));
+  return section?.label === "Prep" && atEnd ? keepersMoved(shown ?? []) : shown;
+}
+
+/** What an upright phone's header says beside the mark, in place of our own name, to someone
+ * who already uses the app: the section. On the League page the button with the league's
+ * name takes its place (league/LeagueChooser.tsx, ui/SiteNav.tsx). Null: the page keeps our
+ * name. */
+export function hereOf(page: SitePage | null): string | null {
+  if (page === "account") return SITE_ACCOUNT.label;
+  return page === "guide" ? null : (sectionOf(page)?.label ?? null);
+}
+
+/** Whether an upright phone's header, or the group's row of links, already says this title. */
+export function saidAbove(page: SitePage | null, title: string): boolean {
+  const pages = sectionOf(page)?.pages ?? [];
+  const link = pages.length > 1 ? pages.find((p) => p.page === page)?.label : undefined;
+  return title === hereOf(page) || title === link;
+}
+
+/** The mark with our name, or with the section's on an upright phone, and the menu. */
+function TopLine(props: { readonly page: SitePage | null; readonly extra: string }): JSX.Element {
+  const here = hereOf(props.page);
+  return (
+    <header class={`ots-header${props.extra}`} data-here={here === null ? undefined : ""}>
+      <p class="ots-logoline">
+        <Brand />
+        {here !== null && (
+          <span class="ots-here" aria-hidden="true">
+            {here}
+          </span>
+        )}
+      </p>
+      <SiteNav current={props.page} />
+    </header>
+  );
+}
 
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
@@ -25,7 +81,7 @@ export function PageHeader(props: {
    * draws its own `PageTitle` (the League page, whose title follows its tab). */
   readonly heading?: string | null;
   /** The one line under the title. */
-  readonly line?: string;
+  readonly line?: string | undefined;
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
@@ -34,20 +90,13 @@ export function PageHeader(props: {
 }): JSX.Element {
   const section = sectionOf(props.page);
   const grouped = section !== null && section.pages.length > 1;
-  const links = section?.pages.filter(
-    (p) => p.page === props.page || !(props.hide ?? []).includes(p.page),
-  );
+  const links = useLinks(section, props.page, props.hide);
   const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
   const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
   const extra = props.class === undefined ? "" : ` ${props.class}`;
   return (
     <>
-      <header class={`ots-header${extra}`}>
-        <p class="ots-logoline">
-          <Logo size={24} /> <b class="ots-brand">Handcuff</b>
-        </p>
-        <SiteNav current={props.page} />
-      </header>
+      <TopLine page={props.page} extra={extra} />
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (
@@ -62,7 +111,9 @@ export function PageHeader(props: {
         (TITLE_UNSEEN.includes(props.page) ? (
           <h1 class="ot-sr">{heading}</h1>
         ) : (
-          <PageTitle line={props.line}>{heading}</PageTitle>
+          <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
+            {heading}
+          </PageTitle>
         ))}
     </>
   );

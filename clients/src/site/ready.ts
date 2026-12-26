@@ -4,10 +4,14 @@
  * Everything here is a fact this browser already holds: when the league was read and the
  * draft date it came with (ESPN's kept read, or the Sleeper league the page filled in from),
  * the setup, the last cheat sheet printed for the league (with the spot, size, scoring and
- * date it was printed for) and the last finished practice draft. Nothing is asked of ESPN
+ * date it was printed for) and the last finished practice draft. When a real draft room was
+ * last read on this account is asked of our own server. Nothing is asked of ESPN
  * or Sleeper for it. What can't be known is never ticked: the line says what to do.
  */
 import type { TextStore } from "../dashboard/remembered";
+import type { Reading } from "./draft-reading";
+import { daysBetween } from "../core/days";
+import { canPractice, type Shape } from "./can-practice";
 import {
   lineupOf,
   scoringWords,
@@ -15,12 +19,17 @@ import {
   type LeagueSetup,
   type Scoring,
   type Source,
+  isScoring,
+  LINEUP_WORDS,
 } from "./league-setup";
 
 export const READY_KEY = "ontheclock.ready.v1";
 const MAX_LEAGUES = 10;
 const MAX_PRACTICING = 5;
 const DAY = 86_400_000;
+
+export { daysBetween };
+
 /** A practice draft or printed sheet older than this is last season's: not counted. */
 const STALE_DAYS = 60;
 /** A printed sheet this old is printed again: the player numbers in it move. */
@@ -34,6 +43,8 @@ export interface Facts {
   readonly readAt: number | null;
   /** True once the league's draft has started or is over (the list is not shown then). */
   readonly drafted: boolean;
+  /** The league's real size, when the read says; kept with its shape, not here. */
+  readonly teams?: number | undefined;
 }
 
 /** What a printed sheet was made for. */
@@ -53,9 +64,17 @@ export interface ReadyStore {
   readonly practiced: Readonly<Record<string, number>>;
   /** The league each practice draft was started for, until it finishes. */
   readonly practicing: Readonly<Record<string, string>>;
+  /** Size and kind of each league, where a read said. */
+  readonly shapes: Readonly<Record<string, Shape>>;
 }
 
-export const EMPTY: ReadyStore = { facts: {}, printed: {}, practiced: {}, practicing: {} };
+export const EMPTY: ReadyStore = {
+  facts: {},
+  printed: {},
+  practiced: {},
+  practicing: {},
+  shapes: {},
+};
 
 /** The key a league's facts are kept under, or null for settings that were only typed. */
 export function leagueKey(source: Source): string | null {
@@ -67,12 +86,20 @@ const isTime = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 1.5e12 && v < 4.1e12;
 const timeOrNull = (v: unknown): number | null => (isTime(v) ? v : null);
 const KEY_FORM = /^(espn|sleeper):\d{1,25}$/;
-const isScoring = (v: unknown): v is Scoring => v === "ppr" || v === "half" || v === "std";
 
 function factsOf(v: unknown): Facts | null {
   return isRecord(v)
     ? { dateMs: timeOrNull(v.dateMs), readAt: timeOrNull(v.readAt), drafted: v.drafted === true }
     : null;
+}
+
+function shapeOf(v: unknown): Shape | null {
+  if (!isRecord(v)) return null;
+  const { teams, kind } = v;
+  return {
+    ...(typeof teams === "number" && Number.isInteger(teams) && teams > 0 ? { teams } : {}),
+    ...(kind === "redraft" || kind === "keeper" || kind === "dynasty" ? { kind } : {}),
+  };
 }
 
 function printedOf(v: unknown): Printed | null {
@@ -139,10 +166,20 @@ export function loadReady(store: TextStore): ReadyStore {
       printed: mapOf(raw.printed, printedOf),
       practiced: mapOf(raw.practiced, timeOrNull),
       practicing: practicingOf(raw.practicing),
+      shapes: mapOf(raw.shapes, shapeOf),
     };
   } catch {
     return EMPTY;
   }
+}
+
+const watchers = new Set<() => void>();
+
+/** Told after anything here is saved, for a part of the page that stands outside the one
+ * that read it. Returns how to stop. */
+export function onReadySaved(told: () => void): () => void {
+  watchers.add(told);
+  return () => void watchers.delete(told);
 }
 
 function save(store: TextStore, next: ReadyStore): ReadyStore {
@@ -151,12 +188,23 @@ function save(store: TextStore, next: ReadyStore): ReadyStore {
   } catch {
     // Private browsing or a full store: this visit keeps it, the next starts again.
   }
+  for (const told of watchers) told();
   return next;
 }
 
-export function rememberFacts(store: TextStore, key: string, facts: Facts): ReadyStore {
+export function rememberFacts(store: TextStore, key: string, read: Facts): ReadyStore {
+  const { teams, ...facts } = read;
+  if (teams !== undefined) rememberShape(store, key, { teams });
   const was = loadReady(store);
   return save(store, { ...was, facts: putNewest(was.facts, key, facts, MAX_LEAGUES) });
+}
+
+/** Keeps a league's size and kind; what this read didn't say stays as it was. */
+export function rememberShape(store: TextStore, key: string, shape: Shape): void {
+  const was = loadReady(store);
+  const next = { ...was.shapes[key], ...shapeOf(shape) };
+  if (next.teams === undefined && next.kind === undefined) return;
+  save(store, { ...was, shapes: putNewest(was.shapes, key, next, MAX_LEAGUES) });
 }
 
 export function rememberPrinted(store: TextStore, key: string, printed: Printed): ReadyStore {
@@ -220,13 +268,22 @@ export function printedFor(
 
 // ------------------------------------------------------------------ the words
 
-export type Mark = "done" | "todo" | "warn";
+/** "note" says how things stand where there is nothing to do yet: never counted. */
+export type Mark = "done" | "todo" | "warn" | "note";
+
+/** A place in the Change panel that puts an item right: the way to fill the league in, or
+ * one field. */
+export type Fix = "fill" | "league" | "scoring" | "slot";
 
 export interface Item {
   readonly mark: Mark;
   readonly text: string;
+  /** Opens the Change panel at the field that settles it ("Set it"). */
+  readonly fix?: { readonly at: Fix; readonly label: string };
   /** A page to go to for it ("Practice", "Print again"). */
   readonly link?: { readonly href: string; readonly label: string };
+  /** Worth doing, but the draft works without it: not counted as left to do. */
+  readonly optional?: true;
 }
 
 export interface Ready {
@@ -246,33 +303,24 @@ export interface Ready {
 export interface ReadyInput {
   readonly setup: LeagueSetup;
   readonly facts: Facts | undefined;
+  readonly shape?: Shape | undefined;
   readonly printed: Printed | undefined;
   readonly practicedAt: number | undefined;
   readonly now: number;
+  /** The last draft room read for the league's platform: null for never, left out when
+   * that isn't known. */
+  readonly room?: Reading | null;
   /** The reader's time zone (undefined: the browser's own). */
   readonly timeZone?: string;
 }
 
-const PRACTICE = { href: "/app/practice/", label: "Practice" };
-const SHEET = { href: "/app/cheatsheet/", label: "Make the sheet" };
+const PRACTICE = { href: "/app/practice/", label: "Practice this draft" };
+const SHEET = { href: "/app/cheatsheet/", label: "Print your cheat sheet" };
 const SHEET_AGAIN = { href: "/app/cheatsheet/", label: "Print again" };
 
-/** The calendar day of `ms` in the reader's time zone, as a day count. */
-function dayOf(ms: number, timeZone?: string): number {
-  const text = new Intl.DateTimeFormat("en-CA", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  }).format(new Date(ms));
-  const [y, m, d] = text.split("-").map(Number);
-  return Math.round(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / DAY);
-}
-
-/** Whole calendar days from `from` to `to` in the reader's time zone (negative: before). */
-export function daysBetween(from: number, to: number, timeZone?: string): number {
-  return dayOf(to, timeZone) - dayOf(from, timeZone);
-}
+/** Something the person can do now: what the count on every page counts. */
+export const isOpen = (item: Item): boolean =>
+  (item.mark === "todo" || item.mark === "warn") && item.optional !== true;
 
 /** "today", "yesterday", "3 days ago": calendar days, not blocks of 24 hours. */
 export function ago(then: number, now: number, timeZone?: string): string {
@@ -291,6 +339,15 @@ export function dateWords(ms: number, timeZone?: string): string {
     minute: "2-digit",
     timeZoneName: "short",
     ...(timeZone === undefined ? {} : { timeZone }),
+  });
+}
+
+/** "Sat, Aug 28" in the reader's time zone. */
+export function dayWords(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
   });
 }
 
@@ -316,53 +373,57 @@ function readItem(input: ReadyInput): Item {
   if (!setup.settingsRead) {
     return {
       mark: "todo",
-      text: `This league's settings weren't read: fill them in under Change.`,
+      text: "This league's settings weren't read: the numbers are only a starting guess.",
+      fix: { at: "fill", label: "Fill them in" },
     };
   }
   if (facts === undefined || facts.readAt === null) {
-    return {
-      mark: "todo",
-      text:
-        who === "ESPN"
-          ? "No read of this league from ESPN yet: open it on ESPN in Chrome with Handcuff on."
-          : "How old the read of this league is isn't known, and neither is its draft date: use Change, then Fill in from Sleeper.",
-    };
+    return who === "ESPN"
+      ? {
+          mark: "todo",
+          text: "We haven't read this league yet: open it on ESPN in Chrome with Handcuff on.",
+        }
+      : {
+          mark: "todo",
+          text: "We don't know when this league was last read, or its draft date.",
+          fix: { at: "fill", label: `Fill in from ${who}` },
+        };
   }
-  const old = now - facts.readAt > OLD_READ_DAYS * DAY;
-  return old
-    ? {
-        mark: "warn",
-        text: `League last read from ${who} ${ago(facts.readAt, now, timeZone)}: ${
-          who === "ESPN"
-            ? "open it on ESPN to read it again."
-            : "use Change, then Fill in from Sleeper, to read it again."
-        }`,
-      }
-    : { mark: "done", text: `League read from ${who} ${ago(facts.readAt, now, timeZone)}` };
+  const last = `League last read from ${who} ${ago(facts.readAt, now, timeZone)}`;
+  if (now - facts.readAt > OLD_READ_DAYS * DAY) {
+    return who === "ESPN"
+      ? { mark: "warn", text: `${last}: open it on ESPN to read it again.` }
+      : { mark: "warn", text: `${last}.`, fix: { at: "fill", label: "Read it again" } };
+  }
+  return { mark: "done", text: `League read from ${who} ${ago(facts.readAt, now, timeZone)}` };
 }
 
-function settingsItems(input: ReadyInput): readonly Item[] {
-  const { setup } = input;
+/** What the settings themselves have and lack: the scoring and the draft spot. */
+export function setupItems(setup: LeagueSetup): readonly Item[] {
   const out: Item[] = [
     setup.settingsRead && setup.scoringChecked
       ? { mark: "done", text: `Scoring and lineup set: ${scoringWords(setup.scoring)}` }
-      : { mark: "todo", text: "Scoring isn't confirmed: open Change and check it." },
+      : {
+          mark: "todo",
+          text: "Scoring isn't confirmed: it wasn't read from your league.",
+          fix: { at: "scoring", label: "Check it" },
+        },
   ];
-  if (!setup.auction) {
-    out.push(
-      setup.slot > 0
-        ? { mark: "done", text: `Your draft spot: pick ${setup.slot} of ${setup.teams}` }
-        : {
-            mark: "todo",
-            text: "Your draft spot isn't set: set it under Change once ESPN or your league has set the order.",
-          },
-    );
-  }
+  // Settings that weren't read say nothing about the order: filling them in comes first.
+  if (setup.auction || (setup.slot === 0 && !setup.settingsRead)) return out;
+  out.push(
+    setup.slot > 0
+      ? { mark: "done", text: `Your draft spot: pick ${setup.slot} of ${setup.teams}` }
+      : {
+          mark: "note",
+          text: `Your league hasn't set the draft order yet. Set your spot once ${platformName(setup)} has the order.`,
+          fix: { at: "slot", label: "Set it" },
+        },
+  );
   return out;
 }
 
 const KIND = ["a snake draft", "an auction"] as const;
-const LINEUP: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "2qb": "2 QB" };
 
 /** What changed since the sheet was printed ("draft spot was 5, now 10"), or "". */
 export function changedSince(input: ReadyInput, printed: Printed): string {
@@ -377,7 +438,7 @@ export function changedSince(input: ReadyInput, printed: Printed): string {
   }
   const lineup = lineupOf(setup.slots);
   if (printed.lineup !== lineup) {
-    parts.push(`lineup was ${LINEUP[printed.lineup]}, now ${LINEUP[lineup]}`);
+    parts.push(`lineup was ${LINEUP_WORDS[printed.lineup]}, now ${LINEUP_WORDS[lineup]}`);
   }
   if (printed.scoring !== setup.scoring) {
     parts.push(`scoring was ${scoringWords(printed.scoring)}, now ${scoringWords(setup.scoring)}`);
@@ -403,7 +464,7 @@ function sheetItem(input: ReadyInput): Item {
   if (changed !== "") {
     return {
       mark: "warn",
-      text: `Changed since you printed the sheet ${when}: ${changed}.`,
+      text: `Changed since you printed your cheat sheet ${when}: ${changed}.`,
       link: SHEET_AGAIN,
     };
   }
@@ -427,18 +488,56 @@ function practiceItem(input: ReadyInput): Item {
   return { mark: "todo", text: `No finished practice draft yet${from}.`, link: PRACTICE };
 }
 
+const ROOM_HELP = { href: "/app/guide/#draft", label: "Test it in a mock draft" };
+
+/** Proof that this account's computer has read a draft room, or how to get it (#1358). A
+ * Sleeper draft can be followed without the extension, so there it is optional. */
+function roomItem(input: ReadyInput, room: Reading | null): Item {
+  const { setup, now, timeZone } = input;
+  const who = platformName(setup);
+  const a = who === "ESPN" ? "an ESPN" : "a Sleeper";
+  if (room !== null && now - room.at <= STALE_DAYS * DAY) {
+    // No pick count: it is written at the first pick and then at most once a minute, so
+    // a short try would say fewer than were read.
+    return {
+      mark: "done",
+      text: `Your computer read ${a} draft room ${ago(room.at, now, timeZone)}`,
+    };
+  }
+  const found =
+    room === null
+      ? `No ${who} draft room read on your account yet.`
+      : `Your computer last read ${a} draft room ${ago(room.at, now, timeZone)}.`;
+  return who === "ESPN"
+    ? { mark: "todo", text: found, link: ROOM_HELP }
+    : { mark: "todo", optional: true, text: `Optional: ${found}`, link: ROOM_HELP };
+}
+
 /** The list for a league that was chosen (not typed). */
 export function readyList(input: ReadyInput): Ready {
   const date = dateLine(input);
   const ms = input.facts?.dateMs ?? null;
   const past = ms !== null && input.now > ms + DAY;
   const drafted = input.facts?.drafted === true;
-  const items = [readItem(input), ...settingsItems(input), practiceItem(input), sheetItem(input)];
+  const { setup } = input;
+  // Scoring nobody confirmed bends every number here, so it leads; settings that weren't
+  // read at all are filled in first, which brings the scoring along.
+  const first = setup.settingsRead && !setup.scoringChecked;
+  const [scoring, ...spot] = setupItems(setup);
+  const read = readItem(input);
+  const items = [
+    ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
+    ...spot,
+    ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
+    // Never a next step for a league no practice draft can copy (#1566).
+    ...(canPractice(input.shape) ? [practiceItem(input)] : []),
+    sheetItem(input),
+  ];
   return {
     date,
     checked: input.facts !== undefined,
     items,
-    done: items.every((i) => i.mark === "done"),
+    done: !items.some(isOpen),
     show: !past && !drafted,
   };
 }

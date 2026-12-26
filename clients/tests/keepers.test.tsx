@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { DraftPick, DraftSnapshot, KeeperPlanOut, LeagueReadOut } from "../src/core/api.gen";
 import { buildView, keeperQuery } from "../src/core/view";
@@ -38,6 +38,10 @@ import {
 } from "../src/site/league-setup";
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
+import { loadLeagueForm } from "../src/site/league-form-later";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -437,14 +441,16 @@ describe("the page", () => {
     fireEvent.change(screen.getByLabelText("Most keepers"), { target: { value: "5" } });
     fireEvent.change(screen.getByLabelText("Round order"), { target: { value: "linear" } });
     expect(loadExtras(s)).toMatchObject({ maxKeepers: 5, linear: true });
-    expect(screen.queryByLabelText(/Reversal round/)).toBeNull();
+    expect(screen.queryByLabelText(/Order flips again in round/)).toBeNull();
   });
 });
 
 const READ: LeagueReadOut = {
+  leagueName: "Porch League",
   league: {
     teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false,
     draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, slots: {}, passTd: null, draftDate: null, drafted: false,
+    scoringLeftOut: [], catchPoints: null, leagueTeams: null, leagueBudget: null, formatName: "",
   },
   players: [
     { playerId: "1", name: "Ann Back", position: "RB", team: "KC", points: 250, round: 5, price: null, drafted: true },
@@ -471,19 +477,34 @@ describe("reading a Sleeper league", () => {
       ["1", "5"],
       ["2", ""],
     ]);
+    const gone = " 1 of your players has no projection yet, so he isn't listed.";
     expect(readSummary(READ, candidates)).toBe(
-      "Costs are the 2026 draft's rounds, 1 round earlier. Fill in the empty red box: he was a waiver pickup.",
+      `Costs are the 2026 draft's rounds, 1 round earlier. Fill in the empty red box: he was a waiver pickup.${gone}`,
     );
     const both = candidates.map((c) => ({ ...c, cost: "" }));
     expect(readSummary({ ...READ, roundsEarlier: 0 }, both)).toBe(
-      "Costs are the 2026 draft's rounds. Fill in the 2 empty red boxes: they were waiver pickups.",
+      `Costs are the 2026 draft's rounds. Fill in the 2 empty red boxes: they were waiver pickups.${gone}`,
     );
     const auction = { ...READ, roundsEarlier: 0, league: { ...READ.league, draftType: "auction" } };
-    expect(readSummary(auction as LeagueReadOut, [])).toBe("Costs are the 2026 draft's prices.");
+    expect(readSummary(auction as LeagueReadOut, [])).toBe(
+      `Costs are the 2026 draft's prices.${gone}`,
+    );
     const none = readSummary({ ...READ, costSeason: null }, []);
     expect(none).toContain("No finished draft was found");
     expect(looksLikeRead(READ)).toBe(true);
     expect(looksLikeRead({ players: [] })).toBe(false);
+  });
+
+  it("says how many players it can't list: none, one or three (#1456)", () => {
+    const nameless = (playerId: string) => ({ ...READ.players[2]!, playerId });
+    const said = (ids: readonly string[]) =>
+      readSummary({ ...READ, players: [...READ.players.slice(0, 2), ...ids.map(nameless)] }, []);
+    expect(said([])).not.toContain("projection");
+    expect(said(["KC"])).not.toContain("projection"); // a defense stays as before
+    expect(said(["3"])).toContain("1 of your players has no projection yet, so he isn't listed.");
+    expect(said(["3", "4", "5"])).toContain(
+      "3 of your players have no projection yet, so they aren't listed.",
+    );
   });
 
   it("asks the server with the username and rounds earlier", async () => {
@@ -514,7 +535,7 @@ describe("reading a Sleeper league", () => {
     await waitFor(() => expect(screen.getByText(/Costs are the 2026 draft's/)).toBeTruthy());
     // The league went into "Your league" (and so every prep page); the rules stayed here.
     expect(screen.getByText(/10 teams · half PPR · superflex · snake/)).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/Reversal round/).value).toBe("3");
+    expect(screen.getByLabelText<HTMLInputElement>(/Order flips again in round/).value).toBe("3");
     expect(screen.getByLabelText<HTMLInputElement>("Most keepers").value).toBe("2");
     expect(loadSetup(s)).toMatchObject({
       teams: 10, scoring: "half", slot: 4, source: { kind: "sleeper", id: "1180000000000000001" },

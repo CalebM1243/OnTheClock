@@ -118,16 +118,15 @@ try {
             `${label}: every page shows draft spot 5`,
             lines,
         );
-        // The practice page offers the same league with the same size.
+        // The practice page practices in the same league, with the same size.
         await tab.goto(`${base}/practice/`, { waitUntil: "load" });
-        // (The league chosen above is "Your league" here, and it is the one practiced in.)
-        const offered = await tab
-            .getByText(/ESPN league Sunday League \(12 teams/)
+        const offered = tab.getByRole("heading", { name: "Sunday League" });
+        await offered.waitFor({ timeout: WAIT });
+        await tab
+            .getByText(/12 teams/)
             .first()
-            .waitFor({ state: "attached", timeout: WAIT })
-            .then(() => true)
-            .catch(() => false);
-        verify(offered, `${label}: the practice page practices in the same league, 12 teams`);
+            .waitFor({ timeout: WAIT });
+        verify(true, `${label}: the practice page names the same league, 12 teams`);
         // ESPN moves the person to pick 10: the next page opened says so once and uses it.
         state.spot = 10;
         await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
@@ -149,7 +148,26 @@ try {
         await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
         const none = await lineOf(tab, "Sunday League");
         verify(!none.includes("pick "), `${label}: no draft order on ESPN shows no spot`, none);
-        await tab.getByText("Draft spot not set on ESPN yet").first().waitFor({ timeout: WAIT });
+        // The row's tag opens the list, which leads to the box for it.
+        await tab.getByRole("button", { name: /to do$/ }).click();
+        await tab.getByText(/hasn't set the draft order yet/).waitFor({ timeout: WAIT });
+        await tab.getByRole("button", { name: "Set it" }).click();
+        // The form's code comes in when it is first opened.
+        const atField = tab.waitForFunction(
+            () =>
+                globalThis.document.activeElement?.closest("label")?.textContent?.trim() ===
+                "Your draft spot",
+            null,
+            { timeout: WAIT },
+        );
+        verify(
+            await atField.then(
+                () => true,
+                () => false,
+            ),
+            `${label}: "Set it" goes to the draft spot's box`,
+        );
+        await tab.getByRole("button", { name: "Done" }).click();
         // The sheet asks for it above the button, "Not set yet" chosen.
         await tab.getByRole("combobox", { name: "Draft spot" }).waitFor({ timeout: WAIT });
         verify(true, `${label}: the sheet asks for the draft spot above the button`);

@@ -58,7 +58,7 @@ def test_odds_get_names_from_the_history_and_mine_from_the_waivers(
         _post(api, jake, "history", MADE_UP)
         alone = _odds(api, jake)
         assert alone["teamNames"] == {str(t): n for t, n in MADE_UP.items()}
-        assert alone["mine"] is None  # no waivers read: nobody to mark
+        assert alone["mine"] == MINE  # no waivers read: the history says (issue #1616)
         _post(api, jake, "waivers", MADE_UP)
         assert _odds(api, jake)["mine"] == MINE
         assert _odds(api, jake, "?team=7")["mine"] == 7  # ?team= still wins
@@ -102,7 +102,9 @@ def test_another_accounts_names_are_never_shown(
         _post(api, sam, "waivers", OTHER)
         _post(api, jake, "rivalries", MADE_UP)
         assert _rivals(api, jake)["teamNames"] == {}
-        _post(api, jake, "history", MADE_UP)
+        older = _named("history", MADE_UP)
+        del older["teamId"]  # an older extension: the history doesn't say whose team
+        assert api.post(ROUTES + "transactions", json=older, headers=jake).status_code == 200
         assert _odds(api, jake)["teamNames"] == {str(t): n for t, n in MADE_UP.items()}
         assert _odds(api, jake)["mine"] is None  # Sam's waivers read is not Jake's
         assert "Hawks" not in api.get(ROUTES + "rivalries", headers=jake).text

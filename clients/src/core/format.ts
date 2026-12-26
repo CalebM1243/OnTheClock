@@ -41,24 +41,14 @@ export function signedPoints(value: number, minus = "-"): string {
   return value < 0 ? `${minus}${text}` : `+${text}`;
 }
 
-export function ordinal(n: number): string {
-  const tens = n % 100;
-  if (tens >= 11 && tens <= 13) return `${n}th`;
-  switch (n % 10) {
-    case 1:
-      return `${n}st`;
-    case 2:
-      return `${n}nd`;
-    case 3:
-      return `${n}rd`;
-    default:
-      return `${n}th`;
-  }
-}
+export { ordinal } from "./ordinal";
 
-/** "0:52", "12:05". */
+/** "0:52", "12:05"; a slow draft's "7 h 59 min" or "1 d 3 h". */
 export function clockText(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
+  if (whole >= 86_400)
+    return `${Math.floor(whole / 86_400)} d ${Math.floor((whole % 86_400) / 3600)} h`;
+  if (whole >= 3600) return `${Math.floor(whole / 3600)} h ${Math.floor((whole % 3600) / 60)} min`;
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 

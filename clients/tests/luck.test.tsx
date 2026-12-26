@@ -210,6 +210,25 @@ describe("schedule luck", () => {
   });
 });
 
+const TRADE = {
+  kind: "trade" as const,
+  week: 3,
+  winner: null,
+  swing: 5,
+  sides: [1, 2].map((team) => ({
+    team,
+    gets: ["One"],
+    gives: ["Two"],
+    gain: 5,
+    weeks: 2,
+    firstWeek: 3,
+    getsPlayers: [],
+    givesPlayers: [],
+    trail: [5],
+    trailWeeks: [3],
+  })),
+};
+
 describe("empty Luck and What if pages by platform", () => {
   it("never shows a build command, even for an ESPN league with no history", async () => {
     for (const as of ["luck", "whatif"] as const) {
@@ -228,18 +247,30 @@ describe("empty Luck and What if pages by platform", () => {
   it("never mentions ESPN, the extension or npm in a Sleeper league", async () => {
     for (const as of ["luck", "whatif"] as const) {
       const { container } = render(<Transactions {...sleeper} as={as} />);
-      await screen.findByText(/No (finished games|what-if standings)/);
+      await screen.findByText(/No finished games|Nothing to undo yet/);
       expect(container.textContent).not.toMatch(/ESPN|extension|npm/i);
       cleanup();
     }
   });
 
+  it("asks for no played week after a trade of three teams, which can't be undone", async () => {
+    const [side] = TRADE.sides;
+    const three = { ...TRADE, sides: [1, 2, 3].map((team) => ({ ...side, team })) };
+    const card = { ...CARD, moves: [three], whatif: null };
+    render(<Transactions {...props(serving(card))} as="whatif" />);
+    expect(await screen.findByText("Nothing to undo yet")).toBeTruthy();
+    expect(screen.queryByText("No games to replay yet")).toBeNull();
+  });
+
   it("keeps the extension hint for ESPN, without a build command", async () => {
     for (const as of ["luck", "whatif"] as const) {
       const { container } = render(
-        <Transactions {...props(serving({ ...CARD, luck: null, whatif: null }))} as={as} />,
+        <Transactions
+          {...props(serving({ ...CARD, moves: [TRADE], luck: null, whatif: null }))}
+          as={as}
+        />,
       );
-      await screen.findByText(/No (finished games|what-if standings)/);
+      await screen.findByText(/No (finished games|games to replay)/);
       expect(container.textContent).toMatch(/extension/);
       expect(container.textContent).not.toMatch(/npm/);
       cleanup();

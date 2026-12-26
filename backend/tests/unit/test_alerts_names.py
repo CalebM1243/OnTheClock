@@ -9,7 +9,16 @@ from datetime import timedelta
 
 import pytest
 
-from ontheclock.alerts_push.loop import MAX_LINES, TITLE_CHARS, Read, _compose, _Due, clean_title
+from ontheclock.alerts_push.loop import (
+    MAX_LINES,
+    TITLE_CHARS,
+    Read,
+    _compose,
+    _Due,
+    _lineup_link,
+    _urgent_first,
+    clean_title,
+)
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.alerts_push.webpush import MAX_PAYLOAD
 from tests.unit.test_alerts_loop import (
@@ -309,3 +318,74 @@ def test_the_real_sleeper_reader_passes_the_leagues_name() -> None:
 
     service.client.get_raw = named_league  # type: ignore[method-assign]
     assert _lineup(service).league_name == "The Name"
+
+
+STUCK = "Player C is out. No one on your bench can fill in."
+UNREAD = "Couldn't check your Sleeper lineup. Look before kickoff."
+AGE = "As of ESPN at Sat 8:10 PM."
+
+
+def due(number: str, *lines: str) -> _Due:
+    return _Due(League("sleeper", number, "jo"), SUNDAY, lines, Told(), Told())
+
+
+def test_the_most_urgent_league_comes_first() -> None:
+    """A locked phone shows the first lines only."""
+    given = [
+        due("nobody", STUCK),
+        due("unread", UNREAD),
+        due("small", "Start Player E over Player F (+1.2)."),
+        due("big", "Start Player E over Player F (+4.0).", AGE),
+        due("pickup", f"{STUCK} Add free agent Player G."),
+        due("out", STUCK, OUT),
+    ]
+    order = [item.league.league_id for item in _urgent_first(given)]
+    assert order == ["out", "pickup", "big", "small", "unread", "nobody"]
+
+
+def test_equal_leagues_keep_their_order_and_a_league_stays_together() -> None:
+    given = [due("1", STUCK), due("2", OUT), due("3", OUT), due("1", UNREAD)]
+    order = [item.league.league_id for item in _urgent_first(given)]
+    assert order == ["2", "3", "1", "1"]
+
+
+def test_the_league_to_act_on_is_named_first(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha", [player("A", "BUF", 12.0, "Out")]))
+    world.watch("2", named("Beta"))
+    world.run_to(SUNDAY)
+    assert world.bodies[0].startswith(f"Beta:\n{OUT}\nAlpha:\n")
+    assert world.sent[0]["url"] == "/app/league/#leagues"
+
+
+@pytest.mark.parametrize(
+    ("lines", "tab"),
+    [
+        ((f"{STUCK} Add free agent Player G.",), "waivers"),
+        ((f"{STUCK} Add free agent Player G.", AGE), "waivers"),
+        ((f"{STUCK} Add free agent Player G.", OUT), "lineup"),
+        ((STUCK,), "lineup"),
+        ((UNREAD,), "lineup"),
+    ],
+)
+def test_a_free_agent_to_add_opens_the_waivers_tab(lines: tuple[str, ...], tab: str) -> None:
+    assert _lineup_link([due("1", *lines)]) == f"/app/league/#{tab}/sleeper/1/jo"
+    assert _lineup_link([due("1", *lines), due("2", OUT)]) == "/app/league/#leagues"
+
+
+def test_a_tap_on_two_leagues_opens_your_leagues(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    world.watch("2", named("Beta"))
+    world.run_to(SUNDAY)
+    assert world.sent
+    assert all(s["url"] == "/app/league/#leagues" for s in world.sent)
+
+
+def test_of_two_leagues_the_one_with_nothing_to_do_does_not_count(store: PushStore) -> None:  # noqa: F811
+    world = world_of(store)
+    world.watch("1", named("Alpha"))
+    world.watch("2", named("Beta", fine()))
+    world.run_to(SUNDAY)
+    assert world.sent
+    assert all(s["url"] == "/app/league/#lineup/sleeper/1/someone" for s in world.sent)

@@ -9,12 +9,16 @@ import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { PicturesFrom } from "./pics";
+import { dayAndTime } from "./move-row";
+import { isOld } from "./age";
 import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
+import type { Go } from "./GoLink";
+import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { More } from "./More";
 import { Result } from "./TradeAnswer";
@@ -60,21 +64,24 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
     );
   }
   if (loaded.kind !== "ok") {
-    return <TradeProblem problem={loaded} onRetry={() => setAttempt((n) => n + 1)} />;
+    return (
+      <TradeProblem
+        problem={loaded}
+        leagueId={props.leagueId}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
   }
   return <TradeBuilder {...props} league={loaded.league} />;
 }
 
 function TradeProblem(props: {
   readonly problem: Exclude<LoadedTradeLeague, { kind: "ok" }>;
+  readonly leagueId: string;
   readonly onRetry: () => void;
 }): JSX.Element {
   if (props.problem.kind === "over") {
-    return (
-      <div class="ots-status otl-stale">
-        <p>{props.problem.message}</p>
-      </div>
-    );
+    return <Stale message={props.problem.message} over />;
   }
   const message =
     props.problem.kind === "needs-key"
@@ -83,12 +90,23 @@ function TradeProblem(props: {
   if (props.problem.kind === "problem" && props.problem.waiting === true) {
     return <Stale message={message} />;
   }
+  if (espnOldOf(message) !== null) {
+    return <Stale message={message} leagueId={props.leagueId} onAgain={props.onRetry} />;
+  }
   return <Problem page what="your league's teams" message={message} onRetry={props.onRetry} />;
 }
 
 /** The other side's team by default: the first team that isn't `teamId`. */
 function otherTeam(league: TradeLeagueOut, teamId: string): string {
   return league.teams.find((t) => t.teamId !== teamId)?.teamId ?? teamId;
+}
+
+/** A trade as it is sent to be checked. */
+interface TradeAsked {
+  readonly teamA: string;
+  readonly teamB: string;
+  readonly aGives: string[];
+  readonly bGives: string[];
 }
 
 /** The two teams and the players each would give; changing any of it clears the
@@ -116,14 +134,21 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
       }
       onChange();
     },
-    /** Both sides of a suggested trade, ready to analyze. */
-    fill: (idea: TradeIdeaOut): void => {
-      setTeamA(mine?.teamId ?? "");
-      setTeamB(idea.teamId);
-      setGivesA(new Set(idea.gives.map((p) => p.playerId)));
-      setGivesB(new Set(idea.gets.map((p) => p.playerId)));
+    /** Both sides of a suggested trade; returns them, to be checked. */
+    fill: (idea: TradeIdeaOut): TradeAsked => {
+      const trade = {
+        teamA: mine?.teamId ?? "",
+        teamB: idea.teamId,
+        aGives: idea.gives.map((p) => p.playerId),
+        bGives: idea.gets.map((p) => p.playerId),
+      };
+      setTeamA(trade.teamA);
+      setTeamB(trade.teamB);
+      setGivesA(new Set(trade.aGives));
+      setGivesB(new Set(trade.bGives));
       setFilled((n) => n + 1);
       onChange();
+      return trade;
     },
     pickB: (id: string): void => {
       setTeamB(id);
@@ -132,6 +157,12 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
     },
     giveA: (next: ReadonlySet<string>): void => {
       setGivesA(next);
+      onChange();
+    },
+    /** A player of any other team for "You get": his team and him, "You give" kept. */
+    take: (id: string, playerId: string): void => {
+      setTeamB(id);
+      setGivesB(new Set([playerId]));
       onChange();
     },
     giveB: (next: ReadonlySet<string>): void => {
@@ -147,6 +178,7 @@ function Answer(props: {
   readonly offers: OffersState;
   readonly a: TradeTeamOut | undefined;
   readonly league: TradeLeagueOut;
+  readonly go: Go;
 }): JSX.Element | null {
   const { result, a } = props;
   if (result === null || result === "busy") return null;
@@ -154,8 +186,10 @@ function Answer(props: {
     <Result
       result={result}
       offers={props.offers}
-      mine={a?.mine === true ? a.teamId : null}
+      // With trades switched off there is nowhere to send one.
+      mine={a?.mine === true && props.league.tradesOff !== true ? a.teamId : null}
       you={props.league.teams.find((t) => t.mine)?.teamId ?? null}
+      go={props.go}
     />
   );
 }
@@ -168,10 +202,11 @@ function useView(canFind: boolean) {
 }
 
 /** Whether this league can have trade ideas, as far as its own answer tells: not where
- * players are kept, nor after the deadline. The last weeks of a season say so only once
+ * players are kept, nor after the deadline or with trades switched off. The last weeks of a season say so only once
  * the ideas are opened. */
 function ideasOffered(league: TradeLeagueOut, now: number): boolean {
-  return !league.keepsPlayers && deadlineNotice(league, now) !== DEADLINE_PASSED;
+  if (league.keepsPlayers || league.tradesOff === true) return false;
+  return deadlineNotice(league, now) !== DEADLINE_PASSED;
 }
 
 /** Which of the two views is shown, the person's offers, and whether the ideas have been
@@ -224,15 +259,8 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
     setResult(null);
   });
   const ready = picks.givesA.size > 0 && picks.givesB.size > 0;
-  const analyze = (): void => {
-    if (!ready) return;
+  const check = (trade: TradeAsked): void => {
     setResult("busy");
-    const trade = {
-      teamA: picks.teamA,
-      teamB: picks.teamB,
-      aGives: [...picks.givesA],
-      bGives: [...picks.givesB],
-    };
     const { fetch, serverUrl, token, platform, leagueId } = props;
     latest.current += 1;
     const asked = latest.current;
@@ -240,20 +268,37 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
       if (latest.current === asked) setResult(answer);
     });
   };
-  // A trade filled in from an idea brings its button into view, once it is on the page.
+  const analyze = (): void => {
+    if (!ready) return;
+    check({
+      teamA: picks.teamA,
+      teamB: picks.teamB,
+      aGives: [...picks.givesA],
+      bGives: [...picks.givesB],
+    });
+  };
+  /** One tap on an idea: its two sides are filled in and checked. */
+  const open = (idea: TradeIdeaOut): void => {
+    check(picks.fill(idea));
+  };
+  // A trade filled in from an idea brings its button into view, once it is on the page: the
+  // two sides are above it, and the answer follows.
   useEffect(() => {
     if (picks.filled > 0) {
       document.querySelector("[data-analyze]")?.scrollIntoView?.({ block: "center" });
     }
   }, [picks.filled]);
-  return { picks, result, analyze, picked: ready ? pickedLine(league, picks) : null };
+  // Once answered there is nothing left to ask, so the bar leaves until a pick changes.
+  const answered = result !== null && result !== "busy" && result.kind === "ok";
+  const picked = ready && !answered ? pickedLine(league, picks) : null;
+  return { picks, result, analyze, open, picked };
 }
 
 function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }) {
   const { league } = props;
   const find = useFind(props);
   const { view, canFind, offers, mine } = find;
-  const { picks, result, analyze, picked } = useCheck(props);
+  const { picks, result, analyze, open, picked } = useCheck(props);
   const wide = useWide();
   const a = league.teams.find((t) => t.teamId === picks.teamA);
   const b = league.teams.find((t) => t.teamId === picks.teamB);
@@ -261,13 +306,13 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   return (
     <>
       {canFind && <Switch view={view} onPick={find.setView} />}
-      <Notes league={league} />
+      <Notes league={league} platform={props.platform} />
       {find.opened && (
         <div hidden={view === "check" && canFind}>
           <Suggestions
             {...props}
             onFill={(idea) => {
-              picks.fill(idea);
+              open(idea);
               find.setView("check");
             }}
             offers={offers}
@@ -305,7 +350,15 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           onAnalyze={analyze}
         />
       </div>
-      {view === "check" && <Answer result={result} offers={offers} a={a} league={league} />}
+      {view === "check" && (
+        <Answer
+          result={result}
+          offers={offers}
+          a={a}
+          league={league}
+          go={{ platform: props.platform, leagueId: props.leagueId }}
+        />
+      )}
       {view === "check" && (result === null || result === "busy") && <HowValued />}
     </>
   );
@@ -319,14 +372,33 @@ function useWide(): boolean {
   return wide;
 }
 
+/** An ESPN league's teams are as they were at the last visit, a week old or not: said once
+ * that is a day back; "" otherwise. */
+export function espnTradeVisit(league: TradeLeagueOut, platform: Platform, now: number): string {
+  const at = league.projectionsAt;
+  if (platform !== "espn" || at === null || !isOld(at, now, 24)) return "";
+  return `Teams and records are from your last visit to ESPN (${dayAndTime(at)}).`;
+}
+
 /** Above the sides: where the numbers come from, and the trade deadline when it is near. */
-function Notes(props: { readonly league: TradeLeagueOut }): JSX.Element {
+function Notes(props: {
+  readonly league: TradeLeagueOut;
+  readonly platform: Platform;
+}): JSX.Element {
   const deadline = deadlineNotice(props.league, Date.now());
   const sourceLine = weeklySourceText(props.league.weeklySource);
+  const visit = espnTradeVisit(props.league, props.platform, Date.now());
   return (
     <div class="otl-trade-notes">
+      {visit !== "" && <p>{visit}</p>}
+      {(props.league.notes ?? []).map((note) => (
+        <p key={note}>{note}</p>
+      ))}
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
+      {props.league.keepsPlayers && (
+        <p>This league keeps its players. This counts this season only.</p>
+      )}
     </div>
   );
 }
@@ -379,7 +451,8 @@ function AnalyzerCards(props: {
   /** The way to the ideas, while nothing is chosen; null where there is none to show. */
   readonly onIdeas: (() => void) | null;
   readonly named: NamedPlayer | null;
-  /** What is picked, once each side has a player: only then is there "Analyze trade". */
+  /** What is picked, once each side has a player and until it is answered: only then is
+   * there "Analyze trade". */
   readonly picked: string | null;
   readonly busy: boolean;
   readonly onAnalyze: () => void;
@@ -417,6 +490,7 @@ function AnalyzerCards(props: {
           gives={picks.givesB}
           onTeam={picks.pickB}
           onGives={picks.giveB}
+          onTake={picks.take}
           onFind={onFind}
           named={named}
         />
@@ -436,6 +510,7 @@ function AnalyzerCards(props: {
             data-kind="primary"
             data-analyze
             disabled={props.busy}
+            data-busy={props.busy}
             onClick={props.onAnalyze}
           >
             {props.busy ? "Analyzing…" : "Analyze trade"}
@@ -460,7 +535,7 @@ function HowValued(): JSX.Element {
 }
 
 /** The trades worth offering, for a league where the person's team is known.
- * Opening one fills the analyzer and brings its button into view. */
+ * Opening one fills the analyzer and checks it. */
 function Suggestions(
   props: TradeAnalyzerProps & {
     readonly league: TradeLeagueOut;
@@ -521,8 +596,10 @@ const WEEK_MS = 7 * 86_400_000;
 const DEADLINE_RUSH = "Managers make almost twice as many trades this week as the week before.";
 
 /** What to say about the league's trade deadline at `now` (epoch ms), or null: there is
- * none, or it is more than seven days away. A day is shown in the reader's time zone. */
+ * none, or it is more than seven days away. A day is shown in the reader's time zone. A
+ * league with trades switched off has no deadline to speak of: that is said instead. */
 export function deadlineNotice(league: TradeLeagueOut, now: number): string | null {
+  if (league.tradesOff === true) return "Your league has trades switched off.";
   const at = typeof league.deadlineAt === "string" ? Date.parse(league.deadlineAt) : NaN;
   if (Number.isFinite(at)) {
     if (now > at) return DEADLINE_PASSED;

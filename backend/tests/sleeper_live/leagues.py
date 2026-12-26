@@ -41,10 +41,10 @@ import ontheclock
 import ontheclock.main as server
 from ontheclock.adapters.ratelimit import Limiter
 from ontheclock.adapters.sleeper.client import SleeperClient
-from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE
-from ontheclock.adapters.sleeper.shared import SharedSleeperClient
+from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, finished_week
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.transactions.service import MAX_WEEK
 from ontheclock.waivers.season_end import sleeper_over
 
 API = "https://api.sleeper.app/v1"
@@ -73,12 +73,12 @@ ROUTE_LIMITS = {
     "waivers": 45.0,
 }
 MAY_REFUSE = frozenset(
-    {"draft", "draft-report", "keepers", "matchup", "playoff-odds", "power", "practice",
-     "rivalries", "scouting", "transactions"}
+    {"draft", "draft-report", "dynasty-roster", "keepers", "matchup", "playoff-odds",
+     "power", "practice", "rivalries", "scouting", "transactions"}
 )  # fmt: skip
 """History and draft routes may answer with their documented refusal (a league with no
-finished draft, too few weeks played, no opponent this week). The in-season pages may
-not: the league is."""
+finished draft, too few weeks played, not a dynasty league, no opponent this week). The
+in-season pages may not: the league is."""
 REFUSALS = frozenset({404, 409, 422})
 HEALTHY_SHARE = 0.7
 """Of healthy starters whose team plays, the share that must have points."""
@@ -687,15 +687,27 @@ def _ints(value: object) -> list[int]:
     return [v for v in value if isinstance(v, int)] if isinstance(value, list) else []
 
 
-def weekly_scores(recorder: Recorder, league_id: str) -> dict[int, dict[int, float]]:
-    scores: dict[int, dict[int, float]] = {}
-    for match, data in recorder.seen(rf"/league/{league_id}/matchups/(\d+)"):
-        scores[int(match[1])] = {
+def finished_matchups(recorder: Recorder, league: League) -> dict[int, list[dict[str, Any]]]:
+    """Week -> its matchup rows, for the weeks the report card counts. It reads the coming
+    week too (the recap's next week), whose points are none or only part of the week's."""
+    states = [_dict(data) for _, data in recorder.seen(r"/state/nfl")]
+    through = finished_week(league.raw, states[-1], max_week=MAX_WEEK) if states else 0
+    rows = {
+        int(match[1]): _dicts(data)
+        for match, data in recorder.seen(rf"/league/{league.league_id}/matchups/(\d+)")
+    }
+    return {week: rows[week] for week in rows if week <= through}
+
+
+def weekly_scores(played: Mapping[int, list[dict[str, Any]]]) -> dict[int, dict[int, float]]:
+    return {
+        week: {
             _int(m.get("roster_id")): m["points"]
-            for m in _dicts(data)
+            for m in rows
             if isinstance(m.get("points"), int | float)
         }
-    return scores
+        for week, rows in played.items()
+    }
 
 
 def uneven(row: Mapping[str, Any]) -> bool:
@@ -802,8 +814,10 @@ def sleeper_through(recorder: Recorder, *, paced: bool) -> Iterator[None]:
     turn as usual unless not ``paced`` (a made-up Sleeper)."""
     original = server._sleeper_client
 
-    def client(settings: Settings, limit: Limiter, *, shared: bool = False) -> SleeperClient:
-        return (SharedSleeperClient if shared else SleeperClient)(
+    def client(
+        settings: Settings, limit: Limiter, kind: type[SleeperClient] = SleeperClient
+    ) -> SleeperClient:
+        return kind(
             base_url=settings.sleeper_base_url,
             projections_url=settings.sleeper_projections_url,
             backoff_seconds=settings.sleeper_retry_backoff_seconds,
@@ -1004,12 +1018,9 @@ async def check_league(
             context.playing = playing_teams(recorder, season, week)
         before = len(report.problems)
         if name == "transactions":
-            context.scores = weekly_scores(recorder, context.league.league_id)
-            rows = [
-                m
-                for _, data in recorder.seen(rf"/league/{context.league.league_id}/matchups/\d+")
-                for m in _dicts(data)
-            ]
+            played = finished_matchups(recorder, context.league)
+            context.scores = weekly_scores(played)
+            rows = [m for week_rows in played.values() for m in week_rows]
             context.custom_scores = sum(m.get("custom_points") is not None for m in rows)
             context.uneven_rows = sum(map(uneven, rows))
         checker = getattr(context, name.replace("-", "_"), None)

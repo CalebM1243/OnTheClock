@@ -1,6 +1,6 @@
 # Capacity: how many drafts one server handles
 
-> **Set `ONTHECLOCK_MAX_ACCOUNTS` (added by PR 1118, default 200) to at most 200 for accounts that may all open Lineup and Waivers in the same five minutes on this plan (with shared reads, 200 is clean; 400 refuses 4%), and `ONTHECLOCK_MAX_ADVISED_DRAFTS` to 20 per CPU of advice, because on a Sunday morning our Sleeper call queue breaks first and on a draft evening the CPU does.** The account cap counts all accounts, not the ones awake at once, so it is a guide.
+> **In short (25 December 2026): one CPU carries 200 snake drafts at once with advice for the person on the clock in about 2 s (three CPUs: 400, about 5 s), and 300 people opening Lineup and Waivers within five minutes. On a draft evening the CPU gives out first, on a Sunday our own Sleeper call queue. Drafts nobody's extension feeds are the exception: 7 at once, whatever the server.** Settings per size are in the next section.
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
@@ -24,6 +24,106 @@ imported again. A server gone back to an earlier version starts, lists and delet
 compressed ones; its export leaves them out until it goes forward again. At the total, or
 with too little free disk, sharing answers "This server has no room for more shared drafts
 just now." or "This server has too little disk space to save drafts just now."
+
+## 100, 300 and 1,000 people (measured 2026-12-25)
+
+Local server and stand-ins only, as in the sections below, real 2025 models. Two things
+changed first, both about what happens when there is more to do than the server can:
+
+* **A Sunday.** A page shown costs about 3 Sleeper calls instead of nearly 5, alerts
+  included (1,000 people over half an hour: 17,679 calls for 5,709 pages, before 20,276 for
+  4,243) (a league that is playing is kept 10 minutes and comes with the league list; last
+  week's moves are read only while they can still matter; the draft list only before a
+  draft), and a page that was started is finished before another is started
+  (`adapters/fair.py`), so calls are not spent on pages that are then refused.
+  Rosters are still never older than 20 s.
+* **A draft evening.** A free worker takes the team that picks soonest, not the oldest
+  request, and a full queue puts off its least urgent one (`sessions/urgency.py`). The
+  advice itself is the same.
+
+### A Sunday before kickoff
+
+One CPU, 600 Sleeper calls a minute, half the people with phone alerts on. "Half an hour":
+people arrive over 30 minutes, stay 10 and the page reads again every 5.
+
+| People | Arriving within | Pages refused, before / after | Lineup p50 / p90, before | after | Alert accounts reached, before / after | Peak memory after |
+|---|---|---|---|---|---|---|
+| 100 | 5 min | 0 / not run | 0.18 / 0.38 s | not run | 50 of 50 / not run | (439 MB before) |
+| 300 | 5 min | 38% / **0** | 5.2 / 7.0 s | 0.6 / 2.6 s | 150 / 150 of 150 | 278 MB |
+| 1,000 | half an hour | 25% / **4%** | 4.5 / 6.7 s | 0.6 / 5.0 s | 327 / **500** of 500 | 355 MB |
+| 1,000 | 5 min | 95% / 52% (840 calls a minute: 26%) | 4.4 / 9.5 s | 8.1 / 8.8 s | 431 / **500** of 500 | 343 MB |
+
+CPU was 0.02 to 0.15 of a core throughout: a bigger server does nothing for a Sunday.
+The half hour again with `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE=840`: **none of 6,000 pages
+refused**, Lineup 0.2 / 1.3 s, Waivers 0.1 / 1.2 s, all 500 alert accounts reached, 394 MB.
+
+### An August evening
+
+Half ESPN, half Sleeper fed by the extension, a pick every 45 s, drafts at different
+stages, no limit on advised drafts. **On the clock**: seconds from the moment it is a
+followed person's turn to his advice for that board (Sleeper row / ESPN row).
+
+| Drafts | CPUs | On the clock p50 / p90 / max | Peak memory |
+|---|---|---|---|
+| 100, before | 1 | 2.1 / 43 / 178, 14.7 / 163 / 190 | 459 MB |
+| 100 | 1 | 0.6 / 0.9 / 10.5, 0.8 / 1.4 / 1.5 | 426 MB |
+| 200 | 1 | 0.8 / 2.2 / 6.8, 1.1 / 2.0 / 8.0 | 495 MB |
+| 300 | 2 | 0.5 / 1.8 / 10.7, 0.6 / 1.1 / 1.9 | 847 MB |
+| 400 (ESPN only) | 3 | 2.9 / 4.9 / 8.3 | 975 MB |
+| 1,000, 300 places for advice | 3 | 29 / 78 / 94: **fails** | 1,156 MB |
+
+Read: what gives way is advice for people who are **not** up (at 100 drafts on one CPU
+half of them wait 27 s, at 200 nearly half the picks pass before it comes), and boards
+stay fast. 1,000 drafts are too many for one server: the odds and the live channels share
+one Python process (it used 1.3 of 3 CPUs, with one thread for the odds), and 500 fed
+Sleeper drafts ask for more than the live share of the calls. That needs a second server.
+1,000 *people* on an August evening are far fewer drafts at one moment. When a hundred or
+more Sleeper drafts start within the same seconds, boards take a few tries to open.
+**Not run:** a real evening's mix of clocks, auctions, 8 CPUs.
+
+**Drafts nobody feeds** (Sleeper on a phone without the extension) are the first thing to
+run out: **7 at once** (10 at 840 calls a minute), the next is told the server is busy.
+
+### Size, settings and cost
+
+Railway's prices on 2026-12-24 ([railway.com/pricing](https://railway.com/pricing.md)): Free $0 (1 CPU, 0.5 GB),
+Hobby $5 a month with $5 of use in it, then about $10 a month per GB and $20 a month per
+CPU **actually used**. The costs are worked out from the runs, not billed: memory all
+month, CPU for 30 evenings of four hours in August.
+
+| Users | Server | Settings beside `ONTHECLOCK_MAX_ACCOUNTS` | A month in season | August |
+|---|---|---|---|---|
+| 100 | 1 CPU, 1 GB | none | about $5 | about $8 |
+| 300 | 2 CPUs, 1 GB | `ONTHECLOCK_ADVICE_WORKERS=2` | about $5 to $8 | about $15 |
+| 1,000 | 3 CPUs, 2 GB | `ONTHECLOCK_ADVICE_WORKERS=3`, `ONTHECLOCK_PREDICTION_WORKERS=3`, `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE=840` | about $10 | about $20 |
+
+840 is the most the server allows itself: Sleeper blocks an address above 1,000 a minute.
+
+### The final answer on your own turn (25 December 2026)
+
+The numbers above are the first answer. The final one is the whole-draft planner's
+(`orderedBy: planner`). `python -m tests.load.run --snake 50 --espn 50 --every 45 --picks 5
+--spread 60 --fed --cpus 0 --models DIR`, one CPU, real 2025 models, 46 own turns a run,
+seconds from the pick before yours. Before and after ran side by side, each server on a
+CPU of its own.
+
+| | before (3 runs) | after (5 runs) |
+|---|---|---|
+| turns that got a final answer | 27, 31, 35 | 45, 46, 46, 46, 46 |
+| of those, within 10 s | 15, 19, 27 | 40, 44, 45, 46, 46 |
+| final answers turned away (queue full) | 32, 27, 22 | 2, 0, 0, 0, 0 |
+
+The first two runs of each shared the machine with other work. The first answer is no
+slower (middle 0.6 to 1.7 s after, 0.9 to 1.3 s before), and people far from their turn
+wait long either way. What changed: while a plan is wanted, odds and advice for teams
+more than one pick away wait (`sessions/urgency.py`), five plans may be running or
+waiting instead of two, and the planner runs at the server's priority. The advice is the
+same: 12 turns of one draft compared before and after, every name and number identical.
+
+**Far-off teams.** At the same load (100 drafts, one CPU, five picks each) only 57 to 66 of
+the 100 drafts got any pick odds while their team was more than one pick from its turn
+(four runs): about a third or more got none. That is what one processor holds; count it in
+when choosing how many people to let sign up.
 
 ## Busy times (issue #1108, measured 2026-12-24)
 
@@ -124,9 +224,9 @@ hours lets go). An account has at most five places, and when all are taken someo
 fewer gets the least recently used one of the account with the most. A draft that finds
 every place taken keeps its board and predictions and gets `{"type": "busy"}`: the panel says "Busy right now: the board works, advice is
 waiting for a free place" and asks again every 30 s. Auctions need no place. Default
-when the setting is not set: **20 per advice worker, at most 60** (the table's "advice
-in about a second" rows); `0` means no limit. A server with a few users never reaches
-it, so it behaves exactly as before. With the defaults (15 followed drafts, `ONTHECLOCK_MAX_LIVE_DRAFTS`, against 20 places) the limit only bites once `ONTHECLOCK_MAX_LIVE_DRAFTS` is raised, and a place is also held by a draft whose advice then fails for another reason, until the draft ends or two hours pass.
+when the setting is not set: **100 per advice worker, at most 300** (half of what was measured
+on 25 December, first section; it was 20 and 60 while everyone waited for everyone); `0` means no limit. A server with a few users never reaches
+it, so it behaves exactly as before. With the defaults (15 followed drafts, `ONTHECLOCK_MAX_LIVE_DRAFTS`, against 100 places) the limit only bites once `ONTHECLOCK_MAX_LIVE_DRAFTS` is raised, and a place is also held by a draft whose advice then fails for another reason, until the draft ends or two hours pass.
 
 
 ## The short answer
@@ -392,8 +492,8 @@ minute instead of 54.
 * **Two viewers, no saving.** What one person feeds is never shown to another
   (docs/SECURITY.md), so a draft that two accounts watch is read by the server like one
   nobody feeds, and counts as one of those while it is followed.
-* **Fallback.** A draft nobody feeds (the phone page without the extension, an old
-  extension, a feed that stopped) is read by the server as before, and only those
+* **Fallback.** A draft nobody feeds (an old extension, a feed that stopped, a draft
+  page that can't read Sleeper) is read by the server as before, and only those
   count against the 7 (`SessionLimits.max_polled`). A fed draft that goes quiet turns
   into one of them. A new feed is let in up to `max_live_drafts` in all (15 by default),
   so if every fed draft went quiet at once there could be up to 15 polled drafts, about
@@ -410,6 +510,23 @@ one CPU, made-up small models: no draft refused, no problems, **1.4 Sleeper call
 draft per minute**, CPU 0.66, advice 1.4 / 2.3 s (p50 / p90; the max, 18 s, is the
 start, where every draft needs its first odds, as in the runs below). The same 15
 drafts at a pick every 6 seconds are past the CPU limit and slow, as above.
+
+### The draft page without the extension (issue 1461)
+
+The draft page on a phone now feeds the server too (`clients/src/dashboard/page-feed.ts`), so
+such a draft no longer takes one of the 7 places. Nothing tells the page of a pick, so it
+reads the picks every 2.5 s while the draft runs and the page is in sight (28 Sleeper calls a
+minute from the person's own address, with the draft and its traded picks every 30 s), every
+5 s while hidden and every 10 s before the start or in a pause. An auction reads the draft
+with the picks, about 48 a minute. It posts to the server when the picks or the draft it read
+are new, and at least every 10 s. After three tries on which Sleeper can't be read it stops,
+and the server reads the draft itself; so it does while the phone sleeps.
+
+Measured 2026-12-25 with 20 pages in one Chromium, one draft each, against a local server and
+a stand-in Sleeper, one pick per draft every 15 s: none refused, **0.96 server calls to
+Sleeper per draft per minute**, 27.7 calls a minute at most from a page, and a pick on the
+board after 1.4 s (p50), 2.9 s (p95), 3.9 s at worst with all 20 pages sharing the machine.
+Not measured: real Sleeper, a real phone.
 
 ## The runs
 

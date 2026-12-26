@@ -1,0 +1,360 @@
+/**
+ * What the League page shows once a league's season is over: how it ended for you, what
+ * each look-back page says about your team, and what to do until kickoff. Every number
+ * comes from an answer the look-back pages already read; nothing is advice.
+ */
+import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { PlayoffOdds, TransactionCard } from "../core/api.gen";
+import { Icon, type IconName } from "../site/Icon";
+import { Skeleton } from "../site/Skeleton";
+import { TeamDisc } from "../site/TeamDisc";
+import { useGuillotine } from "./kind";
+import { toKickoff } from "./kickoff";
+import { Loading } from "./Loading";
+import { loadChoice, loadTransactions } from "./load";
+import { MORE, type MoreId } from "./more-meta";
+import { loadPlayoffOdds } from "./oddsLoad";
+import { SEASON_OVER, useOffSeason } from "./off-season";
+import { noPlayoffsSentence } from "./season-over";
+import {
+  championOf,
+  type Champion,
+  mySeason,
+  NEXT_THINGS,
+  type MySeason,
+} from "./off-season-facts";
+import { OFF_SEASON_CSS } from "./off-season.styles";
+import { Figure, toneOf, type Tone } from "./TeamRow";
+import type { TabProps } from "./types";
+
+export interface OffSeasonProps extends TabProps {
+  readonly leagueId: string | null;
+  /** The sentence the tab would show by itself. */
+  readonly message: string;
+}
+
+interface Answers {
+  readonly odds: PlayoffOdds | null;
+  /** The server said the league has no playoffs. */
+  readonly noPlayoffs: boolean;
+  readonly card: TransactionCard | null;
+  readonly reading: boolean;
+}
+
+/** The two answers a finished season is read from. A failed one only leaves its lines out. */
+function useSeason(props: OffSeasonProps): Answers {
+  const { serverUrl, fetch, token, platform, leagueId, storage } = props;
+  const [got, setGot] = useState<Answers>({
+    odds: null,
+    noPlayoffs: false,
+    card: null,
+    reading: true,
+  });
+  useEffect(() => {
+    if (leagueId === null) {
+      setGot({ odds: null, noPlayoffs: false, card: null, reading: false });
+      return undefined;
+    }
+    let live = true;
+    const username = loadChoice(storage)?.username ?? "";
+    void Promise.all([
+      loadPlayoffOdds(fetch, serverUrl, token, { platform, leagueId, username }),
+      loadTransactions(fetch, serverUrl, token, platform, leagueId, username),
+    ]).then(([odds, card]) => {
+      if (!live) return;
+      setGot({
+        odds: odds.kind === "ok" ? odds.odds : null,
+        noPlayoffs: odds.kind === "stale" && noPlayoffsSentence({ detail: odds.message }) !== null,
+        card: card.kind === "ok" ? card.card : null,
+        reading: false,
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverUrl, fetch, token, platform, leagueId]);
+  return got;
+}
+
+/** One row of a list: an icon, what it is, one line about it, and its number when it has one. */
+function Row(props: {
+  readonly icon: IconName;
+  readonly name: string;
+  readonly about: string;
+  readonly href?: string;
+  readonly onClick?: () => void;
+  readonly figure?: ComponentChildren;
+}): JSX.Element {
+  const inside = (
+    <>
+      <span class="otl-menu-tile">
+        <Icon name={props.icon} size={22} />
+      </span>
+      <span class="otl-menu-text">
+        <strong>{props.name}</strong> <span>{props.about}</span>
+      </span>{" "}
+      {props.figure}
+      <span class="otl-menu-go">
+        <Icon name="chevron-right" />
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {props.href === undefined ? (
+        <button type="button" onClick={props.onClick}>
+          {inside}
+        </button>
+      ) : (
+        <a href={props.href}>{inside}</a>
+      )}
+    </li>
+  );
+}
+
+function Mine(props: { readonly mine: MySeason }): JSX.Element {
+  const { mine } = props;
+  // How it ended can be unknown: the name leads instead.
+  const finish = mine.finish === "Champion" ? "You won the title" : mine.finish;
+  return (
+    <div class="otl-half-team">
+      <TeamDisc team={mine.team} name={mine.name} mine size="l" />
+      <span class="otl-team-words">
+        <span class="otl-kicker">{finish === null ? "Your team" : mine.name}</span>
+        <strong class="otl-off-finish">{finish ?? mine.name}</strong>
+      </span>
+      {mine.record !== null && <Figure under="record">{mine.record}</Figure>}
+    </div>
+  );
+}
+
+function OverTitle(): JSX.Element {
+  return (
+    <h2 id="otl-draft-title" data-page-heading>
+      This season is over
+    </h2>
+  );
+}
+
+/** Who won, in a line under your own season. */
+function WonBy(props: { readonly champion: Champion | null; readonly mine: number | undefined }) {
+  const { champion } = props;
+  if (champion === null || champion.team === props.mine) return null;
+  return (
+    <p class="otl-off-champion">
+      <TeamDisc team={champion.team} name={champion.name} size="s" />
+      <span>
+        <strong>{champion.name}</strong> won the title.
+      </span>
+    </p>
+  );
+}
+
+/** How the season ended: your team and the champion. */
+function Ended(props: OffSeasonProps & { readonly answers: Answers }): JSX.Element {
+  const { answers, onOpenTab } = props;
+  if (answers.reading) {
+    return (
+      <section class="ots-card otl-leadcard otl-off-lead otl-off-wait">
+        <OverTitle />
+        <Loading shape="rows">Reading how it ended…</Loading>
+      </section>
+    );
+  }
+  const mine = mySeason(answers.odds, answers.card, answers.noPlayoffs);
+  const champion = championOf(answers.odds);
+  return (
+    <section class="ots-card otl-leadcard otl-off-lead" aria-labelledby="otl-draft-title">
+      <OverTitle />
+      {mine !== null && <Mine mine={mine} />}
+      <WonBy champion={champion} mine={mine?.team} />
+      {mine === null && champion === null && (
+        <p class="otl-off-text">
+          {props.message === SEASON_OVER ? "All its games are played." : props.message}
+        </p>
+      )}
+      {onOpenTab !== undefined && (
+        <button type="button" class="ot-btn" data-kind="primary" onClick={() => onOpenTab("recap")}>
+          See the season recap
+        </button>
+      )}
+    </section>
+  );
+}
+
+const signed = (value: number): string => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
+
+interface Look {
+  readonly id: MoreId;
+  readonly icon: IconName;
+  readonly name: string;
+  readonly about: string;
+  readonly figure?: { readonly text: string; readonly under: string; readonly tone: Tone };
+}
+
+function luckLook(luck: number): Look {
+  return {
+    id: "luck",
+    icon: "clover",
+    name: "Luck",
+    about:
+      Math.abs(luck) < 0.05
+        ? "You got the wins your scores earned"
+        : `The schedule ${luck > 0 ? "helped" : "hurt"} you`,
+    figure: { text: signed(luck), under: "wins", tone: toneOf(luck) },
+  };
+}
+
+/** `versus`: the league plays head to head, so there are wins to have lost. */
+function benchLook(bench: NonNullable<MySeason["bench"]>, versus: boolean): Look {
+  const { losses } = bench;
+  return {
+    id: "regret",
+    icon: "armchair",
+    name: "Left on your bench",
+    about: !versus
+      ? "Points your best lineup would have added"
+      : losses === 0
+        ? "It never cost you a win"
+        : `${losses} ${losses === 1 ? "loss" : "losses"} your best lineup would have won`,
+    figure: { text: bench.points.toFixed(0), under: "points", tone: "flat" },
+  };
+}
+
+function movesLook(moves: MySeason["moves"] | undefined): Look {
+  return {
+    id: "moves",
+    icon: "arrow-left-right",
+    name: "Trades and pickups",
+    ...(moves === null || moves === undefined
+      ? { about: "Every one of the season, graded" }
+      : {
+          about: `What your ${moves.count === 1 ? "one move" : `${moves.count} moves`} added`,
+          figure: { text: signed(moves.points), under: "points", tone: toneOf(moves.points) },
+        }),
+  };
+}
+
+/** The look-back pages, each with the number it has for your team. A guillotine league
+ * has no head-to-head games: who went out when stands in for the pages about them.
+ * `whoLeft` is false where that page has nothing to read. */
+export function looksBack(mine: MySeason | null, versus: boolean, whoLeft = true): readonly Look[] {
+  return [
+    ...(versus || !whoLeft
+      ? []
+      : [
+          {
+            id: "who",
+            icon: "list-ordered",
+            name: "Who's left",
+            about: "Every team, and the week it went out",
+          } as const,
+        ]),
+    ...(!versus || mine === null || mine.luck === null ? [] : [luckLook(mine.luck)]),
+    ...(mine === null || mine.bench === null ? [] : [benchLook(mine.bench, versus)]),
+    movesLook(mine?.moves),
+    {
+      id: "draft",
+      icon: "clipboard-list",
+      name: "Draft vs reality",
+      about: "Which picks paid off, for every team",
+    },
+    ...(versus
+      ? [
+          {
+            id: "rivalries",
+            icon: "swords",
+            name: "Rivalries",
+            about: "Your record against each leaguemate",
+          } as const,
+        ]
+      : []),
+  ];
+}
+
+function LookBack(props: {
+  readonly answers: Answers;
+  readonly guillotine: boolean;
+  /** False for ESPN: the server answers no waivers once its season is over. */
+  readonly whoLeft: boolean;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element {
+  const { odds, card } = props.answers;
+  return (
+    <section class="ots-card otl-menu" aria-labelledby="otl-back-title">
+      <h2 id="otl-back-title">Your season in numbers</h2>
+      <ul>
+        {looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft).map((look) => (
+          <Row
+            key={look.id}
+            icon={look.icon}
+            name={look.name}
+            about={look.about}
+            onClick={() => props.onOpen(MORE[look.id].id)}
+            {...(look.figure === undefined
+              ? {}
+              : {
+                  figure: (
+                    <Figure under={look.figure.under} tone={look.figure.tone}>
+                      {look.figure.text}
+                    </Figure>
+                  ),
+                })}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function UntilKickoff({ now }: { readonly now: number }): JSX.Element {
+  return (
+    <section class="ots-card otl-menu" aria-labelledby="otl-next-title">
+      <h2 id="otl-next-title">{toKickoff(now)}</h2>
+      <ul>
+        {NEXT_THINGS.map((thing) => (
+          <Row
+            key={thing.href}
+            icon={thing.icon}
+            name={thing.name}
+            about={thing.about}
+            href={thing.href}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function OffSeason(props: OffSeasonProps): JSX.Element {
+  const { onOpenTab } = props;
+  const answers = useSeason(props);
+  const guillotine = useGuillotine(props);
+  // Which rows there are depends on both.
+  const reading = answers.reading || guillotine === null;
+  useOffSeason(props);
+  return (
+    <>
+      <style>{OFF_SEASON_CSS}</style>
+      <div class="otl-page otl-off">
+        <Ended {...props} answers={answers} />
+        <div class="otl-off-cols">
+          {onOpenTab !== undefined &&
+            (reading ? (
+              <Skeleton shape="rows" />
+            ) : (
+              <LookBack
+                answers={answers}
+                guillotine={guillotine}
+                whoLeft={props.platform !== "espn"}
+                onOpen={onOpenTab}
+              />
+            ))}
+          <UntilKickoff now={props.now()} />
+        </div>
+      </div>
+    </>
+  );
+}

@@ -3,6 +3,10 @@
 emails the repository's watchers and shows it in its phone app; nothing is paid for).
 
     server_alert.py health URL       # .github/workflows/server-health.yml, every 15 min
+    server_alert.py reminders        # .github/workflows/reminders.yml, daily (#1666)
+    server_alert.py test RUN_URL     # server-health.yml, run by hand with "test alarm"
+    server_alert.py job NAME failed|ok RUN_URL
+                                     # captures-health, sleeper-leagues and audit (#1665)
     server_alert.py deploy failed RUN_URL   # .github/workflows/deploy.yml, on failure
     server_alert.py deploy ok RUN_URL       # .github/workflows/deploy.yml, after a deploy
     server_alert.py espn-mock failed|ok|skipped RUN_URL [PROBLEMS_FILE]
@@ -19,8 +23,9 @@ failure opens the issue only when the last run that drafted failed too (ESPN's o
 is flaky now and then), a pass closes it, and a skipped night changes nothing.
 ``sleeper-mock`` does the same for the nightly live Sleeper check (clients/tests/sleeper-live).
 
-Each kind of alert keeps ONE open issue (label ``server-alert``, ``deploy-alert``,
-``espn-mock-alert`` or ``sleeper-mock-alert``):
+Each kind of alert (and each job) keeps ONE open issue, assigned to the repository's
+owner (label ``server-alert``, ``deploy-alert``, ``espn-mock-alert``,
+``sleeper-mock-alert`` or ``check-alert``):
 opened when trouble starts, commented on only when what is wrong changes (so an outage
 is a handful of emails, not one every 15 minutes), and closed with a comment once all
 is well again. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
@@ -39,18 +44,42 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from pathlib import Path
 from typing import Any
 
 API = "https://api.github.com"
 RUNBOOK = "docs/MONITORING.md"
+AGENT = "otc-server-alert"
+"""Kept equal to ``ontheclock.watched.AGENT``."""
 MARKER = re.compile(r"<!-- otc-alert: ([^>]*) -->")
 
+HEALS = "Nothing to do, it tends to come back by itself."
+THREAD = "If it is still there tomorrow, start a Claude thread with this issue's link."
+
+
+def trouble(name: str, notice: str, do: str) -> str:
+    """One thing that is wrong, in plain words: what people notice, then what to do.
+    ``name`` (short, no colon) is the issue's title and tells one trouble from another."""
+    return f"{name}: {notice}\nWhat to do: {do}"
+
+
 ALERTS = {
-    "errors": "Errors: the server logged three or more errors in the last hour.",
-    "slowAdvice": (
-        "Slow advice: in the last hour, one advice in ten or more took over 8 seconds "
-        "from being asked for to being ready."
+    "errors": trouble(
+        "Errors",
+        "Something in the app keeps failing: three or more errors in the last hour.",
+        f"{HEALS} {THREAD}",
+    ),
+    "slowAdvice": trouble(
+        "Slow advice",
+        "People drafting wait more than 8 seconds for advice.",
+        f"{HEALS} If it happens on draft evenings, the server's plan is too small: "
+        "docs/CAPACITY.md says what size to choose.",
+    ),
+    "placesFull": trouble(
+        "Server full",
+        "Some drafts are told the server is busy and get no advice.",
+        f"{HEALS} If it happens often, choose a bigger server (docs/CAPACITY.md).",
     ),
 }
 
@@ -66,7 +95,10 @@ class Kind:
 SERVER = Kind("server-alert", "Server alert", "d73a4a", "The live server is in trouble")
 DEPLOY = Kind("deploy-alert", "Deploy alert", "e99695", "An automatic deploy failed")
 ESPN_MOCK = Kind(
-    "espn-mock-alert", "ESPN mock alert", "fbca04", "The nightly ESPN mock draft test failed"
+    "espn-mock-alert",
+    "ESPN mock alert",
+    "fbca04",
+    "The nightly ESPN mock draft test failed",
 )
 SLEEPER_MOCK = Kind(
     "sleeper-mock-alert",
@@ -75,64 +107,245 @@ SLEEPER_MOCK = Kind(
     "The nightly Sleeper mock draft test failed",
 )
 
-# The steps espn-mock.yml (and sleeper-mock.yml) runs to say how the live draft went. A later run reads them
-# back (the jobs API gives each step's conclusion) to tell a second failure in a row
-# from a first one. Keep these names and the workflow's in step.
+CHECK = Kind("check-alert", "Check failed", "b60205", "A daily or weekly check failed")
+TEST = Kind("test-alarm", "Test alarm", "0e8a16", "A test of the way alarms reach you")
+
+JOBS = {
+    "captures-health": trouble(
+        "Daily captures",
+        "Nobody notices now, but the season's data is not being saved and can't be fetched later.",
+        "Open the run below; its last lines say what is late. Then start a Claude thread "
+        "with this issue's link.",
+    ),
+    "sleeper-leagues": trouble(
+        "Sleeper league pages",
+        "League pages may be broken or wrong for Sleeper leagues (two checks in a row failed).",
+        "Start a Claude thread with this issue's link.",
+    ),
+    "audit": trouble(
+        "Package audit",
+        "Nobody notices yet. A package the app uses has a known security hole, or the "
+        "check could not run.",
+        "Start a Claude thread with this issue's link this week.",
+    ),
+}
+ESPN_UNTESTED = trouble(
+    "ESPN untested",
+    "ESPN's draft room isn't being tested, because no test account is set up.",
+    "Set up the ESPN test account (docs/ESPN_MOCK_TEST.md) before the drafts.",
+)
+
+REMINDER = Kind("reminder", "Reminder", "1d76db", "Something only you can do, on its day")
+REMINDERS = Path(__file__).with_name("reminders.json")
+REMINDER_MARKER = "<!-- otc-reminder: {} -->"
+AGAIN_MARKER = "<!-- otc-reminder-again -->"
+LATE_DAYS = 30
+"""A reminder older than this is not opened: a first run must not bring up last year's."""
+NUDGE_DAYS = 14
+
+# The steps espn-mock.yml (also sleeper-mock.yml and sleeper-leagues.yml) runs to say how
+# the test went. A later run reads them back (the jobs API gives each step's conclusion)
+# to tell a second failure in a row from a first one. Keep these names and the
+# workflows' in step.
 ESPN_WORKFLOW = "espn-mock.yml"
 SLEEPER_WORKFLOW = "sleeper-mock.yml"
 MARK_FAILED = "Mark: the live mock draft failed"
 MARK_PASSED = "Mark: the live mock draft passed"
+MARK_SKIPPED = "Mark: the live mock draft was skipped"
+UNTESTED_NIGHTS = 7
 MAX_PROBLEMS = 12
 
 
 # ----------------------------------------------------------------- what is wrong
 
 
-def problems_in(body: dict[str, Any] | None) -> list[str]:
-    """What is wrong, one line each, from /healthz's answer (None: no answer)."""
+def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> list[str]:
+    """What is wrong (:func:`trouble`), from /healthz's answer (None: no answer)."""
     if body is None:
         return [
-            "Down: the server did not answer /healthz (three tries over two minutes). "
-            "If this is not a deploy, first look in Railway whether the plan or trial has "
-            "ended; after choosing a plan, run Actions > deploy > Run workflow "
-            "(docs/MONITORING.md). "
-            "On draft night your PC can take over: docs/DRAFT_DAY.md."
+            trouble(
+                "Down",
+                "People can't open the app. It did not answer three tries over two minutes.",
+                "Open Railway and check whether the plan or trial has ended; after choosing a "
+                "plan, run Actions > deploy > Run workflow. On draft night your PC can "
+                "take over (docs/DRAFT_DAY.md).",
+            )
         ]
-    found: list[str] = []
     if set(body) == {"status"}:
         # A server with ONTHECLOCK_STATUS_TOKEN shows only its status without it (#225).
         return [
-            "Hidden: /healthz shows no details (models, alerts) to this check: the "
-            "OTC_STATUS_TOKEN secret is missing or not the server's ONTHECLOCK_STATUS_TOKEN "
-            "(docs/MONITORING.md)."
+            trouble(
+                "Hidden",
+                "Nothing yet, but this check can't see inside the server, so other "
+                "trouble would go unnoticed.",
+                "Set the OTC_STATUS_TOKEN secret on GitHub to the server's "
+                "ONTHECLOCK_STATUS_TOKEN (docs/MONITORING.md).",
+            )
         ]
+    found: list[str] = []
     if body.get("status") != "ok":
-        found.append(f"Status: /healthz says {str(body.get('status'))[:40]!r}, not 'ok'.")
+        says = str(body.get("status"))[:40]
+        found.append(trouble("Status", f"The server says it is {says!r}, not 'ok'.", THREAD))
     models = body.get("models")
     if models is not None and models != "present":
-        found.append(f"Models: {str(models)[:40]}. Predictions fall back without them.")
+        found.append(
+            trouble(
+                "Models",
+                "Pick odds are much rougher than usual: the prediction files are "
+                f"{str(models)[:40]}.",
+                "Send the model files from your PC again (docs/DEPLOY.md).",
+            )
+        )
     if body.get("weeklyFiles") == "late":
         found.append(
-            "Weekly files late: the Wednesday forecast's files and Sleeper's weekly "
-            "stand-in were not refreshed in over 36 hours (docs/MONITORING.md)."
+            trouble(
+                "Weekly files late",
+                "Weekly lineup numbers are getting old (no fresh copy for 36 hours).",
+                f"{HEALS} {THREAD}",
+            )
         )
     if body.get("data") == "damaged":
         found.append(
-            "Data damaged: a side file on the server's volume was damaged and moved aside "
-            "(or a store is off because its file can't be opened); the server started "
-            "without it (docs/DEPLOY.md, 'If something goes wrong')."
+            trouble(
+                "Data damaged",
+                "Some saved notes, imports or accounts may be missing: a file on the "
+                "server was damaged and set aside.",
+                "Start a Claude thread with this issue's link (docs/DEPLOY.md, "
+                "'If something goes wrong').",
+            )
+        )
+    if body.get("unusedAccounts") == "stopped":
+        found.append(
+            "Unused accounts: the daily check removed nobody because something looked "
+            "wrong (the server's clock, its data or too many due at once). See the log "
+            "(docs/DEPLOY.md, 'Unused accounts')."
         )
     if body.get("accounts") == "none":
         found.append(
-            "No accounts: the accounts file holds no account, so every key is refused "
-            "(docs/DEPLOY.md, 'If something goes wrong')."
+            trouble(
+                "No accounts",
+                "Nobody can sign in: the server's accounts file is empty.",
+                "Start a Claude thread with this issue's link now (docs/DEPLOY.md, "
+                "'If something goes wrong').",
+            )
         )
+    found.extend(_outside_alerts(body, now or datetime.now(UTC)))
+    found.extend(_restart_alerts(body))
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
-            found.append(ALERTS.get(str(alert), f"Alert: {str(alert)[:40]}."))
+            name = str(alert)[:40]
+            found.append(
+                ALERTS.get(name, trouble("Alert", f"The server reports {name!r}.", THREAD))
+            )
+    return found
+
+
+_START = "start a Claude thread with issue #1663's link and this one's"
+# name in /healthz's "outside": (title, what people notice, what to do, hours it must
+# have been failing). Where a stand-in does a site's work, two days.
+_OUTSIDE: dict[str, tuple[str, str, str, int]] = {
+    "sleeper": (
+        "Sleeper",
+        "Sleeper hasn't answered us. People see 'Sleeper isn't answering'.",
+        "Usually it comes back by itself. If sleeper.com works for you and this mail is a "
+        f"day old, Sleeper changed something: {_START}.",
+        6,
+    ),
+    "sleeperNumbers": (
+        "Sleeper numbers",
+        "Lineup and draft advice may be wrong: Sleeper's calendar or projections are "
+        "missing or not what they were.",
+        f"If it is still there tomorrow, {_START}.",
+        6,
+    ),
+    "schedule": (
+        "NFL schedule file",
+        "Nobody notices much yet: Sleeper's kickoff times stand in.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
+    "espnProjections": (
+        "ESPN numbers",
+        "Nobody notices much: lineups use Sleeper's numbers alone.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
+    "rain": (
+        "Rain forecast",
+        "Lineup advice leaves rain out.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
+    "googleSignIn": (
+        "Google sign-in",
+        "Nobody can sign in with Google.",
+        "Google no longer accepts the app's sign-in client. In Google Cloud, open APIs "
+        "and services, Credentials: restore it, or make a new one and set it on the server "
+        "(docs/DEPLOY.md).",
+        0,
+    ),
+}
+_GAME_DAYS = frozenset({0, 3, 4, 5, 6})
+"""Monday, and Thursday to Sunday."""
+
+
+def _when(text: object) -> datetime | None:
+    if not isinstance(text, str):
+        return None
+    try:
+        found = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return found if found.tzinfo else None
+
+
+def _outside_alerts(body: dict[str, Any], now: datetime) -> list[str]:
+    """A site failing for longer than its time. An older server has no ``outside``."""
+    outside = body.get("outside")
+    if not isinstance(outside, dict):
+        return []
+    found: list[str] = []
+    for key, (name, notice, do, hours) in _OUTSIDE.items():
+        entry = outside.get(key)
+        if not isinstance(entry, dict) or entry.get("state") != "failed":
+            continue
+        since, last = _when(entry.get("failingSince")), _when(entry.get("failedAt"))
+        if since is None or last is None:
+            continue
+        in_season = now.month in (9, 10, 11, 12, 1) and now.weekday() in _GAME_DAYS
+        if key == "sleeper" and in_season:
+            hours = 1
+        if (last - since).total_seconds() >= hours * 3600:
+            found.append(trouble(name, notice, do))
+    return found
+
+
+RESTARTS = 3
+
+
+def _restart_alerts(body: dict[str, Any]) -> list[str]:
+    found: list[str] = []
+    starts = body.get("startsToday")
+    if isinstance(starts, int) and not isinstance(starts, bool) and starts >= RESTARTS:
+        found.append(
+            trouble(
+                "Restarting",
+                f"The app goes away for a few seconds now and then: the server restarted "
+                f"{starts} times today without a new version.",
+                "If you did not restart it yourself, start a Claude thread with this issue's link.",
+            )
+        )
+    if body.get("memory") == "high":
+        found.append(
+            trouble(
+                "Memory nearly full",
+                "Nothing yet, but the server may soon crash: its memory has stayed over 85% full.",
+                "Give it more memory in Railway, or start a Claude thread with this issue's link.",
+            )
+        )
     return found
 
 
@@ -152,8 +365,11 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
     free = body.get("diskFreeMb")
     if isinstance(free, int) and not isinstance(free, bool) and free < LOW_DISK_MB:
         found.append(
-            f"Disk nearly full: {free} MB free (below {LOW_DISK_MB}). Saving stops at 100 MB "
-            "(docs/CAPACITY.md, 'Saved ESPN data')."
+            trouble(
+                "Disk nearly full",
+                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB).",
+                "Make the volume bigger in Railway (docs/CAPACITY.md, 'Saved ESPN data').",
+            )
         )
     use = body.get("storeUse")
     if not isinstance(use, dict):
@@ -163,8 +379,11 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
         share = entry.get("share") if isinstance(entry, dict) else None
         if isinstance(share, (int, float)) and not isinstance(share, bool) and share >= 0.8:
             found.append(
-                f"{name} are {share:.0%} full. Raise its total or the volume "
-                "(docs/CAPACITY.md, 'Saved ESPN data')."
+                trouble(
+                    f"{name} are {share:.0%} full",
+                    "Soon new ones will not be saved.",
+                    "Raise its total or the volume (docs/CAPACITY.md, 'Saved ESPN data').",
+                )
             )
     return found
 
@@ -174,21 +393,34 @@ def _signup_alerts(body: dict[str, Any]) -> list[str]:
     if body.get("signup") not in ("open", "full"):
         return []
     found: list[str] = []
+    do = "Raise ONTHECLOCK_MAX_ACCOUNTS or close sign-up (docs/DEPLOY.md, 'Opening sign-up')."
     count, maximum = body.get("accountCount"), body.get("accountMax")
     if isinstance(count, int) and isinstance(maximum, int) and maximum > 0:
         if count >= maximum:
             found.append(
-                f"Accounts full: {count} of {maximum}. New people are told it is full "
-                "(docs/DEPLOY.md, 'Opening sign-up')."
+                trouble(
+                    "Accounts full",
+                    f"New people are told the app is full ({count} of {maximum}).",
+                    do,
+                )
             )
         elif count * 5 >= maximum * 4:
             found.append(
-                f"Accounts at 80%: {count} of {maximum}. Raise the cap or close sign-up "
-                "(docs/DEPLOY.md, 'Opening sign-up')."
+                trouble(
+                    "Accounts at 80%",
+                    f"Nothing yet: {count} of {maximum} places are taken.",
+                    do,
+                )
             )
     today, day_max = body.get("newToday"), body.get("newTodayMax")
     if isinstance(today, int) and isinstance(day_max, int) and day_max > 0 and today >= day_max:
-        found.append(f"Day cap reached: {today} new accounts today (cap {day_max}).")
+        found.append(
+            trouble(
+                "Day cap reached",
+                f"No more accounts can be made today: {today} were (cap {day_max}).",
+                "Nothing to do, it opens again tomorrow.",
+            )
+        )
     return found
 
 
@@ -202,7 +434,9 @@ def read_health(
 ) -> dict[str, Any] | None:
     """/healthz's answer, or None if it gave none in ``tries`` (``wait`` apart).
     ``token``: the server's status token, for the details (#225)."""
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    headers = {"User-Agent": AGENT}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(f"{url.rstrip('/')}/healthz", headers=headers)  # noqa: S310 (https URL from the workflow)
     for attempt in range(tries):
         try:
@@ -266,8 +500,11 @@ def key_of(problems: list[str]) -> str:
     return "|".join(sorted(p.split(":", 1)[0] for p in problems))
 
 
+JOB_MARKER = "<!-- otc-job: {} -->"
+
+
 def body_for(repo: str, problems: list[str], detail: str, key: str) -> str:
-    lines = "\n".join(f"- {p}" for p in problems)
+    lines = "\n\n".join(problems)
     runbook = f"https://github.com/{repo}/blob/main/{RUNBOOK}"
     return (
         f"{lines}\n\n{detail}\n\nWhat to check and do: [{RUNBOOK}]({runbook}). "
@@ -275,11 +512,31 @@ def body_for(repo: str, problems: list[str], detail: str, key: str) -> str:
     )
 
 
-def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: datetime) -> str:
+def create_issue(github: GitHub, issue: dict[str, Any]) -> None:
+    """Assigned to the repository's owner, who is then mailed without watching it. An
+    owner who can't be assigned (an organisation) gets the issue all the same."""
+    owner = github.repo.split("/", 1)[0]
+    try:
+        github.call("POST", "/issues", {**issue, "assignees": [owner]})
+    except urllib.error.HTTPError as error:
+        if error.code != 422:
+            raise
+        github.call("POST", "/issues", issue)
+
+
+def sync(
+    github: GitHub,
+    kind: Kind,
+    problems: list[str],
+    detail: str,
+    now: datetime,
+    job: str = "",
+) -> str:
     """Make the issues say what is wrong now. Returns what was done: opened, updated,
     unchanged, closed or quiet."""
     stamp = now.strftime("%Y-%m-%d %H:%M UTC")
-    issues = open_issues(github, kind)
+    mark = JOB_MARKER.format(job) if job else ""
+    issues = [i for i in open_issues(github, kind) if mark in (i.get("body") or "")]
     if not problems:
         for issue in issues:
             number = issue["number"]
@@ -289,22 +546,17 @@ def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: date
                 {"body": f"All well again at {stamp}. {detail}"},
             )
             github.call(
-                "PATCH", f"/issues/{number}", {"state": "closed", "state_reason": "completed"}
+                "PATCH",
+                f"/issues/{number}",
+                {"state": "closed", "state_reason": "completed"},
             )
         return "closed" if issues else "quiet"
     key = key_of(problems)
     if not issues:
         ensure_label(github, kind)
         title = f"{kind.title}: {', '.join(p.split(':', 1)[0] for p in problems)}"[:120]
-        github.call(
-            "POST",
-            "/issues",
-            {
-                "title": title,
-                "body": body_for(github.repo, problems, f"Since {stamp}. {detail}", key),
-                "labels": [kind.label],
-            },
-        )
+        body = body_for(github.repo, problems, f"Since {stamp}. {detail}", key) + mark
+        create_issue(github, {"title": title, "body": body, "labels": [kind.label]})
         return "opened"
     issue = issues[0]
     found = MARKER.search(issue.get("body") or "")
@@ -314,12 +566,12 @@ def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: date
     github.call(
         "POST",
         f"/issues/{number}/comments",
-        {"body": "Now, at " + stamp + ":\n\n" + "\n".join(f"- {p}" for p in problems)},
+        {"body": "Now, at " + stamp + ":\n\n" + "\n\n".join(problems)},
     )
     github.call(
         "PATCH",
         f"/issues/{number}",
-        {"body": body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key)},
+        {"body": body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key) + mark},
     )
     return "updated"
 
@@ -327,29 +579,85 @@ def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: date
 # ----------------------------------------------------------------- the ESPN mock
 
 
-def previous_live_result(
-    github: GitHub, look_back: int = 7, workflow: str = ESPN_WORKFLOW
-) -> str | None:
-    """How the last finished run of a nightly mock test (``workflow``: the ESPN one unless
-    told otherwise) that drafted went: "failed",
-    "ok", or None when none of the last ``look_back`` runs drafted (skipped nights,
-    pull request checks and runs that broke before drafting are passed over)."""
+def past_runs(github: GitHub, workflow: str, look_back: int) -> list[tuple[str, set[str]]]:
+    """The last finished runs of ``workflow`` that were not for a pull request, newest
+    first: each one's day and the names of the steps that ran and passed. A busy day's
+    pull request runs must not push them off the list, so a whole page is read."""
     found = github.call(
-        "GET", f"/actions/workflows/{workflow}/runs?status=completed&per_page={look_back}"
+        "GET",
+        f"/actions/workflows/{workflow}/runs?status=completed&per_page=100",
     )
-    for run in (found or {}).get("workflow_runs", [])[:look_back]:
+    runs: list[tuple[str, set[str]]] = []
+    for run in (found or {}).get("workflow_runs", []):
+        if len(runs) == look_back:
+            break
         if run.get("event") == "pull_request":
             continue
         jobs = github.call("GET", f"/actions/runs/{int(run['id'])}/jobs?per_page=20")
-        for job in (jobs or {}).get("jobs", []):
-            for step in job.get("steps") or []:
-                if step.get("conclusion") != "success":
-                    continue
-                if step.get("name") == MARK_FAILED:
-                    return "failed"
-                if step.get("name") == MARK_PASSED:
-                    return "ok"
+        steps = {
+            str(step.get("name"))
+            for job in (jobs or {}).get("jobs", [])
+            for step in job.get("steps") or []
+            if step.get("conclusion") == "success"
+        }
+        runs.append((str(run.get("created_at", ""))[:10], steps))
+    return runs
+
+
+def previous_live_result(
+    github: GitHub, look_back: int = 7, workflow: str = ESPN_WORKFLOW
+) -> str | None:
+    """How the last finished run of a nightly test (``workflow``: the ESPN mock unless
+    told otherwise) that said how it went did: "failed", "ok", or None when none of the
+    last ``look_back`` runs did (skipped nights, pull request checks and runs that broke
+    before testing are passed over)."""
+    for _day, steps in past_runs(github, workflow, look_back):
+        if MARK_FAILED in steps:
+            return "failed"
+        if MARK_PASSED in steps:
+            return "ok"
     return None
+
+
+def espn_untested(github: GitHub, run: str, now: datetime) -> str:
+    """Tonight's draft was skipped. From July to mid September, when ESPN drafts are
+    near, seven such nights in a row are a check that isn't happening."""
+    if not (7, 1) <= (now.month, now.day) <= (9, 15):
+        return "skipped: nothing changes"
+    nights = {now.date().isoformat()}
+    for day, steps in past_runs(github, ESPN_WORKFLOW, 20):
+        if MARK_SKIPPED not in steps:
+            break
+        nights.add(day)
+    if len(nights) < UNTESTED_NIGHTS:
+        return f"skipped {len(nights)} night(s) in a row: nothing changes"
+    return sync(github, CHECK, [ESPN_UNTESTED], f"Run: {run}", now, job="espn-untested")
+
+
+def job_alert(github: GitHub, name: str, result: str, run: str, now: datetime) -> str:
+    """A scheduled check ended. Its one issue opens or closes."""
+    if result == "ok":
+        return sync(github, CHECK, [], f"Run: {run}", now, job=name)
+    detail = f"Run: {run}"
+    mark = JOB_MARKER.format(name)
+    # Strangers' leagues and Sleeper's own hiccups: only the second in a row counts.
+    if (
+        name == "sleeper-leagues"
+        and not any(mark in (i.get("body") or "") for i in open_issues(github, CHECK))
+        and previous_live_result(github, workflow="sleeper-leagues.yml") != "failed"
+    ):
+        return "first failure: an issue opens if the next run fails too"
+    return sync(github, CHECK, [JOBS[name]], detail, now, job=name)
+
+
+def test_alarm(github: GitHub, run: str, now: datetime) -> str:
+    """Opens an issue to try the way to the mailbox; the next check closes it."""
+    test = trouble(
+        "Test alarm",
+        "Nothing is wrong. You asked for a test.",
+        "Nothing. If this reached your mail, alarms will too. It closes by itself.",
+    )
+    return sync(github, TEST, [test], f"Run: {run}", now)
 
 
 def read_problems(path: str | None) -> list[str]:
@@ -365,7 +673,10 @@ def read_problems(path: str | None) -> list[str]:
     if not lines:
         return ["Failed: the live mock draft failed without saying why (see the run's log)."]
     if len(lines) > MAX_PROBLEMS:
-        lines = [*lines[:MAX_PROBLEMS], f"And {len(lines) - MAX_PROBLEMS} more (see the run)."]
+        lines = [
+            *lines[:MAX_PROBLEMS],
+            f"And {len(lines) - MAX_PROBLEMS} more (see the run).",
+        ]
     return lines
 
 
@@ -380,7 +691,9 @@ def mock_alert(
 ) -> str:
     """Make a nightly mock test's issue say how tonight went. Returns what was done."""
     if result == "skipped":
-        return "skipped: nothing changes"
+        return espn_untested(github, run, now) if kind == ESPN_MOCK else "skipped: nothing changes"
+    if workflow == ESPN_WORKFLOW:  # it drafted, so it is being tested
+        sync(github, CHECK, [], f"Run: {run}", now, job="espn-untested")
     if result == "ok":
         return sync(github, kind, [], f"Run: {run}", now)
     if previous_live_result(github, workflow=workflow) != "failed" and not open_issues(
@@ -400,6 +713,63 @@ def sleeper_mock(github: GitHub, result: str, run: str, problems: list[str], now
     return mock_alert(github, SLEEPER_MOCK, SLEEPER_WORKFLOW, result, run, problems, now)
 
 
+# ----------------------------------------------------------------- dated reminders
+
+
+def all_reminders(github: GitHub) -> list[dict[str, Any]]:
+    """Every reminder issue, open or closed (the list, not the search, which lags)."""
+    found: list[dict[str, Any]] = []
+    for page in range(1, 11):
+        more = github.call(
+            "GET", f"/issues?state=all&labels={REMINDER.label}&per_page=100&page={page}"
+        )
+        found.extend(i for i in more or [] if "pull_request" not in i)
+        if not more or len(more) < 100:
+            break
+    return found
+
+
+def _nudge(github: GitHub, issue: dict[str, Any], now: datetime) -> bool:
+    """One comment on a reminder still open after two weeks, and no more."""
+    opened = datetime.fromisoformat(str(issue["created_at"]).replace("Z", "+00:00"))
+    if issue["state"] != "open" or (now - opened).days < NUDGE_DAYS:
+        return False
+    number = issue["number"]
+    body = issue.get("body") or ""
+    if AGAIN_MARKER in body:  # in the issue itself: anybody can write a comment
+        return False
+    github.call(
+        "POST",
+        f"/issues/{number}/comments",
+        {"body": "Still open after two weeks. Close this issue once it is done."},
+    )
+    github.call("PATCH", f"/issues/{number}", {"body": f"{body}\n{AGAIN_MARKER}"})
+    return True
+
+
+def remind(github: GitHub, reminders: list[dict[str, str]], now: datetime) -> str:
+    """Open an issue for each reminder that is due and has none yet."""
+    issues = all_reminders(github)
+    opened = nudged = 0
+    for reminder in reminders:
+        mark = REMINDER_MARKER.format(reminder["id"])
+        old = next((i for i in issues if mark in (i.get("body") or "")), None)
+        if old is not None:
+            nudged += _nudge(github, old, now)
+            continue
+        late = (now.date() - date.fromisoformat(reminder["day"])).days
+        if not 0 <= late <= LATE_DAYS:
+            continue
+        ensure_label(github, REMINDER)
+        body = f"{reminder['text']}\n\nClose this issue once it is done.\n\n{mark}"
+        create_issue(
+            github,
+            {"title": f"Reminder: {reminder['title']}", "body": body, "labels": [REMINDER.label]},
+        )
+        opened += 1
+    return f"{opened} opened, {nudged} reminded again"
+
+
 # ----------------------------------------------------------------- the commands
 
 
@@ -410,20 +780,32 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
     if len(argv) == 2 and argv[0] == "health":
         url = argv[1]
         body = read_health(url, token=env.get("OTC_STATUS_TOKEN", "").strip())
-        problems = problems_in(body)
+        problems = problems_in(body, now)
         detail = f"Checked {url}/healthz" + (
             f" (commit {str(body.get('commit'))[:12]})." if body else "."
         )
+        sync(github, TEST, [], "The test is over.", now)
         done = sync(github, SERVER, problems, detail, now)
+    elif argv == ["reminders"]:
+        listed = json.loads(REMINDERS.read_text(encoding="utf-8"))
+        problems, done = [], remind(github, listed, now)
+    elif len(argv) == 2 and argv[0] == "test":
+        problems, done = [], test_alarm(github, argv[1], now)
+    elif len(argv) == 4 and argv[0] == "job" and argv[1] in JOBS and argv[2] in ("failed", "ok"):
+        problems = [JOBS[argv[1]]] if argv[2] == "failed" else []
+        done = job_alert(github, argv[1], argv[2], argv[3], now)
     elif len(argv) == 3 and argv[0] == "deploy" and argv[1] in ("failed", "ok"):
         run = argv[2]
         problems = (
             [
-                "Deploy: the automatic deploy failed, was rolled back, did not run because a "
-                "check failed on main, or was held back at the 4:17 AM quiet hour because "
-                "more than five drafts were under way (it tries again the next night; a night run can also be lost to a queued push, "
-                "a skipped cron or a late start). "
-                "The server may be on an older commit."
+                trouble(
+                    "Deploy",
+                    "Nobody notices yet, but the newest version did not reach the server: "
+                    "the deploy failed, was rolled back, was blocked by a failed check, or "
+                    "was put off because drafts were under way.",
+                    "If the next night's try does not close this, start a Claude thread "
+                    "with this issue's link.",
+                )
             ]
             if argv[1] == "failed"
             else []

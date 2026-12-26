@@ -18,7 +18,6 @@ import {
   type LeagueChoice,
   type Platform,
 } from "../league/load";
-import { chooseLinked, type DeepLink } from "../league/deep-link";
 import { loadSetup, saveSetup, type LeagueSetup, type Source } from "./league-setup";
 
 interface Store {
@@ -37,6 +36,16 @@ function attempt(run: () => void): void {
   }
 }
 
+/** The Sleeper username this browser was told, on the League page or a prep page, or null. */
+export function sleeperUserOf(store: Pick<Store, "getItem">): string | null {
+  try {
+    const user = loadChoice(store)?.username ?? store.getItem(SLEEPER_USER_KEY) ?? "";
+    return user.trim() === "" ? null : user.trim();
+  } catch {
+    return null;
+  }
+}
+
 const sameSource = (a: Source, b: Source): boolean =>
   a.kind === b.kind && (a.kind === "typed" || (b.kind !== "typed" && a.id === b.id));
 
@@ -45,7 +54,9 @@ export function leagueOnLeaguePage(store: Store): Source {
   const platform = loadPlatform(store);
   if (platform === "sleeper") {
     const choice = loadChoice(store);
-    return choice === null ? { kind: "typed" } : { kind: "sleeper", id: choice.leagueId };
+    if (choice === null) return { kind: "typed" };
+    const { leagueId: id, name } = choice;
+    return name === undefined ? { kind: "sleeper", id } : { kind: "sleeper", id, name };
   }
   const id = store.getItem(ESPN_CHOICE_KEY);
   return id !== null && /^\d{1,20}$/.test(id) ? { kind: "espn", id } : { kind: "typed" };
@@ -54,7 +65,9 @@ export function leagueOnLeaguePage(store: Store): Source {
 /** The setup naming `source`: a league other than the record's has settings that were not
  * read from it, and the bar says so. */
 function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
-  return sameSource(setup.source, source) ? setup : { ...setup, source, settingsRead: false };
+  if (sameSource(setup.source, source)) return setup;
+  // The old league's draft spot and order say nothing about this one.
+  return { ...setup, source, settingsRead: false, slot: 0, linear: false };
 }
 
 /** After a choice on the League page: the record names that league too. */
@@ -66,12 +79,6 @@ export function writeLeagueToSetup(store: Store): void {
     const next = namingLeague(setup, source);
     if (next !== setup) saveSetup(store, next);
   });
-}
-
-/** A league a tapped alert opened: chosen on the League page and in "Your league". */
-export function rememberLinked(store: Store, link: DeepLink): void {
-  chooseLinked(store, link);
-  writeLeagueToSetup(store);
 }
 
 /** A platform picked on the League page: kept there and in "Your league". */

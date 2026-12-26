@@ -14,7 +14,15 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
+import { clockText } from "../core/clock";
 import { SERVER_OFF } from "../core/host-answer";
+import { AgainButton } from "../site/AgainButton";
+import { siteWhy } from "../site/problem-words";
+import { RISE, useMove } from "../ui/motion";
+import { announceReady } from "./announce";
+import { ageText } from "./load";
+
+export { clockText };
 
 /** An answer this old (or older) is read again when the page wakes. */
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -33,9 +41,13 @@ export type Asked = "done" | "failed" | "skipped";
 export interface Fresh {
   readonly arrivedAt: number | null;
   readonly checking: boolean;
+  /** The answer on screen took the place of an earlier one. */
+  readonly again?: boolean;
   readonly failed: boolean;
   /** The last failed read met the host's own answer: the server is switched off. */
   readonly off?: boolean;
+  /** The site the last failed read couldn't reach, in words. */
+  readonly why?: string | undefined;
   readonly refresh: () => void;
 }
 
@@ -61,6 +73,12 @@ export interface LiveReadOptions<R> {
 }
 
 type Mode = "first" | "quiet" | "loud" | "manual";
+
+/** Only a tap on Refresh speaks; the page's own re-reads are quiet. */
+function sayRefreshed(before: unknown, answer: { readonly kind: string }): void {
+  if (before === null || answer.kind !== "ok") return;
+  announceReady(JSON.stringify(before) === JSON.stringify(answer) ? "Up to date" : "Updated", true);
+}
 
 function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
@@ -141,8 +159,17 @@ function useRereads<R extends { readonly kind: string }>(plan: {
   }, [loaded, failures, arrivedAt, rounds]);
 }
 
-const EMPTY = { loaded: null, arrivedAt: null };
-const CLEAR = { failures: 0, off: false };
+interface View<R> {
+  readonly loaded: R | null;
+  readonly arrivedAt: number | null;
+  readonly again: boolean;
+}
+
+const EMPTY = { loaded: null, arrivedAt: null, again: false };
+const CLEAR: { failures: number; off: boolean; why?: string | undefined } = {
+  failures: 0,
+  off: false,
+};
 
 /** What a tap does: ask again, or (`restart`) give up on the read under way and ask anew. */
 function useTaps(it: {
@@ -173,7 +200,7 @@ function useTaps(it: {
 export function useLiveRead<R extends { readonly kind: string }>(
   options: LiveReadOptions<R>,
 ): LiveRead<R> {
-  const [view, setView] = useState<{ loaded: R | null; arrivedAt: number | null }>(EMPTY);
+  const [view, setView] = useState<View<R>>(EMPTY);
   const { loaded, arrivedAt } = view;
   const [checking, setChecking] = useState(false);
   // Failed reads in a row, and whether the last one met the host's "server is off".
@@ -202,14 +229,17 @@ export function useLiveRead<R extends { readonly kind: string }>(
     setChecking(false);
     // A good answer on screen is replaced only by a real answer, never by a lost read.
     if (shown.current?.kind === "ok" && !(o.replaces ?? notFailure)(answer)) {
-      const off = (answer as { message?: unknown }).message === SERVER_OFF;
-      setTrouble((t) => ({ failures: t.failures + 1, off }));
+      const { message } = answer as { message?: unknown };
+      const [off, why] = [message === SERVER_OFF, siteWhy(message)];
+      setTrouble((t) => ({ failures: t.failures + 1, off, why }));
       return "failed";
     }
+    const before = shown.current;
     shown.current = answer;
     arrived.current = o.now();
-    setView({ loaded: answer, arrivedAt: arrived.current });
+    setView({ loaded: answer, arrivedAt: arrived.current, again: before !== null });
     setTrouble(CLEAR);
+    if (mode === "manual") sayRefreshed(before, answer);
     return "done";
   }, []);
 
@@ -245,34 +275,72 @@ export function useLiveRead<R extends { readonly kind: string }>(
   const { refresh, restart } = useTaps({ ask, busy, shown, generation, clear });
   const quiet = useCallback(() => ask("quiet"), [ask]);
   return {
-    loaded,
-    arrivedAt,
+    ...view,
     checking,
     failed: failures > 0 && loaded?.kind === "ok",
     off: failures > 0 && trouble.off,
+    why: trouble.why,
     refresh,
     ask: quiet,
     restart,
   };
 }
 
-/** "9:50 AM". */
-export function clockText(at: number): string {
-  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+/** The age of an ESPN league's numbers: "from ESPN 4 h ago"; "" for any other league. */
+function visitAge(visit: string | null | undefined, now: number): string {
+  const age = ageText(visit ?? null, now);
+  return age === "" ? "" : `from ESPN ${age.replace(" old", " ago")}`;
 }
 
-/** What to say above an answer that may be older than it looks. */
+/** Beside "About these numbers": that the page is reading again, for a minute that it has,
+ * else how old the numbers are. It takes no room of its own, so nothing on the page moves. */
+export function Since(
+  props: Parameters<typeof SinceChecked>[0] & {
+    /** An ESPN league: when it was last read there. Asking us again doesn't make it newer, so
+     * that time is said and never "checked just now". */
+    readonly visit?: string | null | undefined;
+  },
+): JSX.Element | null {
+  const { visit, ...rest } = props;
+  const from = visitAge(visit, props.now);
+  if (from === "" || props.read?.checking === true) return <SinceChecked {...rest} />;
+  return <span class="otl-since"> · {from}</span>;
+}
+
+function SinceChecked(props: {
+  readonly read: Fresh | undefined;
+  /** When the projections were read. */
+  readonly at: string | null;
+  readonly now: number;
+}): JSX.Element | null {
+  const { read, now } = props;
+  const age = ageText(props.at, now);
+  const just = read?.again === true && now - (read.arrivedAt ?? 0) < TICK_MS;
+  const news = read?.checking === true ? "checking for news" : just ? "checked just now" : null;
+  const words = useMove<HTMLSpanElement>(news, news === null ? null : RISE);
+  if (news === null && age === "") return null;
+  return (
+    <span ref={words} class="otl-since">
+      {" · "}
+      {news ??
+        (age === "0 min old" ? "updated just now" : `updated ${age.replace(" old", " ago")}`)}
+    </span>
+  );
+}
+
+/** What to say about an answer that may be older than it looks: a failed read to everyone,
+ * and that it is being read again to a screen reader (`Since` shows that). */
 export function Freshness(props: {
   readonly read: Fresh;
   /** What could not be had: "a newer lineup" or "newer moves". */
   readonly what: string;
 }): JSX.Element | null {
-  const { arrivedAt, checking, failed, refresh, off } = props.read;
+  const { arrivedAt, checking, failed, refresh, off, why } = props.read;
   if (arrivedAt === null || (!checking && !failed)) return null;
   const from = clockText(arrivedAt);
   if (checking) {
     return (
-      <p class="otl-note otl-freshness" role="status">
+      <p class="otl-sr otl-freshness" role="status" data-checking>
         Checking for newer news. This is from {from}.
       </p>
     );
@@ -280,13 +348,10 @@ export function Freshness(props: {
   return (
     <div class="otl-note otl-freshness" role="alert">
       <p>
-        {off === true
-          ? `${SERVER_OFF} This one is from ${from}.`
-          : `Couldn't get ${props.what}. This one is from ${from}.`}
+        {off === true ? SERVER_OFF : (why ?? `Couldn't get ${props.what}.`)} This one is from {from}
+        .
       </p>
-      <button type="button" class="ot-btn" onClick={refresh}>
-        Try again
-      </button>
+      <AgainButton what={props.what} onClick={refresh} />
     </div>
   );
 }

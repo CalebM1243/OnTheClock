@@ -1,5 +1,5 @@
-import { openTab, startOn } from "./more-tabs";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { addLeague, backable, openTab, startOn } from "./more-tabs";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
@@ -54,16 +54,35 @@ function server(listing: () => ReturnType<typeof answer> = () => answer(200, LIS
   return { urls, fetch };
 }
 
+let history = backable();
+
 function view(store: Store, fetch: LeagueFetch, extra: Record<string, unknown> = {}) {
+  history = backable();
   return render(
-    <LeagueApp serverUrl="https://x.test" storage={store} fetch={fetch} now={() => 0} {...extra} />,
+    <LeagueApp
+      serverUrl="https://x.test"
+      storage={store}
+      fetch={fetch}
+      now={() => 0}
+      tabHistory={history}
+      {...extra}
+    />,
   );
+}
+
+/** A first search that finds two leagues or more opens "Your leagues": Back from it, and the
+ * same search lists them to pick from. */
+async function pickList() {
+  await screen.findByRole("heading", { level: 1, name: "Your leagues" });
+  await act(() => history.back("this-week"));
+  fireEvent.click(await screen.findByRole("button", { name: "Find my leagues" }));
+  return screen.findByRole("list", { name: "Your Sleeper leagues" });
 }
 
 async function findLeagues(user = "me") {
   fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: user } });
   fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
-  return screen.findByRole("list", { name: "Your Sleeper leagues" });
+  return pickList();
 }
 
 describe("the paste box", () => {
@@ -194,7 +213,7 @@ describe("choosing a league on the League page", () => {
   it("says when the username has no leagues or does not exist", async () => {
     const store = new Store();
     const quiet = server(() => answer(200, []));
-    view(store, quiet.fetch);
+    view(store, quiet.fetch, { now: () => new Date("2027-10-15T12:00:00").getTime() });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect(
@@ -203,12 +222,39 @@ describe("choosing a league on the League page", () => {
     expect(screen.getByRole("link", { name: "Go to Practice" }).getAttribute("href")).toBe(
       "/app/practice/",
     );
+    expect(screen.queryByRole("link", { name: /early tier list/ })).toBeNull();
     cleanup();
     const nobody = server(() => answer(404));
     view(new Store(), nobody.fetch);
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "zz" } });
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect((await screen.findByRole("alert")).textContent).toContain("No Sleeper user");
+  });
+
+  it("says in spring that a league appears once it is renewed, with the early tiers", async () => {
+    const quiet = server(() => answer(200, []));
+    const { container } = view(new Store(), quiet.fetch, {
+      now: () => new Date("2027-05-15T12:00:00").getTime(),
+    });
+    const name = screen.getByLabelText("Your Sleeper username");
+    const find = screen.getByRole("button", { name: "Find my leagues" });
+    // Markup is never a username: nothing is asked, and nothing of it is drawn.
+    fireEvent.input(name, { target: { value: "<img src=x>" } });
+    fireEvent.click(find);
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Sleeper usernames have no spaces.",
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(quiet.urls.some((url) => url.includes("/users/"))).toBe(false);
+    fireEvent.input(name, { target: { value: "Me_User" } });
+    fireEvent.click(find);
+    await screen.findByText(
+      /Me_User has no leagues for this season yet. A league shows up here once its commissioner renews it on Sleeper./,
+    );
+    screen.getByRole("link", { name: "Go to Practice" });
+    expect(screen.getByRole("link", { name: /early tier list/ }).getAttribute("href")).toBe(
+      "/app/board/",
+    );
   });
 
   it("still lets you paste a link when the list cannot be read", async () => {
@@ -232,14 +278,24 @@ describe("choosing a league on the League page", () => {
     view(store, fetch, { tabHistory: startOn("waivers") });
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${ONE}/waivers`))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    await findLeagues();
+    await screen.findByRole("list", { name: "Your leagues" });
     fireEvent.click(screen.getByRole("button", { name: /Chopped/ }));
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${TWO}/waivers`))).toBe(true));
-    // The chooser closed, and focus went back to the button that opened it.
+    // The chooser closed, and focus follows the page that reads the new league (#1204):
+    // its loading line, then its heading, or its error. Never the page body.
     expect(screen.queryByLabelText("Your Sleeper username")).toBeNull();
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Switch league" })),
+      expect(
+        document.activeElement?.matches("[data-loading], [data-page-heading], [role='alert']"),
+      ).toBe(true),
     );
+  });
+
+  it("the phone's league button says which league it is, then what it does", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
+    view(store, server().fetch);
+    await screen.findByRole("button", { name: "Office League. Choose another league" });
   });
 
   it("fills in the name of a league saved without one", async () => {
@@ -344,11 +400,10 @@ describe("review fixes", () => {
     const { urls, fetch } = server();
     view(named(), fetch);
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
-    const list = await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    const list = await screen.findByRole("list", { name: "Your leagues" });
     expect(urls.filter((u) => u.includes("/users/me/leagues")).length).toBeGreaterThan(0);
     const marked = (label: RegExp): string | null =>
-      screen.getByRole("button", { name: label }).getAttribute("aria-pressed");
-    expect(list).toBeTruthy();
+      within(list).getByRole("button", { name: label }).getAttribute("aria-pressed");
     expect(marked(/Office League/)).toBe("true");
     expect(marked(/Chopped/)).toBe("false");
   });
@@ -392,7 +447,7 @@ describe("review fixes", () => {
     const field = await screen.findByLabelText("Access key");
     fireEvent.input(field, { target: { value: TOKEN } });
     fireEvent.submit(field.closest("form")!);
-    expect(await screen.findByRole("list", { name: "Your Sleeper leagues" })).toBeTruthy();
+    expect(await pickList()).toBeTruthy();
   });
 
   it("shows the list of the username last searched, not a slower earlier answer", async () => {
@@ -430,7 +485,7 @@ describe("review fixes", () => {
     };
     view(store, fetch);
     // Switch to another league by pasting its link while the name is still being read.
-    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await addLeague();
     fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
       target: { value: TWO },
     });
@@ -526,5 +581,110 @@ describe("browserTabHistory", () => {
     fake.page.history.pushState({}, "");
     fake.back();
     expect(seen).toEqual(["lineup"]);
+  });
+});
+
+describe("last season, before a new one is renewed (#1489)", () => {
+  const OLD = { ...LISTED[0]!, name: "Old League", season: "2026", lastSeason: true };
+  const march = () => Date.parse("2027-03-10T12:00:00Z");
+
+  function search(rows: unknown[]) {
+    const { fetch, urls } = server(() => answer(200, rows));
+    view(new Store(), fetch, { now: march });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    return urls;
+  }
+
+  it("asks for it, lists it when nothing is renewed, and waits to be picked", async () => {
+    const urls = search([OLD]);
+    const list = await screen.findByRole("list", { name: "Last season's Sleeper leagues" });
+    expect(screen.getByText("Not renewed for 2027 yet. Here is last season.")).toBeTruthy();
+    expect(within(list).getByRole("button", { name: /Old League/ })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Your Sleeper leagues" })).toBeNull();
+    expect(urls.some((url) => url.endsWith("/users/me/leagues?last=true"))).toBe(true);
+  });
+
+  it("puts a renewed league first, with last season's under its own heading", async () => {
+    const renewed = { ...LISTED[1]!, season: "2027" };
+    // With a finished one beside it: one alone would open by itself, and two being played
+    // would open "Your leagues".
+    const over = { ...renewed, leagueId: "1180208371531350018", name: "Over", status: "complete" };
+    search([renewed, over, OLD]);
+    const now = await screen.findByRole("list", { name: "Your Sleeper leagues" });
+    const last = screen.getByRole("list", { name: "Last season's Sleeper leagues" });
+    expect(screen.getByRole("heading", { name: "Last season" })).toBeTruthy();
+    expect(now.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("opens the only league of this season, whatever was left of last season", async () => {
+    const store = new Store();
+    const { fetch } = server(() => answer(200, [{ ...LISTED[0]!, season: "2027" }, OLD]));
+    view(store, fetch, { now: march });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await waitFor(() => expect(loadChoice(store)?.leagueId).toBe(LISTED[0]!.leagueId));
+  });
+
+  it.each([
+    ["2027-03-10", "123456", "seasonId=2026"],
+    ["2027-03-10", null, "pick last season"],
+    ["2027-01-10", "123456", null],
+    ["2027-10-10", "123456", null],
+  ])("on %s with league %s, ESPN's way to last season is %s", async (day, league, found) => {
+    const store = new Store();
+    if (league !== null) store.data.set("ontheclock.league.espn.v1", league);
+    const { fetch } = server();
+    const empty: LeagueFetch = (url, init) =>
+      url.endsWith("/espn/leagues") ? Promise.resolve(answer(200, [])) : fetch(url, init);
+    view(store, empty, { now: () => Date.parse(`${day}T12:00:00Z`) });
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
+    // A league used before is opened at once: the list is then under "Switch league".
+    if (league !== null) fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await screen.findByRole("button", { name: /Look again/ });
+    const link = screen.queryByRole("link", { name: "Open last season's league on ESPN" });
+    if (found?.startsWith("seasonId")) expect(link?.getAttribute("href")).toContain(found);
+    else expect(link).toBeNull();
+    expect(screen.queryByText(/pick last season/) !== null).toBe(found === "pick last season");
+  });
+});
+
+describe("a new person once the season is over (#1709)", () => {
+  const done = { ...LISTED[0]!, status: "complete", season: "2026", lastSeason: false };
+  const OVER = "The 2026 season is over.";
+  const at = (day: string) => () => Date.parse(`${day}T18:00:00Z`);
+
+  it.each([
+    ["all finished", "2027-01-13", [done], true],
+    [
+      "one finished, one still playing",
+      "2027-01-13",
+      [done, { ...LISTED[1]!, status: "in_season" }],
+      false,
+    ],
+    ["last season's, after Sleeper moved on", "2027-03-10", [{ ...done, lastSeason: true }], false],
+  ])("says so above the list only when every league is: %s", async (_name, day, rows, said) => {
+    const { fetch } = server(() => answer(200, rows));
+    view(new Store(), fetch, { now: at(day) });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await screen.findAllByRole("button", { name: /Office League/ });
+    expect(screen.queryByText(OVER) !== null).toBe(said);
+  });
+
+  it.each([
+    ["2027-01-13", true, true],
+    ["2027-03-10", true, false],
+    ["2027-08-20", false, false],
+    ["2027-10-10", false, false],
+  ])("on %s: what works now %s, no hurry on ESPN %s", async (day, between, noHurry) => {
+    const { fetch } = server();
+    const empty: LeagueFetch = (url, init) =>
+      url.endsWith("/espn/leagues") ? Promise.resolve(answer(200, [])) : fetch(url, init);
+    view(new Store(), empty, { now: at(day) });
+    expect(screen.queryByText("Right now") !== null).toBe(between);
+    fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
+    await screen.findByRole("button", { name: /Look again/ });
+    expect(screen.queryByText(/so there is no hurry/) !== null).toBe(noHurry);
   });
 });

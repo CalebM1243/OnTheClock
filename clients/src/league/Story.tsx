@@ -1,0 +1,550 @@
+/**
+ * The Week recap page: what happened in the last finished week, in fixed sentences filled
+ * from the week's checked facts (no model, no cost): every game with the lead one first,
+ * the awards, the power ranks, the next week, a copy for the league's group chat and a
+ * copy of the facts for the person's own AI assistant.
+ *
+ * Team names are typed by other people: they are shown as text, never as markup.
+ */
+import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { GameTextOut, StoryAwardEntryOut, WeekStory } from "../core/api.gen";
+import type { LeagueFetch, Platform } from "./load";
+import { Loading } from "./Loading";
+import { More } from "./More";
+import { Problem } from "../site/Problem";
+import { Stale } from "./Stale";
+import { NeedsKey } from "./NeedsKey";
+import { TeamDisc } from "../site/TeamDisc";
+import { movementText } from "./PowerRankings";
+import { gamePts, pts } from "./pts";
+import { GameRows } from "./GameRows";
+import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
+import { Pic, PicturesFrom } from "./pics";
+import { YOU } from "./names";
+import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { ShareWeek } from "../share/ShareWeek";
+import type { TextStore } from "../dashboard/remembered";
+import { loadStory, type LoadedStory } from "./story-load";
+import { useShort } from "./two-columns";
+
+export interface StoryProps {
+  readonly serverUrl: string;
+  readonly fetch: LeagueFetch;
+  readonly token: string;
+  readonly platform: Platform;
+  readonly leagueId: string;
+  /** Sleeper username ("" for ESPN), so the answer can say which team is the asker's. */
+  readonly username?: string | undefined;
+  /** Where the share card remembers a team and a choice; without it there is no card. */
+  readonly storage?: TextStore | undefined;
+}
+
+export function Story(props: StoryProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const [week, setWeek] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState<LoadedStory | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // The weeks the league has told so far and the one shown last: the picker stays on the
+  // page (and keeps its keyboard focus) while another week loads or fails.
+  const [weeks, setWeeks] = useState<readonly number[]>([]);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    void loadStory(fetch, serverUrl, token, platform, leagueId, week, username).then((result) => {
+      if (!live) return;
+      if (result.kind === "ok") {
+        setWeeks(result.story.finishedWeeks);
+        setShown(result.story.week);
+      }
+      setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, week, username, attempt]);
+  const at = week ?? shown;
+  return (
+    <div class="otl-page">
+      {at !== null && (
+        <div class="otl-headline">
+          <h2 id="otw-title" data-page-heading>
+            Week {at} recap
+          </h2>
+          {weeks.length > 1 && <WeekPicker weeks={weeks} value={at} onWeek={setWeek} />}
+        </div>
+      )}
+      <StoryBody
+        loaded={loaded}
+        platform={platform}
+        keep={props.storage && { storage: props.storage, leagueId }}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    </div>
+  );
+}
+
+/** Where a team picked for the share card is remembered. */
+interface Keep {
+  readonly storage: TextStore;
+  readonly leagueId: string;
+}
+
+function StoryBody(props: {
+  readonly keep: Keep | undefined;
+  readonly loaded: LoadedStory | null;
+  readonly platform: Platform;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { loaded, onRetry } = props;
+  if (loaded === null) return <Loading>Reading last week's games…</Loading>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  if (loaded.kind === "stale") return <Stale message={loaded.message} />;
+  if (loaded.kind === "none") return <p class="ots-status">{loaded.message}</p>;
+  if (loaded.kind !== "ok") {
+    return <Problem page what="the week recap" message={loaded.message} onRetry={onRetry} />;
+  }
+  return (
+    <PicturesFrom platform={props.platform}>
+      <StoryView story={loaded.story} keep={props.keep} />
+    </PicturesFrom>
+  );
+}
+
+function WeekPicker(props: {
+  readonly weeks: readonly number[];
+  readonly value: number;
+  readonly onWeek: (week: number) => void;
+}): JSX.Element {
+  return (
+    <select
+      aria-label="Week shown"
+      value={String(props.value)}
+      onChange={(e) => props.onWeek(Number(e.currentTarget.value))}
+    >
+      {[...props.weeks].reverse().map((w) => (
+        <option key={w} value={String(w)}>
+          Week {w}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The recap's games with your own first; the headline game follows, then the rest. */
+function ownFirst(story: WeekStory): readonly GameTextOut[] {
+  const texts = story.recap.games;
+  const own = texts.find((text) => {
+    const game = story.games[text.game];
+    return game !== undefined && [game.first.team, game.second.team].includes(story.mine ?? -1);
+  });
+  return own === undefined ? texts : [own, ...texts.filter((text) => text !== own)];
+}
+
+/** What stands for your own team in the rows: "You". */
+const shownAs = (story: WeekStory, team: number): string | undefined =>
+  team === story.mine ? "You" : undefined;
+
+/** The same team in a list of teams, where the name stays. */
+const listedAs = (story: WeekStory, team: { team: number; name: string }): string =>
+  team.team === story.mine ? `${team.name}${YOU}` : team.name;
+
+function StoryView({
+  story,
+  keep,
+}: {
+  readonly story: WeekStory;
+  readonly keep: Keep | undefined;
+}): JSX.Element {
+  const [lead, ...rest] = ownFirst(story);
+  const ranked = story.table.some((t) => t.rank !== null);
+  // Two columns where there is room: the games, then what they add up to; under both, what
+  // comes next and the copies. Down the page in one column the order is the same.
+  // A playoff week with no games is a league that has no playoffs: ESPN's guillotine
+  // leagues are read this way from week 15.
+  const gameless = story.playoff && story.games.length === 0;
+  return (
+    <>
+      <Pair two={ranked || story.recap.awards.length > 0}>
+        <div class="otw-col">
+          <section class="ots-card otw-lead" aria-labelledby="otw-title">
+            {story.playoff && !gameless && (
+              <p>
+                <span class="otl-tag">Playoff week</span>
+              </p>
+            )}
+            {lead === undefined ? (
+              <NoGames story={story} />
+            ) : (
+              <LeadGame story={story} text={lead} />
+            )}
+            {story.games.length === 0 && !story.guillotine && !gameless && (
+              <p class="otl-note">
+                There are no head-to-head games for this week, so this is scores and awards only.
+              </p>
+            )}
+            {story.playoff && !gameless && (
+              <p class="otl-note">
+                Playoff week: records, luck and head-to-head stay as the regular season left them.
+              </p>
+            )}
+            <div class="otw-copy">
+              <CopyChat story={story} />
+              {keep && <ShareWeek story={story} {...keep} />}
+            </div>
+          </section>
+          {rest.length > 0 && (
+            <section class="ots-card" aria-labelledby="otw-games">
+              <h2 id="otw-games">The other games</h2>
+              <ul class="otl-teams otw-games">
+                {rest.map((t) => (
+                  <li key={t.game}>
+                    <GameBlock story={story} text={t} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {story.games.length === 0 && <Scores story={story} />}
+        </div>
+        <div class="otw-col">
+          <Awards story={story} />
+          <Power story={story} />
+        </div>
+      </Pair>
+      <Pair two={story.recap.watch !== null}>
+        <NextWeek story={story} />
+        <Share story={story} />
+      </Pair>
+    </>
+  );
+}
+
+/** Two parts of the page beside each other where there is room, when both have something. */
+function Pair(props: { readonly two: boolean; readonly children: ComponentChildren }): JSX.Element {
+  return <div class={props.two ? "otw-pair ots-beside" : "otw-pair"}>{props.children}</div>;
+}
+
+/** What leads a week without games: a guillotine's news with the team's disc, else the
+ * recap's headline. */
+function NoGames({ story }: { readonly story: WeekStory }): JSX.Element {
+  if (!story.recap.lead) return <p>{story.recap.headline}</p>;
+  const teams = story.champion ? [story.champion] : (story.knockedOut ?? []);
+  return (
+    <div class="otw-chop">
+      {teams.map((t) => (
+        <TeamDisc key={t.team} team={t.team} name={t.name} mine={t.team === story.mine} size="l" />
+      ))}
+      <p>
+        <strong>{story.recap.lead}</strong>
+      </p>
+    </div>
+  );
+}
+
+/** The mark beside a team in the scores list, in a guillotine week. */
+function chopTag(story: WeekStory, team: number): JSX.Element | null {
+  const out = (story.knockedOut ?? []).some((t) => t.team === team);
+  const word = story.champion?.team === team ? "Last one standing" : out ? "Knocked out" : null;
+  return word === null ? null : (
+    <span class="otl-team-sub">
+      <span class="otl-tag">{word}</span>
+    </span>
+  );
+}
+
+type Game = WeekStory["games"][number];
+
+/** A game's two figures. Once a two-week matchup is decided, they are the ones that
+ * decided it. */
+function figuresOf(game: Game): readonly [string, string] {
+  const { half, totalFirst, totalSecond } = game;
+  return half === 2 && typeof totalFirst === "number" && typeof totalSecond === "number"
+    ? gamePts(totalFirst, totalSecond)
+    : gamePts(game.first.points, game.second.points);
+}
+
+/** The game that leads the page, your side first. */
+function LeadGame(props: { readonly story: WeekStory; readonly text: GameTextOut }): JSX.Element {
+  const { story, text } = props;
+  const game = story.games[text.game];
+  const [first, second] = game === undefined ? ["", ""] : figuresOf(game);
+  const side = (from: Game["first"], points: string): LeadSide => ({
+    ...from,
+    points,
+    shown: shownAs(story, from.team),
+  });
+  const sides = game === undefined ? [] : [side(game.first, first), side(game.second, second)];
+  if (game?.second.team === story.mine) sides.reverse();
+  return (
+    <div class="otl-game">
+      <h3>{text.headline}</h3>
+      {game !== undefined && <LeadScore sides={sides} winner={game.winner} mine={story.mine} />}
+      {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
+      <p>{text.text}</p>
+      <BestStarters sides={sides} />
+    </div>
+  );
+}
+
+function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOut }): JSX.Element {
+  const { story, text } = props;
+  const game = story.games[text.game];
+  const shownPts = game === undefined ? [] : figuresOf(game);
+  return (
+    <div class="otl-game">
+      <h3>{text.headline}</h3>
+      {game !== undefined && (
+        <GameRows
+          sides={[game.first, game.second].map((side, i) => ({
+            ...side,
+            points: shownPts[i] ?? null,
+            shown: shownAs(story, side.team),
+          }))}
+          winner={game.winner}
+          mine={story.mine}
+        />
+      )}
+      {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
+      <p>{text.text}</p>
+    </div>
+  );
+}
+
+/** Under a game that is one week of a two-week matchup: which week, or once it is decided
+ * this week's own points (the figures above are both weeks'). */
+function TwoWeeks({ game }: { readonly game: WeekStory["games"][number] }): JSX.Element {
+  const { half, totalFirst, totalSecond, first, second } = game;
+  const both = typeof totalFirst === "number" && typeof totalSecond === "number";
+  const week = gamePts(first.points, second.points).join(" to ");
+  const soFar = both ? gamePts(totalFirst, totalSecond).join(" to ") : "";
+  return (
+    <p class="otl-note">
+      {!both ? `Week ${half} of 2` : half === 2 ? `This week ${week}` : `Both weeks: ${soFar}`}
+    </p>
+  );
+}
+
+/** A league without head-to-head games: everyone's score, the best first. */
+function Scores({ story }: { readonly story: WeekStory }): JSX.Element {
+  const teams = [...story.table].sort((a, b) => (b.points ?? -1) - (a.points ?? -1));
+  return (
+    <section class="ots-card" aria-labelledby="otw-scores">
+      <h2 id="otw-scores">Scores</h2>
+      <ol class="otl-teams">
+        {teams.map((t) => (
+          <li key={t.team}>
+            <TeamRow
+              team={t.team}
+              name={listedAs(story, t)}
+              mine={t.team === story.mine}
+              right={<Figure>{t.points === null ? "–" : t.points.toFixed(1)}</Figure>}
+            >
+              {chopTag(story, t.team)}
+            </TeamRow>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Awards({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  if (story.recap.awards.length === 0) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otw-awards">
+      <h2 id="otw-awards">Awards</h2>
+      <ul class="otl-teams otw-awards">
+        {story.awards.flatMap((award) =>
+          award.entries.map((entry) => (
+            <li key={`${award.kind} ${entry.team} ${entry.playerId ?? entry.player ?? ""}`}>
+              <AwardRow
+                story={story}
+                entry={entry}
+                title={`${AWARD_NAMES[award.kind] ?? award.kind}${award.entries.length > 1 ? ", tied" : ""}`}
+              />
+            </li>
+          )),
+        )}
+      </ul>
+    </section>
+  );
+}
+
+/** The awards by the names the recap's own sentences use (story/builtin.py, AWARD_LINES). */
+const AWARD_NAMES: Readonly<Record<string, string>> = {
+  high_score: "High score",
+  low_score: "Low score",
+  left_on_bench: "Most left on the bench",
+  luckiest_win: "Luckiest win",
+  toughest_loss: "Toughest loss",
+  top_starter: "Top starter",
+};
+
+/** One award: a team's disc, or the player's face when a player won it. */
+function AwardRow(props: {
+  readonly story: WeekStory;
+  readonly title: string;
+  readonly entry: StoryAwardEntryOut;
+}): JSX.Element {
+  const { story, title, entry } = props;
+  const team = shownAs(story, entry.team) ?? entry.name;
+  const player = entry.player ?? null;
+  return (
+    <>
+      {player === null ? (
+        <TeamDisc team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
+      ) : (
+        <Pic player={pictured({ ...entry, name: player })} />
+      )}
+      <span class="otl-team-words">
+        <span class="otl-kicker">{title}</span>{" "}
+        <strong class="otl-team-name">{player === null ? team : `${player} (${team})`}</strong>
+      </span>{" "}
+      <Figure>{pts(entry.points)}</Figure>
+    </>
+  );
+}
+
+function Power({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  const rows = story.table.filter((t) => t.rank !== null);
+  if (rows.length === 0) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otw-power">
+      <h2 id="otw-power">Power rankings after week {story.week}</h2>
+      <ol class="otl-teams">
+        {rows.map((t) => (
+          <li key={t.team}>
+            <TeamRow
+              team={t.team}
+              name={listedAs(story, t)}
+              mine={t.team === story.mine}
+              place={t.rank}
+              right={<Move rank={t.rank ?? 0} previous={t.previousRank} />}
+            >
+              <span class="otl-team-sub">
+                {t.record !== null &&
+                  `${t.record.wins}-${t.record.losses}${t.record.ties > 0 ? `-${t.record.ties}` : ""}`}{" "}
+                {t.race !== null && (
+                  <span class="otl-tag">{t.race === "in" ? "In on wins" : "Out on wins"}</span>
+                )}
+              </span>
+            </TeamRow>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Move(props: { readonly rank: number; readonly previous: number | null }): JSX.Element {
+  const by = props.previous === null ? 0 : props.previous - props.rank;
+  const m = movementText(by, props.previous);
+  return (
+    <Figure tone={toneOf(by)}>
+      <span aria-hidden="true">{m.glyph}</span>
+      <span class="otl-sr">{m.words}</span>
+    </Figure>
+  );
+}
+
+function NextWeek({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  if (story.recap.watch === null) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otw-next">
+      <h2 id="otw-next">Next week</h2>
+      <p>{story.recap.watch}</p>
+      <ul class="otl-teams otw-games otw-ahead">
+        {story.nextGames.map((game) => (
+          <li key={game.first}>
+            <span class="otl-game">
+              <GameRows
+                sides={[
+                  {
+                    team: game.first,
+                    name: game.firstName,
+                    points: null,
+                    shown: shownAs(story, game.first),
+                  },
+                  {
+                    team: game.second,
+                    name: game.secondName,
+                    points: null,
+                    shown: shownAs(story, game.second),
+                  },
+                ]}
+                winner={null}
+                mine={story.mine}
+              />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function useCopy(): { said: string; copy: (text: string, what: string) => void } {
+  const [said, setSaid] = useState("");
+  const copy = (text: string, what: string): void => {
+    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+    if (clipboard === undefined) {
+      setSaid("Copying isn't available here.");
+      return;
+    }
+    clipboard.writeText(text).then(
+      () => setSaid(`Copied ${what}.`),
+      () => setSaid("Your browser didn't allow copying."),
+    );
+  };
+  return { said, copy };
+}
+
+/** The group chat's version, at hand in the first screen (issue #1710). */
+function CopyChat({ story }: { readonly story: WeekStory }): JSX.Element {
+  const { said, copy } = useCopy();
+  return (
+    <>
+      <button
+        type="button"
+        class="otl-refresh"
+        onClick={() => copy(story.recap.chat, "the group chat version")}
+      >
+        Copy for the chat
+      </button>
+      <span class="otw-copied" role="status">
+        {said}
+      </span>
+    </>
+  );
+}
+
+function Share({ story }: { readonly story: WeekStory }): JSX.Element {
+  const { said, copy } = useCopy();
+  // It says the page's own headlines once more, so in one column it waits behind a line.
+  const short = useShort();
+  const chat = <p class="otw-chat">{story.recap.chat}</p>;
+  return (
+    <section class="ots-card" aria-labelledby="otw-share">
+      <h2 id="otw-share">Share it</h2>
+      {short ? <More label="Read it first">{chat}</More> : chat}
+      <div class="otw-copy">
+        <button
+          type="button"
+          class="otl-refresh"
+          onClick={() => copy(story.recap.ai, "the facts for your AI")}
+        >
+          Copy for your own AI
+        </button>
+        <span role="status">{said}</span>
+      </div>
+      <p class="otl-note">
+        "Copy for your own AI" puts the week's facts and instructions on your clipboard, to paste
+        into an assistant you already use for a longer, funnier write-up. The team and player names
+        in them go with it, wherever you paste it.
+      </p>
+    </section>
+  );
+}

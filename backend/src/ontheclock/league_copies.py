@@ -43,6 +43,7 @@ from typing import Any, cast
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from ontheclock.api.turns import TooManyWaiting
+from ontheclock.damaged import DataHealth
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, UNDRAFTED_SECONDS, WEEK_SECONDS
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
@@ -480,10 +481,15 @@ class LeagueCopies:
 
 @contextlib.contextmanager
 def opened_copies(
-    path: Path | None, key: DataKey | None, *, max_total_bytes: int | None = None
+    path: Path | None,
+    key: DataKey | None,
+    *,
+    max_total_bytes: int | None = None,
+    health: DataHealth | None = None,
 ) -> Iterator[LeagueCopies | None]:
     """The store for the server's life. ``None``: nothing is kept on disk. A damaged
-    file is removed (everything in it comes back from ESPN) and replaced next start."""
+    file is removed (everything in it comes back from ESPN) and a new one is opened at
+    once; ``health`` is told if that fails too."""
     store = None
     if path is not None and (key is not None or path.exists()):
         try:
@@ -495,6 +501,12 @@ def opened_copies(
             for suffix in ("", "-wal", "-shm"):
                 with contextlib.suppress(OSError):
                     path.with_name(path.name + suffix).unlink(missing_ok=True)
+            try:
+                store = LeagueCopies(path, key=key, max_total_bytes=max_total_bytes)
+            except (sqlite3.Error, OSError) as again:
+                log.warning("espn league copies: unavailable (%s)", type(again).__name__)
+                if health is not None:
+                    health.off.add("espn league copies")
     try:
         yield store
     finally:

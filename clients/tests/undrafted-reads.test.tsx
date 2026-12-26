@@ -33,11 +33,18 @@ describe("oldReadText", () => {
     );
     expect(oldReadText(iso(44.5), NOW)).toContain("44 days ago");
   });
+
+  it("asks for next season's league once a season is over (#1616)", () => {
+    expect(oldReadText(iso(6), NOW, 2026)).toBe("");
+    expect(oldReadText(iso(60), NOW, 2026)).toBe(
+      "Renewed for 2027? Open the new season on ESPN on your computer, and it is here too.",
+    );
+  });
 });
 
 describe("what a 410 means", () => {
   it("is an expired read, not a missing one", () => {
-    expect(failure(410, TOKEN, "never read")).toEqual({ kind: "problem", message: ESPN_EXPIRED });
+    expect(failure(410, TOKEN, "never read")).toEqual({ kind: "stale", message: ESPN_EXPIRED });
     expect(failure(404, TOKEN, "never read")).toEqual({ kind: "problem", message: "never read" });
     expect(ESPN_EXPIRED).toContain("expired");
   });
@@ -57,10 +64,13 @@ describe("what a 410 means", () => {
       Promise.resolve({ status, json: () => Promise.resolve({}) });
     const gone = await loadScouting(reply(410), "https://x.test", "k", "1111", 1000, "espn");
     const never = await loadScouting(reply(404), "https://x.test", "k", "1111", 1000, "espn");
-    expect(gone).toMatchObject({ kind: "problem", message: expect.stringContaining("expired") });
+    expect(gone).toMatchObject({
+      kind: "problem",
+      message: expect.stringContaining("a fresh look"),
+    });
     expect(never).toMatchObject({
       kind: "problem",
-      message: expect.stringContaining("No ESPN read"),
+      message: expect.stringContaining("haven't read"),
     });
   });
 });

@@ -35,7 +35,8 @@ held in person (see [DRAFT_DAY.md](DRAFT_DAY.md)). `POST /api/v1/practice` with 
 computer seats: `POST .../pick` puts the player on whichever team is on the clock, and the panel
 on the page is the live one, fed by the same `PracticeSource`.
 
-- **Undo**: `POST .../undo` takes back the last pick (by-hand drafts only; refused at pick 1 and
+- **Undo**: `POST .../undo` takes back the last pick (against
+  computer teams: see "Taking a pick back" below; refused at pick 1 and
   once the draft is full). It sends `PicksInvalidated` through the source, so the hub rebuilds the
   pick model from the board; the source's `fetch_picks` follows it for a reader that joins later.
 - **Start again**: the state's `entered` lists the player ids in order. The page keeps them in
@@ -47,6 +48,9 @@ on the page is the live one, fed by the same `PracticeSource`.
   `unlisted` fills a pick with someone the list lacks (kept in `entered` as `unlisted`); a league
   whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
   aren't read (said in the draft's notes).
+- **What a league practice leaves out**: a computer draft of a league that has keepers, or
+  (in a snake) traded picks for the draft still to come, says so in its notes. A league auction
+  with less than $1 a roster spot is refused when practice starts (422).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
   with a 409 and a message if only by-hand drafts are left to make room, and the page offers to end
   them after asking: `DELETE .../by-hand` ends the account's by-hand drafts, 200 `{ended: n}`); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
@@ -83,8 +87,7 @@ account); `GET /api/v1/practice/espn-leagues` lists them on the page's "My ESPN 
 mode, and a draft started with `espnLeague` takes the league's draft type, teams,
 roster, scoring, draft order (random where none is set yet; an offline draft practices
 as a snake) and team names. It is then held like a chosen-settings draft (Sleeper's
-players, no league to read past drafts from), so every computer seat starts from the
-average drafter: past ESPN seasons are not used here yet. Deleting the account forgets
+players, no league to read past drafts from), so the computer teams pick like average managers: past ESPN seasons are not used here yet. Deleting the account forgets
 its leagues. The extension must be rebuilt for the new message.
 
 **One league on every page (#993).** The same read also gives the prep pages their league.
@@ -165,13 +168,66 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
 - A league in the address is for that visit and can be left: "Your league's settings" practices with
   the bar's numbers instead (an unsent ESPN league or an unreadable Sleeper one never blocks the
   page), and choosing another league in the bar replaces the address's.
-- The practice route takes a bench up to 20, up to 3 flex spots, a budget from $50 to $1000 and
-  a TE premium up to 2 (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test).
-  "Your league" can hold more, so the settings are brought inside those limits and a line says
-  so. The budget is sent for an auction only. The route always starts 2 RB, 2 WR, 1 TE and
-  1 DEF and counts 4-point passing touchdowns; a line says so when the league differs.
+- The practice route takes the league's own lineup and bench slot by slot (`slots`, the names
+  "Your league" uses) and its passing touchdown value (`passTd`, 4 or 6). Limits
+  (`PracticeSettings`; `clients/src/practice/fit.ts`, kept equal by a test): 1 to 20 starting
+  slots, at most 10 of one, a bench up to 20, 36 starting and bench slots together, a budget
+  from $50 to $1000 and a TE premium up to 2. "Your league" can hold more, so the settings are
+  brought inside those limits and a line says so. The budget is sent for an auction only.
+  Without `slots` the route starts the usual lineup built from `lineup`, `flex`, `bench` and
+  `kicker`.
 - By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
   "Your league", since by hand it is a fact about the real room.
+- **The draft spot above Start** (`practice/Spot.tsx`, #1370) is for this draft only: it opens on the
+  spot in "Your league" and never changes it. With none saved it is "Random spot", or in a league's
+  own snake draft the league's spot (no random one there). It is not there in an auction, by hand, or for a
+  Sleeper league only the address names (the page doesn't know whether that one is an auction).
+  On a computer the drawn board shows the chosen spot, and a click on a column chooses it. The
+  choice survives the trip to sign in (`kept-settings.ts`).
+
+## The end of a draft, and the next one
+
+- **The card at the end** (`practice/Finished.tsx`): the grade, the place in the power ranking and
+  the playoff odds from the report, against the person's other drafts of the same kind (the same
+  league, or the same settings: `kindOf` in `practice/past-list.ts`; the draft spot doesn't count), and
+  **Draft again** with the same settings from the same spot, another one, or a random one. In a
+  league's snake draft, "no spot asked" is the league's own order; another spot swaps the
+  person with the team that has it, for this practice only (a note says so, and nothing is
+  written to the league). A spot the league doesn't have is refused (422), and so is one with
+  a draft entered by hand. Auctions have no spots.
+- **Past drafts** (`practice/past-list.ts`, `practice/Past.tsx`): the last 30 finished drafts are kept
+  in this browser only (`ontheclock.practice.past.v1`) and listed under the Start button. What the
+  draft on the screen was started with is in `ontheclock.practice.last.v1`, so Draft again also
+  works after a reload. Signing out clears both; the server stores nothing.
+- **Draft board** (`practice/DraftBoard.tsx`): teams across, rounds down (in an auction, each
+  team's players in the order bought). It is drawn from the board the live channel already sends.
+- **Taking a pick back** (`PracticeDraft.undo`, the Undo button by "New draft"): in a snake draft
+  against computer teams, `POST .../undo` takes the person's own last pick back with every pick
+  made after it, up to 20 times a draft. The draft keeps the pick model's state from just before
+  each of the person's picks, so nothing is worked out again and the room keeps its taste; the
+  other teams then draw afresh and may pick differently, and the page says so. Not in an auction,
+  and not once the draft is over.
+- **Finish for me** (`practice/Autopilot.tsx`): the page presses the panel's own first choice on
+  every turn (in an auction: bids what the panel says, or passes), one call at a time and at most
+  one every 0.4 s, which keeps an auction of 180 sales under the server's 240 requests a minute;
+  the list of players isn't read again while it runs. It stops on Stop, on any refusal, and after
+  30 s without advice. The number of players it took is kept with the draft and shown.
+- **The auction on the page**: the bid sits under the advice (`Bidding`,
+  `practice/Auction.tsx`); when the advice is to let him go, Pass is the amber button. The end
+  card says where the money went, by position (`Spent`, `practice/Finished.tsx`).
+- **Skip ahead** (the same file, auctions, while a player is up): the page passes on this player and
+  on the ones after him, and stops at the first one within reach, meaning the most to bid on him
+  is at least his likely price, or when it is the person's turn to put a player up. It never bids.
+  Having a number to bid is no reason to stop: the panel names one for most players (about 145 of
+  180 sales in two measured auctions), nearly always under the likely price. A player with no
+  likely price is worth a look, so it stops there too.
+- **Hide advice** (`practice/alone.ts`, `practice/Covered.tsx`, snake drafts): the panel keeps
+  running, the page covers it and takes the advised player's button away. Each pick made that way
+  is kept beside the panel's first choice for that turn, in the browser with the draft, and the
+  end card says "you and the advice agreed on N of M picks" with the picks that
+  differed; Past drafts gives the count. Picks by "Finish for me" don't count. The choice to hide holds for the next draft.
+- **One-tap bid**: with nothing typed, the Bid button bids the panel's number and says it
+  ("Bid up to $45": a ceiling, he goes for $1 over the next team's most). With no number, or a player to let go, it asks for one as before.
 
 ## When a draft has ended, and where a new one opens
 
@@ -182,3 +238,31 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   line stay.
 - A new draft opens at the top of the page, once per draft and never on a pick, so the panel's
   best pick is on the first screen of a phone (browser test `practice-top.e2e.mjs`).
+
+## Trying a draft without an account
+
+A stranger will be able to make four picks before signing up (issues #1184 to #1188).
+The server does not work anything out for them: it plays every path once, in quiet time,
+and saves the answers, the "pack" (`backend/src/ontheclock/trydraft/`). 12 teams, PPR,
+one QB and one flex, spot 6, four choices a turn (our first three and the best player
+left by ADP), so 85 boards and 256 endings. After the fourth pick the other rounds are
+filled by ADP and the finished team gets the ordinary draft report.
+
+A pack holds only names, positions, NFL teams and our own worked-out numbers: no
+projections, ADP, injury status, research findings or news (`trydraft/pack.py` lists
+every field). Expert ranks and live news are never asked. It is made once a day from
+1 July to 15 September and once a week otherwise, and when the season or the pick
+models change; only while no draft is in use, at about half a CPU. A try that fails or
+takes over three hours keeps the last pack and waits a day. `ONTHECLOCK_TRY_DRAFT_PACK=true`
+turns the making on, and `/healthz` says when the pack was made (`tryDraftPack`).
+
+The page is `/app/try/` (`clients/src/try/`). Its place is in the address
+(`?d=<pack>.<path>`), so reload and Back work, and it stores nothing in the browser. It
+says the reasons with the live panel's own words (`reasonsFor`). It fills stand-ins for
+projected points, which a pack leaves out and the page never shows.
+
+After signing in, the Practice page (`?try=<pack>.<path>`) offers to go on with the same
+draft. `POST /api/v1/practice/from-try` takes `{pack, path}` only: the picks and the room's
+seed come from the server's own pack, placed one by one on an empty board, so the room is
+the one that was tried. It counts as one of the account's practice drafts, answers 404
+with `try_draft` off and 410 when the pack is gone or a player on it can't be taken.

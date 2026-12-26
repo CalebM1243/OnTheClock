@@ -11,7 +11,10 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, time, timedelta
 
-from ontheclock.alerts_push.order import only_after, stands
+from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.night import waking
+from ontheclock.alerts_push.order import only_after, span, stands
+from ontheclock.alerts_push.words import PICKUPS_LOCKED
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.matchup import EASTERN, Slate
 
@@ -38,17 +41,23 @@ def window_before(run: datetime) -> tuple[datetime, datetime]:
         day -= timedelta(days=1)
 
 
-def tonight(now: datetime) -> datetime | None:
-    """The end of tonight's window when ``now`` is inside it, else ``None``."""
-    local = now.astimezone(EASTERN)
-    start = datetime.combine(local.date(), START, tzinfo=EASTERN)
-    end = datetime.combine(local.date(), END, tzinfo=EASTERN)
-    return end if start <= now <= end else None
+def tonight(now: datetime, zone: str = "") -> datetime | None:
+    """The end of tonight's Eastern window when ``now`` is in it, else ``None``. For a
+    person whose ``zone`` has that window in their night, "in it" is the half hour from
+    9 PM their time before it (:func:`~ontheclock.alerts_push.night.waking`)."""
+    today = now.astimezone(EASTERN).date()
+    for day in (today, today + timedelta(days=1)):
+        start = datetime.combine(day, START, tzinfo=EASTERN)
+        end = datetime.combine(day, END, tzinfo=EASTERN)
+        opens, closes = waking(start, end, zone)
+        if opens <= now <= closes:
+            return end
+    return None
 
 
-def is_due(now: datetime, run: datetime) -> bool:
+def is_due(now: datetime, run: datetime, zone: str = "") -> bool:
     """Whether ``run`` is the one this evening's window is for."""
-    end = tonight(now)
+    end = tonight(now, zone)
     return end is not None and window_before(run)[1] == end
 
 
@@ -93,30 +102,26 @@ def espn_run(dates: Iterable[int | None], now: datetime, free: int) -> datetime 
     return datetime.fromtimestamp(best / 1000, tz=EASTERN)
 
 
-def _span(last_week: bool) -> str:
-    return "this week" if last_week else "over the next weeks"
-
-
 def _line(move: WaiverMove, last_week: bool = False) -> str:
     verb = "Add" if move.addable == "now" else "Claim"
-    text = f"{verb} {move.add.name}"
+    text = f"{verb} {player_name(move.add)}"
     if move.drop is not None:
-        text += f", drop {move.drop.name}"
+        text += f", drop {player_name(move.drop)}"
     elif move.to_ir is not None:
-        text += f", move {move.to_ir.name} to IR"
+        text += f", move {player_name(move.to_ir)} to IR"
     if move.bid is not None:
         text += f", bid ${move.bid}"
     start = ", from next week" if move.from_next_week else ""
-    text = f"{text} (+{move.gain:.1f} {_span(last_week)}{start})."
+    text = f"{text} (+{move.gain:.1f} {span(move, last_week)}{start})."
     note = only_after(move)
     return f"{text} {note}" if note else text
 
 
 def _stream(swap: WaiverStream) -> str:
     verb = "add" if swap.addable == "now" else "claim"
-    text = f"Defense this week: {verb} {swap.add.name}"
+    text = f"Defense this week: {verb} {player_name(swap.add)}"
     if swap.drop is not None:
-        text += f", drop {swap.drop.name}"
+        text += f", drop {player_name(swap.drop)}"
     elif swap.needs_drop:
         text += ", drop someone to make room"
     if swap.bid is not None:
@@ -166,6 +171,8 @@ def evening_lines(
         return []
     if advice.ir_returns:
         lines.insert(0, f"First move {advice.ir_returns[0].player.name} out of IR.")
+    if advice.over_roster is not None:
+        lines.insert(0, PICKUPS_LOCKED)
     return lines
 
 
