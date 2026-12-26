@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LikelyPick, ScoutingReport } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
-import { saveChoice } from "../src/league/load";
+import { saveChoice, YAHOO_404, YAHOO_DOWN } from "../src/league/load";
+import { rememberEspn, rememberPlatform, rememberYahoo } from "../src/site/league-link";
 import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
 import { loadScouting, looksLikeReport, shareText } from "../src/scouting/load";
 import {
@@ -112,6 +113,79 @@ describe("wording", () => {
     expect(looksLikeReport(REPORT)).toBe(true);
     expect(looksLikeReport(null)).toBe(false);
     expect(looksLikeReport({ ...REPORT, earlyRounds: "2" })).toBe(false);
+  });
+});
+
+describe("a Yahoo league", () => {
+  const YAHOO = "461000006288";
+  const SAID = { detail: "What the server said." };
+  const onYahoo = () => {
+    const storage = memory();
+    rememberPlatform(storage, "yahoo");
+    rememberYahoo(storage, { leagueId: YAHOO, name: "Yahoo Friends" });
+    return storage;
+  };
+
+  it("is scouted while it is the league chosen last, with Yahoo named as the source", async () => {
+    const asked: string[] = [];
+    const answer = answering(200, { ...REPORT, platform: "yahoo", earlyRounds: 0 });
+    const fetchFn: LeagueFetch = (url, init) => {
+      asked.push(url);
+      return answer(url, init);
+    };
+    render(<ScoutingApp serverUrl={SERVER} storage={onYahoo()} fetch={fetchFn} />);
+    await screen.findByRole("article", { name: "Gridiron Gang" });
+    expect(asked.filter((url) => url.includes("scouting"))).toEqual([
+      `${SERVER}/api/v1/yahoo/leagues/${YAHOO}/scouting`,
+    ]);
+    const row = screen.getByRole("region", { name: "Your league" });
+    expect(within(row).getByText("Yahoo Friends")).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Change" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Fantasy data provided by Yahoo Fantasy" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/who they may take first/)).toBeNull(); // no predicted picks yet
+  });
+
+  it("gives way to a league chosen later", async () => {
+    const storage = onYahoo();
+    rememberEspn(storage, "111");
+    rememberPlatform(storage, "espn");
+    render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={answering(200, REPORT)} />);
+    await screen.findByRole("article", { name: "Gridiron Gang" });
+    expect(screen.queryByText("Yahoo Friends")).toBeNull();
+    expect(screen.queryByText("Fantasy data provided by Yahoo Fantasy")).toBeNull();
+  });
+
+  it("offers to connect Yahoo when it isn't connected", async () => {
+    const fetchFn = answering(424, { detail: "Connect your Yahoo account first." });
+    render(<ScoutingApp serverUrl={SERVER} storage={onYahoo()} fetch={fetchFn} />);
+    expect(await screen.findByRole("link", { name: "Connect Yahoo" })).toBeTruthy();
+  });
+
+  it("says when Yahoo is down or the league is gone", async () => {
+    const ask = (status: number) =>
+      loadScouting(answering(status, SAID), SERVER, "", YAHOO, undefined, "yahoo");
+    expect(await ask(503)).toEqual({ kind: "problem", message: YAHOO_DOWN });
+    expect(await ask(404)).toEqual({ kind: "problem", message: YAHOO_404 });
+  });
+
+  it("says a league without an earlier draft has nothing yet, and never offers its own practice", async () => {
+    const none = {
+      ...REPORT,
+      seasonsRead: [],
+      leaguemates: REPORT.leaguemates.map((m) => ({
+        ...m,
+        seasons: 0,
+        habits: [],
+        earlyPicks: [],
+      })),
+    };
+    render(<ScoutingApp serverUrl={SERVER} storage={onYahoo()} fetch={answering(200, none)} />);
+    expect(await screen.findByText("No past drafts to learn from yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Practice draft" }).getAttribute("href")).toBe(
+      "/app/practice/",
+    );
   });
 });
 

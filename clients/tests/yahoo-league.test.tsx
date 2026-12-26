@@ -38,13 +38,18 @@ import { leftOutText } from "../src/league/YahooLeague";
 import { forgetAccountProbe, probeAccount } from "../src/site/account-probe";
 import { ConnectYahoo } from "../src/site/ConnectYahoo";
 import {
+  leagueOnLeaguePage,
+  loadSetupWithLeague,
   nameYahoo,
   rememberPlatform,
   rememberSleeper,
   rememberYahoo,
+  writeLeagueToSetup,
 } from "../src/site/league-link";
 import { loadSetup, saveSetup, SETUP_KEY } from "../src/site/league-setup";
+import { LAST_READ_KEY, rememberRead } from "../src/site/last-read";
 import { rememberFacts } from "../src/site/ready";
+import { practiceHref } from "../src/site/practice-link";
 import { Problem } from "../src/site/Problem";
 import { YAHOO_AGAIN, YAHOO_FIRST } from "../src/site/problem-words";
 import { clearSavedLeague } from "../src/site/saved-league";
@@ -227,6 +232,7 @@ describe("under every tab of a Yahoo league", () => {
     switched(true);
     const store = chosen();
     saveYahooChoice(store, { leagueId: YAHOO, name: "" });
+    writeLeagueToSetup(store);
     const format = { name: "Made-up League", unmatched: [], scoringNotRead: 0 };
     const { urls, fetch } = server({ "/format": answer(200, format) });
     view(store, fetch);
@@ -234,6 +240,7 @@ describe("under every tab of a Yahoo league", () => {
       expect(document.querySelector(".otl-bar strong")?.textContent).toBe("Made-up League"),
     );
     expect(loadYahooChoice(store)?.name).toBe("Made-up League");
+    expect(loadSetup(store).source).toEqual({ kind: "yahoo", id: YAHOO, name: "Made-up League" });
     const formats = (): number => urls.filter((u) => u.endsWith("/format")).length;
     const asked = formats();
     await new Promise((done) => setTimeout(done, 50));
@@ -371,6 +378,14 @@ describe("the saved Yahoo league", () => {
     expect(chosenLeague(store, "espn")).toBeNull();
     clearSavedLeague(store, null);
     expect(chosenLeague(store, "yahoo")).toBeNull();
+  });
+
+  it("is what the prep pages are on, and Practice opens on it through Your league", () => {
+    const store = new Store();
+    saveYahooChoice(store, { leagueId: YAHOO, name: "x" });
+    store.setItem("ontheclock.league.platform.v1", "yahoo");
+    expect(leagueOnLeaguePage(store)).toEqual({ kind: "yahoo", id: YAHOO, name: "x" });
+    expect(practiceHref("yahoo", YAHOO)).toBe("/app/practice/");
   });
 });
 
@@ -583,6 +598,12 @@ describe("connecting on the account page", () => {
     rememberYahoo(store, { leagueId: YAHOO, name: "Made-up League" });
     rememberPlatform(store, "yahoo");
     rememberFacts(store, `yahoo:${YAHOO}`, { dateMs: null, readAt: null, drafted: true });
+    expect(store.getItem(SETUP_KEY)).toContain("Made-up League");
+    // What the prep pages kept of the league's last read goes too; a Sleeper league's stays.
+    const yahooRead = { source: { kind: "yahoo", id: YAHOO } } as const;
+    rememberRead(store, yahooRead, false);
+    rememberRead(store, { source: { kind: "sleeper", id: "1180208371531350016" } }, false);
+    expect(store.getItem(LAST_READ_KEY)).toContain(YAHOO);
     const draft = { name: "Made-up League", draftId: null, start: 1, onNow: false };
     const home = { ...draft, platform: "sleeper", leagueId: "1180208371531350016", name: "Home" };
     store.setItem(
@@ -612,6 +633,10 @@ describe("connecting on the account page", () => {
     expect(store.getItem(KIND_KEY)).toBe('{"espn:1":true}');
     for (const [key, [, left]] of Object.entries(lines)) expect(store.getItem(key)).toBe(left);
     expect(loadPlatform(store)).toBe("sleeper");
+    expect(loadSetupWithLeague(store).source).toMatchObject({ kind: "sleeper", name: "Home" });
+    expect(Object.keys(JSON.parse(store.getItem(LAST_READ_KEY) ?? "{}") as object)).toEqual([
+      "sleeper:1180208371531350016",
+    ]);
     store.clear();
   });
 

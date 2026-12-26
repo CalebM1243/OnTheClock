@@ -1,5 +1,5 @@
 /** The Sleeper league and username this browser already knows, so nobody types them twice. */
-import { loadChoice, validUsername } from "../league/load";
+import { chosenLeague, loadChoice, validUsername } from "../league/load";
 import { isDynasty, saidAnyway, startsFresh } from "../site/league-kind";
 import { leagueOnLeaguePage, SLEEPER_USER_KEY } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
@@ -9,6 +9,7 @@ interface Store {
 }
 
 export interface KnownLeague {
+  readonly site: "sleeper" | "yahoo";
   readonly id: string;
   readonly user: string;
   readonly name: string | null;
@@ -29,19 +30,25 @@ export function knownUser(store: Store, leagueId: string | null): string {
 }
 
 /** The league "Your league" names, or the League page's when it names none. `null` for an
- * ESPN league, no league, or no username to read it with. */
+ * ESPN league, no league, or a Sleeper league with no username to read it with (a Yahoo
+ * league needs none). */
 export function knownLeague(
   store: Store & { setItem(k: string, v: string): void },
   setup: LeagueSetup,
 ): KnownLeague | null {
   try {
     const source = setup.source.kind === "typed" ? leagueOnLeaguePage(store) : setup.source;
+    if (source.kind === "yahoo") {
+      const chosen = chosenLeague(store, "yahoo");
+      const named = chosen?.leagueId === source.id ? chosen.name : undefined;
+      return { site: "yahoo", id: source.id, user: "", name: source.name ?? named ?? null };
+    }
     if (source.kind !== "sleeper") return null;
     const user = knownUser(store, source.id);
     if (user === "") return null;
     const choice = loadChoice(store);
     const chosen = choice?.leagueId === source.id ? choice.name : undefined;
-    return { id: source.id, user, name: source.name ?? chosen ?? null };
+    return { site: "sleeper", id: source.id, user, name: source.name ?? chosen ?? null };
   } catch {
     return null;
   }

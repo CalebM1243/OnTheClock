@@ -1,6 +1,6 @@
 /**
- * Fetching a league's scouting report (`GET /api/v1/{sleeper|espn}/leagues/{league}/scouting`)
- * and what each answer means for the page. A Sleeper report is made on request; an ESPN
+ * Fetching a league's scouting report (`GET /api/v1/{sleeper|espn|yahoo}/leagues/{league}/scouting`)
+ * and what each answer means for the page. A Sleeper or Yahoo report is made on request; an ESPN
  * one is the report the server kept from the extension's last read of the league page.
  * No browser globals here: the page passes its own `fetch`.
  */
@@ -8,10 +8,16 @@ import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { siteDown } from "../site/problem-words";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
-import type { LeagueFetch, Platform as LeaguePlatform } from "../league/load";
+import {
+  CONNECT_YAHOO,
+  connectYahoo,
+  YAHOO_404,
+  YAHOO_DOWN,
+  type LeagueFetch,
+  type Platform,
+} from "../league/load";
 
-/** Scouting reads Sleeper and ESPN leagues only. */
-export type Platform = Exclude<LeaguePlatform, "yahoo">;
+export type { Platform };
 
 export type Scouted =
   | { readonly kind: "ok"; readonly report: ScoutingReport }
@@ -26,6 +32,7 @@ const NOT_FOUND: Record<Platform, string> = {
   espn:
     "We haven't read this league's past drafts yet. Open the league on ESPN with the " +
     "extension on, then look again.",
+  yahoo: YAHOO_404,
 };
 const EXPIRED =
   "We need a fresh look at this league's past drafts. Open the league on ESPN with the " +
@@ -33,6 +40,7 @@ const EXPIRED =
 const UNAVAILABLE: Record<Platform, string> = {
   sleeper: "Sleeper isn't answering, or something went wrong on our side. Try again soon.",
   espn: "Something went wrong on our side. Try again soon.",
+  yahoo: YAHOO_DOWN,
 };
 const UNEXPECTED = BAD_ANSWER;
 
@@ -68,6 +76,8 @@ export async function loadScouting(
         if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
         return { kind: "needs-key", wrongKey: token !== "" };
       }
+      if (answer.status === CONNECT_YAHOO && platform === "yahoo")
+        return connectYahoo(await answer.json().catch(() => null));
       if (answer.status === 404) return { kind: "problem", message: NOT_FOUND[platform] };
       if (answer.status === 410 && platform === "espn")
         return { kind: "problem", message: EXPIRED };
