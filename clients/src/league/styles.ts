@@ -31,7 +31,7 @@ export const LEAGUE_CSS = `
 .otl-age { color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
 .otl-age .otl-refresh { margin-left: auto; }
 .otl-news { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
-.ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-sm); margin: var(--ot-space-2) 0 var(--ot-space-3); }
+.ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-base); margin: var(--ot-space-2) 0 var(--ot-space-3); }
 .ots-frame .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: var(--ot-text-sm); }
 .ots-frame .otl-table th, .ots-frame .otl-table td { padding: var(--ot-space-2); white-space: normal; vertical-align: middle; }
 .ots-frame .otl-table th:first-child, .ots-frame .otl-table td:first-child { padding-left: 0; }
@@ -75,7 +75,7 @@ export const LEAGUE_CSS = `
 .otl-bar-text p span { display: inline-block; max-width: 100%; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-bar-line .ot-btn { flex: none; }
 .ots-cardshare-open { align-self: flex-start; margin-top: var(--ot-space-3); }
-.otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-bar-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otl-headpick, .otl-back-title { display: none; }
 @media (max-width: 720px) {
   .ots-frame:has(.otl-headpick) { position: relative; }
@@ -149,13 +149,16 @@ export const LEAGUE_CSS = `
 .ots-card .otl-more .otl-note { margin-top: 0; }
 .ots-card > .otl-note + .ot-btn { margin-top: var(--ot-space-3); }
 .otl-sure-fold > summary { gap: 0 var(--ot-space-1); }
-.otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-sm); color: var(--ot-text-2); font-weight: 600; }
+.otl-sure { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-base); color: var(--ot-text-2); font-weight: 600; }
 .otl-slow { color: var(--ot-muted); }
 .otl-draft-links { display: flex; flex-wrap: wrap; gap: 11px; }
 .otl-stale p { color: var(--ot-text-2); }
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-none { gap: var(--ot-space-2); } .otl-none p { margin: 0; max-width: 52ch; } .otl-none a { white-space: nowrap; } @media (pointer: coarse) { .otl-none a { display: inline-block; padding: 12px 0; margin: -12px 0; } }
-.ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
+/* A note is a sentence, so it is set in the body size; a note that is a caption beside a title
+ * or a figure (a span, or the lines under the score card's chance bar) stays small. */
+.ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-base); margin: var(--ot-space-3) 0 0; }
+.ots-card :where(span).otl-note, .ots-card.otl-match > .otl-note { font-size: var(--ot-text-sm); }
 section.otl-over { border-color: var(--ot-bad); border-width: 2px; background: linear-gradient(var(--ot-bad-bg) 0 0) var(--ot-surface); flex: 0 0 auto; }
 section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-over > p { margin: var(--ot-space-2) 0 0; }
@@ -217,7 +220,7 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}
 ${TEAM_CSS}
-${PLAYER_PIC_CSS}.otl-yahoo { margin: var(--ot-space-6) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+${PLAYER_PIC_CSS}.otl-yahoo { margin: var(--ot-space-6) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ot-sitefoot-lead { flex: 0 0 100%; grid-column: 1 / -1; margin: 0; text-align: center; }
 .ot-sitefoot .otl-yahoo-from:is(:hover, :focus-visible) { text-decoration: underline; }
 `;

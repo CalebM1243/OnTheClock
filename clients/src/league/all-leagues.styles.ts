@@ -47,8 +47,8 @@ export const ALL_LEAGUES_CSS = `
 .ola-worth small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 600; }
 .ots-card .ola-news { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-card .ola-news[data-wait] > span { color: transparent; border-radius: var(--ot-radius-sm); background: var(--ot-waiting); }
-.ots-card .ola-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.ola-again { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.ots-card .ola-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
+.ola-again { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .ola-wait { display: flex; flex-direction: row; align-items: flex-start; gap: var(--ot-space-3); min-height: 100px; }
 .ola-check { align-self: flex-start; }
 .ola-other { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); }

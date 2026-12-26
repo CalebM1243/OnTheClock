@@ -397,7 +397,7 @@ export const POWER_CSS = `
 .otl-down { color: var(--ot-bad); }
 .otl-same { color: var(--ot-muted); }
 .otl-power-all { min-width: 3.5em; color: var(--ot-text-2); font-size: var(--ot-text-sm); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ots-card .otl-power-blurb { grid-column: 3 / -1; margin: 0 0 var(--ot-space-1); padding-left: var(--ot-space-3); border-left: 2px solid var(--ot-line-strong); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; overflow-wrap: anywhere; }
+.ots-card .otl-power-blurb { grid-column: 3 / -1; margin: 0 0 var(--ot-space-1); padding-left: var(--ot-space-3); border-left: 2px solid var(--ot-line-strong); color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.35; overflow-wrap: anywhere; }
 .otl-power-line { display: block; }
 @media (max-width: 699px) {
   /* Two lines: the record under the name, the chart under the points. */
