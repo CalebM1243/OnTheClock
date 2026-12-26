@@ -43,12 +43,13 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-help-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.6; overflow-wrap: anywhere; }
 .otv-help[data-wait] { border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 /* A short phone still shows the button to the site under it. */
-@media (max-width: 699px) and (max-height: 720px) { .otv-body:has(.otv-help) { gap: var(--ot-space-3); } .otv-body:has(.otv-help) .otv-plot { height: 90px; } }
+@media (max-width: 699px) and (max-height: 720px) { .otv-body:has(.otv-help) { gap: var(--ot-space-3); } .otv-body:has(.otv-help) .otv-plot { height: 90px; } .otv-body:has(.otv-help):has(.otv-did) .otv-plot { height: 72px; } }
 .otv-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--ot-space-3); }
 .otv-chart h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
 .otv .otv-read { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otv-read strong { color: var(--ot-text); }
 .otv-chart { --bar: color-mix(in srgb, var(--ot-text) var(--lift), var(--club)); }
+.otv .otv-did { margin: 2px 0 0; min-height: 1.45em; min-height: 1lh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otv-bars { margin: var(--ot-space-3) calc(-1 * var(--ot-space-4)) 0; padding: 0 var(--ot-space-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding: 0 var(--ot-space-4); touch-action: pan-x pan-y; cursor: default; }
 /* A mouse needs something to drag. */
 @media (hover: hover) and (pointer: fine) { .otv-bars { scrollbar-width: thin; scrollbar-color: var(--ot-line-strong) transparent; } }

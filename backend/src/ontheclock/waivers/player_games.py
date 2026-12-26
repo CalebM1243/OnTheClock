@@ -5,6 +5,7 @@ league's scoring, from the season the waiver page already holds
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
@@ -28,6 +29,8 @@ class PlayedWeek:
     """``None``: he has no points that week (on a bye, hurt, or never got in)."""
     bye: bool
     """His team had no game that week."""
+    line: str | None = None
+    """What he did in the game, in words (:func:`stat_line`); ``None`` when not known."""
 
 
 @dataclass(frozen=True)
@@ -41,12 +44,99 @@ class SeasonLine:
     """How many of them have played."""
 
 
-def played_weeks(stats: SeasonStats, player_id: str) -> tuple[PlayedWeek, ...]:
-    """Every week behind us, week 1 first."""
+def played_weeks(
+    stats: SeasonStats, player_id: str, lines: Mapping[int, Mapping[str, float]] | None = None
+) -> tuple[PlayedWeek, ...]:
+    """Every week behind us, week 1 first. ``lines``: his own stats by week, where held."""
     return tuple(
-        PlayedWeek(week, stats.shown_points(week).get(player_id), _bye(stats, player_id, week))
+        PlayedWeek(
+            week,
+            points := stats.shown_points(week).get(player_id),
+            _bye(stats, player_id, week),
+            None if points is None or not lines or week not in lines else stat_line(lines[week]),
+        )
         for week in range(1, stats.weeks + 1)
     )
+
+
+def _count(stats: Mapping[str, float], name: str) -> int:
+    value = stats.get(name, 0.0)
+    return round(value) if math.isfinite(value) else 0
+
+
+def _scores(count: int, word: str = "TD") -> list[str]:
+    return [f"{count} {word}"] if count else []
+
+
+def _passing(stats: Mapping[str, float]) -> tuple[int, str] | None:
+    tried = _count(stats, "pass_att")
+    if tried <= 0:
+        return None
+    yards = _count(stats, "pass_yd")
+    parts = [f"{_count(stats, 'pass_cmp')}/{tried} pass", f"{yards} yds"]
+    parts += _scores(_count(stats, "pass_td")) + _scores(_count(stats, "pass_int"), "INT")
+    return yards, ", ".join(parts)
+
+
+def _rushing(stats: Mapping[str, float]) -> tuple[int, str] | None:
+    carries = _count(stats, "rush_att")
+    if carries <= 0:
+        return None
+    yards = _count(stats, "rush_yd")
+    parts = [f"{carries} car", f"{yards} yds"]
+    return yards, ", ".join(parts + _scores(_count(stats, "rush_td")))
+
+
+def _receiving(stats: Mapping[str, float]) -> tuple[int, str] | None:
+    caught, thrown = _count(stats, "rec"), _count(stats, "rec_tgt")
+    if caught <= 0 and thrown <= 0:
+        return None
+    yards = _count(stats, "rec_yd")
+    catches = f"{caught} rec"
+    # A source without targets still has the catches.
+    if thrown >= caught and thrown > 0:
+        catches += f" ({thrown} tgt)"
+    return yards, ", ".join([catches, f"{yards} yds", *_scores(_count(stats, "rec_td"))])
+
+
+def _kicking(stats: Mapping[str, float]) -> str | None:
+    goals, points = _count(stats, "fga"), _count(stats, "xpa")
+    made, extra = _count(stats, "fgm"), _count(stats, "xpm")
+    parts = []
+    if max(goals, made) > 0:
+        parts.append(f"{made}/{max(goals, made)} FG")
+    if max(points, extra) > 0:
+        parts.append(f"{extra}/{max(points, extra)} XP")
+    return ", ".join(parts) or None
+
+
+def _defending(stats: Mapping[str, float]) -> str | None:
+    if "pts_allow" not in stats:
+        return None
+    sacks, taken = _count(stats, "sack"), _count(stats, "int") + _count(stats, "fum_rec")
+    parts = [f"{_count(stats, 'pts_allow')} pts allowed"]
+    parts += _scores(sacks, "sack" if sacks == 1 else "sacks")
+    parts += _scores(taken, "takeaway" if taken == 1 else "takeaways")
+    return ", ".join(parts + _scores(_count(stats, "def_td")))
+
+
+def _snaps(stats: Mapping[str, float]) -> str | None:
+    his, all_of = stats.get("off_snp", 0.0), stats.get("tm_off_snp", 0.0)
+    if not (math.isfinite(his) and math.isfinite(all_of)) or his <= 0.0 or all_of < his:
+        return None
+    return f"{round(100 * his / all_of)}% snaps"
+
+
+def stat_line(stats: Mapping[str, float]) -> str | None:
+    """What he did in one game, in a line short enough for a phone: "6 rec (8 tgt),
+    94 yds, 1 TD · 3 car, 12 yds · 81% snaps", the part with the most yards first. A club's defense
+    and a kicker get theirs. ``None`` when the row has none of it (a defender, say)."""
+    ways = [found for found in (_passing(stats), _rushing(stats), _receiving(stats)) if found]
+    parts = [words for _, words in sorted(ways, key=lambda way: -way[0])]
+    if not parts:
+        parts = [words for words in (_kicking(stats), _defending(stats)) if words]
+    snaps = _snaps(stats) if parts else None
+    return " \u00b7 ".join([*parts, *([snaps] if snaps else [])]) or None
 
 
 def _bye(stats: SeasonStats, player_id: str, week: int) -> bool:

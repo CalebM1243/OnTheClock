@@ -1515,6 +1515,7 @@ export interface PlayerAnswer {
 
 export interface PlayerGame {
   readonly bye: boolean;
+  readonly line?: string;
   readonly points: number | null;
   readonly week: number;
 }

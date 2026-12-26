@@ -8304,6 +8304,18 @@
       "title": "Bye",
       "type": "boolean"
      },
+     "line": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line",
+      "x-omitted": true
+     },
      "points": {
       "anyOf": [
        {

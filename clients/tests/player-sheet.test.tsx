@@ -421,6 +421,31 @@ describe("the weeks", () => {
       "Week 4: 13.2 expected",
     ]);
     expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
+    // An answer without what he did in each game has no line for it.
+    expect(sheet.querySelector(".otv-did")).toBeNull();
+  });
+
+  it("say what he did in the game: the best week's first, then the one being read", async () => {
+    const DID = "6 rec (8 tgt), 94 yds, 1 TD";
+    const games = [
+      { ...VIEW.games[0]!, line: DID },
+      { week: 2, points: 3.1, bye: false, line: "1 car, 2 yds" },
+      ...VIEW.games.slice(2),
+    ];
+    const { sheet } = await open({ fetch: answers({ ...VIEW, games }) });
+    const bars = await within(sheet).findByRole("group", { name: "Points each week" });
+    const did = (): string => sheet.querySelector(".otv-did")!.textContent;
+    expect(did()).toBe(DID);
+    fireEvent.keyDown(bars, { key: "Home" });
+    fireEvent.keyDown(bars, { key: "ArrowRight" });
+    expect(did()).toBe("1 car, 2 yds");
+    fireEvent.keyDown(bars, { key: "ArrowRight" });
+    expect(did()).toBe(""); // a bye: the line stays, empty, so nothing below it jumps
+    const list = within(sheet)
+      .getAllByRole("listitem")
+      .map((item) => item.textContent);
+    expect(list).toContain(`Week 1: 21.4 points. ${DID}`);
+    expect(list).toContain("Week 3: bye week");
   });
 });
 

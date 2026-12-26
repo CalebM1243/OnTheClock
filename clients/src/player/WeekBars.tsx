@@ -1,7 +1,8 @@
 /**
  * A player's season as one thin bar a week: filled for the points he scored, outlined for
  * the weeks ahead. Touch, point at or move over a week with the arrow keys to read it in the
- * line above. The same numbers stand in a list for a screen reader. The points stand over
+ * line above, with what he did in that game under it (his catches, yards and share of the
+ * snaps, as the server words them). The same numbers stand in a list for a screen reader. The points stand over
  * each bar and the week's opponent under it; a long season scrolls sideways, opened at now.
  */
 import type { JSX } from "preact";
@@ -22,6 +23,8 @@ export interface Week {
   readonly live?: boolean;
   /** Who his team plays, "vs KC" at home or "@ BUF" away; not there when not known. */
   readonly against?: string;
+  /** What he did in a game behind us: "6 rec (8 tgt), 94 yds, 1 TD". */
+  readonly line?: string;
 }
 
 export interface Now {
@@ -167,26 +170,17 @@ function useScroll(weeks: readonly Week[]) {
   return { box, reveal };
 }
 
-export function WeekBars(props: {
+/** The heading, the week being read beside it, and under them what he did in that game. */
+function Head(props: {
   readonly weeks: readonly Week[];
-  /** His club, for the color of the weeks he played. */
-  readonly team: string | null;
+  readonly shown: Week | undefined;
 }): JSX.Element {
-  const { weeks } = props;
-  const [picked, setPicked] = useState(-1);
-  const { box, reveal } = useScroll(weeks);
-  const club = teamBar(props.team);
-  const top = Math.max(10, ...weeks.map((w) => w.points ?? 0));
+  const { weeks, shown } = props;
   const best = bestOf(weeks);
-  const shown = weeks[picked];
-  const pickAt = (event: { clientX: number; currentTarget: HTMLElement }): void => {
-    const all = event.currentTarget.querySelector(".otv-cols")?.getBoundingClientRect();
-    if (all === undefined || all.width === 0) return;
-    const at = Math.floor(((event.clientX - all.left) / all.width) * weeks.length);
-    setPicked(Math.min(weeks.length - 1, Math.max(0, at)));
-  };
+  // Before a week is picked, the line under the heading is his best week's.
+  const did = (shown ?? best)?.line;
   return (
-    <div class="otv-chart" style={{ "--club": club.fill, "--lift": `${club.lift}%` }}>
+    <>
       <div class="otv-chart-head">
         <h3 id="otv-weeks">Points each week</h3>
         <p class="otv-read" role="status">
@@ -203,6 +197,35 @@ export function WeekBars(props: {
           )}
         </p>
       </div>
+      {weeks.some((w) => w.line !== undefined) && (
+        <p class="otv-did" aria-hidden="true">
+          {did}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function WeekBars(props: {
+  readonly weeks: readonly Week[];
+  /** His club, for the color of the weeks he played. */
+  readonly team: string | null;
+}): JSX.Element {
+  const { weeks } = props;
+  const [picked, setPicked] = useState(-1);
+  const { box, reveal } = useScroll(weeks);
+  const club = teamBar(props.team);
+  const top = Math.max(10, ...weeks.map((w) => w.points ?? 0));
+  const shown = weeks[picked];
+  const pickAt = (event: { clientX: number; currentTarget: HTMLElement }): void => {
+    const all = event.currentTarget.querySelector(".otv-cols")?.getBoundingClientRect();
+    if (all === undefined || all.width === 0) return;
+    const at = Math.floor(((event.clientX - all.left) / all.width) * weeks.length);
+    setPicked(Math.min(weeks.length - 1, Math.max(0, at)));
+  };
+  return (
+    <div class="otv-chart" style={{ "--club": club.fill, "--lift": `${club.lift}%` }}>
+      <Head weeks={weeks} shown={shown} />
       <div
         ref={box}
         class="otv-bars"
@@ -239,6 +262,7 @@ export function WeekBars(props: {
         {weeks.map((week) => (
           <li key={week.week}>
             Week {week.week}: {weekWords(week)}
+            {week.line !== undefined && `. ${week.line}`}
           </li>
         ))}
       </ul>
