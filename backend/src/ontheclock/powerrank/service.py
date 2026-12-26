@@ -3,7 +3,6 @@ the history the extension read, kept in memory)."""
 
 from __future__ import annotations
 
-import asyncio
 import re
 import time
 from collections import OrderedDict
@@ -17,6 +16,7 @@ from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import team_names_of
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.powerrank.rank import WeeklyPoints
+from ontheclock.shared_read import SharedReads
 
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
@@ -82,29 +82,16 @@ class PowerService:
         self._client = client
         self._monotonic = monotonic
         self._kept: OrderedDict[str, _Kept] = OrderedDict()
-        self._reading: dict[str, asyncio.Future[LeagueWeeks]] = {}
+        self._reading = SharedReads[LeagueWeeks]()
 
     async def league(self, league_id: str) -> LeagueWeeks:
         kept = self._kept.get(league_id)
         if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
             return kept.league
-        running = self._reading.get(league_id)
-        if running is not None:
-            return await asyncio.shield(running)
-        future: asyncio.Future[LeagueWeeks] = asyncio.get_running_loop().create_future()
-        self._reading[league_id] = future
-        try:
-            league = await self._read(league_id)
-        except Exception as exc:
-            future.set_exception(exc)
-            future.exception()
-            raise
-        except BaseException:
-            future.cancel()
-            raise
-        finally:
-            del self._reading[league_id]
-        future.set_result(league)
+        return await self._reading.get(league_id, lambda: self._read_and_keep(league_id))
+
+    async def _read_and_keep(self, league_id: str) -> LeagueWeeks:
+        league = await self._read(league_id)
         if len(self._kept) >= MAX_KEPT:
             self._kept.popitem(last=False)
         self._kept[league_id] = _Kept(league, self._monotonic())

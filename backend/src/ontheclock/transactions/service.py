@@ -24,6 +24,7 @@ from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
@@ -97,7 +98,7 @@ class TransactionService:
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
         self._lock = asyncio.Lock()
-        self._reading: dict[str, asyncio.Future[Card]] = {}
+        self._reading = SharedReads[Card]()
         self._names: tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]] | None = (
             None
         )
@@ -108,23 +109,10 @@ class TransactionService:
         kept = self._kept.get(league_id)
         if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
             return kept.card
-        running = self._reading.get(league_id)
-        if running is not None:  # someone is reading this league: share the answer
-            return await asyncio.shield(running)
-        future: asyncio.Future[Card] = asyncio.get_running_loop().create_future()
-        self._reading[league_id] = future
-        try:
-            card = await self._read(league_id)
-        except Exception as exc:
-            future.set_exception(exc)
-            future.exception()  # seen: nobody else may be waiting
-            raise
-        except BaseException:
-            future.cancel()  # the reader was cancelled: waiters must not hang
-            raise
-        finally:
-            del self._reading[league_id]
-        future.set_result(card)
+        return await self._reading.get(league_id, lambda: self._read_and_keep(league_id))
+
+    async def _read_and_keep(self, league_id: str) -> Card:
+        card = await self._read(league_id)
         if len(self._kept) >= MAX_KEPT:
             self._kept.pop(next(iter(self._kept)))
         self._kept[league_id] = _Kept(card, self._monotonic())

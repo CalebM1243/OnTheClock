@@ -1261,6 +1261,11 @@ class AlertLoop:
                 await self.tick()
             except Exception:  # a bug or a slow run must not end the loop for the season
                 log.exception("phone alerts: a run failed")
+            except asyncio.CancelledError:
+                me = asyncio.current_task()
+                if me is None or me.cancelling():
+                    raise  # the server is stopping
+                log.exception("phone alerts: a run failed")  # somebody else's cancellation
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
 
 

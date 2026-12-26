@@ -656,6 +656,34 @@ def _run_with_fake_waits(
     return sleeps
 
 
+async def test_a_cancellation_meant_for_someone_else_does_not_end_the_checks(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check that waits on work another caller gave up gets that caller's cancellation;
+    the server's own stop still ends the loop."""
+    world, ticks, again = World(store, both_sunday(), SUNDAY), 0, asyncio.Event()
+
+    async def tick() -> None:
+        nonlocal ticks
+        ticks += 1
+        if ticks == 1:
+            given_up = asyncio.get_running_loop().create_future()
+            given_up.cancel()
+            await given_up
+        again.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(alert_loop, "FIRST_DELAY_SECONDS", 0.0)
+    monkeypatch.setattr(alert_loop, "INTERVAL_SECONDS", 0.0)
+    monkeypatch.setattr(world.loop, "tick", tick)
+    running = asyncio.create_task(world.loop.run())
+    await asyncio.wait_for(again.wait(), 10)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert ticks == 2
+
+
 def test_run_keeps_checking_and_survives_a_failed_check(
     store: PushStore, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
