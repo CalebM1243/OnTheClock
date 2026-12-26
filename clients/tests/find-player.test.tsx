@@ -1,9 +1,10 @@
 /** "Look up a player" on Waivers (issue #1604): what each of the server's answers shows. */
 import { cleanup, fireEvent, render } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { PlayerAnswer, WaiverAdvice } from "../src/core/api.gen";
 import { FindPlayer } from "../src/league/FindPlayer";
+import { takeFindWish, wishFind } from "../src/league/find-wish";
 import type { LeagueFetch } from "../src/league/load";
 import { AdviceView } from "../src/league/Waivers";
 
@@ -218,6 +219,49 @@ describe("looking a player up", () => {
     expect(view.queryByRole("list")).toBeNull();
     await settled();
     expect(view.queryByRole("list")).toBeNull();
+  });
+});
+
+describe("a name from site search", () => {
+  // Cards of earlier tests stop listening a moment after they are taken down.
+  beforeEach(settled);
+  afterEach(() => void takeFindWish());
+
+  it("is kept for a minute and handed over once", () => {
+    wishFind("gainwell", 1_000);
+    expect(takeFindWish(61_000)).toBe("gainwell");
+    expect(takeFindWish(61_000)).toBeNull();
+    wishFind("gainwell", 1_000);
+    expect(takeFindWish(61_001)).toBeNull();
+  });
+
+  it("is looked up as the card opens, without a tap", async () => {
+    wishFind("gainwell");
+    const view = card([reply(200, one())]);
+    await settled();
+    expect(view.field.value).toBe("gainwell");
+    expect(view.asked).toEqual([
+      "https://s/api/v1/sleeper/leagues/12/player?user=Me_1&name=gainwell",
+    ]);
+    expect(view.getByRole("listitem").textContent).toContain("Kenneth Gainwell");
+    expect(takeFindWish()).toBeNull();
+  });
+
+  it("is looked up on a card that is already open", async () => {
+    const view = card([several(choice("A.J. Brown", "PHI"), choice("Amon-Ra St. Brown", "DET"))]);
+    wishFind("brown");
+    await settled();
+    expect(view.field.value).toBe("brown");
+    expect(view.asked.length).toBe(1);
+    expect(view.getAllByRole("listitem").length).toBe(2);
+  });
+
+  it("stops listening when the card goes", async () => {
+    const view = card([]);
+    view.unmount();
+    await settled();
+    wishFind("gainwell");
+    expect(view.asked).toEqual([]);
   });
 });
 

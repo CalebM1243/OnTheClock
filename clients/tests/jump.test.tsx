@@ -5,7 +5,7 @@ import { parseDeepLink } from "../src/league/deep-link";
 import { MORE } from "../src/league/more-meta";
 import { ICON_NAMES } from "../src/site/Icon";
 import { Jump, moved, showJump } from "../src/site/Jump";
-import { PLACES, find } from "../src/site/jump-list";
+import { PLACES, find, listed, playerPlace } from "../src/site/jump-list";
 import { asksForJump, watchJumpKeys } from "../src/site/jump-open";
 import { ALL_PAGES } from "../src/ui/SiteNav";
 
@@ -170,12 +170,14 @@ describe("the search box", () => {
     fireEvent.keyDown(field, { key: "ArrowDown" });
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
-    expect(view.getAllByRole("option").length).toBeLessThan(6);
+    const rows = view.getAllByRole("option");
+    expect(rows.length).toBeLessThan(7);
+    expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 
   it("says so when nothing fits, and Enter then does nothing", () => {
     const { field, gone, view } = open();
-    fireEvent.input(field, { target: { value: "zzz" } });
+    fireEvent.input(field, { target: { value: "9" } });
     expect(view.getByRole("status").textContent).toContain("Nothing by that name");
     expect(field.hasAttribute("aria-activedescendant")).toBe(false);
     fireEvent.keyDown(field, { key: "Enter" });
@@ -191,7 +193,7 @@ describe("the search box", () => {
     cleanup();
     const second = open();
     fireEvent.input(second.field, { target: { value: "dark" } });
-    fireEvent.click(second.view.getByRole("option"));
+    fireEvent.click(second.view.getAllByRole("option")[0] as HTMLElement);
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(second.gone).toHaveBeenCalledTimes(1);
   });
@@ -218,5 +220,52 @@ describe("the search box", () => {
     fireEvent(box, new Event("cancel", { cancelable: true }));
     expect(document.querySelector("dialog.ot-jump")).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+});
+
+describe("a player's name in search", () => {
+  it("offers to look the name up once two letters are typed, after every place", () => {
+    expect(playerPlace("j")).toBeNull();
+    expect(playerPlace("42")).toBeNull();
+    expect(playerPlace("x".repeat(81))).toBeNull();
+    expect(listed("")).toEqual(PLACES);
+    const rows = listed("  ja'marr   chase ");
+    expect(rows.length).toBe(1);
+    expect(rows[0]?.label).toBe("Look up \u201cja'marr chase\u201d");
+    expect(rows[0]?.where).toBe("Player in your league");
+    expect(listed("line").at(0)?.label).toBe("Lineup");
+    expect(listed("line").at(-1)?.label).toBe("Look up \u201cline\u201d");
+  });
+
+  it("names an address the League page opens on Waivers, with the name", () => {
+    const href = playerPlace("A.J. Brown / jr")?.href ?? "";
+    expect(href.startsWith("/app/league/#player/")).toBe(true);
+    expect(parseDeepLink(href.slice(href.indexOf("#")))).toEqual({
+      tab: "waivers",
+      platform: null,
+      leagueId: null,
+      username: null,
+      find: "A.J. Brown / jr",
+    });
+  });
+
+  it("takes no address that is not one name", () => {
+    expect(parseDeepLink("#player")).toBeNull();
+    expect(parseDeepLink("#player/")).toBeNull();
+    expect(parseDeepLink("#player/%20")).toBeNull();
+    expect(parseDeepLink("#player/%E0%A4%A")).toBeNull();
+    expect(parseDeepLink("#player/a/b")).toBeNull();
+    expect(parseDeepLink(`#player/${"x".repeat(81)}`)).toBeNull();
+  });
+
+  it("goes there on Enter when only the look-up fits", () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    const view = render(<Jump onGone={() => undefined} />);
+    const field = view.getByRole("combobox");
+    fireEvent.input(field, { target: { value: "gainwell" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(assign).toHaveBeenCalledWith("/app/league/#player/gainwell");
+    vi.unstubAllGlobals();
   });
 });

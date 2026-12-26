@@ -12,6 +12,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "preact/hoo
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
+import { wishFind } from "./find-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -471,6 +472,7 @@ function useStartLink(props: LeagueAppProps) {
   const [startLink] = useState(() => {
     const link = parseDeepLink(props.startHash ?? "");
     if (link !== null) followLink(props.storage, link);
+    if (link?.find !== undefined) wishFind(link.find);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -498,6 +500,7 @@ function useAlertLinks(
       // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
       if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
+      if (link.find !== undefined) wishFind(link.find);
       show(link.tab);
       changed();
     };

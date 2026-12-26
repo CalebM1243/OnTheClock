@@ -2,7 +2,8 @@
  * Everywhere site search can take you (site/Jump.tsx): every page, every League tab and page
  * under More, and the few things done from anywhere. Typing narrows the list: each word typed
  * must start a word of a place's name or of the other words people use for it ("standings"
- * finds Power rankings). No browser globals here.
+ * finds Power rankings). Two letters or more also offer to look that name up as a player in
+ * your league. No browser globals here.
  */
 import type { IconName } from "./Icon";
 import { MORE } from "../league/more-meta";
@@ -144,4 +145,26 @@ export function find(typed: string, places: readonly Place[] = PLACES): readonly
     if (fits.every((n) => n > 0)) scored.push({ place, score: fits.reduce((a, b) => a + b), at });
   });
   return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.place);
+}
+
+/** Fewer letters than this name no player. */
+const NAME_LEAST = 2;
+const NAME_MOST = 80;
+
+/** The last row once a name could be meant: Waivers looks him up and opens his player view. */
+export function playerPlace(typed: string): Place | null {
+  const name = typed.trim().replace(/\s+/g, " ");
+  if (name.length < NAME_LEAST || name.length > NAME_MOST || !/[a-z]/i.test(name)) return null;
+  return {
+    label: `Look up \u201c${name}\u201d`,
+    where: "Player in your league",
+    icon: "search",
+    href: `${LEAGUE}#player/${encodeURIComponent(name)}`,
+  };
+}
+
+/** What the box lists: the places that fit, then the player look-up. */
+export function listed(typed: string): readonly Place[] {
+  const player = playerPlace(typed);
+  return player === null ? find(typed) : [...find(typed), player];
 }
