@@ -3,14 +3,14 @@ import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { AccountApp } from "./AccountApp";
 import { ACCOUNT_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + STATS_CSS + ACCOUNT_CSS;
   document.head.append(style);
-  render(
+  mountPage(
     <AccountApp
       serverUrl={location.origin}
       storage={localStorage}

@@ -51,6 +51,7 @@ beforeEach(() => {
     runtime: {
       connect,
       getManifest: () => ({ version: "9.9.9" }),
+      getURL: (path: string) => `chrome-extension://abc/${path}`,
       sendMessage: vi.fn(() => Promise.resolve({ first: false })),
       lastError: undefined,
     },

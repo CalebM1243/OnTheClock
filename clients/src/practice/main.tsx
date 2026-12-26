@@ -9,7 +9,7 @@ import { AGAIN_CSS } from "./again.styles";
 import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -26,7 +26,7 @@ if (host !== null) {
     panel,
     styles(PLAYER_PIC_CSS + PRACTICE_CSS + AGAIN_CSS + FROM_TRY_CSS + TAP_CSS),
   );
-  render(
+  mountPage(
     <PicturesFrom platform="sleeper">
       <PracticeApp
         serverUrl={location.origin}

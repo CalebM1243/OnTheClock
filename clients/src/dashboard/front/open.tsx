@@ -4,7 +4,7 @@ import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
-import { render } from "../../site/mount";
+import { mountPage } from "../../site/Guard";
 
 /** Shown when the draft page can't be fetched: what happened, and a way to try again. */
 function failed(): HTMLElement {
@@ -38,7 +38,7 @@ export function openFront(host: HTMLElement): void {
     style.remove();
     piece.bootApp(host);
   };
-  render(
+  mountPage(
     <Front
       picture="front-panel.jpg"
       onSignedIn={() => {

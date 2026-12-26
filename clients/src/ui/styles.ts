@@ -159,6 +159,9 @@ export const PANEL_CSS = `
 @keyframes otc-shapes { from { opacity: 1; } to { opacity: 0.6; } }
 .otc-empty-mark { width: 56px; height: 56px; border-radius: 14px; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .otc-empty-text::first-letter { text-transform: uppercase; }
+.otc-broken { margin: 12px; padding: 24px 16px; border-radius: 14px; background: var(--raised); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-broken p { margin: 0; }
+.otc-broken-title { font-size: calc(15 * var(--otc-u)); font-weight: 700; color: var(--text); }
 .otc-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .otc-updating { position: sticky; top: 0; z-index: 3; align-self: center; height: 32px; margin: -4px 0 -40px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px var(--shadow); display: flex; align-items: center; gap: 8px; font-size: calc(13 * var(--otc-u)); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .otc-body:not([data-scrolled="true"]) > .otc-updating[data-quiet="true"] { visibility: hidden; }

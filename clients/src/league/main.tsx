@@ -14,7 +14,7 @@ import { AROUND_CSS } from "./AroundLeague";
 import { GAME_CSS } from "./GameRows";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -31,7 +31,7 @@ if (host !== null) {
   const push = pushBrowser(window);
   // An iPhone's home-screen app starts with cookies but no storage: take up the league.
   takeCarry(document, localStorage, (navigator as { standalone?: boolean }).standalone);
-  render(
+  mountPage(
     <LeagueApp
       serverUrl={location.origin}
       storage={pageLeague(localStorage)}

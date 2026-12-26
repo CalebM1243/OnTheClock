@@ -38,6 +38,8 @@ export interface RelayDeps {
   readonly openSettings: () => void;
   /** Opens the Practice page in a new tab, going on by hand from a followed draft. */
   readonly openPractice?: (draftId: string, slot: number) => void;
+  /** Sends a fault of the panel on to the server. */
+  readonly tell?: (message: Extract<ToWorker, { kind: "pageError" }>) => void;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   readonly log?: (text: string) => void;
   /** A page's draft ended (true), or goes on after all. */
@@ -165,8 +167,15 @@ export class DraftRelay {
         served.client?.offline();
         return true;
       default:
-        return false;
+        return this.told(message);
     }
+  }
+
+  /** A fault of the panel: on to the server. True if it was one. */
+  private told(message: ToWorker): boolean {
+    if (message.kind !== "pageError") return false;
+    this.deps.tell?.(message);
+    return true;
   }
 
   /** Read the person's tags once per watch and pass them on; nothing on a failure. */

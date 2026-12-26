@@ -15,7 +15,7 @@ import { DraftLink, strangersDraft } from "./draft-link";
 import { browserFeed } from "./page-feed";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 import { watchedFetch } from "./watched-fetch";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
@@ -82,7 +82,7 @@ export function bootApp(host: HTMLElement): void {
   const address = new URL(location.href);
   const shared = strangersDraft(localStorage, address);
   if (shared !== null) history.replaceState(null, "", address);
-  render(
+  mountPage(
     shared === null ? (
       page
     ) : (

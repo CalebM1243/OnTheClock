@@ -56,12 +56,14 @@ LARGER: tuple[tuple[str, int], ...] = (
 
 SMALLER: tuple[tuple[str, int], ...] = (
     ("/api/v1/problems", 12 * 1024),
+    ("/api/v1/page-errors", 1024),
     ("/api/v1/account/league", 1024),
     ("/mcp", 12 * 1024),
 )
 """Routes with a smaller ceiling: a problem report (open without a key: 2,000 characters and
-a few short fields), a followed league (three short fields), and Claude's connector (it
-checks its own token and is sent a few hundred bytes)."""
+a few short fields), a broken page's report (open without a key: a few short fields), a
+followed league (three short fields), and Claude's connector (it checks its own token and is
+sent a few hundred bytes)."""
 
 _MAX_LENGTH_DIGITS = 18
 

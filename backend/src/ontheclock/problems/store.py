@@ -150,18 +150,31 @@ def _moment(text: str) -> datetime:
 
 class AddressLimit:
     """Reports per address and hour, counted in memory only. An address is remembered
-    for an hour, and only when it sent a report (so memory holds at most the few
-    addresses the day's signed-out allowance lets through)."""
+    for an hour, and only when it sent a report. For the problem form the day's
+    signed-out allowance keeps that list short; a user with no such total gives
+    ``most``, the ceiling on addresses remembered at once."""
 
     def __init__(
-        self, per_hour: int = PER_ADDRESS_HOUR, *, clock: Callable[[], float] = time.monotonic
+        self,
+        per_hour: int = PER_ADDRESS_HOUR,
+        *,
+        most: int | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._per_hour = per_hour
+        self._most = most
+        self._walked = 0.0
         self._clock = clock
         self._seen: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
+    def _no_room(self, address: str) -> bool:
+        return (
+            self._most is not None and address not in self._seen and len(self._seen) >= self._most
+        )
+
     def _forget_old(self, now: float) -> None:
+        self._walked = now
         for address in [a for a, times in self._seen.items() if now - times[-1] >= 3600]:
             del self._seen[address]
         for times in self._seen.values():
@@ -173,7 +186,12 @@ class AddressLimit:
         one step, so requests sent side by side can't all get through."""
         with self._lock:
             now = self._clock()
+            # A full list turns a new address away, walking it at most once a minute.
+            if self._no_room(address) and now - self._walked < 60:
+                return False
             self._forget_old(now)
+            if self._no_room(address):
+                return False
             times = self._seen.get(address)
             if times is not None and len(times) >= self._per_hour:
                 return False

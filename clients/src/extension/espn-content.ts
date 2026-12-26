@@ -65,6 +65,7 @@ if (window.top === window) {
       connect: () => port(PORT_NAME),
       onMount: () => void loadFont(),
       build: chrome.runtime.getManifest().version,
+      reports: { base: chrome.runtime.getURL(""), site: "espn" },
       storage: chrome.storage.sync,
       setInterval: (callback, ms) => setInterval(callback, ms),
       clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),

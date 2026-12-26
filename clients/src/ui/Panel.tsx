@@ -79,6 +79,7 @@ import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
 import { ReportTab } from "./ReportTab";
+import { PanelGuard } from "./PanelGuard";
 import { BEAT, RISE, SETTLE, useArrive, useMove } from "./motion";
 
 export { Logo };
@@ -2030,7 +2031,7 @@ function Body(props: {
 }): JSX.Element {
   const { panel, parts, ids, finder } = props;
   const { view } = panel;
-  const { tab, needsTeam, hasTabs, stale } = parts;
+  const { tabs, tab, needsTeam, hasTabs, stale } = parts;
   // In an auction the player on the block, or the list to put up from on your turn, leads
   // the advice: the line about a sale goes under it, not over the time left.
   const under =
@@ -2050,14 +2051,18 @@ function Body(props: {
         <YourTeam me={view.me} line={view.yourTeam.line} picker={props.picker} />
       ) : view.hasBoard ? (
         <UnderCard.Provider value={under}>
-          {bodyFor(
-            view,
-            tab,
-            needsTeam,
-            panel,
-            finder,
-            view.report === null ? null : props.onReport,
-          )}
+          {/* A tab that breaks leaves the tabs, the clock and the picks working, and
+              another tab starts afresh. */}
+          <PanelGuard key={tab} words={`${tabWords(tabs, tab)} stopped working`}>
+            <TabBody
+              view={view}
+              tab={tab}
+              needsTeam={needsTeam}
+              panel={panel}
+              finder={finder}
+              onReport={view.report === null ? null : props.onReport}
+            />
+          </PanelGuard>
         </UnderCard.Provider>
       ) : (
         <Start
@@ -2090,9 +2095,24 @@ function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement
       };
 }
 
-/** What the panel's body shows once there is a board: the team picker, or a tab.
- * (A plain call, not a component: the tab's own component is the body's first child,
- * so switching tabs starts the new one afresh, as it always has.) */
+/** The tab's own name, as its button says it. */
+function tabWords(tabs: readonly { id: TabId; label: string }[], tab: TabId): string {
+  return tabs.find((item) => item.id === tab)?.label ?? "This tab";
+}
+
+/** The tab as a component, so that the guard around it catches what drawing it throws. */
+function TabBody(props: {
+  readonly view: PanelView;
+  readonly tab: TabId;
+  readonly needsTeam: boolean;
+  readonly panel: PanelProps;
+  readonly finder: FinderCtx;
+  readonly onReport: (() => void) | null;
+}): JSX.Element {
+  return bodyFor(props.view, props.tab, props.needsTeam, props.panel, props.finder, props.onReport);
+}
+
+/** What the panel's body shows once there is a board: the team picker, or a tab. */
 function bodyFor(
   view: PanelView,
   tab: TabId,

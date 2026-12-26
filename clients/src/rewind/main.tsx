@@ -4,14 +4,14 @@ import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
 import { RewindApp } from "./RewindApp";
 import { REWIND_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + REWIND_CSS;
   document.head.append(style);
-  render(
+  mountPage(
     <RewindApp
       serverUrl={location.origin}
       storage={localStorage}

@@ -67,6 +67,7 @@ from ontheclock.api import (
     auth,
     board,
     channel,
+    counts,
     draft_report,
     dynasty,
     dynasty_roster,
@@ -572,6 +573,7 @@ def create_app(
         yahoo.router,
         imports.router,
         problems.router,
+        counts.router,
         scouting.router,
         share.router,
         espn.channel_router,
@@ -699,6 +701,7 @@ def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     app.state.problem_address_limit = AddressLimit()
     app.state.gate = Gate(settings, None)
     app.state.features = app.state.gate.features
+    app.state.page_error_limit = AddressLimit(counts.PER_ADDRESS_HOUR, most=counts.MOST_ADDRESSES)
 
 
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:

@@ -5,14 +5,14 @@ import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { CheatSheetApp } from "./CheatSheetApp";
 import { CHEATSHEET_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + STATS_CSS + CHEATSHEET_CSS + SITE_NAV_CSS;
   document.head.append(style);
-  render(
+  mountPage(
     <CheatSheetApp
       serverUrl={location.origin}
       storage={localStorage}
