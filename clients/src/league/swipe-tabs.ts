@@ -8,9 +8,8 @@
  * inside something that scrolls sideways, in a field, or over an open sheet; a second
  * finger; and a move that is more down than across (the page scrolls, as before).
  */
+import { IN, TAP_SLIDE_PX, lessMotion, movers, setEnterFrom } from "./tab-slide";
 
-/** What moves: everything under the stuck tab row but the page's foot and the bottom bar. */
-const STILL = "footer, dialog, .ot-bar, .ot-sitefoot, .otl-pull, .otl-leaving";
 /** A touch that starts in one of these is theirs. */
 const THEIRS =
   'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, select, dialog, [data-noswipe], .otl-sheet';
@@ -28,9 +27,6 @@ export const FLICK = 0.45;
 const FLICK_MIN_PX = 28;
 /** With no tab on that side the page follows at a fifth, so the end can be felt. */
 const END_PULL = 0.2;
-/** A tapped tab comes in over this distance; a dragged one from where it was let go. */
-export const TAP_SLIDE_PX = 28;
-const IN = { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" } as const;
 const BACK = { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" } as const;
 
 export interface SwipeTabs {
@@ -38,30 +34,6 @@ export interface SwipeTabs {
    * when nothing may move now (both lineups over the page, all leagues). */
   readonly beside: (step: -1 | 1) => string | null;
   readonly go: (id: string) => void;
-}
-
-/** `matchMedia` is missing where a page is prepared. */
-export const lessMotion = (): boolean =>
-  globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-/** The boxes among `els`: a wrapper without a box of its own gives its children's. */
-function boxes(els: Iterable<Element>, into: HTMLElement[] = []): HTMLElement[] {
-  for (const el of els) {
-    if (!(el instanceof HTMLElement) || el.matches(STILL)) continue;
-    const shown = getComputedStyle(el).display;
-    if (shown === "contents") boxes(el.children, into);
-    else if (shown !== "none") into.push(el);
-  }
-  return into;
-}
-
-/** The elements that follow the finger. */
-export function movers(frame: HTMLElement): HTMLElement[] {
-  const row = frame.querySelector(":scope > .otl-stick");
-  if (row === null) return [];
-  const after: Element[] = [];
-  for (let el = row.nextElementSibling; el !== null; el = el.nextElementSibling) after.push(el);
-  return boxes(after);
 }
 
 /** Whether something between the touched element and the frame scrolls sideways. */
@@ -115,44 +87,6 @@ function settle(els: readonly HTMLElement[], fromPx: number, width: number): voi
   for (const el of els) {
     el.animate?.([{ translate: `${fromPx}px 0`, opacity: faded }, {}], BACK);
   }
-}
-
-/** A tab whose code or answer is still on its way draws a moment later: what arrives within
- * this long comes in the same way. */
-export const LATE_MS = 400;
-
-/**
- * The tab just opened comes in from its side: `step` 1 from the right (it lies after the one
- * that was open), -1 from the left. `fromPx`: how far away it starts. Returns how to stop
- * waiting for parts that draw late.
- */
-export function slideIn(
-  frame: HTMLElement,
-  step: -1 | 1,
-  fromPx: number = TAP_SLIDE_PX,
-): () => void {
-  if (lessMotion()) return () => undefined;
-  const came = new Set<HTMLElement>();
-  const bring = (px: number): void => {
-    for (const el of movers(frame)) {
-      if (came.has(el)) continue;
-      came.add(el);
-      el.animate?.([{ translate: `${step * px}px 0`, opacity: 0 }, {}], IN);
-    }
-  };
-  bring(fromPx);
-  if (typeof MutationObserver === "undefined") return () => undefined;
-  const late = new MutationObserver(() => bring(TAP_SLIDE_PX));
-  late.observe(frame, { childList: true });
-  for (const el of frame.children) {
-    if (getComputedStyle(el).display === "contents") late.observe(el, { childList: true });
-  }
-  const stop = (): void => {
-    late.disconnect();
-    clearTimeout(timer);
-  };
-  const timer = setTimeout(stop, LATE_MS);
-  return stop;
 }
 
 /**
@@ -218,15 +152,6 @@ export function commits(dx: number, speed: number, width: number): boolean {
   );
 }
 
-/** How far away a tab opened by a drag starts: what was left of the way. */
-let enterFrom: number | null = null;
-/** For the next `slideIn` after a drag; null after a tap. Read once. */
-export function takeEnterFrom(): number | null {
-  const from = enterFrom;
-  enterFrom = null;
-  return from;
-}
-
 /** Listens for sideways drags on `frame` until the returned function is called. */
 export function swipeTabs(frame: HTMLElement, tabs: SwipeTabs): () => void {
   let drag: Drag | null = null;
@@ -275,7 +200,7 @@ export function swipeTabs(frame: HTMLElement, tabs: SwipeTabs): () => void {
     const left = Math.max(TAP_SLIDE_PX, width - Math.abs(was.dx));
     leave(frame, was.els, Math.sign(was.dx) * left);
     clear(was.els);
-    enterFrom = left;
+    setEnterFrom(left);
     navigator.vibrate?.(8);
     tabs.go(next);
   };

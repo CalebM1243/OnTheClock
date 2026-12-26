@@ -179,6 +179,13 @@ try {
             return style.backdropFilter ?? style.webkitBackdropFilter ?? "none";
         }, selector);
     check((await glass(".ot-bar")).includes("blur"), "the bottom bar blurs the page under it");
+    // A bar that keeps its page-fade name cannot blur anything: the name is for the fade only.
+    const named = await page.evaluate(
+        () =>
+            globalThis.getComputedStyle(globalThis.document.querySelector(".ot-bar"))
+                .viewTransitionName,
+    );
+    check(named === "none" || named === undefined, `the bar has no fade name at rest (${named})`);
     await page.evaluate(() => globalThis.scrollTo(0, 400));
     await page.locator(".otl-stick[data-stuck]").waitFor();
     check((await glass(".otl-stick")).includes("blur"), "and so does the stuck tab row");
@@ -189,3 +196,4 @@ try {
     await browser.close();
     site.close();
 }
+console.log("e2e: passed");

@@ -4,8 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 import { MORE_ID } from "./MoreList";
 import { pullAll } from "./pull-bus";
-import { pullToRefresh } from "./pull-refresh";
-import { slideIn, swipeTabs, takeEnterFrom } from "./swipe-tabs";
+import { slideIn, takeEnterFrom } from "./tab-slide";
 import { isMoreTab, MAIN_TABS, TABS } from "./tabs";
 
 type Frame = { readonly current: HTMLElement | null };
@@ -42,19 +41,28 @@ export function useThumb(
   const latest = useRef(it);
   latest.current = it;
 
+  // The drags are a touch screen's: their code comes after the page, and only there.
   useEffect(() => {
-    const el = it.frame.current;
-    if (el === null) return undefined;
-    const stopSwipe = swipeTabs(el, {
-      beside: (step) => (latest.current.held ? null : besideOf(latest.current.view, step)),
-      go: (id) => latest.current.onPick(id),
-    });
-    const stopPull = pullToRefresh(el, async () => {
-      if (!(await pullAll())) latest.current.onAfresh();
+    const el = frame.current;
+    if (el === null || !(navigator.maxTouchPoints > 0)) return undefined;
+    let live = true;
+    let stop: (() => void) | undefined;
+    void import("./thumb-touch").then(({ listen }) => {
+      if (!live) return;
+      stop = listen(
+        el,
+        {
+          beside: (step) => (latest.current.held ? null : besideOf(latest.current.view, step)),
+          go: (id) => latest.current.onPick(id),
+        },
+        async () => {
+          if (!(await pullAll())) latest.current.onAfresh();
+        },
+      );
     });
     return () => {
-      stopSwipe();
-      stopPull();
+      live = false;
+      stop?.();
     };
   }, []);
 

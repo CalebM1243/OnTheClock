@@ -22,8 +22,13 @@ function watch() {
             globalThis.fade = "none";
             return;
         }
+        // The bottom bar holds still through the fade: it is named while one runs.
         event.viewTransition.ready.then(
-            () => (globalThis.fade = "ran"),
+            () => {
+                const bar = globalThis.document.querySelector(".ot-bar");
+                globalThis.barName = bar && globalThis.getComputedStyle(bar).viewTransitionName;
+                globalThis.fade = "ran";
+            },
             () => (globalThis.fade = "skipped"),
         );
     });
@@ -67,6 +72,15 @@ try {
         check(there === "ran", `${size}: League to Draft fades (${there})`);
         const back = await go(moving.page, "/league/");
         check(back === "ran", `${size}: Draft to League fades (${back})`);
+        if (size === "phone") {
+            const held = await moving.page.evaluate(() => globalThis.barName);
+            check(held === "ot-bar", `phone: the bottom bar is named during the fade (${held})`);
+            await moving.page.waitForFunction(
+                () => !globalThis.document.documentElement.hasAttribute("data-fading"),
+                null,
+                { timeout: WAIT },
+            );
+        }
         const live = await go(moving.page, "/?draft=123456789012345678");
         check(live !== "ran", `${size}: no fade into a live draft (${live})`);
         await moving.context.close();

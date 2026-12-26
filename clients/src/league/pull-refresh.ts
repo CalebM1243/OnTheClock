@@ -5,7 +5,8 @@
  * has no reload button, so this is its only one. Touch screens only; the mark is one element
  * on the body, moved with `translate` alone.
  */
-import { lessMotion, SLOP_PX } from "./swipe-tabs";
+import { SLOP_PX } from "./swipe-tabs";
+import { lessMotion } from "./tab-slide";
 
 /** The mark follows the finger at half its speed and stops here. */
 const MAX_PX = 96;

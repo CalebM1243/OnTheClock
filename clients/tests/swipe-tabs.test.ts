@@ -2,18 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { onPull, pullAll } from "../src/league/pull-bus";
 import { ARMED_PX, GIVE_UP_MS, SHOWN_MS, pullToRefresh } from "../src/league/pull-refresh";
-import {
-  COMMIT_PART,
-  EDGE_PX,
-  FLICK,
-  LATE_MS,
-  TAP_SLIDE_PX,
-  commits,
-  movers,
-  slideIn,
-  swipeTabs,
-  takeEnterFrom,
-} from "../src/league/swipe-tabs";
+import { COMMIT_PART, EDGE_PX, FLICK, commits, swipeTabs } from "../src/league/swipe-tabs";
+import { LATE_MS, TAP_SLIDE_PX, movers, slideIn, takeEnterFrom } from "../src/league/tab-slide";
 import { besideOf, placeOf } from "../src/league/thumb";
 
 const WIDTH = 960; // the test window (vitest.config.ts)
