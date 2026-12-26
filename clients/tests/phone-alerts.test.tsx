@@ -32,6 +32,7 @@ import {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const KEY = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORc";
@@ -188,7 +189,11 @@ describe("the phone alerts card", () => {
     ["a phone", true, BLOCKED],
     ["a computer", false, BLOCKED_ON_A_COMPUTER],
   ])("says how to unblock when permission is refused on %s", async (_name, touch, words) => {
-    vi.stubGlobal("matchMedia", () => ({ matches: touch }));
+    vi.stubGlobal("matchMedia", () => ({
+      matches: touch,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
     card(
       server(ON).fetch,
       browser({ subscribe: () => Promise.resolve(null), blocked: () => true }),

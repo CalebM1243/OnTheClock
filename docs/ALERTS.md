@@ -6,12 +6,25 @@ ESPN leagues; an ESPN league is only as fresh as your last visit to it (below).
 
 ## Using it
 
-On the League page's **Lineup** tab, "Phone alerts": **Turn on alerts** (one tap is
-enough: it also switches on **Alert me for all my leagues**), then **Send a test alert**.
-Untick a league's **Alert me before kickoff for this league** to leave it out; leagues you
-had ticked by hand before the switch existed stay as they were until you use the switch.
-Signed-in accounts only (Google sign-in or your own access key); the shared
-token has no account to keep a phone for.
+Two places. The League page's **Lineup** tab has a short "Phone alerts" card: **Turn on
+alerts** (one tap is enough: it also switches on alerts for all your leagues), **Send a
+test alert**, and **Alert me before kickoff for this league**. The **Account** page
+(`/app/account/#alerts`) has everything, all year, also before a draft and after the season
+when the Lineup tab is closed:
+
+- this phone: turn on, test, turn off; **Turn off on all phones** when there are others (one
+  tap turns everything off, and what was chosen is kept). Opening a page never turns a
+  phone on: the pages ask whether the server keeps it, and only a tap saves it;
+- one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
+  deadline**, **Week recap**, **Before my drafts**. The first three set every league, and
+  what a league added later starts with. When leagues differ, the line under the switch
+  says for how many it is on;
+- **All my leagues** (below), and a tick for each league, to leave one out. A league left
+  out is kept, sends nothing, and can be ticked again. Draft reminders are not per league.
+
+Leagues you had ticked by hand before the switch for all leagues existed stay as they were
+until you use it. Signed-in accounts only (Google sign-in or your own access key); the
+shared token has no account to keep a phone for.
 
 **iPhone and iPad** (iOS 16.4 or newer): Safari only allows alerts for a page on the Home
 Screen, so the card shows the steps first: Share, Add to Home Screen, open it from
@@ -222,11 +235,16 @@ to name. "Player A is on a bye. No one on your bench can fill in. Add free agent
 
 ## The Sunday waiver alert
 
-A second checkbox, **Also waiver moves: the evening before claims run, Sunday and Monday night, and before your trade deadline**, off at first. Looking
+A switch of its own, **Waivers and trade deadline** (the evening before claims run, Sunday
+and Monday night, and before the trade deadline), off at first. Looking
 again on Sunday was worth about +2 points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
 replay lowers it); it is not proven to beat competitive
 managers.
+
+A free player the lineup alert for this kickoff already said to add (a spot nobody on the
+bench can fill) isn't named again here, unless a later move in the message only works after
+him. A lineup alert that never reached a phone doesn't count.
 
 Once a week, 65 to 30 minutes before the day's first kickoff at or after 12:30 PM Eastern
 (11 AM Central in a normal week; a London morning game doesn't count, and a Sunday without
@@ -456,7 +474,8 @@ zone.
 
 ## Reminders before a draft (issue #1347)
 
-**Remind me before my drafts**, on the phone alerts card. Turning on **Alert me for all my leagues** turns it on too, and turning that off
+**Before my drafts** on the Account page, and **Remind me before my drafts** in the draft's
+"Get ready" list. Turning on **Alert me for all my leagues** turns it on too, and turning that off
 turns it off.
 
 * **The evening before**, a day ahead of the draft's own clock time (7 PM instead when
@@ -484,7 +503,8 @@ before it is sent, sealed, in `phone_alerts.sqlite3`.
 
 ## Week recap (issue #1107)
 
-**Week recap**, under a league that is on, off until you turn it on. One message a week:
+**Week recap**, a switch on the Account page, off until you turn it on; it works with or without
+the kickoff alerts. One message a week:
 Tuesday from 9 AM your phone's time (to 9 PM; Wednesday too, for a week with a Tuesday
 game or facts that came late), once the week is finished and its facts are ready. The
 title is the lead game's built-in headline (never a paid writing), and a tap opens the

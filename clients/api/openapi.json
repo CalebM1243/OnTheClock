@@ -4585,6 +4585,20 @@
     "title": "KeptOut",
     "type": "object"
    },
+   "KeptPhoneOut": {
+    "additionalProperties": false,
+    "properties": {
+     "kept": {
+      "title": "Kept",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kept"
+    ],
+    "title": "KeptPhoneOut",
+    "type": "object"
+   },
    "KindIn": {
     "additionalProperties": false,
     "properties": {
@@ -14682,6 +14696,48 @@
      }
     },
     "summary": "Add Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices/check": {
+   "post": {
+    "description": "Whether this account keeps the phone. Changes nothing.",
+    "operationId": "check_device_api_v1_alerts_devices_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeptPhoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Check Device",
     "tags": [
      "alerts"
     ]

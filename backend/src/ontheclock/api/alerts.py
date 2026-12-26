@@ -2,6 +2,8 @@
 
 * ``GET /api/v1/alerts``: whether alerts can be had here, and the key to subscribe with.
 * ``POST /api/v1/alerts/devices``: keep this phone's push subscription.
+* ``POST /api/v1/alerts/devices/check``: whether this phone is kept. The pages ask this when
+  they open; only a tap keeps a phone, so "off on all phones" holds.
 * ``POST /api/v1/alerts/devices/remove``: forget it.
 * ``POST /api/v1/alerts/test``: send this phone a test notification.
 * ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
@@ -197,6 +199,10 @@ class DeviceName(DomainModel):
 
 class DevicesOut(DomainModel):
     devices: int
+
+
+class KeptPhoneOut(DomainModel):
+    kept: bool
 
 
 class SentOut(DomainModel):
@@ -463,6 +469,14 @@ async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
         await asyncio.to_thread(alerts.store.remove, account.id, subscription.endpoint)
         raise HTTPException(status_code=401, detail="Sign in again.")
     return DevicesOut(devices=await asyncio.to_thread(alerts.store.count, account.id))
+
+
+@router.post("/devices/check", response_model=KeptPhoneOut)
+async def check_device(request: Request, device: DeviceName) -> KeptPhoneOut:
+    """Whether this account keeps the phone. Changes nothing."""
+    alerts, account = _ready(request)
+    held = await asyncio.to_thread(alerts.store.devices, account.id)
+    return KeptPhoneOut(kept=any(s.endpoint == device.endpoint for s in held))
 
 
 @router.post("/devices/remove", response_model=DevicesOut)

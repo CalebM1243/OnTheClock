@@ -857,6 +857,10 @@ export interface KeptOut {
   readonly what: string;
 }
 
+export interface KeptPhoneOut {
+  readonly kept: boolean;
+}
+
 export interface KindIn {
   readonly kind: "kickoff" | "waivers" | "recap";
   readonly on: boolean;

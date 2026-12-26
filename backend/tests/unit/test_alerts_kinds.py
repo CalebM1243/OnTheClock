@@ -207,3 +207,23 @@ def test_odd_requests_are_refused(
 def test_the_new_routes_need_a_signed_in_person(api: TestClient, route: str) -> None:
     body = {"kind": "recap", "on": True, "platform": "sleeper", "leagueId": "1", "out": True}
     assert api.post(f"{ALERTS}/{route}", json=body).status_code == 401
+
+
+def test_checking_a_phone_keeps_nothing_and_off_everywhere_holds(
+    api: TestClient, keys: dict[str, dict[str, str]]
+) -> None:
+    jake = keys["jake"]
+    named = [{"endpoint": _device(x)["endpoint"]} for x in ("one", "two")]
+    assert api.post(f"{ALERTS}/devices/check", json=named[0], headers=jake).json() == {
+        "kept": False
+    }
+    for name in ("one", "two"):
+        api.post(f"{ALERTS}/devices", json=_device(name), headers=jake)
+    assert api.post(f"{ALERTS}/devices/check", json=named[1], headers=jake).json() == {"kept": True}
+    other = api.post(f"{ALERTS}/devices/check", json=named[1], headers=keys["sam"])
+    assert other.json() == {"kept": False}
+    api.post(f"{ALERTS}/off", headers=jake)
+    for phone in named:
+        answer = api.post(f"{ALERTS}/devices/check", json=phone, headers=jake)
+        assert answer.json() == {"kept": False}
+    assert api.get(ALERTS, headers=jake).json()["devices"] == 0
