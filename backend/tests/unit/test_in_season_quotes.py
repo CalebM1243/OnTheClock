@@ -360,7 +360,7 @@ def test_what_the_summary_counts_is_what_question_6_now_reads_from_the_earlier_c
     ]
     made = quotes.make(iter(sides), _schedule(given), "2026")
     assert made.thinner() == {4: (1, 1)}
-    quotes.write(tmp_path / "q" / "2026.csv", made.rows)
+    quotes.write(tmp_path / "q" / "2026.csv", list(made.rows))
     read = props.read_quotes(tmp_path / "q", "2026", frozenset({4}))
     kickoff = datetime(2026, 10, 4, 17, tzinfo=UTC).timestamp()
     found = props.shown(read, kickoff)["g2"].values
