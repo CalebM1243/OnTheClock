@@ -41,6 +41,9 @@ export const LEAGUE_LABEL = "Alert me before kickoff for this league";
 export const SETTINGS_HREF = "/app/account/#alerts";
 export const SETTINGS_LINK = "Choose which alerts you get";
 
+export const YAHOO_NOTE =
+  "A Yahoo lineup is read Saturday evening and about 45 minutes before kickoff.";
+
 export interface PhoneAlertsProps {
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
@@ -392,6 +395,7 @@ function League(props: {
         </p>
       )}
       {props.platform === "espn" && <p class="otl-note">{ESPN_NOTE}</p>}
+      {props.platform === "yahoo" && <p class="otl-note">{YAHOO_NOTE}</p>}
     </div>
   );
 }
@@ -465,7 +469,7 @@ function Switch(props: {
             alerts={props.alerts}
             platform={props.platform}
             watching={state.watching}
-            saturday={state.watching || state.all === true}
+            saturday={props.platform !== "yahoo" && (state.watching || state.all === true)}
           />
           <p class="otl-note">
             <a href={SETTINGS_HREF}>{SETTINGS_LINK}</a>

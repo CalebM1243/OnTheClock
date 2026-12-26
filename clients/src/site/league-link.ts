@@ -132,7 +132,6 @@ export function sendLeagueToLeaguePage(store: Store): void {
   });
 }
 
-/** A Yahoo league chosen on the League page. The draft prep pages don't read Yahoo yet. */
 /** Yahoo's name for the chosen league, for one kept by number alone. */
 export function nameYahoo(store: Store, leagueId: string, name: string): void {
   const known = loadYahooChoice(store);
@@ -140,6 +139,7 @@ export function nameYahoo(store: Store, leagueId: string, name: string): void {
   saveYahooChoice(store, { leagueId, name });
 }
 
+/** A Yahoo league chosen on the League page. The draft prep pages don't read Yahoo yet. */
 export function rememberYahoo(
   store: Store,
   league: { readonly leagueId: string; readonly name: string },

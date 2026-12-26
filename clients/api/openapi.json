@@ -5315,7 +5315,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -5600,7 +5601,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -5628,7 +5630,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -14924,7 +14927,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"

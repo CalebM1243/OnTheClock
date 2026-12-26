@@ -590,6 +590,19 @@ describe("connecting on the account page", () => {
       JSON.stringify({ at: 1, drafts: [{ ...draft, platform: "yahoo", leagueId: YAHOO }, home] }),
     );
     store.setItem(KIND_KEY, JSON.stringify({ [`yahoo:${YAHOO}`]: true, "espn:1": true }));
+    const lines = {
+      "ontheclock.league.odds-team.v1": [{ [YAHOO]: 3, "12": 4 }, '{"12":4}'],
+      "ontheclock.league.rivalry-team.v1": [{ [YAHOO]: 3 }, "{}"],
+      "ontheclock.league.chance.v1": [
+        { [`yahoo|${YAHOO}||1`]: {}, "espn|1||1": {} },
+        '{"espn|1||1":{}}',
+      ],
+      "ontheclock.league.done.v1": [
+        [{ platform: "yahoo" }, { platform: "espn" }],
+        '[{"platform":"espn"}]',
+      ],
+    } as const;
+    for (const [key, [kept]] of Object.entries(lines)) store.setItem(key, JSON.stringify(kept));
     card({ "GET /account": answer(200, ON), "DELETE /account": answer(200, OFF) });
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect Yahoo" }));
     await screen.findByRole("status");
@@ -597,6 +610,7 @@ describe("connecting on the account page", () => {
     expect(JSON.stringify(store)).not.toContain(YAHOO);
     expect(readDrafts(store)?.drafts).toEqual([home]);
     expect(store.getItem(KIND_KEY)).toBe('{"espn:1":true}');
+    for (const [key, [, left]] of Object.entries(lines)) expect(store.getItem(key)).toBe(left);
     expect(loadPlatform(store)).toBe("sleeper");
     store.clear();
   });
