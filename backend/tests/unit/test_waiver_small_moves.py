@@ -72,18 +72,19 @@ def made_of(points: Mapping[str, Any], app: Mapping[str, Any]) -> Forecast:
 
 @dataclass(frozen=True)
 class Today:
-    """Today's numbers: 7 a game, 5 this week, 6 later."""
+    """Today's numbers: 7 a game, 5 this week (``now``), 6 later."""
 
     healed: frozenset[str] = frozenset()
+    now: float = 5.0
 
     def per_game(self, player_id: str, week: int) -> float:
         return 7.0
 
     def expected(self, player_id: str, week: int) -> float:
-        return 5.0
+        return self.now
 
     def outlook(self, player_id: str, week: int, now: int) -> float:
-        return 5.0 if week <= now else 6.0
+        return self.now if week <= now else 6.0
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> Today:
         return replace(self, healed=self.healed | {player_id})
@@ -147,10 +148,16 @@ def _outlook(
 )
 def test_the_forecast_is_turned_into_the_leagues_scoring(pid: str, factor: float) -> None:
     outlook = _outlook()
-    assert outlook.expected(pid, 5) == pytest.approx(10.0 * factor)
-    assert outlook.outlook(pid, 5, 5) == pytest.approx(10.0 * factor)
+    # This week is today's number (#1881); the next three are the forecast's.
+    assert outlook.expected(pid, 5) == 5.0
+    assert outlook.outlook(pid, 5, 5) == 5.0
     assert outlook.outlook(pid, 6, 5) == pytest.approx(12.0 * factor)
     assert outlook.outlook(pid, 8, 5) == pytest.approx(8.0 * factor)
+    # Without a number from Sleeper this week, the forecast's stands in.
+    unlisted = replace(outlook, inner=Today(now=0.0))
+    assert unlisted.expected(pid, 5) == pytest.approx(10.0 * factor)
+    assert unlisted.outlook(pid, 5, 5) == pytest.approx(10.0 * factor)
+    assert unlisted.outlook(pid, 6, 5) == pytest.approx(12.0 * factor)
 
 
 def test_later_weeks_and_points_per_game_move_as_the_forecast_did() -> None:
@@ -196,6 +203,125 @@ def test_every_tag_that_rules_him_out_overrides_the_forecast(tag: str) -> None:
     assert _outlook(a=tag).expected("a", 5) == 5.0
 
 
+# ------------------------- this week is Sleeper's number, read now (issue #1881)
+
+
+@dataclass(frozen=True)
+class Now:
+    """Today's numbers as the live page has them: this week is Sleeper's current
+    projection times its doubt share, 0 for a player who is ruled out; later weeks 6."""
+
+    players: Mapping[str, LivePlayer]
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return 7.0
+
+    def expected(self, player_id: str, week: int) -> float:
+        player = self.players[player_id]
+        return 0.0 if player.chance == 0.0 else player.counted
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return self.expected(player_id, now) if week <= now else 6.0
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> Now:
+        return Now(players)
+
+
+def _now(**players: LivePlayer) -> WednesdayOutlook:
+    """Everyone has the forecast 10, 12, a bye, 8 in PPR, and scores as PPR does."""
+    four: tuple[float | None, ...] = (10.0, 12.0, None, 8.0)
+    form = Form(dict.fromkeys(players, 10.0))
+    made = made_of(dict.fromkeys(players, four), dict.fromkeys(players, (10.0, 10.0, None, 10.0)))
+    return WednesdayOutlook(Now(players), 5, players, made, form, form)  # type: ignore[arg-type]
+
+
+def test_a_forecast_player_is_sleepers_number_this_week_and_the_forecast_later() -> None:
+    # A fill-in: 3 by the forecast's last games, 17 since his starter was hurt.
+    outlook = _now(fill=_player("fill", this_week=17.0), same=_player("same", this_week=10.0))
+    assert outlook.used == {"fill", "same"}
+    assert outlook.expected("fill", 5) == outlook.outlook("fill", 5, 5) == 17.0
+    assert outlook.outlook("fill", 4, 5) == 17.0  # a week already past reads as this one
+    assert outlook.outlook("fill", 6, 5) == pytest.approx(12.0)
+    assert outlook.outlook("fill", 7, 5) == 6.0  # the forecast's bye: today's
+    assert outlook.outlook("fill", 8, 5) == pytest.approx(8.0)
+    assert outlook.outlook("fill", 9, 5) == pytest.approx(6.0)  # 30 against the app's 30
+    assert outlook.per_game("fill", 5) == pytest.approx(7.0)
+    assert outlook.expected("same", 5) == 10.0
+
+
+def test_a_questionable_player_is_marked_down_this_week() -> None:
+    hurt = replace(_player("hurt", injury="Questionable", this_week=12.0), share=0.75)
+    outlook = _now(hurt=hurt)
+    assert outlook.used == {"hurt"}
+    assert outlook.expected("hurt", 5) == pytest.approx(9.0)
+    assert outlook.outlook("hurt", 6, 5) == pytest.approx(12.0)
+
+
+@pytest.mark.parametrize("tag", ["Out", "Doubtful", "IR", "PUP", "Sus", "NA"])
+def test_a_ruled_out_player_is_worth_nothing_this_week_as_before(tag: str) -> None:
+    outlook = _now(gone=_player("gone", injury=tag, this_week=9.0))
+    assert outlook.ruled_out == {"gone"}
+    assert not outlook.used
+    assert outlook.expected("gone", 5) == 0.0
+    assert outlook.outlook("gone", 6, 5) == 6.0  # today's, not the forecast's
+
+
+def test_without_a_number_from_sleeper_the_forecast_stands_in_this_week() -> None:
+    # His team plays (the forecast has a row for the week) and he isn't ruled out.
+    outlook = _now(blank=_player("blank", this_week=0.0))
+    assert outlook.expected("blank", 5) == pytest.approx(10.0)
+    assert outlook.outlook("blank", 6, 5) == pytest.approx(12.0)
+    # Questionable with no number: still the forecast's, never a made-up 0.
+    doubt = _now(blank=_player("blank", injury="Questionable", this_week=0.0))
+    assert doubt.expected("blank", 5) == pytest.approx(10.0)
+
+
+def test_a_forecast_bye_this_week_is_todays_number_even_at_nothing() -> None:
+    players = {"off": _player("off", this_week=0.0)}
+    form = Form({"off": 10.0})
+    made = made_of({"off": (None, 12.0, 9.0, 8.0)}, {"off": (None, 10.0, 10.0, 10.0)})
+    outlook = WednesdayOutlook(Now(players), 5, players, made, form, form)  # type: ignore[arg-type]
+    assert outlook.expected("off", 5) == 0.0
+    assert outlook.outlook("off", 6, 5) == pytest.approx(12.0)
+
+
+def test_a_player_without_a_forecast_is_unchanged() -> None:
+    players = {"new": _player("new", this_week=11.0), "has": _player("has", this_week=4.0)}
+    form = Form(dict.fromkeys(players, 10.0))
+    four: tuple[float | None, ...] = (10.0,) * 4
+    made = made_of({"has": four}, {"has": four})
+    outlook = WednesdayOutlook(Now(players), 5, players, made, form, form)  # type: ignore[arg-type]
+    assert outlook.used == {"has"}
+    assert outlook.expected("new", 5) == 11.0
+    assert outlook.outlook("new", 6, 5) == 6.0
+    assert outlook.per_game("new", 5) == 7.0
+
+
+def test_a_kicker_and_a_defense_are_unchanged() -> None:
+    outlook = _now(
+        k=_player("k", Position.K, this_week=9.0), d=_player("d", Position.DEF, this_week=0.0)
+    )
+    assert not outlook.used
+    assert (outlook.expected("k", 5), outlook.expected("d", 5)) == (9.0, 0.0)
+    assert outlook.outlook("k", 6, 5) == outlook.outlook("d", 6, 5) == 6.0
+
+
+def test_a_healed_player_reads_his_cleared_number_this_week() -> None:
+    outlook = _now(hurt=_player("hurt", injury="Out", this_week=9.0))
+    cleared = {"hurt": _player("hurt", this_week=9.0)}
+    healed = outlook.healthy(cleared, "hurt")
+    assert healed.expected("hurt", 5) == 9.0
+    assert healed.outlook("hurt", 6, 5) == 6.0
+
+
+def test_this_weeks_number_never_moves_the_later_weeks_ratio() -> None:
+    low = _now(p=_player("p", this_week=1.0))
+    high = _now(p=_player("p", this_week=30.0))
+    assert low.per_game("p", 5) == high.per_game("p", 5)
+    for week in range(6, 12):
+        assert low.outlook("p", week, 5) == high.outlook("p", week, 5), week
+
+
 @dataclass(frozen=True)
 class Weekly:
     """Form points per game by player, different in each week, over several positions."""
@@ -233,9 +359,9 @@ def test_the_positions_factor_is_its_best_thirty_by_their_form_deciding_week_two
     made = made_of(dict.fromkeys(players, four), dict.fromkeys(players, four))
     outlook = WednesdayOutlook(Today(), 5, players, made, league, ppr)  # type: ignore[arg-type]
     level = 0.7
-    assert outlook.expected("good00", 5) == pytest.approx(10.0 * level)  # no PPR form now
-    assert outlook.expected("own", 5) == pytest.approx(10.0 * 0.5)  # this week's form
-    assert outlook.expected("edge", 5) == pytest.approx(10.0 * 0.5)  # 2.0 is enough
+    assert outlook.outlook("good00", 6, 5) == pytest.approx(10.0 * level)  # no PPR form now
+    assert outlook.outlook("own", 6, 5) == pytest.approx(10.0 * 0.5)  # this week's form
+    assert outlook.outlook("edge", 6, 5) == pytest.approx(10.0 * 0.5)  # 2.0 is enough
 
 
 def test_only_the_four_forecast_positions_use_it() -> None:
@@ -259,7 +385,8 @@ def test_another_deciding_week_and_a_healed_player_are_todays() -> None:
     healed = outlook.healthy(outlook.players, "a")
     assert healed.expected("a", 5) == 5.0
     assert healed.inner == Today(frozenset({"a"}))
-    assert outlook.expected("a", 5) == pytest.approx(8.0)
+    assert healed.outlook("a", 6, 5) == 6.0
+    assert outlook.outlook("a", 6, 5) == pytest.approx(12.0 * 0.8)
 
 
 # ----------------------------------------------- the advice on made-up looks
@@ -619,7 +746,34 @@ def test_the_outlook_reads_this_leagues_scoring_and_ppr(
     level = sum(half.per_game(p, 2) for p in best) / sum(full.per_game(p, 2) for p in best)
     factor = min(2.0 * level, max(0.5 * level, own))
     assert factor < 0.9  # half PPR scores a catching back clearly lower
-    assert outlook.expected("fa", 4) == pytest.approx(20.0 * factor)
+    assert outlook.outlook("fa", 5, 4) == pytest.approx(20.0 * factor)
+    # This week is Sleeper's number in the league's own scoring, as the lineup reads it.
+    assert outlook.expected("fa", 4) == seen[0]["lineup"].expected("fa", 4) > 0
+
+
+def test_the_top_move_follows_a_free_players_number_read_now(
+    fake_sleeper: FakeSleeperAPI, seen: list[dict[str, Any]]
+) -> None:
+    """Issue #1881. "hot" did little in the games the forecast knows (2 a week) and
+    Sleeper now projects 30 for him this week; "fa" is the forecast's favourite."""
+    extra = [_projection("hot", "RB", 30)]
+    made = made_of({"fa": (12.0,) * 4, "hot": (2.0,) * 4}, {"fa": (8.0,) * 4, "hot": (2.0,) * 4})
+    lines = Lines(KICKOFF - 24 * HOUR, (KICKOFF,))
+    _sleeper(fake_sleeper, 4, extra=extra)
+    advice = _ask(lines, Reader(made))
+    assert advice.wednesday_forecast
+    outlook = seen[0]["knowledge"]
+    assert isinstance(outlook, WednesdayOutlook)
+    assert {"fa", "hot"} <= outlook.used
+    assert outlook.expected("hot", 4) == pytest.approx(30.0)
+    assert outlook.outlook("hot", 5, 4) == pytest.approx(2.0)
+    assert advice.moves[0].add.player_id == "hot"
+    assert advice.moves[0].gain > 15
+    # The same league with "hot" at the 2 the forecast expected: the favourite leads.
+    seen.clear()
+    _sleeper(fake_sleeper, 4, extra=[_projection("hot", "RB", 2)])
+    calm = _ask(lines, Reader(made))
+    assert calm.moves[0].add.player_id == "fa"
 
 
 def test_the_forecast_values_the_move_but_not_the_lineup(

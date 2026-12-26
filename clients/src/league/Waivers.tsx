@@ -521,7 +521,7 @@ function AboutWaivers(props: {
     newsLine,
     weeklySourceText(advice.weeklySource),
     advice.wednesdayForecast
-      ? "For quarterbacks, running backs, receivers and tight ends, these points come from our Wednesday forecast."
+      ? "For quarterbacks, running backs, receivers and tight ends, this week's points are Sleeper's and the weeks after come from our Wednesday forecast."
       : "",
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
   ].filter((line) => line !== "");
