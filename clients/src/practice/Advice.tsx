@@ -1,5 +1,6 @@
 /** Everything only a started draft needs: the board, and the panel on the draft's live channel
  * for the person's team. The page's largest part, loaded on its own (PanelLater.tsx). */
+import { NoFade } from "../site/NoFade";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -197,6 +198,7 @@ export function ActiveDraft(a: {
   // list of players; on a computer the grid still puts it in the right-hand column.
   return (
     <DraftPlayers place="left">
+      <NoFade />
       {draft.complete ? <Top onForm={a.onNew} /> : null}
       <div class="otp-draft" data-alone={session.alone.on ? "" : undefined}>
         <End
