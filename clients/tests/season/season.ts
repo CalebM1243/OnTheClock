@@ -231,9 +231,8 @@ async function watch(context: BrowserContext, moment: string, run: Run): Promise
     page.on("pageerror", (e) => run.faults.push(`${moment}: page error: ${e.message}`)),
   );
   context.on("request", (request) => asked.add(request));
-  for (const over of ["requestfinished", "requestfailed"] as const) {
-    context.on(over, (request) => asked.delete(request));
-  }
+  context.on("requestfinished", (request) => asked.delete(request));
+  context.on("requestfailed", (request) => asked.delete(request));
   context.on("response", (response) => {
     const url = response.url();
     if (url.startsWith(APP) && !url.includes("/auth/session") && isFaultStatus(response.status())) {
