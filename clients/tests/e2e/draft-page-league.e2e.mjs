@@ -1,6 +1,6 @@
 // The Draft page before draft night (issue #1128), in Chromium at 390 px: with a Sleeper
-// league chosen and the Board never opened it claims no date and counts nothing, and the
-// ESPN note sits under the link box; with an ESPN league that was read it names no install
+// league chosen and the Board never opened it claims no date and counts nothing, and says
+// nothing about ESPN; with an ESPN league that was read it names no install
 // link; with no league the page is as it was.
 //
 //   npm run build:dashboard && node tests/e2e/draft-page-league.e2e.mjs
@@ -124,10 +124,14 @@ try {
         /Get ready for your draft/.test(said),
         "Sleeper, never read: the line leads to the Board",
     );
-    await sleeper.page.locator(".otd-espn").waitFor({ timeout: WAIT });
-    const box = await top(sleeper.page, "input[name=draft]");
-    const espn = await top(sleeper.page, ".otd-espn");
-    check(espn > box, `Sleeper: the ESPN note (${espn}) is under the link box (${box})`);
+    // The feeds were asked and answered (the "Get ready" line comes after them): a person on
+    // Sleeper is told nothing about ESPN or its extension (#1832).
+    await sleeper.page.waitForTimeout(300);
+    check(
+        (await sleeper.page.locator(".otd-espn").count()) === 0 && !/ESPN|extension/.test(said),
+        "Sleeper: no ESPN note and no install link",
+        said,
+    );
     check(
         (await layoutProblems(sleeper.page, ".otd-setup", PHONE.viewport.width)).length === 0,
         "Sleeper: nothing wider than the screen",

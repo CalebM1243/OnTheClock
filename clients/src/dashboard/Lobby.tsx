@@ -27,12 +27,17 @@ function fullDate(ms: number): string {
   });
 }
 
+/** Kinds of countdown that read as a time still to go: "Draft in 14 days", as the League page
+ * says it (#1832). The last hour's clock and the words stand alone. */
+const IN_KINDS: readonly Countdown["kind"][] = ["days", "hours"];
+
 function Figure(props: { readonly shown: Countdown }): JSX.Element {
   const { shown } = props;
   // A timer is not read out as it runs (its live setting is off); the date under it says
   // the same to a screen reader, once.
   return (
     <p class="otd-count" role="timer" data-kind={shown.kind}>
+      {IN_KINDS.includes(shown.kind) ? <small class="otd-count-in">Draft in </small> : null}
       {shown.parts.length === 0
         ? shown.words
         : shown.parts.map((part, i) => (

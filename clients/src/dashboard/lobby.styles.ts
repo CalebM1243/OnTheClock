@@ -79,21 +79,53 @@ export const LOBBY_CSS = `
 .otd-every li > .op-cell { flex: 1; min-width: 0; }
 .otd-every b { font-variant-numeric: tabular-nums; }
 .otd-done > .otd-turnout { align-self: flex-start; display: inline-flex; align-items: center; min-height: var(--ot-control); }
+/* The record's two parts are one column on a phone: the wrappers draw nothing there. */
+.otd-record-part { display: contents; }
 @media (min-width: 900px) {
-  .otd-faces { max-width: 560px; }
-  .ots-frame > .otd-setup.otd-lobby { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); }
-  .ots-frame > .otd-lobby > :is(p, .otd-espn, .otd-lead, .otd-wide, .ots-skel) { grid-column: 1 / -1; }
-  .ots-frame > .otd-lobby > * { grid-column: auto; }
-  .ots-frame > .otd-lobby > :is(.otd-who-foot, .otd-privacy) { grid-column: 1 / -1; width: 100%; max-width: 568px; }
-  .ots-frame > .otd-lobby > :is(.otd-others, .otd-done) ~ .otd-other { grid-column: 1 / -1; }
-  .otd-other .otd-box { max-width: 568px; }
+  /* A computer (#1832): two equal columns that everything under the title keeps to. The card
+     about the draft stands left with what is left to do beside it; a card that draws the
+     league's board, or has nothing beside it, is as wide as both and fills both halves itself.
+     Last, the link box's line (left) and the ways on (right), which move up into a free half. */
+  .ots-frame > .otd-setup.otd-lobby { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: var(--ot-space-4); }
+  .ots-frame > .otd-lobby > * { grid-column: 1 / -1; }
+  .ots-frame > .otd-lobby:has(> .otd-left, > .otd-others) > .otd-lead:not(:has(.otd-order)), .ots-frame > .otd-lobby > :is(.otd-other, .otd-who-foot) { grid-column: 1; }
+  .ots-frame > .otd-lobby > :is(.otd-left, .otd-others, .otd-privacy) { grid-column: 2; }
+  .ots-frame > .otd-lobby:has(> .otd-left):has(> .otd-others) > .otd-lead:not(:has(.otd-order)) { grid-row: span 2; }
+  .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order) > .otd-left, .ots-frame > .otd-lobby:has(> .otd-lead > .otd-order):not(:has(> .otd-left)) > .otd-others { grid-column: 1; }
+  .ots-frame > .otd-lobby:has(> .otd-who-foot) > .otd-privacy { grid-row: span 2; align-self: start; }
+  .ots-frame > .otd-lobby > .otd-privacy { margin: 0; }
+  .ots-frame > .otd-lobby > .otd-who-foot { padding-top: 0; border-top: 0; }
+  /* The link box is a second way in: a plain line, closed, not a card. */
+  .ots-frame > .otd-lobby > .otd-other { padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  .otd-lobby > .otd-other > summary { display: flex; align-items: center; min-height: 48px; padding: 0 4px; border-block: 1px solid var(--ot-line); line-height: 1.4; }
+  .otd-other .otd-box { max-width: 568px; padding-top: var(--ot-space-3); }
   .otd-lobby .otd-done { padding: var(--ot-space-6); }
-  .otd-lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto 1fr; gap: var(--ot-space-5) 56px; padding: var(--ot-space-6); }
-  .otd-lead > .otd-order { grid-area: 1 / 2 / span 2; align-content: center; gap: 5px; }
+  .otd-lead { gap: var(--ot-space-5); padding: var(--ot-space-6); }
+  .otd-lead > .otd-order { gap: 5px; }
   .otd-order span { height: 38px; font-size: var(--ot-text-base); }
-  .otd-lead-go { align-content: end; justify-content: end; }
   .otd-lead h2, .otd-lobby .otd-done h2 { font-size: var(--ot-text-xl); }
-  .otd-lead:not(:has(.otd-order)) { display: flex; gap: var(--ot-space-5); }
-  .otd-lead:not(:has(.otd-order)) .otd-follow-league { align-self: flex-start; min-width: 360px; }
+  .otd-lead .otd-follow-league { align-self: flex-start; width: 100%; max-width: 440px; }
+  /* Beside the list the card is as tall as the list makes it: its button stays at the foot. */
+  .otd-lead > .otd-lead-go { margin-top: auto; }
+  /* As wide as both: the words left; the board, or else the button, right. */
+  .otd-lobby > .otd-lead:has(.otd-order), .otd-lobby:not(:has(> .otd-left, > .otd-others)) > .otd-lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--ot-space-5) var(--ot-space-4); }
+  .otd-lobby > .otd-lead > .otd-order { grid-area: 1 / 2 / span 2; align-content: center; }
+  .otd-lobby > .otd-lead:has(.otd-order) > .otd-lead-go, .otd-lobby:not(:has(> .otd-left, > .otd-others)) > .otd-lead > .otd-lead-go { margin-top: 0; align-content: end; justify-content: end; }
+  .otd-lobby:not(:has(> .otd-left, > .otd-others)) > .otd-lead:not(:has(.otd-order)) > .otd-lead-go { grid-area: 1 / 2 / span 2; justify-content: center; }
+  /* After the draft, without a kept grade: the words left, the way on right. */
+  .otd-done:not(.otd-record):has(> h2) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--ot-space-4); align-items: start; }
+  .otd-done:not(.otd-record):has(> h2) > h2 { grid-area: 1 / 1; }
+  .otd-done:not(.otd-record):has(> h2) > .otd-done-says { grid-area: 2 / 1 / span 2; }
+  .otd-lobby .otd-done:not(.otd-record):has(> h2) > .otd-done-says { margin: 0; }
+  .otd-done:not(.otd-record):has(> h2) > .ot-btn { grid-area: 1 / 2 / span 2; justify-self: start; }
+  .otd-done:not(.otd-record):has(> h2) > .otd-turnout { grid-area: 3 / 2; }
+  .otd-record > .ot-btn { justify-self: start; }
+  /* With the grade: what came of it and the button left, the picks right. */
+  .otd-done.otd-record { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: row dense; gap: var(--ot-space-4); align-items: start; }
+  .otd-record > * { grid-column: 1; }
+  .otd-record > .otd-record-part { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+  .otd-record > .otd-record-part[data-side] { grid-column: 2; }
+  .otd-record:not(:has([data-side])) { display: flex; }
+  .otd-faces { margin: 0; }
 }
 `;

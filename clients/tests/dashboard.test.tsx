@@ -593,8 +593,13 @@ describe("signing in", () => {
       signedIn: true,
       email: "friend@example.com",
     });
-    expect(await screen.findByText("friend@example.com")).toBeTruthy();
-    expect(screen.queryByLabelText("Access token", { exact: false })).toBeNull();
+    await screen.findByRole("link", { name: "Get ready for a draft" });
+    await settleAll();
+    // Account names who is signed in and has the way out: this page doesn't repeat it (#1832).
+    expect(screen.queryByText("friend@example.com")).toBeNull();
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByLabelText("Access key", { exact: false })).toBeNull();
     fill("Draft link or number", "123");
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     await screen.findByTestId("otc-panel");
@@ -602,13 +607,17 @@ describe("signing in", () => {
     expect(store.saved).toMatchObject({ token: "" });
   });
 
-  it("signs out at the server and offers sign-in again", async () => {
+  it("signs out at the server and offers the way in again, where the session isn't Google's", async () => {
     const signOut = vi.fn(() => Promise.resolve());
-    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
+    signedIn({ google: false, signedIn: true, email: "friend@example.com" }, { signOut });
+    expect(await screen.findByText("friend@example.com")).toBeTruthy();
     const button = await screen.findByRole("button", { name: "Sign out" });
+    // Nothing has failed: the line names the person and the way out, with no warning.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/still signed in/)).toBeNull();
     button.focus();
     fireEvent.click(button);
-    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+    expect(await screen.findByLabelText("Access key", { exact: false })).toBeTruthy();
     // The button is gone, so the keyboard goes on from the page's heading.
     await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(signOut).toHaveBeenCalledOnce();
@@ -616,7 +625,7 @@ describe("signing in", () => {
 
   it("stays signed in, and says why, when the server never heard the sign-out", async () => {
     const signOut = () => Promise.reject(new TypeError("offline"));
-    signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
+    signedIn({ google: false, signedIn: true, email: "friend@example.com" }, { signOut });
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     expect((await screen.findByRole("alert")).textContent).toContain("still signed in");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
@@ -624,13 +633,13 @@ describe("signing in", () => {
 
   it("clears the saved setup on sign out", async () => {
     const { store } = signedIn(
-      { google: true, signedIn: true, email: "friend@example.com" },
+      { google: false, signedIn: true, email: "friend@example.com" },
       { signOut: () => Promise.resolve() },
     );
     store.setItem("ontheclock.setup.v1", '{"teams":12}');
     store.setItem("ontheclock.league.espn.v1", "424242");
     fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-    await screen.findByRole("link", { name: "Sign in with Google" });
+    await screen.findByLabelText("Access key", { exact: false });
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");
     expect(store.getItem("ontheclock.league.espn.v1") ?? "").toBe("");
   });
