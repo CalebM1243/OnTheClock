@@ -96,10 +96,10 @@ const background = (page, selector) =>
     page
         .locator(selector)
         .first()
-        .evaluate(async (e) => {
+        .evaluate((e) => {
             const style = globalThis.getComputedStyle(e);
             void style.backgroundColor; // brings the page's styles up to date, so a due fade starts
-            await Promise.allSettled(e.getAnimations().map((fade) => fade.finished));
+            for (const fade of e.getAnimations()) fade.finish(); // never wait: headless may not draw
             return style.backgroundColor;
         });
 
@@ -179,7 +179,7 @@ try {
     await own.page.evaluate(async () => {
         const submit = globalThis.document.querySelector("button[type=submit]");
         void globalThis.getComputedStyle(submit).backgroundColor; // starts the fade, if due
-        await Promise.all(submit.getAnimations().map((fade) => fade.finished));
+        for (const fade of submit.getAnimations()) fade.finish();
     });
     const amber = await background(own.page, ".otd-follow-league");
     const plain = await background(own.page, "button[type=submit]");
