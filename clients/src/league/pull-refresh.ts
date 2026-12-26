@@ -111,7 +111,7 @@ export function pullToRefresh(frame: HTMLElement, refresh: () => Promise<unknown
     put(ARMED_PX, "reading", "Reading again");
     await Promise.race([Promise.all([refresh(), wait(SHOWN_MS)]), wait(GIVE_UP_MS)]);
     if (!live) return;
-    put(ARMED_PX, "done", "Reading again");
+    put(ARMED_PX, "done", "Up to date");
     await wait(DONE_MS);
     busy = false;
     if (live) away();
