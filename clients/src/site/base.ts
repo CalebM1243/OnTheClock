@@ -270,6 +270,10 @@ const LEAGUE_BAR = `
 .ots-ready-fix { min-height: 24px; padding: 0 4px; margin: 0 -4px; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ots-ready-text a, .ots-ready-fix { display: inline-block; padding-top: 4px; padding-bottom: 4px; margin-top: -4px; margin-bottom: -4px; min-height: 24px; box-sizing: border-box; }
 @media (pointer: coarse) { .ots-ready-text a, .ots-ready-fix { min-height: 44px; min-width: 44px; padding-top: 12px; padding-bottom: 12px; margin-top: -12px; margin-bottom: -12px; } .ots-ready li + li { margin-top: var(--ot-space-3); } }
+.ots-ready-remind label { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 700; }
+.ots-ready-remind input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
+.ots-ready-remind input[aria-disabled="true"] { opacity: 0.6; }
+.ots-ready .ots-ready-remind .ots-ready-hint { margin-top: calc(-1 * var(--ot-space-2)); padding-left: calc(22px + var(--ot-space-3)); font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .ots-ready ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-ready li { display: flex; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
 .ots-ready-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 1.5em; color: var(--ot-muted); }

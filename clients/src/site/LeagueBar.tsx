@@ -9,6 +9,8 @@ import { AgainButton } from "./AgainButton";
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import type { DraftReminderProps } from "./DraftReminder";
+import { DraftReminderLater } from "./DraftReminderLater";
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
@@ -430,6 +432,7 @@ function Todo(props: {
   readonly offer: Offer | null;
   readonly open: boolean;
   readonly onFix: (at: Fix) => void;
+  readonly remind: DraftReminderProps;
 }): JSX.Element {
   const { todo, offer } = props;
   return (
@@ -448,6 +451,7 @@ function Todo(props: {
         items={todo.items}
         onFix={props.onFix}
       />
+      {props.open && todo.list !== null ? <DraftReminderLater {...props.remind} /> : null}
     </div>
   );
 }
@@ -533,6 +537,12 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           offer={offer}
           open={open === "todo"}
           onFix={fix}
+          remind={{
+            serverUrl: props.serverUrl,
+            token: props.token,
+            fetch: props.fetch,
+            storage: props.storage,
+          }}
         />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />
