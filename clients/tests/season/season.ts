@@ -284,7 +284,8 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
     for (let i = 0; i < 80 && !known.pattern.test(await body.innerText()); i++) await sleep(100);
     const { still, fault } = checkKnown(known, await body.innerText());
     if (still) run.still.push(still);
-    if (fault) run.faults.push(fault);
+    // What the page said instead, in the log: the check can't tell why the words are gone.
+    if (fault) run.faults.push(`${fault}; the page says: ${await body.innerText()}`);
   }
   for (const fixed of FIXED.filter((entry) => entry.moment === moment.name)) {
     await page.goto(APP + fixed.path);
