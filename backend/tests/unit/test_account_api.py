@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from collections import OrderedDict
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.account_data import AccountDataHolders, caller_key
-from ontheclock.accounts import AccountNotFoundError, AccountStore
+from ontheclock.accounts import AccountNotFoundError, AccountStore, DeletedAccount
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.signin import SESSION_COOKIE
@@ -241,6 +243,42 @@ def test_a_body_is_required(api: TestClient, keys: dict[str, str]) -> None:
     assert api.request("DELETE", ACCOUNT, headers=_bearer(keys["jake"])).status_code == 422
     too_long = _delete(api, "x" * 65, _bearer(keys["jake"]))
     assert too_long.status_code == 422
+
+
+def _full_disk(app: FastAPI, monkeypatch: pytest.MonkeyPatch, *, times: int) -> None:
+    store: AccountStore = app.state.accounts
+    delete, left = store.delete_own, [times]
+
+    def full(account_id: int) -> DeletedAccount:
+        if left[0]:
+            left[0] -= 1
+            raise sqlite3.OperationalError("database or disk is full")
+        return delete(account_id)
+
+    monkeypatch.setattr(store, "delete_own", full)
+
+
+def test_an_account_can_be_deleted_on_a_full_disk(
+    app: FastAPI, api: TestClient, keys: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    room = [True]
+    imports = SimpleNamespace(release_reserve=room.pop, delete_account=lambda _: 0)
+    monkeypatch.setattr(app.state, "imports", imports)
+    _full_disk(app, monkeypatch, times=1)
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
+    assert room == []
+
+
+def test_with_no_room_left_at_all_the_account_is_kept_to_try_again(
+    app: FastAPI, api: TestClient, keys: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    imports = SimpleNamespace(release_reserve=lambda: False, delete_account=lambda _: 0)
+    monkeypatch.setattr(app.state, "imports", imports)
+    _full_disk(app, monkeypatch, times=1)
+    kept = _delete(api, "jake", _bearer(keys["jake"]))
+    assert kept.status_code == 503
+    assert kept.headers["Retry-After"] == "60"
+    assert _delete(api, "jake", _bearer(keys["jake"])).status_code == 200
 
 
 def test_if_any_data_cant_be_deleted_the_account_is_kept_to_try_again(

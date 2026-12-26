@@ -280,7 +280,8 @@ class ImportStore:
                     missing_ok=True
                 )
 
-    def _release_reserve(self) -> bool:
+    def release_reserve(self) -> bool:
+        """Give the space back to a delete that finds the disk full; whether there was any."""
         try:
             self.reserve_path.unlink()
         except OSError:
@@ -293,7 +294,7 @@ class ImportStore:
         try:
             return operation()
         except sqlite3.OperationalError as exc:
-            if "full" in str(exc).lower() and self._release_reserve():
+            if "full" in str(exc).lower() and self.release_reserve():
                 return operation()
             raise
 
