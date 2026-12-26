@@ -9,7 +9,7 @@ import { BAD_ANSWER, BUSY, UNREACHABLE, errorText } from "./words";
 import { hostAnswered, SERVER_OFF } from "./host-answer";
 import type { Presence, TeamPresence } from "./api.gen";
 import { Presence_VALUES } from "./api.gen";
-import { ESPN_FEED_ID } from "./ids";
+import { ESPN_FEED_ID, YAHOO_FEED_ID } from "./ids";
 
 /** Long enough for a server that is busy working out a report; short enough that a
  * press that went nowhere says so while the person still remembers pressing. */
@@ -48,7 +48,9 @@ export function presencePath(draftId: string, slot: number): string {
   const id = encodeURIComponent(draftId);
   const base = ESPN_FEED_ID.test(draftId)
     ? `/api/v1/espn/feeds/${id}`
-    : `/api/v1/sleeper/drafts/${id}`;
+    : YAHOO_FEED_ID.test(draftId)
+      ? `/api/v1/yahoo/feeds/${id}`
+      : `/api/v1/sleeper/drafts/${id}`;
   return `${base}/presence?slot=${slot}`;
 }
 

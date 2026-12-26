@@ -28,6 +28,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [DATA_MAP.md](DATA_MAP.md) | Everything the server keeps about people and leagues: where, how long, and what deletes it |
 | [CLAIMS.md](CLAIMS.md) | What public pages, the listing and the README may claim, and the words they may not use |
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
+| [YAHOO_EXTENSION.md](YAHOO_EXTENSION.md) | Yahoo draft rooms in the extension: what is built, switched off, and what a recording must supply |
 | [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
 | [NEWS_TEST_2026.md](NEWS_TEST_2026.md) | The plan for the news layer's early read on the 2026 season, with its leak check |
 | [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) | The plan for the frozen 2027 projection test (news and expert ranks against Sleeper alone), with the summer calendar |

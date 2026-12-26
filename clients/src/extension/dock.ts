@@ -21,6 +21,10 @@ export interface DockSpec {
  * ends at 1,004 px whatever the body's width, and the offer button at 989 px. */
 export const ESPN_DOCK: DockSpec = { minPageWidth: 1_016, buttonsEnd: 989 };
 
+/** Yahoo's draft room has not been measured in a real room (issue #1133), so its panel
+ * floats (no spec) until a width is measured: then this becomes a `DockSpec`. */
+export const YAHOO_DOCK: DockSpec | null = null;
+
 export const PANEL_WIDTH = 400;
 export const MIN_DOCKED_WIDTH = 320;
 /** Space between the panel and the window's edges, and between page and panel. */

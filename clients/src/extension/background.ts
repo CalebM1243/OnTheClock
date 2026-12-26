@@ -30,6 +30,8 @@ import {
 } from "./freshness";
 import { callShare, shareMessage } from "./espn-share";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
+import { draftRoomFromUrl as yahooRoomFromUrl } from "../core/yahoo";
+import { YAHOO_PLATFORM, YAHOO_PORT_NAME } from "./yahoo-platform";
 import {
   firstTime,
   LEAGUE_PORT_NAME,
@@ -112,6 +114,20 @@ const espn = new EspnRelay({
     now: () => performance.now(),
   },
   log: (text) => console.warn(`Handcuff: ${text}`),
+});
+
+// Yahoo draft rooms: the same relay with Yahoo's paths. No page connects until a
+// recording fills in `YAHOO_ROOM` (core/yahoo.ts): until then no room is a draft room.
+const yahoo = new EspnRelay({
+  loadSettings: () => loadServerSettings(chrome.storage.local),
+  fetch: (url, init): Promise<Reply> => fetch(url, init),
+  timers: {
+    set: (callback, ms) => setTimeout(callback, ms),
+    clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    now: () => performance.now(),
+  },
+  log: (text) => console.warn(`Handcuff: ${text}`),
+  platform: YAHOO_PLATFORM,
 });
 
 const ESPN_LEAGUE_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/(?!draft)/;
@@ -315,6 +331,18 @@ chrome.runtime.onConnect.addListener((port) => {
     port.onDisconnect.addListener(() => espn.disconnected(port));
     return;
   }
+  if (port.name === YAHOO_PORT_NAME) {
+    // Only from a Yahoo draft room (none, while the room is not configured).
+    if (yahooRoomFromUrl(port.sender.url ?? "") === null) {
+      port.disconnect();
+      return;
+    }
+    track(port);
+    yahoo.connected(port);
+    port.onMessage.addListener((message: unknown) => yahoo.received(port, message));
+    port.onDisconnect.addListener(() => yahoo.disconnected(port));
+    return;
+  }
   if (port.name !== PORT_NAME) {
     port.disconnect();
     return;
@@ -362,6 +390,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();
+    yahoo.settingsChanged();
   }
 });
 

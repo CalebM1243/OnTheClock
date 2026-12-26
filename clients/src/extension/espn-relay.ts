@@ -33,6 +33,27 @@ import { serverFor, type ServerSettings } from "./settings";
 
 export const ESPN_PORT_NAME = "ontheclock-espn-capture";
 export const FEED_ID = /^espn-[0-9a-f]{32}$/;
+
+/** What differs between the platforms a relay serves: where the server's feeds are, what
+ * a feed id looks like, which lines are passed on at once, the words used in logs. */
+export interface RelayPlatform {
+  readonly label: string;
+  readonly feedsPath: string;
+  readonly feedId: RegExp;
+  readonly isUrgent: (line: string) => boolean;
+  readonly maxLineChars: number;
+  /** What a league id looks like (the page's room is checked against it). */
+  readonly leagueId: RegExp;
+}
+
+export const ESPN_PLATFORM: RelayPlatform = {
+  label: "ESPN",
+  feedsPath: "/api/v1/espn/feeds",
+  feedId: FEED_ID,
+  isUrgent,
+  maxLineChars: MAX_LINE_CHARS,
+  leagueId: /^\d{1,12}$/,
+};
 export const MAX_LINES = 20_000;
 export const BATCH = 500;
 /** Quiet this long and the server marks the board stale (its `quiet_seconds` is 40 s;
@@ -72,25 +93,31 @@ export type WorkerToCapture =
   | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
 
 /** Check a message from an ESPN page before acting on it. */
-export function readCaptureMessage(value: unknown): CaptureToWorker | null {
+export function readCaptureMessage(
+  value: unknown,
+  platform: RelayPlatform = ESPN_PLATFORM,
+): CaptureToWorker | null {
   if (typeof value !== "object" || value === null) return null;
   const message = value as Record<string, unknown>;
   switch (message.kind) {
     case "ping":
       return { kind: "ping" };
     case "espnLines":
-      return readLines(message);
+      return readLines(message, platform);
     case "espnStart":
-      return readStart(message);
+      return readStart(message, platform);
     default:
       return null;
   }
 }
 
-function readLines(message: Record<string, unknown>): CaptureToWorker | null {
+function readLines(
+  message: Record<string, unknown>,
+  platform: RelayPlatform,
+): CaptureToWorker | null {
   const { lines } = message;
   if (!Array.isArray(lines) || lines.length > BATCH) return null;
-  if (!lines.every((l) => typeof l === "string" && l.length <= MAX_LINE_CHARS)) return null;
+  if (!lines.every((l) => typeof l === "string" && l.length <= platform.maxLineChars)) return null;
   return { kind: "espnLines", lines: lines as string[] };
 }
 
@@ -101,9 +128,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readStart(message: Record<string, unknown>): CaptureToWorker | null {
+function readStart(
+  message: Record<string, unknown>,
+  platform: RelayPlatform,
+): CaptureToWorker | null {
   const { room, league, players, history } = message;
-  const read = readRoom(room);
+  const read = readRoom(room, platform);
   if (read === null) return null;
   if (!isRecord(league)) return null;
   if (!Array.isArray(players) || players.length > 6000) return null;
@@ -119,10 +149,10 @@ function readStart(message: Record<string, unknown>): CaptureToWorker | null {
   };
 }
 
-function readRoom(room: unknown): Room | null {
+function readRoom(room: unknown, platform: RelayPlatform): Room | null {
   if (typeof room !== "object" || room === null) return null;
   const { leagueId, season, teamId } = room as Record<string, unknown>;
-  if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
+  if (typeof leagueId !== "string" || !platform.leagueId.test(leagueId)) return null;
   if (typeof season !== "string" || !/^\d{4}$/.test(season)) return null;
   if (teamId !== null && !(Number.isInteger(teamId) && (teamId as number) >= 1)) return null;
   return { leagueId, season, teamId: teamId as number | null };
@@ -153,6 +183,8 @@ export interface EspnRelayDeps {
   readonly maxFailures?: number;
   readonly maxRestarts?: number;
   readonly giveUpSeconds?: number;
+  /** The platform served; ESPN's when not given. */
+  readonly platform?: RelayPlatform;
 }
 
 interface Capture {
@@ -198,10 +230,11 @@ interface Capture {
 function readStarted(
   body: unknown,
   teamId: number | null,
+  feedIdPattern: RegExp,
 ): { feedId: string; writeKey: string; slot: number | null } | null {
   if (typeof body !== "object" || body === null) return null;
   const { feedId, writeKey, context } = body as Record<string, unknown>;
-  if (typeof feedId !== "string" || !FEED_ID.test(feedId)) return null;
+  if (typeof feedId !== "string" || !feedIdPattern.test(feedId)) return null;
   if (typeof writeKey !== "string" || writeKey.length < 16 || writeKey.length > 128) return null;
   let slot: number | null = null;
   if (teamId !== null && typeof context === "object" && context !== null) {
@@ -252,12 +285,14 @@ function retryNote(reply: Answer | null, why: string | undefined): string {
 
 export class EspnRelay {
   private readonly pages = new Map<CapturePort, Capture>();
+  readonly platform: RelayPlatform;
   private readonly requestMs: number;
   private readonly maxFailures: number;
   private readonly maxRestarts: number;
   private readonly giveUpMs: number;
 
   constructor(private readonly deps: EspnRelayDeps) {
+    this.platform = deps.platform ?? ESPN_PLATFORM;
     this.requestMs = (deps.requestSeconds ?? 15) * 1000;
     this.maxFailures = deps.maxFailures ?? 30;
     this.maxRestarts = deps.maxRestarts ?? 5;
@@ -319,7 +354,7 @@ export class EspnRelay {
       if (!checked.ok) return;
       await this.post(
         { url: checked.url, token: settings.token },
-        `/api/v1/espn/feeds/${feed.feedId}/goodbye`,
+        `${this.platform.feedsPath}/${feed.feedId}/goodbye`,
         { writeKey: feed.writeKey },
         false,
       );
@@ -344,7 +379,7 @@ export class EspnRelay {
   received(port: CapturePort, raw: unknown): void {
     const capture = this.pages.get(port);
     if (capture === undefined) return;
-    const message = readCaptureMessage(raw);
+    const message = readCaptureMessage(raw, this.platform);
     if (message === null) return;
     switch (message.kind) {
       case "ping":
@@ -380,7 +415,7 @@ export class EspnRelay {
           capture.lines.splice(0, drop);
           capture.sent = Math.max(0, capture.sent - drop);
         }
-        this.linesArrived(port, capture, message.lines.some(isUrgent));
+        this.linesArrived(port, capture, message.lines.some(this.platform.isUrgent));
         return;
     }
   }
@@ -472,7 +507,7 @@ export class EspnRelay {
     }
     const reply = await this.post(
       server,
-      "/api/v1/espn/feeds",
+      this.platform.feedsPath,
       {
         leagueId: start.room.leagueId,
         season: start.room.season,
@@ -487,7 +522,7 @@ export class EspnRelay {
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
     if (reply !== null && reply.status === 201) {
-      const started = readStarted(reply.json ?? null, start.room.teamId);
+      const started = readStarted(reply.json ?? null, start.room.teamId, this.platform.feedId);
       if (started === null) {
         this.tell(port, {
           kind: "espnProblem",
@@ -559,7 +594,7 @@ export class EspnRelay {
     capture.postedAt = this.deps.timers.now();
     const reply = await this.post(
       server,
-      `/api/v1/espn/feeds/${feed.feedId}/frames`,
+      `${this.platform.feedsPath}/${feed.feedId}/frames`,
       { writeKey: feed.writeKey, lines: batch },
       true,
     );
@@ -607,7 +642,7 @@ export class EspnRelay {
       case 413:
       case 422:
         // A batch the server can't take would block every line after it.
-        this.deps.log?.(`ESPN lines refused (${String(status)}); skipped`);
+        this.deps.log?.(`${this.platform.label} lines refused (${String(status)}); skipped`);
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
         this.scheduleRest(port, capture);
         return;
@@ -643,7 +678,7 @@ export class EspnRelay {
   private follow(port: CapturePort, capture: Capture, reply: Answer | null): void {
     const body = reply?.json as { movedTo?: unknown } | null | undefined;
     const movedTo = typeof body === "object" && body !== null ? body.movedTo : undefined;
-    if (typeof movedTo !== "string" || !FEED_ID.test(movedTo)) {
+    if (typeof movedTo !== "string" || !this.platform.feedId.test(movedTo)) {
       // Not an answer we know how to follow: back off like any other failure.
       this.failed(port, capture, reply, () => void this.flush(port, capture));
       return;
@@ -709,7 +744,12 @@ export class EspnRelay {
     const left = capture.lines.length - capture.sent;
     if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
     else if (left >= BATCH) this.schedule(port, capture, 0);
-    else this.linesArrived(port, capture, capture.lines.slice(capture.sent).some(isUrgent));
+    else
+      this.linesArrived(
+        port,
+        capture,
+        capture.lines.slice(capture.sent).some(this.platform.isUrgent),
+      );
   }
 
   /** Send newly arrived lines soon: a pick or a bid at once, the rest after a short
