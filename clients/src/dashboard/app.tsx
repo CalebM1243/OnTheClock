@@ -41,7 +41,7 @@ import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { chosenEspnLeague } from "../league/espn-choice";
 import type { LoadedLeagues } from "../league/load";
-import { leagueIdFromInput, loadPlatform } from "../league/load";
+import { leagueIdFromInput, loadPlatform, loadYahooChoice } from "../league/load";
 import {
   SIGN_IN_FIRST_TO_FOLLOW,
   YAHOO_PASTED,
@@ -405,10 +405,16 @@ function useDraftBox(pasted: string | null | undefined, last: string | null) {
  * A Sleeper league's own draft comes first: the ESPN note goes under the link box.
  * The league page's choice says so at once; the saved setup, read later, has the last word.
  */
+/** A Yahoo league is the one chosen: the page is about it, as for a Sleeper league (#1507). */
+const yahooChosen = (storage: TextStore): boolean =>
+  loadPlatform(storage) === "yahoo" && loadYahooChoice(storage) !== null;
+
 function isSleeper(
   league: ReturnType<typeof useLeagueKind>,
   setup: { readonly leagueId: string | null; readonly storage: TextStore },
 ): boolean {
+  // A chosen Yahoo league counts: how to get an ESPN draft to show is no line for it.
+  if (yahooChosen(setup.storage)) return true;
   if (league !== null) return league.platform === "sleeper";
   return setup.leagueId !== null && loadPlatform(setup.storage) === "sleeper";
 }
@@ -527,7 +533,12 @@ function Setup(props: SetupProps): JSX.Element {
         }}
       >
         <SetupIntro
-          lost={signedIn && props.leagueId === null && !espnChosen(props.storage)}
+          lost={
+            signedIn &&
+            props.leagueId === null &&
+            !espnChosen(props.storage) &&
+            !yahooChosen(props.storage)
+          }
           auction={auction}
         />
         <Lead
