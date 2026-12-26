@@ -199,10 +199,13 @@ async function open(url) {
   }
   const league = new URL(HOME, self.registration.scope).href;
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const ours = windows.filter((client) => client.url.startsWith(self.registration.scope));
+  // A League page can only show League links: a draft reminder's gets a window of its own.
+  const ours = url.startsWith(league)
+    ? windows.filter((client) => client.url.startsWith(self.registration.scope));
   const apps = await Promise.all(ours.map(standalone));
   const app = ours.filter((_, i) => apps[i]);
-  const onLeague = app.find((client) => client.url.startsWith(league));
+  const onLeague = app.find((client) => client.url.startsWith(league))
+    : undefined;
   if (onLeague !== undefined) return send(onLeague, url);
   if (app[0] !== undefined) {
     let moved = null;

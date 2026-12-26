@@ -78,13 +78,13 @@ def test_the_cover_is_the_first_listed_move_that_fits_and_can_be_added_now() -> 
 def test_the_kickoff_alert_names_the_free_player(store: PushStore) -> None:
     world = lonely(store, WaiverRead(tab(Add.NOW)))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Player N is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Player N."]
 
 
 def test_waiver_messages_off_still_names_him(store: PushStore) -> None:
     world = lonely(store, WaiverRead(tab(Add.NOW)), waivers=False)
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Player N is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Player N."]
     assert world.waivers_asked == ["1"]
 
 
@@ -152,7 +152,7 @@ def test_saturday_sends_for_a_spot_with_a_free_player(store: PushStore) -> None:
     world.waivers["1"] = WaiverRead(tab(Add.NOW))
     world.run_to(SATURDAY + timedelta(hours=3))
     assert len(world.sent) == 1
-    assert f"{STUCK}: Player N is free." in world.bodies[0]
+    assert f"{STUCK}. Add free agent Player N." in world.bodies[0]
 
 
 def test_saturday_stays_silent_for_a_lonely_spot_with_nobody_to_name(store: PushStore) -> None:
@@ -194,7 +194,7 @@ def test_a_pickup_who_scores_nothing_this_week_is_passed_over(store: PushStore) 
     out = _mv("Hurt", projected=0.0)
     world = lonely(store, _answer([out, _mv("Healthy")]))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Healthy is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Healthy."]
 
 
 def test_only_zero_pickups_means_nobody_is_named(store: PushStore) -> None:
@@ -207,7 +207,7 @@ def test_what_counts_this_week_beats_the_projection(store: PushStore) -> None:
     # A Questionable man counted for 0 while his projection is 9: passed over.
     world = lonely(store, _answer([_mv("Doubt", projected=9.0, counted=0.0), _mv("Fine")]))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Fine is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Fine."]
 
 
 def test_saturday_passes_over_a_bye_and_an_out_player(store: PushStore) -> None:
@@ -216,7 +216,7 @@ def test_saturday_passes_over_a_bye_and_an_out_player(store: PushStore) -> None:
     moves = [_mv("Bye", team="NYJ"), _mv("Hurt", projected=0.0), _mv("Plays")]
     world.waivers["1"] = _answer(moves)
     world.run_to(SATURDAY + timedelta(hours=3))
-    assert f"{STUCK}: Plays is free." in world.bodies[0]
+    assert f"{STUCK}. Add free agent Plays." in world.bodies[0]
 
 
 def test_saturday_names_nobody_whose_team_has_no_game(store: PushStore) -> None:
@@ -239,22 +239,22 @@ def test_each_open_spot_gets_the_next_listed_player(store: PushStore) -> None:
     world = _two_spots(store, [_mv("One"), _mv("Two")])
     world.run_to(EARLY)
     [body] = world.bodies
-    assert "Player A is on IR. No one on your bench can fill in: One is free." in body
-    assert "Player B is on IR. No one on your bench can fill in: Two is free." in body
+    assert "Player A is on IR. No one on your bench can fill in. Add free agent One." in body
+    assert "Player B is on IR. No one on your bench can fill in. Add free agent Two." in body
 
 
 def test_with_one_listed_the_second_spot_is_not_filled_twice(store: PushStore) -> None:
     world = _two_spots(store, [_mv("One")])
     world.run_to(EARLY)
     [body] = world.bodies
-    assert body.count("One is free") == 1
+    assert body.count("Add free agent One.") == 1
     assert body.endswith("Player B is on IR. No one on your bench can fill in.")
 
 
 def test_the_message_skips_a_claim_and_looks_further(store: PushStore) -> None:
     world = lonely(store, _answer([_mv("Claim", addable="claim"), _mv("Now")]))
     world.run_to(EARLY)
-    assert world.bodies == [f"{STUCK}: Now is free."]
+    assert world.bodies == [f"{STUCK}. Add free agent Now."]
 
 
 class _Held:
@@ -319,7 +319,7 @@ def test_a_later_check_reads_again_after_a_slow_one_used_the_limit(
     world.run_to(LATE)
     assert calls == ["1", "2"]
     assert any(
-        "Player A is on IR. No one on your bench can fill in: Now is free." in b
+        "Player A is on IR. No one on your bench can fill in. Add free agent Now." in b
         for b in world.bodies
     )
 
@@ -365,7 +365,7 @@ def _empty_world(store: PushStore, answer: WaiverRead | None) -> Sunday:
 def test_an_empty_spot_is_told_once_at_the_first_kickoff(store: PushStore) -> None:
     world = _empty_world(store, _answer([_mv("Now", team="MIA")]))
     world.run_to(LATE)
-    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    spot = "Your RB spot is empty. No one on your bench can fill in. Add free agent Now."
     assert [b for b in world.bodies if spot in b] == [spot] or any(spot in b for b in world.bodies)
     assert sum(spot in b for b in world.bodies) == 1  # not again at the 4:25 kickoff
     assert world.waivers_asked.count("1") == 1  # and no read for it then
@@ -431,7 +431,7 @@ def test_an_empty_spot_is_told_in_an_espn_league_too(store: PushStore) -> None:
     assert asked == ["espn"]
     assert (
         sum(
-            "Your RB spot is empty. No one on your bench can fill in: Now is free." in b
+            "Your RB spot is empty. No one on your bench can fill in. Add free agent Now." in b
             for b in world.bodies
         )
         == 1
@@ -459,7 +459,7 @@ def test_an_empty_spot_is_not_told_for_a_thursday_game(store: PushStore) -> None
 def test_a_spot_emptied_after_thursday_is_told_on_sunday(store: PushStore) -> None:
     world = _with_thursday(store, EARLY - timedelta(minutes=60))
     world.run_to(LATE)
-    spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
+    spot = "Your RB spot is empty. No one on your bench can fill in. Add free agent Now."
     assert sum(spot in b for b in world.bodies) == 1
 
 
@@ -469,8 +469,8 @@ def test_two_empty_spots_of_one_kind_are_both_told(store: PushStore) -> None:
     world.waivers["1"] = _answer([_mv("One", team="MIA"), _mv("Two", team="MIA")])
     world.run_to(LATE)
     text = " ".join(world.bodies)
-    assert "One is free" in text
-    assert "Two is free" in text
+    assert "Add free agent One." in text
+    assert "Add free agent Two." in text
 
 
 def test_a_late_out_with_a_free_player_gets_the_third_message() -> None:
@@ -541,4 +541,4 @@ def test_a_second_late_out_is_looked_up_after_the_first_used_the_reads(store: Pu
     world.run_to(EARLY)
     assert len(world.waivers_asked) == before + 1
     assert len(world.sent) == 3
-    assert "is free" in world.bodies[2]
+    assert "Add free agent" in world.bodies[2]

@@ -49,7 +49,7 @@ MAX_DRAFTS = 20
 soonest of all."""
 MOCK_STATUS = "pre_draft"
 """Sleeper's word for a draft that hasn't started."""
-EXTENSION_LINE = "ESPN: have the extension ready on a computer."
+EXTENSION_LINE = "ESPN: use a computer with the Handcuff extension."
 VISIT_LINE = "ESPN dates are as of your last ESPN visit."
 
 
@@ -163,15 +163,11 @@ def _ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
-def _day_word(start: float, now: float, zone: str) -> str:
+def _day(start: float, zone: str) -> str:
+    """ "Saturday": never "tomorrow", which is wrong when an evening's message is read the
+    next morning."""
     local, _ = in_zone(datetime.fromtimestamp(start, UTC), zone)
-    today, _ = in_zone(datetime.fromtimestamp(now, UTC), zone)
-    days = (local.date() - today.date()).days
-    if days == 0:
-        return "today"
-    if days == 1:
-        return "tomorrow"
-    return f"on {local:%a}"
+    return f"{local:%A}"
 
 
 def _time(start: float, zone: str) -> str:
@@ -187,22 +183,27 @@ def _moved_to(start: float, now: float, zone: str) -> str:
 
 
 def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str, str]:
-    """One notification for every draft due now, the soonest first."""
+    """One notification for every draft due now, the soonest first. The title says when,
+    so a locked phone shows it; with several drafts each line does."""
     due = sorted(due, key=lambda pair: pair[1].start)
+    alone = len(due) == 1
     lines = []
+    said: list[str] = []
     extension = stale = False
     for what, note in due:
         name = note.name or f"{PLATFORMS.get(note.platform, note.platform)} league"
         start = note.start
         if what == "hour":
-            line = f"Your draft starts at {_time(start, zone)}: {name}."
+            when = f"starts at {_time(start, zone)}"
         elif what == "moved":
-            line = f"Moved to {_moved_to(start, now, zone)}: {name}."
+            when = f"moved to {_moved_to(start, now, zone)}"
         else:
-            line = f"Your draft is {_day_word(start, now, zone)} at {_time(start, zone)}: {name}."
-            if note.slot:
-                line += f" You pick {_ordinal(note.slot)}."
-            extension = extension or note.platform == "espn"
+            when = f"{_day(start, zone)} at {_time(start, zone)}"
+        said.append(when)
+        line = f"{name}." if alone else f"{name}: {when}."
+        if note.slot and what != "moved":
+            line += f" You pick {_ordinal(note.slot)}."
+        extension = extension or (note.platform == "espn" and what != "moved")
         stale = stale or (note.platform == "espn" and now - note.seen > OLD_VISIT)
         lines.append(line)
     if len(lines) > MAX_LINES:
@@ -211,16 +212,18 @@ def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str
     lines += [EXTENSION_LINE] * extension + [VISIT_LINE] * stale
     what, first = due[0]
     kinds = {kind for kind, _ in due}
-    titles = {
-        "day": f"Draft {_day_word(first.start, now, zone)}",
-        "hour": "Draft starting soon",
-        "moved": "Draft moved",
-    }
+    if alone:
+        title = f"Your draft {said[0]}" if what == "hour" else f"Draft {said[0]}"
+    elif len(kinds) > 1:
+        title = f"{len(due)} draft reminders"
+    else:
+        ends = {"day": "coming up", "hour": "starting soon", "moved": "moved"}
+        title = f"{len(due)} drafts {ends[what]}"
     link = "/app/"
     if len(due) == 1 and first.platform == "sleeper" and first.draft_id:
         link = f"/app/?draft={quote(first.draft_id, safe='')}"
     return {
-        "title": titles[what] if len(kinds) == 1 else "Draft reminders",
+        "title": title,
         "body": "\n".join(lines),
         "url": link,
         "tag": f"draft-{what}-{int(first.start)}",

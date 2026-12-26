@@ -352,8 +352,7 @@ class PushStore:
         tag = self._league_key(league.platform, league.league_id)
         with self._writing() as db:
             # Switching a setting on or off doesn't forget the name last read, the trade
-            # deadline already told, or that an ESPN league is over (its read may be gone by
-            # now).
+            # deadline already told, or that an ESPN league is over (its read may be gone).
             row = db.execute(
                 "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
             ).fetchone()

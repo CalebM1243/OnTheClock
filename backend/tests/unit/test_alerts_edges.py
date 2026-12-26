@@ -164,7 +164,7 @@ def test_the_title_counts_to_the_earliest_kickoff(store: PushStore) -> None:  # 
     world.watch("1", Read(week(later, ["C"])))
     world.watch("2", Read(week([player("A", "BUF", 12.0, "Out"), fine()[1]], ["A"])))
     world.run_to(world.now)
-    assert [s["title"] for s in world.sent] == ["Kickoff at 1:00 PM ET @30"]
+    assert [s["title"] for s in world.sent] == ["Fix your lineup by 1:00 PM ET @30"]
 
 
 def test_the_same_line_in_two_leagues_is_said_once(store: PushStore) -> None:  # noqa: F811

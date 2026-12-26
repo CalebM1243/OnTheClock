@@ -68,7 +68,16 @@ from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
 from ontheclock.alerts_push.webpush import Delivery, Sender
-from ontheclock.alerts_push.words import AGE_LINE, DROP_FIRST, LOCKED, NOBODY_TO_FILL, THEN_START
+from ontheclock.alerts_push.words import (
+    AGE_LINE,
+    DROP_FIRST,
+    LOCKED,
+    NOBODY_TO_FILL,
+    NOT_READ,
+    OPEN_SATURDAY,
+    PICKUP,
+    THEN_START,
+)
 from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
@@ -106,6 +115,8 @@ is only named from 45 minutes before)."""
 SAID = "said"
 """In a Sunday waiver alert's record: "open your league on ESPN" was sent, and the moves
 are still owed once ESPN has been read again."""
+OPEN_TITLE = "Open ESPN before Sunday"
+"""The Saturday message's title when all it asks is to open leagues."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
@@ -151,6 +162,9 @@ class Read:
     """A last line for any alert from this read (how old an ESPN read is)."""
     read_at: datetime | None = None
     """ESPN: when the extension read the league. The reminder (docs/ALERTS.md) needs it."""
+    unopened: bool = False
+    """With ``missing``: a league with no read from this NFL week, which opening it on
+    ESPN would give; the Saturday message asks for that."""
     last_week: int = 0
     """ESPN: the league's last week, when the read says it (see :attr:`League.last_week`)."""
 
@@ -345,15 +359,17 @@ def _locked_first(week: LineupWeek, lines: list[str]) -> list[str]:
 
 
 def _rank(line: str) -> int:
-    """How much a line matters when the notification is too long: 0 a starter who
-    is out with a cover, 1 a swap, 2 anything else (couldn't check, open your league), 3
-    nobody on the bench to fill in. The ESPN age line goes with its league (see
+    """How much a line matters: 0 a starter who is out with a cover, 1 a spot a free agent
+    can fill, 2 a swap, 3 anything else to do (a waiver move), 4 a league that wasn't
+    read, 5 nobody to fill a spot. The ESPN age line goes with its league (see
     :func:`_footer`)."""
+    if PICKUP in line:
+        return 1
     if NOBODY_TO_FILL in line:
-        return 3
+        return 5
     if _GAIN.search(line):
-        return 0 if f".{THEN_START}" in line else 1
-    return 2
+        return 0 if f".{THEN_START}" in line else 2
+    return 4 if line.startswith(NOT_READ) else 3
 
 
 def _footer(line: str) -> bool:
@@ -377,6 +393,37 @@ def _block(lines: list[str], keep: int) -> list[str]:
     return [ln for i, ln in enumerate(lines) if _footer(ln) or i in chosen]
 
 
+def _urgent_first(due: list[_Due]) -> list[_Due]:
+    """The leagues with the most important line first: a locked phone shows only the first
+    few lines, and a tap opens the first league. Leagues that matter equally keep their
+    order, and one league's parts stay together."""
+    groups: dict[tuple[str, str], list[_Due]] = {}
+    for item in due:
+        groups.setdefault(_key(item.league), []).append(item)
+
+    def urgency(group: list[_Due]) -> tuple[int, float]:
+        lines = (ln for item in group for ln in item.lines if not _footer(ln))
+        return min(((_rank(ln), -_gain(ln)) for ln in lines), default=(9, 0.0))
+
+    return [item for group in sorted(groups.values(), key=urgency) for item in group]
+
+
+def _lineup_link(due: list[_Due]) -> str:
+    """What a tap on a lineup message opens: "Your leagues" for two leagues or more, else
+    the league's Lineup tab, or its Waivers tab when all there is to do is add a free
+    agent."""
+    if len({_key(item.league) for item in due}) > 1:
+        return ALL_LEAGUES_LINK
+    league = due[0].league
+    ranks = {_rank(ln) for item in due if _key(item.league) == _key(league) for ln in item.lines}
+    return link_to(league, "waivers" if 1 in ranks and not ranks & {0, 2} else "lineup")
+
+
+def _to_change(due: list[_Due]) -> bool:
+    """Whether a message names something to change, not only something to look at."""
+    return any(_rank(ln) <= 2 for item in due for ln in item.lines)
+
+
 def _also(left: list[str]) -> str:
     named = ", ".join(left[:ALSO_NAMES])
     more = len(left) - ALSO_NAMES
@@ -398,13 +445,12 @@ def _open(due: list[_Due], tab: str) -> str:
 def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: str) -> list[str]:
     """The lines of one notification. With one league on, equal lines are merged and the
     rest is as it always was. With two or more, each league's lines come after its name;
-    equal lines merge only inside one league. When they all fit that is the message.
-    Otherwise the leagues come most important first, each shortened to its most important
-    lines (a starter who is out with a cover, then swaps by gain, then the rest, nobody to
-    fill in last) before a whole league is left out, and the last line names the
-    leagues left out. The limit counts the names too and the message never ends on one.
-    "Drop a player first" stands beside the league's name, so it takes no line from who is
-    out."""
+    equal lines merge only inside one league. ``due`` comes most important league first
+    (:func:`_urgent_first`). When they all fit that is the message. Otherwise each league
+    is shortened to its most important lines (:func:`_rank`) before a whole league is left
+    out, and the last line names the leagues left out. The limit counts the names too and
+    the message never ends on one. "Drop a player first" stands beside the league's name,
+    so it takes no line from who is out."""
     if names is None:
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
@@ -417,13 +463,6 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     named = [(_head(n, b), n, [ln for ln in b if not ln.startswith(DROP_FIRST)]) for n, b in raw]
     if sum(1 + len(b) for _, _, b in named) <= MAX_LINES:
         return [row for head, _, b in named for row in (head, *b)]
-    named.sort(
-        key=lambda block: (
-            min((_rank(ln), -_gain(ln)) for ln in block[2] if not _footer(ln))
-            if block[2]
-            else (9, 0.0)
-        )
-    )
     room = MAX_LINES - 1  # the last line says what was cut
     shown = len(named)
     keep = max(len(b) for _, _, b in named)
@@ -442,6 +481,22 @@ def _compose(due: list[_Due], names: dict[tuple[str, str], str] | None, more: st
     cut = any(len(_block(b, keep)) < len(b) for _, _, b in named[:shown])
     last = (more if cut else "") if not left else (f"{more} " if cut else "") + _also(left)
     return [*out[:room], last] if last else out[:room]
+
+
+def _saturday_body(due: list[_Due], names: dict[tuple[str, str], str] | None) -> list[str]:
+    """:func:`_compose` for the Saturday message, where asking to open a league never
+    takes the place of a change to make: if fitting everything would cut one, those
+    leagues are only named at the end."""
+    more = "More in your lineup."
+    lines = _compose(due, names, more)
+    fixes = [item for item in due if item.lines != (OPEN_SATURDAY,)]
+    if not fixes or len(fixes) == len(due):
+        return lines
+    alone = _compose(fixes, names, more)
+    if all(line in lines for line in alone):
+        return lines
+    left = [(names or {}).get(_key(i.league), "League") for i in due if i not in fixes]
+    return [*alone, _also(left)] if len(alone) < MAX_LINES else alone
 
 
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
@@ -707,7 +762,12 @@ class AlertLoop:
             told = await asyncio.to_thread(self.store.told, account, league, mark)
             if told.count:
                 continue
-            if read.week is None:  # ESPN with no read of this week: its own message
+            if read.week is None:
+                # ESPN with no read of this week: asked once to open it, and the record
+                # stays at nothing sent, so the changes can still follow once it is read.
+                if read.unopened and SAID not in told.out:
+                    asked = Told(0, frozenset({SAID}), True)
+                    due.append(_Due(league, look.kickoff, (OPEN_SATURDAY,), asked, told))
                 continue
             try:
                 week = await self._worked(read.week, slate)
@@ -731,16 +791,18 @@ class AlertLoop:
             await self._send_saturday(account, due)
 
     async def _send_saturday(self, account: int, due: list[_Due]) -> None:
+        due = _urgent_first(due)
         kickoff = due[0].kickoff
-        lines = _compose(due, await self._names(account), "More in your lineup.")
+        lines = _saturday_body(due, await self._names(account))
+        only_open = all(item.lines == (OPEN_SATURDAY,) for item in due)
         await self._remember(account, due, SATURDAY_MARK)
         await self._deliver(
             account,
             due,
             {
-                "title": SATURDAY_TITLE,
+                "title": OPEN_TITLE if only_open else SATURDAY_TITLE,
                 "body": "\n".join(lines),
-                "url": _open(due, "lineup"),
+                "url": _lineup_link(due),
                 "tag": f"saturday-{int(kickoff.timestamp())}",
             },
             kickoff,
@@ -890,6 +952,7 @@ class AlertLoop:
         return _Due(league, end, tuple(lines), done, told), named
 
     async def _send_evening(self, account: int, due: list[_Due], run: datetime) -> None:
+        due = _urgent_first(due)
         end = due[0].kickoff
         lines = _compose(due, await self._names(account), "More on your Waivers tab.")
         if any(SAID not in item.told.out for item in due):
@@ -927,6 +990,7 @@ class AlertLoop:
     async def _send_waivers(
         self, account: int, due: list[_Due], look: LateLook | None = None
     ) -> None:
+        due = _urgent_first(due)
         kickoff = due[0].kickoff
         mark = WAIVER_MARK if look is None else LATE_MARK
         lines = _compose(due, await self._names(account), "More on your Waivers tab.")
@@ -1113,18 +1177,19 @@ class AlertLoop:
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
         when = kickoff_clock(first.kickoff, first.league.zone)
+        due = _urgent_first(due)
+        if all(item.reminder for item in due):
+            title = f"Reminder: lineup by {when}"
+        else:
+            title = f"{'Fix' if _to_change(due) else 'Check'} your lineup by {when}"
         lines = _compose(due, await self._names(account), "More in your lineup.")
         await self._deliver(
             account,
             due,
             {
-                "title": (
-                    f"Reminder, kickoff at {when}"
-                    if all(item.reminder for item in due)
-                    else f"Kickoff at {when}"
-                ),
+                "title": title,
                 "body": "\n".join(lines),
-                "url": _open(due, "lineup"),
+                "url": _lineup_link(due),
                 "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,

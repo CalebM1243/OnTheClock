@@ -171,4 +171,4 @@ def test_the_phone_alerts_know_it_too_after_a_restart(
         assert api.portal is not None
         found = api.portal.call(read, Slate(season=season, week=week, kickoffs={}))
     ended = Read(last_week=season * 100 + 14)
-    assert found == (ended if expected == "ended" else Read(missing=True))
+    assert found == (ended if expected == "ended" else Read(missing=True, unopened=True))
