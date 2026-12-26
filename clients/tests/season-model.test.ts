@@ -88,7 +88,7 @@ describe("the short season's checks", () => {
   });
 
   it("fail when a fixed fault comes back", () => {
-    const countdown = FIXED.find((fault) => fault.issue === 1315);
+    const [countdown] = FIXED;
     if (countdown === undefined) throw new Error("no fixed fault listed");
     expect(checkFixed(countdown, "Get ready: 4 things left")).toContain("#1315 is back");
     expect(checkFixed(countdown, "Week 18")).toBeUndefined();

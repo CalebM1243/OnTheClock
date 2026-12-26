@@ -170,7 +170,9 @@ async function settle(page: Page): Promise<void> {
     /(Reading|Building|Ranking|Working|Loading|Looking|Checking|Opening|Grading|Simulating|Playing|Replaying)[^\n]*…|Working out/;
   await sleep(250);
   for (let i = 0; i < 200; i++) {
-    if (!busy.test(await page.locator("body").innerText())) return;
+    // The first screen the build drew, and grey shapes, stand for words still to come.
+    const drawn = await page.locator("#app [data-boot], .ots-skel").count();
+    if (drawn === 0 && !busy.test(await page.locator("body").innerText())) return;
     await sleep(100);
   }
 }
