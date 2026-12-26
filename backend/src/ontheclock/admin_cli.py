@@ -167,31 +167,51 @@ def _deletions(args: argparse.Namespace) -> int:
     url = f"{_base_url(server)}/api/v1/admin/deleted-accounts"
     body: dict[str, Any] | None = None
     if args.action == "repeat":
-        try:
-            body = json.loads(args.file.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError) as exc:
-            print(f"error: {args.file} can't be read ({type(exc).__name__})", file=sys.stderr)
+        body = _repeat_body(args.file, bool(args.yes))
+        if body is None:
             return 1
-        if not isinstance(body, dict):
-            print(f"error: {args.file} is not a saved list", file=sys.stderr)
-            return 1
-        body["apply"] = bool(args.yes)
-        shown = _shown_file(args.file)
-        if args.yes:
-            # Only what the run without --yes showed is deleted.
-            try:
-                body["expect"] = json.loads(shown.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                print(
-                    "error: run the command without --yes first, to see which accounts are back",
-                    file=sys.stderr,
-                )
-                return 1
         url += "/repeat"
     elif args.out.exists():
         # The list saved before the restore is the only one that is right.
         print(f"error: {args.out} exists already; it is not overwritten", file=sys.stderr)
         return 1
+    data = _ask_deletions(url, token, body)
+    if data is None:
+        return 1
+    if body is None:
+        args.out.write_text(json.dumps(data), encoding="utf-8")
+        print(f"{len(data['numbers'])} deleted accounts' numbers saved in {args.out}")
+        return 0
+    return _report_repeat(data, _shown_file(args.file))
+
+
+def _repeat_body(saved: Path, yes: bool) -> dict[str, Any] | None:
+    """What to send back: the saved list and, with --yes, the accounts the run without
+    it showed. ``None`` (said on stderr) when either can't be read."""
+    try:
+        body = json.loads(saved.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        print(f"error: {saved} can't be read ({type(exc).__name__})", file=sys.stderr)
+        return None
+    if not isinstance(body, dict):
+        print(f"error: {saved} is not a saved list", file=sys.stderr)
+        return None
+    body["apply"] = yes
+    if yes:
+        # Only what the run without --yes showed is deleted.
+        try:
+            body["expect"] = json.loads(_shown_file(saved).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            print(
+                "error: run the command without --yes first, to see which accounts are back",
+                file=sys.stderr,
+            )
+            return None
+    return body
+
+
+def _ask_deletions(url: str, token: str, body: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The server's answer, or ``None`` (said on stderr) when it can't be had."""
     try:
         with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
             response = client.request(
@@ -202,19 +222,20 @@ def _deletions(args: argparse.Namespace) -> int:
             )
     except httpx.HTTPError as exc:
         print(f"error: could not reach the server ({type(exc).__name__})", file=sys.stderr)
-        return 1
+        return None
     if response.status_code >= 400:
         try:
             detail = response.json().get("detail", response.text)
         except (ValueError, AttributeError):
             detail = response.text[:200]
         print(f"error ({response.status_code}): {detail}", file=sys.stderr)
-        return 1
-    data = response.json()
-    if body is None:
-        args.out.write_text(json.dumps(data), encoding="utf-8")
-        print(f"{len(data['numbers'])} deleted accounts' numbers saved in {args.out}")
-        return 0
+        return None
+    data: dict[str, Any] = response.json()
+    return data
+
+
+def _report_repeat(data: dict[str, Any], shown: Path) -> int:
+    """Say what the server answered, and keep beside the list what --yes may delete."""
     if not data["applied"]:
         shown.write_text(json.dumps(data["restored"]), encoding="utf-8")
         print(
