@@ -59,4 +59,7 @@ ${GOOGLE_CSS}
   /* The page scrolls here (not .otc), and the panel's short-window rule pins the clock: keep focus from landing under it. */
   html { scroll-padding-top: 52px; }
 }
+/* One amber thing on the first screen: the way to choose a league. */
+.otd-setup:has(.otd-choose-league) button[type="submit"] { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
+.otd-choose-league { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: var(--ot-radius-md); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; text-decoration: none; }
 `;

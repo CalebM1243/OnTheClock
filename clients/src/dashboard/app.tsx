@@ -43,7 +43,7 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, submitDraft, type ReadLeague, Unread } from "./league-draft";
-import { useKeptDraft, useOtherDrafts } from "./draft-memory";
+import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
@@ -453,7 +453,7 @@ function Setup(props: SetupProps): JSX.Element {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <SetupIntro lost={signedIn && props.leagueId === null && !espnChosen(props.storage)} />
         <Lead
           night={night}
           setup={props}
@@ -478,6 +478,21 @@ function Setup(props: SetupProps): JSX.Element {
       </form>
       <SiteFooter />
     </div>
+  );
+}
+
+/** The line under the title; for someone signed in with no league, the way to choose one. */
+function SetupIntro(props: { readonly lost: boolean }): JSX.Element {
+  if (!props.lost) {
+    return <p>Follow a draft from this device: who to take, and who will still be there.</p>;
+  }
+  return (
+    <>
+      <p>On draft night this page tells you who to take, and who will still be there next time.</p>
+      <a class="otd-choose-league" href="/app/league/">
+        Choose your league
+      </a>
+    </>
   );
 }
 
@@ -532,6 +547,16 @@ function Lead(props: {
       </OtherDraftFold>
     </>
   );
+}
+
+/** The saved username's leagues, for a draft opened straight by a link (#1573). */
+function readOwn(props: AppProps, account: Account | null | undefined, token: string): ReadOwn {
+  const { loadLeagues, leagueUser } = props;
+  const signedIn = account?.signedIn === true;
+  const sent = signedIn ? "" : token.trim();
+  if (loadLeagues === undefined || !leagueUser || !(signedIn || sent !== "")) return undefined;
+  return () =>
+    loadLeagues(leagueUser, sent).then((got) => (got.kind === "ok" ? got.leagues : null));
 }
 
 /** The setup form, with what the app gives it. */
@@ -987,7 +1012,7 @@ export function App(props: AppProps): JSX.Element {
   const { refind, noteDraft } = useEspnRefind(props, store, now);
   const [team, start] = useFollowedSeat(props, now, setFollowing, store);
   const leave = useDraftAddress({ ...now, setFollowing });
-  const drafts = useOtherDrafts();
+  const drafts = useOtherDrafts(following, readOwn(props, account, remembered.token));
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,

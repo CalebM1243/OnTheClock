@@ -175,7 +175,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       ) : (
         <>
           <Panel
-            view={view}
+            view={offerAnother(view, props.ownPage)}
             theme={props.theme}
             onChooseSlot={props.onChooseSlot}
             findingTeam={Boolean(props.findingTeam)}
@@ -216,6 +216,22 @@ function ownPageProps(
     ...(other === null ? {} : { other }),
     ...(props.ownPage ? { ownPage: true } : {}),
     ...(league === null ? {} : { leagueName: league }),
+  };
+}
+
+/** On the website, a draft that can't be found leads back to the link box first (#1194). */
+function offerAnother<V extends PanelView>(view: V, ownPage: boolean | undefined): V {
+  const { connection } = view;
+  if (!ownPage || connection.chooseAnother !== true) return view;
+  return {
+    ...view,
+    connection: {
+      ...connection,
+      detail:
+        "We can't find this draft, or your team isn't in it. Check the link and enter it again. For ESPN, open the draft room on your computer first.",
+      needsSettings: true,
+      settingsLabel: "Choose another draft",
+    },
   };
 }
 

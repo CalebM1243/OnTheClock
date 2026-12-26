@@ -5,6 +5,7 @@
  */
 import { kindIn, type Kind } from "../site/league-kind";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
+import { daysBetween } from "../core/days";
 import type { HostCheckable } from "../core/host-answer";
 import { siteDown } from "../site/problem-words";
 import { BAD_ANSWER, NEEDS_HTTPS, UNREACHABLE, errorText } from "../core/words";
@@ -316,7 +317,7 @@ export function oldReadText(readAt: string | null, now: number, ended?: number):
   if (ended !== undefined) {
     return `Renewed for ${ended + 1}? Open the new season on ESPN on your computer, and it is here too.`;
   }
-  const days = Math.floor((now - at) / (24 * 3600 * 1000));
+  const days = daysBetween(at, now);
   return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
 }
 
