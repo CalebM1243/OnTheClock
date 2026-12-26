@@ -3,7 +3,7 @@ export const TRY_CSS = `
 .try-frame { max-width: 560px; }
 .try-brand { display: inline-flex; align-items: center; min-height: var(--ot-control); text-decoration: none; }
 .try-clock h2 { margin: 2px 0 0; font-size: var(--ot-text-lg); }
-.try-clock p, .try-line { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.try-clock p, .try-line { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .try-ours .op-cell { display: flex; }
 .try-ours ul { margin: var(--ot-space-2) 0 var(--ot-space-3); padding-left: 18px; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .try-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }

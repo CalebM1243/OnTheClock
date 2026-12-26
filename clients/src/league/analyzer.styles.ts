@@ -27,13 +27,15 @@ export const ANALYZER_CSS = `
 .otl-add:hover .otl-add-mark { border-color: var(--ot-accent-mark); color: var(--ot-accent-text); }
 .otl-add-first { min-height: 72px; padding: 0 var(--ot-space-3); border: 1.5px dashed var(--ot-line-strong); }
 .otl-add-first .otl-add-mark { border: 0; background: var(--ot-raised); }
-.ots-card .otl-add-hint { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.35; text-align: center; }
+.ots-card .otl-add-hint { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.35; text-align: center; }
 .otl-find-row { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-1); align-self: center; min-height: 48px; padding: 0 var(--ot-space-2); border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: center; cursor: pointer; }
 .otl-find-row:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-roster { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-roster-top { display: flex; gap: var(--ot-space-2); }
 .ots-frame .ots-card .otl-roster-top input { flex: 1 1 0; width: 0; max-width: none; }
 .otl-roster .otl-fig-under, .otl-roster p { margin: 0; }
+/* It explains the grid below it: a sentence, not a figure's caption. */
+.otl-roster > .otl-fig-under { font-size: var(--ot-text-base); }
 .otl-trade-players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(76px, 4.6 * var(--ot-text-xs)), 1fr)); gap: var(--ot-space-1); }
 .otl-trade-players li { min-width: 0; }
 .otl-others { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
@@ -58,7 +60,7 @@ export const ANALYZER_CSS = `
 @media (forced-colors: active) { .otl-tile-pick[data-chosen] { outline: 3px solid Highlight; } }
 .otl-analyze-bar { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); }
 .otl-analyze-bar .ot-btn { width: 100%; min-height: 48px; }
-.otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.otl-picked { margin: 0; max-width: 100%; color: var(--ot-text-2); font-size: var(--ot-text-base); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* On a phone "Analyze trade" is always in reach, however long the roster above it. */
 @media (max-width: 699px) { .otl-analyze-bar { position: sticky; bottom: 0; z-index: 3; margin: 0 calc(-1 * var(--ot-space-3)); padding: var(--ot-space-3) var(--ot-space-3) max(var(--ot-space-3), env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--ot-bg) 12px); } }
 /* With the keyboard up there is no room for it: it waits at its place under the teams. */
@@ -81,7 +83,7 @@ export const ANALYZER_CSS = `
 .otl-send textarea { width: 100%; box-sizing: border-box; resize: none; }
 .otl-answer { display: flex; flex-direction: column; gap: var(--ot-space-4); scroll-margin: var(--ot-space-4); }
 .ots-card.otl-answer > h2, .ots-card.otl-answer > p { margin: 0; }
-.ots-card .otl-trade-confidence { color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.45; }
+.ots-card .otl-trade-confidence { color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.45; }
 .otl-trade-side { min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-side-detail { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-trade-side h3 { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--ot-text-md); line-height: 1.25; overflow-wrap: anywhere; }
@@ -99,7 +101,7 @@ export const ANALYZER_CSS = `
 .otl-wk-n { text-align: right; }
 .otl-trade-notes { display: flex; flex-direction: column; gap: var(--ot-space-1); margin: 0; }
 .otl-trade-notes:empty { display: none; }
-.otl-trade-notes p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-trade-notes p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otl-offers-found { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-offers-found > h2, .otl-offers-found > p { margin: 0; }
 .otl-offers-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }

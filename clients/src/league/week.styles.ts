@@ -107,7 +107,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* On the smallest phones, and with a wide system font, two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
-@media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
+@media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-sm); } }
 @media (max-width: 359px) { .otl-match.otl-match[data-title]::before { width: clamp(0px, (100% - 116px - 150 * var(--ot-u)) * 999, 72px); height: 72px; } .ots-card.otl-match[data-title] .otl-odds-line { min-height: 84px; padding-right: clamp(0px, (100% - 84px - 150 * var(--ot-u)) * 999, 84px); } .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-display); } }
 @media (max-width: 379px) { .otl-mside-name { -webkit-line-clamp: 3; } }
 @media (max-width: 339px) { .otl-mside-pts { font-size: var(--ot-text-title); } }
@@ -141,7 +141,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match .otl-standing { margin: var(--ot-space-2) 0 0; color: var(--ot-text); font-weight: 600; }
 .otl-match .otl-chance > :first-child { border-radius: var(--ot-radius-sm) 0 0 var(--ot-radius-sm); }
 .ots-card .otl-odds-line strong { display: inline-block; margin-right: var(--ot-space-1); font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-accent-text); }
-.otl-odds-more { display: block; color: var(--ot-good); font-size: var(--ot-text-sm); font-weight: 650; }
+.otl-odds-more { display: block; color: var(--ot-good); font-size: var(--ot-text-base); font-weight: 650; }
 .ots-card.otl-match[data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-display); }
 .ots-card.otl-match:not([data-won="true"])[data-stage="final"] .otl-odds-line strong { color: var(--ot-text); }
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
@@ -162,8 +162,12 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-half .op-lead { flex: none; }
 .otl-nobody { display: block; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--ot-line-strong); }
 .otl-job-title { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
-.otl-job-detail { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+/* The other half of the move ("Sit Colt Reyes"): read with the title, lighter than it. */
+.otl-job-detail { color: var(--ot-text-2); font-size: var(--ot-text-base); font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; }
+/* Why a move is suggested and what it gains is a sentence: the body size. The span of weeks
+ * and "vs" are captions. */
 .otl-job-by, .otl-job-span, .otl-vs { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-job-by { font-size: var(--ot-text-base); line-height: 1.35; overflow-wrap: anywhere; }
 .otl-half-out > .otl-half-words:first-child { padding-left: 50px; }
 /* Narrow: the second player under the first, smaller. With room: side by side. The box the
    rows sit in decides, so a side column on a computer stacks as a phone does. */
@@ -284,7 +288,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-keep-mark { display: inline-flex; padding: var(--ot-space-1); border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 .otl-keep-row > .otl-keep-words { flex: 1 1 0; min-width: 0; }
 .otl-weekpage .otl-keep .otl-keep-words > * { margin: 0; font-family: inherit; font-size: var(--ot-text-base); line-height: 1.3; }
-.otl-weekpage .otl-keep .otl-keep-words > .otl-note { font-size: var(--ot-text-sm); }
+.otl-weekpage .otl-keep .otl-keep-words > .otl-note { font-size: var(--ot-text-base); }
 .ots-frame .otl-keep-open { min-height: 0; margin: -10px 0 -12px; padding: 10px 0 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 @media (max-width: 339px) { .ots-frame .otl-keep-open { margin: -6px 0; padding: 6px 0; } }
 /* The whole row opens the steps; the x stays above it. */

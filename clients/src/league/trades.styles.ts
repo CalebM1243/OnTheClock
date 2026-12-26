@@ -32,7 +32,7 @@ export const TRADES_CSS = `${BARS_CSS}
 .otl-graph { margin-top: var(--ot-space-4); }
 .otl-players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .otl-players li { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.ots-card .otl-gave { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.ots-card .otl-gave { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); overflow-wrap: anywhere; }
 /* The narrowest phones: one side under the other, and names without their discs in the table. */
 @media (max-width: 360px) {
   .otl-sides { grid-template-columns: minmax(0, 1fr); }

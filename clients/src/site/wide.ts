@@ -18,6 +18,8 @@ export const WIDE_CSS = `
 @media ${WIDE_FROM} {
   .ots-frame { max-width: ${FRAME_WIDE}; }
   :where(.ots-frame) :where(p) { max-width: 85ch; }
+  /* On a laptop the top menu and a page's tabs are read from further off: the body size. */
+  .ot-sitenav.ot-sitenav, .ots-pages.ots-pages a, .ot-tabbar.ot-tabbar button { font-size: var(--ot-text-base); }
   .ots-frame > .ot-sitefoot { align-items: center; justify-content: flex-start; margin-inline: 0; }
   .ots-frame > .ot-sitefoot a:first-of-type { margin-left: -12px; }
   .ot-sitefoot > .ot-sitefoot-mark { width: auto; margin: 0 var(--ot-space-3) 0 0; }

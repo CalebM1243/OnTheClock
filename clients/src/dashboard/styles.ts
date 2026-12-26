@@ -33,7 +33,7 @@ html, body { height: 100%; }
 .otd-espn h2 { margin: 0; font-size: var(--ot-text-base); color: var(--ot-text); }
 .otd-setup .otd-espn button { padding: 10px 14px; overflow-wrap: anywhere; }
 .otd-espn button small { display: block; color: inherit; }
-.otd-problem { color: var(--ot-bad); font-size: var(--ot-text-sm); }
+.otd-problem { color: var(--ot-bad); font-size: var(--ot-text-base); }
 ${GOOGLE_CSS}
 .otd-key summary { cursor: pointer; color: var(--ot-muted); font-size: var(--ot-text-sm); min-height: 32px; }
 .otd-key label { margin-top: 10px; }

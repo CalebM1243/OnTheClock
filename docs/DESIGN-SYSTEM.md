@@ -246,3 +246,18 @@ other explanation, source, caveat and "how sure" line of a tab or card goes in i
 `site/About.tsx` ("About these numbers", with the age of the numbers in its label). Notes are grey,
 never amber. A warning that changes what someone should do (locked players, old data, no answer
 from ESPN) stays in view. `tests/e2e/small-print.e2e.mjs` counts the words on the League tabs.
+
+## Text sizes: sentences and labels
+
+Two sizes carry nearly all text, and which one a line gets depends on what it is (#1831):
+
+- **A sentence someone reads** is `--ot-text-base` (15): a reason, an explanation, what a move
+  gains, an empty or waiting state's text, a notice, a form hint, what a fold says once open.
+- **A label or a figure's caption** is `--ot-text-sm` (13): column heads, the position and club
+  under a name, "projected 130.4", tags, a fold's summary, timestamps, the footer. Tab and menu
+  labels are 13 on a phone and 15 on a laptop (`site/wide.ts`).
+
+A player's name is never a label: it is larger or heavier than the line under it. Nothing is
+below 12. The live draft panel keeps its own sizes, set for a glance. `tests/text-size.test.ts`
+holds the rule for the shared classes, and `tests/e2e/text-size.e2e.mjs` checks that under 45% of
+the characters on This week, Lineup, Waivers and the trade ideas are 13 px or smaller.

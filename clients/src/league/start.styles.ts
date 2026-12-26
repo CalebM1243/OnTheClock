@@ -24,11 +24,11 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-start .otl-find input, .otl-start .otl-find .ot-btn { min-height: 48px; }
 .otl-start .otl-find .ot-btn { font-size: var(--ot-text-base); }
 .otl-found { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin: 0; color: var(--ot-text-2); }
-.ots-card .otl-start-none { margin: var(--ot-space-3) 0 calc(-1 * var(--ot-space-2)); padding-top: var(--ot-space-2); border-top: 1px solid var(--ot-line); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-card .otl-start-none { margin: var(--ot-space-3) 0 calc(-1 * var(--ot-space-2)); padding-top: var(--ot-space-2); border-top: 1px solid var(--ot-line); color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otl-start-none a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .otl-needs-chrome > * { margin: 0; } .otl-needs-chrome { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); }
 .otl-needs-chrome .ot-btn { min-height: 48px; font-size: var(--ot-text-base); }
-.otl-start .otl-where p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-start .otl-where p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otl-start-none p { margin: 0; } .otl-start-none .otl-start-without { display: flex; flex-wrap: wrap; column-gap: var(--ot-space-5); }
 .otl-start .otl-where { margin-top: calc(-1 * var(--ot-space-3)); }
 .otl-start .otd-setup { margin: 0; padding: 0; max-width: none; }
@@ -48,14 +48,14 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-start-say { font-size: var(--ot-text-base); }
 .otl-espn > .ot-btn, .otl-set-steps .ot-btn { min-height: 48px; font-size: var(--ot-text-base); }
 .otl-start-said:empty { display: none; }
-.otl-start-said { color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-start-said { color: var(--ot-text-2); font-size: var(--ot-text-base); overflow-wrap: anywhere; }
 .otl-set-steps { list-style: none; counter-reset: step; padding: 0; display: grid; gap: var(--ot-space-4); }
 .otl-set-steps li { counter-increment: step; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-left: 44px; min-height: 32px; }
 .otl-set-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--ot-raised); color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; }
 .otl-set-steps li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 36px; bottom: calc(-1 * var(--ot-space-4) + 4px); width: 2px; background: var(--ot-line); }
-.otl-set-steps span { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-set-steps span { color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otl-set-steps .ot-btn { margin-top: var(--ot-space-2); }
-.otl-espn-look { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-espn-look { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-3); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otl-espn-look span { flex: 1 1 160px; }
 
 /* Before the draft. */

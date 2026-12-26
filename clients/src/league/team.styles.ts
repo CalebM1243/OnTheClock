@@ -26,6 +26,8 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-team-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .otl-team-name { font-weight: 650; line-height: 1.25; color: var(--ot-text); overflow-wrap: anywhere; }
 .otl-team-sub { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.35; overflow-wrap: anywhere; }
+/* On its own as a paragraph it is a sentence to read, not the line under a name. */
+:where(p).otl-team-sub { font-size: var(--ot-text-base); }
 .otl-team-right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--ot-space-1); text-align: right; }
 .otl-fig { flex: none; display: inline-flex; flex-direction: column; gap: 1px; text-align: right; }
 .otl-fig-num { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.1; font-weight: 700; color: var(--ot-text); white-space: nowrap; font-variant-numeric: tabular-nums; }

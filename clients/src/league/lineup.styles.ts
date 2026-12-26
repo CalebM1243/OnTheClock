@@ -91,7 +91,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-seat-team { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 600; }
 .otl-seat { display: flex; align-items: center; }
 .otl-seat .otl-slot { flex: none; width: 44px; }
-.otl-seat strong { font-weight: 650; line-height: 1.25; }
+/* A player's name is not a label: the body size, over his small club line. */
+.otl-seat strong { font-size: var(--ot-text-base); font-weight: 650; line-height: 1.25; }
 .ots-frame .otl-seats td { height: 47px; padding-top: 5px; padding-bottom: 6px; }
 .ots-frame .otl-seats tr:last-child td { border-bottom: 0; }
 .ots-frame .otl-seats .otl-seat-pts { padding-right: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
@@ -144,7 +145,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-card.otl-fine { display: flex; align-items: center; gap: var(--ot-space-3); font-weight: 600; }
 .otl-fine-mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-checked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-3); }
-.otl-checked li { display: flex; gap: var(--ot-space-3); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.45; }
+.otl-checked li { display: flex; gap: var(--ot-space-3); color: var(--ot-text-2); font-size: var(--ot-text-base); line-height: 1.45; }
 .otl-checked span { flex: none; color: var(--ot-good); line-height: 0; }
 .otl-rows { list-style: none; margin: 0; padding: 0; }
 .otl-rows li { display: flex; align-items: center; box-sizing: border-box; min-height: 60px; padding: var(--ot-space-2) 0; min-width: 0; border-bottom: 1px solid var(--ot-line); }
@@ -162,7 +163,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 }
 @media (min-width: 700px) { .otl-rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ot-space-8); } }
 .otl-seat-who { min-width: 0; }
-.otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otl-notes > * { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-base); color: var(--ot-muted); }
 .otl-alertlink { background: none; border: 0; padding: 0 var(--ot-space-1); min-height: 44px; flex: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; cursor: pointer; }
 .otl-slot { display: inline-block; min-width: 3.4em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
 .ots-card .otl-steps { margin: var(--ot-space-2) 0; padding-left: 21px; }
@@ -187,7 +188,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-lineup:has(> .otl-match[data-small="true"]) .otl-swap .otl-compare-fold[open] { margin-left: 0; margin-bottom: 0; }
 .otl-subs { margin-top: var(--ot-space-3); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .otl-subs h3 { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
-.ots-card .otl-subs p { font-size: var(--ot-text-sm); }
+.ots-card .otl-subs p { font-size: var(--ot-text-base); }
 .ots-frame .ots-card .otl-subs .otl-window { margin: 0; }
 .otl-options > :last-child { margin-bottom: calc(-1 * var(--ot-space-3)); }
 .ots-card.otl-options h2 { margin-bottom: 0; }

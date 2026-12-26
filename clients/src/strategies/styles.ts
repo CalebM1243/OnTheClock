@@ -4,7 +4,7 @@ export const STRATEGIES_CSS = `
 .otg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); flex-wrap: wrap; }
 .otg-head h3 { margin: 0; }
 .ots-card .otg-finding { margin: 6px 0 var(--ot-space-2); color: var(--ot-text); font-size: var(--ot-text-base); max-width: 75ch; }
-.ots-card .otg-more-said { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); max-width: 75ch; }
+.ots-card .otg-more-said { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-base); max-width: 75ch; }
 .otg-verdict { font-size: var(--ot-text-xs); font-weight: 700; padding: 2px 10px; border-radius: var(--ot-radius-sm); border: 1px solid currentColor; white-space: nowrap; }
 .otg-helps { color: var(--ot-good); }
 .otg-hurts { color: var(--ot-bad); }

@@ -22,7 +22,7 @@ export const PIECES_CSS = `
 .ots-skel-card { min-height: 168px; }
 .ots-skel-bar, .ots-skel-disc { background: var(--ot-waiting); border-radius: var(--ot-radius-sm); }
 .ots-skel-bar { height: 12px; }
-.ots-skel .ots-status { display: block; text-align: left; padding: 0; margin: 0; font-size: var(--ot-text-sm); }
+.ots-skel .ots-status { display: block; text-align: left; padding: 0; margin: 0; font-size: var(--ot-text-base); }
 .ots-skel-w30 { width: 30%; }
 .ots-skel-w70 { width: 70%; }
 .ots-skel-big { flex: 1 1 48px; border-radius: var(--ot-radius-md); }

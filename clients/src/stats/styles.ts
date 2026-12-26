@@ -10,7 +10,7 @@ export const STATS_CSS = `
 .ots-range { position: relative; display: block; width: 100%; max-width: 320px; height: 6px; margin: var(--ot-space-1) 0; border-radius: var(--ot-radius-pill); background: var(--ot-raised); }
 .ots-range::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--a); width: calc(var(--b) - var(--a)); border-radius: var(--ot-radius-pill); background: var(--ot-series-1); }
 .ots-range::after { content: ""; position: absolute; top: -3px; left: calc(var(--p) - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--ot-text); }
-.ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); max-width: 62ch; text-wrap: pretty; }
+.ots-sub { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-base); max-width: 62ch; text-wrap: pretty; }
 .ots-sub a { display: inline-block; padding: 13px 0; margin: -13px 0; }
 .ots-share { display: flex; align-items: center; gap: var(--ot-space-4); }
 .ots-share .ots-tile { padding: 0; background: none; box-shadow: none; } .ots-share .ots-tile strong { font-size: var(--ot-text-xl); }
@@ -24,7 +24,7 @@ export const STATS_CSS = `
 .ots-head { margin: 0 0 var(--ot-space-4); }
 .ots-frame .ots-two { align-items: start; }
 .ots-card h3.ots-headline { margin: 0; font: 700 var(--ot-text-xl)/1.15 var(--ot-font-head); text-wrap: balance; max-width: 40ch; }
-.ots-head-sub { text-wrap: pretty; margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-head-sub { text-wrap: pretty; margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-speed-fold > summary { font-weight: 600; } .ots-speed-fold .ots-highlight { margin-top: var(--ot-space-4); padding: 0; border: 0; background: none; box-shadow: none; }
 .ots-fold { margin-top: var(--ot-space-3); }
 .ots-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
@@ -48,7 +48,7 @@ export const STATS_CSS = `
 /* Contrast themes: chart words and lines take the system's text color (SVG keeps its own
    otherwise), and the legend keeps its squares, which say which bar is ours. */
 @media (forced-colors: active) { .ots-chart text { fill: CanvasText; } .ots-chart line { stroke: CanvasText; } .ots-legend i, .ots-tip-row i { forced-color-adjust: none; } }
-.ots-notes { margin: var(--ot-space-2) 0 var(--ot-space-3); padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-notes { margin: var(--ot-space-2) 0 var(--ot-space-3); padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-notes li { margin: 3px 0; }
 .ots-card details { margin-top: var(--ot-space-2); }
 .ots-frame table { margin-top: var(--ot-space-2); display: block; overflow-x: auto; }

@@ -12,7 +12,7 @@ export const GUILLOTINE_CSS = `
 .otgl-bar { display: block; height: 8px; margin: var(--ot-space-2) 0; border-radius: var(--ot-radius-sm); background: var(--ot-line); overflow: hidden; }
 .otgl-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
 .otgl-why { color: var(--ot-text); }
-.ots-frame .otgl-note { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-frame .otgl-note { margin: 0 0 var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otgl-answer .otgl-note { margin: 0; }
 .otgl-guide { display: inline-flex; align-items: center; min-height: 44px; }
 .ot-next .ot-btn { min-height: 44px; }
