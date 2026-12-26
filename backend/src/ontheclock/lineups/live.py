@@ -20,6 +20,8 @@ from scipy.special import gammainc, ndtr
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Live
 from ontheclock.lineups.odds import MIN_SHAPE, SYMMETRIC, Spread
+from ontheclock.waivers.defenders import SITS_OUT, Defender
+from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
 
 GAME = timedelta(minutes=195)
@@ -116,7 +118,13 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
 
 
 def _to_play(week: LineupWeek, games: WeekLines, player_id: str, now: datetime) -> bool:
-    player = week.players.get(player_id)
+    """Whether his game isn't over. A defender we don't rate has one too, where we know his
+    club, unless he can't play."""
+    player: LivePlayer | Defender | None = week.players.get(player_id)
+    if player is None:
+        player = week.defenders.get(player_id)
+        if player is not None and player.injury in SITS_OUT:
+            return False
     game = None if player is None or player.team is None else games.games.get(player.team)
     return game is not None and share_left(game.kickoff, now) > 0.0
 
