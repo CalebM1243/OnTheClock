@@ -93,4 +93,12 @@ describe("the short season's checks", () => {
     expect(checkFixed(countdown, "Get ready: 4 things left")).toContain("#1315 is back");
     expect(checkFixed(countdown, "Week 18")).toBeUndefined();
   });
+
+  it("fail when a finished league stops offering this year's one (#1313)", () => {
+    const renewed = FIXED.find((entry) => entry.issue === 1313);
+    if (renewed === undefined) throw new Error("#1313 is not listed as fixed");
+    expect(checkFixed(renewed, "This season is over\nSee the season recap")).toContain("#1313");
+    const offered = "This season is over\nSunday Crew has a new season\nGo to this year's league";
+    expect(checkFixed(renewed, offered)).toBeUndefined();
+  });
 });

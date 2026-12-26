@@ -18,18 +18,18 @@ export const KNOWN: readonly Known[] = [];
 /** Faults that were fixed: the run fails if one comes back. */
 export const FIXED: readonly Known[] = [
   {
-    issue: 1313,
-    moment: "next August",
-    path: "/app/league/",
-    pattern: /This season is over(?![\s\S]*(this year|new season))/i,
-    says: "nothing leads to this year's league",
-  },
-  {
     issue: 1315,
     moment: "after the final",
     path: "/app/",
     pattern: /Get ready:/,
     says: "the Draft page still counts down to a draft that is over",
+  },
+  {
+    issue: 1313,
+    moment: "next August",
+    path: "/app/league/",
+    pattern: /This season is over(?![\s\S]*(this year|new season))/i,
+    says: "nothing leads to this year's league",
   },
 ];
 
