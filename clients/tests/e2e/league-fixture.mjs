@@ -234,7 +234,6 @@ export function draftReport(extremes = false) {
                 slot: pickNo,
                 round,
                 team: seat,
-                playerId: String(100 + pickNo),
                 club: "DET",
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,

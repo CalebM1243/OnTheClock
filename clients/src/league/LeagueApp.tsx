@@ -654,13 +654,11 @@ function LeaguePage(
   const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
-  const at = { platform, token, storage, onKey: useKey };
+  const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, ...page.says };
   const chooser: ChooserProps = {
     ...at,
-    serverUrl,
     onListed,
-    fetch: watch.fetch,
     now: props.now,
     choice,
     onPlatform: (next: Platform, tapped = false): void => {

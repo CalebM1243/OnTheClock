@@ -701,6 +701,12 @@ function Page(props: {
   );
 }
 
+/** How old the projections are, once that is worth knowing. */
+function oldProjections(at: LineupOut["projectionsAt"], now: number): JSX.Element | null {
+  if (!isOld(at, now)) return null;
+  return <span class="otl-note">Projections {ageText(at, now)}</span>;
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -750,11 +756,7 @@ export function ThisWeekView(props: {
           changes={w.changes}
           pickup={coverTexts(w.mine.holes, w.theirs).some((text) => text !== "")}
           scope={short ? "" : scoresMissing(w.mine.live)}
-          aside={
-            isOld(w.mine.projectionsAt, props.now) ? (
-              <span class="otl-note">Projections {ageText(w.mine.projectionsAt, props.now)}</span>
-            ) : null
-          }
+          aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
         />
       )}

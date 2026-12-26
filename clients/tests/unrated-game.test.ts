@@ -50,6 +50,6 @@ describe("a defender's game", () => {
     const hurt = defender({ injury: "Out", kickoff: "2026-12-27T18:00:00Z" });
     const lineup = lineupOf(hurt);
     expect(setStarters(lineup)).toEqual([{ player: hurt, change: true }]);
-    expect(startersLine(lineup, true)).toMatch(/^1 set/);
+    expect(startersLine(lineup, true)).toMatch(/^1 to change/);
   });
 });

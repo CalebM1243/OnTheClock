@@ -56,6 +56,20 @@ function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known):
   kept.set(fetchFn, map);
 }
 
+async function readSleeper(
+  props: TabProps,
+  league: string,
+  sleeperId: string | null,
+  open: () => boolean,
+): Promise<Known> {
+  const { serverUrl, storage, fetch, token } = props;
+  if (sleeperId === null) return { league, state: null, name: null };
+  const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
+  if (read?.play !== undefined) rememberPlay(storage, league, read.play);
+  if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
+  return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
+}
+
 /** Asks once where the league is in its year. A kind is kept only while the page is `open`. */
 async function readKnown(
   props: TabProps,
@@ -64,13 +78,7 @@ async function readKnown(
   open: () => boolean,
 ): Promise<Known> {
   const { serverUrl, storage, fetch, token, platform } = props;
-  if (platform === "sleeper") {
-    if (sleeperId === null) return { league, state: null, name: null };
-    const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
-    if (read?.play !== undefined) rememberPlay(storage, league, read.play);
-    if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
-    return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
-  }
+  if (platform === "sleeper") return readSleeper(props, league, sleeperId, open);
   // The read the bar shares; the gate itself waits no longer than its own limit.
   const late = new Promise<{ kind: "late" }>((r) =>
     setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
