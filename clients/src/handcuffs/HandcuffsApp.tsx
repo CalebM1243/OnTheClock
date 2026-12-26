@@ -14,15 +14,19 @@ export function HandcuffsApp(props: {
   const { serverUrl, fetch } = props;
   const drawn = looksLikeList(props.drawn) ? props.drawn : null;
   const [list, setList] = useState<Handcuffs | null>(drawn);
+  // The read came back without a list: the page stops keeping room for what needs one.
+  const [missing, setMissing] = useState(false);
   useEffect(() => {
     if (drawn !== null) return;
     let live = true;
     void loadList(fetch, serverUrl).then((read) => {
-      if (live && read !== null) setList(read);
+      if (!live) return;
+      if (read === null) setMissing(true);
+      else setList(read);
     });
     return () => {
       live = false;
     };
   }, [fetch, serverUrl, drawn]);
-  return <HandcuffsPage list={list} />;
+  return <HandcuffsPage list={list} missing={missing} />;
 }

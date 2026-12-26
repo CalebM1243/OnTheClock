@@ -1085,6 +1085,19 @@ describe("a draft spot that isn't known", () => {
     expect(sheet.querySelector("h2")?.textContent).toBe(name);
   });
 
+  it("starts from the League page's league when no prep page has saved one, as the Board does", () => {
+    const store = memory();
+    const name = "Sunday Crew";
+    store.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: "1180208371531350016", username: "someone", name }),
+    );
+    render(<CheatSheetApp serverUrl="https://otc.example" storage={store} fetch={fn} />);
+    expect(screen.getByText(name)).toBeTruthy();
+    // It stands in for this visit: nothing is saved by opening the page.
+    expect(loadSetup(store).source).toEqual({ kind: "typed" });
+  });
+
   it("says nothing when the spot is known", async () => {
     const store = memory();
     saveSetup(store, { ...DEFAULT_SETUP, slot: 3 });

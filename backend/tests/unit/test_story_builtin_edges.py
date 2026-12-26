@@ -349,23 +349,37 @@ def test_two_teams_that_would_be_cut_to_the_same_name_are_told_apart() -> None:
     shown = game_texts(facts)[0]
     assert names[1] in f"{shown.headline} {shown.text}"
     assert names[2] in f"{shown.headline} {shown.text}"
+    # The group chat copy has room for both whole names here, so it tells them apart too.
     chat = recap_of(facts).chat
-    assert names[1] in chat
-    assert names[2] in chat
+    assert east in chat
+    assert west in chat
     same = week((game(1, 2, first=side(1, "Dupes", 120.0), second=side(2, "Dupes", 100.0)),))
     assert short_names(same) == {1: "Dupes #1", 2: "Dupes #2"}
 
 
-def test_the_page_keeps_a_name_the_group_chat_cuts() -> None:
+def test_the_group_chat_keeps_a_name_as_whole_as_the_page_while_its_lines_fit() -> None:
     whole, longer = "Gravy Boat Captains United", "The Extraordinarily Long Team Name Club"
     facts = week((game(1, 2, first=side(1, whole, 120.0), second=side(2, longer, 100.0)),))
     recap = recap_of(facts)
-    short = game_texts(facts)[0]
     page = f"{recap.games[0].headline} {recap.games[0].text}"
-    assert short.headline in recap.chat
-    for name, cut in ((whole, "Gravy Boat Captai…"), (longer, "The Extraordinari…")):
-        assert name not in recap.chat
-        assert cut in recap.chat
-        assert cut not in page
-    assert whole in page
-    assert "The Extraordinarily Long Te…" in page
+    assert recap.games[0].headline in recap.chat
+    for text in (page, recap.chat):
+        assert whole in text
+        assert "The Extraordinarily Long Te…" in text
+        assert "Gravy Boat Captai…" not in text
+
+
+def test_the_group_chat_cuts_names_shorter_before_it_drops_a_line() -> None:
+    # Six games between 26-letter names: whole, the lines pass the limit; cut, all fit.
+    names = {t: f"{'N' * 24}{t:02d}" for t in range(1, 13)}
+    games = tuple(
+        game(a, a + 1, first=side(a, names[a], 130.0 + a), second=side(a + 1, names[a + 1], 100.0))
+        for a in range(1, 13, 2)
+    )
+    recap = recap_of(week(games))
+    page = " ".join(f"{t.headline} {t.text}" for t in recap.games)
+    assert all(name in page for name in names.values())
+    assert len(recap.chat) <= CHAT_LIMIT
+    assert len(recap.chat.splitlines()) == 1 + len(games)
+    assert not any(name in recap.chat for name in names.values())
+    assert all(f"… #{t}" in recap.chat for t in names)
