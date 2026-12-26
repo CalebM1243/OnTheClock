@@ -1,4 +1,4 @@
-/** CI runs the browser checks in three parts side by side (.github/workflows/clients.yml,
+/** CI runs the browser checks in four parts side by side (.github/workflows/clients.yml,
  * `npm run test:e2e:<part>`), and scripts/run-e2e.mjs finds the files of a part by itself:
  * a new browser check needs only its file. The runner's own behaviour is tested here with
  * tiny scripts and a short limit, not a browser. */
@@ -27,23 +27,30 @@ describe("the browser checks in parts", () => {
 
   it("put a new file in rest without any other edit", () => {
     expect(filesOf("rest", [...real, "brand-new.e2e.mjs"])).toContain("brand-new.e2e.mjs");
-    expect(filesOf("a11y", [...real, "brand-new.e2e.mjs"])).toEqual([OWN_PARTS.a11y]);
+    expect(filesOf("a11y", [...real, "brand-new.e2e.mjs"])).toEqual(OWN_PARTS.a11y);
   });
 
   it("start the slow ones first and ignore helpers that are not checks", () => {
-    const rest = filesOf("rest", ["zz.e2e.mjs", "boot-guard.e2e.mjs", "server.mjs", "aa.e2e.mjs"]);
-    expect(rest).toEqual(["boot-guard.e2e.mjs", "aa.e2e.mjs", "zz.e2e.mjs"]);
+    const names = [
+      "zz.e2e.mjs",
+      "crowding.e2e.mjs",
+      "boot-guard.e2e.mjs",
+      "server.mjs",
+      "aa.e2e.mjs",
+    ];
+    expect(filesOf("slow", names)).toEqual(["boot-guard.e2e.mjs", "crowding.e2e.mjs"]);
+    expect(filesOf("rest", names)).toEqual(["aa.e2e.mjs", "zz.e2e.mjs"]);
   });
 
   it("reject a part that does not exist", () => {
     expect(() => filesOf("nope", real)).toThrow(/unknown part/);
   });
 
-  it("have npm scripts that call the runner for the three parts the workflow runs", () => {
+  it("have npm scripts that call the runner for the parts the workflow runs", () => {
     for (const part of PARTS)
       expect(scripts[`test:e2e:${part}`]).toBe(`node scripts/run-e2e.mjs ${part}`);
     const workflow = readFileSync(resolve(root, "../.github/workflows/clients.yml"), "utf8");
-    expect(workflow).toMatch(/part: \[a11y, league, rest\]/);
+    expect(workflow).toMatch(/part: \[a11y, league, slow, rest\]/);
   });
 
   it("are all still run by `npm run test:e2e`", () => {
