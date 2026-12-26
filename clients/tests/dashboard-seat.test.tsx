@@ -140,11 +140,11 @@ describe("a followed draft opens on the person's own team", () => {
     const readLeague = vi.fn<ReadLeague>(() => Promise.resolve(read(9)));
     const store = withToken();
     const { last } = show(readLeague, { store, draft: null });
-    fireEvent.click(await screen.findByRole("button", { name: "Follow Office's draft" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open the draft" }));
     await waitFor(() => expect(store.saved.slots).toEqual({ [DRAFT]: 9 }));
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 9 }));
-    // The button's own read asks nothing about the person.
-    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, undefined]);
+    // The card asks with the username, for the person's own spot.
+    expect(readLeague.mock.calls[0]?.slice(0, 3)).toEqual([LEAGUE, TOKEN, USER]);
   });
 });
 
@@ -262,12 +262,13 @@ describe("what the lookup leaves alone", () => {
       Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ feeds: [feed] }) });
     const { last } = show(readLeague, { store: withToken(), draft: null, readFeeds });
     fireEvent.click(await screen.findByRole("button", { name: /Work/ }));
+    const asked = readLeague.mock.calls.length;
     await screen.findByTestId("otc-panel");
     last().feed({ slot: null });
     expect(await screen.findByText("Which team is yours?")).toBeTruthy();
     expect(screen.queryByText("Finding your team…")).toBeNull();
-    // The Draft page's own button read of the league may ask; nothing asks for a seat.
-    expect(readLeague.mock.calls.filter((call) => call[2] !== undefined)).toEqual([]);
+    // The Draft page's card asked about its own league; the ESPN draft asks nothing more.
+    expect(readLeague).toHaveBeenCalledTimes(asked);
   });
 });
 

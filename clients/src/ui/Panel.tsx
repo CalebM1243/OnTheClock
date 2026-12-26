@@ -100,6 +100,13 @@ export type PanelTheme = "light" | "dark";
 /** The person's word on who makes the picks of the team in `slot`. */
 export type SayPresence = (slot: number, presence: Presence) => void;
 
+export interface OtherDraftLine {
+  readonly name: string;
+  /** "is on now.", "starts in 12 min." */
+  readonly when: string;
+  readonly onSwitch: () => void;
+}
+
 export interface PanelProps {
   readonly view: PanelView;
   /** Light or dark when the person chose one; left out, the panel follows the device. */
@@ -137,6 +144,9 @@ export interface PanelProps {
   readonly ownPage?: boolean;
   /** Stands where "Handcuff" does, beside the logo. */
   readonly leagueName?: string;
+  /** Another draft that is on or about to be: one line under the clock, hidden on the
+   * person's own turn. */
+  readonly other?: OtherDraftLine;
 }
 
 /** How many rows a list shows before "Show more". */
@@ -336,6 +346,7 @@ function Clock(props: {
   readonly extra?: ComponentChildren;
   /** Stands over the headline and last sale, which keep their room under it. */
   readonly now?: JSX.Element | null;
+  readonly other?: OtherDraftLine | undefined;
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
@@ -378,7 +389,24 @@ function Clock(props: {
       )}
       <ClockMoney money={clock.money} />
       {props.extra}
+      <OtherDraft line={mine ? undefined : props.other} />
     </section>
+  );
+}
+
+/** "Two QB Tuesdays starts in 12 min. Switch" */
+function OtherDraft({ line }: { readonly line: OtherDraftLine | undefined }) {
+  if (line === undefined) return null;
+  return (
+    <p class="otc-other">
+      <span class="otc-other-name" dir="auto" title={line.name}>
+        {line.name}
+      </span>
+      <span class="otc-other-when">{line.when}</span>
+      <button type="button" class="otc-linkbtn" onClick={line.onSwitch}>
+        Switch
+      </button>
+    </p>
   );
 }
 
@@ -1880,6 +1908,21 @@ function TeamSide(props: {
   return <TeamRail me={me} picker={picker} />;
 }
 
+/** The draft clock, once there is one. */
+function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Element | null }) {
+  const { view, clockExtra, other } = props.panel;
+  if (!view.clock) return null;
+  return (
+    <Clock
+      clock={view.clock}
+      behind={view.connection.tone === "problem"}
+      extra={clockExtra}
+      now={props.now}
+      other={other}
+    />
+  );
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
@@ -1923,14 +1966,7 @@ export function Panel(props: PanelProps): JSX.Element {
             leagueName={props.leagueName}
           />
 
-          {view.clock ? (
-            <Clock
-              clock={view.clock}
-              behind={view.connection.tone === "problem"}
-              extra={props.clockExtra}
-              now={now.line}
-            />
-          ) : null}
+          <PanelClock panel={props} now={now.line} />
           <div class="otc-main">
             <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
             <Notices

@@ -696,6 +696,16 @@ function oldProjections(at: LineupOut["projectionsAt"], now: number): JSX.Elemen
   return <span class="otl-note">Projections {ageText(at, now)}</span>;
 }
 
+/** The league the links to where the changes are made lead to. */
+function whereToGo(props: {
+  readonly platform: TabProps["platform"];
+  readonly leagueId?: string;
+}): { platform: TabProps["platform"]; leagueId: string } | undefined {
+  return props.leagueId === undefined
+    ? undefined
+    : { platform: props.platform, leagueId: props.leagueId };
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -721,10 +731,7 @@ export function ThisWeekView(props: {
   readonly now: number;
 }): JSX.Element {
   const { lineup, advice } = props;
-  const go =
-    props.leagueId === undefined
-      ? undefined
-      : { platform: props.platform, leagueId: props.leagueId };
+  const go = whereToGo(props);
   const wide = useTwoColumns(WIDE_FROM);
   const marks = useContext(MarksContext);
   const short = useShort();

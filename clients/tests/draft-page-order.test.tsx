@@ -53,7 +53,7 @@ const before = (a: Element, b: Element) =>
 describe("where the sign-in sits on the Draft page", () => {
   it("is at the foot when this device has a saved key, below the Follow button", async () => {
     const { container } = show(withKey(), { leagueId: LEAGUE });
-    const own = await screen.findByRole("button", { name: "Follow Office's draft" });
+    const own = await screen.findByRole("button", { name: "Open the draft" });
     const foot = container.querySelector(".otd-who-foot");
     expect(foot).not.toBeNull();
     expect(foot?.contains(keyField())).toBe(true);

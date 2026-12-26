@@ -259,6 +259,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: SITE_CSS + BOARD_CSS,
   }),
+  "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
+    shape: "rows",
+  }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
   "/practice/index.html": {
     ...titled(

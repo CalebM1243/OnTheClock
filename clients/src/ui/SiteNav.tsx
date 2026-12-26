@@ -8,10 +8,10 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { wasSignedIn } from "../site/signed-in-note";
 import { hasNews } from "../site/whats-new";
-import { Logo } from "./common";
 import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
 import type { ProblemFrom } from "../site/problem-from";
 
@@ -193,7 +193,7 @@ export const SITE_NAV_CSS = `
 /* A contrast theme drops the fill, the shadow and the shade that mark the page you are on. */
 @media (forced-colors: active) { :is(.ot-sitenav, .ot-bar, .ot-sitefoot) a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
-.ot-sitefoot-mark { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0 0 var(--ot-space-1, 4px); color: var(--ot-text); font: 700 var(--ot-text-xl)/1 var(--ot-font-head); }
+.ot-sitefoot-mark { display: flex; justify-content: center; width: 100%; margin: 0 0 var(--ot-space-1, 4px); }
 /* While the page waits for its first answer its foot isn't drawn: under the grey shapes it would
  * jump away when the answer comes. */
 .ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
@@ -321,7 +321,7 @@ export function SiteFooter({
           <ThemeSwitch idPrefix="foot" />
         </div>
         <p class="ot-sitefoot-mark">
-          <Logo size={20} /> Handcuff
+          <Brand at="foot" />
         </p>
         {SITE_FOOTER.map((item) => (
           <a

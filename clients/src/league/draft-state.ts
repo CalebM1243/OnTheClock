@@ -7,6 +7,7 @@
 import type { EspnLeagueKept } from "../core/api.gen";
 import { kindIn, type Kind } from "../site/league-kind";
 import { formatPath } from "./paths";
+import type { Shape } from "../site/can-practice";
 import { request, TOO_MANY, type LeagueFetch } from "./load";
 import { playIn, type Play } from "./play";
 
@@ -36,6 +37,13 @@ export interface ComingDraft {
   readonly onNow: boolean;
 }
 
+/** How a draft still to come is run, and the asked user's seat in it. */
+export interface DraftOrder {
+  readonly type: "snake" | "linear" | "auction";
+  /** Null: the order isn't set, or the user has no seat in it. */
+  readonly slot: number | null;
+}
+
 export interface SleeperLeagueRead {
   /** A draft still to come in a league that keeps its tabs. */
   readonly coming?: ComingDraft;
@@ -51,6 +59,14 @@ export interface SleeperLeagueRead {
   /** Sleeper says the league is in season: it has drafted for good (not a dynasty league that
    * only has players before its rookie draft). */
   readonly inSeason?: true;
+  /** The finished draft of a league that has drafted, when Sleeper names one. */
+  readonly draftedId?: string;
+  /** "drafted" only because rosters carried over: this year's draft is still to come. */
+  readonly draftToCome?: boolean;
+  /** The next four are read where the server says them. */
+  readonly order?: DraftOrder;
+  readonly teams?: number;
+  readonly shape?: Shape;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -133,6 +149,9 @@ function comingDraft(value: Record<string, unknown>, id: string | null): ComingD
   return { id, start, onNow: false };
 }
 
+const finished = (draftId: string | null): Pick<SleeperLeagueRead, "draftedId"> =>
+  draftId === null ? {} : { draftedId: draftId };
+
 export function readState(body: unknown): SleeperLeagueRead | null {
   const read = stateOf(body);
   const leagueKind = kindIn(body);
@@ -158,6 +177,7 @@ function stateOf(body: unknown): SleeperLeagueRead | null {
           name,
           draftSlot: null,
           play,
+          draftToCome: true,
           ...(coming === null ? {} : { coming }),
         };
       }
@@ -169,9 +189,16 @@ function stateOf(body: unknown): SleeperLeagueRead | null {
       };
     }
     case "in_season":
-      return { state: { kind: "drafted" }, name, draftSlot: null, play, inSeason: true };
+      return {
+        state: { kind: "drafted" },
+        name,
+        draftSlot: null,
+        play,
+        inSeason: true,
+        ...finished(draftId),
+      };
     case "complete":
-      return { state: { kind: "over" }, name, draftSlot: null, play };
+      return { state: { kind: "over" }, name, draftSlot: null, play, ...finished(draftId) };
     default:
       return null; // not sent or odd: don't guess
   }

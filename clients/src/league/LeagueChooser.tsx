@@ -855,22 +855,8 @@ function useWarmList(): void {
   }, []);
 }
 
-/** The top of every League page: the page's name, which league is being read, and a way
- * to switch. */
-export function LeagueBar(
-  props: ChooserProps & {
-    readonly open: boolean;
-    readonly onOpen: (open: boolean) => void;
-    /** Changes when the league does (ESPN's choice is in `storage`, not in props). */
-    readonly epoch: number;
-    /** Opens the page of all leagues; absent for someone in one. */
-    readonly onAll?: (() => void) | undefined;
-    /** Lets the phone's Back button close the list. */
-    readonly tabHistory?: TabHistory | undefined;
-    /** The page's name. */
-    readonly children: ComponentChildren;
-  },
-): JSX.Element {
+/** The chosen ESPN league as the server keeps it, or null while it is read (and on Sleeper). */
+function useEspnLeague(props: ChooserProps & { readonly epoch: number }): EspnLeagueKept | null {
   const { serverUrl, fetch, token, storage, platform } = props;
   const [espn, setEspn] = useState<EspnLeagueKept | null>(null);
   useEffect(() => {
@@ -887,6 +873,27 @@ export function LeagueBar(
       live = false;
     };
   }, [fetch, serverUrl, token, storage, platform, props.epoch]);
+  return espn;
+}
+
+/** The top of every League page: the page's name, which league is being read, and a way
+ * to switch. */
+export function LeagueBar(
+  props: ChooserProps & {
+    readonly open: boolean;
+    readonly onOpen: (open: boolean) => void;
+    /** Changes when the league does (ESPN's choice is in `storage`, not in props). */
+    readonly epoch: number;
+    /** Opens the page of all leagues; absent for someone in one. */
+    readonly onAll?: (() => void) | undefined;
+    /** Lets the phone's Back button close the list. */
+    readonly tabHistory?: TabHistory | undefined;
+    /** The page's name. */
+    readonly children: ComponentChildren;
+  },
+): JSX.Element {
+  const { platform } = props;
+  const espn = useEspnLeague(props);
   const names = useEspnNames(props, platform === "espn" && espn !== null);
   const { button, headpick } = useOpeners(props.open);
   useWarmList();
