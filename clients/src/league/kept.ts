@@ -25,6 +25,8 @@ export interface Whose {
 
 /** What the answer is kept under, or `null` when it may not be kept. */
 export function answerId(whose: Whose, what: string): AnswerId | null {
+  // Nothing Yahoo said is kept in the browser: the privacy page promises it.
+  if (whose.platform === "yahoo") return null;
   // A Google sign-in has no key here: until the server says whose session it is, nothing
   // kept is shown, so the next person on this browser never sees the last one's league.
   const who = whose.token !== "" ? seenMark(whose.token) : accountMark();

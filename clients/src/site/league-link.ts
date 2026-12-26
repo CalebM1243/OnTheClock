@@ -14,6 +14,8 @@ import {
   loadChoice,
   loadPlatform,
   saveChoice,
+  loadYahooChoice,
+  saveYahooChoice,
   savePlatform,
   type LeagueChoice,
   type Platform,
@@ -128,4 +130,19 @@ export function sendLeagueToLeaguePage(store: Store): void {
       }
     }
   });
+}
+
+/** A Yahoo league chosen on the League page. The draft prep pages don't read Yahoo yet. */
+/** Yahoo's name for the chosen league, for one kept by number alone. */
+export function nameYahoo(store: Store, leagueId: string, name: string): void {
+  const known = loadYahooChoice(store);
+  if (known?.leagueId !== leagueId || known.name === name) return;
+  saveYahooChoice(store, { leagueId, name });
+}
+
+export function rememberYahoo(
+  store: Store,
+  league: { readonly leagueId: string; readonly name: string },
+): void {
+  saveYahooChoice(store, league);
 }

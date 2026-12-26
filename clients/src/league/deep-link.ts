@@ -11,15 +11,21 @@ import {
   validUsername,
   leagueIdFromInput,
   loadChoice,
+  loadYahooChoice,
+  saveYahooChoice,
+  YAHOO_LEAGUE,
 } from "./choice";
 
 export interface DeepLink {
   /** "leagues" is "Your leagues" (LEAGUES_ID): an alert about several of them. */
   readonly tab: "lineup" | "waivers" | "trade" | "leagues" | "week-recap";
-  readonly platform: "sleeper" | "espn" | null;
+  readonly platform: "sleeper" | "espn" | "yahoo" | null;
   readonly leagueId: string | null;
   readonly username: string | null;
 }
+
+/** What a league number looks like where the address carries nothing else. */
+const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
 export function parseDeepLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
@@ -36,11 +42,9 @@ export function parseDeepLink(hash: string): DeepLink | null {
     if (username === undefined || !validUsername(username)) return { ...none, platform };
     return { tab, platform, leagueId, username };
   }
-  if (platform === "espn") {
-    const numbered = leagueId !== undefined && /^\d{1,20}$/.test(leagueId);
-    return { ...none, platform, leagueId: numbered ? leagueId : null };
-  }
-  return none;
+  if (platform !== "espn" && platform !== "yahoo") return none;
+  const numbered = leagueId !== undefined && NUMBERED[platform].test(leagueId);
+  return { ...none, platform, leagueId: numbered ? leagueId : null };
 }
 
 /** Make the linked league the chosen one, as if picked on the page. */
@@ -52,7 +56,12 @@ export function chooseLinked(
   savePlatform(store, link.platform);
   if (link.leagueId === null) return;
   if (link.platform === "espn") store.setItem(ESPN_CHOICE_KEY, link.leagueId);
-  else if (link.username !== null) {
+  else if (link.platform === "yahoo") {
+    // The same league keeps its saved name.
+    if (loadYahooChoice(store)?.leagueId !== link.leagueId) {
+      saveYahooChoice(store, { leagueId: link.leagueId, name: "" });
+    }
+  } else if (link.username !== null) {
     // The same league keeps its saved name.
     const known = loadChoice(store);
     const name = known?.leagueId === link.leagueId ? known.name : undefined;

@@ -165,6 +165,13 @@ export async function loadMyLeagues(at: Server, username: string | null): Promis
   };
 }
 
+/** A new list, with the leagues known a moment ago of each site that couldn't be read now:
+ * a busy Sleeper takes no card off the page. */
+export function withKnown(found: MyLeagues, known: MyLeagues | null): MyLeagues {
+  const lost = (known?.leagues ?? []).filter((l) => found.failed.includes(l.platform));
+  return lost.length === 0 ? found : { ...found, leagues: [...found.leagues, ...lost] };
+}
+
 /** What a league's two answers come to. */
 export type LeagueWeek =
   | {

@@ -16,7 +16,13 @@ import {
   type ComingDraft,
   type LeagueState,
 } from "./draft-state";
-import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
+import {
+  ESPN_CHOICE_KEY,
+  chosenLeague,
+  loadEspnLeagues,
+  type LeagueFetch,
+  type ServerRead,
+} from "./load";
 import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
@@ -66,14 +72,22 @@ function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known):
 }
 
 async function readSleeper(
-  props: TabProps,
+  props: TabProps & { readonly platform: ServerRead },
   league: string,
   sleeperId: string | null,
   open: () => boolean,
 ): Promise<Known> {
-  const { serverUrl, storage, fetch, token } = props;
+  const { serverUrl, storage, fetch, token, platform } = props;
   if (sleeperId === null) return { league, state: null, name: null };
-  const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
+  const read = await loadSleeperState(
+    fetch,
+    serverUrl,
+    token,
+    sleeperId,
+    undefined,
+    null,
+    platform,
+  );
   if (read?.play !== undefined) rememberPlay(storage, league, read.play);
   if (read?.inSeason === true) rememberDrafted(storage, sleeperId);
   if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
@@ -88,7 +102,7 @@ async function readKnown(
   open: () => boolean,
 ): Promise<Known> {
   const { serverUrl, storage, fetch, token, platform } = props;
-  if (platform === "sleeper") return readSleeper(props, league, sleeperId, open);
+  if (platform !== "espn") return readSleeper({ ...props, platform }, league, sleeperId, open);
   // The read the bar shares; the gate itself waits no longer than its own limit.
   const late = new Promise<{ kind: "late" }>((r) =>
     setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
@@ -113,8 +127,8 @@ const isWaiting = (state: LeagueState | null): boolean =>
 
 function useLeagueState(props: TabProps): Known | null {
   const { serverUrl, storage, fetch, token, platform, now } = props;
-  const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
-  const league = platform === "sleeper" ? `sleeper:${sleeperId}` : "espn";
+  const sleeperId = chosenLeague(storage, platform)?.leagueId ?? null;
+  const league = platform === "espn" ? "espn" : `${platform}:${sleeperId}`;
   const key = `${serverUrl}|${league}|${platform === "espn" ? storage.getItem(ESPN_CHOICE_KEY) : ""}`;
   const [known, setKnown] = useState<Known | null>(() => recall(fetch, key, now()));
   useEffect(() => {
@@ -171,7 +185,7 @@ function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonP
   const leagueId =
     platform === "espn"
       ? (known?.espnId ?? chosenEspnLeague(storage))
-      : (loadChoice(storage)?.leagueId ?? null);
+      : (chosenLeague(storage, platform)?.leagueId ?? null);
   return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 
@@ -200,7 +214,10 @@ export function DraftGate(
   const beside =
     shared.platform === "espn"
       ? chosenEspnLeague(shared.storage) !== null
-      : isRememberedDrafted(shared.storage, loadChoice(shared.storage)?.leagueId ?? null);
+      : isRememberedDrafted(
+          shared.storage,
+          chosenLeague(shared.storage, shared.platform)?.leagueId ?? null,
+        );
   const page = offPage(shared, id, known);
   const tab = (): JSX.Element => (
     <OffSeasonContext.Provider value={page}>{children()}</OffSeasonContext.Provider>
@@ -216,8 +233,7 @@ export function DraftGate(
     return underDraftDate(tab(), id === "week" ? known.coming : undefined, shared.now);
   }
   if (state.kind === "over") return page(SEASON_OVER);
-  const leagueId =
-    shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
+  const leagueId = chosenLeague(shared.storage, shared.platform)?.leagueId ?? null;
   return (
     <BeforeDraftLater
       {...shared}

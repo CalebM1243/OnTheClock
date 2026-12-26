@@ -7,7 +7,7 @@
  */
 
 /** As `league/choice.ts` names them: the extension's build takes in no League page file. */
-type Platform = "sleeper" | "espn";
+type Platform = "sleeper" | "espn" | "yahoo";
 
 const SLEEPER_ID = /^[A-Za-z0-9_]{1,64}$/;
 const SLEEPER_UPLOAD = /^uploads\/[A-Za-z0-9_-]{1,64}\.(?:jpe?g|png|gif|webp)$/;

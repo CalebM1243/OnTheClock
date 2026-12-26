@@ -11,6 +11,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
 import type { AlertsOut, WatchedOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { siteName } from "../league/platform-link";
 import {
   allBody,
   blockedText,
@@ -384,7 +385,7 @@ export function leagueNames(leagues: readonly WatchedOut[]): readonly string[] {
   const seen = new Map<string, number>();
   return leagues.map((l) => {
     if (l.name) return l.name;
-    const platform = l.platform === "espn" ? "ESPN" : "Sleeper";
+    const platform = siteName(l.platform);
     const n = (seen.get(platform) ?? 0) + 1;
     seen.set(platform, n);
     return n === 1 ? `${platform} league` : `${platform} league ${n}`;

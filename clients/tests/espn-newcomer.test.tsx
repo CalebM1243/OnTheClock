@@ -118,6 +118,7 @@ function props(more: Partial<ChooserProps>, status = 404): ChooserProps {
     choice: null,
     onSleeper: () => undefined,
     onEspn: () => undefined,
+    onYahoo: () => undefined,
     start: true,
     ...more,
   };

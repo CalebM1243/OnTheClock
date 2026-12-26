@@ -52,8 +52,8 @@ import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
   weeklySourceText,
-  loadAdvice,
-  loadChoice,
+  loadLeagueAdvice,
+  chosenLeague,
   loadEspnAdvice,
   espnLeagueWasKnown,
   EXPIRED_VISIT,
@@ -63,6 +63,7 @@ import {
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
+  type ServerRead,
 } from "./load";
 
 import { About } from "../site/About";
@@ -94,22 +95,28 @@ export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly onKey: (key: string) => void;
 }
 
-export function SleeperPanel(props: PanelProps): JSX.Element {
+/** A league the server reads itself (Sleeper or Yahoo). */
+function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
   // The league is chosen in the bar above the tabs (LeagueChooser): changing it shows
   // this panel again from the start.
-  const choice = loadChoice(storage);
+  const platform = props.platform;
+  const choice = chosenLeague(storage, platform);
   const read = useLiveRead<Loaded>({
     key:
       choice === null ? null : [serverUrl, token, choice.leagueId, choice.username].join("\u0000"),
     read: (refresh) =>
       choice === null
         ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
-        : loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username, undefined, refresh),
+        : loadLeagueAdvice(fetch, serverUrl, token, { platform, ...choice }, refresh),
     now,
     // In a news window the server says how soon its news may have moved on.
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
-    kept: choice === null ? null : keptAdvice({ storage, token, platform: "sleeper", ...choice }),
+    // Nothing Yahoo said is kept in the browser.
+    kept:
+      choice === null || platform === "yahoo"
+        ? null
+        : keptAdvice({ storage, token, platform, ...choice }),
   });
   const retry = read.refresh;
   const news = useNews(
@@ -128,10 +135,15 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       onKey={props.onKey}
       onRetry={retry}
       onOpenTab={props.onOpenTab}
-      go={{ platform: "sleeper", leagueId: choice.leagueId }}
-      marks={{ storage, token, platform: "sleeper", leagueId: choice.leagueId }}
+      go={{ platform, leagueId: choice.leagueId }}
+      marks={{ storage, token, platform, leagueId: choice.leagueId }}
       onAgain={read.restart}
-      seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
+      // So there "new" can't be told either.
+      seen={
+        platform === "yahoo"
+          ? undefined
+          : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
+      }
     />
   );
 }
@@ -290,7 +302,7 @@ export function espnSourceLine(
 interface Marked {
   readonly storage: TextStore;
   readonly token: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly leagueId: string;
 }
 
@@ -1115,6 +1127,10 @@ function irRoom(
 /** The tab, called by its button's part of the page (later-tabs.tsx). */
 export const waiversPage: LeagueTab["panel"] = (props) => (
   <PicturesFrom platform={props.platform}>
-    {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
+    {props.platform === "espn" ? (
+        <EspnPanel {...props} />
+      ) : (
+        <ServerPanel {...props} platform={props.platform} />
+      )}
   </PicturesFrom>
 );

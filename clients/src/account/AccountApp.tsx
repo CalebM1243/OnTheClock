@@ -27,6 +27,7 @@ import { AlertsLater } from "./AlertsLater";
 import { SiteFooter } from "../ui/SiteNav";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { NewsRow } from "./NewsRow";
+import { YahooCard } from "./YahooCard";
 import {
   confirms,
   dayText,
@@ -120,6 +121,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
             onDeleted={onDeleted}
+            yahoo={<YahooCard serverUrl={serverUrl} fetch={fetch} token={token} />}
             shared={
               <SharedDrafts
                 key={token}
@@ -220,6 +222,7 @@ function Body(props: {
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element | null {
   const { loaded } = props;
@@ -234,6 +237,7 @@ function Body(props: {
         onOthers={props.onOthers}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
+        yahoo={props.yahoo}
         shared={props.shared}
       />
     );
@@ -262,6 +266,7 @@ function Account(props: {
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element {
   const { data } = props;
@@ -274,6 +279,7 @@ function Account(props: {
       {/* Room for a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
       <WhatWeKeep data={data} />
+      {props.yahoo}
       {props.shared}
       <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
     </div>

@@ -7,9 +7,20 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { probeAccount } from "../site/account-probe";
-import { rememberEspn, rememberPlatform, rememberSleeper } from "../site/league-link";
+import {
+  rememberEspn,
+  rememberPlatform,
+  rememberSleeper,
+  rememberYahoo,
+} from "../site/league-link";
 import { carried, linkText } from "./iphone-carry";
-import { ESPN_CHOICE_KEY, loadChoice, loadPlatform, type LeagueFetch } from "./load";
+import {
+  ESPN_CHOICE_KEY,
+  loadChoice,
+  loadPlatform,
+  loadYahooChoice,
+  type LeagueFetch,
+} from "./load";
 import type { TextStore } from "../dashboard/remembered";
 
 export const ACCOUNT_LEAGUE = "/api/v1/account/league";
@@ -17,14 +28,19 @@ export const ACCOUNT_LEAGUE = "/api/v1/account/league";
 export const WAIT_MS = 2000;
 
 export interface SavedLeague {
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly leagueId: string;
   readonly username: string | null;
 }
 
 /** The league this device has chosen, or `null`. */
 export function deviceLeague(store: TextStore): SavedLeague | null {
-  if (loadPlatform(store) === "espn") {
+  const platform = loadPlatform(store);
+  if (platform === "yahoo") {
+    const id = loadYahooChoice(store)?.leagueId;
+    return id === undefined ? null : { platform, leagueId: id, username: null };
+  }
+  if (platform === "espn") {
     const id = store.getItem(ESPN_CHOICE_KEY) ?? "";
     return id === "" ? null : { platform: "espn", leagueId: id, username: null };
   }
@@ -36,14 +52,23 @@ export function deviceLeague(store: TextStore): SavedLeague | null {
 
 /** Anything saved at all, on either platform. */
 function hasLeague(store: TextStore): boolean {
-  return loadChoice(store) !== null || (store.getItem(ESPN_CHOICE_KEY) ?? "") !== "";
+  return (
+    loadChoice(store) !== null ||
+    loadYahooChoice(store) !== null ||
+    (store.getItem(ESPN_CHOICE_KEY) ?? "") !== ""
+  );
 }
 
-/** The server's answer as a league this page accepts, `null` for none or nonsense. */
-function parsed(body: unknown): SavedLeague | null {
+const PLATFORMS: readonly string[] = ["sleeper", "espn", "yahoo"];
+
+/** The server's answer as a league this page accepts, `null` for none or nonsense, and
+ * `undefined` for a site added after this page was made (not to be written over). */
+function parsed(body: unknown): SavedLeague | null | undefined {
   if (typeof body !== "object" || body === null) return null;
   const { platform, leagueId, username } = body as Record<string, unknown>;
-  if ((platform !== "sleeper" && platform !== "espn") || typeof leagueId !== "string") return null;
+  if (typeof platform === "string" && !PLATFORMS.includes(platform)) return undefined;
+  if (platform !== "sleeper" && platform !== "espn" && platform !== "yahoo") return null;
+  if (typeof leagueId !== "string") return null;
   const name = typeof username === "string" ? username : null;
   const text = linkText(platform, leagueId, name);
   return text === null || carried(text) === null
@@ -84,7 +109,10 @@ export async function sendAccountLeague(
 function pickHere(store: TextStore, league: SavedLeague): void {
   try {
     if (league.platform === "espn") rememberEspn(store, league.leagueId);
-    else if (league.username !== null) {
+    else if (league.platform === "yahoo") {
+      // The account keeps the number only; the name is Yahoo's and is not kept.
+      rememberYahoo(store, { leagueId: league.leagueId, name: "" });
+    } else if (league.username !== null) {
       rememberSleeper(store, { leagueId: league.leagueId, username: league.username });
     }
     rememberPlatform(store, league.platform);

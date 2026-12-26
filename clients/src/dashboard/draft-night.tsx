@@ -735,7 +735,8 @@ function aboutChosen(
 
 /** Whose league the page is about. */
 function siteOf(storage: DraftNightProps["storage"]): DraftNight["platform"] {
-  return loadPlatform(storage);
+  const kept = loadPlatform(storage);
+  return kept === "yahoo" ? "sleeper" : kept; // no draft night for a Yahoo league yet
 }
 
 /** The chosen league's own card: before its draft, or after it (or after its season). */

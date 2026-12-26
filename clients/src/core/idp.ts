@@ -42,6 +42,7 @@ export function defenderNeeds(
 const DEFENDER_HOLES = {
   sleeper: "Pick a defender on Sleeper: we don't rate them.",
   espn: "Pick a defender on ESPN.",
+  yahoo: "Pick a defender on Yahoo: we don't rate them.",
 } as const;
 
 export const defenderHole = (site: keyof typeof DEFENDER_HOLES | undefined): string =>
