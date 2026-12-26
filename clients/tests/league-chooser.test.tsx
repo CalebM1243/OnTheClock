@@ -118,6 +118,36 @@ describe("the paste box", () => {
   });
 });
 
+describe("a list the server cut at 50 leagues", () => {
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, n) => ({
+      leagueId: `11802083715313${String(50000 + n)}`,
+      name: `League ${n + 1}`,
+      teams: 12,
+      guillotine: false,
+    }));
+  const LINE = "These are your first 50 leagues. For another one, use its league link below.";
+
+  it("says so under the list, above the league link box", async () => {
+    const { fetch } = server(() => answer(200, many(50)));
+    view(new Store(), fetch);
+    const list = await findLeagues();
+    expect(within(list).getAllByRole("button")).toHaveLength(50);
+    const line = screen.getByText(LINE);
+    const box = screen.getByText("Use a league link instead");
+    expect(list.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says nothing for 49 leagues", async () => {
+    const { fetch } = server(() => answer(200, many(49)));
+    view(new Store(), fetch);
+    const list = await findLeagues();
+    expect(within(list).getAllByRole("button")).toHaveLength(49);
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+});
+
 describe("loadUserLeagues", () => {
   it("reads the list, asking with the key and an encoded username", async () => {
     const { urls, fetch } = server();

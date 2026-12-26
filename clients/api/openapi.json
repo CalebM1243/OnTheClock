@@ -11534,6 +11534,24 @@
    "SleeperLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "addsMade": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addsmade",
+      "x-omitted": true
+     },
+     "addsOff": {
+      "default": false,
+      "title": "Addsoff",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "bestBall": {
       "default": false,
       "title": "Bestball",
@@ -11660,6 +11678,24 @@
        }
       ],
       "title": "Status"
+     },
+     "tradesMade": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tradesmade",
+      "x-omitted": true
+     },
+     "tradesOff": {
+      "default": false,
+      "title": "Tradesoff",
+      "type": "boolean",
+      "x-omitted": true
      }
     },
     "required": [
@@ -15604,6 +15640,24 @@
    "YahooLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "addsMade": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addsmade",
+      "x-omitted": true
+     },
+     "addsOff": {
+      "default": false,
+      "title": "Addsoff",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "bestBall": {
       "default": false,
       "title": "Bestball",
@@ -15734,6 +15788,24 @@
        }
       ],
       "title": "Status"
+     },
+     "tradesMade": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tradesmade",
+      "x-omitted": true
+     },
+     "tradesOff": {
+      "default": false,
+      "title": "Tradesoff",
+      "type": "boolean",
+      "x-omitted": true
      },
      "unmatched": {
       "items": {

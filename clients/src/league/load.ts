@@ -21,7 +21,7 @@ import type {
   YahooSetupOut,
 } from "../core/api.gen";
 import { keepEspnLeagues } from "../site/espn-names";
-import { playIn, type Play } from "./play";
+import { noMovesIn, playIn, type NoMoves, type Play } from "./play";
 import { beforeWeekOne, noMatchupsSentence, seasonOverOf, seasonOverSentence } from "./season-over";
 
 import { leagueIdFromInput, seenMark, validUsername, YAHOO_LEAGUE } from "./choice";
@@ -418,6 +418,8 @@ export interface SleeperKind {
   readonly kind: Kind | null;
   /** Starting spots that take individual defenders (0: none, or not said). */
   readonly defenders: number;
+  /** Trades or pickups that are off and were never made this season. */
+  readonly noMoves: NoMoves;
 }
 
 /** The answer's count of defender spots. */
@@ -443,7 +445,12 @@ export async function loadSleeperKind(
     async (answer) => {
       const body: unknown = await answer.json();
       if (answer.status !== 200) return { kind: "ok", found: null };
-      const found = { play: playIn(body), kind: kindIn(body), defenders: defendersIn(body) };
+      const found = {
+        play: playIn(body),
+        kind: kindIn(body),
+        defenders: defendersIn(body),
+        noMoves: noMovesIn(body),
+      };
       return { kind: "ok", found };
     },
     timeoutMs,

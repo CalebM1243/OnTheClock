@@ -6,7 +6,7 @@ import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
-import { dynastyLeague, usePlay } from "./kind";
+import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { splitLine, useLinesNow } from "./more-facts";
 import { moreRows } from "./tabs";
 import type { TabProps } from "./types";
@@ -28,7 +28,7 @@ export function MoreList(
   }, []);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
-      {moreRows(play, dynasty).map((group) => (
+      {moreRows(play, dynasty, knownNoMoves(props)).map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>
