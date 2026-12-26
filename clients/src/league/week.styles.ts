@@ -288,7 +288,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-keep-mark { display: inline-flex; padding: var(--ot-space-1); border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 .otl-keep-row > .otl-keep-words { flex: 1 1 0; min-width: 0; }
 .otl-weekpage .otl-keep .otl-keep-words > * { margin: 0; font-family: inherit; font-size: var(--ot-text-base); line-height: 1.3; }
-.otl-weekpage .otl-keep .otl-keep-words > .otl-note { font-size: var(--ot-text-sm); }
+.otl-weekpage .otl-keep .otl-keep-words > .otl-note { font-size: var(--ot-text-base); }
 .ots-frame .otl-keep-open { min-height: 0; margin: -10px 0 -12px; padding: 10px 0 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 @media (max-width: 339px) { .ots-frame .otl-keep-open { margin: -6px 0; padding: 6px 0; } }
 /* The whole row opens the steps; the x stays above it. */

@@ -34,6 +34,8 @@ export const ANALYZER_CSS = `
 .otl-roster-top { display: flex; gap: var(--ot-space-2); }
 .ots-frame .ots-card .otl-roster-top input { flex: 1 1 0; width: 0; max-width: none; }
 .otl-roster .otl-fig-under, .otl-roster p { margin: 0; }
+/* It explains the grid below it: a sentence, not a figure's caption. */
+.otl-roster > .otl-fig-under { font-size: var(--ot-text-base); }
 .otl-trade-players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(max(76px, 4.6 * var(--ot-text-xs)), 1fr)); gap: var(--ot-space-1); }
 .otl-trade-players li { min-width: 0; }
 .otl-others { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }

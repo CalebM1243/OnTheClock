@@ -156,9 +156,10 @@ export const LEAGUE_CSS = `
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-btn); box-shadow: var(--ot-btn-shadow); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-none { gap: var(--ot-space-2); } .otl-none p { margin: 0; max-width: 52ch; } .otl-none a { white-space: nowrap; } @media (pointer: coarse) { .otl-none a { display: inline-block; padding: 12px 0; margin: -12px 0; } }
 /* A note is a sentence, so it is set in the body size; a note that is a caption beside a title
- * or a figure (a span, or the lines under the score card's chance bar) stays small. */
+ * or a figure (a span, or the line that shares its row with "See both lineups" on This week)
+ * stays small. */
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-base); margin: var(--ot-space-3) 0 0; }
-.ots-card :where(span).otl-note, .ots-card.otl-match > .otl-note { font-size: var(--ot-text-sm); }
+.ots-card :where(span).otl-note, .otl-weekpage .ots-card.otl-match > .otl-note { font-size: var(--ot-text-sm); }
 section.otl-over { border-color: var(--ot-bad); border-width: 2px; background: linear-gradient(var(--ot-bad-bg) 0 0) var(--ot-surface); flex: 0 0 auto; }
 section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-over > p { margin: var(--ot-space-2) 0 0; }
