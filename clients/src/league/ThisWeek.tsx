@@ -28,7 +28,7 @@ import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { ChanceContext } from "./chance-seen";
-import { coverTexts } from "./cover";
+import { pickupListed } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -707,7 +707,7 @@ export function ThisWeekView(props: {
         <MatchupCard
           lineup={w.mine}
           changes={w.changes}
-          pickup={coverTexts(w.mine.holes, w.theirs).some((text) => text !== "")}
+          pickup={pickupListed(w.mine, w.theirs)}
           aside={
             isOld(w.mine.projectionsAt, props.now) ? (
               <span class="otl-note">Projections {ageText(w.mine.projectionsAt, props.now)}</span>
@@ -791,6 +791,8 @@ function keepCard(
   );
 }
 
+const adviceIn = (loaded: Loaded | null) => (loaded?.kind === "ok" ? loaded.advice : null);
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
@@ -806,6 +808,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
       <WithBoth
         {...{ serverUrl, fetch, token, platform, leagueId, username }}
         lineup={mine}
+        pickup={pickupListed(mine, adviceIn(advice.loaded))}
         tab="This week"
         onOpenTab={props.onOpenTab}
       >

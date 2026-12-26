@@ -19,6 +19,8 @@ export interface WithBothProps {
   readonly username: string | null;
   /** The tab's own answer; `null` until it is in. */
   readonly lineup: LineupOut | null;
+  /** A spot nobody on the bench fits has a pickup listed, as the tab's own card says. */
+  readonly pickup: boolean;
   /** The name of the tab, for the way back. */
   readonly tab: string;
   readonly onOpenTab?: ((id: string) => void) | undefined;

@@ -50,7 +50,7 @@ import { shortName } from "../core/short-name";
 import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
-import { NO_ONE_THERE, coverTexts } from "./cover";
+import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
 import { Freshness, Since, type Fresh, type LiveRead, useLiveRead } from "./keep-current";
@@ -239,6 +239,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       <WithBoth
         {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
         lineup={loaded.lineup}
+        pickup={pickupListed(loaded.lineup, pickups.advice)}
         tab="Lineup"
       >
         <LineupView
@@ -435,11 +436,11 @@ function Matchup(props: {
 }): JSX.Element {
   const { lineup, now } = props;
   const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
-  const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
+  const { advice } = useContext(PickupContext);
   const short = useShort();
   return (
     <MatchupCard
-      pickup={covers.some((text) => text !== "")}
+      pickup={pickupListed(lineup, advice)}
       lineup={lineup}
       changes={changes}
       title={`Week ${lineup.week} lineup`}

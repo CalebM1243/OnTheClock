@@ -128,4 +128,12 @@ describe("this week's number on the Waivers tab", () => {
     const plain = player("Bo");
     expect(asShown(plain)).toBe(plain);
   });
+
+  it("says that a locked player's number is from before his game", () => {
+    const words = "Locked players show their projection from before kickoff, not their score.";
+    const roster = [player("Kyren"), player("Bo")];
+    expect(text({ ...advice(roster), played: ["Kyren"] })).toContain(words);
+    cleanup();
+    expect(text({ ...advice(roster), played: ["Someone else"] })).not.toContain(words);
+  });
 });

@@ -23,7 +23,7 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { SlotName } from "./slot-name";
-import { notRated, seatStage, seatWhen } from "./seat-game";
+import { notRated, onHisBye, seatStage, seatWhen } from "./seat-game";
 import { useShort } from "./two-columns";
 import type { WithBothProps } from "./WithBoth";
 
@@ -140,10 +140,13 @@ function WhoStood({ both }: { readonly both: MatchupOut }): JSX.Element | null {
 
 /** Said beside a projection, so that it isn't read as a score. On a phone the dot goes where
  * nothing follows. */
-function Guess(props: { readonly dotOnPhone: boolean }): JSX.Element {
+function Guess(props: {
+  readonly player: LineupPlayerOut;
+  readonly dotOnPhone: boolean;
+}): JSX.Element {
   return (
     <>
-      <span>proj</span>
+      <span>{onHisBye(props.player) ? "bye" : "proj"}</span>
       <span class={`otvs-club${props.dotOnPhone ? "" : " otvs-more"}`} aria-hidden="true">
         {" · "}
       </span>
@@ -157,7 +160,7 @@ function Guessed(props: {
   readonly dotOnPhone: boolean;
 }): JSX.Element | null {
   if (typeof props.player.scored === "number" || notRated(props.player)) return null;
-  return <Guess dotOnPhone={props.dotOnPhone} />;
+  return <Guess player={props.player} dotOnPhone={props.dotOnPhone} />;
 }
 
 /** One player: his picture at the outer edge, his name, his points and his game. */
@@ -453,7 +456,7 @@ export function Versus(props: VersusProps): JSX.Element {
     <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
       <style>{BOTH_CSS}</style>
       <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
-      <MatchupCard lineup={lineup} changes={changes} />
+      <MatchupCard lineup={lineup} changes={changes} pickup={props.pickup} />
       <Body {...props} />
     </div>
   );

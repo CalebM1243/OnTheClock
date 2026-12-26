@@ -73,7 +73,9 @@ const LINEUP = {
 } as unknown as LineupOut;
 
 /** The League page on the Lineup tab, with the browser's own history. */
-async function open(over: { lineup?: object; both?: object; status?: number; at?: string } = {}) {
+async function open(
+  over: { lineup?: object; both?: object; status?: number; at?: string; waivers?: object } = {},
+) {
   const store = new Map<string, string>();
   const storage = {
     getItem: (k: string) => store.get(k) ?? null,
@@ -92,6 +94,7 @@ async function open(over: { lineup?: object; both?: object; status?: number; at?
     if (url.includes("/lineup/matchup"))
       return reply(over.status ?? 200, { ...BOTH, ...over.both });
     if (url.includes("/lineup")) return reply(200, { ...LINEUP, ...over.lineup });
+    if (url.includes("/waivers") && over.waivers) return reply(200, over.waivers);
     return reply(404, {});
   };
   const tabHistory = browserTabHistory(window);
@@ -282,6 +285,63 @@ describe("both lineups on the League page", () => {
     // Only the lower of two scores is dimmed, never a man without one.
     const lower = [...document.querySelectorAll('[data-lower="true"]')];
     expect(lower.map((one) => one.textContent)).toEqual(["Defender3.0"]);
+  });
+
+  it("says that a player is on his bye, not that he is projected for nothing", async () => {
+    const seats = [
+      { slot: "QB", mine: man("Al Bye", { projected: 0 }), theirs: man("Bo On", {}) },
+      {
+        slot: "FLEX",
+        mine: man("Cy Out", { projected: 0, kickoff: "2026-12-27T18:00:00Z" }),
+        theirs: null,
+      },
+    ];
+    await open({ both: { seats } });
+    await see();
+    const [first, second] = cells();
+    expect(first?.[0]).toMatch(/0\.0.*bye/);
+    expect(first?.[0]).not.toContain("proj");
+    // No game listed, but projected: the schedule isn't known.
+    expect(first?.[2]).not.toContain("bye");
+    expect(second?.[0]).toMatch(/0\.0.*proj/);
+  });
+
+  it("says of the chance what the tab's own card says of a pickup", async () => {
+    const add = {
+      ...{ playerId: "9", name: "Matt Gay", position: "K", team: "WAS", injury: null },
+      ...{ perGame: 8, projected: 8, counted: null },
+      ...{ updatedAt: null, statusChanged: false, averaged: false },
+    };
+    const move = {
+      ...{ add, drop: null, gain: 8, bid: null, overLimit: null, toIr: null, weeksLeft: null },
+      ...{ fromNextWeek: false, addable: "now", after: [], dropStarts: false },
+    };
+    const waivers = {
+      ...{ season: 2026, week: 16, played: [], starters: [], roster: [], moves: [move] },
+      ...{ budgetLeft: null, projectionsAt: null, streams: [], linesAt: null, injuriesAt: null },
+      ...{ trending: [], trendingAt: null, newsWindow: null, refreshSeconds: null, resting: [] },
+      ...{ alerts: [], irReturns: [], weeklySource: "sleeper", lockHold: "", lookAgain: null },
+      ...{ smallMoves: false, wednesdayForecast: false, keepsPlayers: false, hasDefenders: false },
+      guillotine: null,
+    };
+    const line = () => document.querySelector(".otl-under[hidden] .otl-odds-line")?.textContent;
+    await open({
+      lineup: {
+        oddsBest: 0.6,
+        holes: [{ slot: "K", player: null, reason: "empty", fix: null }],
+        changes: [
+          { sit: MINE, start: man("Al Start"), moves: [], pointsChange: 2, oddsChange: 0.1 },
+        ],
+      },
+      waivers,
+    });
+    await waitFor(() =>
+      expect(document.querySelector(".otl-odds-line")?.textContent).toContain("before any pickup"),
+    );
+    await see();
+    const page = document.querySelector(".otvs-page .otl-odds-line")?.textContent;
+    expect(page).toContain("before any pickup");
+    expect(page).toBe(line());
   });
 
   it("a long slot name is shortened", async () => {

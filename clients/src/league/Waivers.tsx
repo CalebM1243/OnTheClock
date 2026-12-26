@@ -729,11 +729,17 @@ function WaiverAside(props: {
   );
 }
 
+/** Lineup and This week show a player's points once his game is on; this list doesn't. */
+const LOCKED_NUMBER = "Locked players show their projection from before kickoff, not their score.";
+
 function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
   const { advice } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-roster-title">
       <h2 id="otl-roster-title">Your roster, projected points this week</h2>
+      {advice.roster.some((player) => advice.played?.includes(player.playerId)) && (
+        <p class="otl-note">{LOCKED_NUMBER}</p>
+      )}
       <ul class="otl-rows">
         {advice.roster.map(asShown).map((player) => (
           <li key={player.playerId}>
