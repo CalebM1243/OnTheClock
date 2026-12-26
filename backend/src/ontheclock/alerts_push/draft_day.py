@@ -55,7 +55,7 @@ only minutes away is still told."""
 MOCK_STATUS = "pre_draft"
 """Sleeper's word for a draft that hasn't started."""
 EXTENSION_LINE = "ESPN: use a computer with the Handcuff extension."
-VISIT_LINE = "ESPN dates are as of your last ESPN visit."
+VISIT_LINE = "Open your league on ESPN to check its date."
 
 
 @dataclass(frozen=True)

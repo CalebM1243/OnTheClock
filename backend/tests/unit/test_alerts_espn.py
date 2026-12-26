@@ -126,7 +126,7 @@ def read(found: Kept | None, told: News | None, pages: Any = None) -> Read:
 def test_a_fresh_read_says_how_old_it_is() -> None:
     found = read(kept(), news())
     assert found.week is not None
-    assert found.note == "As of ESPN at Sat 8:10 PM."
+    assert found.note == "From ESPN, Sat 8:10 PM."
     assert found.read_at == kept().read_at
 
 
@@ -303,7 +303,7 @@ def test_that_message_is_tried_again_if_it_does_not_get_out(store: PushStore) ->
 def test_an_alert_from_a_read_ends_with_its_age(store: PushStore) -> None:
     from tests.unit.test_alerts_loop import a_out, week
 
-    note = "As of ESPN at Sat 9:10 PM."
+    note = "From ESPN, Sat 9:10 PM."
     world = _world(store, Read(week(a_out(), ["A"]), note=note))
     world.run_to(SUNDAY)
     assert world.bodies == [f"Player A is out. Start Player B (+8.4).\n{note}"]
@@ -341,7 +341,7 @@ def test_the_servers_reader_finds_what_the_extension_sent(tmp_path: Path) -> Non
             # No injury news here, and the read was made just now.
             assert found.week is not None
             assert found.week.mine.starters is not None
-            assert found.note.startswith("As of ESPN at")
+            assert found.note.startswith("From ESPN,")
 
 
 BENCH_RECEIVER = 4600981

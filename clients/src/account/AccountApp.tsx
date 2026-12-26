@@ -453,7 +453,7 @@ function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
   const line =
     holding === 0 && failed === 0
       ? "We keep nothing about you beyond this account."
-      : `We keep something about you in ${holding} of ${kept.length} places.${failed > 0 ? " Some counts couldn't be read just now." : ""}`;
+      : `Besides your account, we keep ${holding} ${holding === 1 ? "thing" : "things"} about you.${failed > 0 ? " We couldn't check all of them just now." : ""}`;
   return (
     <section class="ots-card" aria-labelledby="ota-kept">
       <h2 id="ota-kept">What we keep about you</h2>
@@ -465,8 +465,8 @@ function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
           <details class="ota-fold">
             <summary>
               {shown.length === 0
-                ? `Nothing is kept in any of the ${empty.length} places we could keep something`
-                : `Nothing is kept in the other ${empty.length} places we could keep something`}
+                ? `${empty.length} ${empty.length === 1 ? "thing" : "things"} we could keep, and don't have from you`
+                : `${empty.length} more ${empty.length === 1 ? "thing" : "things"} we could keep, and don't have from you`}
             </summary>
             <KeptList items={empty} />
           </details>

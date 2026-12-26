@@ -533,7 +533,7 @@ describe("a guillotine league's draft report (#1627)", () => {
     const text = container.textContent;
     expect(text).not.toMatch(notHere);
     expect(text).toContain("Of the league beaten in a week");
-    expect(text).toContain("Place by points (80%)");
+    expect(text).toContain("Place by points, 8 seasons in 10");
     expect(text).toContain("points if it played all 14 weeks (");
     expect(text).toContain("Beats, in a week");
     expect(text).toContain("The lowest score goes out each week.");

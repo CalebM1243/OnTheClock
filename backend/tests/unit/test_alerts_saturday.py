@@ -200,7 +200,7 @@ def test_the_weekend_the_clocks_change_is_still_8_pm_on_the_wall(store: PushStor
 def test_espn_fresh_old_and_no_read(store: PushStore) -> None:  # noqa: F811
     world = World(store, both_sunday(), SATURDAY - timedelta(minutes=30))
     store.add(1, device("p"))
-    note = "As of ESPN at Sat 6:10 PM."
+    note = "From ESPN, Sat 6:10 PM."
     world.reads["f"] = Read(week(swap_squad(3.0), ["A"]), note=note)
     world.reads["o"] = Read(week(swap_squad(3.0), ["A"]))
     world.reads["n"] = Read(missing=True)

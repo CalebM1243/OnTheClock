@@ -12,7 +12,7 @@ test alert**, and **Alert me before kickoff for this league**. The **Account** p
 (`/app/account/#alerts`) has everything, all year, also before a draft and after the season
 when the Lineup tab is closed:
 
-- this phone: turn on, test, turn off; **Turn off on all phones** when there are others (one
+- this phone: turn on, test, turn off; **Turn off on all devices** when there are others (one
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
@@ -405,7 +405,7 @@ The code is `backend/src/ontheclock/alerts_push/deadline_day.py`.
 The server can't read ESPN itself, so it uses what the extension sent the last time the
 league was open on ESPN, worked out as the Lineup tab does it (Sleeper's injury news since
 then, and the averaged weekly numbers). Every alert ends
-with that age, "As of ESPN at Sat 8:10 PM.", in your phone's time zone (Eastern,
+with that age, "From ESPN, Sat 8:10 PM.", in your phone's time zone (Eastern,
 marked ET, if unknown). A change made on ESPN after that read isn't seen until the next one
 (the extension reads a kept league every 5 to 30 minutes while Chrome runs; opening the
 league on ESPN reads it at once).

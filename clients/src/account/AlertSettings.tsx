@@ -34,8 +34,8 @@ export const RECAP_LABEL = "Week recap";
 export const DRAFTS_LABEL = "Before my drafts";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
-  "Adds each league you join. Turning it on turns draft reminders on too; off drops the " +
-  "leagues it added.";
+  "A league you join later is added by itself. Turning this on also turns on draft " +
+  "reminders. Turning it off takes out the leagues it added.";
 export const LEAGUES_HEAD = "Leagues";
 export const NO_LEAGUE =
   "No league is chosen yet. Turn on all my leagues, or tick one on its Lineup tab.";
@@ -44,11 +44,11 @@ export const YAHOO_BY_HAND = "A new Yahoo league is turned on from its Lineup ta
 export const YAHOO_WAIVERS = "Before your trade deadline";
 export const YAHOO_ALSO = "Yahoo leagues get the trade deadline only.";
 export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
-export const THIS_OFF = "Turn off this phone";
-export const ALL_OFF = "Turn off on all phones";
+export const THIS_OFF = "Turn off this device";
+export const ALL_OFF = "Turn off on all devices";
 export const ONE_OFF = "Turn off alerts";
 export const UNREAD = "Couldn't check your alerts.";
-export const UNSURE_PHONE = "Couldn't check whether alerts are on for this phone.";
+export const UNSURE_PHONE = "Couldn't check whether alerts are on for this device.";
 export const UNSURE_SAVED = "Couldn't tell whether that was saved.";
 
 const NOTES = {
@@ -222,7 +222,7 @@ function phoneActions(page: AlertSettingsProps, settings: Settings, view: View) 
         if ((status.allLeagues ?? null) !== null || (status.leagues ?? []).length > 0) return null;
         return send("all", allBody(sleeperName(page.storage), true, false));
       },
-      { done: "Alerts are on for this phone." },
+      { done: "Alerts are on for this device." },
     );
   const turnOff = (held: Device): void =>
     change(async () => {
@@ -286,7 +286,7 @@ function PhoneState(props: {
       </Button>
     </>
   ) : (
-    <p>Alerts are on for this phone.</p>
+    <p>Alerts are on for this device.</p>
   );
 }
 

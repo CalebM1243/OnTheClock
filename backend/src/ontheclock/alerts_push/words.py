@@ -2,7 +2,7 @@
 (:func:`~ontheclock.alerts_push.loop._compose`): one place, so the writer and the reader
 can't drift apart (issue #1287). No imports, so any module here may use it."""
 
-AGE_LINE = "As of ESPN at "
+AGE_LINE = "From ESPN, "
 """How an ESPN league's "as of" line starts; a shortened message keeps it."""
 SEEN_LINE = "From Yahoo, "
 """The same for a Yahoo lineup that was read at an earlier check."""
