@@ -16,10 +16,10 @@ export const GUILLOTINE_CSS = `
 .otgl-answer .otgl-note { margin: 0; }
 .otgl-guide { display: inline-flex; align-items: center; min-height: 44px; }
 .ot-next .ot-btn { min-height: 44px; }
-.ots-frame .otgl-table { width: 100%; border-collapse: collapse; font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+.ots-frame .otgl-table { width: 100%; border-collapse: collapse; font-size: min(var(--ot-text-sm), 4.2vw); font-variant-numeric: tabular-nums; }
 .ots-frame .otgl-table th, .ots-frame .otgl-table td { padding: var(--ot-space-2) 2px; border-top: 1px solid var(--ot-line); text-align: right; letter-spacing: 0; text-transform: none; }
 .ots-frame .otgl-table th:first-child { text-align: left; white-space: nowrap; }
-.ots-frame .otgl-table thead th { border-top: 0; color: var(--ot-muted); }
+.ots-frame .otgl-table thead th { border-top: 0; font-size: min(var(--ot-text-xs), 4.2vw); color: var(--ot-muted); }
 .ots-frame .otgl-table th[data-near="true"] { color: var(--ot-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 @media (forced-colors: active) { .otgl-bar i { forced-color-adjust: none; background: CanvasText; } }
 `;

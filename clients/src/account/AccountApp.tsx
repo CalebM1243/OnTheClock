@@ -6,6 +6,7 @@
  * Deleting asks the person to type the account's name first (the server checks it
  * too). Afterwards the key this page remembered is forgotten, since it no longer works.
  */
+import { useHeadingOnNew } from "../site/AgainButton";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { plainProblem } from "../site/Problem";
 import { Problem } from "../site/Problem";
@@ -94,6 +95,8 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
   };
 
   const gated = useSignedOut(token, loaded?.kind === "needs-key");
+  const what = deleted !== null ? "deleted" : gated ? "sign-in" : "account";
+  useKeptPlace(loaded === null ? undefined : what, gated && signedOut);
   if (gated && deleted === null)
     return <Gate loaded={loaded} justSignedOut={signedOut} onKey={useKey} />;
   return (
@@ -136,6 +139,13 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       <SiteFooter current="/app/account/" />
     </div>
   );
+}
+
+/** A button that signs in or out, deletes, or asks again goes away with what it was on: the
+ * keyboard goes on from the page's heading. `what` is not known while the account is read. */
+function useKeptPlace(what: string | undefined, justSignedOut: boolean): void {
+  useHeadingOnNew(what);
+  useHeadingOnNew(justSignedOut);
 }
 
 /** Sign out, and call `done` only once the session has really ended; `stuck` when it

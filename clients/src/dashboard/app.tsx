@@ -31,6 +31,7 @@ import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
 import { SiteFooter } from "../ui/SiteNav";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import type { Readings } from "../site/draft-reading";
@@ -740,6 +741,7 @@ function useSignOut(
   setRemembered: (next: Remembered) => void,
 ): { readonly left: number; readonly signOut: () => void } {
   const [left, setLeft] = useState(0);
+  useHeadingOnNew(left);
   const signOut = (): void => {
     void signOutThen(props.signOut, props.storage, setAccount).then(() => {
       // Read back without saving: what was cleared stays cleared.
@@ -1030,6 +1032,7 @@ export function App(props: AppProps): JSX.Element {
 
   useKeptDraft(props.storage, store, { following, draftId, slot, account });
 
+  useHeadingOnNew(following && draftId !== null);
   if (!following || draftId === null) {
     return (
       <SetupScreen

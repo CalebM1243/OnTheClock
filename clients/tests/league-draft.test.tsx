@@ -207,8 +207,10 @@ describe("the draft page", () => {
     const button = await screen.findByRole("button", {
       name: "Open the draft",
     });
+    button.focus();
     fireEvent.click(button);
     await waitFor(() => expect(created).toEqual([{ draftId: "778" }]));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Live draft"));
   });
 
   it("offers nothing for a league that has drafted, or when none is chosen", async () => {

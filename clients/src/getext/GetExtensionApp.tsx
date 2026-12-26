@@ -124,6 +124,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
           <p>
             <a
               class="ot-btn ote-download"
+              data-wrap="true"
               data-kind={props.phone || props.chrome === true ? undefined : "primary"}
               href={`./${ZIP_NAME}`}
               download

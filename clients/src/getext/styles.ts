@@ -5,7 +5,7 @@ export const GETEXT_CSS = `
 /* The frame is as wide as every other page's (#1308); reading text stays narrow. */
 .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
 @media ${WIDE_FROM} { .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: none; } }
-.ots-card p, .ote-get p, .ote-steps { color: var(--ot-text-2); } .ote-get p { margin: 0 0 var(--ot-space-4); max-width: 56ch; }
+.ots-card p, .ote-get p, .ote-steps { color: var(--ot-text-2); overflow-wrap: anywhere; } .ote-get p { margin: 0 0 var(--ot-space-4); max-width: 56ch; }
 .ote-top { display: grid; gap: var(--ot-space-5); margin: 0 0 var(--ot-space-5); }
 .ote-get .ots-title { margin: 0 0 var(--ot-space-3); }
 .ote-download { display: inline-flex; align-items: center; min-height: 48px; text-decoration: none; }

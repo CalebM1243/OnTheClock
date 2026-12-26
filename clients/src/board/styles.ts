@@ -20,7 +20,7 @@ export const BOARD_CSS = `
 .otb-tier-out { --tier: var(--ot-muted); }
 .otb-tier h3, .otb-group h3 { margin: 0 0 var(--ot-space-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ot-space-3); font-size: var(--ot-text-sm); scroll-margin-top: 72px; }
 .otb-tier h3:focus { outline: none; } .otb-tier h3:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 4px; border-radius: var(--ot-radius-sm); }
-.otb-tier-badge { flex: none; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
+.otb-tier-badge { flex: 0 1 auto; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
 .otb-tier-badge::before { content: ""; display: inline-block; width: 6px; height: 19px; margin-right: 10px; border-radius: 2px; background: var(--tier); vertical-align: -1px; }
 .otb-tier-size, .otb-tier-drop { color: var(--ot-muted); font-weight: 500; font-size: var(--ot-text-sm); }
 .otb-tier-drop { margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -113,5 +113,8 @@ export const BOARD_CSS = `
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .ots-frame .otb-about { margin: 0; } .otb-section { gap: 0; } .otb-section h2 { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-xl); line-height: 1.1; } .otb-filters { gap: var(--ot-space-2); margin-bottom: 0; } .otb-count { margin: var(--ot-space-1) 0; } .otb-about summary { min-height: 44px; line-height: 44px; padding: 0; }
 @media (max-width: 360px) { .otb-tier-top .op-pic { --d: 40px; } .otb-tier-top .otb-name { font-size: var(--ot-text-lg); } .otb-tier-top .otb-valnum { font-size: var(--ot-text-xl); } .otb-row .op-pic { --d: 32px; } .otb-row, .otb-tier-top .otb-row { grid-template-columns: minmax(18px, max-content) auto minmax(0, 1fr) minmax(46px, max-content) 34px; gap: 0 6px; } .otb-name { font-size: var(--ot-text-sm); } .otb-tier h3 { gap: var(--ot-space-2); } .otb-tier-size { white-space: nowrap; } .otb-tier-drop { text-align: right; } }
+/* Large text on a phone, or in two columns: the value under the player, not over his pick. */
+.otb-rows { container-type: inline-size; }
+@container (max-width: 14em) or ((min-width: 700px) and (max-width: 30em)) { .otb-row.otb-row { grid-template-columns: minmax(18px, max-content) auto minmax(0, 1fr) 34px; gap: 4px 6px; } .otb-row > .otb-val { grid-area: 2 / 3; justify-self: start; min-width: 50px; text-align: left; } .otb-row > .otb-edit { grid-area: 1 / 4; } .otb-meta { margin-right: 0; } }
 @media (forced-colors: active) { .otb-bar { border: 1px solid; } .otb-bar i, .otb-strip-bars i { forced-color-adjust: none; background: CanvasText; } }
 `;

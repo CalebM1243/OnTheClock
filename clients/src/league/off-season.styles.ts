@@ -7,12 +7,15 @@ export const OFF_SEASON_CSS = `
 .otl-off-lead p { margin: 0; }
 .otl-off-wait { min-height: 236px; }
 .otl-off-text { color: var(--ot-text-2); }
-.otl-off-finish { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; }
+.otl-off-finish { font-family: var(--ot-font-head); font-size: min(var(--ot-text-xl), 11vw); line-height: 1.15; }
 .otl-off-champion { display: flex; align-items: center; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
 .otl-off-cols { display: grid; gap: var(--ot-space-3); }
 .ots-frame .otl-off .otl-menu a, .ots-frame .otl-off .otl-menu button { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: var(--ot-space-2) 0; box-sizing: border-box; border-bottom: 1px solid var(--ot-line); color: var(--ot-text); text-decoration: none; }
 .ots-frame .otl-off .otl-menu li:last-child > * { border-bottom: 0; }
 .otl-off .otl-menu { gap: var(--ot-space-2); }
+/* Large text on a small phone: the words need the picture's room. */
+.otl-off .otl-menu ul { container-type: inline-size; }
+@container (max-width: 10em) { .otl-off .otl-menu-tile { display: none; } }
 @media (min-width: 700px) {
 .otl-off-lead > .ot-btn { align-self: flex-start; }
 .otl-off-lead .otl-half-team { max-width: 760px; }

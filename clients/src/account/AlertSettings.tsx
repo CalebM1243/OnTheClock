@@ -26,6 +26,7 @@ import {
   type Device,
   type PushBrowser,
 } from "../league/phone-alerts";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { SLEEPER_USER_KEY } from "../site/league-link";
 
 export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
@@ -197,6 +198,7 @@ function Button(props: {
     <button
       type="button"
       class="ot-btn"
+      data-wrap="true"
       aria-disabled={props.busy || undefined}
       onClick={() => !props.busy && props.onPress()}
     >
@@ -473,18 +475,31 @@ function Leagues(props: {
   );
 }
 
+/** Which buttons the card shows; not known while it loads. */
+function shownAs(view: View | "loading" | null): string | undefined {
+  if (view === "loading") return undefined;
+  if (view === null) return "unread";
+  if (view.unsure) return "unsure";
+  return `${view.device !== null} ${view.status.devices > 0}`;
+}
+
 export function AlertSettings(props: AlertSettingsProps): JSX.Element {
   const settings = useSettings(props);
   const { view, note, pressed, busy, retry } = settings;
   const card = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const ready = view !== "loading";
+  // "Turn on", "Turn off" and "Try again" go away once they have worked.
+  useHeadingOnNew(shownAs(view), heading);
   useEffect(() => {
     // The card arrives after the page, so the browser can't find `#alerts` by itself.
     if (ready && location.hash === "#alerts") card.current?.scrollIntoView();
   }, [ready]);
   return (
     <section class="ots-card ota-alerts" id="alerts" aria-labelledby="ota-alerts" ref={card}>
-      <h2 id="ota-alerts">Phone alerts</h2>
+      <h2 id="ota-alerts" ref={heading}>
+        Phone alerts
+      </h2>
       {view === "loading" && <p class="ots-status">Loading…</p>}
       {view === null && (
         <>
