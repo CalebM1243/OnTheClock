@@ -18,6 +18,8 @@ export const DESCRIPTIONS = {
     "/privacy/index.html":
         "What Handcuff keeps about you and your fantasy football leagues, how long, and how to have it removed.",
     "/terms/index.html": "The terms of use of Handcuff, a free fantasy football helper.",
+    "/new/index.html":
+        "What changed lately in Handcuff, the free fantasy football helper, in plain words.",
     "/stats/index.html":
         "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
     "/guillotine/index.html":

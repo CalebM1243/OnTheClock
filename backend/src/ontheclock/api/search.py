@@ -68,6 +68,7 @@ PAGES: Final = (
     Page("/app/guide/", "guide/index.html"),
     Page("/app/privacy/", "privacy/index.html"),
     Page("/app/terms/", "terms/index.html"),
+    Page("/app/new/", "new/index.html"),
     Page("/app/guillotine/", "guillotine/index.html"),
     Page("/app/stats/", "stats/index.html", _stats_open, ("/api/v1/stats",)),
     Page("/app/strategies/", "strategies/index.html", _stats_open, ("/api/v1/strategies",)),

@@ -169,6 +169,8 @@ const HARMLESS: readonly string[] = [
   // How this device likes it: a name left off shared pictures, and the sound for a turn.
   "ontheclock.share.leave-out.v1",
   "ontheclock.turnsignal.v1",
+  // The day What's new was last opened on this device (#1349): about the page, not a league.
+  "ontheclock.whatsnew.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

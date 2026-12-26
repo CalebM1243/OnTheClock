@@ -93,6 +93,8 @@ const KEPT = [
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // When What's new was last opened: about the site, not a league (#1349).
+  "ontheclock.whatsnew.v1",
 ];
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");

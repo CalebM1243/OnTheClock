@@ -22,9 +22,13 @@ export function fontTags(path) {
     // divided by the size adjustment, which scales them too).
     const fallback =
         '@font-face{font-family:"Barlow Condensed Fallback";src:local("Arial"),local("Roboto"),local("Helvetica Neue"),local("Liberation Sans");size-adjust:80%;ascent-override:125%;descent-override:25%;line-gap-override:0%}';
+    // The words of Google's sign-in button, in Google's font (SIL Open Font License,
+    // public/fonts/OFL-google-sans.txt), cut to those words (ui/GoogleButton.tsx). Fetched
+    // only by a page that shows the button.
+    const google = `@font-face{font-family:"Google Sans Signin";font-style:normal;font-weight:500;font-display:swap;src:url(${base}google-sans-500-signin-v1.woff2) format("woff2")}`;
     return (
         `<link rel="preload" as="font" type="font/woff2" crossorigin href="${base}${FILES[700]}">\n` +
-        `<style>${faces}${fallback}</style>`
+        `<style>${faces}${fallback}${google}</style>`
     );
 }
 

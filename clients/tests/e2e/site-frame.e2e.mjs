@@ -30,6 +30,7 @@ const PAGES = [
     "/guide/",
     "/privacy/",
     "/terms/",
+    "/new/",
 ];
 const HEADER_MAX = 60;
 /** An Android phone with its text at 130% is about this narrow in CSS pixels. */
