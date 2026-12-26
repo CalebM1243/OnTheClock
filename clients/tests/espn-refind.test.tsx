@@ -201,7 +201,7 @@ describe("after a server restart in an ESPN draft", () => {
     const { clients } = show(read);
     await followThenLose(read, clients);
     await pass(REFIND_EVERY_MS + 100);
-    fireEvent.click(screen.getByRole("button", { name: /settings/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Your drafts" }));
     const asked = read.mock.calls.length;
     await pass(REFIND_FOR_MS);
     // Only the setup page's own list asks now (every 15 s), not the search every 3.

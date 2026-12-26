@@ -21,6 +21,7 @@ from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.api import waivers as api_waivers
 from ontheclock.config import Settings
+from ontheclock.lineups.espn import keep_espn_week
 from ontheclock.main import create_app
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.trades.store import get_trade_store_of
@@ -198,6 +199,22 @@ def test_a_starter_ruled_out_after_the_read_leaves_the_lineup(league: League) ->
     trades = league.client.get(f"{LEAGUE}/trade-league").json()
     mine = next(t for t in trades["teams"] if t["mine"])
     assert next(p for p in mine["players"] if p["playerId"] == str(KICKER))["injury"] == "Out"
+
+
+def test_a_news_refresh_keeps_the_leagues_other_games(
+    league: League, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[Any] = []
+
+    def spy(*args: Any) -> None:
+        seen.append(args[3].games)
+        keep_espn_week(*args)
+
+    monkeypatch.setattr("ontheclock.api.waivers.keep_espn_week", spy)
+    league.post({**SNAPSHOT, "games": [[1, 2], [3, 4]]})
+    league.sleeper.says(KICKER, "Out")
+    league.get()
+    assert seen == [[(1, 2), (3, 4)]] * 2
 
 
 def test_a_player_out_at_the_read_and_cleared_later_is_back(league: League) -> None:

@@ -61,6 +61,7 @@ pick model does not predict auctions.
 from __future__ import annotations
 
 import heapq
+import itertools
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import NamedTuple
@@ -212,6 +213,12 @@ class AuctionAdvice(DomainModel):
     take money from the others. Only players who add as much to the team as the best
     player the room leaves at $1, since the one who puts a player up opens the bidding
     at $1 and keeps him, in that spot, if nobody bids more."""
+
+    def named(self, typed: Callable[[str], bool], most: int) -> tuple[AuctionOption, ...]:
+        """Up to ``most`` rows, listed or not, whose name ``typed`` takes, in the
+        sheet's own order."""
+        rows = (row for row in (*self.options, *self.unlisted) if typed(row.name))
+        return tuple(itertools.islice(rows, most))
 
     def row_of(self, player_id: str) -> AuctionOption | None:
         """The row of a player, listed or not, as the same calculation gave it; ``None``

@@ -1,0 +1,264 @@
+// The live draft page's Board tab and its "Just taken" line, in a 12-team, 15-round draft
+// under way: on phones (upright and sideways) and a laptop, dark and light, and with the fifth tab (the report)
+// that a finished draft adds.
+//
+//   npm run build:dashboard && node tests/e2e/live-board.e2e.mjs
+//
+// OTC_SHOTS=<folder> also saves a screenshot of each. Nothing reaches the internet.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { launchBrowser } from "./browser.mjs";
+
+import { PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const SHOTS = process.env.OTC_SHOTS ?? null;
+const recorded = JSON.parse(
+    readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
+);
+const TEAMS = 12;
+const ROUNDS = 15;
+const MADE = 76;
+const NARROW = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
+/** Held sideways: the page scrolls there, so the board needs a height of its own. */
+const SIDEWAYS = { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true };
+const LAPTOP = { viewport: { width: 1366, height: 768 } };
+const POSITIONS = ["RB", "WR", "WR", "RB", "TE", "QB", "WR", "RB", "K", "DEF"];
+const LAST = ["Gibbs", "St. Brown", "Nabers", "Smith-Njigba", "Hall", "Lamb", "Achane", "Bowers"];
+const CLUBS = ["KC", "DET", "NYG", "SEA", "CIN", "DAL", "MIA", "LV"];
+/** A face stands in for the pictures' two servers. */
+const FACE =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="4" r="2" fill="#765"/><circle cx="5" cy="11" r="4" fill="#765"/></svg>';
+
+const watchdog = setTimeout(() => {
+    console.error("e2e: still running after three minutes, giving up");
+    process.exit(2);
+}, 180_000);
+
+const manager = (slot) => ({
+    platformId: `m${slot}`,
+    displayName: `Person ${slot}`,
+    teamName: slot === 3 ? "The Longest Team Name Allowed" : `Team name ${slot}`,
+    draftSlot: slot,
+    userId: null,
+    hasAccount: null,
+    division: null,
+});
+const columnOf = (pickNo) => {
+    const round = Math.ceil(pickNo / TEAMS);
+    const inRound = pickNo - (round - 1) * TEAMS;
+    return { round, roundPick: inRound, slot: round % 2 === 0 ? TEAMS + 1 - inRound : inRound };
+};
+
+/** The recorded message as a bigger draft with `made` picks: everyone's columns filled. */
+function live(made, status) {
+    const message = JSON.parse(JSON.stringify(recorded.filter((one) => one.type === "live").at(1)));
+    const { snapshot } = message;
+    const slots = Array.from({ length: TEAMS }, (_, i) => i + 1);
+    const { context } = snapshot;
+    context.managers = slots.map(manager);
+    context.slotToManagerId = Object.fromEntries(slots.map((slot) => [slot, `m${slot}`]));
+    Object.assign(context.settings, { teams: TEAMS, rounds: ROUNDS });
+    const [pick] = snapshot.picks;
+    snapshot.picks = Array.from({ length: made }, (_, i) => {
+        const at = columnOf(i + 1);
+        const position = POSITIONS[(i * 7) % POSITIONS.length];
+        const club = CLUBS[i % CLUBS.length];
+        return {
+            ...pick,
+            pickNo: i + 1,
+            round: at.round,
+            roundPick: at.roundPick,
+            draftSlot: at.slot,
+            manager: manager(i === 40 ? 7 : at.slot),
+            player: {
+                name: position === "DEF" ? "Houston Texans" : `Jaylen ${LAST[i % LAST.length]}`,
+                nflTeam: club,
+                platformId: String(4000 + i),
+                playerKey: `sleeper:${4000 + i}`,
+                position,
+            },
+        };
+    });
+    const up = columnOf(made + 1);
+    snapshot.status = context.status = status;
+    snapshot.onTheClock =
+        status !== "drafting"
+            ? null
+            : {
+                  managerId: `m${up.slot}`,
+                  originalManagerId: `m${up.slot}`,
+                  pickNo: made + 1,
+                  round: up.round,
+                  roundPick: up.roundPick,
+                  slot: up.slot,
+              };
+    const [team] = snapshot.teams;
+    snapshot.teams = slots.map((slot) => ({ ...team, managerId: `m${slot}` }));
+    snapshot.turns = slots.map((slot) => {
+        let next = made + 1;
+        while (columnOf(next).slot !== slot) next += 1;
+        return { managerId: `m${slot}`, nextPickNo: next, picksBefore: next - made - 1 };
+    });
+    Object.assign(snapshot, { picksMade: made, picksLeft: TEAMS * ROUNDS - made, version: made });
+    return message;
+}
+
+/** The tabs' words: none cut off, and none under the next one. */
+const tabsCut = (page) =>
+    page.evaluate(() =>
+        [...document.querySelectorAll(".otc-tab")]
+            .filter((tab) => tab.scrollWidth > tab.clientWidth)
+            .map((tab) => `the tab "${tab.textContent}" is cut off`),
+    );
+
+async function boardProblems(page, settings) {
+    const box = page.getByRole("region", { name: "Draft board" });
+    await box.locator("img.otp-face").first().waitFor();
+    await page.waitForTimeout(400);
+    const seen = await box.evaluate((node) => {
+        const frame = node.getBoundingClientRect();
+        const inside = (cell) => {
+            const at = cell?.getBoundingClientRect();
+            return at !== undefined && at.left >= frame.left - 1 && at.right <= frame.right + 1;
+        };
+        return {
+            over: node.scrollWidth - node.clientWidth,
+            now: inside(node.querySelector("td[data-now]")),
+            next: node.querySelectorAll("td[data-next]").length,
+            high: node.clientHeight,
+        };
+    });
+    const problems = await pageProblems(page, null, settings);
+    if (!seen.now) problems.push("the pick on the clock is not in view");
+    if (seen.next !== 1) problems.push(`${seen.next} cells marked as the next pick`);
+    if (seen.high < 200) problems.push(`the board is only ${seen.high} px high`);
+    if (!settings.isMobile && seen.over > 0) problems.push(`the board runs ${seen.over} px over`);
+    return problems;
+}
+
+/** Late in the draft: the round under way is brought into the box, a pause leaves the board
+ * where it is, and so does a new round once the person has scrolled up to read. */
+async function scrollProblems(page, tell) {
+    const box = page.getByRole("region", { name: "Draft board" });
+    const at = () => box.evaluate((node) => Math.round(node.scrollTop));
+    const show = async (made, status) => {
+        tell(made, status);
+        await page.waitForFunction(
+            ([count, words]) =>
+                document.querySelectorAll(".otp-board-grid td[data-pos]").length === count &&
+                document.querySelector(".otc-clock-head").textContent.includes(words),
+            [made, status === "paused" ? "paused" : "up in"],
+        );
+        await page.waitForTimeout(100);
+        return at();
+    };
+    const problems = [];
+    const under = await show(130, "drafting");
+    const inBox = await box.evaluate((node) => {
+        const cell = node.querySelector("td[data-now]");
+        const { scrollTop, clientHeight } = node;
+        return cell.offsetTop >= scrollTop && cell.offsetTop < scrollTop + clientHeight;
+    });
+    if (!inBox) problems.push("in round 11 the pick on the clock is out of the board's box");
+    const paused = await show(130, "paused");
+    if (paused !== under) problems.push(`a pause moved the board from ${under} to ${paused}`);
+    await box.evaluate((node) => (node.scrollTop = 0));
+    const read = await show(133, "drafting");
+    if (read !== 0) problems.push(`a new round took the reader from the top to ${read}`);
+    return problems;
+}
+
+async function tour(browser, base, device, settings, scheme) {
+    const context = await browser.newContext({ ...settings, colorScheme: scheme });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    const problems = [];
+    const shot = async (what) => {
+        if (SHOTS === null) return;
+        await page.screenshot({ path: join(SHOTS, `${what}-${device}-${scheme}.png`) });
+    };
+    let socket = null;
+    try {
+        await page.route(/sleepercdn|espncdn/, (route) =>
+            route.fulfill({ status: 200, contentType: "image/svg+xml", body: FACE }),
+        );
+        await page.route("**/auth/me", (route) =>
+            route.fulfill({ json: { google: false, signedIn: false, email: null } }),
+        );
+        await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+        await page.routeWebSocket(/\/channel$/, (ws) => {
+            socket = ws;
+            ws.onMessage(() => ws.send(JSON.stringify(live(MADE, "drafting"))));
+        });
+        await page.addInitScript(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: { 900001: 9 } }),
+            );
+        });
+        await page.goto(`${base}/?draft=900001`);
+        const line = page.locator(".otc-taken");
+        await line.waitFor();
+        await shot("taken");
+        problems.push(...(await tabsCut(page)));
+        await line.click();
+        problems.push(...(await boardProblems(page, settings)));
+        await shot("board");
+        problems.push(
+            ...(await scrollProblems(page, (made, status) => {
+                socket.send(JSON.stringify(live(made, status)));
+            })),
+        );
+        socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));
+        socket.send(JSON.stringify(recorded.find((one) => one.type === "report")));
+        await page.getByRole("tab", { name: "Report" }).waitFor();
+        problems.push(...(await tabsCut(page)));
+        await page.getByRole("tab", { name: "Board" }).click();
+        await page.waitForTimeout(400);
+        problems.push(...(await pageProblems(page, null, settings)));
+        await shot("finished");
+    } catch (error) {
+        problems.push(error.message.split("\n")[0]);
+    } finally {
+        await context.close();
+    }
+    return problems.map((problem) => `${device} ${scheme}: ${problem}`);
+}
+
+async function main() {
+    const server = await serve(join(root, "dist/dashboard"));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const browser = await launchBrowser();
+    const problems = [];
+    try {
+        for (const [device, settings] of Object.entries({
+            phone: PHONE,
+            narrow: NARROW,
+            sideways: SIDEWAYS,
+            laptop: LAPTOP,
+        }))
+            for (const scheme of ["dark", "light"])
+                problems.push(...(await tour(browser, base, device, settings, scheme)));
+    } finally {
+        await browser.close();
+        server.close();
+    }
+    for (const line of problems) console.error(line);
+    check(
+        problems.length === 0,
+        `the live board reads well everywhere (${problems.length} faults)`,
+    );
+}
+
+main()
+    .then(() => {
+        clearTimeout(watchdog);
+        console.log("e2e: passed");
+    })
+    .catch((error) => {
+        console.error(error);
+        process.exit(1);
+    });
