@@ -759,7 +759,7 @@ function LeaguePage(
   const toAll = useWaysToAll(several, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
   const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
-  const ways = { view, onOpen: openPage, onReplace: show, ...page.says };
+  const ways = { view, onOpen: openPage, onReplace: show, onLeagueChanged: picked, ...page.says };
   const chooser: ChooserProps = {
     ...at,
     onListed,
