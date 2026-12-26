@@ -510,12 +510,51 @@ RRFS; if the files stop, that is what happens. Requests carry nothing about user
 ## How sure the page says it is
 
 A "How sure" line leads the Lineup tab (`clients/src/league/HowSure.tsx`). Sleeper league:
-"tested. About +0.9 points a week against competitive managers, if you check before every
-kickoff" (lineups-proven numbers). ESPN league: the same method gained about 0.9 on Sleeper
-leagues, not tested on ESPN. A guillotine league, or a week whose numbers are the stand-in
+"tested. About +0.7 points a week against competitive managers, if you check before every
+kickoff". ESPN league: the same method gained about 0.7 on Sleeper leagues, not tested on
+ESPN. The figure was 0.9 until the recheck of 26 Dec 2026: two separate rebuilds gave +0.69
+and +0.82 (the lower is printed; range +0.25 to +1.2, about 0.11 wins a season), and about
+0.5 with ESPN's lineup spots. The old group of managers who check often was only screened in
+weeks 1 to 11, so later weeks still held teams that had stopped setting lineups; the new
+figure counts a team's week only if it started no player known to be out in any other week
+of the regular season. A guillotine league, or a week whose numbers are the stand-in
 (`weeklySource` `own` or `form`): "estimates only", no tested claim. An ESPN lineup a week
 behind (409) or no longer kept (410) shows `EspnAgain.tsx`: open the league on ESPN on a
 computer, or send the link there from a phone. Never an error.
+
+## Tournament field (2019 and 2020)
+
+The frozen lineup rule (the average of Sleeper's and ESPN's number, Questionable at 0.63
+until the inactives, changes only for 1 point or more, a look before every kickoff) was run
+on the lineups really set in the Scott Fish Bowl, a public invitation tournament: the
+official leagues of 2019 and 2020, weeks 1 to 12 (a public CC0 data set; 2,640 teams,
+superflex, 11 starters, tournament scoring rebuilt first). A "dead starter" is a starter on
+bye, on a reserve list, or listed Out or Doubtful.
+
+| Group | Points a week over the lineup really set | 2019, 2020 |
+| --- | --- | --- |
+| Teams with no dead starter in any other week (1,907 teams) | about +1.9, range +0.9 to +2.7 | +1.7, +2.0 |
+| Teams that never had a dead starter (1,256 teams) | about +1.5, range +0.5 to +2.4 | +1.3, +1.7 |
+
+Two separate builds of the test, sharing no code, gave the same numbers to the last digit.
+The ranges are the widest of the two builds' ranges. The small print, all of it:
+
+- It is the same 2019 and 2020 player seasons as the first lineup test, on a different set
+  of managers. It adds a field, not a season.
+- The tournament is not all attentive: about a tenth of team-weeks had a dead starter, which
+  is why only teams without one in other weeks are counted. The number for all teams is
+  mostly dead starters and is never quoted.
+- Tournament scoring pays about 1.4 times ordinary scoring, so 1.9 there is about 1.3 in
+  ordinary points.
+- Sleeper's saved 2019 numbers lack single players in single weeks. Counted as scratches
+  (the strictest reading) the result is about +1.1 with a range that reaches zero (2019
+  +0.1, 2020 +2.0); left where the manager had them, about +1.9. 2020 has almost no such
+  gaps and is +2.0 either way.
+- Without the five best player-seasons of each year it is about +1.0.
+- Weeks 1 to 12 only. Not measured on ESPN leagues or on 2027 managers.
+
+What may be said of it in public: the "Lineups, tournament field" row of
+[CLAIMS.md](CLAIMS.md).
 
 ## Alerts before kickoff
 
@@ -543,3 +582,12 @@ one sentence where the green tick stands and calls the seats "What counts this w
 out Lineup regret, and Managers its lineup numbers. `nothingToDecide` in the `format` answer means
 that pickups are off and no trades are made either: no alert is ever sent for such a league, so
 none is offered. A best ball league with pickups or trades keeps the Phone alerts card.
+
+**Trades or pickups switched off (issue #1743).** The `format` answer says `tradesOff` and
+`addsOff`, and with either, once the league plays, `tradesMade` and `addsMade`: whether the season
+holds any completed trade or pickup all the same, since a commissioner can throw the switch in
+midseason (`transactions/made.py`, 18 Sleeper reads kept ten minutes, never made for a league with
+neither switch off; left out when Sleeper couldn't say). More drops a row only when the switch is
+off and none was made: What if without trades, Trades and pickups without either, and in best ball
+Managers too. Season recap stays and promises only the awards it can give. The tab ids stay, so an
+old link still opens the page.

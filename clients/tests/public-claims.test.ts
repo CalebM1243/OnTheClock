@@ -76,7 +76,7 @@ describe("public claims", () => {
   it("CLAIMS.md holds the figures the guide quotes", () => {
     const claims = readFileSync(join(ROOT, "docs/CLAIMS.md"), "utf8");
     const guide = readFileSync(join(ROOT, "clients/src/dashboard/guide/index.html"), "utf8");
-    for (const figure of ["0.9 points a week", "60%"]) {
+    for (const figure of ["0.7 points a week", "60%"]) {
       expect(guide).toContain(figure);
       expect(claims).toContain(figure);
     }

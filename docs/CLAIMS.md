@@ -13,10 +13,18 @@ pages.
 
 | Part | May be said | May not be said | Where it is tested |
 | --- | --- | --- | --- |
-| Lineups | "On past Sleeper leagues, checking before every kickoff gained about 0.9 points a week over managers who check often; about half that with ESPN's lineup spots" | that it wins leagues; that the gain holds without checking before each kickoff | [LINEUP.md](LINEUP.md#how-sure-the-page-says-it-is), [ALERTS.md](ALERTS.md#the-reminder) |
+| Lineups | "On past Sleeper leagues, checking before every kickoff gained about 0.7 points a week over managers who check often; about 0.5 with ESPN's lineup spots" | that it wins leagues; that the gain holds without checking before each kickoff | [LINEUP.md](LINEUP.md#how-sure-the-page-says-it-is), [ALERTS.md](ALERTS.md#the-reminder) |
+| Lineups, tournament field | "On the lineups really set in the Scott Fish Bowl, an invitation tournament of 2,640 teams over 2019 and 2020, the same rule scored about 1.9 points a week more than the teams that never left a dead starter in another week (range +0.9 to +2.7, about 1% of a team's score), in both seasons. Lineups only, if checked before each kickoff." | the number for all teams of the tournament (it is mostly teams that left a dead starter, and not a fair comparison); that it "beats the experts", sharp managers or fantasy writers; that it wins leagues or tournaments; any number without "if checked before each kickoff"; that it is a new season of evidence | [LINEUP.md](LINEUP.md#tournament-field-2019-and-2020) |
 | Draft | "Compared with real managers on past Sleeper drafts", all seasons together, with the range for any season | that it beats sharp drafters; any single season as the headline | [SCOREBOARD.md](SCOREBOARD.md), [BACKTEST.md](BACKTEST.md) |
 | Who lasts | how often its percentages came true | any claim about winning | [SCOREBOARD.md](SCOREBOARD.md#pick-prediction-who-the-other-managers-take) |
 | Waivers, trades | "Suggestions. Not shown to beat active managers" | any gain | [WAIVERS.md](WAIVERS.md), [TRADES.md](TRADES.md) |
+
+The Lineups figure was corrected on 26 Dec 2026, from about 0.9 to about 0.7 (and from "about
+half that" to about 0.5 for ESPN's lineup spots). The old group of "managers who check
+often" was only screened in weeks 1 to 11. Later in the season it still held teams that had
+stopped setting lineups, and beating those inflated the number. The new figure counts a
+team's week only if it started no player known to be out in any other week of the regular
+season. The tournament-field row is on no public page and is not cleared as an ad line.
 
 ## Marketing wording (owner's decision, 24 Dec 2026)
 
@@ -44,14 +52,14 @@ managers make real moves):
 * "Our picks outscored the manager's own in nearly two out of three drafts" + "in replays
   of 3,000 real Sleeper drafts". Source: SCOREBOARD.md advice edge (67% and 62%, 1,500
   each).
-* "About 0.9 more points a week from your lineup" + "On past Sleeper leagues, checking before every kickoff".
+* "About 0.7 more points a week from your lineup" + "On past Sleeper leagues, checking before every kickoff".
   Source: [LINEUP.md](LINEUP.md#how-sure-the-page-says-it-is).
 
 Complete small print (kept here and on the Stats page, not in the ad line): 2025 and 2026,
 first 13 weeks; one team in each draft, scored on real results; same draft spot, no trades
 or waiver claims for either side; the real managers are of any skill and the advice is
 not shown against the most active managers; the lineup gain needs a check before every
-kickoff and is about half as large with ESPN's lineup spots. Both seasons' title numbers
+kickoff and is about 0.5 points a week with ESPN's lineup spots. Both seasons' title numbers
 are on the Stats page, with the notes that 2025 did most of it, that 2026 was scored on 13
 weeks (weeks 11 to 13 as the playoffs), that titles swing with one hot player, and the
 version tested. Before anything is published, the playoff and title numbers are rerun on
@@ -71,7 +79,7 @@ changed or dropped to match; nothing in a rerun row is published before then.
 | # | Ruling |
 | --- | --- |
 | 1, 2, 3, 4 | Allowed after the rerun, with the plain rates beside them. Top-three finishes (#2) leads if titles shrink. |
-| 5 | Allowed: "About 3 more points a week than managers' own lineups", with "on past Sleeper leagues, checking before every kickoff". It compares with managers of every skill, so the Stats page gives the small print (7,207 teams, 14 extreme-scoring leagues left out) and the 0.9 against managers who check often. Never put 3 next to "managers who check often". |
+| 5 | Allowed: "About 3 more points a week than managers' own lineups", with "on past Sleeper leagues, checking before every kickoff". It compares with managers of every skill, so the Stats page gives the small print (7,207 teams, 14 extreme-scoring leagues left out) and the 0.7 against managers who check often. Never put 3 next to "managers who check often". |
 | 6, 7 | Allowed, for the model live from 24 Dec 20:03Z (models-cloud-decay02, from its own run report): the real next pick was among our five likeliest 59.5% of the time, against 40.8% for the five best-ranked players left by average draft position, over 177,535 picks in 1,000 real 2026 Sleeper redraft drafts it had never seen. Odds that come true: said 25 / 35 / 45 / 55 / 65 / 75 / 85%, happened 25-26 / 36 / 45-46 / 57 / 66 / 76 / 86%. Never pair 59.5% with "a third" or the old 55% v 39%. When a newer model goes live, 6, 7 and 15 change together, and this row is the one place that holds their figures. |
 | 8, 9, 10 | Allowed with their small print. #9 and #10 say "in replays of past Sleeper leagues". |
 | 11 | Not in ads. The Sunday look compares our advice with itself and sits next to waivers; the Stats page may carry it with the line that active managers still did better than our waiver advice. |
@@ -114,7 +122,7 @@ the same pull request.
 | Draft points per 17 weeks, on average over all seasons, with its range | Stats page headline, computed over every season in `scoreboard.json` | Draft |
 | Teams better off, first place, playoff shares | Stats page tiles (titles show as a tile with the plain rates, never as the headline number) | Draft |
 | Pick-prediction hit rates | Stats page | Who lasts |
-| About 0.9 points a week, about half under ESPN's lineup spots | guide section 8, How sure line | Lineups |
+| About 0.7 points a week, about 0.5 under ESPN's lineup spots | guide section 8, How sure line | Lineups |
 | Trade analyzer named the winner 60% of the time | guide section 9 | Waivers, trades (no gain claimed) |
 | "69% more championships" and its rates (14.3% v 8.5%) | Stats page hero tile, short forms in ads | Draft (marketing wording) |
 | Highlight cards: computer picks called within five, auction price error, Sleeper picks at once | Stats page | Who lasts (the first), plain measurements (the other two; no claim of winning) |

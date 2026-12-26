@@ -14,7 +14,7 @@ from datetime import datetime, time, timedelta
 from ontheclock.alerts_push.names import player_name
 from ontheclock.alerts_push.night import waking
 from ontheclock.alerts_push.order import only_after, span, stands
-from ontheclock.alerts_push.words import PICKUPS_LOCKED
+from ontheclock.alerts_push.words import PICKUPS_LOCKED, stop
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.matchup import EASTERN, Slate
 
@@ -126,7 +126,7 @@ def _stream(swap: WaiverStream) -> str:
         text += ", drop someone to make room"
     if swap.bid is not None:
         text += f", bid ${swap.bid}"
-    return f"{text}."
+    return stop(text)
 
 
 def evening_lines(

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { chosenLeague, ESPN_CHOICE_KEY, loadEspnLeagues, loadSleeperKind } from "./load";
-import type { Play } from "./play";
+import { SOME_MOVES, type NoMoves, type Play } from "./play";
 import { isDynasty, rememberKind as rememberKeeps } from "../site/league-kind";
 import type { TabProps } from "./types";
 
@@ -59,6 +59,41 @@ export function rememberPlay(storage: TabProps["storage"], league: string, play:
   storage.setItem(KIND_KEY, JSON.stringify({ ...known, [league]: asKept(play) }));
 }
 
+export const NO_MOVES_KEY = "ontheclock.league.nomoves.v1";
+const NO_MOVES_KEPT = 20;
+
+/** Kept as "t" (no trades), "p" (no pickups) or "tp"; a league with moves has no entry. */
+function noMovesKept(storage: TabProps["storage"]): Record<string, unknown> {
+  try {
+    const kept: unknown = JSON.parse(storage.getItem(NO_MOVES_KEY) ?? "{}");
+    return typeof kept === "object" && kept !== null ? (kept as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Keeps what a league's season can never hold (the newest 20 leagues), so the More list
+ * opens with the rows it had. `league`: "sleeper:123". */
+export function rememberNoMoves(storage: TabProps["storage"], league: string, no: NoMoves): void {
+  const known = noMovesKept(storage);
+  const code = `${no.trades ? "t" : ""}${no.pickups ? "p" : ""}`;
+  if ((known[league] ?? "") === code) return;
+  const rest = Object.entries(known).filter(([id]) => id !== league);
+  const next = code === "" ? rest : [...rest, [league, code] as const].slice(-NO_MOVES_KEPT);
+  try {
+    storage.setItem(NO_MOVES_KEY, JSON.stringify(Object.fromEntries(next)));
+  } catch {
+    // Nowhere to keep it: the rows are right once the answer is in.
+  }
+}
+
+/** What the season of the league on screen can never hold, as this device was last told. */
+export function knownNoMoves(props: Pick<TabProps, "storage" | "platform">): NoMoves {
+  const code = noMovesKept(props.storage)[leagueKind(props.storage, props.platform)];
+  if (typeof code !== "string") return SOME_MOVES;
+  return { trades: code.includes("t"), pickups: code.includes("p") };
+}
+
 /** How the league on screen is played, as this device was last told; `null`: it wasn't. */
 export function knownPlay(props: Pick<TabProps, "storage" | "platform">): Play | null {
   return asPlay(kinds(props.storage)[leagueKind(props.storage, props.platform)]);
@@ -88,6 +123,8 @@ export function usePlay(
       if (id === null) return undefined;
       void loadSleeperKind(fetch, serverUrl, token, id).then((found) => {
         if (live && found?.kind) rememberKeeps(storage, id, found.kind);
+        // Before `say`: the rows are drawn again from what is kept. A failed read keeps it.
+        if (live && found !== null) rememberNoMoves(storage, league, found.noMoves);
         say(found === null ? null : found.play);
       });
     } else {

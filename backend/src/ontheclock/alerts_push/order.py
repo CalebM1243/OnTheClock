@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.words import stop
 from ontheclock.api.waivers import WaiverMove
 
 
@@ -28,8 +29,8 @@ def only_after(move: WaiverMove) -> str:
         return ""
     text = f"Only after you get {_names([player_name(p) for p in move.after])}"
     if move.drop_starts and move.drop is not None:
-        return f"{text}: until then you need {player_name(move.drop)}."
-    return f"{text}."
+        return stop(f"{text}: until then you need {player_name(move.drop)}")
+    return stop(text)
 
 
 def stands(move: WaiverMove, named: Collection[str]) -> bool:

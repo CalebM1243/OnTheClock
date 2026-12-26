@@ -463,13 +463,16 @@ function SearchAnswer(
       );
     case "ok":
       return (
-        <LeagueList
-          user={props.user}
-          now={(props.now ?? Date.now)()}
-          leagues={answer.leagues}
-          current={props.choice?.leagueId ?? null}
-          onPick={props.onPick}
-        />
+        <>
+          <LeagueList
+            user={props.user}
+            now={(props.now ?? Date.now)()}
+            leagues={answer.leagues}
+            current={props.choice?.leagueId ?? null}
+            onPick={props.onPick}
+          />
+          <ListCut found={answer} />
+        </>
       );
     default:
       return null;
@@ -497,6 +500,20 @@ function FoundFor(props: {
       <button type="button" class="ot-btn" data-kind="quiet" onClick={props.onChange}>
         Not you?
       </button>
+    </p>
+  );
+}
+
+/** The most leagues the server lists for one username (`MAX_LISTED_LEAGUES` in
+ * `backend/src/ontheclock/api/waivers.py`). */
+export const LIST_LIMIT = 50;
+
+/** A full list may have been cut: said under it, with the way to the rest (issue #1456). */
+function ListCut(props: { readonly found: LoadedUserLeagues | null }): JSX.Element | null {
+  if (props.found?.kind !== "ok" || props.found.leagues.length < LIST_LIMIT) return null;
+  return (
+    <p class="otl-note">
+      These are your first {LIST_LIMIT} leagues. For another one, use its league link below.
     </p>
   );
 }
