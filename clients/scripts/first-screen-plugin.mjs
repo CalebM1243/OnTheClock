@@ -180,7 +180,7 @@ export const FIRST_CSS =
     ".otc-boot[data-first] .otc-boot-first{animation-delay:4s}" +
     ".otc-boot .ot-theme-toggle{visibility:hidden}" +
     // As tall as the sentence that will stand there (.ots-skel .ots-status).
-    ".ots-skel .otc-first-say{margin:0;font-size:var(--ot-text-sm)}" +
+    ".ots-skel .otc-first-say{margin:0;font-size:var(--ot-text-base)}" +
     ":root:not([data-known]) .otc-first-known,:root[data-known] .otc-first-new{display:none}" +
     `@media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot${LIGHT_MARK}}` +
     `:root[data-theme=light] .otc-boot${LIGHT_MARK}` +
