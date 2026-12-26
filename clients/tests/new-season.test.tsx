@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SleeperUserLeague } from "../src/core/api.gen";
 import { App } from "../src/dashboard/app";
+import { DRAFT_NIGHT_CSS } from "../src/dashboard/draft-night";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadChoice, saveChoice, type LeagueFetch } from "../src/league/load";
@@ -189,5 +190,15 @@ describe("the Draft page and the Prep pages", () => {
     render(row(api.fetch));
     await new Promise((r) => setTimeout(r, 20));
     expect(api.urls).toEqual([]);
+  });
+});
+
+describe("the offer on the Draft page at large text", () => {
+  it("lets its words take two lines, inside the card", () => {
+    // Buttons keep to one line by default; at double-size text on a phone this one is
+    // wider than the card it stands in.
+    expect(DRAFT_NIGHT_CSS).toMatch(
+      /\.ots-new-season-line \.ot-btn \{[^}]*white-space: normal;[^}]*\}/,
+    );
   });
 });
