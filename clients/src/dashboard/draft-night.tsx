@@ -31,6 +31,8 @@ import { draftedSinceRead, loadDraftRecord, type DraftRecord } from "./draft-rec
 import { DraftRecordCard } from "./DraftRecordCard";
 import { LEAGUE_UNREAD, type ReadLeague } from "./league-draft";
 import { LeadCard, OtherDrafts } from "./Lobby";
+import { goToLeague, NewSeason } from "../league/NewSeason";
+import { findRenewal, type Renewal } from "../league/renewal";
 import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
 import { useLookAgain } from "./look-again";
 import { nextDrafts, type NextDraft } from "./next-drafts";
@@ -73,6 +75,8 @@ export interface DraftNightProps {
   readonly live?: JSX.Element | null;
   /** Whether one is live isn't known yet: the card waits, so nothing on it moves for it. */
   readonly asking?: boolean;
+  /** This year's league became the choice; the page reloads by default. */
+  readonly onRenewed?: () => void;
   /** The chosen league's draft is over: its number doesn't belong in the box. */
   readonly onFinished?: (draftId: string) => void;
 }
@@ -374,6 +378,48 @@ function AfterDraft(props: {
   );
 }
 
+/** This year's league, when the chosen Sleeper one is over. */
+function renewalOf(
+  props: DraftNightProps,
+  chosen: SleeperLeagueRead | null | undefined,
+  list: readonly SleeperUserLeague[] | null | undefined,
+): Renewal | null {
+  if (chosen?.state.kind !== "over" || props.leagueId === null || !list) return null;
+  if (loadPlatform(props.storage) !== "sleeper") return null;
+  return findRenewal(list, {
+    leagueId: props.leagueId,
+    name: chosen.name,
+    teams: chosen.teams ?? null,
+  });
+}
+
+/** Whether the draft to come is surely that of the chosen league's new season. */
+function isThisYears(found: Renewal | null, first: NextDraft): found is Renewal {
+  return found?.kind === "found" && found.sure && found.league.leagueId === first.leagueId;
+}
+
+function NewSeasonCard(props: {
+  readonly page: DraftNightProps;
+  readonly found: Renewal;
+  readonly name: string | null;
+  readonly plain: boolean;
+  readonly line?: boolean;
+}): JSX.Element {
+  const { storage, leagueUser, onRenewed } = props.page;
+  return (
+    <NewSeason
+      found={props.found}
+      name={props.name}
+      plain={props.plain}
+      line={props.line === true}
+      listHref="/app/league/"
+      onGo={(league) =>
+        goToLeague(storage, leagueUser ?? "", league, onRenewed ?? (() => location.reload()))
+      }
+    />
+  );
+}
+
 /** Make `league` the one the Board shows, then open the Board. */
 function openBoard(props: DraftNightProps, league: NextLeague): void {
   const { storage, leagueUser } = props;
@@ -484,6 +530,8 @@ function Next(props: {
   readonly page: DraftNightProps;
   readonly league: NextLeague;
   readonly others: readonly NextDraft[];
+  /** Under the card: this year's league, where the chosen one is over. */
+  readonly after?: JSX.Element | null;
   /** Counts the page's reads: the league's details are read again with them. */
   readonly look: number;
 }): JSX.Element {
@@ -502,6 +550,7 @@ function Next(props: {
         details={details}
         live={league.platform === "espn" ? page.live : null}
         onFollow={page.onFollow}
+        {...(props.after === undefined ? {} : { after: props.after })}
       />
       {league.onNow || LeftToDo === null ? null : (
         <LeftToDo
@@ -657,16 +706,27 @@ interface Reads {
   readonly chosen: SleeperLeagueRead | null | undefined;
   readonly espn: EspnLeagueKept | null | undefined;
   readonly finished: Finished | null | undefined;
+  /** This year's league was found: the card about it says the rest. */
+  readonly newSeason: boolean;
   readonly look: number;
 }
 
 /** The page about the chosen league, with no other draft to come. */
-function aboutChosen(props: DraftNightProps, reads: Reads): JSX.Element | null {
+function aboutChosen(
+  props: DraftNightProps,
+  reads: Reads,
+  renewed: JSX.Element | null,
+): JSX.Element | null {
   const { chosen, espn, finished } = reads;
   const platform = siteOf(props.storage);
   if (finished) {
     const name = (platform === "espn" ? espnName(props.storage, espn) : chosen?.name) ?? null;
-    return <AfterDraft page={props} finished={finished} renewed={false} name={name} />;
+    return (
+      <>
+        {renewed}
+        <AfterDraft page={props} finished={finished} renewed={reads.newSeason} name={name} />
+      </>
+    );
   }
   const next = platform === "espn" ? espnNext(props.storage, espn) : chosenNext(props, chosen);
   return next === null ? null : <Next page={props} league={next} others={[]} look={reads.look} />;
@@ -709,6 +769,11 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
   const finished = finishedOf(props, chosen, espn);
   useRememberDrafted(props, finished);
   const platform = siteOf(props.storage);
+  const found = renewalOf(props, chosen, list);
+  const renewed = (plain: boolean): JSX.Element | null =>
+    found === null ? null : (
+      <NewSeasonCard page={props} found={found} name={chosen?.name ?? null} plain={plain} />
+    );
   const [first, ...others] = list ? nextDrafts(list, Date.now()) : [];
   const start = first?.start ?? null;
   useEffect(() => setDue(start), [start]);
@@ -718,14 +783,24 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
   // A draft still to come goes first, whatever has happened in another league.
   if (first !== undefined && !waits) {
     const league = listed(props, first, chosen);
-    const top = <Next page={props} league={league} others={others} look={look} />;
+    // The card is about this year's league already: a second one would say it twice.
+    const after = isThisYears(found, first) ? (
+      <NewSeasonCard page={props} found={found} name={null} plain line />
+    ) : (
+      renewed(true)
+    );
+    const top = <Next page={props} league={league} others={others} after={after} look={look} />;
     return { kind: "lobby", platform, stage: "before", top };
   }
   const pending = [waits ? undefined : null, list, finished].includes(undefined);
   const elsewhere = mayNameAnother(props, list, first);
   const about = stillReading(props, platform, pending, elsewhere);
   if (about !== null) return about;
-  const top = aboutChosen(props, { chosen, espn, finished, look });
+  const top = aboutChosen(
+    props,
+    { chosen, espn, finished, newSeason: found?.kind === "found", look },
+    renewed(false),
+  );
   if (top === null) return noCard(props, platform, readFailure(props, platform, answers), again);
   return lobbyOf(finished, platform, top);
 }
@@ -734,6 +809,12 @@ export const DRAFT_NIGHT_CSS =
   LOBBY_CSS +
   `
 .otd-other button[type="submit"] { display: block; width: 100%; margin-top: var(--ot-space-3); }
+/* The plain one is the lead card's last line: the next-step link with its arrow (#1593). */
+.otd-setup .ots-new-season button:not([data-kind]) { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--ot-control); padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-new-season button:not([data-kind])::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.otd-lead .ots-new-season p { font-size: var(--ot-text-sm); }
+.ots-new-season p { margin: 0; color: var(--ot-text); font-size: var(--ot-text-lg); line-height: 1.3; }
+.ots-new-season { display: flex; flex-direction: column; gap: 8px; }
 .otd-unread { padding: 0; }
 .otd-unread-name { margin: 0; padding: var(--ot-space-4) var(--ot-space-4) 0; text-align: center; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 .otd-unread .ots-problem { padding-top: var(--ot-space-3); background: none; }
