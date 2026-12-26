@@ -169,6 +169,44 @@ export const playoffWeek = (round, state, score) => {
     const body = { ...advice, week: 17, playoffs, ...game };
     return answered({ "/lineup": [200, body] });
 };
+/** The lineup answer of a consolation game under way: nothing to change in the lineup, so the
+ * first job is a pickup and the chance has no green part, which is when its move is said. */
+export const consolationLineup = (odds) => ({
+    ...made.lineupAdvice(),
+    week: 16,
+    playoffs: { round: "semifinals", state: "out", lastWeek: false },
+    holes: [],
+    changes: [],
+    upside: null,
+    closeCalls: [],
+    autoSubs: [],
+    oddsSet: odds,
+    oddsBest: odds,
+    oddsIfTheyFix: null,
+    projectionsAt: new Date().toISOString(),
+    live: { ...made.lineupAdvice(true).live, left: 7, opponentLeft: 7 },
+});
+/** The device saw another chance at 11:20 this morning, so the card says how far it has moved
+ * (league/chance-seen.ts keeps the day's first look per league, person and team). */
+export const sawThisMorning = (page, leagueId, chance) =>
+    page.addInitScript(
+        ({ id, seen }) => {
+            // A night game after midnight belongs to the day before, as the page counts it.
+            const day = new Date(Date.now() - 4 * 3_600_000);
+            const at = new Date(day).setHours(11, 20, 0, 0);
+            globalThis.localStorage.setItem(
+                "ontheclock.league.chance.v1",
+                JSON.stringify({ [id]: { ...seen, day: day.toDateString(), at } }),
+            );
+        },
+        { id: `sleeper|${leagueId}|someone|1`, seen: { week: 16, chance, points: {}, theirs: 0 } },
+    );
+/** A consolation week whose chance came down from 28% to 16% since the morning (#1607): the
+ * move, "7 yours, 7 theirs left" and "See both lineups" once stood on one line. */
+const CONSOLATION = async (page) => {
+    await answered({ "/lineup": [200, consolationLineup(0.16)] })(page);
+    await sawThisMorning(page, LEAGUE, 0.28);
+};
 /** Two players over the league's limit, with a long name and every other way out. */
 const who = (playerId, name, position, team) => ({ playerId, name, position, team });
 const OVER = {
@@ -274,6 +312,16 @@ export const screensOf = (site, demo, only) =>
                 act: press([tab]),
             })),
         ),
+        ...[["This week"], ["Lineup"], ["Lineup", "See both lineups"]].map((path) => ({
+            name: `consolation week, chance moved: ${path.at(-1)}`,
+            url: `${address(site)}/league/`,
+            before: CONSOLATION,
+            act: async (page) => {
+                await press(path)(page);
+                // The case is only worth its name while the card says the move.
+                if (path.length === 1) await page.locator(".otl-moved").first().waitFor();
+            },
+        })),
         ...["This week", "Lineup", "Waivers"].map((tab) => ({
             name: `too many players: ${tab}`,
             url: `${address(site)}/league/`,

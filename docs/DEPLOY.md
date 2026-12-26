@@ -471,6 +471,80 @@ gone. Then check out the last good commit and run `deploy\railway-deploy.ps1` fr
 PC without `-Models` (the models already on the volume stay). If the server stays down
 on draft night, this PC can serve the draft instead: [DRAFT_DAY.md](DRAFT_DAY.md).
 
+### Copies of the disk, and putting one back
+
+Accounts, notes, saved offers, shared drafts and alert settings exist once, on the volume.
+Railway can copy the volume on a schedule
+([its manual](https://docs.railway.com/volumes/backups), read 24 December 2026): daily
+copies are kept 6 days, weekly ones 27, monthly ones 89. They are off until someone turns
+them on, only the changed part is charged, a copy can be put back only inside the same
+project, and wiping the volume deletes its copies. So they cover a damaged file or a bad
+release, not a deleted volume: for that there is [the section above](#server-back-with-an-empty-disk).
+
+**Turning them on** (once a plan is chosen;
+[#1351](https://github.com/CalebM1243/OnTheClock/issues/1351)): the service's volume,
+**Backups**, turn on **Daily** and **Weekly**. Leave **Monthly** off: a deleted account
+would stay in a monthly copy for 89 days. Not done yet, so today there are no copies.
+
+**A copy taken while the server writes is good.** The stores write through SQLite's
+write-ahead log, and a copy holds each file with its log as they stood at one moment.
+`backend/tests/unit/test_copy_while_writing.py` freezes a server that is making and
+deleting accounts at arbitrary moments, copies the accounts file, and opens every copy
+whole.
+
+**A copy brings deleted accounts back.** Everyone who deleted their account after the
+copy was taken is in it again, with everything kept for them. They were promised a
+deletion, so it is repeated right after the restore, from a list of the deleted accounts'
+numbers that is saved **before** it. The numbers say nothing about anyone.
+
+Putting a copy back, in this order. Steps 3 to 5 follow Railway's manual and have not
+been tried on the live service; try them once on a second service with made-up accounts
+first ([#1351](https://github.com/CalebM1243/OnTheClock/issues/1351), item 3).
+
+1. Merge nothing until step 7 (a merge deploys), and if
+   [sign-up is open](#opening-sign-up-to-anyone), close it: `ONTHECLOCK_SIGNUP=invite`.
+2. **While the server still answers**, save the list (PowerShell, in `backend`):
+
+   ```powershell
+   $env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'admin token'
+   .\.venv\Scripts\ontheclock.exe admin deletions save --out deleted-accounts.json --server https://<your domain>
+   ```
+
+   It never overwrites a file: the list from before the restore is the only right one.
+   If the server can't answer because its accounts file is the damaged one, there is no
+   list, and the accounts deleted since the copy can't be deleted again by a command.
+   Then take the newest copy, so that as few as possible come back.
+3. Railway gives the restored volume **a new name with a date**, and
+   `.railway/railway.ts` owns the volume by its name: with the old name gone, a plan
+   would delete or detach. So first give up the file's ownership (this changes nothing
+   on Railway): `railway config partials release OnTheClock --resource volume.ontheclock-volume`.
+4. In Railway: the volume, **Backups**, the copy, **Restore**. The service restarts on
+   the restored volume.
+5. Name the restored volume `ontheclock-volume` again (the volume's settings), or put its
+   new name in `VOLUME_NAME` in `.railway/railway.ts`. Then `railway config plan`: **stop
+   if it would delete or detach anything, or shows `→ null` on the attachment.** Only a
+   clean plan is applied (`deploy\railway-deploy.ps1 -ApplyConfig`).
+6. `/healthz` must say `"data": "ok"`. Then repeat the deletions. The first run only
+   says which deleted accounts are back; `--yes` deletes them, with everything kept for
+   them, and can't be undone:
+
+   ```powershell
+   .\.venv\Scripts\ontheclock.exe admin deletions repeat deleted-accounts.json --server https://<your domain>
+   .\.venv\Scripts\ontheclock.exe admin deletions repeat deleted-accounts.json --yes --server https://<your domain>
+   ```
+
+   `--yes` deletes exactly the accounts the first run showed: if they changed in
+   between, it is refused and you look again. The server also refuses a list saved from
+   another accounts file or dated in the future, never touches an account made after
+   the list was saved, and deletes nobody when more than a tenth of all accounts came
+   back at once (then check the list, and delete them by name if it is right). From the first run on, new accounts are
+   numbered above every number given out before the restore, so nobody new gets the
+   number (and the saved ESPN numbers on the PC) of someone who signed up after the copy.
+   If it says some accounts were kept, run it again.
+7. Open sign-up again if you closed it. Whoever signed up after the copy was taken has
+   no account any more and signs up again; notes, offers and alert settings changed since
+   the copy are as they were then.
+
 ## Railway settings
 
 The service's settings live in `.railway/railway.ts` (Railway's

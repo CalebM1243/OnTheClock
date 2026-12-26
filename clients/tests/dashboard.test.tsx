@@ -209,7 +209,7 @@ describe("the dashboard", () => {
     expect(link.getAttribute("href")).toBe("/app/privacy/");
   });
 
-  it("has the menu and footer, and only two links of its own under the form", () => {
+  it("has the menu and footer, and only three links of its own under the form", () => {
     show();
     expect(screen.getByRole("navigation", { name: "Handcuff pages" })).toBeTruthy();
     expect(screen.getByRole("contentinfo")).toBeTruthy();
@@ -217,6 +217,7 @@ describe("the dashboard", () => {
     expect([...form.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "/app/league/",
       "/app/board/",
+      "/app/practice/",
     ]);
   });
 

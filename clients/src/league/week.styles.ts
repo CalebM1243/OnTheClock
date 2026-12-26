@@ -127,7 +127,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-scorer-name { overflow: hidden; text-overflow: ellipsis; }
 .otl-scorer > [data-up] { font-weight: 700; color: var(--ot-bad); }
 .otl-scorer > [data-up="true"] { color: var(--ot-good); }
-.otl-moved { margin-left: auto; color: var(--ot-bad); font-size: var(--ot-text-sm); white-space: nowrap; }
+/* One piece wherever a line holds it (it takes a line of its own first); in twice the text on a narrow phone it breaks. */
+.otl-moved { margin-left: auto; color: var(--ot-bad); font-size: var(--ot-text-sm); text-align: right; }
 .otl-moved[data-up="true"] { color: var(--ot-good); }
 .otl-scorer[data-held="true"], .otl-moved[data-held="true"] { visibility: hidden; }
 /* The odds of the last visit, until the new ones are in. */
