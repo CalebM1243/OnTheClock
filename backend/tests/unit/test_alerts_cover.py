@@ -582,6 +582,12 @@ def test_a_short_schedule_is_not_taken_for_a_bye(store: PushStore) -> None:
     assert world.waivers_asked == []
 
 
+def test_a_name_that_ends_with_a_full_stop_gets_no_second_one(store: PushStore) -> None:
+    world = lonely(store, _answer([_mv("Tyrone Tracy Jr.")]))
+    world.run_to(EARLY)
+    assert world.bodies == [f"{STUCK}. Add free agent Tyrone Tracy Jr."]
+
+
 def test_a_starter_without_a_team_nobody_covers_is_told_once(store: PushStore) -> None:
     games = slate(BUF=EARLY, MIA=LATE, **WHOLE_WEEK)
     world = Sunday(store, games, EARLY - timedelta(minutes=60))

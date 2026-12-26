@@ -21,3 +21,9 @@ LOCKED = f"{DROP_FIRST}your lineup is locked."
 """Before everything else said of a Sleeper team with too many players (issue #1634)."""
 PICKUPS_LOCKED = f"{DROP_FIRST}your pickups are locked."
 """The same, before moves that only add players."""
+
+
+def stop(text: str) -> str:
+    """``text`` as a sentence: a full stop after it, unless it already ends with one
+    ("Add free agent Tyrone Tracy Jr." not "... Jr..")."""
+    return text if text.endswith(".") else f"{text}."
