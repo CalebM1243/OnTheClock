@@ -167,7 +167,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* Why a move is suggested and what it gains is a sentence: the body size. The span of weeks
  * and "vs" are captions. */
 .otl-job-by, .otl-job-span, .otl-vs { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-job-by { font-size: var(--ot-text-base); line-height: 1.35; }
+.otl-job-by { font-size: var(--ot-text-base); line-height: 1.35; overflow-wrap: anywhere; }
 .otl-half-out > .otl-half-words:first-child { padding-left: 50px; }
 /* Narrow: the second player under the first, smaller. With room: side by side. The box the
    rows sit in decides, so a side column on a computer stacks as a phone does. */

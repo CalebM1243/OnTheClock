@@ -206,7 +206,7 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }
 .ots-frame .otl-go { margin: var(--ot-space-2) 0 0; }
-.ots-frame .otl-go-count { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-frame .otl-go-count { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-base); }
 /* On a phone it stays in view once the first row is read (GoLink.tsx), and comes to rest under the last.
    It takes the same room either way, so nothing moves when it starts. */
 @media ${PHONE} {
