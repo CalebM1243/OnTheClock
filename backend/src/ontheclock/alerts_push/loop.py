@@ -605,6 +605,8 @@ class AlertLoop:
         self._yahoo_turns = Turns()
         self._no_lineup: set[tuple[int, str]] = set()
         """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
+        self._no_game: dict[tuple[int, str], int] = {}
+        """The week in which a league was read as knocked out or without a game."""
         self._pickup_left: dict[int, float] = {}
         """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
         in this check (reset at the start of each)."""
@@ -1173,6 +1175,8 @@ class AlertLoop:
             return await self._unread(account, league, slate) if read.failed else []
         if read.week.best_ball:
             self._no_lineup.add((account, league.league_id))
+        if read.week.out or no_game(read.week):
+            self._no_game[account, league.league_id] = slate.week
         now = self.clock()
         league = await self._noted(account, league, read.week, slate)
         week = await self._worked(read.week, slate)
@@ -1313,6 +1317,10 @@ class AlertLoop:
         """One "couldn't check" for a kickoff that is close and was never looked at."""
         if (account, league.league_id) in self._no_lineup:
             return []
+        if self._no_game.get((account, league.league_id)) == slate.week:
+            return []
+        if league.week == slate.week and not league.teams:
+            return []  # read earlier this week: knocked out, or no players yet
         now = self.clock()
         out: list[_Due] = []
         for kickoff in due_kickoffs(slate, now):
