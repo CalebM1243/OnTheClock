@@ -38,6 +38,7 @@ import {
   type OwnChance as Own,
 } from "./oddsChart";
 import { Loading } from "./Loading";
+import { ScrubBox, ScrubMarks } from "./odds-scrub";
 import { ShareChance } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
@@ -405,35 +406,40 @@ function Chart(props: {
     (a, b) => layers.indexOf(kindOf(a.team)) - layers.indexOf(kindOf(b.team)),
   );
   return (
-    <ChartBox height={CHART.height} label={chartSummary(odds, metric)}>
-      {(width) => {
-        const named = namedLines(ranked, width, odds.mine, picked);
-        const few = named.size < ranked.length;
-        const labels = labelRows(
-          odds.teams.filter((t) => named.has(t.team)),
-          metric,
-          undefined,
-          first,
-        );
-        return (
-          <g class={few ? "otl-few" : undefined}>
-            <Grid weeks={odds.weeks} width={width} />
-            {order.map((team) => (
-              <TeamLine
-                key={team.team}
-                odds={odds}
-                curve={curveOf(team, metric)}
-                team={team.team}
-                kind={kindOf(team.team)}
-                rings={metric === "playoffs"}
-                width={width}
-                labelY={labels.get(team.team)}
-              />
-            ))}
-          </g>
-        );
-      }}
-    </ChartBox>
+    <ScrubBox odds={odds} metric={metric} picked={picked}>
+      {(at) => (
+        <ChartBox height={CHART.height} label={chartSummary(odds, metric)}>
+          {(width) => {
+            const named = namedLines(ranked, width, odds.mine, picked);
+            const few = named.size < ranked.length;
+            const labels = labelRows(
+              odds.teams.filter((t) => named.has(t.team)),
+              metric,
+              undefined,
+              first,
+            );
+            return (
+              <g class={few ? "otl-few" : undefined}>
+                <Grid weeks={odds.weeks} width={width} />
+                {order.map((team) => (
+                  <TeamLine
+                    key={team.team}
+                    odds={odds}
+                    curve={curveOf(team, metric)}
+                    team={team.team}
+                    kind={kindOf(team.team)}
+                    rings={metric === "playoffs"}
+                    width={width}
+                    labelY={labels.get(team.team)}
+                  />
+                ))}
+                <ScrubMarks odds={odds} metric={metric} picked={picked} at={at} width={width} />
+              </g>
+            );
+          }}
+        </ChartBox>
+      )}
+    </ScrubBox>
   );
 }
 
