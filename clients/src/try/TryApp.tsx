@@ -8,6 +8,7 @@ import { Logo } from "../ui/common";
 import { SiteFooter } from "../ui/SiteNav";
 import { Between } from "./Between";
 import type { TryFetch } from "./data";
+import { Intro } from "./Intro";
 import { ResultView } from "./ResultView";
 import { TurnView } from "./TurnView";
 import { useVisit, type Visit } from "./useVisit";
@@ -75,7 +76,8 @@ function Screen(props: {
   if (view.kind === "between" && view.picks.length > 0) {
     return <Between picks={view.picks} onDone={visit.arrive} />;
   }
-  return <p class="ots-status">Loading…</p>;
+  // The first screen says what the page is; after a move it is only a wait.
+  return visit.moved ? <p class="ots-status">Loading…</p> : <Intro />;
 }
 
 export function TryApp(props: TryProps): JSX.Element {

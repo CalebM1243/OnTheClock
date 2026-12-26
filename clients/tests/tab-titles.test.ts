@@ -17,6 +17,8 @@ function htmlPages(dir: string): string[] {
 
 /** The dashboard's own front page names the product itself (#1113 owns its wording). */
 const FRONT_PAGE = join(SRC, "dashboard", "index.html");
+/** So does the mock draft a stranger comes to from a search (#1380). */
+const TRY_PAGE = join(SRC, "dashboard", "try", "index.html");
 
 describe("tab titles", () => {
   it("builds 'Page · Handcuff', and names both when one page sits inside another", () => {
@@ -33,7 +35,7 @@ describe("tab titles", () => {
     (_name, page) => {
       const title = /<title>([^<]*)<\/title>/.exec(readFileSync(page, "utf8"))?.[1];
       expect(title).toBeDefined();
-      if (page === FRONT_PAGE) {
+      if (page === FRONT_PAGE || page === TRY_PAGE) {
         expect(title).toMatch(/^Handcuff: /);
         return;
       }

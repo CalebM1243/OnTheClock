@@ -4,7 +4,7 @@ as they are served.
 A drawn page carries its words and numbers in the file itself, so the settings that close
 its API answer must close the drawing too: while ``ONTHECLOCK_STATS_PUBLIC`` is off, the
 strategies page goes out as an empty page whose script asks for the access key, as before
-it was drawn.
+it was drawn. The try page's words are left out while trying a draft isn't open to all.
 Every way to a drawn file goes through here: its own address, ``index.html`` and any other
 spelling of the path the folder would answer.
 """
@@ -24,6 +24,7 @@ from starlette.datastructures import Headers
 from starlette.types import Scope
 
 from ontheclock.config import Settings
+from ontheclock.features import TRY_DRAFT
 
 DRAWING: Final = re.compile(r"<!--drawn-->.*?<!--/drawn-->", re.DOTALL)
 UNDRAWN: Final = (
@@ -37,6 +38,11 @@ same words as the boot guard's (clients/scripts/boot-guard-plugin.mjs): the page
 hides them once the app stands beside them, and its guard script reloads a lost page."""
 
 
+def try_open(settings: Settings) -> bool:
+    """Whether someone who isn't signed in may try a draft."""
+    return settings.try_draft_pack and settings.feature_levels.get(TRY_DRAFT) == "all"
+
+
 def _stats_public(settings: Settings) -> bool:
     return settings.stats_public
 
@@ -48,6 +54,7 @@ def _always(_settings: Settings) -> bool:
 DRAWN_PAGES: Final[dict[str, Callable[[Settings], bool]]] = {
     "strategies/index.html": _stats_public,
     "handcuffs/index.html": _always,
+    "try/index.html": try_open,
 }
 """Each drawn page's file, and whether its drawing may be shown to anyone."""
 

@@ -20,5 +20,15 @@ export const TRY_CSS = `
 .try-grade { display: block; font-size: var(--ot-text-display); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; }
 .try-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-2); }
 .try-row > span:last-child { color: var(--ot-muted); font-size: var(--ot-text-sm); text-align: right; flex: none; }
+.try-intro h2 { margin: var(--ot-space-3) 0 var(--ot-space-2); font-size: var(--ot-text-title); }
+.try-lead { margin: 0; font-size: var(--ot-text-md); font-weight: 700; }
+.try-intro ul { margin: var(--ot-space-3) 0; padding-left: 18px; color: var(--ot-text-2); }
+.try-intro a { display: inline-flex; align-items: center; min-height: 44px; }
+/* With scripts the first board replaces the words: shown only if it is slow to come, so a
+   fast phone never sees them flash, and tall enough that the footer doesn't jump. */
+@media (scripting: enabled) {
+  .try-intro { min-height: 100vh; animation: try-late 0s 1s both; }
+}
+@keyframes try-late { from { visibility: hidden; } }
 .try-actions { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: stretch; text-align: center; }
 `;
