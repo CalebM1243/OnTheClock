@@ -50,6 +50,22 @@ export function focusHeading(): void {
   if (found !== null) put(found);
 }
 
+/** For a button that goes away once what it asked for is kept: when `kept` says it is, the
+ * keyboard goes on from the heading of `around` (a box that stays), or else from the page's.
+ * Someone who has moved on meanwhile is left alone, and so is a tap, which focuses nothing in
+ * Safari. */
+export function headingOnceKept(
+  button: HTMLElement,
+  kept: Promise<boolean>,
+  around: Element | null = null,
+): void {
+  void kept.then((ok) => {
+    if (!ok || document.activeElement !== button) return;
+    const found = heading(around === null ? [document.body] : [around, document.body]);
+    if (found !== null) put(found);
+  });
+}
+
 /** `view` took the place of another, and the button that asked for it is gone with that one:
  * the keyboard goes on from `title`, the changed box's own heading, or else from the page's.
  * Not as the page opens, nor when what was not known yet (`undefined`) becomes known. */

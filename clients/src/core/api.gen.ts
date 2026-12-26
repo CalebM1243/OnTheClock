@@ -2155,6 +2155,8 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly addsMade?: boolean;
+  readonly addsOff?: boolean;
   readonly bestBall?: boolean;
   readonly defenders: number;
   readonly draftId: string | null;
@@ -2169,6 +2171,8 @@ export interface SleeperLeagueFormat {
   readonly name: string | null;
   readonly nothingToDecide?: boolean;
   readonly status: string | null;
+  readonly tradesMade?: boolean;
+  readonly tradesOff?: boolean;
 }
 
 export interface SleeperLeagueTeams {
@@ -2869,6 +2873,8 @@ export interface YahooConnect {
 }
 
 export interface YahooLeagueFormat {
+  readonly addsMade?: boolean;
+  readonly addsOff?: boolean;
   readonly bestBall?: boolean;
   readonly defenders: number;
   readonly draftId: string | null;
@@ -2884,6 +2890,8 @@ export interface YahooLeagueFormat {
   readonly nothingToDecide?: boolean;
   readonly scoringNotRead: number;
   readonly status: string | null;
+  readonly tradesMade?: boolean;
+  readonly tradesOff?: boolean;
   readonly unmatched: readonly string[];
 }
 

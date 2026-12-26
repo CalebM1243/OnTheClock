@@ -821,6 +821,8 @@ export const DRAFT_NIGHT_CSS =
 .otd-setup .ots-new-season button:not([data-kind]) { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--ot-control); padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-new-season button:not([data-kind])::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 .otd-lead .ots-new-season p { font-size: var(--ot-text-sm); }
+/* At large text the words need two lines: on one they stuck out of the card. */
+.ots-new-season-line .ot-btn { white-space: normal; text-align: left; }
 .ots-new-season p { margin: 0; color: var(--ot-text); font-size: var(--ot-text-lg); line-height: 1.3; }
 .ots-new-season { display: flex; flex-direction: column; gap: 8px; }
 .otd-unread { padding: 0; }

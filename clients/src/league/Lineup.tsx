@@ -21,7 +21,7 @@ import {
 import { changeMark, holeMark } from "./this-week";
 import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { createContext } from "preact";
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   AutoSubOut,
@@ -225,25 +225,28 @@ function keptFor(props: LineupProps): KeptAnswers<LoadedLineup> | null {
 
 /** The rain forecast was still being read: ask once more, by itself, in a few seconds.
  * Returns whether that ask is behind us. */
-function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | undefined): boolean {
+export function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | undefined): boolean {
   const { loaded, ask } = read;
   const [asked, setAsked] = useState(false);
+  // The answer changes `loaded`, which starts this effect again, sometimes before the ask
+  // itself comes back: the count is kept outside the effect, or the page asks a third time
+  // (issue #1095).
+  const done = useRef(false);
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
   useEffect(() => {
     if (!pending || asked) return undefined;
-    let live = true;
     const timer = setTimeout(() => {
+      if (done.current) return;
       // Quietly: the lineup stays on the screen, and only a good answer replaces it.
       // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
       void ask().then((result) => {
         // "skipped": another read was already under way; its answer carries the rain too.
-        if (live && result !== "skipped") setAsked(true);
+        if (result === "skipped") return;
+        done.current = true;
+        setAsked(true);
       });
     }, retryMs ?? RAIN_RETRY_MS);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
+    return () => clearTimeout(timer);
   }, [pending, asked, retryMs, ask, loaded]);
   return asked;
 }
