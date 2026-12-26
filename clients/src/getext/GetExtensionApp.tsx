@@ -9,6 +9,7 @@ import type { JSX } from "preact";
 
 import { installList } from "../../scripts/install-steps.mjs";
 import { PageHeader } from "../site/PageHeader";
+import { PageTitle } from "../site/PageTitle";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   EXTENSION_PAGE,
@@ -36,6 +37,35 @@ export interface GetExtensionProps {
 
 const folderOf = (version: string): string => `Handcuff-${version}`;
 
+/** What you get, drawn: a draft room in a browser window with the Handcuff panel beside it. */
+function RoomArt(): JSX.Element {
+  const cells = ["RB", "WR", "RB", "WR", "TE", "WR", "QB", "RB", "WR", "RB", "", ""];
+  return (
+    <div class="ote-art" aria-hidden="true">
+      <span class="ote-art-bar">
+        <i />
+        <i />
+        <i />
+        <b />
+      </span>
+      <span class="ote-art-board">
+        {cells.map((pos, i) => (
+          <i key={i} class="ot-hue" data-pos={pos}>
+            {pos}
+          </i>
+        ))}
+      </span>
+      <span class="ote-art-panel">
+        <strong>Your pick</strong>
+        <em />
+        <u style={{ width: "86%" }} />
+        <u style={{ width: "62%" }} />
+        <u style={{ width: "44%" }} />
+      </span>
+    </div>
+  );
+}
+
 /** On a phone: a computer is needed, and the link can be sent there. */
 function PhoneNotice(props: {
   readonly url: string;
@@ -52,6 +82,7 @@ function PhoneNotice(props: {
       <button
         type="button"
         class="ot-btn"
+        data-kind="primary"
         onClick={() => {
           void shareLink({ url: props.url, share: props.share, copy: props.copy }).then(setShared);
         }}
@@ -80,27 +111,35 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
   const folder = (props.folderFor ?? folderOf)(info?.version ?? "x.y.z");
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="Get the Chrome extension" />
-      <section class="ots-card" aria-labelledby="ote-what">
-        <h2 id="ote-what">What it is for</h2>
-        <p>
-          Handcuff's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
-          shares no other way. Sleeper leagues need no extension.
-        </p>
-        {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
-        {props.chrome === true && <NeedsChrome class="ote-phone" url={url} copy={props.copy} />}
-        <p>
-          <a class="ot-btn ote-download" href={`./${ZIP_NAME}`} download>
-            Download the extension
-          </a>
-        </p>
-        <p class="ots-meaning" id="ote-version">
-          {info === undefined
-            ? "Looking up the version…"
-            : info === null
-              ? "A small zip file."
-              : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
-        </p>
+      <PageHeader page={null} heading={null} />
+      <section class="ote-top" aria-label="What it is for">
+        <div class="ote-get">
+          <PageTitle>Get the Chrome extension</PageTitle>
+          <p>
+            Handcuff's Chrome extension reads your ESPN draft room and your ESPN league, which ESPN
+            shares no other way. Sleeper leagues need no extension.
+          </p>
+          {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
+          {props.chrome === true && <NeedsChrome class="ote-phone" url={url} copy={props.copy} />}
+          <p>
+            <a
+              class="ot-btn ote-download"
+              data-kind={props.phone || props.chrome === true ? undefined : "primary"}
+              href={`./${ZIP_NAME}`}
+              download
+            >
+              Download the extension
+            </a>
+          </p>
+          <p class="ots-meaning" id="ote-version">
+            {info === undefined
+              ? "Looking up the version…"
+              : info === null
+                ? "A small zip file."
+                : `Version ${info.version}, ${sizeText(info.size)}. SHA-256 ${info.sha256}`}
+          </p>
+        </div>
+        <RoomArt />
       </section>
       <section class="ots-card" aria-labelledby="ote-install">
         <h2 id="ote-install">Install it (about two minutes)</h2>
@@ -110,23 +149,25 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
           ))}
         </ol>
       </section>
-      <section class="ots-card" aria-labelledby="ote-worked">
-        <h2 id="ote-worked">Check it worked</h2>
-        <p>
-          Open your league on ESPN (your team or the league home) and wait a few seconds. Then open
-          the <a href="../league/">League page</a> and choose ESPN: your league is listed there. The
-          toolbar button on any page says what that page is.
-        </p>
-      </section>
-      <section class="ots-card" aria-labelledby="ote-update">
-        <h2 id="ote-update">Updating it</h2>
-        <p>
-          Chrome can't update an extension installed this way by itself. About a day after a newer
-          one is ready, the toolbar button shows a "!" and the settings page says so. Download the
-          zip again, replace the folder's contents with the new folder's, then press the round arrow
-          on chrome://extensions. You stay signed in.
-        </p>
-      </section>
+      <div class="ote-after">
+        <section class="ots-card" aria-labelledby="ote-worked">
+          <h2 id="ote-worked">Check it worked</h2>
+          <p>
+            Open your league on ESPN (your team or the league home) and wait a few seconds. Then
+            open the <a href="../league/">League page</a> and choose ESPN: your league is listed
+            there. The toolbar button on any page says what that page is.
+          </p>
+        </section>
+        <section class="ots-card" aria-labelledby="ote-update">
+          <h2 id="ote-update">Updating it</h2>
+          <p>
+            Chrome can't update an extension installed this way by itself. About a day after a newer
+            one is ready, the toolbar button shows a "!" and the settings page says so. Download the
+            zip again, replace the folder's contents with the new folder's, then press the round
+            arrow on chrome://extensions. You stay signed in.
+          </p>
+        </section>
+      </div>
       <SiteFooter />
     </div>
   );

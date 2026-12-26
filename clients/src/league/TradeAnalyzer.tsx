@@ -33,6 +33,7 @@ import {
   type LoadedTradeLeague,
 } from "./trade-load";
 import { Loading } from "./Loading";
+import { dynastyLeague } from "./kind";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface TradeAnalyzerProps {
@@ -42,6 +43,8 @@ export interface TradeAnalyzerProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** A dynasty league: the way to the values that look past this season is offered. */
+  readonly dynasty?: boolean;
 }
 
 export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
@@ -304,7 +307,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   return (
     <>
       {canFind && <Switch view={view} onPick={find.setView} />}
-      <Notes league={league} platform={props.platform} />
+      <Notes league={league} platform={props.platform} dynasty={props.dynasty === true} />
       {find.opened && (
         <div hidden={view === "check" && canFind}>
           <Suggestions
@@ -382,6 +385,7 @@ export function espnTradeVisit(league: TradeLeagueOut, platform: Platform, now: 
 function Notes(props: {
   readonly league: TradeLeagueOut;
   readonly platform: Platform;
+  readonly dynasty: boolean;
 }): JSX.Element {
   const deadline = deadlineNotice(props.league, Date.now());
   const sourceLine = weeklySourceText(props.league.weeklySource);
@@ -395,7 +399,15 @@ function Notes(props: {
       {sourceLine !== "" && <p>{sourceLine}</p>}
       {deadline !== null && <p role="status">{deadline}</p>}
       {props.league.keepsPlayers && (
-        <p>This league keeps its players. This counts this season only.</p>
+        <p>
+          This league keeps its players. This counts this season only.
+          {props.dynasty && (
+            <>
+              {" "}
+              <a href="/app/dynasty/#trade">Check it with dynasty values</a>
+            </>
+          )}
+        </p>
       )}
     </div>
   );
@@ -645,6 +657,7 @@ function TradePanel(props: TabProps): JSX.Element {
       platform={platform}
       leagueId={leagueId}
       username={username}
+      dynasty={dynastyLeague(props)}
     />
   );
 }

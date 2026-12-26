@@ -48,6 +48,8 @@ export const ANALYZER_CSS = `
 .otl-tile-pick .op-lead { margin: 0; } .otl-tile-pick .op-pic { --d: 48px; }
 .otl-tile-pick strong { margin-inline: calc(-1 * var(--ot-space-1)); font-size: var(--ot-text-xs); font-weight: 600; line-height: 1.25; overflow-wrap: normal; }
 .otl-tile-pick strong[data-long] { font-size: min(var(--ot-text-xs), 2.8vw, 14px); letter-spacing: -0.01em; }
+/* Only a phone needs the whole width for a name: with more faces in a row two names would touch. */
+@media (min-width: 700px) { .otl-tile-pick strong { max-width: 100%; margin-inline: var(--ot-space-1); } }
 .otl-tile-pick .op-meta { justify-content: center; gap: 0 var(--ot-space-1); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-tile-pick[data-chosen] { background: var(--ot-accent-bg); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); }
 .otl-tile-pick[data-chosen]::after { content: ""; position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; background: conic-gradient(var(--ot-accent) 0 0); clip-path: circle(); }

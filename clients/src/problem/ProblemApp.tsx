@@ -76,6 +76,7 @@ function KindChoice(props: {
           <button
             key={item.id}
             type="button"
+            data-wrap="true"
             aria-pressed={item.id === props.kind}
             onClick={() => props.onChoose(item.id)}
           >

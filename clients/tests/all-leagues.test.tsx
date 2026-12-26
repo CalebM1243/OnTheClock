@@ -621,12 +621,19 @@ describe("the page of all leagues", () => {
     visit(at, false);
     await vi.advanceTimersByTimeAsync(10_000);
     await vi.dynamicImportSettled(); // the list's own script, on its way since the page opened
+    // Found out in the middle of a visit: the line would push the tabs down (#1689).
+    const line = { name: "Back to All leagues" };
+    expect(screen.queryByRole("button", line)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
+    expect(screen.queryByRole("button", line)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
     // The menu's choice and the page behind it are loaded when asked for.
     const all = await vi.waitFor(() => screen.getByRole("button", { name: /All your leagues/ }));
     fireEvent.click(all);
     await vi.waitFor(() => expect(names()).toEqual(["One", "Two"]));
     expect(screen.getByRole("heading", { level: 1, name: "Your leagues" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "One" }));
+    await vi.waitFor(() => screen.getByRole("button", line));
   });
 });
 
@@ -826,7 +833,10 @@ describe("when a second league is connected", () => {
     });
     expect(allLink()).toBeNull();
     await vi.advanceTimersByTimeAsync(5000);
-    await vi.waitFor(() => expect(allLink()).toBeTruthy());
+    // The line above the tabs waits for the next visit; "Switch league" has the way at once.
+    fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
+    await vi.waitFor(() => screen.getByRole("button", { name: /All your leagues/ }));
+    expect(allLink()).toBeNull();
   });
 
   it.each([
