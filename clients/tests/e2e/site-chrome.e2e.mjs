@@ -1,6 +1,6 @@
 // The plain pages' header is the app's (#1591), in Chromium at 1366 and 390 px: the logo,
-// every menu link and the light and dark switch sit where Draft has them, within 1 px, the title starts at Draft's height, and
-// the guide, privacy and terms pages read with scripts off.
+// every menu link and the light and dark switch sit where Draft has them, within 1 px, the title starts at
+// the other pages' height, and the guide, privacy and terms pages read with scripts off.
 //
 //   npm run build:dashboard && node tests/e2e/site-chrome.e2e.mjs [folder for pictures]
 import { mkdirSync } from "node:fs";
@@ -69,12 +69,14 @@ try {
                     .evaluate((e) => e.getBoundingClientRect().y);
                 return { parts: await places(page), title };
             };
-            const { parts: draft, title } = await read("/");
+            const { parts: draft } = await read("/");
+            // A page with its title on screen: on a phone the header says "Draft" for that page.
+            const { title } = await read("/problem/");
             for (const path of PLAIN) {
                 const { parts: found, title: at } = await read(path);
                 check(
                     Math.abs(at - title) <= 1,
-                    `${device} ${scheme} ${path}: the title at Draft's height (${at}, ${title})`,
+                    `${device} ${scheme} ${path}: the title at the other pages' height (${at}, ${title})`,
                 );
                 const off = draft.filter((want) => {
                     const have = found.find((one) => one.name === want.name);
@@ -85,8 +87,7 @@ try {
                 });
                 check(
                     off.length === 0 && found.length === draft.length,
-                    `${device} ${scheme} ${path}: header as on Draft (${draft.length} parts)`,
-                    JSON.stringify({ off, found }),
+                    `${device} ${scheme} ${path}: header as on Draft (${draft.length} parts)${off.length === 0 ? "" : ` ${JSON.stringify({ off, found })}`}`,
                 );
                 check(
                     await page.evaluate(
