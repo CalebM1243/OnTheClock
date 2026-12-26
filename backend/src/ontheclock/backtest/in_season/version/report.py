@@ -47,7 +47,7 @@ class Verdict:
         return self.dummy.low > DUMMY_ABOVE
 
 
-def _seasons(league: str, seat: Mapping[str, Any]) -> SeatResult:
+def _seasons(league: str, seat: Mapping[str, Any], leave_out: str | None) -> SeatResult:
     weeks = seat["weeks"]
     seasons = {
         name: SeatSeason(
@@ -60,14 +60,24 @@ def _seasons(league: str, seat: Mapping[str, Any]) -> SeatResult:
             starts=seat["starts"][name],
         )
         for name, started in seat["arms"].items()
+        if name != leave_out
     }
-    positions = {player: Position(value) for player, value in seat["positions"].items()}
+    held = {player for season in seasons.values() for player in season.starts}
+    only_its = set(seat["starts"].get(leave_out, ())) - held if leave_out else set()
+    positions = {
+        player: Position(value)
+        for player, value in seat["positions"].items()
+        if player not in only_its
+    }
     return SeatResult(league, seat["seat"], seasons, True, positions)
 
 
-def seats(rows: Iterable[Mapping[str, Any]]) -> WaiverReport:
-    """Every competitive seat."""
-    results = [_seasons(row["league"], seat) for row in rows for seat in row.get("seats", ())]
+def seats(rows: Iterable[Mapping[str, Any]], *, leave_out: str | None = None) -> WaiverReport:
+    """Every competitive seat. ``leave_out``: an arm, and the players only it started, as
+    if it had never been replayed, so that an arm that decides nothing moves no range."""
+    results = [
+        _seasons(row["league"], seat, leave_out) for row in rows for seat in row.get("seats", ())
+    ]
     return WaiverReport(WaiverBacktestConfig(), (), results)
 
 
@@ -93,7 +103,7 @@ def _moves(rows: Sequence[Mapping[str, Any]], arm: str) -> str:
 
 
 def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) -> str:
-    report = seats(rows)
+    report = seats(rows, leave_out=lg.NO_FORECAST)  # the reported-only arm moves no other line
     if not report.results:
         raise SystemExit("question 7: no league had a competitive seat: no report")
     found = judge(report, own_numbers=own_numbers)
@@ -178,7 +188,7 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
         if live is not rg.NOTHING
         else "   live forecast (page's weights): not given"
     )
-    alone = difference(report, lg.VERSION, lg.NO_FORECAST)
+    alone = difference(seats(rows), lg.VERSION, lg.NO_FORECAST)
     out.append(
         f"   the version minus the same without the forecast: {alone.text()}"
         if alone is not rg.NOTHING

@@ -430,6 +430,51 @@ def test_what_the_forecast_adds_is_printed_whatever_the_verdict() -> None:
     assert (line + "not given") in report.text(old, own_numbers=False, sealed=False)
 
 
+def test_the_reported_only_arm_moves_no_other_line_of_the_report() -> None:
+    """The ranges count each start above an average start at the position, over every arm.
+    So one more arm would shift every range a little (seen on 2025 leagues: the second
+    step's low end +0.33 became +0.31). It is left out of all lines but its own."""
+    gains = {lg.VERSION: 3.0, lg.SUN: 2.0, lg.OWN: 1.0, lg.REAL: 1.0, lg.DUMMY: -2.0}
+
+    def made() -> list[dict[str, Any]]:
+        found = _made_rows(gains, noise=1.0)
+        for n, row in enumerate(found):  # the version starts another player than the rest
+            seat = row["seats"][0]
+            seat["arms"][lg.VERSION] = {f"v{n}": seat["arms"][lg.VERSION][f"p{n}"]}
+            seat["starts"][lg.VERSION] = {f"v{n}": 10}
+            seat["positions"][f"v{n}"] = "RB"
+        return found
+
+    without = made()
+    for row in without:
+        for saved in ("arms", "starts", "moves"):
+            del row["seats"][0][saved][lg.NO_FORECAST]
+    with_arm = made()
+    for n, row in enumerate(with_arm):
+        seat = row["seats"][0]
+        # in every other league the arm starts a far weaker player of its own
+        if n % 2:
+            seat["arms"][lg.NO_FORECAST] = {f"only{n}": 20.0 + n}
+            seat["starts"][lg.NO_FORECAST] = {f"only{n}": 10}
+            seat["positions"] = {f"only{n}": "RB", **seat["positions"]}
+    before = report.text(without, own_numbers=False, sealed=False).splitlines()
+    after = report.text(with_arm, own_numbers=False, sealed=False).splitlines()
+    assert before[-1].endswith("without the forecast: not given")
+    assert "without the forecast: " in after[-1]
+    assert "not given" not in after[-1]
+    assert before[:-1] == after[:-1]
+    for own in (False, True):
+        one = report.judge(report.seats(without), own_numbers=own)
+        other = report.judge(report.seats(with_arm, leave_out=lg.NO_FORECAST), own_numbers=own)
+        assert one == other
+    # all seats and their other arms are still there
+    kept = report.seats(with_arm, leave_out=lg.NO_FORECAST)
+    assert len(kept.results) == len(with_arm)
+    assert all(lg.NO_FORECAST not in r.seasons for r in kept.results)
+    assert all(not any(p.startswith("only") for p in r.positions) for r in kept.results)
+    assert any(p.startswith("only") for r in report.seats(with_arm).results for p in r.positions)
+
+
 def test_the_no_forecast_arm_is_the_version_on_wednesdays_plain_numbers(
     season: lg.Season, rows: dict[str, Any]
 ) -> None:

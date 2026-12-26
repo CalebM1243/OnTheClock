@@ -674,7 +674,12 @@ nothing in the report measured it. So the pass text is now "the lower floor and 
 together held (the forecast alone is not judged)", and one more arm is replayed and printed
 beside the others whatever the verdict, deciding nothing: "the version minus the same without
 the forecast". The verdict's arms, lines and logic are unchanged, and no action hangs on the
-second step.
+second step. The ranges count each start above an average start at the position over every
+arm of the report, so the new arm is left out of every line but its own: on 60 of the 2025
+tune leagues (208 competitive seats) the saved points, starts and moves of every other arm
+were byte for byte the same with it, and every other line of the report too (without that
+care the second step's range had moved from [+0.33, +2.59] to [+0.31, +2.59]). There the new
+line read +0.62 [-0.18, +1.42].
 
 **23 December 2026 (no 2026 league had been crawled): a reported-only row for an ESPN waiver version.**
 
