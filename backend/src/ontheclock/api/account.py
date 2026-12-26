@@ -45,8 +45,10 @@ from ontheclock.accounts import GOOGLE_KEY_HINT, Account, AccountNotFoundError, 
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_readings import DraftReadings, Pace, Platform
+from ontheclock.features import YAHOO_LEAGUES, feature_on
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.signin import SESSION_COOKIE
+from ontheclock.yahoo_accounts import YahooAccounts
 
 router = APIRouter(
     prefix="/api/v1",
@@ -169,9 +171,18 @@ async def delete_account(request: Request, body: DeleteRequest, response: Respon
 
 
 class SavedLeagueOut(DomainModel):
-    platform: Literal["sleeper", "espn"] | None = None
+    platform: Literal["sleeper", "espn", "yahoo"] | None = None
     league_id: str | None = None
     username: str | None = None
+
+
+async def _keeps_yahoo(request: Request, account_id: int) -> bool:
+    """A Yahoo league is kept and given out only while the ``yahoo_leagues`` feature is on
+    for the caller and their account is connected to Yahoo."""
+    accounts: YahooAccounts | None = getattr(request.app.state, "yahoo_accounts", None)
+    if accounts is None or not feature_on(request, YAHOO_LEAGUES):
+        return False
+    return await asyncio.to_thread(accounts.connected_at, account_id) is not None
 
 
 @router.get("/account/league", response_model=SavedLeagueOut)
@@ -180,14 +191,27 @@ async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
     store, account = await _own_account(request)
     response.headers["Cache-Control"] = "no-store"
     choice = await asyncio.to_thread(SavedLeagues(store).get, account.id)
-    return SavedLeagueOut() if choice is None else SavedLeagueOut(**choice.model_dump())
+    if choice is None or (
+        choice.platform == "yahoo" and not await _keeps_yahoo(request, account.id)
+    ):
+        return SavedLeagueOut()
+    return SavedLeagueOut(**choice.model_dump())
 
 
 @router.put("/account/league", status_code=204)
 async def save_league(request: Request, choice: LeagueChoice) -> None:
     """Keep the league chosen on this device, for the account's other devices."""
     store, account = await _own_account(request)
-    await asyncio.to_thread(SavedLeagues(store).save, account.id, choice)
+    leagues = SavedLeagues(store)
+    not_connected = HTTPException(status_code=409, detail="Yahoo isn't connected for this account.")
+    # A device that still remembers a Yahoo league must not bring it back after Disconnect.
+    if choice.platform == "yahoo" and not await _keeps_yahoo(request, account.id):
+        raise not_connected
+    await asyncio.to_thread(leagues.save, account.id, choice)
+    # Disconnected while it was being saved: the league goes with the connection.
+    if choice.platform == "yahoo" and not await _keeps_yahoo(request, account.id):
+        await asyncio.to_thread(leagues.forget_platform, account.id, "yahoo")
+        raise not_connected
 
 
 def note_draft_reading(

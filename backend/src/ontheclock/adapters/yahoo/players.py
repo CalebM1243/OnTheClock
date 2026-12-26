@@ -103,6 +103,10 @@ class YahooPlayerResolver:
         self._cache.clear()
         self.matched_by = dict.fromkeys(self.matched_by, 0)
 
+    def match_again(self, yahoo_id: int) -> None:
+        """The catalog now describes this player: match him afresh when next asked."""
+        self._cache.pop(yahoo_id, None)
+
     @property
     def unmatched(self) -> int:
         return self.matched_by["none"]

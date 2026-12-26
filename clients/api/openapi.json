@@ -5027,7 +5027,8 @@
      "platform": {
       "enum": [
        "sleeper",
-       "espn"
+       "espn",
+       "yahoo"
       ],
       "title": "Platform",
       "type": "string"
@@ -10256,7 +10257,8 @@
        {
         "enum": [
          "sleeper",
-         "espn"
+         "espn",
+         "yahoo"
         ],
         "type": "string"
        },
@@ -15504,6 +15506,308 @@
      "style"
     ],
     "title": "WrittenOut",
+    "type": "object"
+   },
+   "YahooAccountOut": {
+    "additionalProperties": false,
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "connected": {
+      "title": "Connected",
+      "type": "boolean"
+     },
+     "connectedAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connectedat"
+     },
+     "savedMarks": {
+      "default": 0,
+      "title": "Savedmarks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "available",
+     "connected"
+    ],
+    "title": "YahooAccountOut",
+    "type": "object"
+   },
+   "YahooConnect": {
+    "additionalProperties": false,
+    "properties": {
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "YahooConnect",
+    "type": "object"
+   },
+   "YahooLeagueFormat": {
+    "additionalProperties": false,
+    "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
+     "draftSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftslot"
+     },
+     "draftStart": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstart"
+     },
+     "draftStatus": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstatus"
+     },
+     "guillotine": {
+      "title": "Guillotine",
+      "type": "boolean"
+     },
+     "hasPlayers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasplayers"
+     },
+     "keepersUnset": {
+      "default": false,
+      "title": "Keepersunset",
+      "type": "boolean"
+     },
+     "kept": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kept"
+     },
+     "leagueKind": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LeagueKind"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "nothingToDecide": {
+      "default": false,
+      "title": "Nothingtodecide",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "scoringNotRead": {
+      "title": "Scoringnotread",
+      "type": "integer"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "unmatched": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Unmatched",
+      "type": "array"
+     }
+    },
+    "required": [
+     "guillotine",
+     "unmatched",
+     "scoringNotRead"
+    ],
+    "title": "YahooLeagueFormat",
+    "type": "object"
+   },
+   "YahooLeagueListed": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "teams": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teams"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "teams",
+     "season",
+     "status"
+    ],
+    "title": "YahooLeagueListed",
+    "type": "object"
+   },
+   "YahooSetupOut": {
+    "additionalProperties": false,
+    "description": "A Yahoo league for the draft prep pages.",
+    "properties": {
+     "league": {
+      "$ref": "#/components/schemas/LeagueFormat"
+     },
+     "leagueName": {
+      "title": "Leaguename",
+      "type": "string"
+     },
+     "scoringNotRead": {
+      "title": "Scoringnotread",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "pre_draft",
+       "drafting",
+       "in_season",
+       "complete"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "teamName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teamname"
+     },
+     "unread": {
+      "items": {
+       "enum": [
+        "slot",
+        "draft_date",
+        "budget"
+       ],
+       "type": "string"
+      },
+      "title": "Unread",
+      "type": "array"
+     }
+    },
+    "required": [
+     "league",
+     "leagueName",
+     "status",
+     "unread",
+     "scoringNotRead"
+    ],
+    "title": "YahooSetupOut",
     "type": "object"
    }
   }
@@ -20796,6 +21100,95 @@
     ]
    }
   },
+  "/api/v1/yahoo/account": {
+   "delete": {
+    "description": "Works with the feature switched off too: what was kept can always be removed.",
+    "operationId": "disconnect_yahoo_api_v1_yahoo_account_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/YahooAccountOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Disconnect Yahoo",
+    "tags": [
+     "yahoo leagues"
+    ]
+   },
+   "get": {
+    "operationId": "yahoo_account_api_v1_yahoo_account_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/YahooAccountOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Yahoo Account",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/account/connect": {
+   "post": {
+    "description": "``back``: which of our two pages a yes at Yahoo leads to.",
+    "operationId": "connect_yahoo_api_v1_yahoo_account_connect_post",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "back",
+      "required": false,
+      "schema": {
+       "default": "account",
+       "enum": [
+        "account",
+        "league"
+       ],
+       "title": "Back",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/YahooConnect"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Connect Yahoo",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
   "/api/v1/yahoo/feeds": {
    "post": {
     "description": "Start following a Yahoo draft for the extension in its draft room.",
@@ -21081,6 +21474,1003 @@
     "summary": "Feed Presence",
     "tags": [
      "yahoo"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues": {
+   "get": {
+    "operationId": "yahoo_leagues_api_v1_yahoo_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/YahooLeagueListed"
+         },
+         "title": "Response Yahoo Leagues Api V1 Yahoo Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Yahoo Leagues",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/draft-report": {
+   "get": {
+    "operationId": "yahoo_draft_report_api_v1_yahoo_leagues__league_id__draft_report_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonDraftReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Draft Report",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/format": {
+   "get": {
+    "operationId": "yahoo_format_api_v1_yahoo_leagues__league_id__format_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/YahooLeagueFormat"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Format",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/keepers": {
+   "get": {
+    "description": "The person's own players, for the keeper calculator. Yahoo doesn't say what a\nkeeper costs, so none is given for a team that has players. Before the draft the new\nseason's team is empty: then last season's team is read, each player with the round\n(or price) it drafted him at. Nothing is kept.",
+    "operationId": "yahoo_keepers_api_v1_yahoo_leagues__league_id__keepers_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueReadOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Keepers",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/last-week": {
+   "get": {
+    "operationId": "yahoo_last_week_api_v1_yahoo_leagues__league_id__last_week_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LastWeekAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Last Week",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/lineup": {
+   "get": {
+    "operationId": "yahoo_lineup_api_v1_yahoo_leagues__league_id__lineup_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LineupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Lineup",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/lineup/matchup": {
+   "get": {
+    "operationId": "yahoo_matchup_api_v1_yahoo_leagues__league_id__lineup_matchup_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Matchup",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/playoff-odds": {
+   "get": {
+    "operationId": "yahoo_playoff_odds_api_v1_yahoo_leagues__league_id__playoff_odds_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffOdds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Playoff Odds",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/power": {
+   "get": {
+    "operationId": "yahoo_power_api_v1_yahoo_leagues__league_id__power_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PowerRankings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Power",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/rivalries": {
+   "get": {
+    "operationId": "yahoo_rivalries_api_v1_yahoo_leagues__league_id__rivalries_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Rivalries",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/scouting": {
+   "get": {
+    "description": "How the league's managers drafted in the seasons the person can see. Kept in\nmemory with the rest of what was read for them; it feeds no pick prediction.",
+    "operationId": "yahoo_scouting_api_v1_yahoo_leagues__league_id__scouting_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScoutingReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Scouting",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/setup": {
+   "get": {
+    "operationId": "yahoo_setup_api_v1_yahoo_leagues__league_id__setup_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/YahooSetupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Setup",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/story": {
+   "get": {
+    "operationId": "yahoo_story_api_v1_yahoo_leagues__league_id__story_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 22,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeekStory"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Story",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/trade-analysis": {
+   "post": {
+    "operationId": "yahoo_trade_analysis_api_v1_yahoo_leagues__league_id__trade_analysis_post",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeAnalysisOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Trade Analysis",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/trade-ideas": {
+   "post": {
+    "operationId": "yahoo_trade_ideas_api_v1_yahoo_leagues__league_id__trade_ideas_post",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeIdeasRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeIdeasOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Trade Ideas",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/trade-league": {
+   "get": {
+    "operationId": "yahoo_trade_league_api_v1_yahoo_leagues__league_id__trade_league_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeLeagueOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Trade League",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/trade-offers": {
+   "get": {
+    "description": "What the person marked in this league. Nothing is ever sent to Yahoo.",
+    "operationId": "yahoo_trade_offers_api_v1_yahoo_leagues__league_id__trade_offers_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,4}$",
+       "title": "Team",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OffersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Trade Offers",
+    "tags": [
+     "yahoo leagues"
+    ]
+   },
+   "put": {
+    "operationId": "yahoo_mark_offer_api_v1_yahoo_leagues__league_id__trade_offers_put",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OfferIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OfferIn"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Mark Offer",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/trade-offers/{idea}": {
+   "delete": {
+    "operationId": "yahoo_undo_offer_api_v1_yahoo_leagues__league_id__trade_offers__idea__delete",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "idea",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{64}$",
+       "title": "Idea",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Undo Offer",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/transactions": {
+   "get": {
+    "operationId": "yahoo_transactions_api_v1_yahoo_leagues__league_id__transactions_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TransactionCard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Transactions",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/waivers": {
+   "get": {
+    "operationId": "yahoo_waivers_api_v1_yahoo_leagues__league_id__waivers_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Refresh",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverAdvice"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Waivers",
+    "tags": [
+     "yahoo leagues"
     ]
    }
   },
