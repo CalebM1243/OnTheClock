@@ -315,6 +315,7 @@ describe("LeagueApp", () => {
 
   it("shows the remembered league's name on top, and the chooser only when asked", async () => {
     const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     const { fetch } = server();
     app(store, fetch);
@@ -329,6 +330,15 @@ describe("LeagueApp", () => {
     expect(screen.getByLabelText("Sleeper league link or number")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^ESPN/ }));
     expect(screen.getByRole("button", { name: /^Sleeper/ })).toBeTruthy();
+  });
+
+  it("asks to sign in with the page's one card when Waivers' answer needs it", async () => {
+    // The card notes the open tab for after the sign-in; a form inside the tab did not.
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
+    app(store, server().fetch);
+    await screen.findByRole("heading", { name: "Sign in to see your league" });
+    expect(screen.queryByRole("group", { name: "Section" })).toBeNull();
   });
 
   it("fades the edge of the section buttons while more are past it", async () => {
