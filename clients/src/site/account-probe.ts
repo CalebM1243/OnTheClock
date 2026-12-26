@@ -11,6 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
 import { noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
+import { fetchEarly } from "../core/early";
 import { seenMark } from "../league/choice";
 
 export interface AccountProbe {
@@ -108,7 +109,7 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
 
 /** The shared answer (null: the server can't say). Never throws. */
 export function probeAccount(
-  fetchFn: ProbeFetch | undefined = typeof fetch === "function" ? fetch : undefined,
+  fetchFn: ProbeFetch | undefined = typeof fetch === "function" ? fetchEarly : undefined,
   timeoutMs = PROBE_TIMEOUT_MS,
 ): Promise<AccountProbe | null> {
   if (pending !== null) return pending;

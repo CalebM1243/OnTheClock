@@ -40,6 +40,7 @@ import type { Readings } from "../site/draft-reading";
 import { startHref } from "../site/account-probe";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
+import { loadPlatform } from "../league/choice";
 import { wasRead } from "../league/draft-state";
 import { leagueIdFromInput } from "../league/load";
 import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
@@ -342,6 +343,18 @@ function useDraftBox(pasted: string | null | undefined, last: string | null) {
   return useState(pasted ?? (last === null || ESPN_FEED_ID.test(last) ? "" : last));
 }
 
+/**
+ * A Sleeper league's own draft comes first: the ESPN note goes under the link box.
+ * The league page's choice says so at once; the saved setup, read later, has the last word.
+ */
+function isSleeper(
+  league: ReturnType<typeof useLeagueKind>,
+  setup: { readonly leagueId: string | null; readonly storage: TextStore },
+): boolean {
+  if (league !== null) return league.platform === "sleeper";
+  return setup.leagueId !== null && loadPlatform(setup.storage) === "sleeper";
+}
+
 function Setup(props: {
   readonly serverUrl: string;
   readonly readFeeds: ReadFeeds | undefined;
@@ -366,7 +379,7 @@ function Setup(props: {
   // The key to ask our server with ("" for a sign-in), or null while there is no way in.
   const way = signedIn || (sent !== "" && sent.length <= 512) ? sent : null;
   const league = useLeagueKind(props.storage);
-  // A Sleeper league's own draft comes first: the ESPN note goes under the link box.
+  const sleeper = isSleeper(league, props);
   const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
   // A device with a way in has the sign-in at the foot; a key turned away brings it back up.
   const known = signedIn || props.remembered.token.trim() !== "";
@@ -396,7 +409,7 @@ function Setup(props: {
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
         <GetReadyLineLater storage={props.storage} load={props.loadReadings} token={way} />
-        <Place at="top" away={league?.platform === "sleeper"}>
+        <Place at="top" away={sleeper}>
           {espn}
         </Place>
         <FollowLeague
@@ -414,7 +427,7 @@ function Setup(props: {
         <button type="submit" disabled={reading}>
           Follow the draft
         </button>
-        <Place at="foot" away={league?.platform === "sleeper"}>
+        <Place at="foot" away={sleeper}>
           {espn}
         </Place>
         <Place at="foot" away={placed} quiet>

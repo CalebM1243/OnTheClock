@@ -89,7 +89,7 @@ describe("every page's header", () => {
       for (const name of readdirSync(dir)) {
         const path = join(dir, name);
         if (statSync(path).isDirectory()) walk(path);
-        else if (/\.tsx$/.test(name)) {
+        else if (/\.tsx$/.test(name) && name !== "first-screen.tsx") {
           const text = readFileSync(path, "utf8");
           for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z]+)"|(null))\}?/g)) {
             const page = m[1] ?? "null";

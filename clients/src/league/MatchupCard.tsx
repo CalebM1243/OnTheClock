@@ -310,17 +310,17 @@ function withRound(lineup: LineupOut, result: string): string {
 
 /** Who has done most to move the chance since then ("Tony Pollard +8.4"), and how far it has
  * come. Heard as the end of the chance's own sentence. */
-function Move({ moved }: { readonly moved: Moved }): JSX.Element {
+function Move({ moved, held }: { readonly moved: Moved; readonly held: boolean }): JSX.Element {
   const { who, up } = moved;
   return (
     <>
       {who !== null && (
-        <span class="otl-scorer" aria-hidden="true">
+        <span class="otl-scorer" data-held={held} aria-hidden="true">
           <span class="otl-scorer-name">{who.name}</span>
           <span data-up={up}>{`+${who.by.toFixed(1)}`}</span>
         </span>
       )}
-      <span class="otl-moved" data-up={up} aria-hidden="true">
+      <span class="otl-moved" data-up={up} data-held={held} aria-hidden="true">
         {movedWords(moved)}
       </span>
     </>
@@ -351,6 +351,8 @@ function Verdict(props: {
   /** ", up from 58% at noon": the end of the first sentence, for a screen reader. */
   readonly heard: string;
   readonly moved: Moved | null;
+  /** The move only keeps its room (an answer from the last visit). */
+  readonly held: boolean;
 }): JSX.Element | null {
   const { heard, moved } = props;
   const words = said(props.lineup, props.changes, props.pickup);
@@ -372,7 +374,7 @@ function Verdict(props: {
           </>
         )}
       </span>
-      {moved !== null && <Move moved={moved} />}
+      {moved !== null && <Move moved={moved} held={props.held} />}
       {split < rest.length && <span class="otl-odds-more">{rest.slice(split)}</span>}
     </p>
   );
@@ -380,14 +382,13 @@ function Verdict(props: {
 
 /** A win or a lead lights the card, a loss or being behind leaves it plain; a tie, or a week
  * without scores, neither. The title fills it. */
-function litMarks(lineup: LineupOut): {
-  "data-won"?: boolean;
-  "data-ahead"?: boolean;
-  "data-title"?: true;
-} {
+function litMarks(
+  lineup: LineupOut,
+  held: boolean,
+): { "data-won"?: boolean; "data-ahead"?: boolean; "data-title"?: true } {
   const result = resultText(lineup);
   if (result === null) {
-    const ahead = leadOf(lineup)?.ahead ?? null;
+    const ahead = held ? null : (leadOf(lineup)?.ahead ?? null);
     return ahead === null ? {} : { "data-ahead": ahead };
   }
   if (result === "You tied.") return {};
@@ -415,13 +416,16 @@ const heardWords = (moved: Moved): string =>
     moved.who === null ? "" : `, with ${moved.who.by.toFixed(1)} more from ${moved.who.name}`
   }`;
 
-/** How far the chance has come since today's first look. Not said beside the green "with
- * changes" part, after the last game, or of an older read. */
-function useMoved(lineup: LineupOut, bar: Bar, stage: Stage): Moved | null {
+/** How far the chance has come since today's first look. `held`: an answer kept from the
+ * last visit, whose move only keeps its room, so the card doesn't jump when the new one is in.
+ * Not said beside the green "with changes" part, after the last game, or of an older read. */
+function useMoved(lineup: LineupOut, bar: Bar, stage: Stage, kept: boolean) {
   const whose = useContext(ChanceContext);
-  if (bar === null || stage === "final" || stage === "read") return null;
-  const found = movedSince(whose, lineup, bar.now);
-  return bar.best > bar.now ? null : found;
+  if (bar === null || stage === "final" || stage === "read")
+    return { moved: null, shown: null, held: false };
+  const found = movedSince(whose, lineup, bar.now, undefined, !kept);
+  const moved = bar.best > bar.now ? null : found;
+  return { moved, shown: kept ? null : moved, held: kept };
 }
 
 /** The tag's few words. With no score known the card's big numbers are projections, so they
@@ -459,6 +463,8 @@ export function ScoresNote({ lineup }: { readonly lineup: LineupOut | null }): J
 function StageTag(props: {
   readonly lineup: LineupOut;
   readonly stage: Stage;
+  /** It keeps its room without being seen, so the heading doesn't move when it comes. */
+  readonly held: boolean;
 }): JSX.Element | null {
   const lead = leadOf(props.lineup);
   const short = useShort();
@@ -472,6 +478,7 @@ function StageTag(props: {
       ref={tag}
       class="otl-stage"
       data-ahead={lead?.ahead ?? undefined}
+      {...(props.held ? { "data-held": true, "aria-hidden": "true" } : {})}
       data-read={old !== null || undefined}
     >
       {lead !== null && <span class="ot-sr">Live. </span>}
@@ -510,6 +517,8 @@ function Head(props: {
   readonly lineup: LineupOut;
   readonly title: string | undefined;
   readonly stage: Stage;
+  /** The stage tag only keeps its room (an answer from the last visit). */
+  readonly held: boolean;
   readonly aside: ComponentChildren;
 }): JSX.Element {
   const { lineup, title, stage } = props;
@@ -531,7 +540,7 @@ function Head(props: {
           {round !== null && ` · ${round}`}
         </h2>
       )}
-      <StageTag lineup={lineup} stage={stage} />
+      <StageTag lineup={lineup} stage={stage} held={props.held} />
       {props.aside}
       <RoundNote of={playoffs} />
     </div>
@@ -551,6 +560,10 @@ export function MatchupCard(props: {
   readonly children?: ComponentChildren;
   /** Small, at the right end of the heading: costs no height. */
   readonly aside?: ComponentChildren;
+  /** The last visit's answer: its scores aren't live until the new one is in. */
+  readonly kept?: boolean;
+  /** The last visit's numbers: the odds are greyed until new ones are in. */
+  readonly old?: boolean;
   /** The league's site, named once a guillotine week is decided. */
   readonly site?: Site | undefined;
   /** On Lineup: the same facts in less height, This week being the page about the score. */
@@ -561,28 +574,36 @@ export function MatchupCard(props: {
   const gap = stage === "final" ? "" : gapLine(lineup, changes);
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
-  const moved = useMoved(lineup, bar, stage);
+  const { moved, shown, held } = useMoved(lineup, bar, stage, props.kept === true);
   const left = leftLine(lineup, moved !== null);
   return (
     <section
       class="ots-card otl-match"
       data-small={props.small === true ? "true" : undefined}
       data-stage={stage}
-      {...litMarks(lineup)}
+      {...litMarks(lineup, props.kept === true)}
+      data-old={props.old === true ? "true" : undefined}
       {...(props.title === undefined
         ? { "aria-label": `Week ${lineup.week} matchup` }
         : { "aria-labelledby": "otl-lineup-title" })}
     >
-      <Head lineup={lineup} title={props.title} stage={stage} aside={props.aside} />
+      <Head
+        lineup={lineup}
+        title={props.title}
+        stage={stage}
+        held={props.kept === true && stage === "live"}
+        aside={props.aside}
+      />
       <Sides lineup={lineup} stage={stage} />
       <Verdict
         lineup={lineup}
         changes={changes}
         pickup={props.pickup === true}
-        heard={moved === null ? "" : heardWords(moved)}
+        heard={shown === null ? "" : heardWords(shown)}
         moved={moved}
+        held={held}
       />
-      {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={moved} />}
+      {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={shown} />}
       {standing !== null && <p class="otl-standing">{standing}</p>}
       {left !== "" && (
         // Names take the card's width, with the link under them.

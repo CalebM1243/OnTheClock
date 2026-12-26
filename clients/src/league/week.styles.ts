@@ -9,7 +9,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
@@ -56,6 +56,10 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* A time in the tag is longer than its other words: with large text it takes two lines. */
 .otl-stage[data-read] { flex: 0 1 auto; min-width: 0; white-space: normal; }
 .ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
+/* Nothing to see in it, or only the line for screen readers: it takes no gap. */
+.otl-weeknotice:not(:has(> :not(.otl-sr))) { position: absolute; }
+.otl-weeknotice p { margin: 0; }
+.otl-stage[data-held] { visibility: hidden; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"] { background: var(--ot-raised); color: var(--ot-text); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
@@ -125,6 +129,10 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-scorer > [data-up="true"] { color: var(--ot-good); }
 .otl-moved { margin-left: auto; color: var(--ot-bad); font-size: var(--ot-text-sm); white-space: nowrap; }
 .otl-moved[data-up="true"] { color: var(--ot-good); }
+.otl-scorer[data-held="true"], .otl-moved[data-held="true"] { visibility: hidden; }
+/* The odds of the last visit, until the new ones are in. */
+.otl-match[data-old] .otl-chance { filter: grayscale(1); opacity: 0.55; }
+.ots-card.otl-match[data-old] .otl-odds-line strong, .otl-lineup[data-old] .otl-job-span { color: var(--ot-muted); }
 @media (forced-colors: active) { .otl-chance { border: 1px solid CanvasText; } .otl-chance-now, .otl-chance-gain, .otl-chance-moved { forced-color-adjust: none; } .otl-crest { border-color: CanvasText; } }
 /* On the matchup the bar is flat, with a mark at even odds. */
 .otl-match .otl-chance { height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); box-shadow: inset 0 0 0 1px var(--ot-line); overflow: visible; }

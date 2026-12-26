@@ -689,7 +689,7 @@ function LeaguePage(
   return (
     <KeyContext.Provider value={useKey}>
       <LeaguePictures {...props} {...pictured}>
-        <div class="ots-frame" ref={frame}>
+        <div class="ots-frame" ref={frame} data-view={view}>
           <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
           <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
           {view === LEAGUES_ID ? (

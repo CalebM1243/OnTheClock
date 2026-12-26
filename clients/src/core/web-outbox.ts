@@ -1,5 +1,6 @@
 /** The `Outbox` of a page of the site: posts straight to the server it came from, with
  * the session cookie, or the key kept in this browser where that is how it signs in. */
+import { browserStore } from "../site/browser-store";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { fromForPath } from "../site/problem-path";
 import type { Outbox } from "./reports";
@@ -35,18 +36,7 @@ function post(path: string, body: unknown, token: string): void {
   }).catch(() => undefined);
 }
 
-/** A browser that blocks storage throws at the first touch of it. */
-const NOWHERE: TextStore = { getItem: () => null, setItem: () => {} };
-
-function browserKeeps(): TextStore {
-  try {
-    return localStorage;
-  } catch {
-    return NOWHERE;
-  }
-}
-
-export function webOutbox(storage: TextStore = browserKeeps()): Outbox {
+export function webOutbox(storage: TextStore = browserStore()): Outbox {
   const token = (): string => loadRemembered(storage).token;
   return {
     base: `${location.origin}/app/`,

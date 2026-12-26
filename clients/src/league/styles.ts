@@ -64,6 +64,9 @@ export const LEAGUE_CSS = `
 .otl-tabs[data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+/* The first grey card is as tall as the matchup card that takes its place. */
+.ots-frame[data-view="week"] .ots-skel-card, :root[data-tab="week"] .otc-first-known .ots-skel-card { min-height: 230px; }
+.ots-frame[data-view="lineup"] .ots-skel-card, :root[data-tab="lineup"] .otc-first-known .ots-skel-card { min-height: 285px; }
 .otl-bar { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-bar-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-bar-text { flex: 1 1 9em; display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }

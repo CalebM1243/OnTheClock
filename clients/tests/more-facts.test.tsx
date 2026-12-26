@@ -31,7 +31,7 @@ const LEAGUE = "1180208371531350016";
 const TOKEN = "league-token-0123456789";
 
 class Store implements TextStore {
-  readonly data = new Map<string, string>();
+  readonly data = new Map([["ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN })]]);
   getItem(key: string): string | null {
     return this.data.get(key) ?? null;
   }

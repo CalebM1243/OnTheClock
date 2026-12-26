@@ -7,7 +7,7 @@
  */
 import { useContext, useEffect, useState } from "preact/hooks";
 
-import { answerId, ownerKnown, type Whose } from "./kept";
+import { answerId, keepId, ownerKnown, type Whose } from "./kept";
 import { keepAnswer, lastAnswer } from "./last-answer";
 import { espnLeagueNow, loadChoice, type Platform } from "./load";
 import { MoreHome } from "./more-home";
@@ -47,7 +47,7 @@ function kept(whose: Whose, now: number): Facts {
 
 /** Adds a page's headlines to the league's record. */
 export function keepLines(whose: Whose, lines: Lines, now: number): void {
-  const id = answerId(whose, WHAT);
+  const id = keepId(whose, WHAT);
   if (id === null) return;
   const all: Record<string, Fact | null> = { ...kept(whose, now) };
   for (const [page, line] of Object.entries(lines))

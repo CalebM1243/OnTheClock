@@ -12,23 +12,25 @@ export const BOOT_CSS = `<style>
 :where(html,body){margin:0;background:#1a1210}
 @media(prefers-color-scheme:light){:where(:root:not([data-theme=dark])),:where(:root:not([data-theme=dark]) body){background:#f5efe3}}
 :where(:root[data-theme=light]),:where(:root[data-theme=light] body){background:#f5efe3}
-.otc-boot{box-sizing:border-box;min-height:100vh;padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
+.otc-boot{display:block;box-sizing:border-box;min-height:100vh;padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));background:#1a1210;color:#f8f1e6;font:16px/1.5 system-ui,-apple-system,sans-serif}
 @media(prefers-color-scheme:light){:root:not([data-theme=dark]) .otc-boot{background:#f5efe3;color:#2a1911}}
 :root[data-theme=light] .otc-boot{background:#f5efe3;color:#2a1911}
 .otc-boot:not(:only-child){display:none}
-.otc-boot p{margin:0 0 12px}
+.otc-boot-first,.otc-boot-slow p{margin:0 0 12px}
 .otc-boot-first,.otc-boot-slow{opacity:0;visibility:hidden;animation:otc-boot-show 0s forwards}
 .otc-boot-first{animation-delay:1s}
 .otc-boot-slow{animation-delay:8s}
-.otc-boot a{display:inline-block;padding:12px 20px;border-radius:8px;background:#ffb224;color:#1f1204;font-weight:600;text-decoration:none}
+.otc-boot-slow a{display:inline-block;padding:12px 20px;border-radius:8px;background:#ffb224;color:#1f1204;font-weight:600;text-decoration:none}
 @keyframes otc-boot-show{to{opacity:1;visibility:visible}}
 </style>`;
 
+// A tag of its own, so the app never takes the placeholder over as one of its own <div>s
+// (Preact re-uses what it finds in the page): it is removed whole.
 export const BOOT_APP =
-    '<main id="app"><div class="otc-boot" data-boot>' +
+    '<main id="app"><otc-boot class="otc-boot" data-boot>' +
     '<p class="otc-boot-first" role="status">Opening Handcuff…</p>' +
     '<div class="otc-boot-slow"><p>This is taking long. Your signal may be weak.</p>' +
-    '<a href="" data-boot-reload>Reload</a></div></div></main>';
+    '<a href="" data-boot-reload>Reload</a></div></otc-boot></main>';
 
 /**
  * The page with the placeholder and the guard script. `path`: where the page sits in the

@@ -913,7 +913,8 @@ export function LeagueBar(
       <div class="otl-bar-line">
         <div class="otl-bar-text">
           {props.children}
-          <p>
+          {/* An ESPN league's name and season take two lines: room for them while they load. */}
+          <p style={!sleeper && espn === null ? { minHeight: "2lh" } : undefined}>
             <strong>{title}</strong> <span>{where}</span>
           </p>
           {espn !== null && !sleeper && (

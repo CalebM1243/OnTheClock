@@ -1,4 +1,5 @@
 /** The account page: glue between the browser and `AccountApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { AccountApp } from "./AccountApp";
@@ -15,7 +16,7 @@ if (host !== null) {
     <AccountApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       alertsFetch={(url, init) => fetch(url, init)}
     />,
     host,

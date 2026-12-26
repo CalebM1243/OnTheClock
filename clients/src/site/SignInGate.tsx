@@ -10,19 +10,28 @@ import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
 import { keepReturn, returnTab } from "./return-tab";
+import { wasSignedIn } from "./signed-in-note";
 import { Skeleton } from "./Skeleton";
 
 /** Whether to draw `SignInPage` in place of the page: the server asked for a key, Google
  * sign-in is offered and this browser has neither a session nor a key, or (with no key)
- * the server hasn't said yet, so that the page never shows and then vanishes. A page that
- * already has the person's league (`known`) doesn't wait for that answer: on a weak signal
- * it takes seconds, and this browser is nearly always signed in. */
+ * the server hasn't said yet, so that the page never shows and then vanishes. A browser
+ * that was signed in last time, or has the person's league (`known`), doesn't wait for
+ * that answer: on a weak signal it takes seconds, and it is nearly always still signed in. */
 export function useSignedOut(token: string, asked: boolean, known = false): boolean {
   const probe = useProbeState();
   if (asked) return true;
   if (token !== "") return false;
-  if (probe === undefined) return !known;
+  if (probe === undefined) return !known && !signedInBefore();
   return probe?.google === true && !probe.signedIn;
+}
+
+function signedInBefore(): boolean {
+  try {
+    return wasSignedIn(window.localStorage);
+  } catch {
+    return false; // blocked storage
+  }
 }
 
 /** Drawn where a part of a page learns the server wants a key: tells the page, which then
@@ -68,6 +77,9 @@ const WORDS = {
 } as const;
 
 export type GatedPage = keyof typeof WORDS;
+
+/** The title over the sign-in card. */
+export const gateTitle = (page: GatedPage): string => WORDS[page][0];
 
 /** A closed door with its handle: ours, drawn in the text color. */
 function Door(): JSX.Element {

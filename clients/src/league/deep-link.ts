@@ -11,7 +11,7 @@ import {
   validUsername,
   leagueIdFromInput,
   loadChoice,
-} from "./load";
+} from "./choice";
 
 export interface DeepLink {
   /** "leagues" is "Your leagues" (LEAGUES_ID): an alert about several of them. */

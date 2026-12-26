@@ -219,6 +219,15 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   carries the title, description and share picture; the backend serves `/robots.txt`, which lists
   only the front page, guide, privacy and terms. The share picture's address is relative
   (`/app/share.png`) because no web address is in the repo yet: once there is one, make it absolute.
+- **Opening fast on a phone.** Four parts, each of which the page works without. (1) The build
+  draws every page's header, title and grey shapes into its HTML (`src/site/first-screen.tsx`,
+  `scripts/first-screen-plugin.mjs`): change a page's title and `tests/e2e/first-screen.e2e.mjs`
+  asks for the same change there. (2) `src/site/early-start.ts`, a small script ahead of the
+  page's own code, asks for the first answers, and `fetchEarly` (`src/core/early.ts`) hands them
+  over once: a page's `fetch` prop should be `fetchEarly`. (3) Lineup, Waivers and This week open
+  on the last visit's answer (`src/league/kept.ts`) with its time beside it. (4) Three seconds
+  after a page is up, the code of This week and the draft page is fetched (`next.json`), never
+  on a weak signal or during a draft.
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's

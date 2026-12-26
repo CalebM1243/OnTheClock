@@ -78,6 +78,7 @@ import {
 } from "./NewsAlerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
+import { keptAdvice } from "./kept";
 import { Loading } from "./Loading";
 import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
 import { WAIVERS_CSS } from "./waivers.styles";
@@ -109,6 +110,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     now,
     // In a news window the server says how soon its news may have moved on.
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
+    kept: choice === null ? null : keptAdvice({ storage, token, platform: "sleeper", ...choice }),
   });
   const retry = read.refresh;
   const news = useNews(
@@ -208,6 +210,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
         : loadEspnAdvice(fetch, serverUrl, token, leagueId),
     now,
+    kept:
+      leagueId === null
+        ? null
+        : keptAdvice({ storage, token, platform: "espn", leagueId, username: null }),
   });
   const { loaded } = read;
   const news = useNews(

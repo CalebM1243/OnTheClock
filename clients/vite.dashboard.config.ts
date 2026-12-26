@@ -5,6 +5,8 @@ import { defineConfig } from "vite";
 
 import { appHeadPlugin } from "./scripts/app-head-plugin.mjs";
 import { bootGuardPlugin } from "./scripts/boot-guard-plugin.mjs";
+import { earlyStartPlugin } from "./scripts/early-start-plugin.mjs";
+import { firstScreenPlugin } from "./scripts/first-screen-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
 import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
@@ -42,10 +44,13 @@ export default defineConfig({
     preact(),
     buildIdPlugin(import.meta.dirname),
     bootGuardPlugin(),
+    firstScreenPlugin(),
     drawnPagePlugin(),
     appHeadPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
+    // After the color script: it names files on its tag.
+    earlyStartPlugin(),
     fontsPlugin(),
     searchHeadPlugin(),
   ],
@@ -79,6 +84,8 @@ export default defineConfig({
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
+        // Not a page: the small script earlyStartPlugin puts at the top of every page.
+        early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },
     },
   },

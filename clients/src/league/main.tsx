@@ -1,4 +1,5 @@
 /** The waiver page: glue between the browser and `LeagueApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -39,7 +40,7 @@ if (host !== null) {
     <LeagueApp
       serverUrl={location.origin}
       storage={tabLeague(window, browserStore(), wasReloaded)}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       now={() => Date.now()}
       links={links}
       startHash={location.hash}

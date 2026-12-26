@@ -1,4 +1,5 @@
 /** The strategies page: glue between the browser and `StrategiesApp`. */
+import { fetchEarly } from "../core/early";
 import type { Strategies } from "../core/api.gen";
 import { drawnData, start } from "../site/drawn";
 import { guarded } from "../site/Guard";
@@ -14,7 +15,7 @@ if (host !== null) {
         drawn={drawnData() as Strategies | null}
         serverUrl={location.origin}
         storage={browserStore()}
-        fetch={(url, init) => fetch(url, init)}
+        fetch={fetchEarly}
       />,
     ),
   );
