@@ -118,6 +118,11 @@ export function loadDraftRecord(store: TextStore, ask: RecordAsk): DraftRecord |
   return found;
 }
 
+/** The drafts this device saw to their end. */
+export function draftsSeenDone(store: TextStore): readonly string[] {
+  return readAll(store).map((record) => record.draftId);
+}
+
 /** The extension reads a league the moment its draft ends, and ESPN may not show the teams
  * yet: a read this soon after the draft that has none doesn't mean the draft was undone. */
 export const TEAMS_SETTLE_MS = 2 * 3_600_000;

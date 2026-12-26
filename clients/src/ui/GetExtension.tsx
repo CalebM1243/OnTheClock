@@ -12,7 +12,8 @@ export function GetExtension(): JSX.Element {
       ESPN leagues are read by Handcuff's Chrome extension, which you install once on a computer.{" "}
       <a
         href={EXTENSION_PAGE}
-        style={{ display: "inline-flex", minHeight: "44px", alignItems: "center" }}
+        // Tall enough for a finger without pushing the lines of the paragraph apart.
+        style={{ display: "inline-block", padding: "12px 0", margin: "-12px 0" }}
       >
         Get the extension
       </a>
