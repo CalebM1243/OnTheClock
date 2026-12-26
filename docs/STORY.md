@@ -158,7 +158,9 @@ a **copy for your own AI** (the facts and instructions). No model, no cost.
   shows the same text; each situation has 7 wordings, more than a 14-team league has
   games, so one week never repeats a wording. Change a sentence in the tables of
   `builtin.py` and the page, the chat copy and the tests follow.
-* **Team names** are cut to 18 characters in the sentences (the facts keep them whole);
+* **Team names** are cut to 28 characters in the page's sentences and in the chat copy
+  (the facts keep them whole); the chat copy cuts them to 18 when its lines would not
+  all fit otherwise;
   two teams whose names would read the same after the cut get their team number added.
   In the AI copy they are whole and cleaned of `<`, `>`, line breaks, direction marks
   and runs of dashes (the markers are made of dashes), sit between

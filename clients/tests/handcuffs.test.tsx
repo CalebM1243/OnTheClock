@@ -89,6 +89,16 @@ describe("the list", () => {
     await waitFor(() => expect(container.querySelectorAll(".oth-row")).toHaveLength(1));
   });
 
+  it("keeps the search box's room while it reads, and lets it go when no list comes", async () => {
+    let fail: (reason: Error) => void = () => undefined;
+    const pending = new Promise<Response>((_, reject) => (fail = reject));
+    const { container } = render(<HandcuffsApp serverUrl="" fetch={() => pending} />);
+    expect(container.querySelector(".oth-find")).not.toBeNull();
+    fail(new Error("offline"));
+    await waitFor(() => expect(container.querySelector(".oth-find")).toBeNull());
+    expect(container.textContent).toContain(NO_LIST);
+  });
+
   it("takes only a whole answer", async () => {
     expect(looksLikeList(LIST)).toBe(true);
     expect(looksLikeList({ row: "<li></li>" })).toBe(false);
