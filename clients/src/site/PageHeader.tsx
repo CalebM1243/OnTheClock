@@ -2,7 +2,7 @@
  * The header every dashboard page starts with: the logo, Handcuff and the site menu,
  * then the page's title (`PageTitle`, the page's one `h1`). One component so every page's
  * header is the same size and shape.
- * A page of a group (Prep, Results) is named by its group, and a row of links to the
+ * A page of a group (Prep, How it did) is named by its group, and a row of links to the
  * group's pages sits between the header and the title, in the same place on every page, with the page you are on marked: the pages stay
  * separate, each at its own address.
  */
