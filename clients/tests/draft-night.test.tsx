@@ -44,7 +44,7 @@ function league(leagueId: string, extra: Partial<SleeperUserLeague> = {}): Sleep
     previousLeagueId: null,
     lastSeason: false,
     ...extra,
-  } as SleeperUserLeague;
+  };
 }
 
 /** The page as someone who last opened the league that drafts later. */

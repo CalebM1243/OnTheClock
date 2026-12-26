@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -43,7 +43,7 @@ def _league(fake: FakeSleeperAPI) -> None:
     fake.responses["/user/Cleo"] = {"user_id": "999", "username": "cleo"}
 
 
-def _get(path: str = PATH, **settings: Any) -> httpx.Response:
+def _get(path: str = PATH, **settings: Any) -> httpx2.Response:
     app = create_app(Settings(environment="test", **settings))
     with TestClient(app) as api:
         return api.get(path)

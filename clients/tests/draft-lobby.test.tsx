@@ -50,7 +50,7 @@ const league = (
     previousLeagueId: null,
     lastSeason: false,
     ...extra,
-  }) as SleeperUserLeague;
+  });
 
 /** The setup a prep page kept for the league, with its spot. */
 function keptSetup(store: Store, slot: number, more: Partial<typeof DEFAULT_SETUP> = {}): void {
