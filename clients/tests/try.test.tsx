@@ -60,7 +60,7 @@ describe("a turn", () => {
     const heading = await onClock(1);
     expect(heading.textContent).toBe("Round 1, pick 6. Take your time.");
     expect(screen.getByRole("button", { name: "Draft Ash Barlow" })).toBeTruthy();
-    expect(document.body.textContent).toContain("Only 13% to still be there at your next pick");
+    expect(document.body.textContent).toContain("Only 13% likely to last to your next pick");
     expect(document.body.textContent).toContain("12 behind our pick");
     expect(document.body.textContent).toContain("36 behind our pick");
     expect(document.body.textContent).toContain("Player numbers from 22 August.");

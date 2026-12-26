@@ -10,7 +10,7 @@ import { KeepOnPhone } from "./KeepOnPhone";
 import { rememberKind } from "./kind";
 import { ClaimsLine } from "./ClaimsLine";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { PicturesFrom } from "./pics";
@@ -44,11 +44,22 @@ import {
   LEAGUE_OVER,
   lineupFirst,
   nothingToDo,
+  oneDefense,
+  withoutDone,
   workOut,
   type Job,
   type Pickups,
   type Work,
 } from "./this-week";
+import {
+  allMarkedText,
+  DoneButton,
+  DoneLines,
+  isMarked,
+  MarkedLeague,
+  MarkNote,
+  MarksContext,
+} from "./marked";
 import { useShort, useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
@@ -146,6 +157,7 @@ function JobRow(props: {
           onClick={() => props.onOpen(job.from)}
         />
         {props.short ? <BriefRow move={job} /> : <MoveRow move={job} />}
+        <DoneButton mark={job.mark} what={job.first.text} claim={job.claim === true} />
       </div>
     </li>
   );
@@ -338,8 +350,19 @@ function Group(props: {
   );
 }
 
+/** The rows under their names, in the order they are shown. */
+function groupsOf(w: Work, beside: boolean, now: number) {
+  const pickups = beside ? [] : (w.picked?.pickups ?? []);
+  const ir = { name: "Injured reserve", jobs: beside ? [] : w.ir };
+  const lineup = { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs };
+  const top = lineupFirst(ir.jobs, w.jobs, now) ? [lineup, ir] : [ir, lineup];
+  return [...top, { name: "Pickups", jobs: pickups }].filter((group) => group.jobs.length > 0);
+}
+
 /** Who must leave injured reserve, the lineup jobs, then the pickups, each under its name.
- * The first group needs none; a lineup change due before the IR move goes above it. */
+ * The first group needs none; a lineup change due before the IR move goes above it. With the
+ * pickups in a card of their own, who must leave injured reserve goes there too: nobody can
+ * be added before. */
 function Rows(props: {
   readonly w: Work;
   readonly now: number;
@@ -349,13 +372,8 @@ function Rows(props: {
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { w, beside, onOpen } = props;
-  const pickups = beside ? [] : (w.picked?.pickups ?? []);
-  const ir = { name: "Injured reserve", jobs: beside ? [] : w.ir };
-  const lineup = { name: onBye(w.mine) ? BYE_HEADING : "Your lineup", jobs: w.jobs };
-  const top = lineupFirst(beside ? [] : w.ir, w.jobs, props.now) ? [lineup, ir] : [ir, lineup];
-  const groups = [...top, { name: "Pickups", jobs: pickups }].filter(
-    (group) => group.jobs.length > 0,
-  );
+  const groups = groupsOf(w, beside, props.now);
+  const marked = w.done.map((job) => ({ mark: job.mark ?? job.key, what: job.first.text }));
   const changes = w.todo;
   return (
     <>
@@ -381,6 +399,10 @@ function Rows(props: {
         />
       )}
       {w.picked !== null && !beside && <PickupNotes picked={w.picked} onOpen={onOpen} />}
+      {w.count === 0 && marked.length > 0 && nothingToDo(w.mine, w.theirs, 0) && (
+        <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>
+      )}
+      <DoneLines jobs={marked} />
     </>
   );
 }
@@ -421,6 +443,8 @@ function Foot(props: {
   readonly read: Fresh | undefined;
   /** A pickup is listed above. */
   readonly pickups: boolean;
+  /** Every job of the week, those marked done too. */
+  readonly jobs: readonly Job[];
 }): JSX.Element {
   const { mine, theirs } = props;
   const again = theirs?.lookAgain ?? null;
@@ -464,6 +488,7 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
       {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
       {theirs?.lookAgain && <p>Late news often changes this: look again then.</p>}
       {props.pickups && <p>Refresh after you make a pickup: your lineup may change.</p>}
+      <MarkNote jobs={props.jobs} />
     </About>
   );
 }
@@ -537,7 +562,7 @@ function LastWeekRow(props: {
   );
 }
 
-const isQuiet = (w: Work): boolean => nothingToDo(w.mine, w.theirs, w.count);
+const isQuiet = (w: Work): boolean => w.done.length === 0 && nothingToDo(w.mine, w.theirs, w.count);
 
 type ViewProps = Parameters<typeof ThisWeekView>[0] & { readonly w: Work };
 
@@ -551,6 +576,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       now={props.now}
       read={props.read}
       pickups={w.adds}
+      jobs={[...w.ir, ...w.jobs, ...(w.picked?.pickups ?? []), ...w.done]}
     />
   );
 }
@@ -693,9 +719,11 @@ export function ThisWeekView(props: {
       ? undefined
       : { platform: props.platform, leagueId: props.leagueId };
   const wide = useTwoColumns(WIDE_FROM);
+  const marks = useContext(MarksContext);
   const instead = insteadOfWeek(props);
   if (instead !== null) return instead;
-  const w = workOut(lineup, advice, props.platform);
+  const all = workOut(lineup, advice, props.platform);
+  const w = oneDefense(marks === null ? all : withoutDone(all, (job) => isMarked(marks, job)));
   const best = w.mine !== null && w.mine.best.length > 0 ? w.mine : null;
   const beside = wide && best !== null && pickupsBeside(w, advice === null);
   return (
@@ -814,19 +842,26 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
         tab="This week"
         onOpenTab={props.onOpenTab}
       >
-        <ThisWeekView
-          lineup={lineup.loaded}
-          advice={advice.loaded}
-          {...lastShown(last, props.now(), mine?.week)}
-          notice={<Notices lineup={lineup} advice={advice} />}
-          read={together(lineup, advice)}
-          platform={platform}
-          leagueId={leagueId}
-          keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
-          onOpen={props.onOpenTab ?? (() => undefined)}
-          onAgain={again}
+        <MarkedLeague
+          {...{ storage, token, platform, leagueId }}
+          lineup={mine}
+          advice={advice.loaded?.kind === "ok" ? advice.loaded.advice : null}
           now={props.now()}
-        />
+        >
+          <ThisWeekView
+            lineup={lineup.loaded}
+            advice={advice.loaded}
+            {...lastShown(last, props.now(), mine?.week)}
+            notice={<Notices lineup={lineup} advice={advice} />}
+            read={together(lineup, advice)}
+            platform={platform}
+            leagueId={leagueId}
+            keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+            onOpen={props.onOpenTab ?? (() => undefined)}
+            onAgain={again}
+            now={props.now()}
+          />
+        </MarkedLeague>
       </WithBoth>
     </ChanceContext.Provider>
   );

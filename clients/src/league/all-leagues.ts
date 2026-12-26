@@ -6,7 +6,6 @@
  */
 import type { LastWeek } from "./last-week";
 import { askLastWeek } from "./news-day";
-import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
@@ -240,6 +239,9 @@ export const jobsOf = (work: Work): readonly Job[] => [
   ...(work.picked?.pickups ?? []),
 ];
 
+/** Nothing is left to do there, by the advice or by what is marked done. */
+const quiet = (work: Work): boolean => allSet(work) || allMarked(work);
+
 /** Leagues with something to do first, the one with the job due first on top; then the ones
  * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
 function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
@@ -254,7 +256,7 @@ function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly
     const job = dueFirst(jobsOf(work), now);
     return [0, job === undefined ? Infinity : dueOf(job, now)];
   }
-  return [allSet(work) ? 2 : 1, 0];
+  return [quiet(work) ? 2 : 1, 0];
 }
 
 export function inOrder(
@@ -271,9 +273,12 @@ export function inOrder(
 /** Infinity - Infinity is not a number, so times are compared, not subtracted. */
 const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 
+type Listed = Pick<Work, "mine" | "theirs" | "count" | "done">;
+
 /** "All set" is said only where the league's own page says "Nothing to do right now". */
-export const allSet = (work: {
-  readonly mine: LineupOut | null;
-  readonly theirs: WaiverAdvice | null;
-  readonly count: number;
-}): boolean => nothingToDo(work.mine, work.theirs, work.count);
+export const allSet = (work: Listed): boolean =>
+  work.done.length === 0 && nothingToDo(work.mine, work.theirs, work.count);
+
+/** Everything there was to do is marked done. */
+export const allMarked = (work: Listed): boolean =>
+  work.done.length > 0 && nothingToDo(work.mine, work.theirs, work.count);

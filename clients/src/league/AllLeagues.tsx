@@ -19,6 +19,7 @@ import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
 import { aimWords, outcomeOf, outOf, SITES, teamsLeftText } from "./guillotine-week";
 import {
+  allMarked,
   allSet,
   BUSY_MS,
   inOrder,
@@ -56,7 +57,9 @@ import { barChances, resultText, stageOf } from "./MatchupCard";
 import { ownName } from "./names";
 import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
-import { dueFirst, dueOf, type Job, type Work } from "./this-week";
+import { dueFirst, dueOf, oneDefense, withoutDone, type Job, type Work } from "./this-week";
+import { marksOf } from "./marked-done";
+import { allMarkedText, canMark, shownOf, whoseMarks } from "./marked";
 import type { TextStore } from "../dashboard/remembered";
 import { keepDrafts } from "./draft-note";
 import { LEAGUES_LABEL, myUsername, rememberCount } from "./league-count";
@@ -404,6 +407,13 @@ function Again(props: { readonly children: string; readonly onAgain: () => void 
 const LAST_WEEK =
   "This is last week's read. Open the league on ESPN on your computer to see this week.";
 
+/** The job a card shows and how many others there are; two defenses for one spot are one. */
+function toSay(work: Work, now: number) {
+  const jobs = jobsOf(work);
+  const listed = jobs.length - (work.twin ? 1 : 0);
+  return { first: dueFirst(jobs, now), listed, more: listed - 1 };
+}
+
 /** How last week ended, or its place until that is read. */
 function LastNews(props: {
   readonly last: LastWeek | null | undefined;
@@ -437,17 +447,17 @@ function WeekPart(props: {
   if (week.kind === "problem")
     return <Again onAgain={onAgain}>We couldn&apos;t load this league.</Again>;
   const { work, missing, last } = week;
-  const jobs = jobsOf(work);
   // The job due first; without any time, the one its own page lists first.
-  const first = dueFirst(jobs, props.now);
+  const { first, listed, more } = toSay(work, props.now);
   return (
     <>
       <LastNews last={last} week={work.mine?.week} now={props.now} />
       <Match work={work} />
+      {listed === 0 && allMarked(work) && <Quiet>{allMarkedText(work.done.length)}</Quiet>}
       {work.over ? (
-        <DropFirst over={work.over} more={jobsOf(work).length} />
+        <DropFirst over={work.over} more={listed} />
       ) : (
-        first !== undefined && <FirstJob job={first} more={jobs.length - 1} />
+        first !== undefined && listed > 0 && <FirstJob job={first} more={more} />
       )}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
@@ -469,9 +479,26 @@ function Waiting(): JSX.Element {
 
 /** By when the card's job has to be done (ms), `null` without a time. */
 function byWhen(work: Work, now: number): number | null {
-  const job = dueFirst(jobsOf(work), now);
+  const job = work.count === 0 ? undefined : dueFirst(jobsOf(work), now);
   const due = job === undefined ? Infinity : dueOf(job, now);
   return due === Infinity ? null : due;
+}
+
+/** A league's week without the jobs marked done on its own page. */
+function unmarked(
+  week: LeagueWeek | null,
+  league: MyLeague,
+  at: Pick<AllLeaguesProps, "storage" | "token" | "now">,
+): LeagueWeek | null {
+  if (week?.kind !== "ok") return week;
+  const { platform, leagueId } = league;
+  const { mine, theirs } = week.work;
+  const shown = shownOf(platform, { lineup: mine, advice: theirs }, at.now());
+  if (shown === null) return { ...week, work: oneDefense(week.work) };
+  const done = marksOf(whoseMarks({ ...at, platform, leagueId }), shown);
+  const isDone = (job: Job): boolean =>
+    job.mark !== undefined && canMark(platform, job.claim === true) && done.has(job.mark);
+  return { ...week, work: oneDefense(withoutDone(week.work, isDone)) };
 }
 
 /** What stands at the end of the league's name: by when, or that all is done. */
@@ -576,6 +603,15 @@ function unread(weeks: readonly (LeagueWeek | null)[]): string {
   return n === 0 ? "" : `, ${n} not read this week`;
 }
 
+/** What is said where no league needs anything. */
+function quietSummary(works: readonly Work[], leagues: number, lost: string): string {
+  const marked = works.some((work) => work.done.length > 0);
+  if (works.length === leagues && works.every((work) => allSet(work) || allMarked(work))) {
+    return marked ? "Nothing left to do in any league" : "All set in every league";
+  }
+  return `${marked ? "Nothing left to do" : "Nothing to do right now"}${lost}`;
+}
+
 /** "2 of 4 leagues need something", said once all have been looked at. The leagues past the
  * ten read by themselves count once they have been checked. */
 function summary(
@@ -607,9 +643,7 @@ function summary(
       ? "Your leagues didn't fully load"
       : `${bad} of ${read.length} leagues didn't fully load`;
   }
-  return works.length === leagues.length && works.every(allSet)
-    ? "All set in every league"
-    : `Nothing to do right now${lost}`;
+  return quietSummary(works, leagues.length, lost);
 }
 
 /** The list of leagues, read once per visit. The one kept from before shows at once. */
@@ -642,7 +676,11 @@ export function useMyLeagues(
 
 function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Element {
   const { mine } = props;
-  const reading = useWeeks(props, mine.leagues);
+  const read = useWeeks(props, mine.leagues);
+  const reading: Reading = {
+    read: read.read,
+    weekOf: (league) => unmarked(read.weekOf(league), league, props),
+  };
   const first = readFirst(mine.leagues);
   const refused = mine.leagues.map(reading.weekOf).find((week) => week?.kind === "needs-key");
   const over = (league: MyLeague): boolean =>

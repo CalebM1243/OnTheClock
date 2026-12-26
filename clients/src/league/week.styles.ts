@@ -1,8 +1,9 @@
+import { MARKED_CSS } from "./marked.styles";
 import { WIDE_FROM } from "../site/wide";
 
 /** The styles of the This week tab: the matchup card, the job rows, the sureness fold, the
  * loading shapes and, from 900 px wide, the two columns. */
-export const WEEK_CSS = `
+export const WEEK_CSS = `${MARKED_CSS}
 .otl-weekpage, .otl-weekmain, .otl-weekside { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-weekpage h2, .otl-calm h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 @media (min-width: 900px) {

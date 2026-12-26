@@ -12,10 +12,29 @@ import { Pic, PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
+import {
+  allMarkedText,
+  DoneButton,
+  DoneLines,
+  isMarked,
+  MarkNote,
+  MarkedLeague,
+  MarksContext,
+  type MarkedJob,
+} from "./marked";
+import { MARKED_CSS } from "./marked.styles";
+import { pickupMark, streamMark } from "./this-week";
+import type { TextStore } from "../dashboard/remembered";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
-import type { Guillotine, WaiverAdvice, WaiverStream, WaiverTrend } from "../core/api.gen";
+import type {
+  Guillotine,
+  WaiverAdvice,
+  WaiverMove,
+  WaiverStream,
+  WaiverTrend,
+} from "../core/api.gen";
 import { ratesDefenders } from "../core/idp";
 import { GetExtension } from "../ui/GetExtension";
 import { about, asShown, ifHePlays, shownPoints, sinceRead } from "./counted";
@@ -107,6 +126,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       onRetry={retry}
       onOpenTab={props.onOpenTab}
       go={{ platform: "sleeper", leagueId: choice.leagueId }}
+      marks={{ storage, token, platform: "sleeper", leagueId: choice.leagueId }}
       onAgain={read.restart}
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
@@ -217,6 +237,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       go={{ platform: "espn", leagueId: league.leagueId }}
       onAgain={read.restart}
       seen={{ storage, key: `espn:${league.leagueId}` }}
+      marks={{ storage, token, platform: "espn", leagueId: league.leagueId }}
       sources={espnSources(loaded, league.readAt, now())}
     />
   );
@@ -264,6 +285,29 @@ export function espnSourceLine(
   );
 }
 
+/** The league whose jobs can be marked done. */
+interface Marked {
+  readonly storage: TextStore;
+  readonly token: string;
+  readonly platform: "sleeper" | "espn";
+  readonly leagueId: string;
+}
+
+/** One league's advice, with its marks. */
+function marked(
+  marks: Marked | undefined,
+  advice: WaiverAdvice,
+  now: number,
+  page: JSX.Element,
+): JSX.Element {
+  if (marks === undefined) return page;
+  return (
+    <MarkedLeague {...marks} advice={advice} now={now}>
+      {page}
+    </MarkedLeague>
+  );
+}
+
 function Body(props: {
   readonly loaded: Loaded | null;
   /** The live read behind `loaded`, when the page keeps it current. */
@@ -280,11 +324,16 @@ function Body(props: {
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
+  /** Whose jobs can be marked done. */
+  readonly marks?: Marked;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
   if (loaded.kind === "ok")
-    return (
+    return marked(
+      props.marks,
+      loaded.advice,
+      props.now,
       <AdviceView
         advice={loaded.advice}
         now={props.now}
@@ -295,7 +344,7 @@ function Body(props: {
         onOpenTab={props.onOpenTab}
         {...(props.sources ? { sources: props.sources } : {})}
         {...(props.go ? { go: props.go } : {})}
-      />
+      />,
     );
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
@@ -337,10 +386,9 @@ function MovesSection(props: {
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
-  const list = useSlide<HTMLOListElement>(
-    advice.moves.map((move) => move.add.playerId).join(),
-    true,
-  );
+  const marks = useContext(MarksContext);
+  const { moves, marked, all } = useWaiverMarks(advice);
+  const list = useSlide<HTMLOListElement>(moves.map((move) => move.add.playerId).join(), true);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
       <p class="otl-heading-tags">
@@ -374,7 +422,7 @@ function MovesSection(props: {
         <>
           {advice.keepsPlayers && <p class="otl-note">{KEEPS_PLAYERS}</p>}
           <ol ref={list} class="otl-jobs">
-            {advice.moves.map((move) => (
+            {moves.map((move) => (
               <li
                 key={move.add.playerId}
                 id={moveId(move.add.playerId)}
@@ -383,11 +431,18 @@ function MovesSection(props: {
                 data-row
               >
                 <MoveRow move={pickupMove(move, advice, props.now)} />
+                <DoneButton
+                  mark={move.addable === "no" ? undefined : pickupMark(move)}
+                  what={pickupMove(move, advice, props.now).first.text}
+                  claim={move.addable === "claim"}
+                />
               </li>
             ))}
           </ol>
         </>
       )}
+      {marks !== null && all && <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>}
+      <DoneLines jobs={marked} />
       <GoLink go={props.go} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
@@ -453,6 +508,13 @@ function AboutWaivers(props: {
       {lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
+      <MarkNote
+        jobs={[
+          ...advice.moves.map(moveJob),
+          ...(advice.linesAt ? advice.streams : []).map(streamJob),
+          ...(advice.irReturns ?? []).map((b) => ({ mark: `ir-${b.player.playerId}` })),
+        ]}
+      />
       {!out && <MovesNote advice={advice} platform={props.platform} />}
       {!out && (
         <>
@@ -777,12 +839,54 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
 const noStreamText = (advice: WaiverAdvice): string =>
   `No defense swap to make this week${advice.moves.length > 0 ? " beyond the moves above" : ""}.`;
 
+const streamJob = (stream: WaiverStream) => ({
+  ...(stream.addable === "no" ? {} : { mark: streamMark(stream) }),
+  claim: stream.addable === "claim",
+});
+
+const moveJob = (move: WaiverMove) => ({
+  ...(move.addable === "no" ? {} : { mark: pickupMark(move) }),
+  claim: move.addable === "claim",
+});
+
+/** The moves not marked done, and every one marked: moves, the defense and IR, listed at
+ * the end of the moves card. `all`: there is nothing left that isn't marked. */
+function useWaiverMarks(advice: WaiverAdvice) {
+  const marks = useContext(MarksContext);
+  const isDone = (job: { readonly mark?: string; readonly claim?: boolean }): boolean =>
+    marks !== null && isMarked(marks, job);
+  const back = advice.irReturns ?? [];
+  const streams = streamed(advice);
+  const added = (p: WaiverMove | WaiverStream): string =>
+    `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`;
+  const marked: MarkedJob[] = [
+    ...back.flatMap((b) => {
+      const mark = `ir-${b.player.playerId}`;
+      return isDone({ mark }) ? [{ mark, what: `Move ${b.player.name} out of IR` }] : [];
+    }),
+    ...advice.moves
+      .filter((move) => isDone(moveJob(move)))
+      .map((move) => ({ mark: pickupMark(move), what: added(move) })),
+    ...streams
+      .filter((stream) => isDone(streamJob(stream)))
+      .map((stream) => ({ mark: streamMark(stream), what: added(stream) })),
+  ];
+  const moves = advice.moves.filter((move) => !isDone(moveJob(move)));
+  const listed = back.length + advice.moves.length + streams.length;
+  return { moves, marked, all: marked.length > 0 && marked.length === listed };
+}
+
 /** This week's defense swaps from the betting line, apart from the moves above. Shown
  * whenever the lines were read, so "no swap" reads differently from "no lines". */
 function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
+  const marks = useContext(MarksContext);
   // A server from before the stream sends neither field.
   if (!advice.linesAt) return null;
-  const streams = advice.streams;
+  const streams = advice.streams.filter(
+    (stream) => marks === null || !isMarked(marks, streamJob(stream)),
+  );
+  // Every defense listed is marked done: it stands with the done moves, and no card here.
+  if (streams.length === 0 && advice.streams.length > 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
@@ -793,6 +897,11 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
           {streams.map((stream) => (
             <li key={stream.add.playerId} class="otl-advice otl-row">
               <MoveRow move={streamMove(stream)} />
+              <DoneButton
+                mark={streamJob(stream).mark}
+                what={streamMove(stream).first.text}
+                claim={stream.addable === "claim"}
+              />
             </li>
           ))}
         </ul>
@@ -952,27 +1061,37 @@ function IrNotices(props: {
   /** The team holds more players than the league allows. */
   readonly over: WaiverAdvice["overRoster"];
 }): JSX.Element {
+  const marks = useContext(MarksContext);
+  const returns = (props.returns ?? []).filter(
+    (back) => marks === null || !isMarked(marks, { mark: `ir-${back.player.playerId}` }),
+  );
   return (
     <>
-      {(props.returns ?? []).map((back) => (
-        <p key={back.player.playerId} class="otl-ir">
-          {back.drop?.playerId === back.player.playerId ? (
-            <>
-              <strong>Drop {back.player.name}</strong>.{" "}
-              {props.addsOff
-                ? "He may not stay in IR, and your roster has no room for him."
-                : "He may not stay in IR, your roster has no room for him, and you can't add anyone while he's there."}
-            </>
-          ) : (
-            <>
-              <strong>Move {back.player.name} out of IR</strong>.{" "}
-              {props.addsOff
-                ? "He may not stay there."
-                : "He may not stay there, and you can't add anyone until he's out."}
-              {irRoom(back, props.over)}
-            </>
-          )}
-        </p>
+      {returns.map((back) => (
+        <div key={back.player.playerId}>
+          <p class="otl-ir">
+            {back.drop?.playerId === back.player.playerId ? (
+              <>
+                <strong>Drop {back.player.name}</strong>.{" "}
+                {props.addsOff
+                  ? "He may not stay in IR, and your roster has no room for him."
+                  : "He may not stay in IR, your roster has no room for him, and you can't add anyone while he's there."}
+              </>
+            ) : (
+              <>
+                <strong>Move {back.player.name} out of IR</strong>.{" "}
+                {props.addsOff
+                  ? "He may not stay there."
+                  : "He may not stay there, and you can't add anyone until he's out."}
+                {irRoom(back, props.over)}
+              </>
+            )}
+          </p>
+          <DoneButton
+            mark={`ir-${back.player.playerId}`}
+            what={`Move ${back.player.name} out of IR`}
+          />
+        </div>
       ))}
     </>
   );
@@ -994,7 +1113,7 @@ function irRoom(
 export const waiversTab: LeagueTab = {
   id: "waivers",
   label: "Waivers",
-  css: ALERTS_CSS,
+  css: `${MARKED_CSS}${ALERTS_CSS}`,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}

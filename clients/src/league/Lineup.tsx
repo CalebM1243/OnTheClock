@@ -9,8 +9,19 @@ import { AgainButton } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
-import type { JSX } from "preact";
-import { createContext, type ComponentChildren } from "preact";
+import {
+  allMarkedText,
+  DoneButton,
+  DoneLines,
+  MarkNote,
+  MarkedLeague,
+  useUnmarked,
+  type MarkedJob,
+} from "./marked";
+import { changeMark, holeMark } from "./this-week";
+import type { ComponentChildren, ComponentProps, JSX } from "preact";
+import { createContext } from "preact";
+import type { TextStore } from "../dashboard/remembered";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import type {
@@ -50,6 +61,7 @@ import { shortName } from "../core/short-name";
 import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
+import { MARKED_CSS } from "./marked.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
@@ -92,6 +104,8 @@ export interface LineupProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** Where jobs marked done are kept; without it none can be marked. */
+  readonly storage?: TextStore;
   readonly now: () => number;
   /** Tests only: how long to wait before asking again for the rain forecast. */
   readonly rainRetryMs?: number;
@@ -171,6 +185,23 @@ function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
   };
 }
 
+/** What the tab's parts share: the pickups and the jobs marked done. */
+function Providers(props: {
+  readonly of: LineupProps;
+  readonly lineup: LineupOut;
+  readonly pickups: ComponentProps<typeof PickupContext.Provider>["value"];
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { storage, token, platform, leagueId, now } = props.of;
+  return (
+    <PickupContext.Provider value={props.pickups}>
+      <MarkedLeague {...{ storage, token, platform, leagueId }} lineup={props.lineup} now={now()}>
+        {props.children}
+      </MarkedLeague>
+    </PickupContext.Provider>
+  );
+}
+
 /** The rain forecast was still being read: ask once more, by itself, in a few seconds.
  * Returns whether that ask is behind us. */
 function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | undefined): boolean {
@@ -236,7 +267,7 @@ export function Lineup(props: LineupProps): JSX.Element {
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
-    <PickupContext.Provider value={{ ...pickups, open }}>
+    <Providers of={props} lineup={loaded.lineup} pickups={{ ...pickups, open }}>
       <WithBoth
         {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
         lineup={loaded.lineup}
@@ -257,7 +288,7 @@ export function Lineup(props: LineupProps): JSX.Element {
           news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         />
       </WithBoth>
-    </PickupContext.Provider>
+    </Providers>
   );
 }
 
@@ -317,6 +348,7 @@ function HoleItem(props: {
     return (
       <li class="otl-swap otl-row otl-hole" data-row>
         <MoveRow move={holeMove(hole, props.goal)} />
+        <DoneButton mark={holeMark(hole)} what={holeMove(hole, props.goal).first.text} />
       </li>
     );
   }
@@ -443,7 +475,8 @@ function Matchup(props: {
   readonly platform: Platform | undefined;
 }): JSX.Element {
   const { lineup, now } = props;
-  const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
+  const left = useUnmarked(lineup).lineup;
+  const changes = left.changes.length + left.holes.filter((hole) => hole.fix !== null).length;
   const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
   const short = useShort();
   return (
@@ -514,6 +547,11 @@ function AboutLineup(props: {
       </p>
       <Sure lineup={lineup} lateBid={null} platform={props.platform} always />
       <ReadAt lineup={lineup} platform={props.platform} />
+      <MarkNote
+        jobs={[...lineup.changes.map(changeMark), ...lineup.holes.map(holeMark)].map((mark) =>
+          mark === undefined ? {} : { mark },
+        )}
+      />
       {source !== "" && <p>{source}</p>}
       {lineup.closeCalls.length === 0 && noRiskText(lineup) !== null && <p>{noRiskText(lineup)}</p>}
       {lineup.changes.length > 1 && lineup.changes.some((swap) => swap.moves.length > 0) && (
@@ -681,6 +719,10 @@ function ChangeRows(props: ToDoProps): JSX.Element {
           <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
             <MoveRow move={lineupMove(swap, goalOf(props.lineup))} />
           </ComparePanel>
+          <DoneButton
+            mark={changeMark(swap)}
+            what={lineupMove(swap, goalOf(props.lineup)).first.text}
+          />
         </li>
       ))}
     </>
@@ -732,9 +774,28 @@ function titlesOf(lineup: LineupOut, short: boolean): readonly [string, string] 
   return [lineup.overRoster ? AFTER : first, holes || !lineup.overRoster ? changes : AFTER];
 }
 
-function ToDo(props: ToDoProps): JSX.Element {
-  const { lineup, go } = props;
+/** What was marked done, in a card of its own under what is left. */
+function Marked(props: {
+  readonly jobs: readonly MarkedJob[];
+  readonly left: LineupOut;
+}): JSX.Element | null {
+  const { jobs, left } = props;
+  if (jobs.length === 0) return null;
+  return (
+    <section class="ots-card" aria-label="Marked done">
+      {left.holes.length === 0 && left.changes.length === 0 && (
+        <p class="otl-week-nothing">{allMarkedText(jobs.length)}</p>
+      )}
+      <DoneLines jobs={jobs} />
+    </section>
+  );
+}
+
+function ToDo(all: ToDoProps): JSX.Element {
   const short = useShort();
+  const { lineup, marked } = useUnmarked(all.lineup);
+  const props = { ...all, lineup };
+  const { go } = props;
   const holes = lineup.holes.length > 0;
   const changes = lineup.changes.length > 0;
   const subs = hasAutoSubs(lineup);
@@ -759,7 +820,8 @@ function ToDo(props: ToDoProps): JSX.Element {
           <AutoSubs lineup={lineup} within />
           <GoLink go={go} />
         </RowsCard>
-        <Fine {...props} />
+        {marked.length === 0 && <Fine {...props} />}
+        <Marked jobs={marked} left={lineup} />
       </>
     );
   }
@@ -771,7 +833,8 @@ function ToDo(props: ToDoProps): JSX.Element {
           {!subs && <GoLink go={go} />}
         </RowsCard>
       )}
-      <Fine {...props} />
+      {marked.length === 0 && <Fine {...props} />}
+      <Marked jobs={marked} left={lineup} />
       <AutoSubs lineup={lineup} />
       {/* Under the changes when they are the last to do, else after what is. */}
       {(subs || (holes && !changes)) && <GoLink go={go} />}
@@ -1182,6 +1245,7 @@ function LineupPanel(props: TabProps): JSX.Element {
           platform={platform}
           leagueId={leagueId}
           username={username}
+          storage={props.storage}
           now={now}
           onOpenTab={props.onOpenTab}
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
@@ -1213,5 +1277,5 @@ export const lineupTab: LeagueTab = {
       <LineupPanel {...props} />
     </PicturesFrom>
   ),
-  css: LINEUP_CSS,
+  css: `${MARKED_CSS}${LINEUP_CSS}`,
 };
