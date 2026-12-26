@@ -15,6 +15,7 @@ import type {
 import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import { rookieDraft } from "./rookie";
+import type { OwnGrade } from "./grade-card";
 import type { DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
@@ -84,6 +85,8 @@ export interface ReportView {
   readonly mine: ReportTeamRow | null;
   /** The draft belongs to a league, so there is a season to go on to. */
   readonly inLeague: boolean;
+  /** The person's own grade as a picture to share; null when their team isn't known. */
+  readonly gradeCard: OwnGrade | null;
   /** One line about the person's team, for the top of the tab. */
   readonly headline: string | null;
   /** Under the person's own team: why its grade runs generous when they followed
@@ -350,6 +353,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
   const teams = report.teams.length;
   const rows = report.teams.map((team) => teamRow(team, teams, slot, state.live?.snapshot ?? null));
   const mine = rows.find((row) => row.mine) ?? null;
+  const own = report.teams.find((team) => slot !== null && team.slot === slot);
   return {
     status: "ready",
     key: `${report.draftId}:${report.engineVersion}`,
@@ -357,6 +361,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     rows,
     mine,
     inLeague: (state.live?.snapshot.context.leagueId ?? null) !== null,
+    gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
     headline: headline(mine, teams),
     caveat: mine === null ? null : RUNS_HIGH,
     notes: notes(served),
@@ -373,6 +378,7 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     rows: [],
     mine: null,
     inLeague: false,
+    gradeCard: null,
     headline: null,
     caveat: null,
     notes: [],

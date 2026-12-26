@@ -3,9 +3,10 @@
  * then the league's power ranking, each team opening to its lineup slot by slot and
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
-import type { ComponentChildren, JSX } from "preact";
-import { useState } from "preact/hooks";
+import type { ComponentChildren, FunctionComponent, JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
 import { Empty, Notes } from "./common";
 import { Pic } from "./pics";
@@ -190,6 +191,43 @@ function SeeTeam({ teamPage }: { readonly teamPage: string | null }) {
   );
 }
 
+type Share = FunctionComponent<{ own: OwnGrade; onClose: () => void }>;
+
+/** "Share my grade". The card's code is fetched at the first press (the extension has it
+ * packed in); if that fails the tab says so and stays as it was. */
+function ShareGrade({ own }: { readonly own: OwnGrade }) {
+  const [open, setOpen] = useState<Share | null>(null);
+  const [failed, setFailed] = useState(false);
+  const Open = open;
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // The card takes the button's place: back to the button once the card is closed.
+  useEffect(() => {
+    if (wasOpen.current && open === null) button.current?.focus();
+    wasOpen.current = open !== null;
+  }, [open]);
+  const press = (): void => {
+    setFailed(false);
+    import("../share/GradeShare").then(
+      (m) => setOpen(() => m.GradeShare),
+      () => setFailed(true),
+    );
+  };
+  if (Open !== null) return <Open own={own} onClose={() => setOpen(null)} />;
+  return (
+    <div class="otc-report-share">
+      <button ref={button} type="button" class="otc-btn" onClick={press}>
+        Share my grade
+      </button>
+      {failed ? (
+        <span class="otc-report-said" role="alert">
+          The share card didn't load. Try again.
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function MyTeam(props: {
   readonly row: ReportTeamRow;
   readonly report: ReportView;
@@ -212,6 +250,7 @@ function MyTeam(props: {
         <p>{report.caveat}</p>
         <How how={report.how} />
       </div>
+      {report.gradeCard === null ? null : <ShareGrade own={report.gradeCard} />}
     </section>
   );
 }
