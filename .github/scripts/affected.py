@@ -70,6 +70,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("backend/src/ontheclock/practice/league.py")
         + "|"
+        # The recap headline's test holds its sentences to the server's.
+        + re.escape("backend/src/ontheclock/story/builtin.py")
+        + "|"
         # how long a practice draft is kept, which the page says
         + re.escape("backend/src/ontheclock/practice/drafts.py")
         + "|"

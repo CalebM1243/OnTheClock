@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync("../backend/src/ontheclock/story/builtin.py", "utf8");
+const source = readFileSync("../backend/src/ontheclock/story/builtin.py", { encoding: "utf8" });
 /** The first text of each pair in the table that starts at `from`. */
 function pairs(from: string, to: string, indent: number): string[] {
   const start = source.indexOf(from);

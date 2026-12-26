@@ -65,12 +65,14 @@ and every route must give both the same answer (`tests/unit/test_yahoo_season_pa
 
 ## On the pages
 
+The pages come after the server side, in a later release; this is what they do.
+
 * The League page's chooser offers Yahoo where the switch is on for the account
-  (`clients/src/league/YahooLeague.tsx`), and lists the leagues of the connected account.
-* Yahoo is connected and disconnected on the account page (`clients/src/account/YahooCard.tsx`).
+ , and lists the leagues of the connected account.
+* Yahoo is connected and disconnected on the account page.
 * A page of someone who hasn't connected, or whose permission Yahoo ended, gets HTTP 424 with
   one of two sentences, and shows "Connect Yahoo" in place of "Try again". One press goes to
-  Yahoo's own page (`clients/src/site/ConnectYahoo.tsx`). A yes asked for on the League page
+  Yahoo's own page. A yes asked for on the League page
   leads back there, any other to the account page, which also says what went wrong. The server
   is told which of the two by name (`POST .../account/connect?back=league`), never an address.
 * When Yahoo doesn't answer, every page says so by name, from the server's sentence.
@@ -88,7 +90,7 @@ and every route must give both the same answer (`tests/unit/test_yahoo_season_pa
 * The Draft page shows the chosen league's card from the same `.../setup` answer, read once per
   opening ([#1507](https://github.com/CalebM1243/OnTheClock/issues/1507)): name, countdown and spot, then the draft-is-done or season-over card. It can't
   follow a Yahoo draft live, so it offers practice, the cheat sheet and picks entered by hand
-  (`clients/src/dashboard/yahoo-night.tsx`). A Sleeper draft still to come goes first.
+ . A Sleeper draft still to come goes first.
 * Practice uses a Yahoo league's settings: we have nothing on its managers.
 * Keepers fills in the person's own players in one tap (`GET .../keepers`). Yahoo doesn't say
   what a keeper costs, so every cost is left to the person.

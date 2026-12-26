@@ -367,13 +367,13 @@ def test_games_without_marks_are_still_read(
         )
 
 
-def test_a_scoreboard_that_fails_still_says_could_not_be_read(
+def test_a_scoreboard_that_fails_says_what_could_not_be_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     with playoffs(Case(4, 15), tmp_path, monkeypatch) as world:
         world.yahoo.broken = "scoreboard;week=15"
         report = world.get("playoff-odds?user=me")["bracket"]
-        assert "could not be read" in report["note"]
+        assert "We couldn't read the lineups" in report["note"]
 
 
 def test_a_week_off_whose_points_cannot_be_read_is_left_out(
