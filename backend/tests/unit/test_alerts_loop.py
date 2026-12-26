@@ -717,3 +717,17 @@ def test_teams_saved_from_another_week_say_nothing_about_this_weeks_kickoffs(
     store.watch(1, League("sleeper", "1", "someone", teams=("NYJ",), week=3))
     world.run_to(SUNDAY)
     assert world.bodies == ["Couldn't check your Sleeper lineup. Look before kickoff."]
+
+
+@pytest.mark.parametrize(("outcome", "noted"), [(Delivery.SENT, [1]), (Delivery.FAILED, [])])
+def test_an_alert_that_reaches_a_phone_counts_as_use(
+    store: PushStore, outcome: Delivery, noted: list[int]
+) -> None:
+    """For the removal of unused accounts (ontheclock.unused_accounts)."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.outcome = outcome
+    told: list[int] = []
+    world.loop.delivered = told.append
+    world.run_to(SUNDAY - timedelta(minutes=35))
+    assert sorted(set(told)) == noted

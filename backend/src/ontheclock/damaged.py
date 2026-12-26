@@ -141,8 +141,8 @@ def opened_or_replaced[T](
         return None
 
 
-def _numbers_in(db: sqlite3.Connection, sql: str) -> int:
-    top = 0
+def _numbers_in(db: sqlite3.Connection, sql: str) -> set[int]:
+    numbers = set()
     for (value,) in db.execute(sql):
         found = (
             int(match.group(1))
@@ -150,8 +150,8 @@ def _numbers_in(db: sqlite3.Connection, sql: str) -> int:
             else value
         )
         if isinstance(found, int):
-            top = max(top, found)
-    return top
+            numbers.add(found)
+    return numbers
 
 
 _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -160,29 +160,32 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "phone_alerts.sqlite3",
         (
-            "SELECT MAX(account) FROM devices",
-            "SELECT MAX(account) FROM leagues",
-            "SELECT MAX(account) FROM sent",
-            "SELECT MAX(account) FROM account_alerts",
-            "SELECT MAX(account) FROM drafts",
+            "SELECT DISTINCT account FROM devices",
+            "SELECT DISTINCT account FROM leagues",
+            "SELECT DISTINCT account FROM sent",
+            "SELECT DISTINCT account FROM account_alerts",
+            "SELECT DISTINCT account FROM drafts",
         ),
     ),
-    ("espn_leagues.sqlite3", ("SELECT MAX(account) FROM copies", "SELECT MAX(account) FROM gone")),
+    (
+        "espn_leagues.sqlite3",
+        ("SELECT DISTINCT account FROM copies", "SELECT DISTINCT account FROM gone"),
+    ),
     ("trade_offers.sqlite3", ("SELECT DISTINCT account FROM offers",)),
     (
         "connector.sqlite3",
-        ("SELECT MAX(account) FROM connections", "SELECT MAX(account) FROM settings"),
+        ("SELECT DISTINCT account FROM connections", "SELECT DISTINCT account FROM settings"),
     ),
-    ("problems.sqlite3", ("SELECT MAX(account) FROM reports",)),
-    ("usage.sqlite3", ("SELECT MAX(account_id) FROM marks",)),
+    ("yahoo.sqlite3", ("SELECT DISTINCT account FROM yahoo",)),
+    ("problems.sqlite3", ("SELECT DISTINCT account FROM reports",)),
+    ("usage.sqlite3", ("SELECT DISTINCT account_id FROM marks",)),
 )
 
 
-def highest_account_number(folder: Path, numbers_folder: str = "espn-numbers") -> int:
-    """The highest account number any other file in ``folder`` still holds data for.
-    A new accounts file starts numbering above it, so a new account never inherits the
-    notes of an old one. A file that can't be read is skipped."""
-    top = 0
+def account_numbers(folder: Path, numbers_folder: str = "espn-numbers") -> set[int]:
+    """Every account number a file in ``folder``, other than the accounts file, holds data
+    for. A file that can't be read is skipped."""
+    found: set[int] = set()
     for name, queries in _QUERIES:
         path = folder / name
         if not path.exists():
@@ -194,11 +197,20 @@ def highest_account_number(folder: Path, numbers_folder: str = "espn-numbers") -
         try:
             for sql in queries:
                 with contextlib.suppress(sqlite3.Error):
-                    top = max(top, _numbers_in(db, sql))
+                    found |= _numbers_in(db, sql)
         finally:
             db.close()
     with contextlib.suppress(OSError):
-        for entry in (folder / numbers_folder).iterdir():
-            if entry.name.isdecimal():
-                top = max(top, int(entry.name))
-    return top
+        found |= {
+            int(entry.name)
+            for entry in (folder / numbers_folder).iterdir()
+            if entry.name.isdecimal()
+        }
+    return found
+
+
+def highest_account_number(folder: Path, numbers_folder: str = "espn-numbers") -> int:
+    """The highest account number any other file in ``folder`` still holds data for.
+    A new accounts file starts numbering above it, so a new account never inherits the
+    notes of an old one."""
+    return max(account_numbers(folder, numbers_folder), default=0)

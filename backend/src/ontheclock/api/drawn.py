@@ -73,7 +73,8 @@ def html_answer(body: bytes, request_headers: Headers) -> Response:
 
 class DrawnFiles:
     """The built drawn pages as they go out. ``fills`` adds what only the running server
-    knows to a page; it is asked at every visit and must answer from memory."""
+    knows to a page, drawn or not; it is asked at every visit and must answer from
+    memory."""
 
     def __init__(
         self,
@@ -85,12 +86,12 @@ class DrawnFiles:
         self._fills = fills or {}
         self._built = {
             file: as_served(file, (folder / file).read_text(encoding="utf-8"), settings)
-            for file in DRAWN_PAGES
+            for file in (*DRAWN_PAGES, *self._fills)
             if (folder / file).is_file()
         }
 
     def html(self, file: str) -> str | None:
-        """The page ``file`` now, or ``None`` for a file that isn't a drawn page."""
+        """The page ``file`` now, or ``None`` for a page served as it was built."""
         built = self._built.get(file)
         if built is None:
             return None

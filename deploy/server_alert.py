@@ -214,6 +214,12 @@ def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> lis
                 "'If something goes wrong').",
             )
         )
+    if body.get("unusedAccounts") == "stopped":
+        found.append(
+            "Unused accounts: the daily check removed nobody because something looked "
+            "wrong (the server's clock, its data or too many due at once). See the log "
+            "(docs/DEPLOY.md, 'Unused accounts')."
+        )
     if body.get("accounts") == "none":
         found.append(
             trouble(
