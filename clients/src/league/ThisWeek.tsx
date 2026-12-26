@@ -31,7 +31,8 @@ import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { ChanceContext } from "./chance-seen";
-import { coverTexts } from "./cover";
+import { COUNTS_ITSELF } from "./best-ball";
+import { pickupListed } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -435,14 +436,18 @@ function Foot(props: {
   readonly pickups: boolean;
   /** Every job of the week, those marked done too. */
   readonly jobs: readonly Job[];
+  /** There is nothing to do, so the card says so. */
+  readonly quiet?: boolean;
 }): JSX.Element {
   const { mine, theirs } = props;
+  // A quiet best ball week says this in the card above, in place of the tick's line.
+  const said = props.quiet === true && mine?.bestBall === true ? COUNTS_ITSELF : null;
   const again = theirs?.lookAgain ?? null;
   return (
     <div class="otl-foot">
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
       {mine?.notes
-        .filter((note) => !note.startsWith(AVERAGED_START))
+        .filter((note) => !note.startsWith(AVERAGED_START) && note !== said)
         .map((note) => (
           <p key={note} class="otl-note">
             {note}
@@ -575,6 +580,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       read={props.read}
       pickups={w.adds}
       jobs={[...w.ir, ...w.jobs, ...(w.picked?.pickups ?? []), ...w.done]}
+      quiet={isQuiet(w, props.kept)}
     />
   );
 }
@@ -633,7 +639,11 @@ function Jobs(
         {nothing && (
           <div class="otl-calm">
             <CalmMark />
-            <p class="otl-week-nothing">Nothing to do right now.</p>
+            {w.mine?.bestBall === true ? (
+              <p>{COUNTS_ITSELF}</p>
+            ) : (
+              <p class="otl-week-nothing">Nothing to do right now.</p>
+            )}
           </div>
         )}
         {!flat && <WeekFoot {...props} />}
@@ -758,7 +768,7 @@ export function ThisWeekView(props: {
           changes={w.changes}
           kept={props.kept === true}
           old={props.oldOdds === true}
-          pickup={coverTexts(w.mine.holes, w.theirs).some((text) => text !== "")}
+          pickup={pickupListed(w.mine, w.theirs)}
           scope={short ? "" : scoresMissing(w.mine.live)}
           aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
@@ -879,6 +889,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
         {...{ serverUrl, fetch, token, platform, leagueId, username }}
         lineup={mine}
         read={lineup}
+        pickup={pickupListed(mine, adviceIn(advice.loaded))}
         tab="This week"
         onOpenTab={props.onOpenTab}
       >

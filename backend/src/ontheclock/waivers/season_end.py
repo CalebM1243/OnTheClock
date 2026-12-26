@@ -42,7 +42,7 @@ def sleeper_season(settings: Mapping[str, float], teams: int) -> tuple[int, int,
 
 
 def season_over_text(final: int) -> str:
-    return f"This league's season ended after week {final}. The look-back tabs still work."
+    return f"This league's season ended after week {final}. The pages under More still work."
 
 
 def sleeper_over(settings: Mapping[str, float], week: int, teams: int) -> str | None:

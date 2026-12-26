@@ -526,8 +526,9 @@ function HowValued(): JSX.Element {
     <More label="How trades are valued">
       <p class="otl-team-sub">
         Pick the players each team would give. You'll see, for each team, how many projected points
-        the trade is worth to it over the rest of the regular season (the playoffs, once it is
-        over). It's an estimate from this week's projections, and nothing is sent to your league.
+        the trade adds or costs it in the weeks left of the regular season, or in the playoffs once
+        they start. It's an estimate from this week's projections, and nothing is sent to your
+        league.
       </p>
     </More>
   );

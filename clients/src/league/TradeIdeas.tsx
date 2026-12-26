@@ -213,18 +213,18 @@ function Trust(props: {
       {props.named ? (
         <p>
           Offers for a player you name gained about half a point a week in tests, less than the
-          ideas we pick, and that gain isn't proven. Planned numbers are in the analyzer's own
-          points, not a promise.
+          ideas we pick, and that gain isn't proven. The points beside an idea are our estimate, not
+          a promise.
         </p>
       ) : (
         <p>
-          Planned numbers are points a week by the analyzer's own value, scaled like its points, not
-          a promise. In tests on past seasons the first idea gained its user about 1.5 points a week
-          (about two thirds of what was planned) and cost the other team about 1, and about 1 time
-          in 4 it cost the user more than 2. The second and third ideas were only checked on the
-          data the method was tuned on: they gained about 1.3 and 2 points and cost the other team
-          about 1 and 1.5. All of this was measured in a similar setting to this page, not an
-          identical one.
+          The points beside an idea are our estimate for one week, marked down like the points on a
+          trade you check. They aren't a promise. In tests on past seasons the first idea gained its
+          user about 1.5 points a week (about two thirds of what was planned) and cost the other
+          team about 1, and about 1 time in 4 it cost the user more than 2. Trust the second and
+          third ideas less: they were only checked on the same seasons we built this from. There
+          they gained about 1.3 and 2 points and cost the other team about 1 and 1.5. The tests
+          worked much like this page, but not exactly.
         </p>
       )}
       {props.found.ideas.some((i) => i.tendency !== null) && (

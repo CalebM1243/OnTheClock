@@ -23,6 +23,8 @@ export interface WithBothProps {
   /** The tab's read of it. While the answer is the last visit's (`kept`), the lineups wait
    * for the new one, or say that it was lost: the tab's own word on that is hidden here. */
   readonly read: Pick<LiveRead<unknown>, "kept" | "failed" | "checking" | "why" | "refresh">;
+  /** A spot nobody on the bench fits has a pickup listed, as the tab's own card says. */
+  readonly pickup: boolean;
   /** The name of the tab, for the way back. */
   readonly tab: string;
   readonly onOpenTab?: ((id: string) => void) | undefined;

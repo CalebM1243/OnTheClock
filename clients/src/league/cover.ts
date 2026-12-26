@@ -1,4 +1,4 @@
-import type { WaiverAdvice, WaiverMove } from "../core/api.gen";
+import type { LineupOut, WaiverAdvice, WaiverMove } from "../core/api.gen";
 
 /** The positions that may start in each lineup slot (flex slots take several). */
 const SLOT_TAKES: Readonly<Record<string, readonly string[]>> = {
@@ -74,6 +74,12 @@ export function coverMoves(
     taken.add(move.add.playerId);
     return move;
   });
+}
+
+/** Whether a pickup is listed for a spot nobody on the bench fits, which the card's chance
+ * to win leaves out. */
+export function pickupListed(lineup: LineupOut | null, advice: WaiverAdvice | null): boolean {
+  return coverMoves(lineup?.holes ?? [], advice).some((move) => move !== null);
 }
 
 /** What to say after "No one on your bench fits" for each hole (issue #943): "Free now: …"

@@ -11,6 +11,7 @@ export const DRAWN = {
     "/strategies/index.html": "strategies/draw.tsx",
     "/handcuffs/index.html": "handcuffs/draw.tsx",
     "/guillotine/index.html": "guillotine/draw.tsx",
+    "/try/index.html": "try/draw.tsx",
 };
 
 export const START = "<!--drawn-->";

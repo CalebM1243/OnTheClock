@@ -86,3 +86,14 @@ def test_the_api_answers_the_file_the_page_is_drawn_from() -> None:
         strategy.setdefault("withOdds", [])
         strategy.setdefault("evidence", None)
     assert load_strategies().model_dump(mode="json", by_alias=True) == source
+
+
+def test_the_try_words_show_only_while_anyone_may_try(dashboard: Path) -> None:
+    (dashboard / "try").mkdir()
+    (dashboard / "try" / "index.html").write_text(BUILT.replace("+18.7 points", "Four picks"))
+    with client(dashboard) as web:
+        closed = web.get("/app/try/").text
+    assert "Four picks" not in closed
+    assert UNDRAWN in closed
+    with client(dashboard, try_draft_pack=True, features="try_draft=all") as web:
+        assert "Four picks" in web.get("/app/try/").text

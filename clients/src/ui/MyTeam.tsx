@@ -200,7 +200,8 @@ function Row({ row, clubs }: { readonly row: SheetRow; readonly clubs: boolean }
       ref={line}
     >
       <span class="otc-sheet-slot">
-        {row.slot === "SUPERFLEX" ? (
+        {/* Listed by position, the line under the name says the position already. */}
+        {clubs && row.slot === row.position ? null : row.slot === "SUPERFLEX" ? (
           <>
             <span aria-hidden="true">SFLX</span>
             <span class="otc-sr">{row.slot}</span>

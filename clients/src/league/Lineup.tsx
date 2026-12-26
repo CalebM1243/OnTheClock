@@ -61,7 +61,8 @@ import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
 import { MARKED_CSS } from "./marked.styles";
-import { NO_ONE_THERE, coverTexts } from "./cover";
+import { COUNTS_ITSELF } from "./best-ball";
+import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
 import {
@@ -299,6 +300,7 @@ export function Lineup(props: LineupProps): JSX.Element {
         {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
         lineup={loaded.lineup}
         read={read}
+        pickup={pickupListed(loaded.lineup, pickups.advice)}
         tab="Lineup"
       >
         <LineupView
@@ -496,11 +498,11 @@ function Matchup(props: {
   const { lineup, now } = props;
   const left = useUnmarked(lineup).lineup;
   const changes = left.changes.length + left.holes.filter((hole) => hole.fix !== null).length;
-  const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
+  const { advice } = useContext(PickupContext);
   const short = useShort();
   return (
     <MatchupCard
-      pickup={covers.some((text) => text !== "")}
+      pickup={pickupListed(lineup, advice)}
       lineup={lineup}
       changes={changes}
       title={`Week ${lineup.week} lineup`}
@@ -893,10 +895,6 @@ function NothingToChange(props: {
     </p>
   );
 }
-
-/** Best ball, where the green tick stands elsewhere. The server's note says the same. */
-export const COUNTS_ITSELF =
-  "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set.";
 
 /** Whether someone is to be named as an auto-sub: the list is missing when nobody is. */
 function hasAutoSubs(lineup: LineupOut): boolean {

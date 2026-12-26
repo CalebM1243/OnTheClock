@@ -66,7 +66,7 @@ export const BADGES: Readonly<Record<string, Badge>> = {
     number: (p) => ({ big: percent(p.hitRate ?? 0), under: `of ${p.pickups}` }),
   },
   wire_hawk: {
-    label: "Wire hawk",
+    label: "Busiest on waivers",
     why: () => "Picked up the most players",
     number: (p) => ({ big: String(p.pickups), under: "pickups" }),
   },

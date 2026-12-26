@@ -142,7 +142,7 @@ export function Recap(props: {
       )}
       <p class="otl-note">
         Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
-        Trades and pickups tab's grades. Bench points and luck count the regular season only.
+        grades on the Trades and pickups page. Bench points and luck count the regular season only.
       </p>
     </section>
   );

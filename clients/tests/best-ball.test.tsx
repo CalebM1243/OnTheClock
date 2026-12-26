@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, ManagerProfileOut } from "../src/core/api.gen";
 import { KIND_KEY, knownPlay, rememberKind, rememberPlay } from "../src/league/kind";
-import { COUNTS_ITSELF, LineupView } from "../src/league/Lineup";
+import { COUNTS_ITSELF } from "../src/league/best-ball";
+import { LineupView } from "../src/league/Lineup";
 import { playIn } from "../src/league/play";
 import { Profiles } from "../src/league/Profiles";
 import { Starters, startersLine } from "../src/league/Starters";
