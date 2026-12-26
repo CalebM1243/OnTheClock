@@ -140,11 +140,11 @@ def check_season(league: Mapping[str, Any]) -> None:
 
 
 def check_drafted(league: Mapping[str, Any], rosters: object) -> None:
-    """Raise :class:`NotWholeError` when a league that is playing has no player on any team.
-    One empty team is nothing odd (an orphan, a team that is out)."""
+    """Raise :class:`NotWholeError` when a league that is playing has no player on any team,
+    or no team at all. One empty team is nothing odd (an orphan, a team that is out)."""
     teams = [t for t in rosters if isinstance(t, dict)] if isinstance(rosters, list) else []
     playing = league.get("status") in ("in_season", "post_season")
-    if teams and playing and not any(team.get("players") for team in teams):
+    if playing and not any(team.get("players") for team in teams):
         raise NotWholeError("a league that is playing has no players")
 
 
