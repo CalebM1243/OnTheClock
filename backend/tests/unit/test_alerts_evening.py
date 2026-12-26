@@ -744,6 +744,13 @@ def read_week(
     return asked
 
 
+def test_a_league_with_pickups_switched_off_is_not_read() -> None:
+    off = look({"settings": settings(disable_adds=1)}, at(TUE, "20:10"))
+    assert off == EveningLook()
+    on = look({"settings": settings(disable_adds=0)}, at(TUE, "20:10"))
+    assert on.read == WaiverRead(CLAIM)
+
+
 def test_last_weeks_answer_counts_on_monday_evening_only_for_the_evening_alert(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

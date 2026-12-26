@@ -7,7 +7,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 ## What it shows
 
 1. The chance your set lineup wins, and the chance with the changes below.
-2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so in a note ("Questionable, ESPN projects 0, Sleeper 16.7"); he counts 63% of Sleeper's number until the inactives are out (#932; not measured for these few players, consistency rather than a gain) and all of it once they are out and Sleeper was read after them (#809). He is an ordinary starter, not a hole.
+2. **Do now**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so in a note ("Questionable, ESPN projects 0, Sleeper 16.7"); he counts 63% of Sleeper's number until the inactives are out (#932; not measured for these few players, consistency rather than a gain) and all of it once they are out and Sleeper was read after them (#809). He is an ordinary starter, not a hole.
 3. **Changes to make**: from your set lineup to the one with the most projected points,
    as start/sit pairs that can each be seated, keeping positions together. When a starter
    has to move to another slot to make room, the step says so. A change worth under 0.05
@@ -187,6 +187,14 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   anyone on either roster still has to play. There are no lineup alerts, not even
   "couldn't check".
 * Before the first kickoff nothing above applies.
+* ESPN leagues that start defenders: their statuses are Sleeper's when it has news since the
+  ESPN read, as for everyone else (issue #1692), on the pages and in alerts. A defender is
+  found by his ESPN id, else by the same name at the same club when exactly one man fits;
+  otherwise he stays as ESPN said. Only the status is used, never a number of Sleeper's.
+- Sleeper leagues that start defenders: Sleeper's defensive players are read on their own
+  (name, club, position, injury status; their numbers are dropped, and the advice never sees
+  them). Their rows say when they play, then their points; one the team starts who is Out, on
+  IR, PUP or suspended, or on a bye, is listed under "Do now" with no pickup (#1655).
 
 ## Around the league
 
@@ -388,7 +396,7 @@ which also has swaps too small to list), so a starter's slot is where he is set:
 
 * **Starter:** Questionable, still marked down (`QUESTIONABLE_SHARE` applies, so the
   inactive list isn't out), his game not started, his kickoff known. An Out starter is a
-  hole and keeps "Fix first".
+  hole and keeps "Do now".
 * **Sub:** on the bench of that lineup, not on IR, not started, counted above 0 this week
   (a Questionable sub counts at his marked-down number), his position fits the starter's
   slot, and his kickoff is the same time or later. The kickoff rule is always applied,
@@ -506,7 +514,8 @@ A "How sure" line leads the Lineup tab (`clients/src/league/HowSure.tsx`). Sleep
 kickoff" (lineups-proven numbers). ESPN league: the same method gained about 0.9 on Sleeper
 leagues, not tested on ESPN. A guillotine league, or a week whose numbers are the stand-in
 (`weeklySource` `own` or `form`): "estimates only", no tested claim. An ESPN lineup a week
-behind (409) is plain text with a quiet "Look again" button, not an error.
+behind (409) or no longer kept (410) shows `EspnAgain.tsx`: open the league on ESPN on a
+computer, or send the link there from a phone. Never an error.
 
 ## Alerts before kickoff
 
@@ -525,3 +534,12 @@ again after 5 and 15 seconds, then at the 5-minute pace.
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
+
+## Best ball leagues
+
+Sleeper counts each team's highest scores by itself, so nothing is asked of the person (issue
+#1568). The league's `format` answer and the lineup answer say `bestBall`. The Lineup tab then has
+one sentence where the green tick stands and calls the seats "What counts this week". More leaves
+out Lineup regret, and Managers its lineup numbers. `nothingToDecide` in the `format` answer means
+that pickups are off and no trades are made either: no alert is ever sent for such a league, so
+none is offered. A best ball league with pickups or trades keeps the Phone alerts card.

@@ -6,7 +6,6 @@
  */
 import type { LastWeek } from "./last-week";
 import { askLastWeek } from "./news-day";
-import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { outOf } from "./guillotine-week";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
@@ -36,6 +35,8 @@ export interface MyLeague {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly name: string;
+  /** Sleeper: last year's league this one was renewed from. */
+  readonly renewedFrom?: string | null;
   /** How many teams play in it, where the site says. */
   readonly teams: number | null;
   /** Sleeper: whose team it is. */
@@ -43,9 +44,17 @@ export interface MyLeague {
   /** Its draft is still to come; `draftAt` (ms) when a date is set. */
   readonly undrafted: boolean;
   readonly draftAt: number | null;
+  /** Sleeper: its draft, and whether the site says it is running (OtherDraft.tsx). */
+  readonly draftId?: string | null;
+  readonly onNow?: boolean;
   readonly over: boolean;
   /** ESPN: when the league was last read there. */
   readonly readAt: string | null;
+  /** Sleeper: a league of last season that hasn't been renewed. */
+  readonly lastSeason?: boolean;
+  readonly season?: string | null;
+  /** ESPN: the season of a finished league. */
+  readonly ended?: number | undefined;
 }
 
 export const leagueKey = (league: MyLeague): string => `${league.platform}:${league.leagueId}`;
@@ -99,12 +108,14 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
   const leagues = kept.leagues.map((l) => ({
     platform: "espn" as const,
     leagueId: l.leagueId,
-    name: more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
+    // The list itself names a league the practice copy no longer has.
+    name: l.name ?? more.get(l.leagueId)?.name ?? (l.name || `ESPN league ${l.leagueId}`),
     teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,
     draftAt: more.get(l.leagueId)?.draftAt ?? null,
     over: l.seasonOver,
+    ended: l.seasonOver ? l.season : undefined,
     readAt: l.readAt,
   }));
   return { leagues, failed: [], needsKey: null };
@@ -112,7 +123,15 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
 
 async function sleeperLeagues(at: Server, username: string | null): Promise<MyLeagues> {
   if (username === null || username === "") return { leagues: [], failed: [], needsKey: null };
-  const found = await loadUserLeagues(at.fetch, at.serverUrl, at.token, username);
+  // With last season's too: renewing one league must not take the others off the list.
+  const found = await loadUserLeagues(
+    at.fetch,
+    at.serverUrl,
+    at.token,
+    username,
+    LOAD_TIMEOUT_MS,
+    true,
+  );
   if (found.kind === "needs-key") return { leagues: [], failed: [], needsKey: found };
   if (found.kind !== "ok") return { leagues: [], failed: ["sleeper"], needsKey: null };
   const leagues = found.leagues.map((l) => ({
@@ -121,9 +140,16 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
     name: l.name,
     teams: l.teams,
     username,
-    undrafted: l.status === "pre_draft" || l.status === "drafting",
-    draftAt: null, // the list does not say when
-    over: l.status === "complete",
+    undrafted: !l.lastSeason && (l.status === "pre_draft" || l.status === "drafting"),
+    // `??`: a server from before this field sends nothing.
+    draftAt: l.draftStart ?? null,
+    draftId: l.draftId ?? null,
+    onNow: l.status === "drafting",
+    renewedFrom: l.previousLeagueId ?? null,
+    lastSeason: l.lastSeason,
+    season: l.season,
+    // Last season's is finished, whatever Sleeper left its status at.
+    over: l.lastSeason || l.status === "complete",
     readAt: null,
   }));
   return { leagues, failed: [], needsKey: null };
@@ -213,6 +239,9 @@ export const jobsOf = (work: Work): readonly Job[] => [
   ...(work.picked?.pickups ?? []),
 ];
 
+/** Nothing is left to do there, by the advice or by what is marked done. */
+const quiet = (work: Work): boolean => allSet(work) || allMarked(work);
+
 /** Leagues with something to do first, the one with the job due first on top; then the ones
  * not known yet or unreadable, the ones that are set, and those that haven't drafted. */
 function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly [number, number] {
@@ -227,7 +256,7 @@ function place(league: MyLeague, week: LeagueWeek | null, now: number): readonly
     const job = dueFirst(jobsOf(work), now);
     return [0, job === undefined ? Infinity : dueOf(job, now)];
   }
-  return [allSet(work) ? 2 : 1, 0];
+  return [quiet(work) ? 2 : 1, 0];
 }
 
 export function inOrder(
@@ -244,9 +273,12 @@ export function inOrder(
 /** Infinity - Infinity is not a number, so times are compared, not subtracted. */
 const compare = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 
+type Listed = Pick<Work, "mine" | "theirs" | "count" | "done">;
+
 /** "All set" is said only where the league's own page says "Nothing to do right now". */
-export const allSet = (work: {
-  readonly mine: LineupOut | null;
-  readonly theirs: WaiverAdvice | null;
-  readonly count: number;
-}): boolean => nothingToDo(work.mine, work.theirs, work.count);
+export const allSet = (work: Listed): boolean =>
+  work.done.length === 0 && nothingToDo(work.mine, work.theirs, work.count);
+
+/** Everything there was to do is marked done. */
+export const allMarked = (work: Listed): boolean =>
+  work.done.length > 0 && nothingToDo(work.mine, work.theirs, work.count);

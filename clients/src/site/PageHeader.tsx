@@ -7,14 +7,36 @@
  * separate, each at its own address.
  */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import { Brand } from "./Brand";
 import { PageTitle } from "./PageTitle";
 import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
+import { keepersLast } from "./league-kind";
 
 /** The Board has its `h1` for screen readers only: the players stay within the first
  * screen. */
 const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
+
+/** Prep's pages, with Keepers moved to the end for a league that keeps nobody. */
+function keepersMoved<T extends { readonly page: SitePage }>(pages: readonly T[]): readonly T[] {
+  return [
+    ...pages.filter((p) => p.page !== "keepers"),
+    ...pages.filter((p) => p.page === "keepers"),
+  ];
+}
+
+/** A group's links: the hidden ones left out (never the page you are on). */
+function useLinks(
+  section: ReturnType<typeof sectionOf>,
+  page: SitePage | null,
+  hide: readonly SitePage[] = [],
+) {
+  // Decided once: a link never moves while it is looked at.
+  const [atEnd] = useState(() => keepersLast({ getItem: (key) => localStorage.getItem(key) }));
+  const shown = section?.pages.filter((p) => p.page === page || !hide.includes(p.page));
+  return section?.label === "Prep" && atEnd ? keepersMoved(shown ?? []) : shown;
+}
 
 /** What an upright phone's header says beside the mark, in place of our own name, to someone
  * who already uses the app: the section. On the League page the button with the league's
@@ -68,9 +90,7 @@ export function PageHeader(props: {
 }): JSX.Element {
   const section = sectionOf(props.page);
   const grouped = section !== null && section.pages.length > 1;
-  const links = section?.pages.filter(
-    (p) => p.page === props.page || !(props.hide ?? []).includes(p.page),
-  );
+  const links = useLinks(section, props.page, props.hide);
   const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
   const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
   const extra = props.class === undefined ? "" : ` ${props.class}`;

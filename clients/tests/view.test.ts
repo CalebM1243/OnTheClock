@@ -57,7 +57,7 @@ describe("buildView: on the clock", () => {
       projectedPoints: 214,
     });
     expect(view.advice.best?.reasons).toEqual([
-      "Only 7% to still be there at your next pick (4.06).",
+      "Only 7% likely to last to 4.06.",
       "Fills your TE slot.",
       "11 points of team value ahead of the next option, Kyren Williams.",
     ]);
@@ -618,28 +618,28 @@ describe("reasonsFor", () => {
 
   it("words the chance to last by how likely it is", () => {
     expect(reasonsFor({ ...option, stays: 0.8 }, undefined, true, "5.02", null)[0]).toBe(
-      "80% to still be there at your next pick (5.02), but still the best value now.",
+      "80% likely to last to 5.02, but still the best value.",
     );
     // A best pick sure to last (a defense at 97%, say) is not a bug: nothing is in a
     // hurry, so the panel says the order barely matters.
     expect(reasonsFor({ ...option, stays: 0.97 }, undefined, true, "5.02", null)[0]).toBe(
-      "97% to still be there at your next pick (5.02). Nothing better is at risk before then, so the order barely matters.",
+      "97% likely to last to 5.02. The order barely matters.",
     );
     expect(reasonsFor({ ...option, stays: 0.896 }, undefined, true, null, null)[0]).toBe(
-      "90% to still be there at your next pick. Nothing better is at risk before then, so the order barely matters.",
+      "90% likely to last to your next pick. The order barely matters.",
     );
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
-      "50% to still be there at your next pick: about a coin flip.",
+      "50% likely to last to your next pick: about a coin flip.",
     );
     // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
     expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
-      "Only 35% to still be there at your next pick.",
+      "Only 35% likely to last to your next pick.",
     );
     expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
       /about a coin flip/,
     );
     expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
-      /but still the best value now/,
+      /but still the best value/,
     );
   });
 
@@ -662,6 +662,10 @@ describe("reasonsFor", () => {
     const runnerUp = { ...option, name: "Next Guy", behindBest: 1 };
     expect(reasonsFor({ ...option, stays: null }, runnerUp, true, null, null)).toContain(
       "1 point of team value ahead of the next option, Next Guy.",
+    );
+    const junior = { ...runnerUp, name: "Omar Cooper Jr." };
+    expect(reasonsFor({ ...option, stays: null }, junior, true, null, null)).toContain(
+      "1 point of team value ahead of the next option, Omar Cooper Jr.",
     );
   });
 
@@ -687,6 +691,19 @@ describe("reasonsFor", () => {
     expect(
       reasonsFor({ ...starter, slot: null, replaces: null }, undefined, false, null, "2.01")[1],
     ).toBe("Fills your lineup.");
+  });
+
+  it("says a player fills a slot only when the team list shows it open", () => {
+    const starter: Option = { ...option, role: "starter", slot: "WR", replaces: null };
+    const said = (teamOpen: Record<string, number> | null, more: Partial<Option> = {}) =>
+      reasonsFor({ ...starter, ...more }, undefined, false, null, null, [], false, { teamOpen })[1];
+    expect(said({ WR: 1, FLEX: 2 })).toBe("Fills your WR slot.");
+    expect(said({ FLEX: 2 })).toBe("Good enough to start at WR.");
+    expect(said(null)).toBe("Fills your WR slot.");
+    expect(said({}, { slot: null })).toBe("Fills your lineup.");
+    expect(said({}, { replaces: "Old Starter" })).toBe(
+      "Starts in your WR slot, moving Old Starter to the bench.",
+    );
   });
 });
 
@@ -1145,6 +1162,7 @@ describe("buildView: the player on the block", () => {
       headline: "Let go",
       detail: "Past the $60 he's worth to you",
       bidUpTo: 60,
+      likelyPrice: 48,
     });
   });
 
@@ -1601,5 +1619,39 @@ describe("buildView: an ESPN player the server couldn't match", () => {
       },
     };
     expect(buildView(bare, 7, NOW).odds.rows.map((row) => row.playerId)).toContain(otherBare);
+  });
+});
+
+describe("the countdown on a device with a wrong clock (#1216)", () => {
+  // The server's true moment is NOW: 52 of the pick's 90 seconds are left.
+  /** A state that heard the demo board `skew` ms off the server's clock (less than 0:
+   * the device is slow), each message `delay` ms after it was sent. */
+  function heard(skew: number, delays: readonly number[] = [0], stamped = true): DraftState {
+    let state = reduce(EMPTY_STATE, { kind: "status", status: { phase: "open" } });
+    for (const delay of delays) {
+      for (const message of demoMessages(demo({ picksMade: 30 }))) {
+        const sent =
+          message.type === "live" && stamped
+            ? { ...message, sentAt: new Date(NOW - delay).toISOString() }
+            : message;
+        state = reduce(state, { kind: "message", message: sent, heardAt: NOW + skew });
+      }
+    }
+    return state;
+  }
+
+  const left = (state: DraftState, skew: number): number | null | undefined =>
+    buildView(state, 7, NOW + skew).clock?.secondsLeft;
+
+  it.each([-10_000, 60_000])("counts true with the device %i ms off", (skew) => {
+    expect(left(heard(skew), skew)).toBe(52);
+  });
+
+  it("is not moved by one message delayed 5 s after quick ones", () => {
+    expect(left(heard(0, [0, 0, 0, 5_000]), 0)).toBe(52);
+  });
+
+  it("without sentAt (an older server) counts from the device's clock, as before", () => {
+    expect(left(heard(-10_000, [0], false), -10_000)).toBe(62);
   });
 });

@@ -24,7 +24,7 @@ from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import to_int
 from ontheclock.alerts_push.all_leagues import NOT_PLAYING
 from ontheclock.alerts_push.espn import KeptReader
-from ontheclock.alerts_push.loop import PLATFORMS, clock_text, in_zone, link_to
+from ontheclock.alerts_push.loop import PLATFORMS, clock_text, in_zone, open_link
 from ontheclock.alerts_push.names import clean_title
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.turns import Turns
@@ -221,7 +221,7 @@ class DeadlineAlerts:
                 wanted = [
                     x
                     for x in await asyncio.to_thread(self.store.leagues, account)
-                    if x.waivers
+                    if x.wants_waivers
                     and x.platform in self.readers
                     and by_day(now, x.zone)
                     and (account, x.platform, x.league_id) not in self._next
@@ -276,7 +276,7 @@ class DeadlineAlerts:
     async def _deliver(
         self, account: int, due: list[tuple[League, Deadline]], now: datetime
     ) -> None:
-        due = sorted(due, key=lambda pair: pair[1].closes)  # a tap opens the soonest
+        due = sorted(due, key=lambda pair: pair[1].closes)  # the soonest first
         lines = [
             line(
                 found.name or league.title or f"{PLATFORMS.get(league.platform)} league",
@@ -289,7 +289,7 @@ class DeadlineAlerts:
         message = {
             "title": title(due),
             "body": "\n".join(lines),
-            "url": link_to(due[0][0], "trade"),
+            "url": open_link([x for x, _ in due], "trade"),
             "tag": f"deadline-{int(now.timestamp())}",
         }
         payload = json.dumps(message, ensure_ascii=False).encode()

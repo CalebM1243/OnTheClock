@@ -1,15 +1,22 @@
+import { MARKED_CSS } from "./marked.styles";
 import { WIDE_FROM } from "../site/wide";
 
 /** The styles of the This week tab: the matchup card, the job rows, the sureness fold, the
  * loading shapes and, from 900 px wide, the two columns. */
-export const WEEK_CSS = `
+export const WEEK_CSS = `${MARKED_CSS}
 .otl-weekpage, .otl-weekmain, .otl-weekside { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-weekpage h2, .otl-calm h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-lastweek, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
+/* Your claims: one row that opens in place. */
+.ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
+.ots-frame details.otl-claims[open] { padding-bottom: var(--ot-space-4); }
+.ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
+.otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
+.ots-card.otl-claims .otl-note { margin: 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 /* The light is a layer of its own, so it can come up and go down: brighter while you lead, out while you are behind. */
@@ -132,6 +139,7 @@ export const WEEK_CSS = `
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
 .ots-card.otl-match > .otl-left { margin: 0; line-height: 1.3; }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
+.ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
 .ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }

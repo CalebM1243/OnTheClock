@@ -9,8 +9,8 @@ and the pieces a Sunday needs, all pointed at stand-ins on this machine:
 * ``ONTHECLOCK_SUNDAY_PUSH``: the port of the stand-in push service (the one address
   alerts may be sent to in this process, ``http://127.0.0.1:PORT/...``);
 * the alert loop's clock runs from ``ALERT_START`` (Sunday 10:50 a.m. in Chicago) at
-  real speed, so the first kickoff is 40 minutes away when the run starts. The pages
-  keep the real clock: no week is locked on them;
+  real speed, so the first kickoff is 40 minutes away when the run starts, and so does
+  the schedule's (who can be added now). The lineup keeps the real clock;
 * the NFL schedule file is the copy in ``tests/fixtures`` (no kickoffs, no alerts), and
   nothing else on the internet can be read (``tests/offline.py``).
 """
@@ -71,6 +71,8 @@ def main() -> None:
     lines_init = GameLines.__init__
 
     def lines_read(self: object, *args: object, **kwargs: object) -> None:
+        # Who can be added now follows the Sunday's clock, as on the day.
+        kwargs["clock"] = lambda: datetime.now(UTC) + shift
         kwargs["client"] = httpx.AsyncClient(
             transport=httpx.MockTransport(lambda _: httpx.Response(200, content=schedule))
         )

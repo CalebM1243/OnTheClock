@@ -1,6 +1,7 @@
 /** The "Week recap" page under More. */
 import type { JSX } from "preact";
 
+import { usernameFor } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { MORE } from "./more-meta";
 import { Story } from "./Story";
@@ -26,6 +27,8 @@ function StoryPanel(props: TabProps): JSX.Element {
       token={props.token}
       platform={props.platform}
       leagueId={leagueId}
+      username={usernameFor(props.storage, leagueId)}
+      storage={props.storage}
     />
   );
 }

@@ -16,11 +16,13 @@ import { BrowserFirst } from "../ui/BrowserFirst";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { startHref, useAccountProbe } from "../site/account-probe";
+import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
+import { AlertsLater } from "./AlertsLater";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   confirms,
@@ -43,6 +45,8 @@ export interface AccountAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: AccountFetch;
+  /** For the "Phone alerts" card; without it there is no card. */
+  readonly alertsFetch?: LeagueFetch;
 }
 
 export function AccountApp(props: AccountAppProps): JSX.Element {
@@ -65,7 +69,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, attempt, deleted]);
 
-  const alerts = useAlerts(props, token, loaded?.kind === "ok" && deleted === null);
+  const { alerts, changed } = useAlerts(props, token, loaded?.kind === "ok" && deleted === null);
 
   const { stuck, signOut } = useSignOut(storage, () => {
     setToken("");
@@ -103,6 +107,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
           <Body
             loaded={loaded}
             alerts={alerts}
+            settings={alertsCard(props, token, changed)}
             onSignOut={signOut}
             // Only a Google sign-in can: someone here with an access key isn't offered it.
             onOthers={token === "" ? () => signOutOthers(fetch, serverUrl, "") : null}
@@ -142,6 +147,26 @@ function useSignOut(storage: TextStore, done: () => void) {
   return { stuck, signOut };
 }
 
+/** "Phone alerts", where this browser was handed in. */
+function alertsCard(
+  { alertsFetch, serverUrl, storage }: AccountAppProps,
+  token: string,
+  onChange: () => void,
+): JSX.Element | undefined {
+  return (
+    alertsFetch && (
+      <AlertsLater
+        key={token}
+        serverUrl={serverUrl}
+        fetch={alertsFetch}
+        storage={storage}
+        token={token}
+        onChange={onChange}
+      />
+    )
+  );
+}
+
 /** The sign-in screen: nobody is signed in here. */
 function Gate(props: {
   readonly loaded: LoadedAccount | null;
@@ -161,7 +186,12 @@ function Gate(props: {
 }
 
 /** Whether phone alerts are on for the account, read once the account itself has loaded. */
-function useAlerts(props: AccountAppProps, token: string, wanted: boolean): LoadedAlerts | null {
+function useAlerts(
+  props: AccountAppProps,
+  token: string,
+  wanted: boolean,
+): { alerts: LoadedAlerts | null; changed: () => void } {
+  const [changes, setChanges] = useState(0);
   const { serverUrl, fetch } = props;
   const [alerts, setAlerts] = useState<LoadedAlerts | null>(null);
   useEffect(() => {
@@ -176,13 +206,14 @@ function useAlerts(props: AccountAppProps, token: string, wanted: boolean): Load
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, wanted]);
-  return alerts;
+  }, [fetch, serverUrl, token, wanted, changes]);
+  return { alerts, changed: () => setChanges((n) => n + 1) };
 }
 
 function Body(props: {
   readonly loaded: LoadedAccount | null;
   readonly alerts: LoadedAlerts | null;
+  readonly settings: JSX.Element | undefined;
   readonly onSignOut: () => void;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onKey: (key: string) => void;
@@ -198,6 +229,7 @@ function Body(props: {
       <Account
         data={loaded.data}
         alerts={props.alerts}
+        settings={props.settings}
         onSignOut={props.onSignOut}
         onOthers={props.onOthers}
         onDelete={props.onDelete}
@@ -225,6 +257,7 @@ type DeleteCall = (confirm: string) => ReturnType<typeof deleteAccount>;
 function Account(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
+  readonly settings: JSX.Element | undefined;
   readonly onSignOut: () => void;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onDelete: DeleteCall;
@@ -235,6 +268,7 @@ function Account(props: {
   return (
     <div class="ots-page ots-cards2">
       <YourAccount data={data} onSignOut={props.onSignOut} />
+      {props.settings}
       <OnYourDevices data={data} alerts={props.alerts} onOthers={props.onOthers} />
       {/* Room for the Colors control (#1168) and a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
@@ -312,7 +346,7 @@ function OnYourDevices(props: {
         <dd>
           {phoneAlertsText(props.alerts)}
           {" · "}
-          <a href="/app/league/#lineup">Set them up in the Lineup tab</a>
+          <a href="#alerts">Choose what you get</a>
         </dd>
       </dl>
       <p class="ota-more">

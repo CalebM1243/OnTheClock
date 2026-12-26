@@ -92,17 +92,14 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-seat { display: flex; align-items: center; }
 .otl-seat .otl-slot { flex: none; width: 44px; }
 .otl-seat strong { font-weight: 650; line-height: 1.25; }
-.ots-frame .otl-seats td { height: 47px; padding-top: 2px; padding-bottom: 2px; }
-.ots-frame .otl-seats tr:last-child td { border-bottom: 0; padding-bottom: 0; }
+.ots-frame .otl-seats td { height: 47px; padding-top: 5px; padding-bottom: 6px; }
+.ots-frame .otl-seats tr:last-child td { border-bottom: 0; }
 .ots-frame .otl-seats .otl-seat-pts { padding-right: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .ots-frame .otl-seats th:last-child { padding-right: 0; }
 .otl-seats .otl-slot .op-pos { display: block; margin-top: 2px; }
 .otl-seat-under { display: block; color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 500; line-height: 1.3; white-space: nowrap; }
-/* The bar stands beside the name, so who he plays and when has all of the line below it. */
 .otl-best { container-type: inline-size; }
-.otl-seats { --bar: 44px; }
 .otl-seats .otl-seat .otl-slot { width: max(44px, 3.3em); min-width: 0; }
-.otl-seats .op-meta { margin-right: calc(-12px - var(--bar)); }
 .otl-seat-when { margin-left: -4px; white-space: nowrap; }
 .otl-seat-when::before { content: "· "; }
 /* On a line of its own, after an injury tag, it has nothing to be parted from. */
@@ -112,22 +109,36 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-seat-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* After the score it is running text, with a space before it already. */
 .otl-seat-score + .otl-seat-when { margin-left: 0; }
-@container (min-width: 28em) { .otl-seats { --bar: 72px; } }
-/* No room for it, on a narrow phone or with large text: the figures under his points say the same. */
 @container (max-width: 20em) {
-  .otl-seats .op-meta { margin-right: 0; }
   .otl-seat-when { margin-left: 0; white-space: normal; }
   .otl-seat-when::before { content: none; }
-  .otl-seats :is(th, td):nth-child(2) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 /* Large text. */
 @container (max-width: 17em) { .otl-seats :is(.otl-seat-under, .otl-seat-when) { white-space: normal; } }
 .otl-benched { color: var(--ot-text); font-weight: 600; }
-.otl-range { display: inline-block; margin-bottom: 18px; }
-/* From the low to the high likely score, on one scale for the lineup; the mark is the points. */
-.otl-range-bar { position: relative; display: block; width: var(--bar); height: 6px; border-radius: var(--ot-radius-pill); background: var(--ot-raised); }
+/* From the low to the high likely score, on one scale for the lineup; the mark is the points.
+   In a narrow card it is a line under his name, in the room the row has anyway. */
+.otl-range-bar { position: relative; display: block; height: 10px; border-radius: var(--ot-radius-pill); }
 .otl-range-bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--a); width: calc(var(--b) - var(--a)); border-radius: var(--ot-radius-pill); background: var(--ot-other); }
-.otl-range-bar::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--p) - 1px); width: 3px; border-radius: var(--ot-radius-pill); background: var(--ot-text); }
+.otl-range-bar::after { content: ""; position: absolute; top: -4px; bottom: -4px; left: calc(var(--p) - 2px); width: 4px; border-radius: var(--ot-radius-pill); background: var(--ot-text); box-shadow: 0 0 0 2px var(--ot-surface); }
+.otl-range-line { height: 4px; margin-top: 5px; background: var(--ot-raised); }
+.otl-range-line::after { top: -3px; bottom: -3px; left: calc(var(--p) - 1.5px); width: 3px; }
+.otl-range-scale { position: relative; display: block; height: 1.3em; }
+.otl-range-scale i { position: absolute; bottom: 0; transform: translateX(-50%); font-style: normal; font-variant-numeric: tabular-nums; }
+.otl-range-scale i::before { content: attr(data-n); }
+@container (max-width: 33.99em) {
+  .otl-seats th:nth-child(2):not(:last-child), .otl-range { display: none; }
+  .otl-seats .otl-seat-who { flex: 1; }
+}
+/* Room for the scale: the bars take all of it, so the points don't stand a page away. */
+@container (min-width: 34em) {
+  .otl-seat-who .otl-range-line { display: none; }
+  .otl-seats td:first-child { white-space: nowrap; }
+  .otl-seats td:first-child .otl-seat-who { white-space: normal; width: max-content; max-width: 17em; }
+  .ots-frame .otl-seats .otl-range, .ots-frame .otl-seats th:nth-child(2):not(:last-child) { width: 100%; padding-inline: var(--ot-space-4); }
+  .ots-frame .otl-seats .otl-range { background: linear-gradient(to right, var(--ot-line) 1px, transparent 1px) 0 0 / var(--ten) 100% content-box border-box; }
+  .otl-seats th .otl-range-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 @media (min-width: 1360px) { .otl-seat strong { overflow-wrap: anywhere; } }
 @media (forced-colors: active) { .otl-range-bar { border: 1px solid CanvasText; } .otl-range-bar::before, .otl-range-bar::after { forced-color-adjust: none; } }
 .ots-card.otl-fine { display: flex; align-items: center; gap: var(--ot-space-3); font-weight: 600; }

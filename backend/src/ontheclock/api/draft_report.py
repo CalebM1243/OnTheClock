@@ -24,7 +24,7 @@ from ontheclock.api.league_names import own_team
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.transactions import EspnLeagueId, get_card_store, get_service
+from ontheclock.api.transactions import OMITTED_WHEN_OFF, EspnLeagueId, get_card_store, get_service
 from ontheclock.api.waivers import OMITTED, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
@@ -54,10 +54,24 @@ class SeasonDraftPick(DomainModel):
     expected: float
     """What the slot returned across this league's draft."""
     over: float
+    player_id: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The platform's id: it finds his picture."""
+    club: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """His NFL team letters; left out for a player no longer listed (and on ESPN)."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """A player we don't rate (a defender): in none of the grades, and his points mean nothing."""
 
     @classmethod
-    def of(cls, g: PickGrade) -> SeasonDraftPick:
+    def of(cls, g: PickGrade, clubs: Mapping[str, str]) -> SeasonDraftPick:
         return cls(
+            player_id=g.player,
+            club=clubs.get(g.player),
             pick_no=g.pick_no,
             slot=g.slot,
             round=g.round,
@@ -69,6 +83,7 @@ class SeasonDraftPick(DomainModel):
             value=g.value,
             expected=g.expected,
             over=round(g.over, 1),
+            unrated=g.unrated,
         )
 
 
@@ -78,12 +93,17 @@ class SeasonDraftTeam(DomainModel):
     value: float
     over: float
     grade: str
+    """Empty for a team that drafted nobody we rate."""
     rank: int
     best: SeasonDraftPick | None
     worst: SeasonDraftPick | None
+    out_week: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The week a team in a guillotine league went out."""
 
     @classmethod
-    def of(cls, t: TeamDraft) -> SeasonDraftTeam:
+    def of(cls, t: TeamDraft, clubs: Mapping[str, str]) -> SeasonDraftTeam:
         return cls(
             team=t.team,
             picks=t.picks,
@@ -91,8 +111,9 @@ class SeasonDraftTeam(DomainModel):
             over=t.over,
             grade=t.grade,
             rank=t.rank,
-            best=SeasonDraftPick.of(t.best) if t.best else None,
-            worst=SeasonDraftPick.of(t.worst) if t.worst else None,
+            best=SeasonDraftPick.of(t.best, clubs) if t.best else None,
+            worst=SeasonDraftPick.of(t.worst, clubs) if t.worst else None,
+            out_week=t.out_week,
         )
 
 
@@ -124,6 +145,10 @@ class SeasonDraftReport(DomainModel):
     )
     """The person's own team, when it is known."""
     read_at: datetime | None = None
+    only_season: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Set in a dynasty league: the one season these grades are for."""
 
     @classmethod
     def of(
@@ -136,17 +161,18 @@ class SeasonDraftReport(DomainModel):
             kind="auction" if card.kind == "auction" else "snake",
             teams=card.teams,
             weeks_graded=card.weeks_graded,
-            picks=[SeasonDraftPick.of(g) for g in card.picks],
+            picks=[SeasonDraftPick.of(g, card.clubs) for g in card.picks],
             curve=[SeasonDraftCurvePoint(slot=s, expected=round(v, 1)) for s, v in card.curve],
-            team_drafts=[SeasonDraftTeam.of(t) for t in card.team_drafts],
-            steals=[SeasonDraftPick.of(g) for g in card.steals],
-            busts=[SeasonDraftPick.of(g) for g in card.busts],
+            team_drafts=[SeasonDraftTeam.of(t, card.clubs) for t in card.team_drafts],
+            steals=[SeasonDraftPick.of(g, card.clubs) for g in card.steals],
+            busts=[SeasonDraftPick.of(g, card.clubs) for g in card.busts],
             round_bests=[
-                SeasonDraftRound(round=r.round, best=SeasonDraftPick.of(r.best))
+                SeasonDraftRound(round=r.round, best=SeasonDraftPick.of(r.best, card.clubs))
                 for r in card.round_bests
             ],
             team_names={str(k): v for k, v in (team_names or {}).items()},
             read_at=read_at,
+            only_season=card.only_season,
         )
 
 

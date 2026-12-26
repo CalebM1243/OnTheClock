@@ -406,7 +406,12 @@ describe("the playoff odds view", () => {
     const now = container.querySelector(".otl-now");
     expect(now?.textContent).toContain("15%");
     expect(now?.textContent).toContain("to make the playoffs, after week 3");
-    expect(now?.textContent).toContain("Down from 20% last week. 2 of 4 make it. Title: 5%.");
+    expect(now?.querySelector(".otl-now-move")?.textContent).toBe("▼ Down from 20% last week");
+    expect([...(now?.querySelectorAll(".otl-now-fact") ?? [])].map((f) => f.textContent)).toEqual([
+      "5% title chance",
+      "2 of 4 make the playoffs",
+    ]);
+    expect(now?.getAttribute("aria-label")).toContain("Down from 20% last week.");
     expect(now?.getAttribute("aria-label")).toContain("Your chance to make the playoffs");
     expect(now?.textContent).toContain("15%");
     // it is above the chart and its buttons, and the explanation is below the chart
@@ -541,7 +546,7 @@ describe("the league page's playoff odds tab", () => {
     markSeen(store, TOKEN);
     app(store, () => Promise.resolve(answer(200, [])));
     await openTab("Playoff odds");
-    await screen.findByText(/The last ESPN read has expired/);
+    await screen.findByRole("heading", { name: "It's been over a week" });
   });
 });
 

@@ -202,7 +202,9 @@ async function open(url) {
   const ours = windows.filter((client) => client.url.startsWith(self.registration.scope));
   const apps = await Promise.all(ours.map(standalone));
   const app = ours.filter((_, i) => apps[i]);
-  const onLeague = app.find((client) => client.url.startsWith(league));
+  // A League page can only show League links itself: a draft reminder's opens as a page.
+  const showsIt = (client) => url.startsWith(league) && client.url.startsWith(league);
+  const onLeague = app.find(showsIt);
   if (onLeague !== undefined) return send(onLeague, url);
   if (app[0] !== undefined) {
     let moved = null;
@@ -214,7 +216,7 @@ async function open(url) {
     // A refused focus leaves the moved page where it is: never a second window for it.
     if (moved !== null) return void (await moved.focus().catch(() => undefined));
   } else if (!(await installed())) {
-    const tab = ours.find((client) => client.url.startsWith(league));
+    const tab = ours.find(showsIt);
     if (tab !== undefined) return send(tab, url);
   }
   await self.clients.openWindow(url);

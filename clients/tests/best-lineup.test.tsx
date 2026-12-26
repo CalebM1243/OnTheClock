@@ -129,7 +129,10 @@ describe("a row of the best lineup", () => {
     expect(heads).toEqual(["Slot and player", "Pts"]);
     cleanup();
     row(DONE, { best: [...best, { slot: "FLEX", player: BEFORE }], live: LIVE });
-    expect(document.querySelectorAll(".otl-range-bar")).toHaveLength(1);
+    // Drawn in the column on a computer and under the name on a phone; one shows at a time.
+    // The player whose game is over has neither: his points are what he scored.
+    expect(document.querySelectorAll("tbody .otl-range-bar")).toHaveLength(2);
+    expect(document.querySelectorAll("tbody .otl-range-line")).toHaveLength(1);
   });
 
   it("an empty defender seat doesn't keep the range column", () => {

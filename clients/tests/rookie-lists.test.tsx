@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
+import { usedLine } from "../src/cheatsheet/SettingsForm";
 import { cleanSettings } from "../src/cheatsheet/settings";
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import { NO_ROOKIES } from "../src/core/no-rookies";
 import type { TextStore } from "../src/dashboard/remembered";
+import { filterPlayers } from "../src/dynasty/ValueTables";
 import {
   DEFAULT_SETUP,
   cleanSetup,
@@ -168,6 +170,40 @@ describe("the Board before a rookie draft", () => {
     await screen.findByRole("heading", { name: "Rookies for your draft" });
   });
 
+  it("numbers its tiers from 1, and leaves out positions the league has no spot for", async () => {
+    const row = (n: number, position: string, overallTier: number, positionTier: number) =>
+      ({ ...player(n, null), position, overallTier, positionTier }) as BoardPlayer;
+    const list = [
+      row(1, "RB", 6, 4),
+      row(2, "WR", 9, 5),
+      row(3, "RB", 9, 7),
+      row(4, "K", 11, 2),
+      row(5, "WR", 0, 0),
+    ];
+    const tiers = () => screen.getByRole("status").textContent;
+    open({ ...league, slots: { QB: 1, RB: 2, BN: 6 }, rookie: ROOKIE }, list);
+    await screen.findByText("Player 1");
+    expect(screen.queryByText("Player 4")).toBeNull();
+    expect(tiers()).toContain("4 players in 2 tiers");
+    expect(screen.getByRole("button", { name: "Tier 1, 1 player" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Tier 2, 2 players" })).toBeDefined();
+    const chips = screen.getByRole("group", { name: "Position" });
+    expect([...chips.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "All",
+      "RB",
+      "WR",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "RB" }));
+    expect(screen.getByRole("button", { name: "Tier 2, 1 player" })).toBeDefined();
+    cleanup();
+    open({ ...league, slots: { QB: 1, K: 1, BN: 6 }, rookie: ROOKIE }, list);
+    expect(await screen.findByText("Player 4")).toBeDefined();
+  });
+
+  it("says the rookie draft's rounds on the cheat sheet before it is made", () => {
+    expect(usedLine({ ...league, rookie: ROOKIE })).toBe("4 rounds, rookies only");
+  });
+
   it("says when the rookies will show while there are none", async () => {
     open({ ...league, rookie: ROOKIE }, []);
     expect(await screen.findByText(NO_ROOKIES)).toBeDefined();
@@ -178,5 +214,19 @@ describe("the Board before a rookie draft", () => {
     await screen.findByRole("heading", { name: "Overall tiers" });
     expect(asked.some((u) => u.includes("pool="))).toBe(false);
     expect(screen.queryByRole("button", { name: "Show every player" })).toBeNull();
+  });
+});
+
+describe("the Dynasty page's Rookies choice", () => {
+  it("shows the players marked as rookies", () => {
+    const row = (name: string, rookie?: true) =>
+      ({
+        playerId: name,
+        name,
+        position: "WR",
+        ...(rookie ? { rookie } : {}),
+      }) as unknown as Parameters<typeof filterPlayers>[0][number];
+    const found = filterPlayers([row("Old"), row("New", true)], "", "Rookies");
+    expect(found.map((p) => p.name)).toEqual(["New"]);
   });
 });

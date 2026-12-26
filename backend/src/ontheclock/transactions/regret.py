@@ -14,7 +14,7 @@ who will score. It is a picture of what was on the roster, not a judgement of ea
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from ontheclock.backtest.scoring import _assign
@@ -62,6 +62,21 @@ class TeamRegret:
 
 
 @dataclass(frozen=True)
+class RegretPlayer:
+    """A player of a blunder as the page draws him: his id finds his picture."""
+
+    player_id: str
+    name: str
+    points: float
+    position: str | None = None
+    team: str | None = None
+
+
+About = Callable[[str], tuple[str | None, str | None]]
+"""A player's position and NFL team."""
+
+
+@dataclass(frozen=True)
 class Blunder:
     team: int
     week: int
@@ -71,6 +86,9 @@ class Blunder:
     started: tuple[str, ...]
     """The started players who were not in the best lineup, with their points."""
     lost_win: bool
+    benched_players: tuple[RegretPlayer, ...] = ()
+    started_players: tuple[RegretPlayer, ...] = ()
+    """The same players in the same order, with what draws them."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +118,7 @@ def regret_of(
     names: Mapping[str, str],
     schedule: Schedule,
     matchup_weeks: Mapping[int, tuple[int, ...]] | None = None,
+    about: About = lambda _player: (None, None),
 ) -> RegretCard:
     """Regret over the regular season (the playoffs leave out the teams that missed
     them, whose lineups no longer matter), with each week's opponent from the schedule."""
@@ -107,7 +126,7 @@ def regret_of(
         (week, g.home, g.away) for g in schedule.games for week in weeks_of(matchup_weeks, g.week)
     )
     last = max(weeks_of(matchup_weeks, schedule.regular_weeks))
-    card = lineup_regret(data, names, opponents, [w for w in data.weeks if w <= last])
+    card = lineup_regret(data, names, opponents, [w for w in data.weeks if w <= last], about)
     return _lost_by_matchup(card, schedule, matchup_weeks) if matchup_weeks else card
 
 
@@ -144,6 +163,7 @@ def lineup_regret(
     names: Mapping[str, str],
     opponents: Mapping[int, Mapping[int, int]] | None = None,
     weeks: Iterable[int] | None = None,
+    about: About = lambda _player: (None, None),
 ) -> RegretCard:
     """Regret for every team and week in ``data`` (or only ``weeks``)."""
     opponents = opponents or {}
@@ -180,7 +200,9 @@ def lineup_regret(
             per_team[team].append(WeekRegret(week, real, best_points, regret, rival, lost))
             if regret > 0:
                 found.append(
-                    _blunder(team, week, regret, lost, best_set, started[team], points, names)
+                    _blunder(
+                        team, week, regret, lost, best_set, started[team], points, names, about
+                    )
                 )
     teams = tuple(
         sorted(
@@ -221,21 +243,32 @@ def _blunder(
     started: frozenset[str],
     points: Mapping[str, float],
     names: Mapping[str, str],
+    about: About,
 ) -> Blunder:
+    benched = _listed(best_set - started, points, names, about, biggest=True)
+    out = _listed(started - best_set, points, names, about, biggest=False)
     return Blunder(
         team,
         week,
         round(regret, 1),
-        _listed(best_set - started, points, names, biggest=True),
-        _listed(started - best_set, points, names, biggest=False),
+        tuple(f"{p.name} {p.points:.1f}" for p in benched),
+        tuple(f"{p.name} {p.points:.1f}" for p in out),
         lost,
+        benched,
+        out,
     )
 
 
 def _listed(
-    ids: Iterable[str], points: Mapping[str, float], names: Mapping[str, str], *, biggest: bool
-) -> tuple[str, ...]:
+    ids: Iterable[str],
+    points: Mapping[str, float],
+    names: Mapping[str, str],
+    about: About,
+    *,
+    biggest: bool,
+) -> tuple[RegretPlayer, ...]:
     ranked = sorted(ids, key=lambda p: (-points.get(p, 0.0) if biggest else points.get(p, 0.0), p))
     return tuple(
-        f"{names.get(p, 'Unknown player')} {points.get(p, 0.0):.1f}" for p in ranked[:MAX_NAMES]
+        RegretPlayer(p, names.get(p, "Unknown player"), round(points.get(p, 0.0), 1), *about(p))
+        for p in ranked[:MAX_NAMES]
     )

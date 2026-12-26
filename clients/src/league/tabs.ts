@@ -5,6 +5,7 @@ import type { IconName } from "../site/Icon";
 import { lineupTab } from "./Lineup";
 import { MORE, type MoreId } from "./more-meta";
 import { MorePage } from "./more-loader";
+import type { Play } from "./play";
 import { thisWeekTab } from "./ThisWeek";
 import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
@@ -80,19 +81,52 @@ const WHOS_LEFT: MoreGroup["items"][number] = {
   icon: "list-ordered",
 };
 
-/** The rows under More for this league. `guillotine` is `null` while its kind isn't known:
- * then no row that may have to go is shown. */
-export function moreGroups(guillotine: boolean | null): readonly MoreGroup[] {
-  if (guillotine === false) return MORE_GROUPS;
+const withoutRegret = (group: MoreGroup): MoreGroup => ({
+  ...group,
+  items: group.items.filter((item) => item.tab.id !== "regret"),
+});
+
+/** The rows of a best ball league: nobody sets a lineup, so none is judged. */
+const withoutLineups = (group: MoreGroup): MoreGroup => ({
+  ...group,
+  items: withoutRegret(group).items.map((item) =>
+    item.tab.id === "managers" ? { ...item, about: "Each manager's trades and pickups." } : item,
+  ),
+});
+
+/** The rows under More for this league. `play` is `null` while its kind isn't known: then no
+ * row that may have to go is shown. In best ball no one leaves points on the bench. */
+export function moreGroups(play: Play | null): readonly MoreGroup[] {
+  if (play === "usual") return MORE_GROUPS;
+  if (play === "best" || play === "settled") return MORE_GROUPS.map(withoutLineups);
+  const guillotine = play === "guillotine";
   return MORE_GROUPS.map((group, i) => ({
     title: group.title,
     items:
       i === 0
-        ? guillotine === true
+        ? guillotine
           ? [WHOS_LEFT]
           : []
-        : group.items.filter((item) => item.tab.needsOpponents !== true),
+        : (guillotine ? group : withoutRegret(group)).items.filter(
+            (item) => item.tab.needsOpponents !== true,
+          ),
   })).filter((group) => group.items.length > 0);
+}
+
+/** A dynasty league's own first row, under its own heading: the tabs count this season only (issue #1567). */
+const DYNASTY_ROSTER: MoreGroup["items"][number] = {
+  ...more("roster"),
+  about: "What your players are worth over the next seasons.",
+  icon: "clock",
+};
+
+/** {@link moreGroups} with a dynasty league's roster first: the pages under it count one
+ * season, and it keeps its players for years. */
+export function moreRows(play: Play | null, dynasty: boolean): readonly MoreGroup[] {
+  const kept = moreGroups(play);
+  // Nothing is added while the league's kind isn't known: the rows would jump.
+  if (!dynasty || play === null) return kept;
+  return [{ title: "Your players", items: [DYNASTY_ROSTER] }, ...kept];
 }
 
 /** Every tab: the buttons first, then what is under More. Ids never change, so alert
@@ -101,6 +135,7 @@ export const TABS: readonly LeagueTab[] = [
   ...MAIN_TABS,
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
   WHOS_LEFT.tab,
+  DYNASTY_ROSTER.tab,
 ];
 
 /** The page a fresh visit opens on. */

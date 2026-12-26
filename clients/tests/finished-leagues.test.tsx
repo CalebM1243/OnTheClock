@@ -133,11 +133,20 @@ beforeEach(forgetWeeks);
 afterEach(cleanup);
 
 describe("every league over", () => {
+  it("says in spring that last season's aren't renewed yet (#1617)", async () => {
+    const last = { listed: { status: "complete", season: "2027", lastSeason: true } };
+    open(server({ [id(1)]: over("Office", odds("champion"), last) }));
+    await waitFor(() => expect(sum()).toBe("Not renewed for 2028 yet. Here is last season."));
+  });
+
   it("opens each one as a card with its end, titles first and then by name", async () => {
     const at = server({
       [id(1)]: over("Work", odds("missed")),
       [id(2)]: over("Office", odds("champion")),
-      "1754691": over("unnamed", odds("final"), { site: "espn", listed: { season: 2027 } }),
+      "1754691": over("unnamed", odds("final"), {
+        site: "espn",
+        listed: { season: 2027, name: null },
+      }),
     });
     const onOpen = open(at);
     await waitFor(() => expect(names()).toEqual(["Office", "ESPN league 1754691", "Work"]));

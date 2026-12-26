@@ -29,6 +29,7 @@ LEAGUE_TABS = (
     "managers",
     "draft",
     "whos-left",
+    "dynasty-roster",
     "more",
 )
 """The League page's tab ids (``clients/src/league/tabs.ts``)."""

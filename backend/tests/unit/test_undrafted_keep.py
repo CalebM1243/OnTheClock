@@ -26,7 +26,7 @@ DAY = 24 * 3600.0
 
 
 def test_how_long_a_read_lives() -> None:
-    assert keep_for(False) == UNDRAFTED_SECONDS == 45 * DAY
+    assert keep_for(False) == UNDRAFTED_SECONDS == 100 * DAY
     assert keep_for(True) == keep_for(None) == WEEK_SECONDS == 7 * DAY
 
 
@@ -65,10 +65,11 @@ def _kept(store: LeagueCopies, kind: Kind) -> bool:
     [
         (Kind.WAIVERS_PRE, 6, True),
         (Kind.WAIVERS_PRE, 8, True),
-        (Kind.WAIVERS_PRE, 44, True),
-        (Kind.WAIVERS_PRE, 46, False),
+        (Kind.WAIVERS_PRE, 46, True),
+        (Kind.WAIVERS_PRE, 99, True),
+        (Kind.WAIVERS_PRE, 101, False),
         (Kind.SCOUTING_PRE, 8, True),
-        (Kind.SCOUTING_PRE, 46, False),
+        (Kind.SCOUTING_PRE, 101, False),
         (Kind.WAIVERS, 6, True),
         (Kind.WAIVERS, 8, False),
         (Kind.SCOUTING, 8, False),
@@ -97,7 +98,7 @@ def test_a_read_that_ran_out_is_told_apart_from_one_never_sent(
 ) -> None:
     assert not copies.ran_out(1, "a", "waivers")
     copies.save(1, "a", Kind.WAIVERS_PRE, b"x", clock.now)
-    clock.pass_days(30)
+    clock.pass_days(85)
     assert not copies.ran_out(1, "a", "waivers")  # still kept
     clock.pass_days(16)
     assert copies.ran_out(1, "a", "waivers")
@@ -146,9 +147,9 @@ def test_the_scouting_store_keeps_each_report_as_long_as_it_was_given() -> None:
     now[0] = 8 * DAY
     assert store.get("me", "pre") is report
     assert store.get("me", "drafted") is None
-    now[0] = 44 * DAY
+    now[0] = 99 * DAY
     assert store.get("me", "pre") is report
-    now[0] = 46 * DAY
+    now[0] = 101 * DAY
     assert store.get("me", "pre") is None
 
 
@@ -221,10 +222,13 @@ def test_a_league_before_its_draft_is_still_listed_after_a_week(
     assert "before its draft" in found["waivers_text"]
 
 
-def test_after_45_days_it_says_expired_not_never_read(tmp_path: Path, who: dict[str, str]) -> None:
+def test_after_100_days_it_says_expired_not_never_read(tmp_path: Path, who: dict[str, str]) -> None:
     with server(tmp_path) as api:
         _send(api, who, drafted=False)
-    _age(tmp_path, 46)
+    _age(tmp_path, 99)
+    with server(tmp_path) as api:
+        assert _answers(api, who)["leagues"] == [LEAGUE]  # read on 1 July, back in August
+    _age(tmp_path, 2)
     with server(tmp_path) as api:
         found = _answers(api, who)
     assert found["leagues"] == []
@@ -335,9 +339,9 @@ def _posted(
 @pytest.mark.parametrize(
     ("flag", "empty", "period", "lives_days"),
     [
-        (False, False, 1, 45),  # a keeper league: players on rosters, ESPN says not drafted
+        (False, False, 1, 100),  # a keeper league: players on rosters, ESPN says not drafted
         (True, True, 1, 7),  # ESPN's flag over the empty rosters
-        (None, True, 1, 45),  # an older extension, empty before week 2
+        (None, True, 1, 100),  # an older extension, empty before week 2
         (None, False, 1, 7),  # an older extension, players on teams
         (None, True, 5, 7),  # an older extension, an empty read in season says nothing
     ],
@@ -375,7 +379,7 @@ def test_a_read_from_before_the_draft_gives_no_advice_after_a_week_but_does_befo
 def test_an_older_extensions_empty_week_1_read_is_saved_as_before_the_draft(
     tmp_path: Path, who: dict[str, str]
 ) -> None:
-    """No flag, every roster empty in week 1: 45 days in memory and, the same, on the
+    """No flag, every roster empty in week 1: 100 days in memory and, the same, on the
     volume after a restart (the kind saved on disk follows the same answer)."""
     with server(tmp_path) as api:
         _send(api, who, drafted=None, empty=True)

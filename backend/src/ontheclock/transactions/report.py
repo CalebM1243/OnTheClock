@@ -85,6 +85,11 @@ class Card:
     """The facts of every finished week (:mod:`ontheclock.story.facts`)."""
     ungraded_trades: int = 0
     """Completed trades with no grade (picks or money only, or three teams or more)."""
+    trades_closed: bool = False
+    """The league allows no (more) trades this season, as far as the platform says."""
+    whatif_extras: tuple[tuple[int, bool], ...] = ()
+    """What changed hands besides players in each of the what-if's trades: draft picks,
+    and whether waiver money did. Empty where the platform doesn't say."""
     owners: Mapping[str, int] = field(default_factory=dict)
     """Sleeper user id (owner or co-owner) -> roster id; empty for an ESPN league."""
     long_matchups: Mapping[int, tuple[int, int]] = field(default_factory=dict)
@@ -118,7 +123,7 @@ def card_of(
         half = [g for g in grades if _half_rated(g.move, data)]
         grades = tuple(_uncounted(g) if g in half else g for g in grades)
         teams = _totals_without(teams, half)
-        profiles = profiles_of(data, grades, names, regret)
+        profiles = profiles_of(data, grades, names, regret, extras.money)
     return Card(
         moves,
         teams,

@@ -252,7 +252,7 @@ async def test_a_league_whose_settings_cant_be_read_is_refused(
     draft = copy.deepcopy(league_draft(fake_sleeper))
     draft["sport"] = "nba"
     fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [draft]
-    with pytest.raises(LeagueNotUsableError, match="can't be read"):
+    with pytest.raises(LeagueNotUsableError, match="couldn't read this league"):
         await read(sleeper_client)
 
 

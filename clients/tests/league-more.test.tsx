@@ -46,6 +46,7 @@ describe("the League page's buttons and the More list", () => {
     expect(TABS.map((t) => t.id).sort()).toEqual(
       [
         "draft",
+        "dynasty-roster",
         "lineup",
         "luck",
         "managers",
@@ -70,16 +71,16 @@ describe("the League page's buttons and the More list", () => {
     expect(MAIN_TABS.map((t) => t.id)).toEqual(["week", "lineup", "waivers", "trade"]);
     const underMore = MORE_GROUPS.flatMap((g) => g.items.map((i) => i.tab.id));
     // A guillotine league's one row in "The race" stands in for the pages about games.
-    const guillotine = moreGroups(true).flatMap((g) => g.items.map((i) => i.tab.id));
+    const guillotine = moreGroups("guillotine").flatMap((g) => g.items.map((i) => i.tab.id));
     expect(guillotine).toContain("whos-left");
     for (const gone of ["odds", "power", "luck", "rivalries", "whatif"]) {
       expect(guillotine).not.toContain(gone);
     }
     expect(moreGroups(null).map((g) => g.title)).toEqual(["Looking back"]);
-    expect(moreGroups(false)).toBe(MORE_GROUPS);
-    expect([...MAIN_TABS.map((t) => t.id), ...underMore, "whos-left"].sort()).toEqual(
-      TABS.map((t) => t.id).sort(),
-    );
+    expect(moreGroups("usual")).toBe(MORE_GROUPS);
+    expect(
+      [...MAIN_TABS.map((t) => t.id), ...underMore, "whos-left", "dynasty-roster"].sort(),
+    ).toEqual(TABS.map((t) => t.id).sort());
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);
     for (const tab of MAIN_TABS) expect(isMoreTab(tab.id)).toBe(false);
   });

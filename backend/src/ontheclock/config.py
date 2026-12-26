@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     player_pictures: bool = True
     """``ONTHECLOCK_PLAYER_PICTURES=off`` takes the player pictures and team logos out of the
-    pages: the content policy stops allowing the two image servers, so no picture is
+    pages: the content policy stops allowing the image servers, so no picture is
     requested and every player shows his letters on his team's color."""
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0
@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     """Wait before the first retry of a failed Sleeper call; it doubles per retry."""
     sleeper_max_wait_seconds: float = Field(default=5.0, ge=0)
     """A Sleeper call that would wait longer than this for its turn fails instead."""
+    sleeper_page_wait_seconds: float = Field(default=8.0, ge=0, le=12)
+    """How long a League page's first Sleeper call waits for its turn before the page is
+    refused; once it has been given one, its other calls wait up to twice this."""
     sleeper_share_reads: bool = True
     """The season pages and alerts keep Sleeper's answers for a few seconds and share
     them (``adapters/sleeper/shared.py``). Off: every page asks Sleeper itself (the load
@@ -152,9 +155,9 @@ class Settings(BaseSettings):
     draft takes a place when someone following it first asks for advice and keeps it
     until it ends (through reloads and restarts); a draft that finds none keeps its
     board, is told "Busy right now" and asks again every 30 s, so the drafts that have
-    a place stay fast. 0: no limit. Auctions need no place. Not set: 20 for each
-    advice worker (the CPUs advice runs on), at most 60: what docs/CAPACITY.md
-    measured with advice in about a second."""
+    a place stay fast. 0: no limit. Auctions need no place. Not set: 100 for each
+    advice worker (the CPUs advice runs on), at most 300: half of what docs/CAPACITY.md
+    measured with the person on the clock advised in about two seconds."""
     planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
@@ -331,6 +334,10 @@ class Settings(BaseSettings):
     """Accounts after which an open sign-up says the server is full."""
     new_accounts_per_day: int = Field(default=50, ge=1, le=MAX_ACCOUNTS_LIMIT)
     """New accounts an open sign-up makes per UTC day."""
+    forget_after_days: int = Field(default=0, ge=0, le=3650)
+    """Remove accounts the open sign-up made that nothing has used for this many days
+    (:mod:`ontheclock.unused_accounts`, docs/DEPLOY.md). 0, the default: never. At least
+    300; 400 is suggested, so that someone who plays every season is never removed."""
     league_copies_total_mb: int | None = Field(default=None, ge=1, le=100_000)
     """The most the saved ESPN league pages (``espn_leagues.sqlite3``) hold in all, in MB.
     Not set: 50, or 20 on a volume of 1 GB or less (:attr:`small_volume`). One account
@@ -517,6 +524,13 @@ class Settings(BaseSettings):
         if text not in ("off", "owner"):
             raise ValueError("ONTHECLOCK_CONNECTOR must be 'off' or 'owner'")
         return text
+
+    @field_validator("forget_after_days")
+    @classmethod
+    def _long_enough_to_forget(cls, value: int) -> int:
+        if value and value < 300:
+            raise ValueError("ONTHECLOCK_FORGET_AFTER_DAYS must be 0 (never) or at least 300")
+        return value
 
     @field_validator("features", mode="before")
     @classmethod

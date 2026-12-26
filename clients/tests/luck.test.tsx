@@ -49,25 +49,6 @@ const CARD: TransactionCard = {
   regret: null,
 };
 
-const TRADE: TransactionCard["moves"][number] = {
-  kind: "trade",
-  week: 2,
-  winner: null,
-  swing: 0,
-  sides: [1, 2].map((team) => ({
-    team,
-    gain: 0,
-    gets: ["A"],
-    gives: ["B"],
-    getsPlayers: [],
-    givesPlayers: [],
-    firstWeek: 2,
-    trail: [],
-    trailWeeks: [],
-    weeks: 0,
-  })),
-};
-
 function serving(body: unknown, status = 200): LeagueFetch {
   return () => Promise.resolve({ status, json: () => Promise.resolve(body) });
 }
@@ -228,6 +209,25 @@ describe("schedule luck", () => {
     expect(urls.some((u) => u.endsWith("/espn/leagues/555/transactions"))).toBe(true);
   });
 });
+
+const TRADE = {
+  kind: "trade" as const,
+  week: 3,
+  winner: null,
+  swing: 5,
+  sides: [1, 2].map((team) => ({
+    team,
+    gets: ["One"],
+    gives: ["Two"],
+    gain: 5,
+    weeks: 2,
+    firstWeek: 3,
+    getsPlayers: [],
+    givesPlayers: [],
+    trail: [5],
+    trailWeeks: [3],
+  })),
+};
 
 describe("empty Luck and What if pages by platform", () => {
   it("never shows a build command, even for an ESPN league with no history", async () => {

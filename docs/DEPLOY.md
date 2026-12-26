@@ -735,6 +735,26 @@ server's own pages; the extension gets a one-use code at its own
 session. The database keeps only hashes of sessions, like keys. Details:
 `backend/src/ontheclock/signin.py` and `api/auth.py`.
 
+### Unused accounts
+
+`ONTHECLOCK_FORGET_AFTER_DAYS` is **off** (not set, or 0). Leave it off until sign-up has
+been open a while and you decide to switch it on. 400 is suggested; less than 300 is
+refused. Look at `/admin` first: it says how many accounts would go in the next 30 days.
+
+On, the server checks once a day at about 3 AM Central and removes, as "Delete your
+account" does, at most 20 accounts the open sign-up made that nothing has used for that
+long (a visit, a signed-in page or extension, or a delivered phone alert). Never removed:
+your accounts, invited people, accounts you made by hand, turned off or ticked a feature
+for, and accounts made before this was deployed. An account is checked on 30 separate
+days before it goes (its phone alerts get one notice), and that count starts again if the
+checks were interrupted. After a clock that went back, or more than 30 days without a
+check (a wrong clock, an old copy of the accounts file put back, or the switch off),
+everyone's unused time starts again from that day. If more than a tenth of all accounts are due
+at once, or your email or the data key is missing, nothing is removed and `/healthz` says
+`unusedAccounts: stopped`. The privacy notice and terms say so only while it is on. Before
+restoring the whole volume from any backup, switch it off and leave it off for more than 30
+days: the note that shows an older accounts file goes back with the volume.
+
 ## Reading problem reports
 
 People write "Report a problem" at `/app/problem/` (linked from every page's footer). Reports go to `problems.sqlite3` beside the
@@ -810,7 +830,7 @@ tags are counted a day; more go to `other`.
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
@@ -818,7 +838,9 @@ tags are counted a day; more go to `other`.
   to do for notes, imports or saved trade offers unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
-  saved trade offers are off; free the disk or restart. A newer schema ("was written by a newer OnTheClock") or a
+  saved trade offers are off; free the disk or restart. After a damaged phone alerts file,
+  people turn alerts on again on each phone; while that file is locked or the disk is full,
+  alerts are off and `data` says `damaged` until a restart finds it readable. A newer schema ("was written by a newer OnTheClock") or a
   full disk still stops the start, as before.
 * **Alert "No accounts"** (`accounts: none`): the accounts file has no account, so every
   key answers 401. After a damaged file this is expected: make an account again
@@ -850,7 +872,11 @@ tags are counted a day; more go to `other`.
   open and prints only how many. Accounts keep working by access key; a person who
   signed in with Google gets a new account at their next sign-in, once you add their
   email to the invite list again (the whole list has to be entered again). Imported
-  league drafts sealed with the lost key can't be read either; see SECURITY.md.
+  league drafts sealed with the lost key can't be read either; see SECURITY.md. It also
+  forgets the phones and leagues that phone alerts kept under the old key, and prints how
+  many phones: restart the service, and people turn alerts on again on each phone. Until
+  then alerts are off and `/healthz` says `data: damaged`; nothing kept for alerts is
+  deleted, so setting the old key back brings every phone back.
 * **The promote task does nothing**: read `data\promote\task.log` and the files in
   `data\promote\done\`. "no models routes": the service has no `ONTHECLOCK_MODELS_TOKEN`
   (run Register again) or `ONTHECLOCK_MODELS_DIR` is set on it. A lost or leaked models

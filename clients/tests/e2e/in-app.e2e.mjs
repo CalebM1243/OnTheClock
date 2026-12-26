@@ -40,8 +40,6 @@ async function open(userAgent, width, path) {
     return { context, page };
 }
 
-const start = (page) => page.getByRole("button", { name: "Sign in and start" }).click();
-
 const sideways = (page) =>
     page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth);
 
@@ -49,8 +47,6 @@ try {
     for (const path of ["/", "/league/", "/account/", "/practice/"]) {
         const inside = await open(INSTAGRAM, 320, path);
         const { page } = inside;
-        // Practice asks for the sign-in once Start is pressed.
-        if (path === "/practice/") await start(page);
         await page.getByText(TITLE).first().waitFor({ timeout: WAIT });
         check(
             (await page.locator("a.otd-google, a.otf-primary[href*=google]").count()) === 0,
@@ -67,8 +63,10 @@ try {
         await inside.context.close();
 
         const usual = await open(SAFARI, 320, path);
-        const sign = usual.page.locator("a.otd-google, a.otf-primary[href*=google]");
-        if (path === "/practice/") await start(usual.page);
+        const sign =
+            path === "/practice/"
+                ? usual.page.getByRole("button", { name: /^Sign in/ })
+                : usual.page.locator("a.otd-google, a.otf-primary[href*=google]");
         await sign.first().waitFor({ timeout: WAIT });
         check(
             (await usual.page.getByText(TITLE).count()) === 0,

@@ -22,6 +22,7 @@ list is :mod:`ontheclock.api.search`.
 from __future__ import annotations
 
 import mimetypes
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -48,8 +49,9 @@ before the first paint, so there is no flash, and marks a browser that has used 
 both sides compare this hash with that file. If the two drift apart, only the saved choice and
 that mark stop working, never the page."""
 
-PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
-"""The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""
+PICTURE_HOSTS = "https://a.espncdn.com https://g.espncdn.com https://sleepercdn.com"
+"""The image servers pictures come from (``ONTHECLOCK_PLAYER_PICTURES``): players and NFL
+logos, and on ``g.espncdn.com`` ESPN's ready-made fantasy team pictures."""
 
 
 SLEEPER_API_HOST = "https://api.sleeper.app"
@@ -60,7 +62,7 @@ DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
 
 
 def dashboard_csp(*, pictures: bool = True, draft_page: bool = False) -> str:
-    """The dashboard's policy. With ``pictures`` off, the two image servers are left out, so
+    """The dashboard's policy. With ``pictures`` off, the image servers are left out, so
     the browser never asks them for anything and every player shows his letters. The
     ``draft_page`` alone may also connect to Sleeper's API."""
     images = f"'self' data: {PICTURE_HOSTS}" if pictures else "'self' data:"
@@ -133,6 +135,36 @@ def add_security_headers(
         return response
 
 
+FORGET_MARK = re.compile(r"<li\s+hidden(?:=\"\")?\s+data-forget-unused(?:=\"\")?\s*>\s*</li>")
+"""The empty place in the privacy notice and the terms for the line about unused
+accounts, filled only while the server removes them."""
+
+
+def forget_sentence(days: int) -> str:
+    time = "13 months" if days == 400 else f"{days} days"
+    return f"We delete an account that hasn't been used for {time}."
+
+
+def _forget_fills(folder: Path, days: int) -> dict[str, Callable[[str], str]]:
+    """Fill the line into the two pages. Refuses to start if a page has no place for it:
+    accounts must not be removed while the notice can't say so."""
+    line = f"<li>{forget_sentence(days)}</li>"
+
+    def fill(html: str) -> str:
+        return FORGET_MARK.sub(line, html)
+
+    files = ("privacy/index.html", "terms/index.html")
+    for name in files:
+        file = folder / name
+        text = file.read_text(encoding="utf-8") if file.is_file() else ""
+        if len(FORGET_MARK.findall(text)) != 1:
+            raise RuntimeError(
+                f"ONTHECLOCK_FORGET_AFTER_DAYS is set but {name} has no place to say so; "
+                "build the dashboard again"
+            )
+    return dict.fromkeys(files, fill)
+
+
 def mount_dashboard(
     app: FastAPI,
     folder: Path,
@@ -140,6 +172,8 @@ def mount_dashboard(
     settings: Settings,
     fills: dict[str, Callable[[str], str]],
     earlier: Path | None = None,
+    *,
+    forget_after_days: int = 0,
 ) -> None:
     """Serve the built dashboard at ``/app/``. Refuses to start without its
     ``index.html``, so a wrong path is found at deploy, not by the first visitor.
@@ -150,6 +184,8 @@ def mount_dashboard(
             "`npm run build:dashboard` in clients/"
         )
     mimetypes.add_type("application/manifest+json", ".webmanifest")
+    if forget_after_days:
+        fills = {**fills, **_forget_fills(folder, forget_after_days)}
     pages = drawn.DrawnFiles(folder, settings, fills)
     search.add_routes(app, listing, pages)
     # follow_symlink stays off: nothing outside the folder is ever served.

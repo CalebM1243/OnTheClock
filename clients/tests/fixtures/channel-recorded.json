@@ -3,6 +3,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-26T01:16:58.646+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -1315,6 +1318,7 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 200.0,
     "RB": 300.0,
@@ -1329,7 +1333,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.638499Z",
+   "readAt": "2026-12-26T01:16:58.653210Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -1354,6 +1358,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-26T01:16:58.673+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -2626,6 +2633,7 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 215.0,
     "RB": 300.0,
@@ -2640,7 +2648,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.638499Z",
+   "readAt": "2026-12-26T01:16:58.653210Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2665,6 +2673,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-26T01:16:58.689+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -3984,6 +3995,7 @@
    "rosterWithoutProjection": [
     "Player p2"
    ],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 230.0,
     "RB": 300.0,
@@ -3998,7 +4010,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.638499Z",
+   "readAt": "2026-12-26T01:16:58.653210Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4030,14 +4042,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T00:06:23.674702Z",
+  "sentAt": "2026-12-26T01:16:58.700143Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T00:06:23.674840Z",
+  "sentAt": "2026-12-26T01:16:58.700316Z",
   "type": "block"
  },
  {
@@ -4045,7 +4057,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.680087Z",
+   "readAt": "2026-12-26T01:16:58.706298Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4058,6 +4070,7 @@
    "draftId": "d1",
    "draftType": "snake",
    "engineVersion": 7,
+   "guillotine": false,
    "leagueSettings": false,
    "medianGame": false,
    "playoffTeams": null,

@@ -175,6 +175,12 @@ class EspnHistorySnapshot(ExtensionModel):
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
     final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     """The league's last week as ESPN names it (older extensions send none)."""
+    league_name: Annotated[str, Field(max_length=400)] | None = None
+    """The league's own name, for after the season, when this read is all that is kept
+    (older extensions send none). Other people's text: cut by :func:`league_name`, shown
+    as text only, never logged."""
+    team_id: Annotated[int, Field(ge=0, le=1000)] | None = None
+    """The person's own team this season (older extensions send none)."""
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -285,6 +291,20 @@ def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
     return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
 
 
+MAX_LEAGUE_NAME = 100
+
+
+def league_name(snapshot: EspnHistorySnapshot) -> str | None:
+    return (snapshot.league_name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
+
+
+def sent_team(snapshot: EspnHistorySnapshot) -> int | None:
+    """The person's own team, when it is one of the teams in this history: a wrong team is
+    worse than none."""
+    teams = {t.id for week in snapshot.weeks for t in week.teams}
+    return snapshot.team_id if snapshot.team_id in teams else None
+
+
 def espn_input(
     snapshot: EspnHistorySnapshot,
 ) -> tuple[SeasonData, list[Move], dict[str, str]]:
@@ -333,6 +353,12 @@ id, and names come from the weekly rosters."""
 def espn_draft_names(snapshot: EspnHistorySnapshot, names: dict[str, str]) -> dict[str, str]:
     """Player names for the draft card: drafted players never on a roster get a label."""
     return {**{str(p.player): NEVER_ROSTERED for p in snapshot.draft}, **names}
+
+
+def espn_other_positions(snapshot: EspnHistorySnapshot) -> frozenset[str]:
+    """The players ESPN lists at a position we have no name for (a punter). One it doesn't
+    list at all, cut before week 1, is not among them."""
+    return frozenset(str(p.id) for p in snapshot.players if p.default_position_id not in POSITIONS)
 
 
 def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:

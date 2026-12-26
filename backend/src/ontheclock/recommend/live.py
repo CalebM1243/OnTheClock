@@ -65,6 +65,10 @@ class DraftAdvice(DomainModel):
     pick_no: int | None
     """The pick the advice is for: the team's next one. ``None`` if it has none left."""
     following_pick_no: int | None
+    waiting_pick_no: int | None = None
+    """The pick that the options' ``stays`` is about: ``following_pick_no``, except at the
+    first of two back-to-back picks, where it is the pick after the pair. ``None``
+    without odds."""
     odds_engine_version: int | None
     """The state of the draft the pick predictions were made for (``None``: none were
     given). When it is behind ``engine_version`` the chances are a pick or two old."""
@@ -345,6 +349,8 @@ def advise_draft(
         and report.after_pick_no is not None
         and report.picks_before_following == report.picks_before_next
     )
+    following = my_picks[1] if len(my_picks) > 1 else None
+    waiting = None if report is None else report.after_pick_no if paired else following
     if report is not None and len(my_picks) > 1:
         levels = _within_reach(levels, available.values(), odds, paired)
     model = TeamModel(context.roster, levels, team)
@@ -394,7 +400,8 @@ def advise_draft(
         manager_id=manager_id,
         on_the_clock=on_the_clock,
         pick_no=my_picks[0] if my_picks else None,
-        following_pick_no=my_picks[1] if len(my_picks) > 1 else None,
+        following_pick_no=following,
+        waiting_pick_no=waiting,
         odds_engine_version=None if report is None else report.engine_version,
         replacement=dict(levels.points),
         waiver=dict(levels.waiver),

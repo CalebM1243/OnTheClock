@@ -21,7 +21,30 @@ function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boole
   );
 }
 
-function Odds({ row }: { readonly row: ReportTeamRow }) {
+/** What a league counts by: weekly games and playoffs, or, where the lowest score goes out
+ * each week, how much of the league a team beats (#1627). */
+interface Counts {
+  readonly guillotine: boolean;
+  readonly weeks: number;
+}
+
+const BEATS = "Beats, in a week";
+
+function Odds({ row, guillotine }: { readonly row: ReportTeamRow; readonly guillotine: boolean }) {
+  if (guillotine) {
+    return (
+      <dl class="otc-odds-grid">
+        <div>
+          <dt>Of the league beaten in a week</dt>
+          <dd class="num">{row.winRate}</dd>
+        </div>
+        <div>
+          <dt>Place by points (80%)</dt>
+          <dd class="num">{row.finish}</dd>
+        </div>
+      </dl>
+    );
+  }
   return (
     <dl class="otc-odds-grid">
       <div>
@@ -139,17 +162,20 @@ function MarketRow({ pick }: { readonly pick: ReportPick }) {
 
 function Details(props: {
   readonly row: ReportTeamRow;
-  /** Drawn right after the four figures. */
+  readonly counts: Counts;
+  /** Drawn right after the figures. */
   readonly actions?: ComponentChildren;
 }) {
-  const { row } = props;
+  const { row, counts } = props;
   const picks = [row.bestValue, row.reach].filter((pick) => pick !== null);
   return (
     <div class="otc-report-details">
-      <Odds row={row} />
+      <Odds row={row} guillotine={counts.guillotine} />
       {props.actions}
       <p class="otc-report-line">
-        Projected {row.points} points in the regular season (80% of seasons: {row.pointsRange}).
+        Projected {row.points} points{" "}
+        {counts.guillotine ? `if it played all ${counts.weeks} weeks` : "in the regular season"}{" "}
+        (80% of seasons: {row.pointsRange}).
       </p>
       <LineupTable lineup={row.lineup} name={row.name} />
       {row.market !== null ? (
@@ -228,6 +254,12 @@ function ShareGrade({ own }: { readonly own: OwnGrade }) {
   );
 }
 
+/** A dynasty team is built for years, so say which one the grades are for. */
+function OnlySeason({ season }: { readonly season: string | null }) {
+  if (season === null) return null;
+  return <span class="otc-report-mine-sub">For the {season} season only.</span>;
+}
+
 function MyTeam(props: {
   readonly row: ReportTeamRow;
   readonly report: ReportView;
@@ -242,9 +274,10 @@ function MyTeam(props: {
           {row.name === YOU ? null : <span class="otc-label">Your team</span>}
           <span class="otc-report-mine-name">{row.name === YOU ? "Your team" : row.name}</span>
           <span class="otc-report-mine-sub">{report.headline}</span>
+          <OnlySeason season={report.onlySeason} />
         </div>
       </div>
-      <Details row={row} actions={<SeeTeam teamPage={props.teamPage} />} />
+      <Details row={row} counts={report} actions={<SeeTeam teamPage={props.teamPage} />} />
       {/* After the numbers: what to make of them, once they have been read. */}
       <div class="otc-report-caveat">
         <p>{report.caveat}</p>
@@ -255,7 +288,7 @@ function MyTeam(props: {
   );
 }
 
-function TeamLine({ row }: { readonly row: ReportTeamRow }) {
+function TeamLine({ row, counts }: { readonly row: ReportTeamRow; readonly counts: Counts }) {
   const [open, setOpen] = useState(false);
   const id = `otc-report-team-${row.key}`;
   return (
@@ -274,13 +307,19 @@ function TeamLine({ row }: { readonly row: ReportTeamRow }) {
           {row.mine ? <span class="otc-badge">You</span> : null}
         </span>
         <span class="otc-report-stat num">
-          <span class="otc-sr">{row.playoffs === null ? "Weekly wins " : "Playoff odds "}</span>
+          <span class="otc-sr">
+            {counts.guillotine
+              ? `${BEATS} `
+              : row.playoffs === null
+                ? "Weekly wins "
+                : "Playoff odds "}
+          </span>
           {row.playoffs ?? row.winRate}
         </span>
       </button>
       {open ? (
         <div id={id}>
-          <Details row={row} />
+          <Details row={row} counts={counts} />
         </div>
       ) : null}
     </li>
@@ -326,15 +365,19 @@ export function ReportTab(props: {
     <div class="otc-fade">
       {report.mine !== null ? (
         <MyTeam row={report.mine} report={report} teamPage={props.teamPage ?? null} />
-      ) : null}
+      ) : (
+        <OnlySeason season={report.onlySeason} />
+      )}
       <section aria-label="Power ranking">
         <div class="otc-report-head">
           <span class="otc-label">Power ranking</span>
-          <span class="otc-label">{hasPlayoffs ? "Playoffs" : "Weekly wins"}</span>
+          <span class="otc-label">
+            {report.guillotine ? BEATS : hasPlayoffs ? "Playoffs" : "Weekly wins"}
+          </span>
         </div>
         <ol class="otc-report-list">
           {report.rows.map((row) => (
-            <TeamLine row={row} key={row.key} />
+            <TeamLine row={row} counts={report} key={row.key} />
           ))}
         </ol>
       </section>

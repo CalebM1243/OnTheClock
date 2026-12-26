@@ -97,7 +97,7 @@ async def run(fakes: Fakes, start: datetime, end: datetime) -> list[tuple[dateti
     while now <= end:
         before = len(fakes.sent)
         await fakes.reminders().tick(now)
-        said += [(now, m["body"]) for m in fakes.sent[before:]]
+        said += [(now, f"{m['title']}\n{m['body']}") for m in fakes.sent[before:]]
         now += timedelta(minutes=5)
     return said
 
@@ -109,8 +109,8 @@ async def test_both_reminders_go_out_once_in_every_zone(store: PushStore, zone: 
     fakes.drafts = [draft(at(zone, 28, 19))]
     said = await run(fakes, at(zone, 27, 0), at(zone, 28, 23))
     assert said == [
-        (at(zone, 27, 19), "Your draft is tomorrow at 7:00 PM: Alpha. You pick 4th."),
-        (at(zone, 28, 18), "Your draft starts at 7:00 PM: Alpha."),
+        (at(zone, 27, 19), "Draft Saturday at 7:00 PM\nAlpha. You pick 4th."),
+        (at(zone, 28, 18), "Your draft starts at 7:00 PM\nAlpha. You pick 4th."),
     ]
     assert [m["url"] for m in fakes.sent] == ["/app/?draft=91"] * 2
 
@@ -143,9 +143,9 @@ async def test_a_moved_draft_says_so_and_reminds_again(store: PushStore) -> None
     fakes.drafts = [draft(at(zone, 28, 18))]
     said = await run(fakes, at(zone, 24, 12), at(zone, 28, 20))
     assert [body for _, body in said] == [
-        "Moved to Sat 6:00 PM: Alpha.",
-        "Your draft is tomorrow at 6:00 PM: Alpha. You pick 4th.",
-        "Your draft starts at 6:00 PM: Alpha.",
+        "Draft moved to Sat 6:00 PM\nAlpha.",
+        "Draft Saturday at 6:00 PM\nAlpha. You pick 4th.",
+        "Your draft starts at 6:00 PM\nAlpha. You pick 4th.",
     ]
 
 
@@ -159,13 +159,87 @@ async def test_a_cancelled_draft_says_nothing_more(store: PushStore) -> None:
     assert await run(fakes, at(zone, 28, 16), at(zone, 28, 20)) == []
 
 
-async def test_the_draft_is_read_again_only_when_a_reminder_is_due(store: PushStore) -> None:
+async def test_a_draft_days_away_is_not_read_again_between_the_daily_looks(
+    store: PushStore,
+) -> None:
     zone = "America/Chicago"
     on(store, zone)
     fakes = Fakes(store)
     fakes.drafts = [draft(at(zone, 28, 18))]
-    await run(fakes, at(zone, 27, 0), at(zone, 28, 20))
-    assert fakes.rereads == 2
+    await run(fakes, at(zone, 24, 0), at(zone, 27, 12))
+    assert fakes.rereads == 0
+
+
+async def test_within_a_day_it_is_read_every_quarter_hour(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.drafts = [draft(at(zone, 28, 18))]
+    await run(fakes, at(zone, 28, 9), at(zone, 28, 11, 55))
+    assert 12 <= fakes.rereads <= 14  # and the reminders' own
+
+
+@pytest.mark.parametrize(
+    ("to", "said"),
+    [
+        ((28, 17, 30), "Draft moved to"),
+        ((28, 13, 20), "Your draft starts at 1:20 PM"),
+        ((29, 19, 0), "Draft moved to"),
+    ],
+    ids=["90 minutes earlier", "20 minutes from now", "a day later"],
+)
+async def test_a_draft_moved_on_the_day_is_told_once(
+    store: PushStore, to: tuple[int, int, int], said: str
+) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.drafts = [draft(at(zone, 28, 19))]
+    await run(fakes, at(zone, 27, 18), at(zone, 28, 12, 55))
+    before = len(fakes.sent)
+    fakes.drafts = [draft(at(zone, *to))]
+    told = await run(fakes, at(zone, 28, 13), at(zone, 28, 13, 15))
+    assert len(told) == 1
+    assert len(fakes.sent) == before + 1
+    assert said in f"{fakes.sent[-1]['title']} {fakes.sent[-1]['body']}"
+
+
+@pytest.mark.parametrize(
+    ("to", "when"), [((35, 19), (29, 9)), ((28, 23, 59), (28, 23, 0))], ids=["next week", "tonight"]
+)
+async def test_a_draft_moved_at_night_wakes_nobody_without_need(
+    store: PushStore, to: tuple[int, ...], when: tuple[int, ...]
+) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.drafts = [draft(at(zone, 28, 23, 30))]
+    await run(fakes, at(zone, 27, 23), at(zone, 28, 22, 55))
+    day = datetime(2027, 8, 28, tzinfo=ZoneInfo(zone)) + timedelta(days=to[0] - 28)
+    fakes.drafts = [draft(day.replace(hour=to[1], minute=to[2] if len(to) > 2 else 0))]
+    told = await run(fakes, at(zone, 28, 23), at(zone, 29, 10))
+    assert told[0][0] == at(zone, *when)
+
+
+async def test_messages_for_one_time_never_share_a_tag(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    start = at(zone, 28, 19).timestamp()
+    for league in ("1", "2", "3"):
+        note = DraftNote("sleeper", league, "9" + league, "Alpha", start)
+        reminders = DraftReminders(store, fakes, fakes, active=lambda _: True)  # type: ignore[arg-type]
+        await reminders._deliver(1, [("hour", note)], [], start - 3600, zone)
+    assert len({m["tag"] for m in fakes.sent}) == 3
+    assert not any("sleeper" in m["tag"] for m in fakes.sent)
+
+
+def test_an_espn_or_yahoo_reminder_opens_the_draft_page() -> None:
+    start = at("America/Chicago", 28, 19).timestamp()
+    for platform in ("espn", "yahoo"):
+        note = DraftNote(platform, "471000000001", name="Alpha", start=start)
+        url = message([("hour", note)], start - 3600, "America/Chicago")["url"]
+        assert url == "/app/"
 
 
 async def test_two_drafts_the_same_evening_share_a_message(store: PushStore) -> None:
@@ -175,15 +249,14 @@ async def test_two_drafts_the_same_evening_share_a_message(store: PushStore) -> 
     fakes.drafts = [draft(at(zone, 28, 18)), draft(at(zone, 28, 18), "2", "Beta", 0)]
     said = await run(fakes, at(zone, 27, 17), at(zone, 27, 19))
     assert [body for _, body in said] == [
-        "Your draft is tomorrow at 6:00 PM: Alpha. You pick 4th.\n"
-        "Your draft is tomorrow at 6:00 PM: Beta."
+        "2 drafts coming up\nAlpha: Saturday at 6:00 PM. You pick 4th.\nBeta: Saturday at 6:00 PM."
     ]
     assert fakes.sent[0]["url"] == "/app/"
 
 
 @pytest.mark.parametrize(
     ("back", "said"),
-    [((28, 14), "Your draft is today at 6:00 PM"), ((28, 17, 55), "Your draft starts")],
+    [((28, 14), "Draft Saturday at 6:00 PM"), ((28, 17, 55), "Your draft starts at 6:00 PM")],
 )
 async def test_a_server_that_was_stopped_still_reminds_in_time(
     store: PushStore, back: tuple[int, ...], said: str
@@ -194,7 +267,7 @@ async def test_a_server_that_was_stopped_still_reminds_in_time(
     fakes.drafts = [draft(at(zone, 28, 18))]
     await fakes.reminders().look(1, at(zone, 26, 12).timestamp())
     await fakes.reminders().tick(at(zone, *back))
-    assert fakes.sent[0]["body"].startswith(said)
+    assert fakes.sent[0]["title"] == said
 
 
 async def test_no_day_before_reminder_in_the_last_three_hours(store: PushStore) -> None:
@@ -228,8 +301,9 @@ async def test_an_espn_date_from_an_old_visit_says_so(store: PushStore) -> None:
     fakes.pages = [Upcoming("espn", "5", "", "Gamma", at(zone, 28, 18).timestamp(), 1, seen)]
     said = await run(fakes, at(zone, 27, 17), at(zone, 27, 19))
     assert [body for _, body in said] == [
-        "Your draft is tomorrow at 6:00 PM: Gamma. You pick 1st.\n"
-        "ESPN: have the extension ready on a computer.\n"
+        "Draft Saturday at 6:00 PM\n"
+        "Gamma. You pick 1st.\n"
+        "ESPN: use a computer with the Handcuff extension.\n"
         "ESPN dates are as of your last ESPN visit."
     ]
 
@@ -261,7 +335,7 @@ def test_several_kinds_have_one_title() -> None:
     now = at("America/Chicago", 27, 12).timestamp()
     note = DraftNote("sleeper", "1", "9", "Alpha", now + 3000)
     other = DraftNote("sleeper", "2", "8", "Beta", now + 90000)
-    assert message([("hour", note), ("day", other)], now, "")["title"] == "Draft reminders"
+    assert message([("hour", note), ("day", other)], now, "")["title"] == "2 draft reminders"
 
 
 class Sleeper:

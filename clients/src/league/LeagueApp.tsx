@@ -3,6 +3,7 @@
  * league"), the tab buttons, then the chosen tab's panel. The tabs themselves are listed
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
+import { LeaguePictures } from "./team-pictures";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -47,6 +48,8 @@ import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OFF_SEASON } from "./off-season";
 import { OpponentsGate } from "./OpponentsGate";
+import { OtherDraft } from "./other-draft-gate";
+import type { Props as OtherDraftProps } from "./OtherDraft";
 import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
@@ -310,16 +313,15 @@ function useSeveral(
     let live = true;
     const timer = setTimeout(() => {
       void loadAllLeagues()
-        .then((code) => code.loadMyLeagues({ fetch, serverUrl, token }, myUsername(storage)))
-        .then(
-          (mine) => {
-            if (!live) return; // asked again: the key or the league changed
-            counted.current = true;
-            rememberCount(storage, mine, now());
-            redraw((n) => n + 1);
-          },
-          () => undefined, // Its code didn't arrive: counted on a later visit.
-        );
+        .then(async (code) => {
+          const mine = await code.loadMyLeagues({ fetch, serverUrl, token }, myUsername(storage));
+          if (!live) return; // asked again: the key or the league changed
+          counted.current = true;
+          rememberCount(storage, mine, now());
+          code.keepDrafts(storage, mine, now());
+          redraw((n) => n + 1);
+        })
+        .catch(() => undefined); // Its code didn't arrive: counted on a later visit.
     }, COUNT_AFTER_MS);
     return () => {
       live = false;
@@ -502,6 +504,21 @@ function EveryLeague(props: {
   );
 }
 
+/** Over the page: its header, then another league's draft if one is near. */
+function Top(
+  props: Omit<OtherDraftProps, "onAll"> & {
+    readonly needsLeague: boolean;
+    readonly openPage: (view: string) => void;
+  },
+): JSX.Element {
+  return (
+    <>
+      <PageHeader page="league" heading={null} />
+      {!props.needsLeague && <OtherDraft {...props} onAll={() => props.openPage(LEAGUES_ID)} />}
+    </>
+  );
+}
+
 /** "This league isn't here any more", with the way back, in the open tab's place. The
  * person's tap, never the page, forgets a saved league. */
 function Gone(props: {
@@ -637,13 +654,11 @@ function LeaguePage(
   const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
-  const at = { platform, token, storage, onKey: useKey };
+  const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, ...page.says };
   const chooser: ChooserProps = {
     ...at,
-    serverUrl,
     onListed,
-    fetch: watch.fetch,
     now: props.now,
     choice,
     onPlatform: (next: Platform, tapped = false): void => {
@@ -659,29 +674,32 @@ function LeaguePage(
     ...whatPicksDo(storage, account.picked, picked),
     ...rememberedUser(storage),
   };
+  const pictured = { token, platform, epoch, leagueId: choice?.leagueId ?? null };
   return (
     <KeyContext.Provider value={useKey}>
-      <div class="ots-frame" ref={frame}>
-        <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
-        <PageHeader page="league" heading={null} />
-        {view === LEAGUES_ID ? (
-          <EveryLeague key={epoch} chooser={chooser} storage={storage} />
-        ) : needsLeague && watch.gone === null ? (
-          <NoLeagueYet waiting={account.waiting} chooser={chooser} />
-        ) : (
-          <TheLeague
-            {...{ chooser, both, view, first }}
-            bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
-            onAll={several ? () => openPage(LEAGUES_ID) : undefined}
-            onPick={(id) => pick(id, frame.current)}
-          >
-            <Gone gone={watch.gone} storage={storage} reload={changed}>
-              <OpenPage key={epoch} {...props} {...at} {...ways} />
-            </Gone>
-          </TheLeague>
-        )}
-        <SiteFooter from={`league-${view}` as ProblemFrom} />
-      </div>
+      <LeaguePictures {...props} {...pictured}>
+        <div class="ots-frame" ref={frame}>
+          <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
+          <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
+          {view === LEAGUES_ID ? (
+            <EveryLeague key={epoch} chooser={chooser} storage={storage} />
+          ) : needsLeague && watch.gone === null ? (
+            <NoLeagueYet waiting={account.waiting} chooser={chooser} />
+          ) : (
+            <TheLeague
+              {...{ chooser, both, view, first }}
+              bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
+              onAll={several ? () => openPage(LEAGUES_ID) : undefined}
+              onPick={(id) => pick(id, frame.current)}
+            >
+              <Gone gone={watch.gone} storage={storage} reload={changed}>
+                <OpenPage key={epoch} {...props} {...at} {...ways} />
+              </Gone>
+            </TheLeague>
+          )}
+          <SiteFooter from={`league-${view}` as ProblemFrom} />
+        </div>
+      </LeaguePictures>
     </KeyContext.Provider>
   );
 }

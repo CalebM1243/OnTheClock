@@ -69,7 +69,7 @@ const TYPES = {
 };
 
 const DASHBOARD_CSP =
-    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://sleepercdn.com; media-src 'self'; ` +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://g.espncdn.com https://sleepercdn.com; media-src 'self'; ` +
     "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
 
@@ -111,8 +111,8 @@ function filesIn(folder, prefix = "/") {
  *   API (the test must answer those requests itself); without it the browser refuses them
  *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
  * @returns the server (not yet listening), the hellos it has been sent, what
- *   clients said after their hello, the Sleeper feeds posted to it, and
- *   `dropChannels()`, which loses the connection for good, and `push(messages)`
+ *   clients said after their hello, the Sleeper feeds posted to it, `push(messages)` (one or
+ *   a list) to every open channel, and `dropChannels()`, which loses the connection for good
  */
 export function standInServer(recorded, options = {}) {
     const files = options.staticDir ? filesIn(options.staticDir) : new Map();
@@ -141,6 +141,12 @@ export function standInServer(recorded, options = {}) {
             // A server without Google sign-in, as the backend says it (api/auth.py).
             response.writeHead(200, { "content-type": "application/json" });
             response.end(JSON.stringify(options.me ?? { signedIn: false, google: false }));
+            return;
+        }
+        if (path === "/api/v1/account/draft-reading") {
+            // The "Get ready" line on the Draft page (issue #1358): no draft room read yet.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ espn: null, sleeper: null }));
             return;
         }
         if (path === "/api/v1/board/notes") {
@@ -231,7 +237,7 @@ export function standInServer(recorded, options = {}) {
     /** Send more of what the backend says to every open channel. */
     const push = (messages) => {
         for (const socket of channels) {
-            for (const message of messages) socket.write(frame(JSON.stringify(message)));
+            for (const message of [messages].flat()) socket.write(frame(JSON.stringify(message)));
         }
     };
     return { server, hellos, said, feeds, dropChannels, push };

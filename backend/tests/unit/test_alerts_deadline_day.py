@@ -198,8 +198,18 @@ async def test_a_moved_sleeper_week_is_told_again_and_a_moved_game_is_not(
         {"playoff_week_start": 9, "playoff_teams": 2},
         {"type": 3},
         {"best_ball": 1},
+        {"disable_trades": 1},
     ],
-    ids=["none", "99", "next week", "passed", "after its last week", "guillotine", "best ball"],
+    ids=[
+        "none",
+        "99",
+        "next week",
+        "passed",
+        "after its last week",
+        "guillotine",
+        "best ball",
+        "off",
+    ],
 )
 async def test_sleeper_leagues_with_nothing_to_say(
     store: PushStore, fakes: Fakes, settings: dict[str, Any]
@@ -274,8 +284,8 @@ async def test_leagues_due_together_share_a_message(store: PushStore, fakes: Fak
         "Be ta: Monday, after the last game of week 11.",
     ]
     assert fakes.sent[0]["title"] == "Trades close Monday"
-    # The league that closes first is named first, and the tap opens it.
-    assert fakes.sent[0]["url"] == "/app/league/#trade/espn/77"
+    # The league that closes first is named first; several open "Your leagues".
+    assert fakes.sent[0]["url"] == "/app/league/#leagues"
 
 
 async def test_leagues_that_close_on_different_days(store: PushStore, fakes: Fakes) -> None:

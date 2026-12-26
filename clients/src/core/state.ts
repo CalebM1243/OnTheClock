@@ -284,6 +284,18 @@ function goneAfter(
   return gone;
 }
 
+/** A board says when the server sent it: with when it was heard, that is how far this
+ * device's clock runs from the true time (as for an auction's block). */
+function clockHeard(
+  state: DraftState,
+  message: LiveMessage,
+  heardAt: number | undefined,
+): DraftState {
+  const sentAt = message.sentAt === undefined ? Number.NaN : Date.parse(message.sentAt);
+  const sleeperLag = lagHeard(state.sleeperLag, sentAt, heardAt);
+  return sleeperLag === state.sleeperLag ? state : { ...state, sleeperLag };
+}
+
 /** The time the pick on the clock was first heard: kept while boards for the same pick
  * come. */
 function turnAfter(
@@ -312,11 +324,21 @@ function heardPicks(
   return { ...heard, ...Object.fromEntries(fresh.map((pick) => [pick.pickNo, heardAt])) };
 }
 
+/** The board with the draft's nightly pause on it, where the clock is worked out. */
+function withNightPause(message: LiveMessage): LiveMessage {
+  const startMinute = message.pauseStartMinute ?? null;
+  const endMinute = message.pauseEndMinute ?? null;
+  if (startMinute === null || endMinute === null) return message;
+  const pause = { startMinute, endMinute };
+  return { ...message, snapshot: { ...message.snapshot, pause } as LiveMessage["snapshot"] };
+}
+
 function liveHeard(
   state: DraftState,
   message: LiveMessage,
   heardAt: number | undefined,
 ): DraftState {
+  message = withNightPause(message);
   const before = state.live?.snapshot;
   const after = message.snapshot;
   // When the server starts a new feed for the draft its versions start again
@@ -361,7 +383,7 @@ function applyMessage(
 ): DraftState {
   switch (message.type) {
     case "live":
-      return liveHeard(state, message, heardAt);
+      return clockHeard(liveHeard(state, message, heardAt), message, heardAt);
     case "availability": {
       const report = { ...state, report: message.report, noReport: null };
       const later = state.saidAt === null || message.report.engineVersion > state.saidAt;

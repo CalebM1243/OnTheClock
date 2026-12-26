@@ -33,6 +33,7 @@ import {
   swingText,
   xAt,
   yAt,
+  type ChanceParts,
   type Metric,
   type OwnChance as Own,
 } from "./oddsChart";
@@ -212,18 +213,23 @@ function OwnChance(props: {
   }
   return (
     <div class="otl-now" role="group" aria-label={own.spoken}>
-      <TeamDisc
-        team={own.team}
-        name={teamLabel(odds.teamNames, own.team)}
-        mine={own.isMine}
-        size="l"
-      />
+      <div class="otl-now-about" aria-hidden="true">
+        <TeamDisc
+          team={own.team}
+          name={teamLabel(odds.teamNames, own.team)}
+          mine={own.isMine}
+          size="s"
+        />
+        <span>
+          {own.isMine && own.about.startsWith("to ") ? "Your chance " : ""}
+          {own.about}
+        </span>
+      </div>
       <div class="otl-now-num" aria-hidden="true">
-        {own.big}
+        {own.big.replace("under ", "<").replace("over ", ">")}
       </div>
       <div class="otl-now-text" aria-hidden="true">
-        <div class="otl-now-about">{own.about}</div>
-        <div class="otl-now-detail">{own.detail}</div>
+        {own.parts === undefined ? own.detail : <Parts parts={own.parts} />}
       </div>
       {bar !== null && (
         <span class="otl-chance otl-now-bar" aria-hidden="true">
@@ -231,6 +237,26 @@ function OwnChance(props: {
         </span>
       )}
     </div>
+  );
+}
+
+/** How the chance moved since last week, then the small facts, each led by its figure. */
+function Parts(props: { readonly parts: ChanceParts }): JSX.Element {
+  const { move, facts } = props.parts;
+  return (
+    <>
+      {move !== null && (
+        <span class="otl-now-move" data-way={move.way}>
+          {move.way !== "same" && (move.way === "up" ? "\u25b2 " : "\u25bc ")}
+          {move.text}
+        </span>
+      )}
+      {facts.map((fact) => (
+        <span key={fact.word} class="otl-now-fact">
+          <strong class="otl-fig-num">{fact.figure}</strong> {fact.word}
+        </span>
+      ))}
+    </>
   );
 }
 

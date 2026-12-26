@@ -20,11 +20,13 @@ import {
 } from "../site/league-setup";
 import { rememberFacts, type Facts } from "../site/ready";
 import type { TextStore } from "../dashboard/remembered";
-import type { LeagueFetch } from "./load";
+import { MAX_LEAGUE_NAME, type LeagueFetch } from "./load";
 
 export interface DraftDay {
   readonly setup: LeagueSetup;
   readonly facts: Facts;
+  /** The person's ESPN team, named as the Practice page names it. Not kept. */
+  readonly team?: string;
 }
 
 export interface DraftDayAsk {
@@ -48,7 +50,10 @@ function keep(ask: DraftDayAsk, read: Partial<LeagueSetup>, facts: Facts): Draft
   const { storage, league } = ask;
   const was = loadSetup(storage);
   const setup = cleanSetup({ ...was, settingsRead: true, ...read }, was);
-  if (!isSource(was.source, league) || !was.settingsRead) saveSetup(storage, setup);
+  // What stands keeps standing; the league's real size and kind are never the person's.
+  const stands = isSource(was.source, league) && was.settingsRead;
+  const { leagueTeams, formatName } = read;
+  saveSetup(storage, stands ? cleanSetup({ leagueTeams, formatName }, was) : setup);
   rememberFacts(storage, `${league.kind}:${league.id}`, facts);
   return { setup, facts };
 }
@@ -87,7 +92,8 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
     drafted: known.drafted,
   });
   rememberSeen(storage, known);
-  return day;
+  const team = (known.yourTeam ?? "").trim().slice(0, MAX_LEAGUE_NAME);
+  return team === "" ? day : { ...day, team };
 }
 
 /** How many players the page shows (a phone shows the first four). */

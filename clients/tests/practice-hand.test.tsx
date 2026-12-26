@@ -152,11 +152,17 @@ describe("entering picks by hand", () => {
     fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
     expect(screen.getByText(/and set your draft spot first/)).toBeTruthy();
     const start = screen.getByRole("button", { name: "Start the practice draft" });
-    expect((start as HTMLButtonElement).disabled).toBe(true);
+    expect(start.getAttribute("data-waiting")).toBe("true");
     fireEvent.submit(start.closest("form")!);
     expect(seen.some((s) => s.method === "POST")).toBe(false);
+    // The press goes to the spot in "Your league" (#1592).
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-field]")?.getAttribute("data-field")).toBe(
+        "slot",
+      ),
+    );
     fireEvent.click(screen.getByRole("radio", { name: "Computer teams pick" }));
-    expect((start as HTMLButtonElement).disabled).toBe(false);
+    expect(start.getAttribute("data-waiting")).toBe("false");
   });
 
   it("shows who Enter takes, takes the first match with only typing and Enter, and is ready again", async () => {

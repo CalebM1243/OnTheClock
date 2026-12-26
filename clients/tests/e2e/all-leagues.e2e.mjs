@@ -154,6 +154,42 @@ try {
             await context.close();
         }
 
+    // The row for another league's draft (issue #1484), over a League tab.
+    for (const colorScheme of ["dark", "light"])
+        for (const [name, device] of [
+            ["390 px", PHONE],
+            ["320 px", SMALL_PHONE],
+            ["1366 px", LAPTOP],
+        ]) {
+            const context = await browser.newContext({ ...device, colorScheme });
+            const page = await context.newPage();
+            await answerAll(page);
+            await remember(page);
+            await page.addInitScript((league) => {
+                const start = Date.now() + 19 * 60_000;
+                const draft = { platform: "sleeper", leagueId: "99", name: league };
+                const drafts = [{ ...draft, draftId: "222", start, onNow: false }];
+                const note = JSON.stringify({ at: Date.now(), drafts });
+                globalThis.localStorage.setItem("ontheclock.league.drafts.v1", note);
+            }, LONG);
+            await page.goto(`${url}#lineup`);
+            await page.getByRole("link", { name: "Open the draft" }).waitFor({ timeout: WAIT });
+            const found = await pageProblems(page, ".ots-frame", device);
+            if (found.length > 0) console.log(found);
+            check(
+                found.length === 0,
+                `another draft's row, ${name}, ${colorScheme}: no layout or a11y problem`,
+            );
+            if (process.env.OTC_PICTURES)
+                await page.screenshot({
+                    path: join(
+                        process.env.OTC_PICTURES,
+                        `row-${device.viewport.width}-${colorScheme}.png`,
+                    ),
+                });
+            await context.close();
+        }
+
     const context = await browser.newContext(PHONE);
     const page = await context.newPage();
     await answerAll(page);

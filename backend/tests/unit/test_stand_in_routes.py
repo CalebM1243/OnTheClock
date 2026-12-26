@@ -44,7 +44,7 @@ class Recorder:
         self.owner.append(owner)
         raise NotFoundError("recorded")
 
-    advice_and_roster_size = advice
+    team_advice = advice
 
     async def league(self, league_id: str, user: str | None, *, owner: bool) -> Any:
         self.owner.append(owner)

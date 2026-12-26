@@ -32,9 +32,13 @@ export function loadStory(
   platform: Platform,
   leagueId: string,
   week: number | null,
+  username = "",
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<LoadedStory> {
-  const query = week === null ? "" : `?week=${week}`;
+  const asked = new URLSearchParams();
+  if (week !== null) asked.set("week", String(week));
+  if (platform === "sleeper" && username !== "") asked.set("user", username);
+  const query = asked.size === 0 ? "" : `?${asked.toString()}`;
   const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/story${query}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedStory>(

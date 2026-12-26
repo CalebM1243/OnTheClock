@@ -16,6 +16,7 @@
  * Nothing here talks to anything; `espn-league.ts` does, and the tests check these
  * on their own.
  */
+import { espnPicture } from "./team-pictures";
 
 export interface LeaguePage {
   readonly leagueId: string;
@@ -209,6 +210,8 @@ export interface SnapshotTeam {
   /** ESPN's team name (never a manager's), and the record so far: the trade
    * analyzer's labels and playoff odds. */
   readonly name?: string;
+  /** The team's picture, only when ESPN's own picture servers hold it. */
+  readonly logo?: string;
   readonly wins?: number;
   readonly losses?: number;
   readonly ties?: number;
@@ -324,7 +327,7 @@ function slotCounts(settings: Json): Record<string, number> {
 }
 
 /** `{ name }` from `settings.name`, or nothing: whole characters, at most 100. */
-function leagueName(settings: Json): { name?: string } {
+export function leagueName(settings: Json): { name?: string } {
   const given = typeof settings.name === "string" ? settings.name.trim() : "";
   const name = Array.from(given).slice(0, 100).join("").trim();
   return name === "" ? {} : { name };
@@ -630,7 +633,7 @@ export function waiverSnapshot(
       lineupSlotCounts: slotCounts(settings),
       faabBudget: faab ? budget : null,
       faabSpent,
-      teams: withNames(teams, teamNames(league)),
+      teams: withPictures(withNames(teams, teamNames(league)), league),
       // Rostered players went in first, so a cut only ever drops free agents.
       players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
       ...seasonShape(settings),
@@ -646,6 +649,21 @@ export function waiverSnapshot(
       actuals: true,
     },
   };
+}
+
+/** Each team's `logo`, only when it is on ESPN's own picture servers. */
+function withPictures(teams: SnapshotTeam[], league: Json): SnapshotTeam[] {
+  const logos = new Map<number, string>();
+  for (const team of list(league.teams).slice(0, 32)) {
+    if (!isObject(team)) continue;
+    const id = int(team.id);
+    const logo = espnPicture(team.logo);
+    if (id !== null && logo !== null) logos.set(id, logo);
+  }
+  return teams.map((t) => {
+    const logo = logos.get(t.id);
+    return logo === undefined ? t : { ...t, logo };
+  });
 }
 
 function withNames(teams: SnapshotTeam[], names: { id: number; name: string }[]): SnapshotTeam[] {

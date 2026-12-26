@@ -13,7 +13,7 @@ import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -362,7 +362,8 @@ async def test_a_room_shares_one_board_and_one_simulation_per_team(room: Room) -
         await socket.until(lambda s=socket: len(s.of("availability")) == 2)  # type: ignore[misc]
     assert room.channels.frames_built == 2  # two states of the board, six clients
     assert room.service.simulations == 4  # two teams, two states
-    assert len({json.dumps(socket.of("live")) for socket in sockets}) == 1
+    boards = [[{**m, "sentAt": None} for m in socket.of("live")] for socket in sockets]
+    assert len({json.dumps(seen) for seen in boards}) == 1  # but for when each went out
     assert room.world.made == 1  # and one feed
 
 
@@ -1103,6 +1104,20 @@ async def test_a_quiet_connection_hears_a_beat_so_the_client_can_tell_it_is_aliv
         await room.close()
 
 
+async def test_every_board_says_when_it_was_sent_not_when_it_was_built(room: Room) -> None:
+    # A device with a wrong clock counts the pick down from this (#1216). The board's text
+    # is built once and shared, so the time is put on as it goes out.
+    before = datetime.now(UTC)
+    first = room.connect()
+    await first.until(lambda: first.of("live"))
+    await asyncio.sleep(0.05)
+    later = room.connect()
+    await later.until(lambda: later.of("live"))
+    early, late = (datetime.fromisoformat(s.of("live")[0]["sentAt"]) for s in (first, later))
+    assert before - timedelta(seconds=1) <= early < late <= datetime.now(UTC)
+    assert room.channels.frames_built == 1
+
+
 async def test_a_connection_with_news_sends_no_beat_meanwhile(room: Room) -> None:
     # The default beat (5 s) is far longer than this test: news alone keeps it quiet.
     assert room.channels.limits.beat_seconds == 5.0
@@ -1339,5 +1354,23 @@ async def test_a_key_that_stops_working_ends_its_connection() -> None:
         for socket in (kept, shared):
             socket.leave()
         await room.quiet()
+    finally:
+        await room.close()
+
+
+async def test_a_feed_let_go_in_the_middle_of_a_draft_is_picked_up_again() -> None:
+    # A feed that ends without an error used to be told as "the draft is over" (#1580).
+    room = Room(retry_seconds=0.02)
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        first = room.world.source("d1")
+        first.finish()
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await room.world.advance(1.0)
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        assert room.world.made == 2
+        assert "finished" not in [message["feed"] for message in socket.of("live")]
+        assert socket.closed is None
     finally:
         await room.close()

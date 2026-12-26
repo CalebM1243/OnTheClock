@@ -492,7 +492,16 @@ def test_a_league_turned_off_on_the_tab_stays_off_and_back_on(
     client.post(f"{ALERTS}/all", json={"on": True, "username": "jo_s"}, headers=jake)
     league = {"platform": "sleeper", "leagueId": "11", "username": "jo_s", "on": False}
     assert client.post(f"{ALERTS}/leagues", json=league, headers=jake).json()["leagues"] == [
-        {"platform": "sleeper", "leagueId": "12", "waivers": False, "found": True}
+        {
+            "platform": "sleeper",
+            "leagueId": "12",
+            "waivers": False,
+            "found": True,
+            "recap": False,
+            "kickoff": True,
+            "muted": False,
+            "name": "League 12",
+        }
     ]
     # Opening the card later (and the daily look) don't bring it back.
     store = client.app.state.alerts.store  # type: ignore[attr-defined]
@@ -765,7 +774,7 @@ def test_the_signing_key_reset_clears_the_settings_too(store: PushStore) -> None
     store.signing_key()
     with store._writing() as db:
         db.execute("UPDATE server SET data = ? WHERE name = 'vapid'", (b"not sealed at all",))
-    store.signing_key()  # can't be opened: a new key, and what was kept under it is dropped
+    store.drop_unreadable()  # a new key, and what was kept under the old one is dropped
     assert store._db.execute("SELECT COUNT(*) FROM account_alerts").fetchone()[0] == 0
 
 

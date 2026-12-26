@@ -2,10 +2,16 @@
 
 * ``GET /api/v1/alerts``: whether alerts can be had here, and the key to subscribe with.
 * ``POST /api/v1/alerts/devices``: keep this phone's push subscription.
+* ``POST /api/v1/alerts/devices/check``: whether this phone is kept. The pages ask this when
+  they open; only a tap keeps a phone, so "off on all phones" holds.
 * ``POST /api/v1/alerts/devices/remove``: forget it.
 * ``POST /api/v1/alerts/test``: send this phone a test notification.
 * ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
   and with them the Sunday waiver alert.
+* ``POST /api/v1/alerts/leagues/leave``: leave a kept league out, or put it back.
+* ``POST /api/v1/alerts/kinds``: one kind of alert (before kickoff, waivers, week recap),
+  on or off for every league.
+* ``POST /api/v1/alerts/off``: every alert off, by forgetting all the account's phones.
 * ``POST /api/v1/alerts/drafts``: "Remind me before my drafts", on or off
   (:mod:`ontheclock.alerts_push.draft_day`).
 * ``POST /api/v1/alerts/all``: "Alert me for all my leagues", on or off, with the waiver
@@ -72,6 +78,14 @@ class WatchedOut(DomainModel):
     """Also alerted on Sunday about waiver moves."""
     found: bool = False
     """Found by "Alert me for all my leagues" rather than ticked by hand."""
+    recap: bool = False
+    """Also alerted on Tuesday when the week's recap is ready."""
+    kickoff: bool = True
+    """Alerted before kickoff."""
+    muted: bool = False
+    """Left out on the alerts settings."""
+    name: str = ""
+    """Other people's text, already cleaned; empty until the league has been read."""
 
 
 class LeftOutOut(DomainModel):
@@ -98,6 +112,21 @@ class AlertsOut(DomainModel):
     """Leagues found but not watched, because :data:`MAX_LEAGUES` are."""
     draft_reminders: bool = False
     """"Remind me before my drafts"."""
+    all_kickoff: bool = True
+    """With :attr:`all_waivers` and :attr:`all_recap`: what a league added later starts
+    with."""
+    all_recap: bool = False
+
+
+class KindIn(DomainModel):
+    kind: Literal["kickoff", "waivers", "recap"]
+    on: bool
+
+
+class LeaveIn(DomainModel):
+    platform: Literal["sleeper", "espn"]
+    league_id: Annotated[str, Field(pattern=r"^\d{1,25}$")]
+    out: bool
 
 
 class DraftsIn(DomainModel):
@@ -135,8 +164,13 @@ class LeagueIn(DomainModel):
     """The browser's, to say when an ESPN league was last read."""
     on: bool
     """Alerts for this league; off turns the waiver ones off too."""
-    waivers: bool = False
-    """Also alert on Sunday about waiver moves."""
+    waivers: bool | None = None
+    """Also alert on Sunday about waiver moves. Left out (with :attr:`recap` and
+    :attr:`kickoff`): as the league has it, or as the account chose."""
+    recap: bool | None = None
+    """Also alert on Tuesday when the week's recap is ready."""
+    kickoff: bool | None = None
+    """Alert before kickoff."""
 
     @model_validator(mode="after")
     def _whose_team(self) -> LeagueIn:
@@ -167,6 +201,10 @@ class DevicesOut(DomainModel):
     devices: int
 
 
+class KeptPhoneOut(DomainModel):
+    kept: bool
+
+
 class SentOut(DomainModel):
     sent: bool
 
@@ -183,6 +221,10 @@ def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
             league_id=x.league_id,
             waivers=x.waivers,
             found=x.auto,
+            recap=x.recap,
+            kickoff=x.kickoff,
+            muted=x.muted,
+            name=x.title,
         )
         for x in alerts.store.leagues(account)
     ]
@@ -262,6 +304,8 @@ async def alerts_status(request: Request) -> AlertsOut:
         all_waivers=setting.waivers,
         left_out=_left_out(setting),
         draft_reminders=setting.drafts,
+        all_kickoff=setting.kickoff,
+        all_recap=setting.recap,
     )
 
 
@@ -350,17 +394,53 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     )
 
 
+def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
+    """The league to keep: what the request names, else as it is kept, else as the account
+    chose."""
+    named = (league.platform, league.league_id)
+    kept = next(
+        (x for x in alerts.store.leagues(account) if (x.platform, x.league_id) == named), None
+    )
+    was = kept or alerts.store.setting(account)
+    return League(
+        league.platform,
+        league.league_id,
+        league.username,
+        zone=league.time_zone,
+        waivers=was.waivers if league.waivers is None else league.waivers,
+        recap=was.recap if league.recap is None else league.recap,
+        kickoff=was.kickoff if league.kickoff is None else league.kickoff,
+    )
+
+
+@router.post("/kinds", response_model=LeaguesOut)
+async def switch_kind(request: Request, body: KindIn) -> LeaguesOut:
+    alerts, account = _ready(request)
+    await asyncio.to_thread(alerts.store.set_kind, account.id, body.kind, body.on)
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
+
+
+@router.post("/leagues/leave", response_model=LeaguesOut)
+async def leave_league(request: Request, body: LeaveIn) -> LeaguesOut:
+    alerts, account = _ready(request)
+    await asyncio.to_thread(alerts.store.mute, account.id, body.platform, body.league_id, body.out)
+    return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
+
+
+@router.post("/off", response_model=DevicesOut)
+async def all_off(request: Request) -> DevicesOut:
+    alerts, account = _ready(request)
+    await asyncio.to_thread(alerts.store.remove_all, account.id)
+    return DevicesOut(devices=await asyncio.to_thread(alerts.store.count, account.id))
+
+
 @router.post("/leagues", response_model=LeaguesOut)
 async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
     alerts, account = _ready(request)
     if league.on:
-        kept = League(
-            league.platform,
-            league.league_id,
-            league.username,
-            zone=league.time_zone,
-            waivers=league.waivers,
-        )
+        kept = await asyncio.to_thread(_asked, alerts, account.id, league)
         if not await asyncio.to_thread(alerts.store.watch, account.id, kept):
             raise HTTPException(
                 status_code=409, detail=f"Alerts are on for {MAX_LEAGUES} leagues already."
@@ -389,6 +469,14 @@ async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
         await asyncio.to_thread(alerts.store.remove, account.id, subscription.endpoint)
         raise HTTPException(status_code=401, detail="Sign in again.")
     return DevicesOut(devices=await asyncio.to_thread(alerts.store.count, account.id))
+
+
+@router.post("/devices/check", response_model=KeptPhoneOut)
+async def check_device(request: Request, device: DeviceName) -> KeptPhoneOut:
+    """Whether this account keeps the phone. Changes nothing."""
+    alerts, account = _ready(request)
+    held = await asyncio.to_thread(alerts.store.devices, account.id)
+    return KeptPhoneOut(kept=any(s.endpoint == device.endpoint for s in held))
 
 
 @router.post("/devices/remove", response_model=DevicesOut)

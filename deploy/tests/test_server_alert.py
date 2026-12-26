@@ -149,6 +149,10 @@ class WhatIsWrong(unittest.TestCase):
         self.assertTrue(none.startswith("No accounts:"))
         self.assertEqual(sa.problems_in({**HEALTHY, "data": "ok", "accounts": "present"}), [])
 
+    def test_a_stopped_removal_of_unused_accounts_raises_an_alert(self) -> None:
+        (found,) = sa.problems_in({**HEALTHY, "unusedAccounts": "stopped"})
+        self.assertTrue(found.startswith("Unused accounts:"))
+
     def test_open_signup_alerts_at_80_percent_at_the_cap_and_at_the_day_cap(self) -> None:
         def open_with(count: int, today: int = 0) -> dict[str, object]:
             return {

@@ -15891,6 +15891,8 @@
    "name": "Team 12"
   }
  ],
+ "leagueName": "Test League",
+ "teamId": 4,
  "draft": [
   {
    "pick": 1,

@@ -125,7 +125,7 @@ and the rest of the card opens Lineup, which has the full table. From
 900 px wide, the jobs sit left and "Your starters" (`Starters.tsx`) on the right, both as tall
 as the taller one.
 
-The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Fix first, Changes
+The Lineup tab opens with `MatchupCard` (its heading is the card's title), then Do now, Changes
 to make, the amber button inside that group, the "How sure are we?" fold (`Sure.tsx`), Best lineup,
 Close calls, the riskier-pick card and the notes. The page is one list in this order, so the
 keyboard order is the order read. From 900 px wide a grid puts Best lineup in a second column

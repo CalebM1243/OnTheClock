@@ -1,4 +1,6 @@
 /** "Switch league" as one list of every league (issue #1472). */
+import type { EspnLeagueKept } from "../src/core/api.gen";
+import { espnLeagueLabel } from "../src/league/LeagueChooser";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -149,6 +151,31 @@ describe("Switch league", () => {
     expect(await rows()).toEqual(["OfficeSleeper · 12 teams · open now", "OfficeESPN · 10 teams"]);
     expect(document.querySelector(".otl-old-read")).not.toBeNull(); // not read this week
     expect(screen.getByText("1 finished league").closest("details")?.open).toBe(false);
+  });
+
+  it("keeps last season's other leagues once one is renewed (#1489)", async () => {
+    const { urls } = open(
+      [sleeperRow(ONE, "Office"), { ...sleeperRow(TWO, "Dropped"), lastSeason: true }],
+      [],
+    );
+    fireEvent.click(button());
+    expect(await rows()).toEqual(["OfficeSleeper · 12 teams · open now"]);
+    const ended = screen.getByRole("list", { name: "Your finished leagues" });
+    expect(within(ended).getByRole("button", { name: /Dropped/ })).toBeTruthy();
+    expect(urls.some((url) => url.endsWith("/leagues?last=true"))).toBe(true);
+  });
+
+  it("tells a finished ESPN league to renew, not to read it again (#1616)", async () => {
+    const kept = { ...espnRow("7", "Bar League", "2026-10-01T00:00:00Z"), seasonOver: true };
+    open([sleeperRow(ONE, "Office")], [kept]);
+    fireEvent.click(button());
+    await list();
+    expect(document.querySelector(".otl-old-read")?.textContent).toContain("Renewed for 2027?");
+  });
+
+  it("keeps an ESPN league's own name in the header and the chooser (#1616)", () => {
+    const kept = { leagueId: "7", season: 2026, name: "Bar League" } as EspnLeagueKept;
+    expect(espnLeagueLabel(kept)).toBe("Bar League (2026)");
   });
 
   it("opens at once the second time, from the copy kept", async () => {

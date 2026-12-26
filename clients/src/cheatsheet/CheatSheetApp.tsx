@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { bareId } from "../core/player-id";
@@ -17,6 +17,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { useTags } from "../dashboard/useTags";
 import {
   loadBoard,
+  loadKind,
   loadSheetFromSettings,
   loadSleeperSheet,
   type Failure,
@@ -40,10 +41,12 @@ import {
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
 import { roundPick } from "../core/round-pick";
+import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
 import { About } from "../site/About";
+import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { namedLeague } from "../site/named-league";
 import {
@@ -54,6 +57,8 @@ import {
   type RookieDraft,
 } from "../site/league-setup";
 import { leagueKey, loadReady, printedFor, rememberPrinted, type Printed } from "../site/ready";
+import { kindKnown, rememberKind, sourceIsDynasty } from "../site/league-kind";
+import { ThisSeasonOnly } from "../site/ThisSeasonOnly";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
@@ -108,6 +113,30 @@ const NOT_A_LINK: Step = {
   message: "That isn't a Sleeper draft link or number.",
 };
 
+/** Whether "Your league" is a dynasty one: as this device was told, else asked once. */
+function useDynastyLeague(
+  props: CheatSheetProps,
+  token: string,
+  source: LeagueSetup["source"],
+): boolean {
+  const { storage } = props;
+  const id = source.kind === "sleeper" ? source.id : null;
+  const [, setTold] = useState<string | null>(null);
+  useEffect(() => {
+    if (id === null || kindKnown(storage, id)) return undefined;
+    let live = true;
+    void loadKind(serverOf(props, token), id).then((kind) => {
+      if (kind === null || !live) return;
+      rememberKind(storage, id, kind);
+      setTold(id);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, token, storage]);
+  return sourceIsDynasty(storage, source);
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -116,6 +145,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [mode, setMode] = useState<Mode>("settings");
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
   const tags = useTags(props.loadTags, token);
+  const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
     // is checked, so a lineup with no starters is saved as ESPN's usual one.
@@ -182,6 +212,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         onSetup={changeSetup}
         bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
         tags={tags}
+        dynasty={dynasty}
       />
       <SiteFooter />
     </div>
@@ -249,6 +280,8 @@ interface StepProps {
   readonly onSetup: (setup: LeagueSetup) => void;
   readonly bar: Pick<LeagueBarProps, "serverUrl" | "token" | "fetch">;
   readonly tags: ReadonlyMap<string, PlayerTag>;
+  /** "Your league" is a dynasty one. */
+  readonly dynasty: boolean;
 }
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
@@ -279,6 +312,12 @@ function StepView(props: StepProps): JSX.Element {
       <Sheet
         made={step.made}
         tags={props.tags}
+        dynasty={
+          // A Sleeper draft says itself what league it is in.
+          props.mode === "settings"
+            ? props.dynasty
+            : step.made.sheet.snapshot.context.leagueKind === "dynasty"
+        }
         onBack={() => props.onMode(props.mode)}
         {...(props.mode === "settings" ? { onSpot: props.onSpot } : {})}
         {...(onPrint === undefined ? {} : { onPrint })}
@@ -322,6 +361,7 @@ function SheetSource(props: StepProps): JSX.Element {
       <>
         {!chosen && modes}
         {bar}
+        <DraftsOnly setup={setup} storage={props.storage} />
         <SettingsForm
           setup={setup}
           onSetup={props.onSetup}
@@ -718,6 +758,7 @@ function SheetFacts({ made }: { readonly made: Made }): JSX.Element {
 
 function SheetHead(props: {
   readonly made: Made;
+  readonly dynasty: boolean;
   readonly onBack?: (() => void) | undefined;
   readonly onPrint?: (() => void) | undefined;
   readonly onSpot?: ((slot: number) => void) | undefined;
@@ -732,6 +773,13 @@ function SheetHead(props: {
       )}
       <SheetFacts made={props.made} />
       <YourPicks rookie={props.made.rookie} teams={context.settings.teams} />
+      {props.dynasty && (
+        <ThisSeasonOnly
+          class="cs-readat"
+          linkClass="cs-noprint"
+          season={served.projections.season}
+        />
+      )}
       <p class="cs-readat">{readAtLine(served.projections.readAt)}</p>
       {props.onBack !== undefined && (
         <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
@@ -785,11 +833,11 @@ function ByPlace(props: {
 /** The rows of the list by place: a whole rookie draft and a round over. */
 function placedRows(made: Made, rows: readonly Row[]): readonly Row[] {
   if (made.rookie === undefined) return [];
-  const teams = made.sheet.snapshot.context.settings.teams;
+  const { settings, roster } = made.sheet.snapshot.context;
   return rows
-    .filter((r) => !isUnavailable(r))
+    .filter((r) => !isUnavailable(r) && drafted(roster.slots, r.position))
     .sort((a, b) => b.value - a.value)
-    .slice(0, teams * (made.rookie.rounds + 1));
+    .slice(0, settings.teams * (made.rookie.rounds + 1));
 }
 
 const ORDINALS: Record<number, string> = { 1: "st", 2: "nd", 3: "rd" };
@@ -880,6 +928,8 @@ function MarksNote(props: {
 export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
+  /** A dynasty league's sheet says that its tiers rate one season. */
+  readonly dynasty?: boolean;
   readonly onBack?: () => void;
   /** The draft spot chosen on a sheet made without one. */
   readonly onSpot?: (slot: number) => void;
@@ -915,6 +965,7 @@ export function Sheet(props: {
     <article class="cs-sheet" aria-label="Draft cheat sheet">
       <SheetHead
         made={props.made}
+        dynasty={props.dynasty === true}
         onBack={props.onBack}
         onPrint={props.onPrint}
         onSpot={props.onSpot}

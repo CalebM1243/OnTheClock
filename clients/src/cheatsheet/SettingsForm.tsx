@@ -9,6 +9,8 @@ import { MAX_STARTERS, SHEET_SLOTS, startersIn, type Slots } from "./settings";
 
 /** The line under the league's row: what the sheet uses that the row doesn't say. */
 export function usedLine(setup: LeagueSetup): string {
+  const { rookie } = setup;
+  if (rookie !== undefined) return `${rookie.rounds} rounds, rookies only`;
   const bench = benchOf(setup.slots);
   const rounds = startersIn(setup.slots) + bench;
   return [...(setup.auction ? [] : [`${rounds} rounds`]), `${bench} bench`].join(", ");

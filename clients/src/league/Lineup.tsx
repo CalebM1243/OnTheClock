@@ -9,8 +9,19 @@ import { AgainButton } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
-import type { JSX } from "preact";
-import { createContext, type ComponentChildren } from "preact";
+import {
+  allMarkedText,
+  DoneButton,
+  DoneLines,
+  MarkNote,
+  MarkedLeague,
+  useUnmarked,
+  type MarkedJob,
+} from "./marked";
+import { changeMark, holeMark } from "./this-week";
+import type { ComponentChildren, ComponentProps, JSX } from "preact";
+import { createContext } from "preact";
+import type { TextStore } from "../dashboard/remembered";
 import { useContext, useEffect, useState } from "preact/hooks";
 
 import type {
@@ -50,6 +61,7 @@ import { shortName } from "../core/short-name";
 import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
+import { MARKED_CSS } from "./marked.styles";
 import { NO_ONE_THERE, coverTexts } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
@@ -69,6 +81,7 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { isOld } from "./age";
 import { ChanceContext } from "./chance-seen";
 import { PhoneAlerts } from "./PhoneAlerts";
+import { knownPlay } from "./kind";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
 import { useShort } from "./two-columns";
@@ -91,6 +104,8 @@ export interface LineupProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** Where jobs marked done are kept; without it none can be marked. */
+  readonly storage?: TextStore;
   readonly now: () => number;
   /** Tests only: how long to wait before asking again for the rain forecast. */
   readonly rainRetryMs?: number;
@@ -170,6 +185,23 @@ function usePickups(props: LineupProps, loaded: LoadedLineup | null): Pickups {
   };
 }
 
+/** What the tab's parts share: the pickups and the jobs marked done. */
+function Providers(props: {
+  readonly of: LineupProps;
+  readonly lineup: LineupOut;
+  readonly pickups: ComponentProps<typeof PickupContext.Provider>["value"];
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { storage, token, platform, leagueId, now } = props.of;
+  return (
+    <PickupContext.Provider value={props.pickups}>
+      <MarkedLeague {...{ storage, token, platform, leagueId }} lineup={props.lineup} now={now()}>
+        {props.children}
+      </MarkedLeague>
+    </PickupContext.Provider>
+  );
+}
+
 /** The rain forecast was still being read: ask once more, by itself, in a few seconds.
  * Returns whether that ask is behind us. */
 function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | undefined): boolean {
@@ -225,6 +257,7 @@ export function Lineup(props: LineupProps): JSX.Element {
     return (
       <Stale
         message={loaded.message}
+        leagueId={leagueId}
         over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
       />
@@ -235,7 +268,7 @@ export function Lineup(props: LineupProps): JSX.Element {
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
-    <PickupContext.Provider value={{ ...pickups, open }}>
+    <Providers of={props} lineup={loaded.lineup} pickups={{ ...pickups, open }}>
       <WithBoth
         {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
         lineup={loaded.lineup}
@@ -256,7 +289,7 @@ export function Lineup(props: LineupProps): JSX.Element {
           news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
         />
       </WithBoth>
-    </PickupContext.Provider>
+    </Providers>
   );
 }
 
@@ -294,6 +327,13 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   ];
 }
 
+/** The button to Waivers: under the first spot with no fix, and only once we know that there
+ * is a pickup to see. */
+function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickups) {
+  const known = cover !== "" || pickups.status !== "idle";
+  return first === true && known ? pickups.open : undefined;
+}
+
 function HoleItem(props: {
   readonly hole: LineupHoleOut;
   readonly goal: Goal;
@@ -309,6 +349,7 @@ function HoleItem(props: {
     return (
       <li class="otl-swap otl-row otl-hole" data-row>
         <MoveRow move={holeMove(hole, props.goal)} />
+        <DoneButton mark={holeMark(hole)} what={holeMove(hole, props.goal).first.text} />
       </li>
     );
   }
@@ -327,6 +368,7 @@ function HoleItem(props: {
         : cover === ""
           ? " Couldn't check for free players."
           : " Couldn't check again, so he may be gone.";
+  const open = pickupOpener(props.first, cover, pickups);
   const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
     <li class="otl-swap otl-hole" data-row>
@@ -341,8 +383,8 @@ function HoleItem(props: {
       {props.first && pickups.again !== undefined && (
         <AgainButton what="free players" onClick={pickups.again} />
       )}
-      {props.first && pickups.open !== undefined && (
-        <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
+      {open !== undefined && (
+        <button type="button" class="ot-btn" data-wrap="true" onClick={open}>
           See the pickup on Waivers
         </button>
       )}
@@ -360,31 +402,20 @@ export function standingText(live: LineupLiveOut): string | null {
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
 
-/** What the odds leave out when the ESPN read is older than some games. */
-function oddsScope(live: LineupLiveOut | null | undefined): string {
-  if (!live) return "";
-  if (live.unscored) return "The odds leave out games that began after ESPN was read.";
-  return live.ended ? "The odds are as of ESPN's last read (some games have ended since)." : "";
+/** When an ESPN league was last read there; `null` for any other league. */
+export function espnVisit(lineup: LineupOut, platform: Platform | undefined): string | null {
+  return platform === "espn" ? lineup.projectionsAt : null;
 }
 
-function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
-  const { live } = props;
+/** What the scores and the odds leave out when some games are newer than the last look at
+ * the league on ESPN, and what to do about it; "" when nothing is missing. */
+export function scoresMissing(live: LineupLiveOut | null | undefined): string {
+  if (!live || (!live.unscored && !live.ended)) return "";
   const read = live.asOf === null ? "" : dayAndTime(live.asOf);
   return (
-    <>
-      {live.ended && !live.unscored && (
-        <p class="otl-note">
-          Games have ended since ESPN was read{read === "" ? "" : ` (${read})`}, so their final
-          scores aren't counted. Open the league on ESPN on your computer to see them.
-        </p>
-      )}
-      {live.unscored && (
-        <p class="otl-note">
-          Games have started since ESPN was read{read === "" ? "" : ` (${read})`}, so their scores
-          aren't counted. Open the league on ESPN on your computer to see them.
-        </p>
-      )}
-    </>
+    `Games have ${live.unscored ? "started" : "ended"} since your league was last read on ESPN` +
+    `${read === "" ? "" : ` (${read})`}, so ${live.unscored ? "their" : "their final"} scores ` +
+    "aren't in these numbers. Open the league on ESPN on your computer to see them."
   );
 }
 
@@ -434,7 +465,8 @@ function Matchup(props: {
   readonly platform: Platform | undefined;
 }): JSX.Element {
   const { lineup, now } = props;
-  const changes = lineup.changes.length + lineup.holes.filter((hole) => hole.fix !== null).length;
+  const left = useUnmarked(lineup).lineup;
+  const changes = left.changes.length + left.holes.filter((hole) => hole.fix !== null).length;
   const covers = coverTexts(lineup.holes, useContext(PickupContext).advice);
   const short = useShort();
   return (
@@ -445,11 +477,10 @@ function Matchup(props: {
       title={`Week ${lineup.week} lineup`}
       aside={props.aside}
       small={short}
-      scope={short && oldScores(lineup) !== null ? "" : oddsScope(lineup.live)}
+      scope={short && oldScores(lineup) !== null ? "" : scoresMissing(lineup.live)}
       site={props.platform}
     >
       <MatchupNotes lineup={lineup} />
-      {!short && lineup.live && <Scoreboard live={lineup.live} />}
       {isOld(lineup.projectionsAt, now) && (
         <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
       )}
@@ -462,11 +493,13 @@ function Notes(props: { readonly lineup: LineupOut; readonly rainAsked?: boolean
   const { lineup } = props;
   return (
     <div class="otl-notes">
-      {lineup.notes.map((note) => (
-        <p key={note} class="otl-note">
-          {note}
-        </p>
-      ))}
+      {lineup.notes
+        .filter((note) => lineup.bestBall !== true || note !== COUNTS_ITSELF)
+        .map((note) => (
+          <p key={note} class="otl-note">
+            {note}
+          </p>
+        ))}
       {lineup.rainPending && (
         <p class="otl-note">
           {props.rainAsked === true
@@ -489,7 +522,16 @@ function AboutLineup(props: {
   const { lineup } = props;
   const source = weeklySourceText(lineup.weeklySource);
   return (
-    <About state={<Since read={props.read} at={lineup.projectionsAt} now={props.now} />}>
+    <About
+      state={
+        <Since
+          read={props.read}
+          at={lineup.projectionsAt}
+          now={props.now}
+          visit={espnVisit(lineup, props.platform)}
+        />
+      }
+    >
       <ScoresNote lineup={lineup} />
       <p>
         <button
@@ -503,6 +545,11 @@ function AboutLineup(props: {
       </p>
       <Sure lineup={lineup} lateBid={null} platform={props.platform} always />
       <ReadAt lineup={lineup} platform={props.platform} />
+      <MarkNote
+        jobs={[...lineup.changes.map(changeMark), ...lineup.holes.map(holeMark)].map((mark) =>
+          mark === undefined ? {} : { mark },
+        )}
+      />
       {source !== "" && <p>{source}</p>}
       {lineup.closeCalls.length === 0 && noRiskText(lineup) !== null && <p>{noRiskText(lineup)}</p>}
       {lineup.changes.length > 1 && lineup.changes.some((swap) => swap.moves.length > 0) && (
@@ -670,6 +717,10 @@ function ChangeRows(props: ToDoProps): JSX.Element {
           <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
             <MoveRow move={lineupMove(swap, goalOf(props.lineup))} />
           </ComparePanel>
+          <DoneButton
+            mark={changeMark(swap)}
+            what={lineupMove(swap, goalOf(props.lineup)).first.text}
+          />
         </li>
       ))}
     </>
@@ -707,6 +758,7 @@ function RowsCard(props: {
 /** Nothing to change, where that is known. */
 function Fine(props: ToDoProps): JSX.Element | null {
   const { startersKnown, holes, changes } = props.lineup;
+  if (props.lineup.bestBall === true) return <p class="ots-card otl-fine">{COUNTS_ITSELF}</p>;
   if (!startersKnown || holes.length > 0 || changes.length > 0) return null;
   return <NothingToChange lineup={props.lineup} />;
 }
@@ -720,9 +772,28 @@ function titlesOf(lineup: LineupOut, short: boolean): readonly [string, string] 
   return [lineup.overRoster ? AFTER : first, holes || !lineup.overRoster ? changes : AFTER];
 }
 
-function ToDo(props: ToDoProps): JSX.Element {
-  const { lineup, go } = props;
+/** What was marked done, in a card of its own under what is left. */
+function Marked(props: {
+  readonly jobs: readonly MarkedJob[];
+  readonly left: LineupOut;
+}): JSX.Element | null {
+  const { jobs, left } = props;
+  if (jobs.length === 0) return null;
+  return (
+    <section class="ots-card" aria-label="Marked done">
+      {left.holes.length === 0 && left.changes.length === 0 && (
+        <p class="otl-week-nothing">{allMarkedText(jobs.length)}</p>
+      )}
+      <DoneLines jobs={jobs} />
+    </section>
+  );
+}
+
+function ToDo(all: ToDoProps): JSX.Element {
   const short = useShort();
+  const { lineup, marked } = useUnmarked(all.lineup);
+  const props = { ...all, lineup };
+  const { go } = props;
   const holes = lineup.holes.length > 0;
   const changes = lineup.changes.length > 0;
   const subs = hasAutoSubs(lineup);
@@ -747,7 +818,8 @@ function ToDo(props: ToDoProps): JSX.Element {
           <AutoSubs lineup={lineup} within />
           <GoLink go={go} />
         </RowsCard>
-        <Fine {...props} />
+        {marked.length === 0 && <Fine {...props} />}
+        <Marked jobs={marked} left={lineup} />
       </>
     );
   }
@@ -759,7 +831,8 @@ function ToDo(props: ToDoProps): JSX.Element {
           {!subs && <GoLink go={go} />}
         </RowsCard>
       )}
-      <Fine {...props} />
+      {marked.length === 0 && <Fine {...props} />}
+      <Marked jobs={marked} left={lineup} />
       <AutoSubs lineup={lineup} />
       {/* Under the changes when they are the last to do, else after what is. */}
       {(subs || (holes && !changes)) && <GoLink go={go} />}
@@ -774,15 +847,17 @@ function NothingToChange({ lineup }: { readonly lineup: LineupOut }): JSX.Elemen
         <Icon name="check" />
       </span>
       <span>
-        {lineup.bestBall
-          ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
-          : lineup.fine
-            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
-            : "Your set lineup already has the most projected points."}
+        {lineup.fine
+          ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+          : "Your set lineup already has the most projected points."}
       </span>
     </p>
   );
 }
+
+/** Best ball, where the green tick stands elsewhere. The server's note says the same. */
+export const COUNTS_ITSELF =
+  "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set.";
 
 /** Whether someone is to be named as an auto-sub: the list is missing when nobody is. */
 function hasAutoSubs(lineup: LineupOut): boolean {
@@ -830,6 +905,8 @@ function AutoSubs(props: {
 /** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
  * claim that it is also the best chance. */
 function noRiskText(lineup: LineupOut): string | null {
+  // In best ball nobody is picked.
+  if (lineup.bestBall === true) return null;
   if (lineup.upside !== null || lineup.best.length === 0 || !hasOdds(lineup)) return null;
   const aim = goalOf(lineup) === "survival" ? "survive" : "win";
   return lineup.fine
@@ -1055,7 +1132,7 @@ function BestLineup(props: {
   return (
     <section class="ots-card otl-best" aria-labelledby="otl-lineup-best">
       <h2 id="otl-lineup-best" tabIndex={-1}>
-        Best lineup
+        {props.lineup.bestBall === true ? "What counts this week" : "Best lineup"}
       </h2>
       <BestLineupTable lineup={props.lineup} />
       {props.children}
@@ -1152,7 +1229,9 @@ function LineupPanel(props: TabProps): JSX.Element {
       />
     );
   }
-  const { serverUrl, fetch, token, platform, storage, now, push } = props;
+  const { serverUrl, fetch, token, platform, storage, now } = props;
+  // A best ball league with no pickups and no trades is never sent anything.
+  const push = knownPlay(props) === "settled" ? undefined : props.push;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
     <ChanceContext.Provider value={{ storage, platform, leagueId, username }}>
@@ -1164,6 +1243,7 @@ function LineupPanel(props: TabProps): JSX.Element {
           platform={platform}
           leagueId={leagueId}
           username={username}
+          storage={props.storage}
           now={now}
           onOpenTab={props.onOpenTab}
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
@@ -1195,5 +1275,5 @@ export const lineupTab: LeagueTab = {
       <LineupPanel {...props} />
     </PicturesFrom>
   ),
-  css: LINEUP_CSS,
+  css: `${MARKED_CSS}${LINEUP_CSS}`,
 };

@@ -108,7 +108,7 @@ def test_an_auction_league_practices_as_an_auction() -> None:
     ("team", "league", "reason"),
     [
         (99, {}, "your team"),
-        (3, {"draft_type": "WEIRD"}, "can't be read"),
+        (3, {"draft_type": "WEIRD"}, "couldn't read this league"),
         (3, {"draft_type": "LINEAR"}, "snake drafts and auctions"),
         (1, {"teams": [1, 2, 3]}, "teams"),
     ],

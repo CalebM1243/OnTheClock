@@ -1,6 +1,7 @@
 /** A league's settings line says what sets it apart and its real size (#1569). */
 import { describe, expect, it } from "vitest";
 
+import { setupFromKnown, type EspnKnown, mergeKnown } from "../src/site/espn-known";
 import {
   cleanSetup,
   DEFAULT_SETUP,
@@ -36,5 +37,23 @@ describe("the settings line", () => {
     expect(other).not.toHaveProperty("leagueTeams");
     expect(other).not.toHaveProperty("formatName");
     expect(cleanSetup({ formatName: "<b>" }, DEFAULT_SETUP)).not.toHaveProperty("formatName");
+  });
+
+  it("names an ESPN guillotine league", () => {
+    const kept = {
+      drafted: true,
+      guillotine: true,
+      leagueId: "7",
+      name: "Chop",
+      readAt: "2026-12-01T00:00:00Z",
+      season: 2026,
+      seasonOver: false,
+      pictures: {},
+      slots: {},
+      teams: 18,
+    };
+    const [known] = mergeKnown([kept], []);
+    const patch = setupFromKnown(known as EspnKnown, DEFAULT_SETUP);
+    expect(describeSetup(cleanSetup(patch))).toMatch(/^18 teams · guillotine · /);
   });
 });

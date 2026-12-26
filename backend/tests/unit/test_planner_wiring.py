@@ -4,13 +4,13 @@ the served planner must be the tested one, on the server's own board."""
 from __future__ import annotations
 
 import asyncio
-import os
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from datetime import date
 from typing import Any
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -410,21 +410,6 @@ async def test_research_findings_reach_the_plan(
     assert got[0].findings == found
 
 
-def test_the_planners_thread_runs_at_a_lower_priority() -> None:
-    planning = planning_module.Planning(1.0)
-    try:
-        assert planning._pool is not None
-        niceness = planning._pool.submit(
-            lambda: os.getpriority(os.PRIO_PROCESS, threading.get_native_id())
-        ).result(60)
-        assert niceness == os.getpriority(os.PRIO_PROCESS, 0) + planning_module.NICENESS or (
-            niceness == planning_module.NICENESS
-        )
-    finally:
-        assert planning._pool is not None
-        planning._pool.shutdown(wait=True)
-
-
 def test_keepers_and_dynasty_are_not_planned() -> None:
     # A startup set up as a mock is dynasty only by its room's label.
     startup = make_context(
@@ -449,7 +434,7 @@ async def test_the_time_limit_reaches_the_service(
     else:
         monkeypatch.setenv("ONTHECLOCK_PLANNER_SECONDS", seconds)
     settings = Settings()
-    predictions: Any = object()
+    predictions: Any = Mock()
     client: Any = type("Client", (), {"get_raw_players": None})()
     service = _advice_service(settings, None, predictions, client)
     try:

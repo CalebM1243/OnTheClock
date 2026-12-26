@@ -15,7 +15,14 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
 import { Charts } from "./Charts";
-import { extrasWords, halfRated, hasExtras, leaderboard, type Highlight } from "./insights";
+import {
+  extrasWords,
+  halfRated,
+  hasExtras,
+  leaderboard,
+  nothingBut,
+  type Highlight,
+} from "./insights";
 import { listed } from "../core/idp";
 import { teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
@@ -46,6 +53,9 @@ export interface TransactionsProps {
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
 }
 
+/** The report card says it beside lineup regret, which best ball has none of. */
+const isBestBall = (card: TransactionCard): boolean => card.regret?.bestBall === true;
+
 export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
@@ -70,6 +80,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       <Profiles
         profiles={loaded.card.profiles ?? []}
         label={(t) => teamLabel(names, t)}
+        bestBall={isBestBall(loaded.card)}
         records={loaded.card.luck?.teams}
       />
     );
@@ -112,10 +123,14 @@ function NoWhatIf(props: {
       </Empty>
     );
   }
+  const none = !props.card.moves.some((move) => move.kind === "trade");
+  const closed = props.card.tradesClosed === true;
   return (
     <Empty heading="Nothing to undo yet">
-      This page replays the season without your league's trades. It opens with the first one that
-      swaps players between two teams.
+      This page replays the season without your league's trades.
+      {closed && none
+        ? " There were none this season."
+        : " It opens with the first one that swaps players between two teams."}
     </Empty>
   );
 }
@@ -483,11 +498,6 @@ function SideColumn(props: {
       </p>
     </div>
   );
-}
-
-/** What a side with no player got instead, without the number of picks. */
-function nothingBut(move: CardMoveOut): string {
-  return extrasWords(move).replace(/^\d+ draft picks?/, "draft picks") || "nothing";
 }
 
 /** A trade of nobody we rate, in a league that starts individual defenders. */

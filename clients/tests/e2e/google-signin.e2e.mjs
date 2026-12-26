@@ -110,6 +110,26 @@ async function reachSignIn(page, base, path) {
     await FIRST_STEP[path]?.(page);
 }
 
+/** Practice's own button signs in (it keeps the form's choices first): one press goes to
+ * Google and back to the page. */
+async function practiceSignsIn(page, base, path, device) {
+    try {
+        await page.route("**/auth/google/start**", (route) =>
+            route.fulfill({ status: 200, contentType: "text/html", body: "Google" }),
+        );
+        await page.goto(`${base}${path}`);
+        await page.getByRole("button", { name: /^Sign in( and start)?$/ }).click();
+        await page.waitForURL("**/auth/google/start**");
+        const url = new URL(page.url());
+        const went = url.pathname + url.search;
+        const want = `/auth/google/start?next=${encodeURIComponent(path)}`;
+        if (went !== want) return [`${path} ${device}: the button goes to ${went}`];
+    } catch (error) {
+        return [`${path} ${device}: the button doesn't sign in (${error.message})`];
+    }
+    return page.errors.map((e) => `${path} ${device}: page error ${e}`);
+}
+
 /** A signed-out visitor never sees the page before the sign-in screen (#1304): with the
  * sign-in answer a second late, nothing of the page may be drawn at any moment. */
 async function flashes(browser, base, path) {
@@ -154,41 +174,49 @@ async function main() {
                 const on = await visitor(browser, settings, (route) =>
                     json(route, { google: true, signedIn: false, email: null }),
                 );
-                try {
-                    await reachSignIn(on, base, path);
-                    const link = on.getByRole("link", GOOGLE).first();
-                    await link.waitFor();
-                    // The front page comes back to League (the lineup, or the draft before one).
-                    const back = path === "/app/" ? "/app/league/" : path;
-                    const want = `/auth/google/start?next=${encodeURIComponent(back)}`;
-                    const href = await link.getAttribute("href");
-                    if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
-                    if (GATED.includes(path)) {
-                        const shown = await on.evaluate(() => ({
-                            gate: document.querySelectorAll(".ots-gate").length,
-                            cards: document.querySelectorAll(".ots-frame > section, main").length,
-                            fields: [
-                                ...document.querySelectorAll(
-                                    ".ots-frame > :not(footer) :is(input, select)",
-                                ),
-                            ].filter((el) => el.checkVisibility()).length,
-                            buttons: document.querySelectorAll(".ots-gate a, .ots-gate button")
-                                .length,
-                            tabs: document.querySelectorAll('[role="tab"], form:not(.otd-setup)')
-                                .length,
-                        }));
-                        if (shown.gate !== 1 || shown.fields !== 0 || shown.tabs !== 0)
-                            problems.push(`${path} ${device}: ${JSON.stringify(shown)}`);
+                if (path === "/app/practice/") {
+                    problems.push(...(await practiceSignsIn(on, base, path, device)));
+                    await on.close();
+                } else {
+                    try {
+                        await reachSignIn(on, base, path);
+                        const link = on.getByRole("link", GOOGLE).first();
+                        await link.waitFor();
+                        // The front page comes back to League (the lineup, or the draft before one).
+                        const back = path === "/app/" ? "/app/league/" : path;
+                        const want = `/auth/google/start?next=${encodeURIComponent(back)}`;
+                        const href = await link.getAttribute("href");
+                        if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
+                        if (GATED.includes(path)) {
+                            const shown = await on.evaluate(() => ({
+                                gate: document.querySelectorAll(".ots-gate").length,
+                                cards: document.querySelectorAll(".ots-frame > section, main")
+                                    .length,
+                                fields: [
+                                    ...document.querySelectorAll(
+                                        ".ots-frame > :not(footer) :is(input, select)",
+                                    ),
+                                ].filter((el) => el.checkVisibility()).length,
+                                buttons: document.querySelectorAll(".ots-gate a, .ots-gate button")
+                                    .length,
+                                tabs: document.querySelectorAll(
+                                    '[role="tab"], form:not(.otd-setup)',
+                                ).length,
+                            }));
+                            if (shown.gate !== 1 || shown.fields !== 0 || shown.tabs !== 0)
+                                problems.push(`${path} ${device}: ${JSON.stringify(shown)}`);
+                        }
+                        const wide = await on.evaluate(
+                            () => document.documentElement.scrollWidth - globalThis.innerWidth,
+                        );
+                        if (wide > 1)
+                            problems.push(`${path} ${device}: ${wide} px sideways scroll`);
+                    } catch (error) {
+                        problems.push(`${path} ${device}: no Google button (${error.message})`);
                     }
-                    const wide = await on.evaluate(
-                        () => document.documentElement.scrollWidth - globalThis.innerWidth,
-                    );
-                    if (wide > 1) problems.push(`${path} ${device}: ${wide} px sideways scroll`);
-                } catch (error) {
-                    problems.push(`${path} ${device}: no Google button (${error.message})`);
+                    problems.push(...on.errors.map((e) => `${path} ${device}: page error ${e}`));
+                    await on.close();
                 }
-                problems.push(...on.errors.map((e) => `${path} ${device}: page error ${e}`));
-                await on.close();
 
                 // Google off: today's key form, no Google link.
                 const off = await visitor(browser, settings, (route) =>

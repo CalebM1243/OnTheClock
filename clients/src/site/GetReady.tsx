@@ -5,6 +5,7 @@
  */
 import type { JSX } from "preact";
 
+import type { Readings } from "./draft-reading";
 import { Icon } from "./Icon";
 import type { LeagueSetup } from "./league-setup";
 import {
@@ -26,6 +27,8 @@ export interface GetReadyProps {
   readonly timeZone?: string;
   /** The Draft page's line: the league's name, when the person has several. */
   readonly name?: string;
+  /** When draft rooms were last read, once the server has answered. */
+  readonly readings?: Readings | undefined;
 }
 
 const MARKS = { done: "check", todo: "circle", warn: "triangle-alert", note: "clock" } as const;
@@ -61,6 +64,12 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
   );
 }
 
+/** The last room read for the league's platform. */
+function roomOf({ setup, readings }: GetReadyProps) {
+  if (readings === undefined) return {};
+  return { room: readings[setup.source.kind === "sleeper" ? "sleeper" : "espn"] };
+}
+
 /** The list for the league in `setup`, or null when there is none to show: settings that
  * were only typed, or a league that has drafted. */
 export function readyFor(props: GetReadyProps): Ready | null {
@@ -74,6 +83,7 @@ export function readyFor(props: GetReadyProps): Ready | null {
     printed: ready.printed[key],
     practicedAt: ready.practiced[key],
     now: props.now ?? Date.now(),
+    ...roomOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
   });
   return list.show ? list : null;

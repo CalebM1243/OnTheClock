@@ -16,6 +16,15 @@ import {
 } from "../src/dynasty/load";
 import { detail, headline, matching, pickLabel, pickValue } from "../src/dynasty/TradeBuilder";
 import { filterPlayers } from "../src/dynasty/ValueTables";
+import { LEAGUE_KEY, LEAGUE_WAIT_MS } from "../src/dynasty/league-format";
+import { rememberSleeper } from "../src/site/league-link";
+import {
+  DEFAULT_SETUP,
+  SETUP_KEY,
+  saveSetup,
+  withSlots,
+  type Lineup,
+} from "../src/site/league-setup";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(() => {
@@ -253,19 +262,19 @@ describe("the page's pieces", () => {
   });
 });
 
+function app(open = true, fetch = server(open).fetch, storage: TextStore = new Store()) {
+  return render(
+    <DynastyApp serverUrl="https://x.test" storage={storage} fetch={fetch} thisYear={2027} />,
+  );
+}
+
+const search = (side: string) =>
+  within(screen.getByRole("region", { name: side })).getByPlaceholderText("Name");
+const add = (kind: "player" | "pick", side: string): void => {
+  fireEvent.click(screen.getByRole("button", { name: `Add a ${kind}: ${side}` }));
+};
+
 describe("DynastyApp", () => {
-  const search = (side: string) =>
-    within(screen.getByRole("region", { name: side })).getByPlaceholderText("Name");
-  const add = (kind: "player" | "pick", side: string): void => {
-    fireEvent.click(screen.getByRole("button", { name: `Add a ${kind}: ${side}` }));
-  };
-
-  function app(open = true, fetch = server(open).fetch, storage: TextStore = new Store()) {
-    return render(
-      <DynastyApp serverUrl="https://x.test" storage={storage} fetch={fetch} thisYear={2027} />,
-    );
-  }
-
   it("shows the chart, builds a trade and checks it", async () => {
     const { calls, fetch } = server(true);
     app(true, fetch);
@@ -409,5 +418,146 @@ describe("DynastyApp", () => {
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("table", { name: "Player values" });
+  });
+});
+
+describe("the league's own quarterback setting", () => {
+  const LEAGUE = { leagueId: "119000000000000001", username: "gravyboat", name: "Lakeside League" };
+  const pressed = (name: string) =>
+    screen.getByRole("button", { name }).getAttribute("aria-pressed");
+  const table = () => screen.findByRole("table", { name: "Player values" });
+
+  function saved(lineup: Lineup): Store {
+    const storage = new Store();
+    saveSetup(storage, {
+      ...DEFAULT_SETUP,
+      source: { kind: "sleeper", id: LEAGUE.leagueId, name: LEAGUE.name },
+      slots: withSlots(DEFAULT_SETUP.slots, { lineup }),
+    });
+    return storage;
+  }
+
+  /** `server` that also answers the read of a named Sleeper league with `lineup`. */
+  function withLeague(lineup: Lineup | "never" | "fails", open = true) {
+    const { calls, fetch: rest } = server(open);
+    const fetch: DynastyFetch = (url, init) => {
+      if (!url.includes("/keepers/sleeper/")) return rest(url, init);
+      calls.push({ url, method: init.method, auth: init.headers.Authorization, body: null });
+      if (!open && init.headers.Authorization !== `Bearer ${TOKEN}`)
+        return Promise.resolve(answer(401));
+      if (lineup === "never") return new Promise(() => undefined);
+      if (lineup === "fails") return Promise.resolve(answer(503));
+      const league = { lineup, flex: 1, bench: 6, kicker: false, slots: {}, passTd: 4 };
+      return Promise.resolve(answer(200, { league, players: [] }));
+    };
+    const values = () => calls.filter((c) => c.url.includes(VALUES_PATH)).map((c) => c.url);
+    return { calls, fetch, values };
+  }
+
+  it.each(["sf", "2qb"] as const)("opens on superflex for a saved %s league", async (lineup) => {
+    const { calls, fetch } = server(true);
+    app(true, fetch, saved(lineup));
+    await table();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toMatch(/format=sf$/);
+    expect(pressed("Superflex")).toBe("true");
+    expect(screen.getByText(/Superflex values, for Lakeside League\.$/)).toBeTruthy();
+  });
+
+  it("opens as before for a saved 1 QB league", async () => {
+    const { calls, fetch } = server(true);
+    app(true, fetch, saved("1qb"));
+    await table();
+    expect(calls.map((c) => c.url.split("=")[1])).toEqual(["1qb"]);
+    expect(screen.getByText("Points above a starter, next 3 seasons.")).toBeTruthy();
+  });
+
+  it("reads the record the prep pages save, and a damaged one is no league", async () => {
+    expect(LEAGUE_KEY).toBe(SETUP_KEY);
+    const storage = new Store();
+    storage.setItem(LEAGUE_KEY, '{"slots":');
+    const { calls, fetch } = server(true);
+    app(true, fetch, storage);
+    await table();
+    expect(calls.map((c) => c.url.split("=")[1])).toEqual(["1qb"]);
+  });
+
+  it("opens as before when storage can't be read", async () => {
+    const { calls, fetch } = server(true);
+    const blocked: TextStore = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    app(true, fetch, blocked);
+    await table();
+    expect(calls.map((c) => c.url.split("=")[1])).toEqual(["1qb"]);
+  });
+
+  it("keeps a choice made here, stops naming the league, and clears a trade", async () => {
+    const { calls, fetch } = server(true);
+    app(true, fetch, saved("sf"));
+    await table();
+    fireEvent.click(screen.getByRole("button", { name: "Check a trade" }));
+    add("pick", "You give");
+    fireEvent.click(screen.getByRole("button", { name: "Add pick" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 QB" }));
+    expect(await screen.findByText(/Your trade was cleared/)).toBeTruthy();
+    await waitFor(() => expect(calls.at(-1)?.url).toMatch(/format=1qb$/));
+    expect(pressed("1 QB")).toBe("true");
+    expect(screen.queryByText(/Lakeside League/)).toBeNull();
+  });
+
+  it("reads a league only named on the League page before asking for values", async () => {
+    const storage = new Store();
+    rememberSleeper(storage, LEAGUE);
+    const before = new Map(storage.data);
+    const { fetch, values } = withLeague("sf");
+    app(true, fetch, storage);
+    await table();
+    expect(values()).toHaveLength(1);
+    expect(values()[0]).toMatch(/format=sf$/);
+    expect(screen.getByText(/for Lakeside League\.$/)).toBeTruthy();
+    expect(storage.data).toEqual(before);
+  });
+
+  it("never takes the last league's lineup for the one named now", async () => {
+    const storage = saved("sf");
+    rememberSleeper(storage, { ...LEAGUE, leagueId: "119000000000000002", name: "Other" });
+    const { fetch, values } = withLeague("fails");
+    app(true, fetch, storage);
+    await table();
+    expect(values()).toHaveLength(1);
+    expect(values()[0]).toMatch(/format=1qb$/);
+  });
+
+  it("reads the league once signed in", async () => {
+    const storage = new Store();
+    rememberSleeper(storage, LEAGUE);
+    const { fetch, values } = withLeague("sf", false);
+    app(false, fetch, storage);
+    fireEvent.input(await screen.findByLabelText("Access key"), { target: { value: TOKEN } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
+    await table();
+    expect(values().at(-1)).toMatch(/format=sf$/);
+  });
+
+  it("stops waiting for a slow league", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const storage = new Store();
+      rememberSleeper(storage, LEAGUE);
+      const { fetch, values } = withLeague("never");
+      app(true, fetch, storage);
+      expect(values()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(LEAGUE_WAIT_MS);
+      await table();
+      expect(values()[0]).toMatch(/format=1qb$/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

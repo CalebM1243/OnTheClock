@@ -18,6 +18,7 @@ import pytest
 
 from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
 from ontheclock.prediction.live import LivePredictor, RebuildMemo
+from ontheclock.prediction.simulate import SimulationStopped
 from ontheclock.sessions import planning as planning_module
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore, ServedAdvice
 from ontheclock.sessions.planning import MAX_WAITING, Plan, PlanRequest, not_planned, reordered
@@ -763,3 +764,95 @@ async def test_a_plan_whose_request_cannot_be_built_is_started_and_failed(room: 
     health = counted(planning)
     assert health["plannerStarted"] == int(before["plannerStarted"]) + 1
     assert health["plannerFailed"] == int(before["plannerFailed"]) + 1
+
+
+@pytest.mark.parametrize("way", ["done", "failed", "late", "dropped", "shutdown"])
+async def test_every_way_a_plan_can_end_ends_the_hold(
+    monkeypatch: pytest.MonkeyPatch, room: Room, way: str
+) -> None:
+    release = threading.Event()
+
+    def work(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        assert release.wait(30)
+        if way == "failed":
+            raise RuntimeError("no")
+        if way == "late":
+            raise SimulationStopped
+        return Plan((), {})
+
+    stand_in(monkeypatch, work)
+    planning = room.service.planning
+    told: list[bool] = []
+    planning.on_end(lambda: told.append(planning.busy))
+    assert not planning.busy
+    await room.advice()
+    assert planning.busy
+    assert not told
+    try:
+        if way == "shutdown":
+            await room.service.close()
+        else:
+            if way == "dropped":
+                room.followed.pick()
+            release.set()
+            await room.planned()
+    finally:
+        release.set()
+    assert not planning.busy
+    assert told
+    assert told[-1] is False
+
+
+async def test_the_final_answer_is_the_same_with_and_without_the_hold() -> None:
+    held, free = Room(), Room()
+    free.service._gate.held = None
+    try:
+        got: list[ServedAdvice] = []
+        for each in (held, free):
+            await each.advice()
+            await each.planned()
+            got.append(await each.advice())
+        assert got[0].advice.advice.ordered_by == "planner"
+        assert got[0].advice == got[1].advice
+    finally:
+        await held.service.close()
+        await free.service.close()
+
+
+async def test_one_account_has_one_plan_at_a_time_and_its_next_draft_waits_its_turn(
+    monkeypatch: pytest.MonkeyPatch, room: Room
+) -> None:
+    release = threading.Event()
+
+    def work(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        assert release.wait(30)
+        return Plan((), {})
+
+    stand_in(monkeypatch, work)
+    planning = room.service.planning
+    second = Watched(draft_id="d2")
+
+    async def ask(followed: Watched, client: str) -> ServedAdvice:
+        room.odds.report = report_for(followed, "m1", 0.5)
+        return await room.service.advice(followed.session, "m1", client=client)
+
+    try:
+        assert (await ask(room.followed, "account:1")).plan_pending
+        waiting = await ask(second, "account:1")
+        assert waiting.plan_pending
+        assert planning.plans == 1  # not a second place in the queue
+        assert planning.skipped_busy == 0
+        again = await room.service.advice(second.session, "m1", client="account:1")
+        assert again is waiting  # nothing new to send
+        third = Watched(draft_id="d3")
+        await ask(third, "account:2")
+        assert planning.plans == 2  # another account is not held back
+        woken = second.woken
+        release.set()
+        await room.planned()
+        assert second.woken > woken  # told to ask again
+        await ask(second, "account:1")
+        assert planning.plans == 3
+        await room.planned()
+    finally:
+        release.set()

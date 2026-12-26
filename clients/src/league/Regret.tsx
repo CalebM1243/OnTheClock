@@ -5,8 +5,10 @@
  */
 import type { JSX } from "preact";
 
-import type { RegretBlunderOut, RegretOut, RegretTeamOut } from "../core/api.gen";
+import type { RegretBlunderOut, RegretOut, RegretPlayerOut, RegretTeamOut } from "../core/api.gen";
+import { Pic } from "../ui/pics";
 import { TeamDisc } from "../site/TeamDisc";
+import { Icon } from "../site/Icon";
 import { More } from "./More";
 import { plural } from "./plural";
 import { ShowAll } from "./ShowAll";
@@ -264,26 +266,85 @@ function GridRow(props: {
   );
 }
 
+/** "Justin Herbert 27.9" from a server that sent words only: a face without a picture. */
+function fromWords(words: string): RegretPlayerOut {
+  const [, name = words, points = "0"] = /^(.*) (-?[\d.]+)$/.exec(words) ?? [];
+  return { playerId: "", name, points: Number(points), position: null, team: null };
+}
+
+/** "Herbert", "St. Brown", "Walker III"; a defense by its nickname, "Lions". */
+export function familyName(name: string, position: string | null): string {
+  const words = name.trim().split(/\s+/);
+  // The server's stand-in for a player it has no name for: "player" alone says nothing.
+  if (words.length === 1 || name === "Unknown player") return name;
+  return position === "DEF" ? (words.at(-1) ?? name) : words.slice(1).join(" ");
+}
+
+/** The most faces a side of a costly week shows; the fold has the rest. */
+const FACES = 2;
+
+/** One side of a costly week: who sat, or who played in their place. */
+function WeekFaces(props: {
+  readonly word: string;
+  readonly players: readonly RegretPlayerOut[];
+}): JSX.Element {
+  return (
+    <div class="otb-side">
+      <span class="otl-kicker">{props.word}</span>
+      <ul class="otb-faces">
+        {props.players.slice(0, FACES).map((player, at) => (
+          <li key={`${at} ${player.name}`} class="ot-taps">
+            <Pic player={player} />
+            <span class="otb-name" title={player.name}>
+              {familyName(player.name, player.position)}
+            </span>{" "}
+            <span class="otb-points">{player.points.toFixed(1)}</span>
+          </li>
+        ))}
+        {props.players.length === 0 && <li class="otb-nobody">Nobody</li>}
+      </ul>
+    </div>
+  );
+}
+
+const listed = (players: readonly RegretPlayerOut[]): string =>
+  players.map((p) => `${p.name} ${p.points.toFixed(1)}`).join(", ");
+
 function BlunderItem(props: {
   readonly blunder: RegretBlunderOut;
   readonly label: Label;
 }): JSX.Element {
   const { blunder, label } = props;
+  const sat = blunder.benchedPlayers ?? blunder.benched.map(fromWords);
+  const played = blunder.startedPlayers ?? blunder.started.map(fromWords);
   return (
-    <li>
-      <TeamRow
-        team={blunder.team}
-        name={label(blunder.team)}
-        size="s"
-        right={<Figure under="pts">{blunder.regret.toFixed(1)}</Figure>}
-      >
-        <span class="otl-team-sub">
-          Week {blunder.week}
-          {blunder.lostWin ? <strong class="otb-cost"> · cost a win</strong> : ""}
+    <li class="otb-week">
+      <div class="otb-head">
+        <TeamRow
+          team={blunder.team}
+          name={label(blunder.team)}
+          size="s"
+          right={<Figure under="pts lost">{blunder.regret.toFixed(1)}</Figure>}
+        >
+          <span class="otl-team-sub">
+            Week {blunder.week}
+            {blunder.lostWin && <span class="otb-cost">Cost a win</span>}
+          </span>
+        </TeamRow>
+      </div>
+      <div class="otb-swap">
+        <WeekFaces word="Sat" players={sat} />
+        <span class="otb-arrow">
+          <Icon name="chevron-right" size={20} />
         </span>
-        <span class="otb-who">Sat: {blunder.benched.join(", ")}</span>
-        <span class="otl-team-sub">Started instead: {blunder.started.join(", ") || "nobody"}</span>
-      </TeamRow>
+        <WeekFaces word="Played" players={played} />
+      </div>
+      {(sat.length > FACES || played.length > FACES) && (
+        <More label="Everyone in this swap">
+          <p class="otl-note">Sat: {listed(sat)}.</p>
+          <p class="otl-note">Played: {listed(played) || "nobody"}.</p>
+        </More>
+      )}
     </li>
   );
 }

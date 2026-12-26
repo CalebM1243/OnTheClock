@@ -109,7 +109,7 @@ class EspnReader:
             ended = 0 if self._ended is None else await self._ended(account, league.league_id)
             if ended // 100 == slate.season and ended < slate.season * 100 + slate.week:
                 return Read(last_week=ended)
-            return Read(missing=True)
+            return Read(missing=True, unopened=True)
         last_week = self._last_week(kept)
         now_week = slate.season * 100 + max(slate.week, kept.period)
         if last_week and kept.season == slate.season and now_week > last_week:
@@ -118,11 +118,11 @@ class EspnReader:
             # is nothing to alert about, and no "couldn't check".
             return Read(last_week=last_week)
         if (kept.season, kept.period) != (slate.season, slate.week):
-            return Read(missing=True, last_week=last_week)
+            return Read(missing=True, unopened=self._drafted(kept), last_week=last_week)
         snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
         news = await self._news(snapshot.season, snapshot.period, MAX_AGE_SECONDS)
         if news is not None and news.moved_on:
-            return Read(missing=True)
+            return Read(missing=True, unopened=snapshot.drafted is not False)
         week, injuries_at = await self._week_of(snapshot, kept.read_at, news)
         now = self._clock()
         current = injuries_at is not None and now - injuries_at <= STALE
@@ -154,6 +154,15 @@ class EspnReader:
             return ""
         named = (p.league.settings.name for p, _ in pages if p.league_id == kept.league_id)
         return next(named, None) or ""
+
+    @staticmethod
+    def _drafted(kept: Kept) -> bool:
+        """Whether the league has drafted, as far as the kept read says; one that can't
+        be parsed counts as drafted."""
+        try:
+            return EspnWaiverSnapshot.model_validate_json(kept.sent()).drafted is not False
+        except Exception:
+            return True
 
     @staticmethod
     def _last_week(kept: Kept) -> int:

@@ -128,7 +128,7 @@ class DynastyTradeOut(DomainModel):
     unknown: list[str]
 
 
-async def _chart(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
+async def chart_of(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
     store: ProjectionStore | None = getattr(request.app.state, "projections", None)
     if store is None:
         raise HTTPException(503, NOT_READY)
@@ -153,7 +153,7 @@ async def _rookies(request: Request) -> set[str]:
 async def trade_values(
     request: Request, format: Annotated[TradeFormat, Query()] = TradeFormat.ONE_QB
 ) -> DynastyTradeValues:
-    chart, season = await _chart(request, format)
+    chart, season = await chart_of(request, format)
     file = load_chart_file()
     rookies = await _rookies(request)
     picks = [
@@ -193,7 +193,7 @@ async def trade_check(request: Request, trade: DynastyTradeIn) -> DynastyTradeOu
         for pick in side.picks:
             if pick.slot is not None and pick.slot > trade.teams:
                 raise HTTPException(422, "a pick's slot is past the league's last team")
-    chart, _ = await _chart(request, trade.format)
+    chart, _ = await chart_of(request, trade.format)
     verdict = check_trade(
         chart,
         [

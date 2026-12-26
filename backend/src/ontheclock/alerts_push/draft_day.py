@@ -47,9 +47,14 @@ RUN_SECONDS = 120.0
 MAX_DRAFTS = 20
 """Drafts read and kept for one account: the first this many Sleeper lists, then the
 soonest of all."""
+WAKE_FOR = 3 * HOUR
+"""A moved draft starting at least this far off waits for the morning to be told."""
+READ_SOON_SECONDS = 900.0
+"""How often a Sleeper draft due within a day is read again, so that one moved to a time
+only minutes away is still told."""
 MOCK_STATUS = "pre_draft"
 """Sleeper's word for a draft that hasn't started."""
-EXTENSION_LINE = "ESPN: have the extension ready on a computer."
+EXTENSION_LINE = "ESPN: use a computer with the Handcuff extension."
 VISIT_LINE = "ESPN dates are as of your last ESPN visit."
 
 
@@ -77,11 +82,15 @@ class DraftFinder(Protocol):
         """The ESPN leagues the account's extension sent, or ``None`` when not readable."""
 
 
+def _at_night(local: datetime) -> bool:
+    return local.hour >= QUIET_FROM or local.hour < QUIET_TO
+
+
 def day_before(start: float, zone: str) -> float:
     """When the day-before reminder is due: a day ahead, or 7 PM when that is at night."""
     local, _ = in_zone(datetime.fromtimestamp(start, UTC), zone)
     local -= timedelta(days=1)  # the same clock time, also over a clock change
-    if local.hour >= QUIET_FROM or local.hour < QUIET_TO:
+    if _at_night(local):
         local = local.replace(hour=EVENING, minute=0, second=0, microsecond=0)
     return local.timestamp()
 
@@ -97,7 +106,8 @@ def due_now(note: DraftNote, now: float, zone: str) -> str | None:
     if now >= note.start - HOUR:
         return None if _same(note.hour_for, note.start) else "hour"
     if note.told and not _same(note.told, note.start):
-        return "moved"
+        local, _ = in_zone(datetime.fromtimestamp(now, UTC), zone)
+        return None if note.start - now >= WAKE_FOR and _at_night(local) else "moved"
     if (
         not _same(note.day_for, note.start)
         and day_before(note.start, zone) <= now < note.start - TOO_LATE_FOR_THE_DAY_BEFORE
@@ -163,15 +173,11 @@ def _ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
-def _day_word(start: float, now: float, zone: str) -> str:
+def _day(start: float, zone: str) -> str:
+    """ "Saturday": never "tomorrow", which is wrong when an evening's message is read the
+    next morning."""
     local, _ = in_zone(datetime.fromtimestamp(start, UTC), zone)
-    today, _ = in_zone(datetime.fromtimestamp(now, UTC), zone)
-    days = (local.date() - today.date()).days
-    if days == 0:
-        return "today"
-    if days == 1:
-        return "tomorrow"
-    return f"on {local:%a}"
+    return f"{local:%A}"
 
 
 def _time(start: float, zone: str) -> str:
@@ -186,23 +192,36 @@ def _moved_to(start: float, now: float, zone: str) -> str:
     return f"{day} {_time(start, zone)}"
 
 
+def _link(note: DraftNote) -> str:
+    """What a tap on one draft's reminder opens: a Sleeper draft by its number, else the
+    Draft page."""
+    if note.platform == "sleeper" and note.draft_id:
+        return f"/app/?draft={quote(note.draft_id, safe='')}"
+    return "/app/"
+
+
 def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str, str]:
-    """One notification for every draft due now, the soonest first."""
+    """One notification for every draft due now, the soonest first. The title says when,
+    so a locked phone shows it; with several drafts each line does."""
     due = sorted(due, key=lambda pair: pair[1].start)
+    alone = len(due) == 1
     lines = []
+    said: list[str] = []
     extension = stale = False
     for what, note in due:
         name = note.name or f"{PLATFORMS.get(note.platform, note.platform)} league"
         start = note.start
         if what == "hour":
-            line = f"Your draft starts at {_time(start, zone)}: {name}."
+            when = f"starts at {_time(start, zone)}"
         elif what == "moved":
-            line = f"Moved to {_moved_to(start, now, zone)}: {name}."
+            when = f"moved to {_moved_to(start, now, zone)}"
         else:
-            line = f"Your draft is {_day_word(start, now, zone)} at {_time(start, zone)}: {name}."
-            if note.slot:
-                line += f" You pick {_ordinal(note.slot)}."
-            extension = extension or note.platform == "espn"
+            when = f"{_day(start, zone)} at {_time(start, zone)}"
+        said.append(when)
+        line = f"{name}." if alone else f"{name}: {when}."
+        if note.slot and what != "moved":
+            line += f" You pick {_ordinal(note.slot)}."
+        extension = extension or (note.platform == "espn" and what != "moved")
         stale = stale or (note.platform == "espn" and now - note.seen > OLD_VISIT)
         lines.append(line)
     if len(lines) > MAX_LINES:
@@ -211,16 +230,16 @@ def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str
     lines += [EXTENSION_LINE] * extension + [VISIT_LINE] * stale
     what, first = due[0]
     kinds = {kind for kind, _ in due}
-    titles = {
-        "day": f"Draft {_day_word(first.start, now, zone)}",
-        "hour": "Draft starting soon",
-        "moved": "Draft moved",
-    }
-    link = "/app/"
-    if len(due) == 1 and first.platform == "sleeper" and first.draft_id:
-        link = f"/app/?draft={quote(first.draft_id, safe='')}"
+    if alone:
+        title = f"Your draft {said[0]}" if what == "hour" else f"Draft {said[0]}"
+    elif len(kinds) > 1:
+        title = f"{len(due)} draft reminders"
+    else:
+        ends = {"day": "coming up", "hour": "starting soon", "moved": "moved"}
+        title = f"{len(due)} drafts {ends[what]}"
+    link = _link(first) if len(due) == 1 else "/app/"
     return {
-        "title": titles[what] if len(kinds) == 1 else "Draft reminders",
+        "title": title,
         "body": "\n".join(lines),
         "url": link,
         "tag": f"draft-{what}-{int(first.start)}",
@@ -244,6 +263,9 @@ class DraftReminders:
         """One per account: a look from the card and the round each read the records
         and write the whole list back."""
         self._turns = Turns()
+        self._tried: dict[tuple[int, str], float] = {}
+        """When a draft due within a day was last asked for, by account and league, so
+        that one Sleeper can't give isn't asked for at every check."""
 
     async def tick(self, now: datetime) -> None:
         stamp = now.timestamp()
@@ -309,6 +331,8 @@ class DraftReminders:
     async def _remind(self, account: int, zone: str, now: float, end: float) -> None:
         setting = await asyncio.to_thread(self.store.setting, account)
         notes = await asyncio.to_thread(self.store.draft_notes, account)
+        notes = await self._keep_current(account, setting, notes, now, end)
+        zone = setting.zone
         ready = [n for n in notes if due_now(n, now, zone)]
         if not ready:
             return
@@ -332,6 +356,34 @@ class DraftReminders:
         if due and kept:
             await self._deliver(account, due, list(fresh.values()), now, zone)
 
+    async def _keep_current(
+        self, account: int, setting: Setting, notes: list[DraftNote], now: float, end: float
+    ) -> list[DraftNote]:
+        """``notes`` with each Sleeper draft due within a day read again, so that a time
+        changed on the day is found (ESPN's date comes only from the person's visit)."""
+        self._tried = {k: at for k, at in self._tried.items() if now - at < READ_SOON_SECONDS}
+        stale = [
+            n
+            for n in notes
+            if n.platform == "sleeper"
+            and 0 < n.start - now <= DAY_BEFORE
+            and now - n.seen >= READ_SOON_SECONDS
+            and (account, n.league_id) not in self._tried
+        ]
+        if not stale:
+            return notes
+        username = await self._username(account, setting)
+        fresh = {(n.platform, n.league_id): n for n in notes}
+        for note in stale:
+            self._tried[account, note.league_id] = now
+            read = await self._read_again(account, username, note, end)
+            if read is not None:
+                fresh[note.platform, note.league_id] = replace(updated(note, read), seen=now)
+        found = list(fresh.values())
+        if found != notes and not await asyncio.to_thread(self.store.keep_drafts, account, found):
+            return notes
+        return found
+
     async def _read_again(
         self, account: int, username: str, note: DraftNote, end: float
     ) -> Upcoming | None:
@@ -354,7 +406,12 @@ class DraftReminders:
         now: float,
         zone: str,
     ) -> None:
-        payload = json.dumps(message(due, now, zone), ensure_ascii=False).encode()
+        told = message(due, now, zone)
+        # Two messages for one time must not share a tag: the phone would keep only the later,
+        # without a sound. The league is named as the store hashes it.
+        first = min((note for _, note in due), key=lambda note: note.start)
+        told["tag"] += f"-{self.store.tag_of(first.platform, first.league_id)}"
+        payload = json.dumps(told, ensure_ascii=False).encode()
         ttl = max(60, int(min(note.start for _, note in due) - now))
         outcomes = []
         for device in await asyncio.to_thread(self.store.devices, account):

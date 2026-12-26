@@ -112,7 +112,8 @@ def test_a_server_without_practice_drafts_says_so() -> None:
 def test_each_refusal_has_its_status(error: Exception, status: int, retry: str | None) -> None:
     answer = _refused(error)
     assert answer.status_code == status
-    assert answer.detail == str(error)
+    # A sentence for the page: a capital first, a full stop last.
+    assert answer.detail == f"{str(error).capitalize()}."
     assert (answer.headers or {}).get("Retry-After") == retry
 
 

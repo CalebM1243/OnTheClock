@@ -9,9 +9,12 @@ const STYLES = `.otd-inapp { display: flex; flex-direction: column; align-items:
 .otd-inapp-how { color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .otd-inapp button.otd-inapp-copy { min-height: 48px; border: 0; border-radius: var(--ot-radius-md); background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otd-inapp-address { user-select: all; -webkit-user-select: all; padding: 8px; border-radius: var(--ot-radius-md); background: var(--ot-inset); font-size: var(--ot-text-sm); }
-.otd-inapp .otd-inapp-anyway { align-self: center; display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0; padding: 0 8px; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; }`;
+.otd-inapp .otd-inapp-anyway { align-self: center; display: inline-flex; align-items: center; min-height: 44px; margin: -4px 0; padding: 0 8px; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 400; text-decoration: underline; cursor: pointer; }`;
 
-export function InAppNotice(props: { readonly href: string }): JSX.Element {
+export function InAppNotice(props: {
+  readonly href: string;
+  readonly anyway?: JSX.Element | undefined;
+}): JSX.Element {
   const [copied, setCopied] = useState<"yes" | "refused" | null>(null);
   // As it is at the press: the page can change its address without drawing this again.
   const [address, setAddress] = useState("");
@@ -46,9 +49,11 @@ export function InAppNotice(props: { readonly href: string }): JSX.Element {
           <p class="otd-inapp-address">{address}</p>
         </>
       )}
-      <a class="otd-inapp-anyway" href={props.href}>
-        Try signing in anyway
-      </a>
+      {props.anyway ?? (
+        <a class="otd-inapp-anyway" href={props.href}>
+          Try signing in anyway
+        </a>
+      )}
     </div>
   );
 }

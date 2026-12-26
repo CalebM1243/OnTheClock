@@ -23,7 +23,7 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { SlotName } from "./slot-name";
-import { notRated, seatStage, seatWhen } from "./seat-game";
+import { notRated, seatStage, seatWhen, type SeatStage } from "./seat-game";
 import { useShort } from "./two-columns";
 import type { WithBothProps } from "./WithBoth";
 
@@ -160,6 +160,10 @@ function Guessed(props: {
   return <Guess dotOnPhone={props.dotOnPhone} />;
 }
 
+/** Whether his expected score stands beside his points: while he plays, if we rate him. */
+const expected = (player: LineupPlayerOut, stage: SeatStage): boolean =>
+  stage === "playing" && player.unrated !== true;
+
 /** One player: his picture at the outer edge, his name, his points and his game. */
 function Man(props: {
   readonly player: LineupPlayerOut | null;
@@ -216,7 +220,7 @@ function Man(props: {
           )}{" "}
           <Guessed player={player} dotOnPhone={stage !== "before"} />
           {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
-          {stage === "playing" ? (
+          {expected(player, stage) ? (
             <span>proj {player.projected.toFixed(1)}</span>
           ) : (
             when !== "" && <span class={stage === "before" ? "otvs-more" : undefined}>{when}</span>

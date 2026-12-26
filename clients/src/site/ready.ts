@@ -4,10 +4,12 @@
  * Everything here is a fact this browser already holds: when the league was read and the
  * draft date it came with (ESPN's kept read, or the Sleeper league the page filled in from),
  * the setup, the last cheat sheet printed for the league (with the spot, size, scoring and
- * date it was printed for) and the last finished practice draft. Nothing is asked of ESPN
+ * date it was printed for) and the last finished practice draft. When a real draft room was
+ * last read on this account is asked of our own server. Nothing is asked of ESPN
  * or Sleeper for it. What can't be known is never ticked: the line says what to do.
  */
 import type { TextStore } from "../dashboard/remembered";
+import type { Reading } from "./draft-reading";
 import { daysBetween } from "../core/days";
 import { canPractice, type Shape } from "./can-practice";
 import {
@@ -25,6 +27,9 @@ export const READY_KEY = "ontheclock.ready.v1";
 const MAX_LEAGUES = 10;
 const MAX_PRACTICING = 5;
 const DAY = 86_400_000;
+
+export { daysBetween };
+
 /** A practice draft or printed sheet older than this is last season's: not counted. */
 const STALE_DAYS = 60;
 /** A printed sheet this old is printed again: the player numbers in it move. */
@@ -168,12 +173,22 @@ export function loadReady(store: TextStore): ReadyStore {
   }
 }
 
+const watchers = new Set<() => void>();
+
+/** Told after anything here is saved, for a part of the page that stands outside the one
+ * that read it. Returns how to stop. */
+export function onReadySaved(told: () => void): () => void {
+  watchers.add(told);
+  return () => void watchers.delete(told);
+}
+
 function save(store: TextStore, next: ReadyStore): ReadyStore {
   try {
     store.setItem(READY_KEY, JSON.stringify(next));
   } catch {
     // Private browsing or a full store: this visit keeps it, the next starts again.
   }
+  for (const told of watchers) told();
   return next;
 }
 
@@ -267,6 +282,8 @@ export interface Item {
   readonly fix?: { readonly at: Fix; readonly label: string };
   /** A page to go to for it ("Practice", "Print again"). */
   readonly link?: { readonly href: string; readonly label: string };
+  /** Worth doing, but the draft works without it: not counted as left to do. */
+  readonly optional?: true;
 }
 
 export interface Ready {
@@ -290,6 +307,9 @@ export interface ReadyInput {
   readonly printed: Printed | undefined;
   readonly practicedAt: number | undefined;
   readonly now: number;
+  /** The last draft room read for the league's platform: null for never, left out when
+   * that isn't known. */
+  readonly room?: Reading | null;
   /** The reader's time zone (undefined: the browser's own). */
   readonly timeZone?: string;
 }
@@ -299,9 +319,8 @@ const SHEET = { href: "/app/cheatsheet/", label: "Print your cheat sheet" };
 const SHEET_AGAIN = { href: "/app/cheatsheet/", label: "Print again" };
 
 /** Something the person can do now: what the count on every page counts. */
-export const isOpen = (item: Item): boolean => item.mark === "todo" || item.mark === "warn";
-
-export { daysBetween };
+export const isOpen = (item: Item): boolean =>
+  (item.mark === "todo" || item.mark === "warn") && item.optional !== true;
 
 /** "today", "yesterday", "3 days ago": calendar days, not blocks of 24 hours. */
 export function ago(then: number, now: number, timeZone?: string): string {
@@ -469,6 +488,31 @@ function practiceItem(input: ReadyInput): Item {
   return { mark: "todo", text: `No finished practice draft yet${from}.`, link: PRACTICE };
 }
 
+const ROOM_HELP = { href: "/app/guide/#draft", label: "Test it in a mock draft" };
+
+/** Proof that this account's computer has read a draft room, or how to get it (#1358). A
+ * Sleeper draft can be followed without the extension, so there it is optional. */
+function roomItem(input: ReadyInput, room: Reading | null): Item {
+  const { setup, now, timeZone } = input;
+  const who = platformName(setup);
+  const a = who === "ESPN" ? "an ESPN" : "a Sleeper";
+  if (room !== null && now - room.at <= STALE_DAYS * DAY) {
+    // No pick count: it is written at the first pick and then at most once a minute, so
+    // a short try would say fewer than were read.
+    return {
+      mark: "done",
+      text: `Your computer read ${a} draft room ${ago(room.at, now, timeZone)}`,
+    };
+  }
+  const found =
+    room === null
+      ? `No ${who} draft room read on your account yet.`
+      : `Your computer last read ${a} draft room ${ago(room.at, now, timeZone)}.`;
+  return who === "ESPN"
+    ? { mark: "todo", text: found, link: ROOM_HELP }
+    : { mark: "todo", optional: true, text: `Optional: ${found}`, link: ROOM_HELP };
+}
+
 /** The list for a league that was chosen (not typed). */
 export function readyList(input: ReadyInput): Ready {
   const date = dateLine(input);
@@ -484,6 +528,7 @@ export function readyList(input: ReadyInput): Ready {
   const items = [
     ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
     ...spot,
+    ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
     // Never a next step for a league no practice draft can copy (#1566).
     ...(canPractice(input.shape) ? [practiceItem(input)] : []),
     sheetItem(input),

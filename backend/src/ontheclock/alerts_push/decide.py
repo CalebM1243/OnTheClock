@@ -25,7 +25,7 @@ from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.names import A_PLAYER, player_name
 from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
-from ontheclock.alerts_push.words import NOBODY_TO_FILL, THEN_START
+from ontheclock.alerts_push.words import NOBODY_TO_FILL, PICKUP, THEN_START
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import Advice, Hole, Swap
 from ontheclock.lineups.league import LineupWeek
@@ -113,6 +113,8 @@ class _Week:
         self.pickups = pickups
         self.now = now
         self._named: set[str] = set()
+        self.adds: dict[str, str] = {}
+        """What :meth:`stuck` said, to the id of the player it named."""
 
     def stuck(self, hole: Hole) -> tuple[str, bool]:
         """What to say of a spot nobody on the bench can fill: the free player the Waivers
@@ -123,7 +125,9 @@ class _Week:
         if move is None:
             return f"{line}.", False
         self._named.add(move.add.player_id)
-        return f"{line}: {move.add.name} is free.", True
+        text = f"{line}{PICKUP}{player_name(move.add)}."
+        self.adds[text] = move.add.player_id
+        return text, True
 
     def _plays_after(self, move: WaiverMove) -> bool:
         """His own game is still ahead of ``now`` (not asked when no clock is given)."""
@@ -134,19 +138,20 @@ class _Week:
 
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
-        return A_PLAYER if known is None else player_name(known.name)
+        return A_PLAYER if known is None else player_name(known)
 
     def kickoff(self, player_id: str | None) -> datetime | None:
         known = None if player_id is None else self.week.players.get(player_id)
         return None if known is None or known.team is None else self.kickoffs.get(known.team)
 
-    def _bye(self, player_id: str) -> bool:
+    def on_bye(self, player_id: str) -> bool:
         """The schedule lists a whole regular week and his team is not in it. A short list
         (a cut-off file, or the playoffs) says nothing about byes."""
         known = self.week.players.get(player_id)
         return (
             known is not None
             and known.team is not None
+            and known.team not in self.kickoffs
             and self.week.week in REGULAR_WEEKS
             and len(self.kickoffs) >= 2 * MIN_GAMES
         )
@@ -160,7 +165,7 @@ class _Week:
         if status is not None:
             return f"{name} is {status}."
         if self.kickoff(hole.player) is None:
-            if self._bye(hole.player):
+            if self.on_bye(hole.player):
                 return f"{name} is on a bye."
             return f"{name} has no game this week."
         known = self.week.players.get(hole.player)
@@ -195,10 +200,13 @@ def _first_kickoff(kickoffs: Mapping[str, datetime]) -> datetime | None:
     return min(afternoon or sunday, default=None)
 
 
-def _empty_here(hole: Hole, kickoffs: Mapping[str, datetime], kickoff: datetime) -> bool:
-    """A spot that is empty in the set lineup with nobody on the bench to fill it has no
-    kickoff of its own: it is told at the first Sunday kickoff (issue #969), so once and early."""
-    return hole.player is None and hole.fix is None and kickoff == _first_kickoff(kickoffs)
+def _no_game_here(look: _Week, hole: Hole, kickoff: datetime) -> bool:
+    """A spot with nobody on the bench to fill it that is empty in the set lineup, or whose
+    starter is on a bye, has no kickoff of its own: it is told at the first Sunday kickoff
+    (issue #969), so once and early."""
+    if hole.fix is not None or kickoff != _first_kickoff(look.kickoffs):
+        return False
+    return hole.player is None or look.on_bye(hole.player)
 
 
 def stuck_alert_due(
@@ -217,7 +225,7 @@ def stuck_alert_due(
     return any(
         hole.fix is None
         and (told.count < MAX_ALERTS or hole.reason.strip().lower() in RULED_OUT)
-        and (look.kickoff(hole.player) == kickoff or _empty_here(hole, kickoffs, kickoff))
+        and (look.kickoff(hole.player) == kickoff or _no_game_here(look, hole, kickoff))
         and (hole.player or f"empty:{hole.slot}") not in told.out
         for hole in advice.holes
     )
@@ -244,7 +252,7 @@ def alert_for(
         return None
     can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
-    out, hole_of, fixable, later = _hole_lines(look, advice, kickoffs, kickoff)
+    out, hole_of, fixable, later = _hole_lines(look, advice, kickoff)
     late = _ruled_out_late(advice, out, fixable, told)
     locks = [
         s
@@ -292,7 +300,10 @@ def alert_for(
     count = told.count + (1 if lines else 0)
     lines += again
     last = kickoff.timestamp() - minutes * 60.0
-    record = Told(count, told.out | set(out) | named, True, last, told.reminded or bool(again))
+    added = told.added | {i for text, i in look.adds.items() if any(text in x for x in lines)}
+    record = Told(
+        count, told.out | set(out) | named, True, last, told.reminded or bool(again), added
+    )
     return Alert(tuple(lines), record, reminder_only=bool(again) and count == told.count)
 
 
@@ -305,13 +316,13 @@ def _ruled_out_late(
         return set()
     ruled = {h.player for h in advice.holes if h.reason.strip().lower() in RULED_OUT}
     found = {
-        key for key, line in out.items() if key in ruled and (key in fixable or " is free." in line)
+        key for key, line in out.items() if key in ruled and (key in fixable or PICKUP in line)
     }
     return found - told.out
 
 
 def _hole_lines(
-    look: _Week, advice: Advice, kickoffs: Mapping[str, datetime], kickoff: datetime
+    look: _Week, advice: Advice, kickoff: datetime
 ) -> tuple[dict[str, str], dict[str, str | None], dict[str, Swap], list[Swap]]:
     """The line for each hole due at ``kickoff`` (by key), who it is for, the change that
     fixes it, and the fixes for later holes whose replacement locks now."""
@@ -323,12 +334,12 @@ def _hole_lines(
         start = None if hole.fix is None else hole.fix.start
         fix_now = look.kickoff(start) == kickoff
         own = look.kickoff(hole.player)
-        empty = _empty_here(hole, kickoffs, kickoff)
-        if own == kickoff or (own is None and fix_now) or empty:
+        no_game = _no_game_here(look, hole, kickoff)
+        if own == kickoff or (own is None and fix_now) or no_game:
             line = look.trouble(hole)
             if hole.fix is None or start is None:
                 text, has_cover = look.stuck(hole)
-                if empty and not has_cover:
+                if no_game and not has_cover:
                     continue  # nobody legal can fill it: nothing to say
                 line += f" {text}"
             else:
@@ -363,7 +374,7 @@ def _remind_due(told: Told, kickoff: datetime, minutes: float) -> bool:
     return age >= REMIND_AFTER_MINUTES - 1e-9
 
 
-SATURDAY_TITLE = "Lineup for Sunday"
+SATURDAY_TITLE = "Fix your Sunday lineup"
 
 
 def saturday_lines(

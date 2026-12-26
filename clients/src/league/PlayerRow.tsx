@@ -43,6 +43,7 @@ export function Half(props: {
         {player !== null && (
           <PlayerMeta
             player={player}
+            beside={props.text}
             marks={props.marks?.map((mark) => (
               <Tag key={mark.short} {...mark} />
             ))}

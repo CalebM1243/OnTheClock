@@ -3,6 +3,7 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
+import { kindIn, type Kind } from "../site/league-kind";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
 import { siteDown } from "../site/problem-words";
@@ -14,7 +15,9 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
+import { keepEspnLeagues } from "../site/espn-names";
 import { seenMark } from "./choice";
+import { playIn, type Play } from "./play";
 import { beforeWeekOne, seasonOverOf, seasonOverSentence } from "./season-over";
 
 export type LeagueFetch = (
@@ -209,8 +212,13 @@ export function loadUserLeagues(
   token: string,
   username: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** Also last season's leagues that weren't renewed (`lastSeason`): for the league list
+   * only, since none of them is a league being played. */
+  withLast = false,
 ): Promise<LoadedUserLeagues> {
-  const path = `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues`;
+  const path =
+    `/api/v1/sleeper/users/${encodeURIComponent(username.trim())}/leagues` +
+    (withLast ? "?last=true" : "");
   return request<LoadedUserLeagues>(
     fetchFn,
     baseUrl,
@@ -267,6 +275,14 @@ export function rememberEspnLeagues(
 ): void {
   if (result.kind !== "ok" || result.leagues.length === 0) return;
   shownFirst.set(store, result.leagues[0]?.leagueId ?? null);
+  keepEspnLeagues(
+    store,
+    result.leagues.map((l) => ({
+      id: l.leagueId,
+      season: l.season,
+      ...(l.name ? { name: l.name } : {}),
+    })),
+  );
   try {
     store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {
@@ -297,11 +313,15 @@ export const ESPN_EXPIRED =
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 /** "Last read on ESPN 9 days ago. ..." for a read more than a week old (kept for weeks
- * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time. */
-export function oldReadText(readAt: string | null, now: number): string {
+ * because the league hasn't drafted, issue #997); "" for a newer one or an unreadable time.
+ * `ended`: the season of a finished league, where only the next season can be read (#1616). */
+export function oldReadText(readAt: string | null, now: number, ended?: number): string {
   if (readAt === null) return "";
   const at = Date.parse(readAt);
   if (Number.isNaN(at) || now - at <= WEEK_MS) return "";
+  if (ended !== undefined) {
+    return `Renewed for ${ended + 1}? Open the new season on ESPN on your computer, and it is here too.`;
+  }
   const days = Math.floor((now - at) / (24 * 3600 * 1000));
   return `Last read on ESPN ${days} days ago. Open the league on your computer to refresh it.`;
 }
@@ -387,27 +407,35 @@ export async function loadEspnNames(
   return names;
 }
 
-/** Whether a Sleeper league is a guillotine one; `null` when the server can't say, so a page
- * is never hidden on a failed read. Never throws. */
-export async function loadSleeperGuillotine(
+/** What a Sleeper league says of itself: how it is played, and whether it keeps
+ * players. */
+export interface SleeperKind {
+  readonly play: Play;
+  readonly kind: Kind | null;
+}
+
+/** A Sleeper league's kind; `null` when the server can't say, so a page is never hidden on a
+ * failed read. Never throws. */
+export async function loadSleeperKind(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<boolean | null> {
-  const result = await request<{ kind: "ok"; guillotine: boolean | null }>(
+): Promise<SleeperKind | null> {
+  const result = await request<{ kind: "ok"; found: SleeperKind | null }>(
     fetchFn,
     baseUrl,
     token,
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
     async (answer) => {
-      const body = (await answer.json()) as { guillotine?: unknown } | null;
-      return { kind: "ok", guillotine: answer.status === 200 ? body?.guillotine === true : null };
+      const body: unknown = await answer.json();
+      if (answer.status !== 200) return { kind: "ok", found: null };
+      return { kind: "ok", found: { play: playIn(body), kind: kindIn(body) } };
     },
     timeoutMs,
   );
-  return result.kind === "ok" ? result.guillotine : null;
+  return result.kind === "ok" ? result.found : null;
 }
 
 function looksLikeKept(value: unknown): value is EspnLeagueKept {
@@ -474,7 +502,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 404:
       return { kind: "problem", message: notFound };
     case 410:
-      return { kind: "problem", message: ESPN_EXPIRED };
+      return { kind: "stale", message: ESPN_EXPIRED };
     case 409:
       return { kind: "problem", message: notReady(null).message };
     case 429:
@@ -503,7 +531,7 @@ export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
   );
 }
 
-/** "12 min old", "3 h old", or "" when unknown. `now` in ms. */
+/** "just now", "12 min old", "3 h old", or "" when unknown. `now` in ms. */
 /** What the page says about a news window the server reported ("" for none). */
 export function newsWindowText(window: string | null, refreshSeconds: number | null): string {
   if (window === null || refreshSeconds === null) return "";
@@ -529,6 +557,7 @@ export function ageText(when: string | null, now: number): string {
   const at = Date.parse(when);
   if (Number.isNaN(at)) return "";
   const minutes = Math.max(0, Math.round((now - at) / 60_000));
+  if (minutes === 0) return "just now";
   if (minutes < 60) return `${minutes} min old`;
   const hours = Math.round(minutes / 60);
   // "1483 h old" means nothing at a glance: past two days, count days.

@@ -7,7 +7,7 @@
  */
 import { AgainButton } from "./AgainButton";
 import type { JSX } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
@@ -19,6 +19,7 @@ import { loadChoice, type LeagueFetch } from "../league/load";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
 import { namedLeague } from "./named-league";
+import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
 import { loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
@@ -378,8 +379,10 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         type="button"
         class="ot-btn"
         data-field="fill"
-        disabled={busy}
-        onClick={() => void fill()}
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) void fill();
+        }}
       >
         {busy ? "Reading…" : "Fill in from this league"}
       </button>
@@ -411,7 +414,11 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
   // A sheet printed or a practice finished on another page shows when the person is back.
   const back = useComeBack();
   const ready = useMemo(() => loadReady(storage), [storage, setup, looked, back]);
-  const list = readyFor({ setup, ready });
+  // Asked only for a chosen league: a typed one has no list to put the answer in.
+  const { fetch, serverUrl, token } = props;
+  const chosen = setup.source.kind !== "typed";
+  const readings = useDraftReadings(fetch, serverUrl, token, chosen);
+  const list = readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
     list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");
@@ -490,8 +497,9 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
     setAim(null);
   }, [aim, form.form]);
   const tag = todo.left > 0 || todo.list !== null;
+  const { row, onFocusIn } = useKeptPlace();
   return (
-    <section class="ots-league" aria-label="Your league" ref={section}>
+    <section class="ots-league" aria-label="Your league" ref={section} onFocusIn={onFocusIn}>
       <div class="ots-league-line">
         <div>
           <strong>
@@ -503,6 +511,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           <ReadyTag left={todo.left} open={open === "todo"} onToggle={() => toggle("todo")} />
         ) : null}
         <button
+          ref={row}
           type="button"
           class="ot-btn"
           aria-expanded={open === "form"}
@@ -528,6 +537,22 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       {open === "form" ? <Change {...part} form={form} /> : null}
     </section>
   );
+}
+
+/** Some buttons in the row leave once they have done their work ("Use my ESPN league", "PPR
+ * is right"): a keyboard standing on one goes to the row's own button, not to nowhere. */
+function useKeptPlace() {
+  const row = useRef<HTMLButtonElement>(null);
+  const stood = useRef<EventTarget | null>(null);
+  useLayoutEffect(() => {
+    if (!(stood.current instanceof HTMLElement) || stood.current.isConnected) return;
+    stood.current = null;
+    if (document.activeElement === document.body) row.current?.focus({ preventScroll: true });
+  });
+  const onFocusIn = (event: FocusEvent): void => {
+    stood.current = event.target;
+  };
+  return { row, onFocusIn };
 }
 
 /** Runs `open` each time the page counts one of its asks up. */

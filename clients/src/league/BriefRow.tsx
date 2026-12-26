@@ -28,7 +28,7 @@ function Facts(props: { readonly move: Move }): JSX.Element | null {
           {position}
         </span>
       )}{" "}
-      {injury && <StatusTag status={injury} />}{" "}
+      {injury && <StatusTag status={injury} beside={first.text} />}{" "}
       {/* A line breaks between two facts, not inside one ("Runs Wed 2:00" over "AM"). */}
       {words.map((word, i) => (
         <span key={word}>
@@ -72,7 +72,9 @@ export function BriefRow(props: { readonly move: Move }): JSX.Element {
         <span class="otl-job-detail">
           {second.text}
           {second.why && ` (${second.why})`}{" "}
-          {second.player?.injury && <StatusTag status={second.player.injury} />}
+          {second.player?.injury && (
+            <StatusTag status={second.player.injury} beside={second.text} />
+          )}
         </span>
       )}{" "}
       {notes.map((note) => (

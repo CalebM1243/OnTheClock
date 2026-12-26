@@ -586,9 +586,9 @@
                     the league's name, every team's player ids and the teams' display names, but
                     never a manager's name or account. The advice worked out from it is kept in the
                     server's memory for up to a week; for a league that ESPN says has not drafted
-                    yet, up to 45 days, so a holiday away from your computer in August doesn't make
-                    it look unread (once a draft is seen, the week applies again). The same goes for
-                    the league's scouting report. From the same ESPN read, the lineup tab also keeps
+                    yet, up to 100 days, so a summer away from your computer doesn't make it look
+                    unread (once a draft is seen, the week applies again). The same goes for the
+                    league's scouting report. From the same ESPN read, the lineup tab also keeps
                     each team's starters and who plays whom this week (up to seven days, deleted
                     with the account). After a read runs out, the server remembers only that it ran
                     out (a keyed hash of the league id and the day), for up to a year, so the pages
@@ -602,11 +602,14 @@
                     server works out graded cards (the moves, the graded picks, their points and the
                     team names), which it keeps in its memory for up to seven days (up to 180 days
                     once the league's last week has been played, so the look-back tabs keep working
-                    after the season) and deletes with your account. It also keeps what was sent, as
-                    described under "If you use it". From the same ESPN read, the power rankings
-                    keep each team's points per week and the playoff odds tab keeps each team's odds
-                    after each week, the same way (up to seven days, or up to 180 days once the
-                    league's last week has been played; deleted with the account).
+                    after the season) and deletes with your account. The ESPN season read also has
+                    the league's name and the number of your own team (never a manager's name or
+                    account), so a finished league keeps both as long as its cards, up to 180 days.
+                    It also keeps what was sent, as described under "If you use it". From the same
+                    ESPN read, the power rankings keep each team's points per week and the playoff
+                    odds tab keeps each team's odds after each week, the same way (up to seven days,
+                    or up to 180 days once the league's last week has been played; deleted with the
+                    account).
                 </li>
                 <li>
                     In an ESPN draft room it sends the league's draft settings, its teams' names and
@@ -667,15 +670,22 @@
                 <li>
                     Your account holds a name (the operator's choice, or with Google sign-in the
                     part of your email address before the @, which is not encrypted) and a
-                    fingerprint of your access key (never the key itself), plus when it was made and
-                    last used. If you sign in with Google, it also holds your Google email address
-                    and Google account id.
+                    fingerprint of your access key (never the key itself), plus when it was made,
+                    last used and last reached by a phone alert. If you sign in with Google, it also
+                    holds your Google email address and Google account id.
                 </li>
+                <li hidden data-forget-unused></li>
                 <li>Pictures you share are made on your device.</li>
                 <li>
                     When you are signed in, the server keeps the league you follow on the League
                     page (ESPN or Sleeper, its number and, for Sleeper, your username), so your
                     other devices open on it. It goes when you delete your account.
+                </li>
+                <li>
+                    So that you know before draft night that the connection works, the server notes
+                    when the extension last read a draft room with at least one pick (ESPN or
+                    Sleeper) and how many picks it read, with no league, draft or name. It is
+                    deleted after 400 days and with your account.
                 </li>
                 <li>
                     Signing in creates a session that expires on its own. The server keeps only a
@@ -744,14 +754,15 @@
                 <li>
                     So that a server restart does not empty your League page, the server also keeps
                     what the extension last sent from each ESPN league page on its disk, encrypted:
-                    rosters, records, team names, weekly points, the season's moves and draft picks
-                    and the league's settings, and the scouting report worked out from earlier
-                    drafts (not the drafts themselves). It is kept for your account only, as long as
-                    the pages above keep it (seven days, or 14 for a practice league; up to 180 days
-                    for the look-back tabs once the league's last week has been played), and deleted
-                    with your account. It is only there to show you those pages again: it is
-                    separate from "Share past drafts" and is never used to improve the predictions.
-                    A server without an encryption key writes none of it.
+                    the league's name, the number of your own team, rosters, records, team names,
+                    weekly points, the season's moves and draft picks and the league's settings, and
+                    the scouting report worked out from earlier drafts (not the drafts themselves).
+                    It is kept for your account only, as long as the pages above keep it (seven
+                    days, or 14 for a practice league; up to 180 days for the look-back tabs once
+                    the league's last week has been played), and deleted with your account. It is
+                    only there to show you those pages again: it is separate from "Share past
+                    drafts" and is never used to improve the predictions. A server without an
+                    encryption key writes none of it.
                 </li>
                 <li>
                     To find out later how good ESPN's season projections are, the server also keeps
@@ -805,7 +816,10 @@
                     your drafts, it also keeps each upcoming draft's time, your draft spot and which
                     reminders it has sent, encrypted, until you switch reminders off, the draft is
                     over or you delete your account. With waiver messages on, it also keeps which
-                    trade deadline it last told you about.
+                    trade deadline it last told you about. If you turn on the week recap alert, it
+                    keeps that choice and the number of the last week it told you about, with the
+                    league. It also keeps which kinds of alert you chose and any league you left
+                    out.
                 </li>
                 <li>
                     Deleting your account deletes the league drafts it shared. A league's past
@@ -880,6 +894,13 @@
                     your browser straight from ESPN's and Sleeper's image servers (a.espncdn.com,
                     sleepercdn.com). Those servers see your IP address and which players' pictures
                     are shown; no page address is sent with them.
+                </li>
+                <li>
+                    Fantasy team pictures, the ones managers chose, are loaded the same way on the
+                    League pages, from Sleeper's image server (sleepercdn.com) and ESPN's
+                    (g.espncdn.com and a.espncdn.com). A picture from any other address is never
+                    loaded. For ESPN leagues your extension sends each team's picture address with
+                    the league, only when it is one of ESPN's.
                 </li>
                 <li>
                     If the operator turns on news checks during drafts, the server asks Anthropic's

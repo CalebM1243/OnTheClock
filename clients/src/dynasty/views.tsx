@@ -5,7 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 
 export type View = "values" | "trade" | "picks";
 
-const VIEWS: readonly (readonly [View, string])[] = [
+export const VIEWS: readonly (readonly [View, string])[] = [
   ["values", "Player values"],
   ["trade", "Check a trade"],
   ["picks", "Picks"],

@@ -25,6 +25,7 @@ import {
 } from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { loadLeagueSheet } from "../src/league/more-loader";
 import { RAIN_RETRY_MS } from "../src/league/Lineup";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
 
@@ -234,7 +235,7 @@ describe("the page of all leagues", () => {
   it("opens a league's own This week on a tap, whose first job is the same", async () => {
     const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", FRIDAY) });
     const store = visit(at);
-    await waitFor(() => expect(sum()).toBe("All 2 leagues need something"));
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
     expect(loadChoice(store)?.leagueId).toBe(id(80)); // looking chooses nothing
     fireEvent.click(screen.getByRole("button", { name: "Two" }));
     expect(loadChoice(store)?.leagueId).toBe(id(2));
@@ -253,7 +254,7 @@ describe("the page of all leagues", () => {
       waivers: () => (up ? [200, waivers()] : [500]),
     };
     visit(server({ [id(1)]: broken, [id(2)]: change("Fine", SUNDAY) }));
-    await waitFor(() => expect(sum()).toBe("1 of 2 leagues needs something"));
+    await waitFor(() => expect(sum()).toBe("1 league needs something, 1 not read this week"));
     expect(said("Broken")).toContain("We couldn't load this league.");
     expect(said("Fine")).toContain("Start Fine Starter");
     up = true;
@@ -287,6 +288,13 @@ describe("the page of all leagues", () => {
 
   it("adds no card when the league used last is in the list", async () => {
     visit(server({ [id(80)]: change("Chosen", SUNDAY), [id(2)]: change("B", SUNDAY) }));
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(document.querySelector(".ola-last")).toBeNull();
+  });
+
+  it("adds no card for last year's league once it is renewed (#1617)", async () => {
+    const renewed = { ...change("Chosen", SUNDAY), listed: { previousLeagueId: id(80) } };
+    visit(server({ [id(81)]: renewed, [id(2)]: change("B", SUNDAY) }));
     await waitFor(() => expect(names()).toHaveLength(2));
     expect(document.querySelector(".ola-last")).toBeNull();
   });
@@ -325,7 +333,7 @@ describe("the page of all leagues", () => {
     });
     const at = server({ [id(1)]: one("A"), [id(2)]: one("B") });
     visit(at, true, () => now);
-    await waitFor(() => expect(sum()).toBe("All 2 leagues need something"));
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
     changed = true;
     now += 3 * 86_400_000;
     document.dispatchEvent(new Event("visibilitychange"));
@@ -359,6 +367,19 @@ describe("the page of all leagues", () => {
     await waitFor(() => expect(sum()).toBe("Your leagues didn't fully load"));
   });
 
+  it("calls a team without a name yours, and a named one by its name", async () => {
+    const mine = (team: string) => (): Reply => [200, { ...lineup("One", SUNDAY), team }];
+    visit(
+      server({
+        [id(1)]: { site: "sleeper", name: "Unnamed", lineup: mine("Team 10") },
+        [id(2)]: { site: "sleeper", name: "Named", lineup: mine("Gridiron Gurus") },
+      }),
+    );
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
+    const teams = [...document.querySelectorAll(".ola-match .ola-words strong")];
+    expect(teams.map((one) => one.textContent).sort()).toEqual(["Gridiron Gurus", "You"]);
+  });
+
   it("never says all set when a part is missing", async () => {
     const part: League = { site: "sleeper", name: "Part", waivers: () => [500] };
     visit(server({ [id(1)]: part, [id(2)]: { site: "sleeper", name: "Calm" } }));
@@ -374,12 +395,16 @@ describe("the page of all leagues", () => {
       [id(2)]: { site: "sleeper", name: "Done", listed: { status: "complete" } },
       [id(3)]: change("Now", SUNDAY),
       [id(4)]: { site: "sleeper", name: "No date", listed: { status: "pre_draft" } },
+      [id(5)]: { site: "sleeper", name: "Tonight", listed: { status: "drafting" } },
     });
     visit(at);
     await waitFor(() => expect(sum()).toBe("1 league needs something"));
-    await waitFor(() => expect(names().slice(0, 3)).toEqual(["Now", "Later", "No date"]));
+    await waitFor(() =>
+      expect(names().slice(0, 4)).toEqual(["Now", "Later", "No date", "Tonight"]),
+    );
     expect(said("Later")).toMatch(/Drafts \w{3}, Jan [89], \d+:00 [AP]M/);
     expect(said("No date")).toContain("Hasn't drafted yet");
+    expect(said("Tonight")).toContain("Drafting now");
     const fold = screen.getByText("1 finished league").closest("details") as HTMLElement;
     expect(fold.hasAttribute("open")).toBe(false);
     expect(within(fold).getByText("Done")).toBeTruthy();
@@ -521,7 +546,7 @@ describe("the page of all leagues", () => {
     full = false;
     await vi.advanceTimersByTimeAsync(BUSY_MS);
     expect(said("One")).toContain("Start One Starter");
-    expect(sum()).toBe("All 2 leagues need something");
+    expect(sum()).toBe("Both leagues need something");
   });
 
   it("asks once more when the rain wasn't in yet, as the league's own page does", async () => {
@@ -590,6 +615,7 @@ describe("the page of all leagues", () => {
   });
 
   it("is the first way to switch from two leagues on", async () => {
+    await loadLeagueSheet(); // its script loads in real time, which the fake clock doesn't wait for
     vi.useFakeTimers();
     const at = server({ [id(80)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
     visit(at, false);
@@ -654,6 +680,33 @@ describe("what is known of the leagues", () => {
     expect(hasSeveral(store)).toBe(false);
     store.setItem(COUNT_KEY, "{broken");
     expect(hasSeveral(store)).toBe(false);
+  });
+});
+
+describe("team pictures on Your leagues (#1454)", () => {
+  it("draws no picture of the chosen league on another league's knocked-out team", async () => {
+    const at = server({
+      [id(1)]: {
+        site: "sleeper",
+        name: "Last One Standing",
+        lineup: () => [200, lineup("Mine", null, { teamId: "1", knockedOut: { week: 9 } })],
+      },
+    });
+    const asked: string[] = [];
+    const fetch = (url: string) => {
+      if (!url.endsWith("/pictures")) return at.fetch(url);
+      asked.push(url);
+      return Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve({ pictures: { "1": "abc" } }),
+      });
+    };
+    visit({ ...at, fetch });
+    await waitFor(() => expect(said("Last One Standing")).toContain("Out in week 9"));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(document.querySelector(".ola-match .ots-team")).not.toBeNull();
+    expect(document.querySelector(".ola-match img")).toBeNull();
   });
 });
 

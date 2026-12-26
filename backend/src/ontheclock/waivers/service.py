@@ -30,6 +30,7 @@ from ontheclock.adapters.sleeper.projections import (
     rookie_season,
 )
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
+from ontheclock.adapters.sleeper.team_names import team_names_of
 from ontheclock.adapters.sleeper.whole import (
     NotWholeError,
     check_drafted,
@@ -44,11 +45,15 @@ from ontheclock.sessions.tasks import looked_at
 from ontheclock.waivers.addable import (
     Add,
     add_now_first,
+    last_week_adds_matter,
+    last_week_moves_matter,
+    moves_matter,
     sleeper_addable,
     sleeper_claim_runs,
     sunday_played,
 )
 from ontheclock.waivers.advice_inputs import AdviceInputs
+from ontheclock.waivers.claims import last_results
 from ontheclock.waivers.defenders import Defender, defenders_in
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
@@ -109,6 +114,7 @@ from ontheclock.waivers.stand_in import (
     projected,
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
+from ontheclock.waivers.team_advice import ClaimNews, TeamAdvice
 from ontheclock.waivers.wednesday import WednesdayStore
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
@@ -645,11 +651,20 @@ class WaiverService:
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
 
+    def kept_defenders(self, season: str, week: int) -> Mapping[str, Defender]:
+        """The last good copy of :meth:`defenders`, however long a new read takes; empty
+        when there is none or it is too old to stand in."""
+        kept = self._defenders.get((season, week))
+        if kept is None or self._monotonic() - kept[0] >= STALE_FALLBACK_SECONDS:
+            return {}
+        return kept[1]
+
     async def defenders(self, season: str, week: int) -> Mapping[str, Defender]:
         """This week's defensive players by id, one copy for everybody, read again as often
         as the projections are. Empty when it can't be read: the pages are then as they
         are without it."""
-        if not season.isdecimal():
+        # A week Sleeper has none for is not a failed read: it starts no rest for others.
+        if not season.isdecimal() or not 1 <= week <= 18:
             return {}
         async with self._defender_lock:
             kept = self._defenders.get((season, week))
@@ -669,7 +684,7 @@ class WaiverService:
                 if kept is not None and self._monotonic() - kept[0] < STALE_FALLBACK_SECONDS:
                     return kept[1]
                 return {}
-            found = defenders_in(rows)
+            found = defenders_in(rows, await _byes(self._lines, season))
             self._defenders[(season, week)] = (self._monotonic(), found)
             return found
 
@@ -727,12 +742,55 @@ class WaiverService:
             league_id, username, refresh=refresh, lines=lines, owner=owner, leave_out=leave_out
         )
         advice = await self._advised(league_id, read)
+        return advice, await self._over(read, owner=owner, names=names)
+
+    async def team_advice(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+        owner: bool = False,
+    ) -> TeamAdvice:
+        """:meth:`advice`, and what the page says about the team beside it."""
+        read = await self.advice_inputs(
+            league_id, username, refresh=refresh, lines=lines, owner=owner
+        )
+        advice = await self._advised(league_id, read)
+        news = await self._claim_news(league_id, read, lines)
+        return TeamAdvice(advice, news, await self._over(read, owner=owner, names=True))
+
+    async def _over(self, read: AdviceInputs, *, owner: bool, names: bool) -> OverRoster | None:
         gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
         if gone or not extra_players(read.league, read.team):
-            return advice, None
+            return None
         if not names:
-            return advice, _count_alone(read.league, read.team)
-        return advice, await self._drops(read, owner=owner)
+            return _count_alone(read.league, read.team)
+        return await self._drops(read, owner=owner)
+
+    async def _claim_news(
+        self, league_id: str, read: AdviceInputs, lines: GameLines | None
+    ) -> ClaimNews | None:
+        """What became of the team's claims in the last run (issue #1715), from the
+        transactions the advice has just read: it asks Sleeper for none itself. The team
+        names, needed for a lost claim only, are kept a day by the client."""
+        roster, week = read.team.get("roster_id"), read.inputs["week"]
+        if lines is None or type(roster) is not int:
+            return None
+        # Sleeper files Wednesday's run under the week that has just ended.
+        kept = [self._moves_kept.get((league_id, n)) for n in (week - 1, week)]
+        moves = [move for found in kept if found is not None for move in found[0]]
+        now = lines.now()
+        found = last_results(moves, roster, _players(read.team), now)
+        if found is None:
+            return None
+        until = found.until(await self._week_times(lines, read.inputs["season"], week) or ())
+        if now >= until:
+            return None
+        lost = any(c.winner is not None for c in found.claims)
+        names = team_names_of(await self._league_users(league_id), read.rosters) if lost else {}
+        return ClaimNews(found, until, names, {**read.inputs["unlisted"], **read.inputs["players"]})
 
     async def over_roster(
         self,
@@ -1005,6 +1063,10 @@ class WaiverService:
         except Exception:  # the flag only trims wording; the answer stands
             return False
         return finite_numbers(league.get("settings")).get("disable_adds") == 1
+
+    async def league_users(self, league_id: str) -> object:
+        """:meth:`_league_users`, for the team pictures."""
+        return await self._league_users(league_id)
 
     async def _league_users(self, league_id: str) -> object:
         """The league's members (the client keeps them a day); ``None`` when unreadable:
@@ -1358,16 +1420,8 @@ class WaiverService:
         weeks: list[WeekLines] | None = None
         if this is not None and (last is not None or week == 1):
             weeks = [w for w in (last, this) if w is not None]
-        moves = [
-            value(m)
-            for m in await settled(
-                *(self._transactions(league_id, n) for n in (week - 1, week) if n >= 1)
-            )
-        ]
-        transactions: list[object] | None = None
-        if all(m is not None for m in moves):
-            transactions = [move for found in moves if found is not None for move in found]
         now = lines.now()
+        transactions = await self._recent_moves(league_id, week, settings, weeks, this, now)
         free = [p for p in players if p not in rostered]
         teams = {p: players[p].team for p in free}
         states = sleeper_addable(free, teams, settings, transactions, weeks, now)
@@ -1375,6 +1429,30 @@ class WaiverService:
         listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
         states.update({p: Add.UNKNOWN for p in states.keys() & listed})
         return states, add_now_first(now, this), sunday_played(now, this)
+
+    async def _recent_moves(
+        self,
+        league_id: str,
+        week: int,
+        settings: Mapping[str, float],
+        weeks: Sequence[WeekLines] | None,
+        this: WeekLines | None,
+        now: datetime,
+    ) -> list[object] | None:
+        """This week's transactions, and last week's where they can still change who is on
+        waivers (each week is a call); ``None``: one couldn't be read."""
+        if not moves_matter(settings, weeks):
+            return []
+        if week > 1 and last_week_moves_matter(settings, this, now):
+            last, found = await asyncio.gather(
+                self._transactions(league_id, week - 1), self._transactions(league_id, week)
+            )
+            return None if last is None or found is None else [*last, *found]
+        found = await self._transactions(league_id, week)
+        if found is None or week == 1 or not last_week_adds_matter(settings, this, found, now):
+            return found
+        last = await self._transactions(league_id, week - 1)
+        return None if last is None else [*last, *found]
 
     async def claim_runs(
         self, league_id: str, advice: LiveAdvice, lines: GameLines

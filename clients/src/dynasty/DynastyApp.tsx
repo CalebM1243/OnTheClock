@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { TradeFormat } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { type OwnFormat, useOwnFormat } from "./league-format";
 import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { PickTable, ValueList } from "./ValueTables";
@@ -36,7 +37,10 @@ const FORMATS: readonly { readonly format: TradeFormat; readonly label: string }
 export function DynastyApp(props: DynastyAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [format, setFormat] = useState<TradeFormat>("1qb");
+  // The league's own format until the person picks one here; `null` while the league is read.
+  const own = useOwnFormat(storage, fetch, serverUrl, token);
+  const [picked, setPicked] = useState<TradeFormat | null>(null);
+  const format = picked ?? own?.format ?? null;
   const [loaded, setLoaded] = useState<LoadedValues | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [view, setView] = useView();
@@ -47,10 +51,11 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
     if (next === format) return;
     setCleared(inTrade);
     setInTrade(false);
-    setFormat(next);
+    setPicked(next);
   };
 
   useEffect(() => {
+    if (format === null) return;
     let live = true;
     // Values already shown stay until the new ones arrive, so the pressed choice stays put.
     setLoaded((shown) => (shown?.kind === "ok" ? shown : null));
@@ -76,7 +81,11 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="dynasty" heading="Dynasty values" line={line(loaded)} />
+        <PageHeader
+          page="dynasty"
+          heading="Dynasty values"
+          line={line(loaded, picked === null ? own : null)}
+        />
         <Views
           view={view}
           onPick={(next) => {
@@ -106,15 +115,16 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
   );
 }
 
-/** The one line under the title; the number of seasons is the server's. */
-function line(loaded: LoadedValues | null): string | undefined {
-  return loaded?.kind === "ok"
-    ? `Points above a starter, next ${loaded.values.horizon} seasons.`
-    : undefined;
+/** The one line under the title; the number of seasons is the server's. It names the league
+ * when the page opened on its superflex values. */
+function line(loaded: LoadedValues | null, own: OwnFormat | null): string | undefined {
+  if (loaded?.kind !== "ok") return undefined;
+  const whose = own?.league ? ` Superflex values, for ${own.league}.` : "";
+  return `Points above a starter, next ${loaded.values.horizon} seasons.${whose}`;
 }
 
 function FormatChoice(props: {
-  readonly format: TradeFormat;
+  readonly format: TradeFormat | null;
   readonly onFormat: (format: TradeFormat) => void;
 }): JSX.Element {
   return (
@@ -138,7 +148,7 @@ function Body(p: {
   readonly onFormat: (format: TradeFormat) => void;
   readonly onInTrade: (inTrade: boolean) => void;
   readonly loaded: LoadedValues | null;
-  readonly format: TradeFormat;
+  readonly format: TradeFormat | null;
   readonly token: string;
   readonly props: DynastyAppProps;
   readonly onKey: (key: string) => void;
@@ -156,7 +166,7 @@ function Body(p: {
         <ValueList values={loaded.values} choice={choice} />
       </div>
       <div hidden={p.view !== "trade"}>
-        {p.view === "trade" && choice}
+        {p.view === "trade" && <div class="otdy-format">{choice}</div>}
         <TradeBuilder
           key={loaded.values.format}
           values={loaded.values}
@@ -168,7 +178,7 @@ function Body(p: {
         />
       </div>
       <div hidden={p.view !== "picks"}>
-        {p.view === "picks" && choice}
+        {p.view === "picks" && <div class="otdy-format">{choice}</div>}
         <PickTable values={loaded.values} />
       </div>
       <About horizon={loaded.values.horizon} season={loaded.values.season} />
@@ -181,11 +191,12 @@ function About(props: { readonly horizon: number; readonly season: string }): JS
     <details class="ots-fold">
       <summary>What a value means</summary>
       <p class="ots-meaning">
-        A value is the fantasy points (full PPR) a player is expected to score above a starter's
-        replacement level over the next {props.horizon} seasons, added up, in a 12-team league.
-        Players are ordered by Sleeper's current dynasty draft list (read with the {props.season}{" "}
-        projections); how much each place is worth was measured on about 40,000 real dynasty
-        startups and 50,000 rookie drafts from 2021 to 2024, by what the players really scored.
+        A value is the fantasy points (full PPR) a player is expected to score above the best player
+        left once every team has its starters, over the next {props.horizon} seasons, added up, in a
+        12-team league. Players are ordered by Sleeper's current dynasty draft list (read with the{" "}
+        {props.season} projections); how much each place is worth was measured on about 40,000 real
+        dynasty startups and 50,000 rookie drafts from 2021 to 2024, by what the players really
+        scored.
       </p>
       <p class="ots-meaning">
         So the order is the market's, and the spacing is measured. It doesn't know injuries or news

@@ -42,12 +42,20 @@ describe("what was pasted", () => {
     expect(otherPlatform("username")).toBeNull();
   });
 
-  it("says the username was found when it has no league, and what to do next", () => {
-    const words = noLeaguesYet("  me_user ");
-    expect(words.message).toBe(
-      "me_user has no leagues for this season yet. Try a practice draft, or come back when you've joined one.",
-    );
-    expect(words.link?.href).toBe("/app/practice/");
+  const RENEWED =
+    "me_user has no leagues for this season yet. A league shows up here once its commissioner renews it on Sleeper.";
+  const JOINED =
+    "me_user has no leagues for this season yet. Try a practice draft, or come back when you've joined one.";
+
+  it.each([
+    ["January", "2027-01-15T12:00:00", RENEWED, []],
+    ["May", "2027-05-15T12:00:00", RENEWED, ["/app/board/"]],
+    ["late August", "2027-08-31T12:00:00", RENEWED, ["/app/board/"]],
+    ["October", "2027-10-15T12:00:00", JOINED, []],
+  ])("says in %s why a username that was found has no league", (_, day, message, early) => {
+    const words = noLeaguesYet("  me_user ", new Date(day).getTime());
+    expect(words.message).toBe(message);
+    expect(words.links.map((link) => link.href)).toEqual(["/app/practice/", ...early]);
   });
 });
 

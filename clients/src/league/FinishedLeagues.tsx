@@ -91,7 +91,7 @@ function End(props: { readonly finish: Finish }): JSX.Element {
   const shown = mine ?? champion;
   return (
     <div class="ola-match ola-end">
-      <TeamDisc team={shown.team} name={shown.name} mine={mine !== null} />
+      <TeamDisc team={shown.team} name={shown.name} mine={mine !== null} plain />
       <span class="ola-words">
         {text !== null && <strong>{text}</strong>}
         {winner !== null &&
@@ -172,13 +172,7 @@ function OpenCards(
   const shown = useOrder(byName, best, !byName.some(waiting));
   return (
     <>
-      {props.alone && (
-        <p class="ola-sum">
-          {shown.length === 1
-            ? "Your season is over. See how it ended."
-            : "Your seasons are over. See how each one ended."}
-        </p>
-      )}
+      {props.alone && <p class="ola-sum">{aloneText(shown)}</p>}
       <ul class="ola-list">
         {shown.map((league) => (
           <FinishedCard
@@ -194,6 +188,19 @@ function OpenCards(
   );
 }
 
+/** What stands over the finished leagues when there is no other. In spring they are last
+ * season's, as the chooser says too. */
+function aloneText(leagues: readonly MyLeague[]): string {
+  const last = leagues.find((league) => league.lastSeason);
+  if (last !== undefined) {
+    const next = Number(last.season ?? NaN) + 1;
+    return `Not renewed${next > 0 ? ` for ${next}` : ""} yet. Here is last season.`;
+  }
+  return leagues.length === 1
+    ? "Your season is over. See how it ended."
+    : "Your seasons are over. See how each one ended.";
+}
+
 export function Finished(
   props: AllLeaguesProps & {
     readonly ended: readonly MyLeague[];
@@ -203,7 +210,10 @@ export function Finished(
   },
 ): JSX.Element {
   const { ended, active, playing, onOpen } = props;
-  const open = playing ? [] : ended.filter((league) => !renewed(league, active));
+  // Last season's gives its place to this season's leagues (issue #1617).
+  const folded = (league: MyLeague): boolean =>
+    renewed(league, active) || (league.lastSeason === true && active.length > 0);
+  const open = playing ? [] : ended.filter((league) => !folded(league));
   return (
     <>
       {open.length > 0 && <OpenCards {...props} leagues={open} alone={active.length === 0} />}

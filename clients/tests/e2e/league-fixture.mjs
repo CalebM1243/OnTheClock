@@ -84,6 +84,12 @@ function profiles(extremes, rnd) {
     }));
 }
 
+/** One player of a costly week, as the page draws him: face, name and points. */
+function swapped(i, points) {
+    const [name, position] = PLAYERS[i];
+    return { playerId: String(100 + i), name, position, team: "DET", points };
+}
+
 function regret(extremes, rnd) {
     const teams = Array.from({ length: TEAMS }, (_, i) => {
         const weeks = Array.from({ length: WEEKS }, (_, w) => {
@@ -122,6 +128,11 @@ function regret(extremes, rnd) {
                 ...(extremes ? [`${PLAYERS[n][0]} 31.2`, `${PLAYERS[n + 1][0]} 17.0`] : []),
             ],
             started: [`${PLAYERS[n + 2][0]} 2.6`],
+            benchedPlayers: [
+                swapped(n + 10, extremes ? 48.9 : 24.1),
+                ...(extremes ? [swapped(n, 31.2), swapped(n + 1, 17)] : []),
+            ],
+            startedPlayers: [swapped(n + 2, 2.6)],
             lostWin: t.weeks[n + 1].lostWin,
         })),
     };
@@ -223,6 +234,7 @@ export function draftReport(extremes = false) {
                 slot: pickNo,
                 round,
                 team: seat,
+                club: "DET",
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,
                 position,
                 amount: null,
@@ -230,6 +242,7 @@ export function draftReport(extremes = false) {
                 value,
                 expected,
                 over: tenth(value - expected),
+                playerId: String(pickNo),
             });
         }
     const teamDrafts = Array.from({ length: TEAMS }, (_, i) => {
@@ -258,6 +271,7 @@ export function draftReport(extremes = false) {
         teams: TEAMS,
         weeksGraded: WEEKS,
         readAt: "2026-12-16T01:00:00Z",
+        myTeam: 12,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         picks,
         curve: picks.map((p) => ({ slot: p.pickNo, expected: p.expected })),
@@ -374,6 +388,33 @@ export function waiverAdvice() {
             drop: i < 2 ? player(i + 10) : null,
             toIr: null,
         })),
+    };
+}
+
+/** What became of the claims of Wednesday 16 December's run: one won, one lost, long names. */
+export function claimResults() {
+    const player = (playerId, name, position, team) => ({ playerId, name, position, team });
+    return {
+        ranAt: "2026-12-16T08:00:00Z",
+        until: "2026-12-17T20:00:00Z",
+        claims: [
+            {
+                player: player("11", "Marquez Valdes-Scantling", "WR", "KC"),
+                won: true,
+                bid: 11,
+                dropped: player("12", "Equanimeous St. Brown", "WR", "NO"),
+                winner: null,
+                winnerBid: null,
+            },
+            {
+                player: player("KC", "Kansas City Chiefs", "DEF", "KC"),
+                won: false,
+                bid: 5,
+                dropped: null,
+                winner: "The Longest Named Team In The County",
+                winnerBid: 14,
+            },
+        ],
     };
 }
 
@@ -1042,7 +1083,7 @@ export function guillotineLeague(extremes = false, out = false) {
  * and an emoji one. */
 export function weekStory(extremes = false) {
     const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
-    return extremes ? all.extremes : all.normal;
+    return { ...(extremes ? all.extremes : all.normal), mine: 4 };
 }
 
 /** A board with only what the page before a draft shows: who usually goes when. */

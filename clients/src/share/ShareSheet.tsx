@@ -41,9 +41,10 @@ const canCopy = (): boolean =>
   typeof ClipboardItem === "function" && navigator.clipboard?.write !== undefined;
 
 /** The picture of `card`, `null` while it is drawn and `false` if it could not be. */
-function usePicture(card: Card): Picture | null | false {
+function usePicture(card: Card | null): Picture | null | false {
   const [drawn, setDrawn] = useState<Picture | null | false>(null);
   useEffect(() => {
+    if (card === null) return;
     let live = true;
     picture(card).then(
       (made) => {
@@ -127,7 +128,9 @@ function beside(box: HTMLElement | null, event: MouseEvent): boolean {
 /** Opens and closes like every sheet (site/over-page.ts): Back closes it, not the page. The
  * button that opened it takes the focus back itself (ShareButton.tsx). */
 export function ShareSheet(props: {
-  readonly card: Card;
+  /** `null`: there is no picture to make yet, and `nothing` says why. */
+  readonly card: Card | null;
+  readonly nothing?: string;
   readonly onClose: () => void;
   readonly children?: ComponentChildren;
 }): JSX.Element {
@@ -162,7 +165,9 @@ export function ShareSheet(props: {
           Close
         </button>
       </div>
-      {made ? (
+      {props.card === null ? (
+        <p role="status">{props.nothing}</p>
+      ) : made ? (
         <img src={made.url} alt={made.card.alt} />
       ) : (
         <div class="ots-cardshare-wait" role="status">
@@ -170,7 +175,7 @@ export function ShareSheet(props: {
         </div>
       )}
       {props.children}
-      {made && <Buttons key={made.card.alt} made={made} />}
+      {props.card !== null && made && <Buttons key={made.card.alt} made={made} />}
       <p>{PRIVACY_LINE}</p>
     </dialog>
   );

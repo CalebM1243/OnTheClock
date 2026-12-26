@@ -969,7 +969,8 @@ how old the projections are (with a Refresh button). It is read-only: it never m
 a claim. The moves are not yet shown to beat real managers: a one-line "How sure" under the
 moves says "not proven to beat competitive managers" (the late guillotine bid rule says it was
 tested on made-up leagues), with the longer explanation folded under "How these are worked
-out". A week-old ESPN read (409) is plain text with a quiet "Look again" button, not an error.
+out". An ESPN league a week behind (409) or no longer kept (410) shows `EspnAgain.tsx`: open
+the league on ESPN on a computer, or send the link there from a phone. Never an error.
 
 **Who is looked at.** The best four free players at each position by their points this
 week, plus, separately, the best four of those with nothing this week: those whose game has
@@ -1091,7 +1092,8 @@ that he is still held back at that run.
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
   **Pickups switched off** (`disable_adds` 1): the answer says `addsOff` and leaves out the
   moves, the defense, the trending players and any pickup in the news; the news on the team's
-  own players and the roster stay. Waivers says "Your league has pickups switched off". The
+  own players and the roster stay. Waivers says "Your league has pickups switched off", and no
+  phone message about waivers is sent. The
   commissioner can change it any day, so it is read each time and no page says for how long.
   **Too many players** (more than the league's spots outside injured reserve and the taxi
   squad, once drafted): Sleeper locks the lineup and pickups, so the lineup and waiver
@@ -1310,6 +1312,15 @@ season). By the week he first missed, his manager had added a player at his posi
 next three weeks fell 3.4 against the prior three, versus 1.7 for same-week adders and
 0.8 for teams that added nobody (mostly teams with depth, which is what a small stake
 says). Descriptive, not causal: the groups differ in more than timing.
+
+**What became of your claims** (issue #1715, Sleeper only; `claims`, `waivers/claims.py`): This
+week says which of your claims in the last run went through and who got the others, until 36 hours
+after the run or the next kickoff. It comes from the transactions read for the lines above, so
+Sleeper is asked for nothing more (for a lost claim, once a day, for the team names). In 60
+finished leagues of 2025, Sleeper wrote the reason on every failed claim. Only "This player was
+claimed by another owner." beside another team's completed claim in the same run is called lost
+(876 of 1,282 failed claims). The rest are left out: no room on the roster, over the budget, a drop
+that has started playing, or no winner to be seen. The winner's bid was never the lower one.
 
 ## ESPN leagues
 
@@ -1969,7 +1980,7 @@ ESPN league was ever read. Past drafts and the league's shape don't change befor
   above (no player on any team in week 1; an empty read later says nothing, so a week). The
   scouting read has only the flag. A read over a week old says "hadn't happened when ESPN was
   last read".
-- With `drafted: false` the waivers and scouting reads live 45 days
+- With `drafted: false` the waivers and scouting reads live 100 days
   (`UNDRAFTED_SECONDS`), kept on disk as the kinds `waivers_pre` and `scouting_pre`
   (`ontheclock.league_copies`). One place decides each life: `ontheclock.keep_seconds`
   (`keep_for`). The next read, with `drafted: true`, puts the week back.
@@ -1990,7 +2001,9 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
 - **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
   (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
   null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
-  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). When a league
+  with players has its draft still to come, `draftStart` is its date (epoch ms, null without
+  one); This week says when it is (issue #1406). The list at
   `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
   read gets its tabs as before: nothing is guessed.
 - **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none

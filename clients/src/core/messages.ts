@@ -37,6 +37,9 @@ export type LiveMessage = LiveDraft & {
   /** The longest the server lets the connection go without a message (older servers
    * leave this out, and send no beats). */
   readonly beatSeconds?: number;
+  /** The server's clock as the message went out, so a device with a wrong clock still
+   * counts the pick down (older servers leave it out). */
+  readonly sentAt?: string;
 };
 export interface AvailabilityMessage {
   readonly type: "availability";
@@ -416,6 +419,12 @@ function checkAdvice(problems: string[], message: Json): void {
   need(problems, typeof draft.onTheClock === "boolean", "advice.onTheClock");
   need(problems, isNullOr(draft.pickNo, isCount), "advice.pickNo");
   need(problems, isNullOr(draft.followingPickNo, isCount), "advice.followingPickNo");
+  // Absent from an older server.
+  need(
+    problems,
+    draft.waitingPickNo === undefined || isNullOr(draft.waitingPickNo, isCount),
+    "advice.waitingPickNo",
+  );
   if (!need(problems, isObject(draft.advice), "advice.advice is not an object")) return;
   const advice = draft.advice as Json;
   need(problems, typeof advice.lookedAhead === "boolean", "advice.lookedAhead");
@@ -515,7 +524,7 @@ function checkDraftReport(problems: string[], message: Json): void {
   need(problems, isCount(report.regularWeeks), "report.regularWeeks");
   need(problems, isNullOr(report.playoffTeams, isCount), "report.playoffTeams");
   // Absent from servers before the league's own season was read.
-  for (const key of ["leagueSettings", "reseed", "medianGame"] as const) {
+  for (const key of ["leagueSettings", "reseed", "medianGame", "guillotine"] as const) {
     need(
       problems,
       isMissingOr(report[key], (v) => typeof v === "boolean"),
@@ -591,6 +600,8 @@ function checkNews(problems: string[], value: Json): void {
   flags.forEach((flag, index) => checkNewsFlag(problems, flag, `flags[${index}]`));
 }
 
+const isMinute = (value: unknown) => value === null || (isCount(value) && value < 1440);
+
 function checkLive(problems: string[], value: Json): void {
   need(
     problems,
@@ -604,6 +615,9 @@ function checkLive(problems: string[], value: Json): void {
     "takesHints",
   );
   need(problems, isMissingOr(value.beatSeconds, isNumber), "beatSeconds");
+  need(problems, isMissingOr(value.sentAt, isTime), "sentAt");
+  need(problems, isMissingOr(value.pauseStartMinute, isMinute), "pauseStartMinute");
+  need(problems, isMissingOr(value.pauseEndMinute, isMinute), "pauseEndMinute");
   checkSnapshot(problems, value.snapshot);
 }
 
