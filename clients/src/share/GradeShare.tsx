@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { noteShared, type ShareCard, type ShareHow } from "../core/reports";
 import { gradeCardData, type GradeCardData, type OwnGrade } from "../core/grade-card";
 import { HEIGHT, loadFonts, WIDTH } from "./canvas";
 import { gradeCard } from "./grade-card";
@@ -54,23 +55,27 @@ function useDrawn(data: GradeCardData) {
   return { box, file };
 }
 
-function Buttons({ file }: { readonly file: File }): JSX.Element {
+function Buttons({ file, kind }: { readonly file: File; readonly kind: ShareCard }): JSX.Element {
   const [said, setSaid] = useState("");
-  const tried = (work: Promise<unknown>, done: string): void => {
+  // Counted only once it has worked, and not when the phone's sheet was closed (#1182).
+  const tried = (work: Promise<unknown>, how: ShareHow, done: string): void => {
     work.then(
-      () => setSaid(done),
+      (outcome) => {
+        setSaid(done);
+        if (outcome !== "closed") noteShared(kind, how);
+      },
       () => setSaid(FAILED),
     );
   };
   const copy = (): void => {
     const item = new ClipboardItem({ "image/png": Promise.resolve<Blob>(file) });
-    tried(navigator.clipboard.write([item]), "Copied.");
+    tried(navigator.clipboard.write([item]), "copy", "Copied.");
   };
   return (
     <>
       <div class="otc-card-buttons">
         {canShareFile(file) && (
-          <button type="button" class="otc-btn" onClick={() => tried(shareFile(file), "")}>
+          <button type="button" class="otc-btn" onClick={() => tried(shareFile(file), "share", "")}>
             Share
           </button>
         )}
@@ -84,6 +89,7 @@ function Buttons({ file }: { readonly file: File }): JSX.Element {
           class="otc-btn"
           onClick={() => {
             downloadFile(file);
+            noteShared(kind, "save");
             setSaid("Saved.");
           }}
         >
@@ -111,7 +117,12 @@ export function GradeShare(props: {
       <style>{STYLES}</style>
       <canvas ref={box} width={WIDTH} height={HEIGHT} role="img" aria-label={gradeCard(data).alt} />
       {file === false && <p role="status">This browser couldn't make the picture.</p>}
-      {file !== null && file !== false && <Buttons file={file} />}
+      {file !== null && file !== false && (
+        <Buttons
+          file={file}
+          kind={data.heading === "Draft grade" ? "draft-grade" : "practice-grade"}
+        />
+      )}
       <p class="otc-card-note">
         The picture is made on your device. It goes nowhere until you share it.
       </p>

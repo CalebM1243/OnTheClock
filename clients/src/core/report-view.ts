@@ -12,6 +12,7 @@ import type {
   ServedReport,
   TeamReport,
 } from "./api.gen";
+import { RUNS_HIGH } from "./runs-high";
 import { gradeTone, type GradeTone } from "./grade-tone";
 import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
@@ -297,10 +298,6 @@ export const GENEROUS =
 export const GENEROUS_GUILLOTINE =
   "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did).";
 
-/** What stays in view of it, under the grade. */
-export const RUNS_HIGH =
-  "This grade uses the same projections as the advice, so it runs high for teams that followed it.";
-
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;
   // The grade is on its badge and the playoff odds are a figure below: only the rank is new.
@@ -350,7 +347,7 @@ function how(served: ServedReport, hasTeam: boolean): string[] {
   if (report.guillotine) return howGuillotine(report, hasTeam);
   const out = [
     ...(hasTeam ? [GENEROUS] : []),
-    `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player (his average draft position, ADP), without our numbers.`,
+    `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player on average, without our numbers.`,
     "Preseason projections miss a lot: on real 2025 and 2026 drafts these odds were right on average, but most of a season is still luck, injuries and waiver moves. Treat a 10-point gap in playoff odds as a lean, not a verdict.",
   ];
   const season = seasonNote(report);
@@ -365,7 +362,7 @@ function notes(served: ServedReport): string[] {
     const used = `${served.projections.season ?? "last season"}'s`;
     out.push(
       served.projections.unread
-        ? `The ${standsIn} projections could not be read, so this uses ${used} for now.`
+        ? `The ${standsIn} projections couldn't be read, so this uses ${used} for now.`
         : `There are no ${standsIn} projections yet, so this uses ${used}.`,
     );
   }

@@ -112,14 +112,13 @@ the same pull request.
 | Number | Where | Row |
 | --- | --- | --- |
 | Draft points per 17 weeks, on average over all seasons, with its range | Stats page headline, computed over every season in `scoreboard.json` | Draft |
-| Seats better off, first place, playoff shares | Stats page tiles (titles show as a tile with the plain rates, never as the headline number) | Draft |
+| Teams better off, first place, playoff shares | Stats page tiles (titles show as a tile with the plain rates, never as the headline number) | Draft |
 | Pick-prediction hit rates | Stats page | Who lasts |
 | About 0.9 points a week, about half under ESPN's lineup spots | guide section 8, How sure line | Lineups |
 | Trade analyzer named the winner 60% of the time | guide section 9 | Waivers, trades (no gain claimed) |
 | "69% more championships" and its rates (14.3% v 8.5%) | Stats page hero tile, short forms in ads | Draft (marketing wording) |
 | Highlight cards: computer picks called within five, auction price error, Sleeper picks at once | Stats page | Who lasts (the first), plain measurements (the other two; no claim of winning) |
 | Advice speed (slowest turn, budget) | Stats page | Plain measurement of our own server; no claim about results |
-| Keeper surplus correlation 0.50 v 0.23 | guide section 9 | Plain measurement against "round kept minus ADP"; no claim about winning |
 | Guillotine chance to survive: the answer and the table (the server's own formula) | Guillotine calculator page | Plain measurement; a poor projection gives a poor answer, said on the page |
 | Guillotine chances checked on 290 real 2025 leagues (docs/LINEUP.md, five groups) | Guillotine calculator page | Plain measurement; no claim about winning |
 | Strategy verdicts and their points | Strategies page | Draft (compared with the advice, two seasons, "clearly" defined on the page) |

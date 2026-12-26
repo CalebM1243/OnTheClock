@@ -17,7 +17,7 @@ import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
-import { chance } from "./Lineup";
+import { chance } from "./lineup-words";
 import { dayAndTime } from "./move-row";
 import { useShort } from "./two-columns";
 import { shortName } from "../core/short-name";

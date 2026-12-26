@@ -22,16 +22,24 @@ import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
-import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./Lineup";
+import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./lineup-words";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { keptAdvice, keptLineup } from "./kept";
 import { keptLineupLine } from "./stale-lineup";
 import { Loading } from "./Loading";
 import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { isOld } from "./age";
-import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
+import {
+  chosenLeague,
+  ageText,
+  loadAdvice,
+  loadEspnAdvice,
+  type Failure,
+  type Loaded,
+} from "./load";
 import { ChanceContext } from "./chance-seen";
-import { coverTexts } from "./cover";
+import { COUNTS_ITSELF } from "./best-ball";
+import { pickupListed } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -67,13 +75,13 @@ import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
 import { WEEK_CSS } from "./week.styles";
-import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
+import { autoRefreshMs, lookAgainText, LockNote } from "./waiver-words";
 
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
  * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */
 export function useAnswers(props: TabProps, leagueId: string) {
   const { serverUrl, fetch, token, platform, storage, now } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
   const whose = { storage, token, platform, leagueId, username };
   const lineup = useLiveRead<LoadedLineup>({
@@ -162,7 +170,12 @@ function JobRow(props: {
           onClick={() => props.onOpen(job.from)}
         />
         {props.short ? <BriefRow move={job} /> : <MoveRow move={job} />}
-        <DoneButton mark={job.mark} what={job.first.text} claim={job.claim === true} />
+        <DoneButton
+          mark={job.mark}
+          what={job.first.text}
+          claim={job.claim === true}
+          runs={job.runs}
+        />
       </div>
     </li>
   );
@@ -435,14 +448,18 @@ function Foot(props: {
   readonly pickups: boolean;
   /** Every job of the week, those marked done too. */
   readonly jobs: readonly Job[];
+  /** There is nothing to do, so the card says so. */
+  readonly quiet?: boolean;
 }): JSX.Element {
   const { mine, theirs } = props;
+  // A quiet best ball week says this in the card above, in place of the tick's line.
+  const said = props.quiet === true && mine?.bestBall === true ? COUNTS_ITSELF : null;
   const again = theirs?.lookAgain ?? null;
   return (
     <div class="otl-foot">
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
       {mine?.notes
-        .filter((note) => !note.startsWith(AVERAGED_START))
+        .filter((note) => !note.startsWith(AVERAGED_START) && note !== said)
         .map((note) => (
           <p key={note} class="otl-note">
             {note}
@@ -575,6 +592,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       read={props.read}
       pickups={w.adds}
       jobs={[...w.ir, ...w.jobs, ...(w.picked?.pickups ?? []), ...w.done]}
+      quiet={isQuiet(w, props.kept)}
     />
   );
 }
@@ -633,7 +651,11 @@ function Jobs(
         {nothing && (
           <div class="otl-calm">
             <CalmMark />
-            <p class="otl-week-nothing">Nothing to do right now.</p>
+            {w.mine?.bestBall === true ? (
+              <p>{COUNTS_ITSELF}</p>
+            ) : (
+              <p class="otl-week-nothing">Nothing to do right now.</p>
+            )}
           </div>
         )}
         {!flat && <WeekFoot {...props} />}
@@ -758,7 +780,7 @@ export function ThisWeekView(props: {
           changes={w.changes}
           kept={props.kept === true}
           old={props.oldOdds === true}
-          pickup={coverTexts(w.mine.holes, w.theirs).some((text) => text !== "")}
+          pickup={pickupListed(w.mine, w.theirs)}
           scope={short ? "" : scoresMissing(w.mine.live)}
           aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
@@ -856,7 +878,7 @@ function keepCard(
       storage={storage}
       platform={platform}
       leagueId={leagueId}
-      username={platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null}
+      username={chosenLeague(storage, platform)?.username ?? null}
       withKey={token !== ""}
       now={props.now()}
     />
@@ -866,7 +888,7 @@ function keepCard(
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   const { serverUrl, fetch, token, platform, storage, leagueId } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   const mine = lineup.loaded?.kind === "ok" ? lineup.loaded.lineup : null;
   const last = useLastWeek(
     { serverUrl, fetch, token, platform, leagueId, username: username ?? "" },
@@ -879,6 +901,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
         {...{ serverUrl, fetch, token, platform, leagueId, username }}
         lineup={mine}
         read={lineup}
+        pickup={pickupListed(mine, adviceIn(advice.loaded))}
         tab="This week"
         onOpenTab={props.onOpenTab}
       >

@@ -307,7 +307,9 @@ def bracket_report(
     )
     fmt = games.fmt
     rounds_total = fmt.rounds
-    told = note is not None and "rebuilt from the seeds" in note  # the note already says it
+    told = note is not None and any(  # the note already says it
+        words in note for words in ("rebuilt from the seeds", "follows the seeds")
+    )
     caveats = (("rebuilt from the seeds",) if rebuilt and not told else ()) + extra_caveats
     in_bracket = set(parsed.out)
     if parsed.field is None:

@@ -17,6 +17,7 @@ import {
 import { COUNT_KEY } from "../src/league/league-count";
 import { forgetWeeks } from "../src/league/AllLeagues";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { saveDraftRecord } from "../src/dashboard/draft-record-store";
 import { saveChoice } from "../src/league/load";
 import { clearSavedLeague } from "../src/site/saved-league";
 
@@ -111,6 +112,39 @@ describe("the row", () => {
   it("says a draft on now", () => {
     show(store([draft({ onNow: true, start: null })]));
     expect(row()).toContain("Sunday Crew is drafting now");
+  });
+
+  it("is not there for a draft this device followed to its end", () => {
+    const kept = store([draft({ start: NOW - 2 * HOUR })], NOW - 3 * HOUR);
+    show(kept);
+    expect(row()).toContain("Sunday Crew was set to draft at");
+    cleanup();
+    saveDraftRecord(kept, {
+      league: "sleeper:2",
+      season: "2026",
+      who: "",
+      draftId: "222",
+      grade: "A",
+      tone: "a",
+      place: 1,
+      teams: 12,
+      notes: [],
+      picks: [],
+    });
+    show(kept);
+    expect(row()).toBe("");
+  });
+
+  it("waits for a new list before it speaks of a draft that began hours ago", () => {
+    show(store([draft({ start: NOW - 3 * HOUR })], NOW - 9 * HOUR));
+    expect(row()).toBe("");
+    cleanup();
+    show(store([draft({ start: null, onNow: true })], NOW - 4 * HOUR));
+    expect(row()).toBe("");
+    cleanup();
+    // Read since, and still not begun: the room is late.
+    show(store([draft({ start: NOW - 3 * HOUR })], NOW - 60_000));
+    expect(row()).toContain("was set to draft at");
   });
 
   it("is gone a day after a date that never happened", () => {

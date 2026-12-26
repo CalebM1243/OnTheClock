@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EspnAgain, espnOldOf } from "../src/league/EspnAgain";
 import { Since, type Fresh } from "../src/league/keep-current";
-import { scoresMissing } from "../src/league/Lineup";
+import { scoresMissing } from "../src/league/lineup-words";
 import { keepOpenedEspnLeague } from "../src/league/espn-choice";
 import { ESPN_CHOICE_KEY } from "../src/league/load";
 import { espnTradeVisit } from "../src/league/TradeAnalyzer";

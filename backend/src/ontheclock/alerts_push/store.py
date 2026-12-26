@@ -999,6 +999,12 @@ class PushStore:
             db.execute("DELETE FROM drafts WHERE account = ?", (account,))
         self._erase()
 
+    def unwatch_platform(self, account: int, platform: str) -> None:
+        """Stop watching every league of one platform (Yahoo was disconnected)."""
+        for league in self.leagues(account):
+            if league.platform == platform:
+                self.unwatch(account, platform, league.league_id)
+
     def drop_found(self, account: int) -> None:
         """Forget the leagues the switch found (the switch was turned off)."""
         with self._writing() as db:

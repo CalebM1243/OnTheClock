@@ -74,6 +74,8 @@ from ontheclock.signin import (
     SignInError,
 )
 from ontheclock.usage.tags import link_tag
+from ontheclock.yahoo_accounts import FLOW_COOKIE as YAHOO_FLOW_COOKIE
+from ontheclock.yahoo_accounts import YahooAccounts
 
 log = logging.getLogger(__name__)
 
@@ -112,18 +114,42 @@ def _limited(request: Request) -> bool:
     return limit.retry_after(client_address(request)) is not None
 
 
-def _message_page(title: str, text: str, *, status: int, again: bool = True) -> HTMLResponse:
-    link = (
-        '<p><a class="button primary" href="/auth/google/start">Sign in again</a></p>'
-        if again
-        else ""
+def _message_page(
+    title: str,
+    text: str,
+    *,
+    status: int,
+    again: bool = True,
+    action: tuple[str, str] | None = None,
+    aside: str = "",
+) -> HTMLResponse:
+    """What happened, then the one thing to do next (``action``: address and label;
+    ``again`` alone is "Sign in again"). ``aside`` is a second, smaller case."""
+    if action is None and again:
+        action = ("/auth/google/start", "Sign in again")
+    button = (
+        ""
+        if action is None
+        else f'<p><a class="button primary" href="{html.escape(action[0])}">{action[1]}</a></p>'
     )
+    more = f"<p>{html.escape(aside)}</p>" if aside else ""
     return page(
         title,
-        f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>{link}",
+        f"<h1>{html.escape(title)}</h1><p>{html.escape(text)}</p>{button}{more}",
         status=status,
         block=True,
     )
+
+
+def _again(flow: Flow, label: str) -> tuple[str, str]:
+    """A new sign-in that comes back to where this one was going."""
+    return (f"/auth/google/start?{urlencode({'next': flow.next_path})}", label)
+
+
+def _not_an_iphone(request: Request) -> bool:
+    """Windows and Android say so. An iPad can call itself a Mac, so Macs keep the line."""
+    agent = request.headers.get("user-agent", "")
+    return "Android" in agent or "Windows" in agent
 
 
 def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
@@ -193,16 +219,32 @@ async def callback(
         )
     try:
         flow = signin.take_flow(state, request.cookies.get(FLOW_COOKIE))
-    except MissingFlowCookieError as exc:
-        return _message_page("Sign-in didn't finish", f"{exc} {IPHONE_WAY}", status=400)
+    except MissingFlowCookieError:
+        return _message_page(
+            "Sign-in didn't finish",
+            "This sign-in was started in another browser, or its cookie was blocked. "
+            "Allow cookies for this site, then try again.",
+            status=400,
+            action=("/auth/google/start", "Try again"),
+            aside="" if _not_an_iphone(request) else IPHONE_WAY,
+        )
     except SignInError as exc:
         return _message_page("Sign-in didn't finish", str(exc), status=400)
     if error is not None:
-        return _refused(flow, "cancelled", "Sign-in was cancelled", "Nothing was changed.", 400)
+        return _refused(
+            flow,
+            "cancelled",
+            "Sign-in was cancelled",
+            "Nothing was changed.",
+            400,
+            action=_again(flow, "Try again"),
+        )
     try:
         user = await signin.google_user(code or "", flow)
     except SignInError as exc:
-        return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 400)
+        return _refused(
+            flow, "failed", "Sign-in didn't finish", str(exc), 400, action=_again(flow, "Try again")
+        )
     source = "extension" if flow.for_extension else flow.tag or "direct"
     try:
         account = await asyncio.to_thread(
@@ -219,12 +261,21 @@ async def callback(
         )
     except SignInRefusedError as exc:
         usage.turned_away(request.app, exc.reason)
-        return _refused(flow, *_REFUSALS[exc.reason](user.email))
+        label = _NEXT[exc.reason]
+        action = None if label is None else _again(flow, label)
+        return _refused(flow, *_REFUSALS[exc.reason](user.email), action=action)
     except AccountError as exc:
-        return _refused(flow, "failed", "Sign-in didn't finish", str(exc), 409)
+        return _refused(
+            flow, "failed", "Sign-in didn't finish", str(exc), 409, action=_again(flow, "Try again")
+        )
     if account.disabled:
         return _refused(
-            flow, "disabled", "Account turned off", "This account has been turned off.", 403
+            flow,
+            "disabled",
+            "Account turned off",
+            "This account has been turned off. To ask why, send a report.",
+            403,
+            action=("/app/problem/", "Report a problem"),
         )
     log.info(
         "account %s signed in with Google (%s)",
@@ -245,8 +296,8 @@ def _not_invited(email: str) -> tuple[str, str, str, int]:
     return (
         "not_invited",
         "Handcuff is invite only",
-        f"{email} is not on the invite list. Ask the person who runs this "
-        "server to add it, then sign in again.",
+        f"{email} isn't on the invite list. Ask whoever invited you to add it, "
+        "or use an account that is on it.",
         403,
     )
 
@@ -255,8 +306,8 @@ def _full(_email: str) -> tuple[str, str, str, int]:
     return (
         "full",
         "Handcuff is full right now",
-        "Handcuff is full right now. It is not taking new people at the moment, so "
-        "please check back later. Nothing about you was kept.",
+        "It isn't taking new people for now, so check back later. Nothing about you was "
+        "kept. If you already have an account, sign in with that one.",
         503,
     )
 
@@ -265,7 +316,8 @@ def _full_today(_email: str) -> tuple[str, str, str, int]:
     return (
         "full_today",
         "Handcuff is full for today",
-        "Handcuff is full right now. Try again tomorrow. Nothing about you was kept.",
+        "Try again tomorrow. Nothing about you was kept. If you already have an account, "
+        "sign in with that one.",
         503,
     )
 
@@ -288,14 +340,30 @@ _REFUSALS = {
 """A sign-in check's refusal -> the reason the extension is told, and the page's title,
 text and status. No waiting list: nothing about a refused person is stored."""
 
+_NEXT: dict[str, str | None] = {
+    "not_invited": "Use another account",
+    "full": "Use another account",
+    "full_today": "Use another account",
+    "made_today": None,  # the line says to come back tomorrow; "Back to Handcuff" is under it
+}
+"""The button under each refusal. Google asks which account every time."""
 
-def _refused(flow: Flow, reason: str, title: str, text: str, status: int) -> Response:
+
+def _refused(
+    flow: Flow,
+    reason: str,
+    title: str,
+    text: str,
+    status: int,
+    *,
+    action: tuple[str, str] | None = None,
+) -> Response:
     """A sign-in that ends without a session: the extension is told why at its own
     address (its page shows it); a browser gets a page."""
     if flow.for_extension:
         query = urlencode({"error": reason, "state": flow.client_state})
         return RedirectResponse(f"{flow.redirect}?{query}", status_code=302)
-    response = _message_page(title, text, status=status)
+    response = _message_page(title, text, status=status, again=False, action=action)
     _clear_cookie(response, FLOW_COOKIE)
     return response
 
@@ -395,11 +463,30 @@ def me(request: Request) -> Me:
 def signout(request: Request) -> Response:
     store = _store(request)
     token = bearer(request) or cookie_session(request)
+    account = _session_account(request, token)
+    ours = same_origin(request)  # the cookie of a sign-in under way is not another site's to end
+    _stop_connecting_yahoo(
+        request,
+        None if account is None else account.id,
+        request.cookies.get(YAHOO_FLOW_COOKIE) if ours else None,
+    )
     if store is not None and token:
         store.end_session(token)
     response = Response(status_code=204)
     _clear_cookie(response, SESSION_COOKIE)
+    if ours:
+        _clear_cookie(response, YAHOO_FLOW_COOKIE)
     return response
+
+
+def _stop_connecting_yahoo(
+    request: Request, account_id: int | None, binding: str | None = None
+) -> None:
+    """End a Yahoo sign-in that is under way: whoever comes back from Yahoo's page may be
+    someone else. A Yahoo account already connected stays connected."""
+    accounts: YahooAccounts | None = getattr(request.app.state, "yahoo_accounts", None)
+    if accounts is not None:
+        accounts.stop_connecting(account_id, binding)
 
 
 class SignedOutElsewhere(DomainModel):
@@ -418,6 +505,7 @@ async def signout_others(request: Request) -> SignedOutElsewhere:
     account = _session_account(request, token)
     if store is None or token is None or account is None:
         raise HTTPException(status_code=401, detail="sign in first")
+    _stop_connecting_yahoo(request, account.id)
     ended = await asyncio.to_thread(store.end_other_sessions, account.id, token)
     removed = await asyncio.to_thread(_remove_phones, request, account.id)
     return SignedOutElsewhere(sessions_ended=ended, phones_removed=removed)
@@ -681,6 +769,7 @@ async def admin_signout(request: Request) -> Response:
         ended = await asyncio.to_thread(store.end_sessions, name)
         account_id = await asyncio.to_thread(store.id_named, name)
         if account_id is not None:
+            _stop_connecting_yahoo(request, account_id)
             await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)

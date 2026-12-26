@@ -9,7 +9,7 @@ import {
   failure,
   LOAD_TIMEOUT_MS,
   request,
-  SLEEPER_404,
+  notFoundText,
   staleFrom,
   UNEXPECTED,
   type Failure,
@@ -73,7 +73,7 @@ export function askLineups<T>(
         return staleFrom(await answer.json().catch(() => null));
       }
       if (answer.status !== 200) {
-        return lineupFailure(answer, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);
+        return lineupFailure(answer, sent, notFoundText(platform, ESPN_404));
       }
       return ok(await answer.json()) ?? { kind: "problem", message: UNEXPECTED };
     },

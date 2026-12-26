@@ -41,8 +41,9 @@ describe("the first screen of every page", () => {
   it("gets the text, the style and the guard script first, on every page with an app", () => {
     for (const { path, html } of all) {
       const built = withBootGuard(html, path);
-      // A page with a script must have the guard; only pages with no script may go without.
-      if (!html.includes("<script")) {
+      // A page with an app must have the guard; only the plain pages, which read without
+      // their script, may go without.
+      if (!html.includes('<main id="app"')) {
         expect(STATIC, path).toContain(path);
         expect(built, path).toBe(html);
         continue;

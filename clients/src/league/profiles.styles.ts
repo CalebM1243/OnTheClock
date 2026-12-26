@@ -1,6 +1,6 @@
 /** The Managers page's own styles (after the league page's shared ones). */
 export const PROFILES_CSS = `
-.otl-badge { padding: 2px var(--ot-space-2); border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 650; white-space: nowrap; }
+.otl-badge { padding: 2px var(--ot-space-2); border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 650; }
 .otl-standouts .otl-team-sub { line-height: 1.6; }
 .otl-mgr thead button { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; white-space: normal; cursor: pointer; }
 .otl-mgr th:not(:first-child) button { flex-direction: row-reverse; }

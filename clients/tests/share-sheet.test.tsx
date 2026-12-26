@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RivalriesOut } from "../src/core/api.gen";
+import { setOutbox } from "../src/core/reports";
 import type { TextStore } from "../src/dashboard/remembered";
 import type { VersusRow } from "../src/league/rivalry";
 import { loadFonts } from "../src/share/canvas";
@@ -197,6 +198,54 @@ describe("the share sheet", () => {
   it("has no button without two games against anyone", () => {
     render(<ShareRivalry data={DATA} team={1} rows={[row(2, 1)]} storage={new Store()} />);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("counting what is shared (#1182)", () => {
+  const counted: string[] = [];
+  beforeEach(() => {
+    counted.length = 0;
+    setOutbox({
+      base: "https://app.test/app/",
+      page: () => "league",
+      pageError: () => undefined,
+      shared: (card, how) => counted.push(`${card} ${how}`),
+    });
+  });
+  afterEach(() => setOutbox(null));
+  const shareButton = (): HTMLElement => screen.getAllByRole("button", { name: "Share" })[1]!;
+
+  it("counts a share once it has worked", async () => {
+    browser({ share: () => Promise.resolve(), canShare: () => true });
+    await open();
+    expect(counted).toEqual([]);
+    fireEvent.click(shareButton());
+    await waitFor(() => expect(counted).toEqual(["rivalry share"]));
+  });
+
+  it("counts nothing for a closed or failed share", async () => {
+    let name = "AbortError";
+    const share = vi.fn(() => Promise.reject(new DOMException("x", name)));
+    browser({ share, canShare: () => true });
+    await open();
+    fireEvent.click(shareButton());
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    name = "NotAllowedError";
+    fireEvent.click(shareButton());
+    await screen.findByText(/didn't work/);
+    expect(counted).toEqual([]);
+  });
+
+  it("counts a copy and a save, and a failing count changes nothing", async () => {
+    browser({ clipboard: { write: () => Promise.resolve() } });
+    vi.stubGlobal("ClipboardItem", Item);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Copy picture" }));
+    await screen.findByText("Copied.");
+    fireEvent.click(screen.getByRole("button", { name: "Save picture" }));
+    expect(counted).toEqual(["rivalry copy", "rivalry save"]);
   });
 });
 

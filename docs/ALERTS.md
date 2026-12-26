@@ -478,7 +478,7 @@ page), else opens the app where it is installed, else uses a League tab in the b
 else opens a new window. The worker can't see which window is the app, so it asks each
 page (`app-mode.js` answers `standalone` or `browser`; 300 ms of silence counts as
 browser). The League page opened from the home screen writes the word `installed` in the
-browser's cache; nothing else is in it. The Guide, Privacy and Terms pages run no script,
+browser's cache; nothing else is in it. The Guide, Privacy and Terms pages don't answer,
 so an app showing one of them isn't seen as the app.
 
 On iPhone the icon shows the number of our alerts still on the screen (the test alert not

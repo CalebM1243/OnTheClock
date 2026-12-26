@@ -21,7 +21,7 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__, outside, outside_ask, unused_accounts, watched
+from ontheclock import __version__, outside, outside_ask, unused_accounts, watched, yahoo_wiring
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -95,6 +95,7 @@ from ontheclock.api import (
     watching,
     web,
     yahoo,
+    yahoo_season,
 )
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
@@ -415,7 +416,7 @@ def create_app(
                     usage.counting(app, settings),
                     _phone_alerts(app, settings),
                     _messages_to_the_owner(app),
-                    connector.running(app, settings),
+                    _connected_accounts(app, settings),
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
@@ -564,6 +565,7 @@ def create_app(
         powerrank.router,
         story.router,
         draft_report.router,
+        yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
         trades.router,
         lineup.router,
         alerts.router,
@@ -571,6 +573,7 @@ def create_app(
         channel.router,
         espn.router,
         yahoo.router,
+        yahoo_season.callback_router,
         imports.router,
         problems.router,
         counts.router,
@@ -706,6 +709,7 @@ def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     app.state.gate = Gate(settings, None)
     app.state.features = app.state.gate.features
     app.state.page_error_limit = AddressLimit(counts.PER_ADDRESS_HOUR, most=counts.MOST_ADDRESSES)
+    app.state.share_allowance = counts.DayAllowance()
 
 
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
@@ -959,9 +963,17 @@ def _push_subject(settings: Settings) -> str:
     return "https://github.com/CalebM1243/OnTheClock"
 
 
+@asynccontextmanager
+async def _connected_accounts(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """What people connect to their account: Claude, and their Yahoo account."""
+    async with connector.running(app, settings), yahoo_wiring.running(app, settings):
+        yield
+
+
 def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) -> None:
     _add_alerts_holder(app, holders)
     connector.add_holder(app, holders)
+    yahoo_wiring.add_holder(app, holders)
     _add_saved_league_holder(app, holders)
     _add_draft_readings_holder(app, holders)
 

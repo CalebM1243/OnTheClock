@@ -13,11 +13,8 @@ import { SIDEWAYS, SITE_NAV_CSS } from "../ui/SiteNav";
 import { RESET_CSS, TOKENS_CSS, TYPE } from "./tokens";
 import { WIDE_CSS } from "./wide";
 
-const SHELL = `
-${RESET_CSS}
-/* No lone last word. */
-:where(.ots-card, .ots-page, .ots-title, .ots-empty, .ots-about, .ots-problem, .otl-calm) > p, .ots-meaning, .ots-footer, .otl-note, .otl-menu-text span { text-wrap: pretty; }
-#app:has(> .ots-frame) { display: block; height: auto; }
+/** The page's frame and header, also given to the plain-HTML pages (site/chrome-draw.tsx). */
+export const FRAME_CSS = `
 .ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: max(var(--ot-space-5), env(safe-area-inset-top)) max(var(--ot-space-5), env(safe-area-inset-right)) max(var(--ot-space-8), env(safe-area-inset-bottom)) max(var(--ot-space-5), env(safe-area-inset-left)); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
 .ots-blocked { margin: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
@@ -31,12 +28,22 @@ ${BRAND_CSS}@media (max-width: 720px) {
   .ots-frame { gap: var(--ot-space-2); padding-top: env(safe-area-inset-top, 0px); }
   .ots-header { min-height: 48px; box-sizing: border-box; padding-bottom: 0; margin-bottom: 0; }
 }
+@media (max-width: 520px) {
+  .ots-frame { padding: max(var(--ot-space-3), env(safe-area-inset-top)) max(var(--ot-space-3), env(safe-area-inset-right)) max(var(--ot-space-7), env(safe-area-inset-bottom)) max(var(--ot-space-3), env(safe-area-inset-left)); gap: var(--ot-space-3); }
+}
 /* A tap is answered by the thing touched, at once, and never by the browser's blue box: a
  * button shrinks; a link, a tab, a fold and a row that opens something are tinted, on top of
  * whatever color they have. (A player's row and the matchup card tint their whole width.) */
 .ots-frame { -webkit-tap-highlight-color: transparent; }
 .ots-frame :is(a, summary, button):not(.ot-btn, .ot-tap, .otl-seeboth, :disabled):active { background-image: linear-gradient(var(--tint), var(--tint)); --tint: color-mix(in srgb, var(--ot-text) 9%, transparent); }
-.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
+`;
+
+const SHELL = `
+${RESET_CSS}
+/* No lone last word. */
+:where(.ots-card, .ots-page, .ots-title, .ots-empty, .ots-about, .ots-problem, .otl-calm) > p, .ots-meaning, .ots-footer, .otl-note, .otl-menu-text span { text-wrap: pretty; }
+#app:has(> .ots-frame) { display: block; height: auto; }
+${FRAME_CSS}.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(-1 * var(--ot-space-1)) 0 0; }
 .ots-pages a { display: inline-flex; align-items: center; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-bottom: 2px solid transparent; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ots-pages a:hover { color: var(--ot-text); }
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
@@ -199,9 +206,6 @@ const BITS = `
 .ot-flat { color: var(--ot-muted); }
 .ot-empty { padding: var(--ot-space-7) var(--ot-space-4); text-align: center; color: var(--ot-muted); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-lg); }
 
-@media (max-width: 520px) {
-  .ots-frame { padding: max(var(--ot-space-3), env(safe-area-inset-top)) max(var(--ot-space-3), env(safe-area-inset-right)) max(var(--ot-space-7), env(safe-area-inset-bottom)) max(var(--ot-space-3), env(safe-area-inset-left)); gap: var(--ot-space-3); }
-}
 `;
 
 /** Small movements on what was touched or just arrived. Only opacity and transform move,

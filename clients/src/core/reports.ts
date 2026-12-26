@@ -1,5 +1,6 @@
 /**
- * What a page tells the server by itself: that it broke (#1345). Fire and forget.
+ * The two tiny things a page tells the server by itself: that it broke (#1345), and that a
+ * share card was shared, copied or saved (#1182). Both are fire and forget.
  *
  * A broken page's report holds only a page name from the fixed list, the error's type, up
  * to two of our own script names with line and column, the device kind and, from the
@@ -24,6 +25,21 @@ export const ERROR_TYPES = [
   "other",
 ] as const;
 
+export const SHARE_CARDS = [
+  "draft-grade",
+  "practice-grade",
+  "week-win",
+  "week-loss",
+  "rivalry",
+  "playoff-chance",
+  "title-chance",
+  "champion",
+] as const;
+export const SHARE_HOWS = ["share", "copy", "save"] as const;
+
+export type ShareCard = (typeof SHARE_CARDS)[number];
+export type ShareHow = (typeof SHARE_HOWS)[number];
+
 export interface PageError {
   readonly page: string;
   readonly type: (typeof ERROR_TYPES)[number];
@@ -38,6 +54,7 @@ export interface Outbox {
   /** The page's name when the guard that caught the error has none of its own. */
   readonly page: () => string;
   readonly pageError: (report: PageError) => void;
+  readonly shared: (card: ShareCard, how: ShareHow) => void;
 }
 
 let outbox: Outbox | null = null;
@@ -117,13 +134,22 @@ export function reportCrash(error: unknown, page?: string, stray = false): void 
   }
 }
 
+export function noteShared(card: ShareCard, how: ShareHow): void {
+  try {
+    outbox?.shared(card, how);
+  } catch {
+    // The same: the picture is already shared.
+  }
+}
+
 /** Errors no boundary sees: thrown in a tap's handler or a timer, or a promise nobody
  * caught. The page is left as it is. Returns a function that stops listening. */
 export function watchStrays(target: Window): () => void {
   const onError = (event: ErrorEvent): void => reportCrash(event.error, undefined, true);
   const onRejection = (event: PromiseRejectionEvent): void => {
-    // A request given up on is not a fault.
-    if ((event.reason as { name?: unknown } | null)?.name === "AbortError") return;
+    // A request given up on is not a fault, nor a fade the next page doesn't take part in.
+    const why = event.reason as { name?: unknown; message?: unknown } | null;
+    if (why?.name === "AbortError" || String(why?.message).startsWith("Transition was")) return;
     reportCrash(event.reason, undefined, true);
   };
   target.addEventListener("error", onError);

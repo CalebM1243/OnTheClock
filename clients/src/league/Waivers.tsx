@@ -22,8 +22,7 @@ import {
   MarksContext,
   type MarkedJob,
 } from "./marked";
-import { MARKED_CSS } from "./marked.styles";
-import { pickupMark, streamMark } from "./this-week";
+import { marking, pickupMark, streamMark } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
 import type { ComponentChildren, JSX } from "preact";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
@@ -53,8 +52,8 @@ import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
   weeklySourceText,
-  loadAdvice,
-  loadChoice,
+  loadLeagueAdvice,
+  chosenLeague,
   loadEspnAdvice,
   espnLeagueWasKnown,
   EXPIRED_VISIT,
@@ -64,6 +63,7 @@ import {
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
+  type ServerRead,
 } from "./load";
 
 import { About } from "../site/About";
@@ -81,7 +81,6 @@ import type { LeagueTab, TabProps } from "./types";
 import { keptAdvice } from "./kept";
 import { Loading } from "./Loading";
 import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
-import { WAIVERS_CSS } from "./waivers.styles";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
@@ -89,28 +88,35 @@ import { Stale } from "./Stale";
 import { Sure } from "./Sure";
 import { useTwoColumns } from "./two-columns";
 import { nextWeeks } from "./weeks";
+import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
   readonly onKey: (key: string) => void;
 }
 
-export function SleeperPanel(props: PanelProps): JSX.Element {
+/** A league the server reads itself (Sleeper or Yahoo). */
+function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX.Element {
   const { serverUrl, storage, fetch, now, token } = props;
   // The league is chosen in the bar above the tabs (LeagueChooser): changing it shows
   // this panel again from the start.
-  const choice = loadChoice(storage);
+  const platform = props.platform;
+  const choice = chosenLeague(storage, platform);
   const read = useLiveRead<Loaded>({
     key:
       choice === null ? null : [serverUrl, token, choice.leagueId, choice.username].join("\u0000"),
     read: (refresh) =>
       choice === null
         ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
-        : loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username, undefined, refresh),
+        : loadLeagueAdvice(fetch, serverUrl, token, { platform, ...choice }, refresh),
     now,
     // In a news window the server says how soon its news may have moved on.
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
-    kept: choice === null ? null : keptAdvice({ storage, token, platform: "sleeper", ...choice }),
+    // Nothing Yahoo said is kept in the browser.
+    kept:
+      choice === null || platform === "yahoo"
+        ? null
+        : keptAdvice({ storage, token, platform, ...choice }),
   });
   const retry = read.refresh;
   const news = useNews(
@@ -129,19 +135,17 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       onKey={props.onKey}
       onRetry={retry}
       onOpenTab={props.onOpenTab}
-      go={{ platform: "sleeper", leagueId: choice.leagueId }}
-      marks={{ storage, token, platform: "sleeper", leagueId: choice.leagueId }}
+      go={{ platform, leagueId: choice.leagueId }}
+      marks={{ storage, token, platform, leagueId: choice.leagueId }}
       onAgain={read.restart}
-      seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
+      // So there "new" can't be told either.
+      seen={
+        platform === "yahoo"
+          ? undefined
+          : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
+      }
     />
   );
-}
-
-/** How long the page waits before asking again on its own: only in a news window,
- * once the server would read the news again; never more often than once a minute. */
-export function autoRefreshMs(advice: WaiverAdvice): number | null {
-  if (advice.newsWindow === null || advice.refreshSeconds === null) return null;
-  return Math.max(60, advice.refreshSeconds) * 1000;
 }
 
 export { ESPN_CHOICE_KEY } from "./load";
@@ -298,7 +302,7 @@ export function espnSourceLine(
 interface Marked {
   readonly storage: TextStore;
   readonly token: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly leagueId: string;
 }
 
@@ -453,9 +457,9 @@ function MovesSection(props: {
               >
                 <MoveRow move={pickupMove(move, advice, props.now)} />
                 <DoneButton
-                  mark={move.addable === "no" ? undefined : pickupMark(move)}
+                  {...moveJob(move)}
+                  mark={moveJob(move).mark}
                   what={pickupMove(move, advice, props.now).first.text}
-                  claim={move.addable === "claim"}
                 />
               </li>
             ))}
@@ -565,18 +569,6 @@ function suggestedAges(advice: WaiverAdvice, now: number): readonly string[] {
     const age = ageText(add.updatedAt, now);
     return age === "" ? [] : [`Sleeper's projection for ${add.name}: ${age}.`];
   });
-}
-
-/** "Look again Sunday from 11 AM", in the reader's time zone. */
-export function lookAgainText(at: string): string {
-  const when = new Date(at);
-  if (Number.isNaN(when.getTime())) return "";
-  const day = when.toLocaleDateString("en-US", { weekday: "long" });
-  const time = when.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
-  });
-  return `Look again ${day} from ${time}.`;
 }
 
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
@@ -831,11 +823,17 @@ function WaiverAside(props: {
   );
 }
 
+/** Lineup and This week show a player's points once his game is on; this list doesn't. */
+const LOCKED_NUMBER = "Locked players show their projection from before kickoff, not their score.";
+
 function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
   const { advice } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-roster-title">
       <h2 id="otl-roster-title">Your roster, projected points this week</h2>
+      {advice.roster.some((player) => advice.played?.includes(player.playerId)) && (
+        <p class="otl-note">{LOCKED_NUMBER}</p>
+      )}
       <ul class="otl-rows">
         {advice.roster.map(asShown).map((player) => (
           <li key={player.playerId}>
@@ -868,15 +866,9 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
 const noStreamText = (advice: WaiverAdvice): string =>
   `No defense swap to make this week${advice.moves.length > 0 ? " beyond the moves above" : ""}.`;
 
-const streamJob = (stream: WaiverStream) => ({
-  ...(stream.addable === "no" ? {} : { mark: streamMark(stream) }),
-  claim: stream.addable === "claim",
-});
+const streamJob = (stream: WaiverStream) => marking(stream, streamMark(stream));
 
-const moveJob = (move: WaiverMove) => ({
-  ...(move.addable === "no" ? {} : { mark: pickupMark(move) }),
-  claim: move.addable === "claim",
-});
+const moveJob = (move: WaiverMove) => marking(move, pickupMark(move));
 
 /** The moves not marked done, and every one marked: moves, the defense and IR, listed at
  * the end of the moves card. `all`: there is nothing left that isn't marked. */
@@ -918,7 +910,7 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
   if (streams.length === 0 && advice.streams.length > 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
-      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
+      <h2 id="otl-stream-title">A defense for week {advice.week}</h2>
       {streams.length === 0 ? (
         <p>{noStreamText(advice)}</p>
       ) : (
@@ -927,9 +919,9 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
             <li key={stream.add.playerId} class="otl-advice otl-row">
               <MoveRow move={streamMove(stream)} />
               <DoneButton
+                {...streamJob(stream)}
                 mark={streamJob(stream).mark}
                 what={streamMove(stream).first.text}
-                claim={stream.addable === "claim"}
               />
             </li>
           ))}
@@ -988,6 +980,8 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
                 allOld={pageOld || allOld}
                 suggested={suggested.has(trend.player.playerId)}
                 over={advice.overRoster !== undefined}
+                // A trending player's points count the weeks the moves count.
+                weeks={advice.lastWeek === true ? 1 : advice.moves[0]?.weeks}
               />
             ))}
           </ol>
@@ -1003,14 +997,16 @@ function TrendingSource(props: { readonly advice: WaiverAdvice; readonly now: nu
   const age = ageText(trendingAt, props.now);
   return (
     <p>
-      A fast-rising add count is often the first sign of news (an injury ahead of him, a new role).
-      Trending data from Sleeper{age === "" ? "" : `, ${age}`}.
+      When many people add a player at once, it is often the first sign of news: an injury to the
+      man ahead of him, or a new role. The counts are Sleeper's, for the last 24 hours
+      {age === "" ? "" : `, ${age}`}.
     </p>
   );
 }
 
-/** `over`: the team holds more players than the league allows. */
-export function trendWorth(trend: WaiverTrend, over = false): string {
+/** `over`: the team holds more players than the league allows. `weeks`: how many weeks its
+ * points count. */
+export function trendWorth(trend: WaiverTrend, over = false, weeks?: number): string {
   const drop =
     trend.drop !== null
       ? `, dropping ${trend.drop.name}`
@@ -1021,7 +1017,15 @@ export function trendWorth(trend: WaiverTrend, over = false): string {
           : "";
   if (trend.gain <= 0) return "";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
-  return trend.worthClaim ? points : `${points}: not worth a claim yet`;
+  if (trend.worthClaim) return points;
+  const span =
+    weeks === undefined
+      ? "the next weeks"
+      : weeks <= 1
+        ? null
+        : `the next ${weeks.toString()} weeks`;
+  const when = span === null ? "this week" : `over ${span}`;
+  return `+${trend.gain.toFixed(1)} pts for you ${when}${drop}. Not worth a claim yet`;
 }
 
 function TrendItem(props: {
@@ -1032,6 +1036,8 @@ function TrendItem(props: {
   /** Already suggested in a move or a defense card above. */
   readonly suggested: boolean;
   readonly over: boolean;
+  /** How many weeks its points count; unknown without a move. */
+  readonly weeks?: number | undefined;
 }): JSX.Element {
   const { trend } = props;
   return (
@@ -1052,38 +1058,12 @@ function TrendItem(props: {
           ...limitTags(trend.overLimit, trend.player),
           ...(props.allOld ? [] : oldTags(trend.player, props.now)),
         ]}
-        by={[props.suggested ? "" : trendWorth(trend, props.over)]}
+        by={[props.suggested ? "" : trendWorth(trend, props.over, props.weeks)]}
         points={trend.adds.toLocaleString("en-US")}
-        span="adds"
+        span="adds today"
       />
     </li>
   );
-}
-
-/** A league site locks a roster spot once that player's game starts: say so when it is why
- * there is no move. */
-export function LockNote(props: {
-  hold: WaiverAdvice["lockHold"];
-  platform: "sleeper" | "espn" | undefined;
-}) {
-  const site = props.platform === "sleeper" ? "Sleeper" : "ESPN";
-  if (props.hold === "ir") {
-    return (
-      <p>
-        A player in injured reserve has to come out before you can add anyone, and {site} has them
-        locked because their game has started. Look again on Tuesday.
-      </p>
-    );
-  }
-  if (props.hold === "drops") {
-    return (
-      <p>
-        The players you would drop have games that have started, so {site} keeps them locked. Look
-        again on Tuesday.
-      </p>
-    );
-  }
-  return null;
 }
 
 /** The players to take out of IR, before any move. */
@@ -1144,13 +1124,13 @@ function irRoom(
   return over ? " That needs one more open spot." : "";
 }
 
-export const waiversTab: LeagueTab = {
-  id: "waivers",
-  label: "Waivers",
-  css: `${MARKED_CSS}${WAIVERS_CSS}`,
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
-    </PicturesFrom>
-  ),
-};
+/** The tab, called by its button's part of the page (later-tabs.tsx). */
+export const waiversPage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    {props.platform === "espn" ? (
+      <EspnPanel {...props} />
+    ) : (
+      <ServerPanel {...props} platform={props.platform} />
+    )}
+  </PicturesFrom>
+);

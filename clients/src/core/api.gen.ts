@@ -936,7 +936,7 @@ export interface LastWeekAnswer {
 
 export interface LeagueChoice {
   readonly leagueId: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly username: string | null;
 }
 
@@ -1909,7 +1909,7 @@ export interface SaidPresence {
 
 export interface SavedLeagueOut {
   readonly leagueId: string | null;
-  readonly platform: "sleeper" | "espn" | null;
+  readonly platform: "sleeper" | "espn" | "yahoo" | null;
   readonly username: string | null;
 }
 
@@ -2090,6 +2090,11 @@ export interface SessionOut {
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly kind: string;
+}
+
+export interface SharedIn {
+  readonly card: string;
+  readonly how: "share" | "copy" | "save";
 }
 
 export interface Sheet {
@@ -2847,4 +2852,53 @@ export interface WrittenOut {
   readonly state: "none" | "writing" | "ready" | "failed" | "limit";
   readonly style: "roast" | "friendly" | null;
   readonly watch: string | null;
+}
+
+export interface YahooAccountOut {
+  readonly available: boolean;
+  readonly connected: boolean;
+  readonly connectedAt: string | null;
+  readonly savedMarks: number;
+}
+
+export interface YahooConnect {
+  readonly url: string;
+}
+
+export interface YahooLeagueFormat {
+  readonly bestBall?: boolean;
+  readonly draftId: string | null;
+  readonly draftSlot: number | null;
+  readonly draftStart: number | null;
+  readonly draftStatus: string | null;
+  readonly guillotine: boolean;
+  readonly hasPlayers: boolean | null;
+  readonly keepersUnset: boolean;
+  readonly kept: readonly string[] | null;
+  readonly leagueKind: LeagueKind | null;
+  readonly name: string | null;
+  readonly nothingToDecide?: boolean;
+  readonly scoringNotRead: number;
+  readonly status: string | null;
+  readonly unmatched: readonly string[];
+}
+
+export interface YahooLeagueListed {
+  readonly leagueId: string;
+  readonly name: string;
+  readonly season: string | null;
+  readonly status: string;
+  readonly teams: number | null;
+}
+
+/**
+ * A Yahoo league for the draft prep pages.
+ */
+export interface YahooSetupOut {
+  readonly league: LeagueFormat;
+  readonly leagueName: string;
+  readonly scoringNotRead: number;
+  readonly status: "pre_draft" | "drafting" | "in_season" | "complete";
+  readonly teamName: string | null;
+  readonly unread: readonly ("slot" | "draft_date" | "budget")[];
 }

@@ -221,7 +221,7 @@ describe("a league whose season is over", () => {
     const rest = server({
       odds: ODDS,
       card: CARD,
-      detail: "This league's season ended after week 17. The look-back tabs still work.",
+      detail: "This league's season ended after week 17. The pages under More still work.",
     });
     const kept = { leagueId: "4455", season: 2026, seasonOver: true, readAt: "2027-01-05" };
     const fetch: LeagueFetch = (url, init) => {

@@ -1,11 +1,11 @@
-"""Broken pages (#1345): totals that name nobody."""
+"""Broken pages (#1345) and shared pictures (#1182): totals that name nobody."""
 
 from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -13,13 +13,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.api.counts import ERROR_TYPES, MOST_ADDRESSES
+from ontheclock.api.counts import CARDS, ERROR_TYPES, MOST_ADDRESSES, DayAllowance
 from ontheclock.main import create_app
 from ontheclock.monitor import Monitor
 from ontheclock.usage.store import BrokenPage, UsageStore
-from tests.unit.test_signin import ORIGIN, settings
+from tests.unit.test_signin import ADMIN_EMAIL, ORIGIN, settings
 
 BROKEN = "/api/v1/page-errors"
+SHARED = "/api/v1/usage/shared"
 SAME = {"Origin": ORIGIN}
 REPO = Path(__file__).resolve().parents[3]
 
@@ -151,23 +152,74 @@ def test_old_rows_go(tmp_path: Path) -> None:
     now = [datetime(2027, 1, 1, 18, tzinfo=UTC)]
     store = UsageStore(tmp_path / "usage.sqlite3", now=lambda: now[0])
     store.page_broke(BrokenPage("league", "Error", "", "x", "phone"))
+    store.shared("rivalry", "save")
     store.flush(lambda _: True)
     now[0] += timedelta(days=90)
     store.flush(lambda _: True)
     assert store.read().broke == []
+    assert len(store.read().shares) == 1
+    now[0] += timedelta(days=710)
+    store.flush(lambda _: True)
+    assert store.read().shares == []
     store.close()
+
+
+def share(api: TestClient, headers: dict[str, str], **changes: Any) -> int:
+    body = {"card": "rivalry", "how": "copy", **changes}
+    return api.post(SHARED, json=body, headers=headers).status_code
+
+
+def test_a_share_is_a_day_a_card_a_way_and_a_number(api: TestClient) -> None:
+    mine = key_for(api, "friend")
+    assert share(api, mine) == 204
+    assert share(api, mine) == 204
+    ((_day, card, how, times),) = rows(api, "shares")
+    assert (card, how, times) == ("rivalry", "copy", 2)
+
+
+def test_unknown_values_and_no_key(api: TestClient) -> None:
+    mine = key_for(api, "friend")
+    assert share(api, mine, card="my-league") == 422
+    assert share(api, mine, how="post") == 422
+    assert share(api, mine, team="Pat") == 422
+    assert share(api, {}) == 401
+    assert rows(api, "shares") == []
+
+
+def test_the_owner_is_not_counted(api: TestClient) -> None:
+    accounts: AccountStore = api.app.state.accounts  # type: ignore[attr-defined]
+    account = accounts.account_for_google("sub-owner", ADMIN_EMAIL)
+    session = accounts.start_session(account.id, "web")[1]
+    assert share(api, {"Authorization": f"Bearer {session}"}) == 204
+    assert rows(api, "shares") == []
+
+
+def test_one_account_counts_twenty_a_day(api: TestClient) -> None:
+    mine = key_for(api, "friend")
+    assert [share(api, mine) for _ in range(22)] == [204] * 22
+    assert rows(api, "shares")[0][3] == 20
+
+
+def test_the_allowance_starts_again_each_day() -> None:
+    allowance = DayAllowance(1)
+    day = date(2027, 1, 1)
+    assert allowance.take(1, day)
+    assert not allowance.take(1, day)
+    assert allowance.take(2, day)
+    assert allowance.take(1, day + timedelta(days=1))
 
 
 def test_counts_off_answers_and_keeps_nothing(tmp_path: Path) -> None:
     off = create_app(settings(tmp_path, usage_counts=False))
     with TestClient(off, base_url=ORIGIN) as api:
+        assert share(api, key_for(api, "friend")) == 204
         assert api.post(BROKEN, json=broken(), headers=SAME).status_code == 204
         assert rows(api, "page_errors") == []
 
 
 def test_the_lists_match_the_clients() -> None:
     source = (REPO / "clients" / "src" / "core" / "reports.ts").read_text(encoding="utf-8")
-    for names, listed in (("ERROR_TYPES", ERROR_TYPES),):
+    for names, listed in (("ERROR_TYPES", ERROR_TYPES), ("SHARE_CARDS", CARDS)):
         block = source.split(f"export const {names} = [", 1)[1].split("]", 1)[0]
         assert tuple(part.strip().strip('"') for part in block.split(",") if part.strip()) == listed
 

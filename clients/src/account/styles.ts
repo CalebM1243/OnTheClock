@@ -30,6 +30,7 @@ export const ACCOUNT_CSS = `
 .ots-card > .ot-btn + p { margin-top: var(--ot-space-3); }
 .ots-card .ota-more { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-6); margin: 0 0 var(--ot-space-2); }
 .ota-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.ota-yahoo-go { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .ota-slot:empty { display: none; }
 .ota-alerts { scroll-margin-top: var(--ot-space-3); }
 .ota-alerts h3 { margin: var(--ot-space-4) 0 var(--ot-space-2); font-size: var(--ot-text-sm); font-weight: 650; color: var(--ot-text-2); }

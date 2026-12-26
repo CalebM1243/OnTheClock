@@ -7,8 +7,13 @@ import { readableDetail } from "../site/problem-words";
 import type { KeptOut } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
-import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
-import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
+import type {
+  AccountDataOut,
+  DeletedOut,
+  ImportedLeagueOut,
+  YahooAccountOut,
+} from "../core/api.gen";
 
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
@@ -75,7 +80,7 @@ function isFailure(value: unknown): value is Failure {
 function failure(status: number, body: unknown, sentKey: boolean): Failure {
   if (status === 401) return { kind: "needs-key", wrongKey: sentKey };
   if (status === 409) return { kind: "no-account" };
-  if (status === 429) return { kind: "problem", message: "Too many requests. Wait a minute." };
+  if (status === 429) return { kind: "problem", message: TOO_MANY };
   if (status === 403)
     return { kind: "problem", message: "We couldn't accept that request. Reload the page." };
   const said = readableDetail(status, (body as { detail?: unknown } | null)?.detail);
@@ -309,5 +314,73 @@ export function signOutOthers(
     },
     timeoutMs,
     SIGN_OUT_OTHERS_PATH,
+  );
+}
+
+export const YAHOO_ACCOUNT_PATH = "/api/v1/yahoo/account";
+
+export type LoadedYahoo = { readonly kind: "ok"; readonly yahoo: YahooAccountOut } | Failure;
+
+function readYahoo(status: number, body: unknown, sentKey: boolean): LoadedYahoo {
+  if (status !== 200) return failure(status, body, sentKey);
+  const value = body as Partial<YahooAccountOut> | null;
+  return typeof value?.available === "boolean" && typeof value.connected === "boolean"
+    ? {
+        kind: "ok",
+        yahoo: {
+          available: value.available,
+          connected: value.connected,
+          connectedAt: typeof value.connectedAt === "string" ? value.connectedAt : null,
+          savedMarks: typeof value.savedMarks === "number" ? value.savedMarks : 0,
+        },
+      }
+    : { kind: "problem", message: BAD_ANSWER };
+}
+
+/** Whether a Yahoo account is, or can be, connected to this one. Never throws. */
+export function loadYahoo(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahoo> {
+  const init = { method: "GET" } as const;
+  return call(fetchFn, baseUrl, token, init, readYahoo, timeoutMs, YAHOO_ACCOUNT_PATH);
+}
+
+/** Disconnect Yahoo: the server forgets its permission and what it read. Never throws. */
+export function disconnectYahoo(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedYahoo> {
+  const init = { method: "DELETE" } as const;
+  return call(fetchFn, baseUrl, token, init, readYahoo, timeoutMs, YAHOO_ACCOUNT_PATH);
+}
+
+/** The address of Yahoo's own page where the person says yes. Never throws. */
+export function startYahoo(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  /** The page Yahoo's yes leads back to; a no always comes to the account page. */
+  back: "account" | "league" = "account",
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<{ readonly kind: "go"; readonly url: string } | Failure> {
+  return call<{ readonly kind: "go"; readonly url: string }>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const url = (body as { url?: unknown } | null)?.url;
+      return typeof url === "string" && url.startsWith("https://")
+        ? { kind: "go", url }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    `${YAHOO_ACCOUNT_PATH}/connect?back=${back}`,
   );
 }

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   forgetReported,
+  noteShared,
   ownPlaces,
   readPageError,
   reportCrash,
@@ -26,6 +27,7 @@ const outbox: Outbox = {
   base: BASE,
   page: () => "league",
   pageError: (report) => sent.push(report),
+  shared: () => undefined,
 };
 
 beforeEach(() => {
@@ -101,14 +103,31 @@ describe("the report", () => {
     stop();
   });
 
+  it("leaves out a fade that the next page doesn't take part in", () => {
+    const stop = watchStrays(window);
+    const reject = (message: string): void => {
+      const reason = Object.assign(secretError(), { message });
+      window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
+    };
+    reject("Transition was aborted because of invalid state. ViewTransition opt-in disabled");
+    expect(sent).toHaveLength(0);
+    reject("something of ours");
+    expect(sent).toHaveLength(1);
+    stop();
+  });
+
   it("never throws, whatever the outbox does", () => {
     setOutbox({
       ...outbox,
       pageError: () => {
         throw new Error("no");
       },
+      shared: () => {
+        throw new Error("no");
+      },
     });
     expect(() => reportCrash(secretError(), "league")).not.toThrow();
+    expect(() => noteShared("rivalry", "save")).not.toThrow();
   });
 });
 
@@ -131,10 +150,10 @@ describe("the web page's sending", () => {
   it("posts and forgets, even when the server is down", () => {
     const post = vi.fn(() => Promise.reject(new TypeError("down")));
     vi.stubGlobal("fetch", post);
-    webOutbox(storage).pageError({ page: "league", type: "Error", places: [], device: "phone" });
+    webOutbox(storage).shared("champion", "share");
     expect(post).toHaveBeenCalledWith(
-      "/api/v1/page-errors",
-      expect.objectContaining({ method: "POST" }),
+      "/api/v1/usage/shared",
+      expect.objectContaining({ method: "POST", body: '{"card":"champion","how":"share"}' }),
     );
   });
 });
@@ -229,6 +248,8 @@ describe("from the panel to the server", () => {
 
   it("the worker takes only reports made of our own words", () => {
     expect(readToWorker({ kind: "pageError", report })).toEqual({ kind: "pageError", report });
+    expect(readToWorker({ kind: "shared", card: "rivalry", how: "copy" })).not.toBeNull();
+    expect(readToWorker({ kind: "shared", card: "Pat", how: "copy" })).toBeNull();
     for (const bad of [
       { ...report, page: "league" },
       { ...report, type: "Pat" },

@@ -7,6 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { accountWords } from "../dashboard/front/account-words";
 import { GoogleButton } from "../ui/GoogleButton";
 import {
   currentPath,
@@ -34,8 +35,8 @@ export function SignInRanOut(): JSX.Element | null {
 
 /** Google sign-in needs its cookie: say so rather than go round and come back signed out. */
 export const NO_COOKIES =
-  "Your browser blocks cookies, so Google sign-in can't work here. An access key works until " +
-  "you close this page.";
+  "Your browser blocks cookies, so Google sign-in can't work here. Allow cookies for this " +
+  "site, then reload the page.";
 
 /** Sign in with Google first, the access key folded under it. Used by every page that
  * offers both, the draft page's setup included. */
@@ -66,7 +67,7 @@ export function KeyForm(props: {
   // The key form shows at once; Google's button joins it if and when the server says so.
   const probe = useAccountProbe();
   const google = probe?.google === true;
-  const open = probe?.signup === "open";
+  const words = accountWords(probe?.signup);
   // It can sit far from the button that needs it, so bring it into view.
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -86,8 +87,7 @@ export function KeyForm(props: {
   );
   const wrong = props.wrongKey && (
     <p class="otd-problem" role="alert">
-      That key didn't work. Check you copied all of it (it starts with otc_), or ask the person who
-      invited you for a new one.
+      That key didn't work. Check you copied all of it (it starts with otc_), or {words.askForKey}.
     </p>
   );
   return (
@@ -103,11 +103,7 @@ export function KeyForm(props: {
       {google ? (
         <>
           {props.bare !== true && (
-            <p>
-              {open || signInEnded()
-                ? "Sign in to use this page."
-                : "This page is open to invited users. Sign in with the Google account you were invited with."}
-            </p>
+            <p>{signInEnded() ? "Sign in to use this page." : words.signInFirst}</p>
           )}
           {!navigator.cookieEnabled && <p class="otd-problem">{NO_COOKIES}</p>}
           <GoogleOrKey href={googleStartHref(currentPath())} open={props.wrongKey}>
@@ -120,7 +116,7 @@ export function KeyForm(props: {
         </>
       ) : (
         <>
-          {props.bare !== true && <p>This page is open to invited users. Enter your access key.</p>}
+          {props.bare !== true && <p>{words.keyOnly}</p>}
           {field}
           {wrong}
           <button type="submit">Use this key</button>

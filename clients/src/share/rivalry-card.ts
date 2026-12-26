@@ -154,6 +154,7 @@ export function rivalryCard(input: RivalryInput): Card {
   return {
     alt: `${APP_NAME} rivalry card. ${data.mine} against ${data.theirs}: ${data.headline.join(" ")}. ${data.note}`,
     fileName: "handcuff-rivalry.png",
+    kind: "rivalry",
     draw: (x) => drawRivalry(x, data),
   };
 }

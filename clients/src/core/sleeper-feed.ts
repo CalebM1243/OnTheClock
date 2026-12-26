@@ -19,6 +19,7 @@
  */
 import { SLEEPER_API } from "./auction-block";
 import { DRAFT_ID } from "./ids";
+import { isRecord } from "./guards";
 
 /** Picks are sent this often even when nothing changed: the server counts a feed as
  * live for 30 s after its last one. */
@@ -81,10 +82,6 @@ export interface Pace {
 }
 
 type Json = Record<string, unknown>;
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export class SleeperFeeder {
   private timer: unknown = null;

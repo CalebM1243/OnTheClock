@@ -10,8 +10,10 @@ import { firstScreenPlugin } from "./scripts/first-screen-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
 import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
+import { pageFadePlugin } from "./scripts/page-fade-plugin.mjs";
 import { themeInitPlugin } from "./scripts/theme-init-plugin.mjs";
 import { drawnPagePlugin } from "./scripts/drawn-page-plugin.mjs";
+import { siteChromePlugin } from "./scripts/site-chrome-plugin.mjs";
 import { searchHeadPlugin } from "./scripts/search-head-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
@@ -21,10 +23,10 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), the
 // backup cheat sheet (cheatsheet/index.html, at /app/cheatsheet/), the privacy notice
-// (privacy/index.html, at /app/privacy/, no script: anyone may be sent its link) and
-// the user guide (guide/index.html, at /app/guide/, no script either; its pictures
-// come from scripts/guide-screenshots.mjs), the terms of use (terms/index.html, at
-// /app/terms/, no script) and the account page (account/index.html, at /app/account/:
+// (privacy/index.html, at /app/privacy/: plain HTML that reads without script, as anyone
+// may be sent its link) and the user guide (guide/index.html, at /app/guide/, the same; its
+// pictures come from scripts/guide-screenshots.mjs), the terms of use (terms/index.html, at
+// /app/terms/, the same) and the account page (account/index.html, at /app/account/:
 // see or delete what is kept for your account), the practice draft
 // (practice/index.html, at /app/practice/: a draft against computer leaguemates) and
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
@@ -46,6 +48,7 @@ export default defineConfig({
     bootGuardPlugin(),
     firstScreenPlugin(),
     drawnPagePlugin(),
+    siteChromePlugin(),
     appHeadPlugin(),
     staticPagesPlugin(),
     themeInitPlugin(),
@@ -53,6 +56,7 @@ export default defineConfig({
     earlyStartPlugin(),
     fontsPlugin(),
     searchHeadPlugin(),
+    pageFadePlugin(),
   ],
   build: {
     outDir: "../../dist/dashboard",

@@ -4,6 +4,7 @@
  * words, rounded boxes and a line on a canvas, made in the browser. Nothing here asks the
  * network for anything but the two font files the page already ships.
  */
+import type { ShareCard } from "../core/reports";
 export const WIDTH = 1080;
 export const HEIGHT = 1350;
 export const MARGIN = 80;
@@ -261,5 +262,7 @@ export function foot(x: Ctx, onAmber = false): void {
 export interface Card {
   readonly alt: string;
   readonly fileName: string;
+  /** Which card this is, to count how often it is shared (#1182); none: not counted. */
+  readonly kind?: ShareCard;
   readonly draw: (x: Ctx) => void;
 }

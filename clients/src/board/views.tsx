@@ -579,10 +579,9 @@ function Cost(props: {
   readonly kept: boolean;
 }): JSX.Element | null {
   const auction = useContext(AuctionContext);
-  const rookies = useContext(RookiesContext);
   if (props.kept) return <span class="otb-badge otb-kept">Kept</span>;
-  // A rookie list carries no average picks.
-  if (auction === null && props.player.adp === null && rookies) return null;
+  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
+  if (auction === null && props.player.adp === null) return null;
   if (auction !== null) {
     return (
       <span class="otb-num otb-price" title="Likely price, and the most worth bidding">

@@ -24,6 +24,7 @@ from ontheclock.adapters.sleeper.team_names import owner_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.trades.deadline import closes_at
 from ontheclock.trades.keeping import keeping
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.tendency import FIRST_WEEK, sleeper_events, tendencies
@@ -230,6 +231,7 @@ def sleeper_league(
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=projections_at,
+        deadline_at=closes_at(settings),
         deadline_week=deadline_week(settings),
         outlook=outlook,
         unseated=unseated or {},

@@ -35,6 +35,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.keeper_league import (
     LeagueFormat,
     NotYourLeagueError,
+    ReadCandidate,
     read_league,
 )
 from ontheclock.recommend.keepers import (
@@ -379,8 +380,20 @@ async def read_sleeper_league(
         raise HTTPException(status_code=502, detail=f"Unexpected data from Sleeper: {exc}") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}") from exc
+    return LeagueReadOut(
+        league=read.format,
+        league_name=read.name,
+        players=await read_players(advice, read.format, read.candidates),
+        cost_season=read.cost_season,
+        rounds_earlier=read.rounds_earlier,
+    )
+
+
+async def read_players(
+    advice: AdviceService, fmt: LeagueFormat, candidates: Sequence[ReadCandidate]
+) -> list[ReadPlayer]:
+    """A league's players with this season's numbers in its scoring, best first."""
     inputs = await _inputs(advice)
-    fmt = read.format
     league = _league_of(
         KeeperLeague(
             teams=fmt.teams,
@@ -395,7 +408,7 @@ async def read_sleeper_league(
     board = inputs.store.board(inputs.payload, league.scoring_settings)
     known = {b.player_id.removeprefix("sleeper:"): b for b in board.baselines}
     players = []
-    for candidate in read.candidates:
+    for candidate in candidates:
         found = known.get(candidate.player_id)
         players.append(
             ReadPlayer(
@@ -410,10 +423,4 @@ async def read_sleeper_league(
             )
         )
     players.sort(key=lambda p: -(p.points if p.points is not None else -1.0))
-    return LeagueReadOut(
-        league=read.format,
-        league_name=read.name,
-        players=players[:MAX_READ],
-        cost_season=read.cost_season,
-        rounds_earlier=read.rounds_earlier,
-    )
+    return players[:MAX_READ]

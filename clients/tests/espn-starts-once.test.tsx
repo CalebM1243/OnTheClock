@@ -12,7 +12,7 @@ import { loadDraftReport } from "../src/league/draft-load";
 import { loadRivalries, loadTransactions, type LeagueFetch } from "../src/league/load";
 import { loadPlayoffOdds } from "../src/league/oddsLoad";
 import { loadPower } from "../src/league/power-load";
-import { STARTS_START, startsOnceOf, startsSentence } from "../src/league/season-over";
+import { STARTS_START, startsSentence } from "../src/league/season-over";
 
 afterEach(cleanup);
 
@@ -30,16 +30,12 @@ const starts = server(409, { detail: SAID });
 const base = { serverUrl: SERVER, fetch: starts, token: TOKEN, platform: "espn" as const };
 
 describe("the sentence", () => {
-  it("is recognised by its start only, in a 409 only", async () => {
+  it("is recognised by its start only", () => {
     expect(STARTS_START).toBe("This page starts once week");
     expect(startsSentence({ detail: SAID })).toBe(SAID);
     expect(startsSentence({ detail: "No week has been played" })).toBeNull();
     expect(startsSentence({ detail: 4 })).toBeNull();
     expect(startsSentence(null)).toBeNull();
-    const ok = { status: 200, json: () => Promise.resolve({ detail: SAID }) };
-    expect(await startsOnceOf(ok)).toBeNull();
-    const broken = { status: 409, json: () => Promise.reject(new Error("no")) };
-    expect(await startsOnceOf(broken)).toBeNull();
   });
 
   it("is plain text of a short length", () => {

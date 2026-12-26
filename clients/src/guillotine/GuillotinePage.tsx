@@ -9,6 +9,7 @@ import { useMemo, useState } from "preact/hooks";
 
 import { googleStartHref, useAccountProbe } from "../site/account-probe";
 import { PageHeader } from "../site/PageHeader";
+import { BrowserFirst } from "../ui/BrowserFirst";
 import { SiteFooter } from "../ui/SiteNav";
 import { outChance, percent, survival, type Answer, type Week } from "./survive";
 
@@ -108,7 +109,7 @@ function OwnOdds(): JSX.Element {
   else if (account?.google === true && account.signup === "open") {
     href = googleStartHref("/app/league/");
   }
-  return (
+  const row = (
     <p class="ot-next">
       {href === null ? (
         <a class="ot-next-how" href="../">
@@ -121,6 +122,9 @@ function OwnOdds(): JSX.Element {
       )}
     </p>
   );
+  // Signed out, the button goes to Google, which refuses inside other apps (#1704).
+  if (href === null || account?.signedIn === true) return row;
+  return <BrowserFirst href={href}>{row}</BrowserFirst>;
 }
 
 export const TABLE_TEAMS = [18, 12, 8, 4, 2] as const;

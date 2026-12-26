@@ -51,11 +51,7 @@ describe("the mark and the name", () => {
     expect(own.map((file) => file.replaceAll("\\", "/"))).toEqual(["site/Brand.tsx"]);
   });
 
-  it("have the same room on the pages with no script", () => {
+  it("have the same room before the headline font arrives", () => {
     expect(BRAND_CSS).toContain("width: 3.3em;");
-    for (const page of ["guide", "privacy", "terms"]) {
-      const html = readFileSync(join(__dirname, `../src/dashboard/${page}/index.html`), "utf8");
-      expect(html).toMatch(/\.site-name b \{\s*width: 3\.3em;/);
-    }
   });
 });

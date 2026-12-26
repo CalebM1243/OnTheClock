@@ -2,8 +2,6 @@
  * and shadow are the shared ones (site/base.ts); this places what is in it. */
 export const LOBBY_CSS = `
 .ots-frame > .otd-setup.otd-lobby { gap: var(--ot-space-3); }
-/* The card stands where the page's first grey shape stood. */
-.otd-lobby .ots-title { margin-bottom: 6px; }
 /* How tall the card will be isn't known while its shape waits, so what is under it waits too,
    for four seconds at most (also with less motion: this is a delay, not a movement). */
 .otd-lobby:has(> .ots-skel) > .otd-other, .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
@@ -83,9 +81,10 @@ export const LOBBY_CSS = `
 .otd-done > .otd-turnout { align-self: flex-start; display: inline-flex; align-items: center; min-height: var(--ot-control); }
 @media (min-width: 900px) {
   .otd-faces { max-width: 560px; }
-  .ots-frame > .otd-setup.otd-lobby { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); }
-  .ots-frame > .otd-lobby > :is(.ots-title, .otd-espn, .otd-lead, .otd-wide, .ots-skel) { grid-column: 1 / -1; }
+  .ots-frame > .otd-setup.otd-lobby { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ot-space-4); }
+  .ots-frame > .otd-lobby > :is(p, .otd-espn, .otd-lead, .otd-wide, .ots-skel) { grid-column: 1 / -1; }
   .ots-frame > .otd-lobby > * { grid-column: auto; }
+  .ots-frame > .otd-lobby > :is(.otd-who-foot, .otd-privacy) { grid-column: 1 / -1; width: 100%; max-width: 568px; }
   .ots-frame > .otd-lobby > :is(.otd-others, .otd-done) ~ .otd-other { grid-column: 1 / -1; }
   .otd-other .otd-box { max-width: 568px; }
   .otd-lobby .otd-done { padding: var(--ot-space-6); }

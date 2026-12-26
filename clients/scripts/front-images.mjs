@@ -103,6 +103,7 @@ async function leaguePictures(browser) {
                     oddsBest: 0.78,
                     oddsIfTheyFix: 0.7,
                 });
+                delete advice.playoffs; // a week like any other
                 advice.best = advice.best.map((row, i) =>
                     row.player === null
                         ? row
@@ -157,6 +158,8 @@ async function leaguePictures(browser) {
             await page.getByRole("button", { name: "Playoff odds", exact: true }).click();
             const card = page.locator(".otl-leadcard").first();
             await card.waitFor();
+            // A picture of a button would only be pressed for nothing.
+            await card.getByRole("button").evaluateAll((all) => all.forEach((b) => b.remove()));
             await page.waitForTimeout(600);
             await card.screenshot({
                 path: join(out, `front-chances-${scheme}.jpg`),

@@ -61,6 +61,15 @@ export const ESPN_PASTED: Problem = {
 export const YAHOO_PASTED: Problem = {
   message: "Handcuff works with Sleeper and ESPN, not Yahoo.",
 };
+/** The same where Yahoo leagues can be chosen. */
+export const YAHOO_PASTED_ON: Problem = {
+  message: "That's a Yahoo league. Choose Yahoo above.",
+};
+/** The same on a page that has no Yahoo choice of its own. */
+export const YAHOO_PASTED_CHOOSE: Problem = {
+  message: "That's a Yahoo league. Choose it on the League page.",
+  link: { href: "/app/league/", label: "Open the League page" },
+};
 export const USERNAME_ON_DRAFT_PAGE: Problem = {
   message: "To find your league by username, use the League page.",
   link: { href: "/app/league/", label: "Open the League page" },
@@ -71,7 +80,7 @@ export const SIGN_IN_FIRST_TO_FOLLOW: Problem = {
 
 type Link = NonNullable<Problem["link"]>;
 
-const EARLY_TIERS: Link = { href: "/app/board/", label: "See this year's early tier list" };
+const EARLY_TIERS: Link = { href: "/app/board/", label: "See this year's early Board" };
 
 /** What the League page says when a username was found but has no league this season. Sleeper
  * makes a league anew each year, when its commissioner renews it. So from January to August

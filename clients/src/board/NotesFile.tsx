@@ -43,7 +43,7 @@ const SAVED_TEXT = {
 };
 
 const UNREAD =
-  "Your saved notes could not be read just now, so nothing was done. Try again in a moment.";
+  "Your saved notes couldn't be read just now, so nothing was done. Try again in a moment.";
 
 type State =
   | { readonly kind: "idle" }

@@ -119,7 +119,7 @@ function LineupTable({
 }) {
   return (
     <table class="otc-lineup">
-      <caption class="otc-sr">{`${name}: lineup slot by slot against the league`}</caption>
+      <caption class="otc-sr">{`${name}: each lineup spot against the league`}</caption>
       <thead class="otc-sr">
         <tr>
           <th scope="col">Slot</th>

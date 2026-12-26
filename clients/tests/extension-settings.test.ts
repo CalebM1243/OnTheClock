@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 
 import {
-  privacyHref,
   save,
+  serverPageHref,
   signIn,
   signOut,
   testConnection,
@@ -65,6 +65,7 @@ describe("checkServerUrl", () => {
 });
 
 describe("the privacy link", () => {
+  const privacyHref = (url: string): string => serverPageHref(url, "/app/privacy/");
   it("points at the notice of the server in use, or Handcuff's own", () => {
     expect(privacyHref(DEFAULT_SERVER_URL)).toBe(`${DEFAULT_SERVER_URL}/app/privacy/`);
     expect(privacyHref("https://mine.example/base/")).toBe(

@@ -14,7 +14,7 @@ import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
 import { clockLine } from "./clock-line";
 import { Pic } from "./pics";
-import { ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
+import { onHisBye, ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
 export interface Starter {
@@ -152,7 +152,7 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
   const tag = statusWords(player.injury)?.tag ?? null;
   const out = tag !== null && NOT_PLAYING.includes(tag) && !player.scored;
   // No kickoff alone may only mean that the schedule is not in.
-  const bye = stage === "before" && typeof player.kickoff !== "string" && shownPoints(player) === 0;
+  const bye = onHisBye(player);
   // "Sun 3:05": the column is narrow, and games are not at 3 AM. A morning game (one played
   // in Europe) says AM, or 8:30 would read as the evening.
   const time = seatWhen(player, current).replace(/ PM$/, "");

@@ -110,7 +110,7 @@ describe("the first tab until the draft", () => {
   it("is Your draft, in the tab, the title and the browser, and leads to practice", async () => {
     const { fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
     open("week", sleeperStore(), fetch);
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
     screen.getByRole("heading", { level: 1, name: "Your draft" });
     screen.getByRole("button", { name: "Your draft" });
     expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
@@ -127,7 +127,7 @@ describe("the first tab until the draft", () => {
   it("says the draft is on while it is, with the follow link only", async () => {
     const { fetch } = server({ status: "drafting", draftId: "9002" });
     open("week", sleeperStore(), fetch);
-    await screen.findByText("Your draft is on now");
+    await screen.findByText("Draft on now");
     expect(screen.getByRole("link", { name: "Follow this league's draft" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Practice in this league" })).toBeNull();
   });
@@ -175,6 +175,46 @@ describe("the first tab until the draft", () => {
     await waitFor(() => expect(asked(urls, "lineup")).toBe(true));
     expect(screen.queryByText("Your lineup opens after your draft")).toBeNull();
   });
+
+  // Sleeper's word for the playoffs is not one the server passes on: its state is null.
+  it.each(["in_season", null])("is the off-season page after the last week (%s)", async (was) => {
+    const HOUR = 60 * 60_000;
+    let status = was;
+    let now = 0;
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return url.endsWith("/format") && status !== "down"
+        ? reply(200, { status, draftId: "9002" })
+        : reply(503);
+    };
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={sleeperStore()}
+        fetch={fetch}
+        now={() => now}
+        tabHistory={startOn("lineup")}
+      />,
+    );
+    await waitFor(() => expect(asked(urls, "lineup")).toBe(true));
+    const back = (): void => void document.dispatchEvent(new Event("visibilitychange"));
+    const reads = () => urls.filter((u) => u.endsWith("/format")).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r));
+    const before = reads();
+    now = HOUR - 1;
+    back();
+    expect(reads()).toBe(before); // a league in season is not asked about at every look
+    now = HOUR;
+    status = "down";
+    back();
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(screen.queryByText("This season is over")).toBeNull();
+    status = "complete";
+    back();
+    await screen.findByText("This season is over");
+  });
 });
 
 describe.each([
@@ -190,7 +230,7 @@ describe.each([
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Go to your draft" }));
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
   });
 
   it("says the draft is on while it is", async () => {
@@ -290,7 +330,7 @@ describe("an ESPN league that hasn't drafted", () => {
   it("gets the card without a follow link, and no extension complaint", async () => {
     const { fetch } = espnServer(false);
     open("week", espnStore(), fetch);
-    await screen.findByText("Your draft hasn't happened yet");
+    await screen.findByText("Not drafted yet");
     expect(
       screen.getByText(/Open the draft room on your computer with the extension on/),
     ).toBeTruthy();
@@ -305,7 +345,7 @@ describe("an ESPN league that hasn't drafted", () => {
     const old = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
     const { fetch } = espnServer(false, old);
     open("week", espnStore(), fetch);
-    await screen.findByText("Your draft hadn't happened when ESPN was last read");
+    await screen.findByText("Not drafted yet");
     expect(screen.queryByText("Your draft hasn't happened yet")).toBeNull();
   });
 
@@ -339,7 +379,7 @@ describe("the recap button", () => {
 });
 
 describe("what a 409 says", () => {
-  const SEASON_OVER = "This league's season ended after week 14. The look-back tabs still work.";
+  const SEASON_OVER = "This league's season ended after week 14. The pages under More still work.";
   const REOPEN =
     "The NFL week has moved on since this league was read: open it on ESPN again (with the extension) to see this week.";
   const BEFORE = "Your season starts with week 1. This page opens then.";

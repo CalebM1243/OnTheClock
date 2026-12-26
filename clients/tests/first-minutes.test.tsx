@@ -183,7 +183,7 @@ describe("the page before a draft", () => {
 
   it("says when, who and which pick, with practice as the one amber button", async () => {
     page(server().fetch);
-    await screen.findByRole("heading", { name: "Your draft is in 13 days" });
+    await screen.findByRole("heading", { name: "Draft in 13 days" });
     expect(screen.getByText("casey")).toBeTruthy();
     expect(screen.getByText("3rd")).toBeTruthy();
     expect(screen.getByText("pick of 12")).toBeTruthy();
@@ -229,7 +229,7 @@ describe("the page before a draft", () => {
 
   it("on the day: following the draft is the one amber button", async () => {
     page(server({ draftDate: NOW + 3 * 3600 * 1000 }).fetch);
-    await screen.findByRole("heading", { name: "Your draft is today" });
+    await screen.findByRole("heading", { name: "Draft today" });
     expect(amber()).toEqual(["Follow this league's draft"]);
     expect(
       screen.getByRole("link", { name: "Follow this league's draft" }).getAttribute("href"),
@@ -241,7 +241,7 @@ describe("the page before a draft", () => {
     expect(await screen.findByText("No date set on Sleeper yet.")).toBeTruthy();
     cleanup();
     page(() => reply({}, 503));
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
     expect(amber()).toEqual(["Practice in this league"]);
   });
 

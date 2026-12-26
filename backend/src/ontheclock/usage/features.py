@@ -57,10 +57,15 @@ def name_of(feature: Feature) -> str:
 _API = "/api/v1"
 _SLEEPER = f"{_API}/sleeper"
 _ESPN = f"{_API}/espn"
+_YAHOO = f"{_API}/yahoo"
 
 
 def _both(method: str, path: str, feature: Feature) -> dict[tuple[str, str], Feature]:
     return {(method, f"{root}{path}"): feature for root in (_SLEEPER, _ESPN)}
+
+
+def _all(method: str, path: str, feature: Feature) -> dict[tuple[str, str], Feature]:
+    return {**_both(method, path, feature), (method, f"{_YAHOO}{path}"): feature}
 
 
 def _each(feature: Feature, *routes: str) -> dict[tuple[str, str], Feature]:
@@ -103,20 +108,27 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "DELETE /practice/by-hand",
         "DELETE /practice/{draft_id}",
     ),
-    **_both("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
-    **_both("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
-    **_both("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
-    **_both("GET", f"{_LEAGUE}/trade-league", Feature.TRADES),
-    **_both("POST", f"{_LEAGUE}/trade-analysis", Feature.TRADES),
-    **_both("POST", f"{_LEAGUE}/trade-ideas", Feature.TRADES),
-    **_each(Feature.TRADES, f"GET {_OFFERS}", f"PUT {_OFFERS}", f"DELETE {_OFFERS}/{{idea}}"),
-    **_both("GET", f"{_LEAGUE}/playoff-odds", Feature.PLAYOFF_ODDS),
-    **_both("GET", f"{_LEAGUE}/power", Feature.POWER_RANKINGS),
-    **_both("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
-    **_both("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
-    **_both("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
-    **_both("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
-    **_both("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
+    **_all("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
+    **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
+    **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
+    **_all("GET", f"{_LEAGUE}/trade-league", Feature.TRADES),
+    **_all("POST", f"{_LEAGUE}/trade-analysis", Feature.TRADES),
+    **_all("POST", f"{_LEAGUE}/trade-ideas", Feature.TRADES),
+    **_each(
+        Feature.TRADES,
+        *(
+            route.format(offers)
+            for offers in (_OFFERS, f"/yahoo{_LEAGUE}/trade-offers")
+            for route in ("GET {}", "PUT {}", "DELETE {}/{{idea}}")
+        ),
+    ),
+    **_all("GET", f"{_LEAGUE}/playoff-odds", Feature.PLAYOFF_ODDS),
+    **_all("GET", f"{_LEAGUE}/power", Feature.POWER_RANKINGS),
+    **_all("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
+    **_all("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
+    **_all("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
+    **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
+    **_all("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
     **_each(
         Feature.PREP_BOARD,
@@ -193,6 +205,11 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /espn/leagues",
         "GET /espn/leagues/{league_id}/share",
         "GET /practice/espn-leagues",
+        "GET /yahoo/leagues",
+        "GET /yahoo/leagues/{league_id}/format",
+        "GET /yahoo/leagues/{league_id}/keepers",
+        "GET /yahoo/leagues/{league_id}/setup",
+        "GET /yahoo/leagues/{league_id}/last-week",
         "GET /sleeper/leagues/{league_id}/last-week",
         "GET /sleeper/leagues/{league_id}/pictures",
     ),
@@ -203,6 +220,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /account/draft-reading",
         "DELETE /account",
         "GET /account/league",
+        "GET /yahoo/account",
+        "POST /yahoo/account/connect",
+        "DELETE /yahoo/account",
         "PUT /account/league",
         "GET /account/connections",
         "DELETE /account/connections/{connection_id}",
@@ -231,6 +251,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         # Reading your own reports is not using a fantasy feature.
         "GET /problems/mine",
         "POST /page-errors",
+        "POST /usage/shared",
     ),
 }
 

@@ -34,8 +34,9 @@ NUMBERS = "sleeperNumbers"
 SCHEDULE = "schedule"
 ESPN = "espnProjections"
 RAIN = "rain"
+YAHOO = "yahoo"
 GOOGLE = "googleSignIn"
-SOURCES = (SLEEPER, NUMBERS, SCHEDULE, ESPN, RAIN, GOOGLE)
+SOURCES = (SLEEPER, NUMBERS, SCHEDULE, ESPN, RAIN, YAHOO, GOOGLE)
 
 FILE = "outside.json"
 NOT_TRIED = "not tried yet"

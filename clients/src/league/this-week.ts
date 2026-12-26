@@ -56,6 +56,8 @@ export interface Job extends Move {
   readonly mark?: string;
   /** It is a waiver claim: we can't see that one is in. */
   readonly claim?: boolean;
+  /** When that claim runs (ms), where the server says. */
+  readonly runs?: number;
   /** It adds a defense. */
   readonly defense?: boolean;
 }
@@ -71,8 +73,14 @@ export const streamMark = (stream: WaiverStream): string =>
   `stream-${stream.add.playerId}-${stream.drop?.playerId ?? ""}`;
 
 /** What marking a pickup needs; a player who can't be added today has no job to mark. */
-function marking(how: WaiverMove["addable"] | undefined, mark: string) {
-  return how === "no" ? {} : { mark, claim: how === "claim" };
+export function marking(
+  move: WaiverMove | WaiverStream,
+  mark: string,
+): Pick<Job, "mark" | "claim" | "runs"> {
+  if (move.addable === "no") return {};
+  if (move.addable !== "claim") return { mark, claim: false };
+  const runs = Date.parse(move.claimRuns ?? "");
+  return { mark, claim: true, ...(Number.isNaN(runs) ? {} : { runs }) };
 }
 
 /** The waiver rows, and what was left off them. */
@@ -117,13 +125,14 @@ function kickoffs(lineup: LineupOut | null): ReadonlyMap<string, string> {
   return found;
 }
 
-/** A player who can be added now is due at his kickoff, when the points are for this week.
- * Anyone else has no time here: when a claim runs isn't sent. */
+/** A claim is due when it runs. A player who can be added now is due at his kickoff, when
+ * the points are for this week. Anyone else has no time here. */
 function pickupDue(
-  how: WaiverMove["addable"] | undefined,
+  move: WaiverMove | WaiverStream,
   kickoff: string | undefined,
 ): { readonly due?: number } {
-  return how === "now" ? dueAt(kickoff) : {};
+  if (move.addable === "claim") return dueAt(move.claimRuns);
+  return move.addable === "now" ? dueAt(kickoff) : {};
 }
 
 function holeJob(
@@ -277,8 +286,8 @@ export function pickupJobs(
         from: "waivers" as const,
         later: move.addable === "no",
         defense: move.add.position === "DEF",
-        ...marking(move.addable, pickupMark(move)),
-        ...pickupDue(move.addable, move.fromNextWeek ? undefined : startOf(move.add.team)),
+        ...marking(move, pickupMark(move)),
+        ...pickupDue(move, move.fromNextWeek ? undefined : startOf(move.add.team)),
       })),
       ...(stream === undefined
         ? []
@@ -289,9 +298,9 @@ export function pickupJobs(
               from: "waivers" as const,
               later: stream.addable === "no",
               defense: true,
-              ...marking(stream.addable, streamMark(stream)),
+              ...marking(stream, streamMark(stream)),
               // A stream is for this week by what it is.
-              ...pickupDue(stream.addable, startOf(stream.add.team)),
+              ...pickupDue(stream, startOf(stream.add.team)),
             },
           ]),
     ],

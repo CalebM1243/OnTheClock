@@ -3,7 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { askEarly, EARLY_MS, fetchEarly, forgetEarly } from "../src/core/early";
-import { fetchNext, firstPaths, hasRoom, prepareNext, QUIET_MS } from "../src/site/early-start";
+import {
+  fetchNext,
+  firstPaths,
+  hasRoom,
+  openingPart,
+  prepareNext,
+  QUIET_MS,
+} from "../src/site/early-start";
 import { startEarly } from "../src/site/early-start";
 
 const HERE = "https://app.example";
@@ -151,6 +158,26 @@ describe("what each page asks for first", () => {
     } as unknown as Window & typeof globalThis;
     expect(() => startEarly(blocked)).not.toThrow();
     expect(asked()).toEqual([]);
+  });
+});
+
+describe("the part of a page a visit opens on", () => {
+  const league = (hash: string, tab: string | null) => openingPart("/app/league/", "", hash, tab);
+
+  it("is the open tab's, the link's before the one kept", () => {
+    expect(league("", null)).toBeNull();
+    expect(league("", "week")).toBeNull();
+    expect(league("", "lineup")).toBe("Lineup");
+    expect(league("", "trade")).toBe("TradeAnalyzer");
+    expect(league("", "leagues")).toBe("AllLeagues");
+    expect(league("", "odds")).toBe("more-pages");
+    expect(league("#waivers", "lineup")).toBe("Waivers");
+  });
+
+  it("is the panel's on the Draft page only when the address names a draft", () => {
+    expect(openingPart("/app/", "", "", null)).toBeNull();
+    expect(openingPart("/app/", "?draft=1180", "", null)).toBe("live-part");
+    expect(openingPart("/app/board/", "", "", "lineup")).toBeNull();
   });
 });
 

@@ -62,6 +62,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "deleted after 35 days and with your account",
         "No outside analytics service is used",
     ),
+    "yahoo-sign-in": ("If you connect your Yahoo account", "never Yahoo's password"),
 }
 """Holder name -> phrases the notice must contain (whitespace-insensitive)."""
 

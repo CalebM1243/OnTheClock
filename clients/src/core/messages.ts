@@ -15,6 +15,7 @@ import type {
   ServedAdvice,
   ServedReport,
 } from "./api.gen";
+import { isCount, isNumber, isRecord } from "./guards";
 
 export interface Hello {
   readonly token?: string;
@@ -136,21 +137,9 @@ export const MAX_MESSAGE_CHARS = 8_000_000;
 
 type Json = Record<string, unknown>;
 
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function need(problems: string[], ok: boolean, what: string): boolean {
   if (!ok) problems.push(what);
   return ok;
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-function isNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function isNullOr(value: unknown, check: (value: unknown) => boolean): boolean {
@@ -175,12 +164,12 @@ function each(
   if (!need(problems, Array.isArray(value), `${what} is not a list`)) return;
   (value as unknown[]).forEach((item, index) => {
     const where = `${what}[${index}]`;
-    if (need(problems, isObject(item), `${where} is not an object`)) check(item as Json, where);
+    if (need(problems, isRecord(item), `${where} is not an object`)) check(item as Json, where);
   });
 }
 
 function checkPlayerRef(problems: string[], value: unknown, where: string): void {
-  if (!need(problems, isObject(value), `${where} is not an object`)) return;
+  if (!need(problems, isRecord(value), `${where} is not an object`)) return;
   const player = value as Json;
   need(problems, isText(player.name), `${where}.name`);
   need(problems, isText(player.playerKey), `${where}.playerKey`);
@@ -189,7 +178,7 @@ function checkPlayerRef(problems: string[], value: unknown, where: string): void
 }
 
 function checkSnapshot(problems: string[], value: unknown): void {
-  if (!need(problems, isObject(value), "snapshot is not an object")) return;
+  if (!need(problems, isRecord(value), "snapshot is not an object")) return;
   const snapshot = value as Json;
   need(problems, isCount(snapshot.version), "snapshot.version");
   need(problems, isText(snapshot.status), "snapshot.status");
@@ -197,27 +186,27 @@ function checkSnapshot(problems: string[], value: unknown): void {
   need(problems, isCount(snapshot.picksMade), "snapshot.picksMade");
   need(problems, isNullOr(snapshot.picksLeft, isCount), "snapshot.picksLeft");
   const context = snapshot.context;
-  if (need(problems, isObject(context), "snapshot.context is not an object")) {
+  if (need(problems, isRecord(context), "snapshot.context is not an object")) {
     const c = context as Json;
     need(problems, isText(c.draftId), "context.draftId");
     need(problems, isText(c.season), "context.season");
-    need(problems, isObject(c.slotToManagerId), "context.slotToManagerId");
-    if (isObject(c.slotToManagerId)) {
+    need(problems, isRecord(c.slotToManagerId), "context.slotToManagerId");
+    if (isRecord(c.slotToManagerId)) {
       need(
         problems,
         Object.values(c.slotToManagerId).every(isText),
         "context.slotToManagerId values",
       );
     }
-    if (need(problems, isObject(c.settings), "context.settings is not an object")) {
+    if (need(problems, isRecord(c.settings), "context.settings is not an object")) {
       const s = c.settings as Json;
       need(problems, isText(s.draftType), "settings.draftType");
       need(problems, isCount(s.teams) && s.teams >= 1, "settings.teams");
       need(problems, isCount(s.rounds), "settings.rounds");
       need(problems, isNullOr(s.pickTimerSeconds, isNumber), "settings.pickTimerSeconds");
     }
-    if (need(problems, isObject(c.roster), "context.roster is not an object")) {
-      need(problems, isObject((c.roster as Json).slots), "roster.slots");
+    if (need(problems, isRecord(c.roster), "context.roster is not an object")) {
+      need(problems, isRecord((c.roster as Json).slots), "roster.slots");
     }
     each(problems, c.managers, "context.managers", (manager, where) => {
       need(problems, isText(manager.platformId), `${where}.platformId`);
@@ -233,15 +222,15 @@ function checkSnapshot(problems: string[], value: unknown): void {
     need(problems, isText(pick.observedAt), `${where}.observedAt`);
     need(problems, isMissingOr(pick.pickedAt, isText), `${where}.pickedAt`);
     need(problems, typeof pick.isKeeper === "boolean", `${where}.isKeeper`);
-    if (need(problems, isObject(pick.manager), `${where}.manager is not an object`)) {
+    if (need(problems, isRecord(pick.manager), `${where}.manager is not an object`)) {
       need(problems, isText((pick.manager as Json).platformId), `${where}.manager.platformId`);
     }
     checkPlayerRef(problems, pick.player, `${where}.player`);
   });
   each(problems, snapshot.teams, "snapshot.teams", (team, where) => {
     need(problems, isText(team.managerId), `${where}.managerId`);
-    need(problems, isObject(team.openSlots), `${where}.openSlots`);
-    need(problems, isObject(team.positionCounts), `${where}.positionCounts`);
+    need(problems, isRecord(team.openSlots), `${where}.openSlots`);
+    need(problems, isRecord(team.positionCounts), `${where}.positionCounts`);
     need(problems, isCount(team.rosterSpotsLeft), `${where}.rosterSpotsLeft`);
     each(problems, team.entries, `${where}.entries`, (entry, at) => {
       checkPlayerRef(problems, entry.player, `${at}.player`);
@@ -254,7 +243,7 @@ function checkSnapshot(problems: string[], value: unknown): void {
     need(problems, isNullOr(turn.picksBefore, isCount), `${where}.picksBefore`);
   });
   if (snapshot.onTheClock !== null) {
-    if (need(problems, isObject(snapshot.onTheClock), "snapshot.onTheClock is not an object")) {
+    if (need(problems, isRecord(snapshot.onTheClock), "snapshot.onTheClock is not an object")) {
       const up = snapshot.onTheClock as Json;
       need(problems, isCount(up.pickNo), "onTheClock.pickNo");
       need(problems, isCount(up.round), "onTheClock.round");
@@ -278,7 +267,7 @@ function checkLikely(problems: string[], likely: Json, where: string): void {
 }
 
 function checkReport(problems: string[], value: unknown): void {
-  if (!need(problems, isObject(value), "report is not an object")) return;
+  if (!need(problems, isRecord(value), "report is not an object")) return;
   const report = value as Json;
   need(problems, isCount(report.engineVersion), "report.engineVersion");
   need(problems, isText(report.managerId), "report.managerId");
@@ -314,7 +303,7 @@ function checkReport(problems: string[], value: unknown): void {
     });
   }
   if (report.history !== null && report.history !== undefined) {
-    if (need(problems, isObject(report.history), "report.history is not an object")) {
+    if (need(problems, isRecord(report.history), "report.history is not an object")) {
       const notes = (report.history as Json).notes;
       need(problems, Array.isArray(notes) && notes.every(isText), "report.history.notes");
     }
@@ -323,7 +312,7 @@ function checkReport(problems: string[], value: unknown): void {
 
 /** Where the numbers came from, which every advice and report notes. */
 function checkProjections(problems: string[], value: unknown): void {
-  if (!need(problems, isObject(value), "projections is not an object")) return;
+  if (!need(problems, isRecord(value), "projections is not an object")) return;
   const projections = value as Json;
   need(problems, isNullOr(projections.season, isText), "projections.season");
   need(problems, isNullOr(projections.source, isText), "projections.source");
@@ -357,7 +346,7 @@ function checkProjections(problems: string[], value: unknown): void {
     problems,
     ranks === undefined ||
       ranks === null ||
-      (isObject(ranks) &&
+      (isRecord(ranks) &&
         typeof ranks.used === "boolean" &&
         typeof ranks.weight === "number" &&
         isNullOr(ranks.scraped, isText) &&
@@ -368,7 +357,7 @@ function checkProjections(problems: string[], value: unknown): void {
 
 /** A dynasty draft's ages and later seasons, as the panel shows them. */
 function checkDynasty(problems: string[], value: unknown): void {
-  if (!need(problems, isObject(value), "dynasty is not an object")) return;
+  if (!need(problems, isRecord(value), "dynasty is not an object")) return;
   const dynasty = value as Json;
   need(problems, isText(dynasty.kind), "dynasty.kind");
   need(problems, isText(dynasty.pool), "dynasty.pool");
@@ -393,10 +382,10 @@ function checkAdvice(problems: string[], message: Json): void {
   // Absent on a server from before injury statuses.
   if (message.injuries !== undefined) {
     const injuries = message.injuries;
-    need(problems, isObject(injuries) && Object.values(injuries).every(isText), "injuries");
+    need(problems, isRecord(injuries) && Object.values(injuries).every(isText), "injuries");
   }
   if (message.research !== null && message.research !== undefined) {
-    if (need(problems, isObject(message.research), "research is not an object")) {
+    if (need(problems, isRecord(message.research), "research is not an object")) {
       const research = message.research as Json;
       need(problems, typeof research.used === "boolean", "research.used");
       need(problems, isNullOr(research.reason, isText), "research.reason");
@@ -407,7 +396,7 @@ function checkAdvice(problems: string[], message: Json): void {
   if (message.dynasty !== null && message.dynasty !== undefined) {
     checkDynasty(problems, message.dynasty);
   }
-  if (!need(problems, isObject(message.advice), "advice is not an object")) return;
+  if (!need(problems, isRecord(message.advice), "advice is not an object")) return;
   const draft = message.advice as Json;
   need(problems, isCount(draft.engineVersion), "advice.engineVersion");
   need(
@@ -425,7 +414,7 @@ function checkAdvice(problems: string[], message: Json): void {
     draft.waitingPickNo === undefined || isNullOr(draft.waitingPickNo, isCount),
     "advice.waitingPickNo",
   );
-  if (!need(problems, isObject(draft.advice), "advice.advice is not an object")) return;
+  if (!need(problems, isRecord(draft.advice), "advice.advice is not an object")) return;
   const advice = draft.advice as Json;
   need(problems, typeof advice.lookedAhead === "boolean", "advice.lookedAhead");
   need(problems, isNullOr(advice.whyNotAhead, isText), "advice.whyNotAhead");
@@ -467,7 +456,7 @@ function checkAdvice(problems: string[], message: Json): void {
 
 function checkMarketPick(problems: string[], value: unknown, where: string): void {
   if (value === null) return;
-  if (!need(problems, isObject(value), `${where} is not an object`)) return;
+  if (!need(problems, isRecord(value), `${where} is not an object`)) return;
   const pick = value as Json;
   need(problems, isText(pick.playerName), `${where}.playerName`);
   need(problems, isNullOr(pick.position, isText), `${where}.position`);
@@ -504,7 +493,7 @@ function checkTeamReport(problems: string[], team: Json, where: string): void {
     need(problems, isCount(slot.leagueRank), `${at}.leagueRank`);
   });
   if (team.market === null) return;
-  if (!need(problems, isObject(team.market), `${where}.market is not an object`)) return;
+  if (!need(problems, isRecord(team.market), `${where}.market is not an object`)) return;
   const market = team.market as Json;
   need(problems, market.unit === "picks" || market.unit === "dollars", `${where}.market.unit`);
   need(problems, isNumber(market.gain), `${where}.market.gain`);
@@ -515,7 +504,7 @@ function checkTeamReport(problems: string[], team: Json, where: string): void {
 
 function checkDraftReport(problems: string[], message: Json): void {
   checkProjections(problems, message.projections);
-  if (!need(problems, isObject(message.report), "report is not an object")) return;
+  if (!need(problems, isRecord(message.report), "report is not an object")) return;
   const report = message.report as Json;
   need(problems, isText(report.draftId), "report.draftId");
   need(problems, isCount(report.engineVersion), "report.engineVersion");
@@ -558,7 +547,7 @@ function checkBlock(problems: string[], value: Json): void {
   }
   const block = value.block;
   if (block === null) return;
-  if (!isObject(block)) {
+  if (!isRecord(block)) {
     problems.push("block");
     return;
   }
@@ -575,7 +564,7 @@ const NEWS_KINDS = new Set(["injury", "depth_chart", "holdout", "suspension", "t
 export const MAX_NEWS_FLAGS = 100;
 
 function checkNewsFlag(problems: string[], flag: unknown, where: string): void {
-  if (!isObject(flag)) {
+  if (!isRecord(flag)) {
     problems.push(where);
     return;
   }
@@ -682,7 +671,7 @@ export function parseMessage(text: unknown): ParseResult {
   } catch {
     return { ok: false, problem: "not JSON" };
   }
-  if (!isObject(value)) return { ok: false, problem: "not an object" };
+  if (!isRecord(value)) return { ok: false, problem: "not an object" };
   const type = value.type;
   if (typeof type !== "string") return { ok: false, problem: "no type" };
   const problems: string[] = [];

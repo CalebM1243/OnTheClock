@@ -307,6 +307,8 @@ def test_past_the_cap_the_browser_and_the_extension_are_told_it_is_full(
     page = browser_sign_in(open_api, google)
     assert page.status_code == 503
     assert "full right now" in page.text
+    assert page.text.count('class="button primary"') == 1
+    assert "Use another account" in page.text
     assert "Try again tomorrow" not in page.text  # that fits only the day cap
     assert "late@example.com" not in page.text  # nothing about them is shown or kept
     assert "set-cookie" not in {key.lower() for key in page.headers} or (
@@ -605,6 +607,7 @@ def test_someone_who_deleted_their_account_today_is_told_so_on_the_web_and_in_th
     page = browser_sign_in(open_api, google)
     assert page.status_code == 403
     assert "Your account was deleted today. You can sign up again tomorrow." in page.text
+    assert 'class="button"' not in page.text  # signing in again today can't work
     assert extension_sign_in(open_api, google)["error"] == ["made_today"]
     assert len(store) == 0
 

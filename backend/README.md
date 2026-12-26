@@ -1077,6 +1077,11 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |
 | `ONTHECLOCK_GOOGLE_CLIENT_ID` | none | The Google OAuth client's id. With the secret and `ONTHECLOCK_ACCOUNTS_DB` it turns on Sign in with Google (`docs/DEPLOY.md`) |
 | `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | none | The Google OAuth client's secret |
+| `ONTHECLOCK_YAHOO_CLIENT_ID` | none | The Yahoo developer app's client id. With the secret, `ONTHECLOCK_ACCOUNTS_DB`, `ONTHECLOCK_DATA_KEY` and a public address, people can connect Yahoo leagues once the `yahoo_leagues` feature is on (`docs/YAHOO_SEASON.md`) |
+| `ONTHECLOCK_YAHOO_CLIENT_SECRET` | none | The Yahoo developer app's client secret |
+| `ONTHECLOCK_YAHOO_API_URL` | Yahoo's own | Where Yahoo's Fantasy API answers. Changed only in tests |
+| `ONTHECLOCK_YAHOO_LOGIN_URL` | Yahoo's own | Where Yahoo's sign-in answers. Changed only in tests |
+| `ONTHECLOCK_YAHOO_CALLS_PER_MINUTE` | `60` | Calls to Yahoo's Fantasy API a minute, all users together (0 to 600) |
 | `ONTHECLOCK_ADMIN_EMAILS` | none | Comma-separated emails of the operator: they may always sign in, and only they see the admin page (`/admin`), where the invite list is kept |
 | `ONTHECLOCK_FEATURES` | none | Feature switches (docs/DEPLOY.md, "Feature switches"): `name=level` pairs such as `stand_in=off`. Levels: `off` (always wins), `owner`, `chosen` (the owner and accounts ticked on `/admin`), `all`; none wider than the feature allows. A feature not named keeps its default. A wrong name or level stops startup |
 | `ONTHECLOCK_SIGNUP` | `invite` | `invite`: only the operator's emails and the invite list may sign in with Google. `open`: anyone, up to the two caps below (invited people and the operator skip them). In production `open` needs `ONTHECLOCK_DATA_KEY`. See docs/DEPLOY.md, "Opening sign-up to anyone" |

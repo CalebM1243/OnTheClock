@@ -16,8 +16,7 @@ import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
-import { ANALYZER_CSS } from "./analyzer.styles";
-import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
+import { chosenLeague, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -526,8 +525,9 @@ function HowValued(): JSX.Element {
     <More label="How trades are valued">
       <p class="otl-team-sub">
         Pick the players each team would give. You'll see, for each team, how many projected points
-        the trade is worth to it over the rest of the regular season (the playoffs, once it is
-        over). It's an estimate from this week's projections, and nothing is sent to your league.
+        the trade adds or costs it in the weeks left of the regular season, or in the playoffs once
+        they start. It's an estimate from this week's projections, and nothing is sent to your
+        league.
       </p>
     </More>
   );
@@ -636,7 +636,7 @@ function TradePanel(props: TabProps): JSX.Element {
     );
   }
   const { serverUrl, fetch, token, platform, storage } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   return (
     <TradeAnalyzer
       serverUrl={serverUrl}
@@ -649,14 +649,9 @@ function TradePanel(props: TabProps): JSX.Element {
   );
 }
 
-export const tradeTab: LeagueTab = {
-  needsOpponents: true,
-  id: "trade",
-  label: "Trades",
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      <TradePanel {...props} />
-    </PicturesFrom>
-  ),
-  css: ANALYZER_CSS,
-};
+/** The tab, called by its button's part of the page (later-tabs.tsx). */
+export const tradePage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    <TradePanel {...props} />
+  </PicturesFrom>
+);

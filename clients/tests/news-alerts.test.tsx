@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../src/core/api.gen";
-import { AdviceView } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/Waivers";
 import { loadAdvice, looksLikeAdvice } from "../src/league/load";
 import {
   actionText,
@@ -494,7 +494,7 @@ describe("the alerts card", () => {
         seen={{ storage, key: "espn:1" }}
       />,
     );
-    expect(screen.getByRole("heading", { name: /News alerts/ }).textContent).toContain(
+    expect(screen.getByRole("heading", { name: /Player news/ }).textContent).toContain(
       "3 new since your last visit",
     );
     expect(screen.getByText("−24.6 pts")).toBeTruthy();

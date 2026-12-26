@@ -5,13 +5,17 @@
  * card below the lineup, which is drawn only once the lineup has arrived.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { LineupOut } from "../src/core/api.gen";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { savePlatform, type LeagueFetch } from "../src/league/load";
 import type { PushBrowser } from "../src/league/phone-alerts";
 import { startOn } from "./more-tabs";
+import { loadTabs } from "../src/league/later-tabs";
+
+// Time stands still in these tests: the tabs are here from the start.
+beforeAll(loadTabs);
 
 afterEach(cleanup);
 

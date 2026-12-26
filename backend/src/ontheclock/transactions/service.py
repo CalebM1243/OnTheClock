@@ -6,8 +6,9 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from typing import Any
 
 from ontheclock.adapters.errors import (
@@ -25,6 +26,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.story.facts import story_of
+from ontheclock.trades.deadline import closes_at
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
@@ -74,10 +76,14 @@ def _knocked_out(season: LeagueSeason) -> dict[int, int]:
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
     """Whether a Sleeper league takes no more trades once ``finished`` weeks are over:
-    trades are switched off, or the deadline week has passed (0 or 99: no deadline)."""
+    trades are switched off, the deadline week has passed (0 or 99: no deadline), or the
+    day has (Yahoo gives one in place of a week)."""
     settings = obj(league.get("settings"))
     if settings.get("disable_trades") == 1:
         return True
+    closes = closes_at(settings)
+    if closes is not None:
+        return datetime.now(UTC) > closes
     deadline = settings.get("trade_deadline")
     return isinstance(deadline, int) and 1 <= deadline <= min(finished, MAX_WEEK)
 
@@ -89,9 +95,12 @@ class TransactionService:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         listed: Callable[[], Mapping[str, SleeperPlayer]] = dict,
+        name_of: Callable[[str], str | None] = lambda _player: None,
     ) -> None:
         """``listed``: Sleeper's player list as held now, for the names of players without
-        a projection (defensive players)."""
+        a projection (defensive players). ``name_of``: the league's site's own name for a
+        player neither has (Yahoo)."""
+        self._name_of = name_of
         self._client = client
         self._listed = listed
         self._monotonic = monotonic
@@ -253,6 +262,7 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         if not data.rosters:
             raise TransactionsNotReadyError("no week has been played yet")
+        names = {**self._named_by_the_site(data, moves_in, league_season, names), **names}
         report, graded = await self._grade(data, moves_in, league_season, names, teams)
 
         def about(player: str) -> tuple[str | None, str | None]:
@@ -308,6 +318,20 @@ class TransactionService:
             self._client, league_id, kind, number,
             league=league, state=state, monotonic=self._monotonic,
         )  # fmt: skip
+
+    def _named_by_the_site(
+        self,
+        data: SeasonData,
+        moves: Iterable[Move],
+        season: LeagueSeason,
+        names: Mapping[str, str],
+    ) -> dict[str, str]:
+        """The site's names for the season's players who have none in ``names``."""
+        seen = {p for teams in data.rosters.values() for held in teams.values() for p in held}
+        seen |= {p for m in moves for s in m.sides for p in (*s.gets, *s.gives)}
+        if season.draft is not None:
+            seen |= {pick.player for pick in picks_of(season.draft)}
+        return {p: name for p in seen - names.keys() if (name := self._name_of(p))}
 
     async def _named(
         self, season: str

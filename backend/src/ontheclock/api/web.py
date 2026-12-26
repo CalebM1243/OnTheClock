@@ -41,7 +41,7 @@ from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-KkQ2Lg3H1OFs+RzSeQn3sSd1FU+XUskQ9ltEqUV/PL4="
+THEME_INIT_HASH = "sha256-kenW0HaqWaJbsj4JUW5D4CYIzzuEJiZDR0P/b670g8o="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
 before the first paint, so there is no flash, and marks a browser that has used the app
 (``data-known``), whose phone header names the page instead of the product. Its source is

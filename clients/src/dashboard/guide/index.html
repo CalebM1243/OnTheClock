@@ -6,11 +6,12 @@
         <meta name="theme-color" content="#1a1210" media="(prefers-color-scheme: dark)" />
         <meta name="theme-color" content="#f5efe3" media="(prefers-color-scheme: light)" />
         <meta name="referrer" content="no-referrer" />
-        <title>User guide · Handcuff</title>
+        <title>Guide · Handcuff</title>
         <style>
             :root {
                 color-scheme: dark;
                 --ot-bg: #1a1210;
+                --ot-accent: #ffb224;
                 --ot-surface: #261b17;
                 --ot-text: #f8f1e6;
                 --ot-raised: #33251f;
@@ -89,1390 +90,1362 @@
                 max-width: 1080px;
                 box-sizing: border-box;
                 margin: 0 auto;
-                padding: 20px max(20px, env(safe-area-inset-right))
+                padding: 16px max(20px, env(safe-area-inset-right))
                     max(4rem, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
             }
-            /* The text keeps a reading width, starting at the page's left edge (#1384). */
-            main > * {
-                max-width: 680px;
-            }
             h1,
-            h2 {
+            h2,
+            h3 {
                 font-family:
                     "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
+                line-height: 1.15;
             }
             h1 {
-                font-size: calc(32 * var(--ot-u));
+                font-size: calc(32 * var(--ot-u, 1px));
                 line-height: 1.1;
-                margin: 0 0 8px;
+                margin: 0;
             }
             h2 {
-                font-size: calc(20 * var(--ot-u));
-                margin-top: 2rem;
-                color: var(--ot-text);
+                font-size: calc(20 * var(--ot-u, 1px));
+                margin: 0;
             }
             h3 {
-                font-size: 15px;
+                font-size: calc(15 * var(--ot-u, 1px));
+                margin: 1.75rem 0 0.5rem;
             }
-            a {
+            main a {
                 color: var(--ot-link);
             }
             li {
-                margin-bottom: 0.4rem;
+                margin-bottom: 0.5rem;
             }
             .updated,
+            .quiet,
             figcaption {
                 color: var(--ot-muted);
+                font-size: calc(13 * var(--ot-u, 1px));
             }
-            figure {
-                margin: 1.25rem 0;
-            }
-            figure img {
-                display: block;
-                box-sizing: border-box;
-                max-width: 100%;
-                height: auto;
-                border-radius: 12px;
-                border: 1px solid var(--ot-line);
-            }
-            figure.panel img {
-                max-width: min(100%, 22rem);
-            }
-            figcaption {
-                font-size: calc(13 * var(--ot-u));
-                margin-top: 0.4rem;
-            }
-            /* Every link stands on its own line, tall enough to tap. */
-            a {
+            main a {
                 display: inline-flex;
                 align-items: center;
                 min-height: 44px;
             }
-            nav li {
-                margin-bottom: 0;
+            /* Inside a sentence a link is as tall to tap, but leaves the lines where they are
+               and keeps the comma after it on its own line. */
+            #start li a,
+            .body :is(p, li) > a:not(.go) {
+                display: inline;
+                padding: 13px 0;
             }
-            a:focus-visible {
+            a:focus-visible,
+            summary:focus-visible,
+            .shots:focus-visible {
                 outline: 2px solid var(--ot-link);
                 outline-offset: 2px;
             }
-            nav ol {
-                padding-left: 1.25rem;
+            main .go {
+                padding: 0 16px;
+                border-radius: 10px;
+                background: var(--ot-accent);
+                color: #1a1210;
+                font-weight: 700;
+                text-decoration: none;
             }
-
-            .site-bar,
-            .site-foot {
-                max-width: 1080px;
-                margin: 0 auto;
-                box-sizing: border-box;
-                font-size: calc(13 * var(--ot-u));
+            main .plain-go {
+                border: 1px solid var(--ot-line-strong);
+                background: var(--ot-btn);
+                color: var(--ot-text);
             }
-            .site-bar {
-                padding: 0 max(20px, env(safe-area-inset-right)) 0
-                    max(20px, env(safe-area-inset-left));
-                margin-top: max(20px, env(safe-area-inset-top));
-            }
-            .site-line {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: center;
-                justify-content: space-between;
-                gap: 8px 16px;
-                padding-bottom: 12px;
-                border-bottom: 1px solid var(--ot-line);
-            }
-            .site-bar .site-name {
-                display: inline-flex;
-                flex-wrap: wrap;
-                align-items: center;
-                gap: 8px;
+            /* The way to jump: a tile for each topic, a list at the side on a wide screen. */
+            #topics ul {
+                list-style: none;
+                margin: 0;
                 padding: 0;
-                min-height: 40px;
-                color: var(--ot-text);
-                text-decoration: none;
-            }
-            .site-name svg {
-                color: var(--ot-accent-mark);
-            }
-            .site-name b {
-                width: 3.3em;
-                white-space: nowrap;
-                font-family:
-                    "Barlow Condensed", "Barlow Condensed Fallback", "Arial Narrow", sans-serif;
-                font-size: calc(32 * var(--ot-u));
-                font-weight: 700;
-                line-height: 1;
-            }
-            .site-row {
-                display: flex;
-                gap: 2px;
-            }
-            .site-bar nav a {
-                display: inline-flex;
-                align-items: center;
-                min-height: 40px;
-                padding: 0 10px;
-                border-radius: 8px;
-                color: var(--ot-text-2);
-                font-weight: 500;
-                text-decoration: none;
-            }
-            .site-bar nav a:hover {
-                color: var(--ot-text);
-                background: var(--ot-raised);
-            }
-            .site-bar nav a[aria-current="page"] {
-                color: var(--ot-text);
-                background: var(--ot-raised);
-                font-weight: 650;
-                box-shadow: inset 0 -2px 0 var(--ot-accent-mark);
-            }
-            @media (forced-colors: active) {
-                :is(.site-bar nav, .site-foot) a[aria-current="page"] {
-                    background: Highlight;
-                    color: HighlightText;
-                    forced-color-adjust: none;
-                }
-            }
-            .site-foot {
-                padding: 12px max(20px, env(safe-area-inset-right))
-                    max(32px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 2px 4px;
-                border-top: 1px solid var(--ot-line);
-            }
-            .site-foot a {
-                display: inline-flex;
-                align-items: center;
-                min-height: 44px;
-                padding: 0 12px;
-                color: var(--ot-muted);
-                text-decoration: none;
-            }
-            .site-mark {
-                display: flex;
-                align-items: center;
-                justify-content: center;
+                display: grid;
+                /* Two side by side, one with large text. */
+                grid-template-columns: repeat(
+                    auto-fill,
+                    minmax(max(50% - 8px, min(100%, 130 * var(--ot-u))), 1fr)
+                );
                 gap: 8px;
-                width: 100%;
-                margin: 0 0 4px;
-                font-family: "Barlow Condensed", "Barlow Condensed Fallback", sans-serif;
-                font-size: 24px;
-                font-weight: 700;
-                line-height: 1;
             }
-            .site-foot a:hover {
+            #topics li {
+                display: flex;
+                margin: 0;
+            }
+            #topics a {
+                flex: 1;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px;
+                padding: 12px;
+                border-radius: 14px;
+                background: var(--ot-surface);
+                box-shadow: var(--ot-card-shadow);
                 color: var(--ot-text);
+                line-height: 1.25;
+                text-decoration: none;
             }
-            .site-bar nav a.site-account {
-                margin-left: 10px;
-                position: relative;
+            #topics a:hover {
+                background: var(--ot-raised);
             }
-            .site-row a.site-account::before {
-                content: "";
-                position: absolute;
-                left: -6px;
-                top: 10px;
-                bottom: 10px;
-                width: 1px;
-                background: #3a4553;
+            #topics svg {
+                flex: none;
+                width: 24px;
+                height: 24px;
+                fill: none;
+                stroke: var(--ot-accent-mark);
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            #topics small {
+                display: block;
+                margin-top: 2px;
+                color: var(--ot-muted);
             }
             @media (max-width: 559px) {
-                .site-bar {
-                    padding: 0 max(12px, env(safe-area-inset-right)) 0
-                        max(12px, env(safe-area-inset-left));
-                    margin-top: max(12px, env(safe-area-inset-top));
+                #topics a {
+                    flex-direction: row;
+                    align-items: center;
+                    padding: 4px 10px;
                 }
-            }
-            @media (min-width: 641px) and (max-height: 450px) {
-                .site-bar {
-                    margin-top: env(safe-area-inset-top, 0px);
+                .plain,
+                .pages {
+                    gap: 0;
                 }
-                .site-line {
-                    padding-bottom: 0;
-                    min-height: 48px;
-                    box-sizing: border-box;
-                }
-            }
-            @media (max-width: 720px) {
-                .site-line {
-                    padding-bottom: 8px;
-                    min-height: 53px;
-                    box-sizing: border-box;
-                }
-            }
-            .site-tabs {
-                display: none;
-            }
-            @media (max-width: 720px), (max-height: 450px) and (pointer: coarse) {
-                .site-row {
-                    display: none;
-                }
-                .site-foot {
-                    display: grid;
-                    grid-template-columns: repeat(2, minmax(0, 200px));
-                    justify-content: center;
-                    gap: 0 12px;
-                }
-                .site-foot a {
-                    justify-content: center;
-                    text-align: center;
-                }
-                .site-foot a:last-of-type:nth-of-type(odd),
-                .site-mark {
-                    grid-column: 1 / -1;
-                }
-                .site-tabs {
-                    display: grid;
-                    grid-template-columns: repeat(5, minmax(0, 1fr));
-                    position: fixed;
-                    left: 0;
-                    right: 0;
-                    bottom: 0;
-                    height: calc(68px + env(safe-area-inset-bottom, 0px));
-                    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
-                        env(safe-area-inset-left, 0px);
-                    box-sizing: border-box;
-                    z-index: 20;
-                    background: var(--ot-surface);
+                .plain > li,
+                .pages > li {
+                    padding: 5px 0;
+                    border-radius: 0;
+                    background: none;
                     border-top: 1px solid var(--ot-line);
                 }
-                .site-tabs a {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    justify-content: center;
-                    gap: 4px;
-                    min-width: 0;
-                    border-top: 3px solid transparent;
-                    color: var(--ot-muted);
-                    font-size: min(max(12px, 0.75rem), 4vw);
-                    line-height: 1.2;
-                    text-decoration: none;
-                    white-space: nowrap;
-                }
-                body {
-                    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-                }
-                html {
-                    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+                section {
+                    margin-top: 1rem;
                 }
             }
-            @media (min-width: 480px) and (max-height: 450px) and (pointer: coarse) {
-                .site-tabs {
-                    height: calc(48px + env(safe-area-inset-bottom, 0px));
+            .body {
+                min-width: 0;
+            }
+            section {
+                margin-top: 2.5rem;
+            }
+            #start,
+            #words {
+                margin: 1rem 0 0;
+            }
+            #words {
+                margin-bottom: 1.5rem;
+            }
+            #start h2,
+            #words h2 {
+                margin-bottom: 0.5rem;
+            }
+            .words {
+                list-style: none;
+                padding: 0;
+            }
+            .words li {
+                margin-bottom: 0.25rem;
+            }
+            /* The topic's name stays in view while it is read, with the way back beside it. */
+            .topic {
+                position: sticky;
+                top: 0;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin: 0 -20px 0.75rem;
+                padding: 4px 20px;
+                border-bottom: 1px solid var(--ot-line);
+                background: var(--ot-bg);
+            }
+            .topic a {
+                flex: none;
+                font-size: calc(13 * var(--ot-u, 1px));
+            }
+            .more > div {
+                scroll-margin-top: 112px;
+            }
+            .plain,
+            .pages {
+                list-style: none;
+                padding: 0;
+                display: grid;
+                gap: 8px;
+            }
+            .plain > li,
+            .pages > li {
+                margin: 0;
+                padding: 12px 14px;
+                border-radius: 14px;
+                background: var(--ot-surface);
+                box-shadow: var(--ot-card-shadow);
+            }
+            .pages > li > a {
+                font-weight: 650;
+            }
+            .pages p {
+                margin: 0;
+            }
+            .more {
+                border-top: 1px solid var(--ot-line);
+            }
+            .more + .more {
+                margin-top: 0;
+            }
+            .plain .more,
+            .pages .more {
+                margin: 8px 0 -8px;
+            }
+            .more summary {
+                display: flex;
+                align-items: center;
+                min-height: 44px;
+                gap: 10px;
+                font-weight: 600;
+                cursor: pointer;
+                list-style: none;
+            }
+            .more summary::-webkit-details-marker {
+                display: none;
+            }
+            .more summary::before {
+                content: "";
+                flex: none;
+                width: 7px;
+                height: 7px;
+                margin-left: 3px;
+                border: solid currentColor;
+                border-width: 0 2px 2px 0;
+                transform: rotate(-45deg);
+            }
+            .more[open] > summary::before {
+                transform: rotate(45deg);
+            }
+            .more > div {
+                padding: 0 0 12px;
+            }
+            .more > div > :first-child {
+                margin-top: 0;
+            }
+            .more > div > :last-child {
+                margin-bottom: 0;
+            }
+            figure {
+                margin: 1rem 0;
+            }
+            /* Dark in light mode too, on purpose: they read as pictures of the page.
+               After a page's look changes: npm run pictures */
+            figure img {
+                display: block;
+                box-sizing: border-box;
+                width: min(100%, 15rem);
+                height: auto;
+                border-radius: 14px;
+                border: 1px solid var(--ot-line-strong);
+            }
+            figcaption {
+                margin-top: 0.4rem;
+            }
+            figcaption b {
+                color: var(--ot-text);
+            }
+            .shots {
+                display: flex;
+                gap: 12px;
+                margin: 1rem -20px;
+                padding: 0 20px;
+                overflow-x: auto;
+                scroll-snap-type: x proximity;
+                scroll-padding: 20px;
+            }
+            .shots figure {
+                flex: none;
+                width: min(44vw, 15rem);
+                margin: 0;
+                scroll-snap-align: start;
+            }
+            @media (min-width: 960px) {
+                main {
+                    display: grid;
+                    grid-template-columns: 250px minmax(0, 44rem);
+                    gap: 0 56px;
+                    align-items: start;
                 }
-                .site-tabs a {
+                main > h1 {
+                    grid-column: 1 / -1;
+                }
+                main > #start,
+                main > #words,
+                main > .body {
+                    grid-column: 2;
+                }
+                #topics {
+                    grid-column: 1;
+                    grid-row: 2 / span 3;
+                }
+                #topics {
+                    position: sticky;
+                    top: 16px;
+                }
+                #topics ul {
+                    grid-template-columns: 1fr;
+                    gap: 2px;
+                }
+                #topics a {
                     flex-direction: row;
-                    gap: 6px;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 4px 12px;
+                    background: none;
+                    box-shadow: none;
                 }
-                body {
-                    padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+                #topics small,
+                .topic a {
+                    display: none;
                 }
-            }
-            @media (max-width: 720px) and (max-height: 400px) and (pointer: fine) {
-                .site-tabs {
-                    position: static;
+                .body > section:first-child {
+                    margin-top: 0;
                 }
-                body {
-                    padding-bottom: 0;
+                .topic,
+                .shots {
+                    margin-inline: 0;
+                    padding-inline: 0;
                 }
-                html {
-                    scroll-padding-bottom: 0;
+                figure img {
+                    width: min(100%, 20rem);
+                }
+                .shots figure {
+                    width: calc((100% - 24px) / 3);
                 }
             }
             @media print {
-                .site-bar,
-                .site-foot,
-                .site-tabs {
+                .topic {
+                    position: static;
+                }
+                #topics,
+                .topic a {
                     display: none;
                 }
             }
-            /* A computer: the bar and the footer are as wide as the app's (site/wide.ts). */
+            /* A computer: the frame is the app's (site/wide.ts), the pictures stand beside the words. */
             @media (min-width: 1200px) {
-                main,
-                .site-bar,
-                .site-foot {
+                main {
                     max-width: clamp(1180px, 92vw, 1480px);
+                }
+                main {
+                    grid-template-columns: 250px minmax(0, 1fr);
+                }
+                .body p,
+                .body ol,
+                .body .more {
+                    max-width: 44rem;
+                }
+                .plain,
+                .pages {
+                    grid-template-columns: 1fr 1fr;
+                    align-items: start;
+                    gap: 12px;
+                }
+                section > figure {
+                    float: right;
+                    clear: right;
+                    width: 18rem;
+                    margin: 0 0 1rem 2.5rem;
+                }
+                section::after {
+                    content: "";
+                    display: block;
+                    clear: both;
+                }
+                .shots {
+                    max-width: 60rem;
                 }
             }
             /* A phone: the same side margin as every other page (#1384). */
-            @media (max-width: 559px) {
-                main,
-                .site-bar,
-                .site-foot {
+            @media (max-width: 720px) {
+                main {
+                    /* The title where every page has it. */
+                    padding-top: 12px;
+                }
+                main {
                     padding-left: max(12px, env(safe-area-inset-left));
                     padding-right: max(12px, env(safe-area-inset-right));
                 }
-                main {
-                    /* The title where every page has it. */
-                    padding-top: 16px;
+                .topic {
+                    margin-inline: -12px;
+                    padding-inline: 12px;
                 }
-            }
-            @media (min-width: 641px) and (max-height: 450px) {
-                main {
-                    padding-top: 8px;
+                .shots {
+                    margin-inline: -12px;
+                    padding-inline: 12px;
+                    scroll-padding: 12px;
                 }
             }
         </style>
     </head>
     <body>
-        <header class="site-bar">
-            <div class="site-line">
-                <a class="site-name" href="/app/"
-                    ><svg
-                        width="24"
-                        height="24"
-                        viewBox="12 12 72 72"
-                        fill="none"
-                        aria-hidden="true"
-                        focusable="false"
-                    >
-                        <mask
-                            id="otg-a"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            width="96"
-                            height="96"
-                        >
-                            <rect width="96" height="96" fill="white" />
-                            <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
-                        </mask>
-                        <g mask="url(#otg-a)">
-                            <rect
-                                x="17"
-                                y="16"
-                                width="17"
-                                height="64"
-                                rx="8.5"
-                                fill="var(--ot-mark-starter, #ffb224)"
-                            />
-                            <rect
-                                x="62"
-                                y="16"
-                                width="17"
-                                height="64"
-                                rx="8.5"
-                                fill="var(--ot-mark-backup, #f6f1e6)"
-                            />
-                        </g>
-                        <mask
-                            id="otg-b"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            width="96"
-                            height="96"
-                        >
-                            <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
-                            <path
-                                d="M41 48H55M44 44v8M52 44v8"
-                                stroke="black"
-                                stroke-width="2.6"
-                                stroke-linecap="round"
-                            />
-                        </mask>
-                        <rect
-                            x="24"
-                            y="30"
-                            width="48"
-                            height="36"
-                            fill="var(--ot-mark-starter, #ffb224)"
-                            mask="url(#otg-b)"
-                        /></svg
-                    ><b>Handcuff</b></a
-                >
-                <nav class="site-row" aria-label="Handcuff pages">
-                    <a href="/app/league/">League</a>
-                    <a href="/app/">Draft</a>
-                    <a href="/app/board/">Prep</a>
-                    <a href="/app/stats/">Results</a>
-                    <a href="/app/guide/" aria-current="page">Guide</a>
-                    <a class="site-account" href="/app/account/">Account</a>
-                </nav>
-            </div>
-        </header>
+        <!--chrome:head-->
         <main>
-            <h1>Handcuff user guide</h1>
-            <p class="updated">Last updated December 23, 2026.</p>
-            <p>
-                Handcuff helps you draft in fantasy football on Sleeper and ESPN. While you draft,
-                it guesses who the other managers will take before your next turn, and tells you who
-                to take now. Before the draft you can practice, value your keepers and print a
-                backup sheet; during the season the League page looks back at your league's moves.
-                This guide takes about ten minutes to read.
-            </p>
-            <nav aria-label="On this page">
-                <ol>
-                    <li><a href="#install">Install it</a></li>
-                    <li><a href="#sign-in">Sign in and check your setup</a></li>
-                    <li><a href="#draft">In the draft room</a></li>
-                    <li><a href="#panel">Reading the panel</a></li>
-                    <li><a href="#phone">On a phone</a></li>
-                    <li><a href="#before">Before the draft</a></li>
-                    <li><a href="#league">The League page, during the season</a></li>
-                    <li><a href="#alerts">Phone alerts</a></li>
-                    <li><a href="#trust">Which numbers are tested</a></li>
-                    <li><a href="#trouble">If something is wrong</a></li>
-                </ol>
+            <h1>Guide</h1>
+            <section id="start" aria-labelledby="start-title">
+                <h2 id="start-title">Start here</h2>
+                <ul class="plain">
+                    <li>
+                        <strong>Sleeper league:</strong> sign in, open
+                        <a href="/app/league/">the League page</a> and type your Sleeper username.
+                    </li>
+                    <li>
+                        <strong>ESPN league:</strong> on a computer,
+                        <a href="#install">get the extension</a>, sign in and open your league on
+                        ESPN once. Then use your phone.
+                    </li>
+                    <li>
+                        <strong>Before your draft:</strong>
+                        <a href="/app/practice/">play a practice draft</a>. It shows you the draft
+                        panel.
+                    </li>
+                    <li>
+                        <strong>During the season:</strong> open the League page before Sunday's
+                        games. <b class="ui">This week</b> lists what to change.
+                    </li>
+                </ul>
+            </section>
+            <nav id="topics" aria-label="On this page">
+                <ul>
+                    <li>
+                        <a href="#draft"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M4 5h16v14H4zM14 5v14M7 9h4M7 13h4" /></svg
+                            ><span><b>In the draft room</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#panel"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M4 18V9m5 9V5m5 13v-6m5 6V8" /></svg
+                            ><span><b>Reading the panel</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#phone"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path
+                                    d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM11 18h2"
+                                /></svg
+                            ><span><b>On a phone</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#before"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M9 5H6v15h12V5h-3M9 4h6v3H9zM9 12l2 2 4-4" /></svg
+                            ><span><b>Before the draft</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#league"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path
+                                    d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H5c0 3 1 5 3 5m8-5h3c0 3-1 5-3 5M12 13v4m-4 3h8m-6-3h4"
+                                /></svg
+                            ><span><b>The League page</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#alerts"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M6 17V11a6 6 0 0 1 12 0v6l1 1H5zM10 21h4" /></svg
+                            ><span><b>Phone alerts</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#install"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg
+                            ><span><b>Install it</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#sign-in"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path
+                                    d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM5 20c1-4 4-5 7-5s6 1 7 5"
+                                /></svg
+                            ><span><b>Sign in and check your setup</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#trust"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path
+                                    d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4"
+                                /></svg
+                            ><span><b>Which numbers are tested</b></span></a
+                        >
+                    </li>
+                    <li>
+                        <a href="#trouble"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path
+                                    d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM12 7v6m0 3v.5"
+                                /></svg
+                            ><span><b>If something is wrong</b></span></a
+                        >
+                    </li>
+                </ul>
             </nav>
+            <section id="words" aria-labelledby="words-title">
+                <h2 id="words-title">Words</h2>
+                <ul class="words">
+                    <li>
+                        <strong>Average pick:</strong> where a player usually goes in real drafts
+                        (experts call it ADP).
+                    </li>
+                    <li><strong>1.07:</strong> round 1, pick 7.</li>
+                    <li>
+                        <strong>Tier:</strong> players who are about equally good. Take any of them.
+                    </li>
+                    <li>
+                        <strong>Points added:</strong> how much a pick adds to your team's season,
+                        in fantasy points.
+                    </li>
+                    <li>
+                        <strong>Waivers:</strong> the players nobody has. You ask for one, and the
+                        league decides who gets him.
+                    </li>
+                    <li>
+                        <strong>FAAB:</strong> pretend money some leagues use to bid on those
+                        players.
+                    </li>
+                    <li>
+                        <strong>Flex:</strong> a spot for a RB, WR or TE.
+                        <strong>Superflex:</strong> a QB can go there too.
+                    </li>
+                    <li>
+                        <strong>PPR:</strong> a point for every catch.
+                        <strong>Half PPR:</strong> half a point.
+                    </li>
+                    <li>
+                        <strong>IR:</strong> a spot for an injured player that doesn't use up your
+                        bench.
+                    </li>
+                    <li><strong>Bye:</strong> the week a player's team doesn't play.</li>
+                </ul>
+            </section>
+            <div class="body">
+                <section id="draft" aria-labelledby="draft-title">
+                    <div class="topic">
+                        <h2 id="draft-title">In the draft room</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>The panel appears by itself in your draft room. Try a mock draft first.</p>
+                    <ul class="plain">
+                        <li>
+                            <strong>Sleeper:</strong> the first time, choose your team, and the
+                            panel remembers it. Mock teams have no names, so count your column on
+                            the board: the third is Team 3.
+                        </li>
+                        <li>
+                            <strong>ESPN:</strong> join the draft room from your league page. The
+                            panel finds your team, and reads your league's settings with your own
+                            ESPN sign-in, which stays in your browser.
+                        </li>
+                    </ul>
+                </section>
+                <section id="panel" aria-labelledby="panel-title">
+                    <div class="topic">
+                        <h2 id="panel-title">Reading the panel</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        When it's your turn, the top turns amber and says
+                        <b class="ui">You're on the clock</b>.
+                    </p>
+                    <div class="shots" role="group" aria-label="Pictures" tabindex="0">
+                        <figure>
+                            <img
+                                loading="lazy"
+                                decoding="async"
+                                src="./img/panel-choose-team.webp"
+                                width="414"
+                                height="640"
+                                alt="The panel before a team is chosen, asking Which team is yours? with a button for each team in the draft."
+                            />
+                            <figcaption><b>Your team</b></figcaption>
+                        </figure>
+                        <figure>
+                            <img
+                                loading="lazy"
+                                decoding="async"
+                                src="./img/panel-advice.webp"
+                                width="414"
+                                height="640"
+                                alt="The Advice tab: the best pick now, with its position, projected points, points added and plain-word reasons, then a list of other options with how far behind the best they are and the chance each is still there at your next pick."
+                            />
+                            <figcaption><b>Advice</b></figcaption>
+                        </figure>
+                        <figure>
+                            <img
+                                loading="lazy"
+                                decoding="async"
+                                src="./img/panel-who-lasts.webp"
+                                width="414"
+                                height="640"
+                                alt="The Who lasts tab: a list of players with the usual pick each one goes at and the chance each is still available at your next pick."
+                            />
+                            <figcaption><b>Who lasts</b></figcaption>
+                        </figure>
+                        <figure>
+                            <img
+                                loading="lazy"
+                                decoding="async"
+                                src="./img/panel-opponents.webp"
+                                width="414"
+                                height="640"
+                                alt="The Opponents tab: the teams that pick before your next turn, what each has drafted, and buttons to say whether a manager is there or on autopick."
+                            />
+                            <figcaption><b>Opponents</b></figcaption>
+                        </figure>
+                    </div>
+                    <ul class="plain">
+                        <li>
+                            <strong>Advice:</strong> the player who adds the most if you take him
+                            now, and why. <b class="ui">vs best</b> is how far behind it each other
+                            option is.
+                        </li>
+                        <li>
+                            <strong>Who lasts:</strong> the chance each player is still there at
+                            your next two picks.
+                        </li>
+                        <li>
+                            <strong>Opponents:</strong> who picks before you, what they have, and
+                            what they may take. The guesses are chances, not promises.
+                        </li>
+                    </ul>
+                    <details class="more">
+                        <summary>Before your turn, and toss-ups</summary>
+                        <div>
+                            <p>
+                                <b class="ui">Plan for</b> your next pick is a first look that
+                                changes as others pick. The first player at 75% or more to last is
+                                marked <b class="ui">Likely still there</b>.
+                                <b class="ui">Toss-up with</b> means those players are too close to
+                                tell apart: choose on what you know.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>A manager is away, or there in person</summary>
+                        <div>
+                            <p>
+                                Press <b class="ui">On autopick</b> or <b class="ui">Here</b> on
+                                their row. <b class="ui">Auto</b> lets Handcuff judge from their
+                                picks.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Injuries, news, My team and Find a player</summary>
+                        <div>
+                            <p>
+                                An injury tag doesn't change any number or the order of the advice;
+                                tap it to see what it means. A <b class="ui">News</b> badge shows
+                                fresh news on a player; these checks cost money, so they are usually
+                                off. <b class="ui">My team</b>, at the bottom, shows your roster;
+                                <b class="ui">Not my team?</b> there switches it.
+                                <b class="ui">Find a player</b> looks someone up without moving the
+                                best pick.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Auctions</summary>
+                        <div>
+                            <p>
+                                <b class="ui">Worth to you</b> is what a player adds, in dollars.
+                                <b class="ui">Likely</b> is what others will probably pay,
+                                <b class="ui">Bid up to</b> the most worth paying.
+                                <b class="ui">Put up next</b> lists players to name so rivals spend.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Report, after the draft</summary>
+                        <div>
+                            <p>
+                                Grades, projected seasons and playoff chances.
+                                <b class="ui">Share my grade</b> makes a picture of yours. If you
+                                followed the advice, your grade is a bit generous: it uses the same
+                                projections.
+                            </p>
+                        </div>
+                    </details>
+                </section>
+                <section id="phone" aria-labelledby="phone-title">
+                    <div class="topic">
+                        <h2 id="phone-title">On a phone</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p><a class="go plain-go" href="/app/">Open the Draft page</a></p>
+                    <ul class="plain">
+                        <li>
+                            <strong>Sleeper draft:</strong> sign in and press
+                            <b class="ui">Open the draft</b> for your league. You get the same
+                            panel, and its <b class="ui">Board</b> tab shows every pick. For any
+                            other draft, paste its link under
+                            <b class="ui">Follow a different draft</b>.
+                        </li>
+                        <li>
+                            <strong>ESPN draft:</strong> join the draft room on your computer with
+                            the extension on, then open the Draft page on your phone with the same
+                            account. Tap your league under
+                            <b class="ui">Your ESPN draft is live. Follow it</b>. The computer must
+                            stay in the draft room.
+                        </li>
+                    </ul>
+                    <details class="more">
+                        <summary>Your draft doesn't appear, or picks stop</summary>
+                        <div>
+                            <p>
+                                Press <b class="ui">Look again</b>. If picks stop, reload the page
+                                and tap your league again.
+                            </p>
+                            <figure>
+                                <img
+                                    loading="lazy"
+                                    decoding="async"
+                                    src="./img/phone-setup.webp"
+                                    width="390"
+                                    height="640"
+                                    alt="The Draft page on a phone: your league, the time left until its draft, your spot, and the Open the draft button."
+                                />
+                                <figcaption>The Draft page on a phone.</figcaption>
+                            </figure>
+                        </div>
+                    </details>
+                    <h3 id="add-to-phone">Keep it on your phone</h3>
+                    <p>
+                        On your Home Screen it opens full screen, and iPhone needs this for kickoff
+                        alerts.
+                    </p>
+                    <details class="more">
+                        <summary>Steps for iPhone, iPad and Android</summary>
+                        <div>
+                            <p><strong>iPhone and iPad</strong></p>
+                            <ol>
+                                <li>
+                                    In Safari, tap <b class="ui">Share</b> (on newer iPhones it is
+                                    behind the <b class="ui" data-elsewhere>•••</b> button).
+                                </li>
+                                <li>
+                                    Choose <b class="ui" data-elsewhere>Add to Home Screen</b>, then
+                                    <b class="ui" data-elsewhere>Add</b>. Leave
+                                    <b class="ui" data-elsewhere>Open as Web App</b> on.
+                                </li>
+                                <li>
+                                    Open Handcuff from your Home Screen. If it asks, sign in once
+                                    there.
+                                </li>
+                            </ol>
+                            <p>No Share button? Open the page in Safari.</p>
+                            <p><strong>Android</strong></p>
+                            <p>
+                                Tap <b class="ui" data-elsewhere>Add</b> on the League page, if it's
+                                there. Otherwise open the browser's menu and choose
+                                <b class="ui" data-elsewhere>Add to Home screen</b>.
+                            </p>
+                        </div>
+                    </details>
+                </section>
+                <section id="before" aria-labelledby="before-title">
+                    <div class="topic">
+                        <h2 id="before-title">Before the draft</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <ul class="pages">
+                        <li>
+                            <a href="/app/board/">Board</a>
+                            <p>
+                                Every player in tiers, with your own tags and notes.
+                                <b class="ui">Save my notes to a file</b> keeps a copy.
+                            </p>
+                        </li>
 
-            <h2 id="install">1. Install it</h2>
-            <p>
-                Handcuff is an extension for Google Chrome (Edge, Brave and other Chrome-based
-                browsers work too) on a computer. Download it as a zip file from
-                <a href="/app/extension/">the extension page</a> (on a phone, that page lets you
-                send the link to your computer). It is only needed for ESPN leagues and ESPN draft
-                rooms.
-            </p>
-            <ol>
-                <li>
-                    Download and unzip it, and keep the <strong>Handcuff-…</strong> folder somewhere
-                    it will stay, such as Documents. Chrome runs the extension from that folder.
-                </li>
-                <li>In Chrome, go to <strong>chrome://extensions</strong>.</li>
-                <li>Switch on <strong>Developer mode</strong> (top right).</li>
-                <li>
-                    Click <strong>Load unpacked</strong> and choose the Handcuff folder (the one
-                    with manifest.json in it).
-                </li>
-                <li>
-                    Optional: pin Handcuff from the puzzle piece next to the address bar, so its
-                    button is always there.
-                </li>
-            </ol>
-            <p>
-                The zip also has these steps in HOW-TO-INSTALL.txt. Chrome may warn about "developer
-                mode extensions" when it starts. That is expected for an extension installed this
-                way.
-            </p>
-            <h3 id="update">Updating to a new version</h3>
-            <p>
-                New features in the draft panel need the new extension. When you get a new zip,
-                unzip it, replace the old folder's contents with the new folder's, then on
-                chrome://extensions click the round reload arrow on Handcuff, and reload any open
-                draft page. You stay signed in. The web pages (League, Practice, Keepers and the
-                rest) update by themselves. A copy installed this way is not updated by Chrome: a
-                day after a newer one is ready, its toolbar button shows a <strong>!</strong> and
-                its settings page says to download the new zip from
-                <a href="/app/extension/">the extension page</a>.
-            </p>
+                        <li>
+                            <a href="/app/practice/">Practice</a>: a whole snake or auction draft
+                            against computer teams. A reload keeps your draft, and finished ones
+                            stay in a list.
+                        </li>
+                        <li><a href="/app/keepers/">Keepers</a>: who is worth keeping.</li>
+                        <li>
+                            <a href="/app/scouting/">Scouting</a>: your leaguemates' habits from
+                            past drafts.
+                        </li>
+                        <li>
+                            <a href="/app/cheatsheet/">Cheat sheet</a>: your league's list on one
+                            page.
+                        </li>
+                    </ul>
+                    <details class="more">
+                        <summary>Your league: set it once</summary>
+                        <div>
+                            <p>
+                                These pages share one league, shown at the top of each. Press
+                                <b class="ui">Change</b> to edit it or fill it in from an ESPN or
+                                Sleeper league.
+                            </p>
+                            <figure>
+                                <img
+                                    loading="lazy"
+                                    decoding="async"
+                                    src="./img/prep-tiers.webp"
+                                    width="390"
+                                    height="640"
+                                    alt="The Board on a phone: the league's row with its 3 to do tag and Change, the tier chart, and the first players of tier 1 with their position, team, points and value."
+                                />
+                                <figcaption>The Board.</figcaption>
+                            </figure>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Sharing an ESPN league's past drafts</summary>
+                        <div id="share">
+                            <p>
+                                Sharing lets the pick guesses start from how your leaguemates
+                                drafted. On your league page on ESPN, press
+                                <b class="ui">Share past drafts</b>, read what is sent and press
+                                <b class="ui">Share</b>: this season's finished draft and up to
+                                three earlier ones, without anyone's name. It needs your own
+                                account. The drafts include your leaguemates' picks, so only share
+                                if your league is fine with it. To remove them, press the same
+                                button and <b class="ui">Delete them</b>, or use
+                                <a href="/app/account/">your account page</a>.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>How it did, dynasty and your past draft</summary>
+                        <div>
+                            <ul>
+                                <li>
+                                    <a href="/app/stats/">How it did</a>: the advice and guesses on
+                                    real past drafts.
+                                </li>
+                                <li>
+                                    <a href="/app/strategies/">Strategies</a>: popular draft
+                                    strategies, each tested against the advice.
+                                </li>
+                                <li>
+                                    <a href="/app/rewind/">Your past draft</a>: replay it with
+                                    Handcuff picking for you.
+                                </li>
+                                <li>
+                                    <a href="/app/dynasty/">Dynasty trades</a>: values and a trade
+                                    checker. A value is the points above a starter over three
+                                    seasons. It has not been checked against real trades.
+                                </li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Menus and signing in</summary>
+                        <div>
+                            <p>
+                                The menu has <b class="ui">League</b>, <b class="ui">Draft</b>,
+                                <b class="ui">Prep</b>, <b class="ui">Results</b> and
+                                <b class="ui">Account</b>, at the bottom on a phone. Use the Google
+                                account you use for Handcuff, or
+                                <b class="ui">Use an access key instead</b>. A sign-in ends after 30
+                                days unused. Lost a phone?
+                                <b class="ui">Sign out everywhere else</b> on your Account page.
+                            </p>
+                        </div>
+                    </details>
+                </section>
+                <section id="league" aria-labelledby="league-title">
+                    <div class="topic">
+                        <h2 id="league-title">The League page</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        The buttons under the league name are <b class="ui">This week</b>,
+                        <b class="ui">Lineup</b>, <b class="ui">Waivers</b>,
+                        <b class="ui">Trades</b> (the trade analyzer) and <b class="ui">More</b>.
+                        Tap any player to see his game, his past weeks and what he should score.
+                    </p>
+                    <details class="more">
+                        <summary>Pictures</summary>
+                        <div>
+                            <div class="shots" role="group" aria-label="Pictures" tabindex="0">
+                                <figure>
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src="./img/league-this-week.webp"
+                                        width="390"
+                                        height="640"
+                                        alt="This week on a phone: the matchup with each team's projected points and your chance to win, then what to do now."
+                                    />
+                                    <figcaption><b>This week</b></figcaption>
+                                </figure>
+                                <figure>
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src="./img/league-lineup.webp"
+                                        width="390"
+                                        height="640"
+                                        alt="Lineup on a phone: the matchup, your chance to win, and the first change to make with the points it adds."
+                                    />
+                                    <figcaption><b>Lineup</b></figcaption>
+                                </figure>
+                                <figure>
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src="./img/league-waivers.webp"
+                                        width="390"
+                                        height="640"
+                                        alt="Waivers on a phone: players to add, each with the player to drop, a bid and the points it adds."
+                                    />
+                                    <figcaption><b>Waivers</b></figcaption>
+                                </figure>
+                            </div>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Choose your league, and keep ESPN up to date</summary>
+                        <div>
+                            <p>
+                                <strong>Sleeper:</strong> type your username, press
+                                <b class="ui">Find my leagues</b> and pick one.
+                                <b class="ui">Switch league</b>, or the league's name at the top on
+                                a phone, changes it. With two leagues or more,
+                                <b class="ui">All your leagues</b> there shows what each one needs.
+                                <strong>ESPN:</strong> open your league on ESPN in Chrome with the
+                                extension signed in.
+                            </p>
+                            <p>
+                                Rosters and projections are from the last read; injury news is
+                                newer. While Chrome runs, the extension reads your leagues again
+                                every half hour (every quarter hour on game days). Open each league
+                                once a season, or when the extension's settings say it stopped. Its
+                                settings have a Stop button for each league, and a switch, off at
+                                first, that keeps this going when Chrome is closed.
+                            </p>
+                        </div>
+                    </details>
+                    <ul class="plain">
+                        <li>
+                            <strong>This week:</strong> what to change now, with the kickoff to
+                            beat, and your starters.
+                        </li>
+                        <li>
+                            <strong>Lineup:</strong> your chance to win and the changes to make.
+                            <b class="ui">See both lineups</b> puts the two teams side by side. It
+                            never changes your lineup.
+                            <details class="more">
+                                <summary>Live scores, rain and auto-subs</summary>
+                                <div>
+                                    <p>
+                                        Once games start, each row shows the player's real points.
+                                        With rain forecast, quarterbacks, receivers and tight ends
+                                        count for 10% less (running backs 5%). In a Sleeper league
+                                        with auto-subs, it names whom to put in for a Questionable
+                                        starter. You set that in Sleeper's app, and Handcuff can't
+                                        see which subs you have named.
+                                    </p>
+                                </div>
+                            </details>
+                        </li>
+                        <li>
+                            <strong>Waivers:</strong> who to add and drop and when a claim runs, and
+                            a defense for the week. It never makes a claim for you.
+                        </li>
+                        <li>
+                            <strong>Trades:</strong> what a trade is worth to each team over the
+                            rest of the regular season. <b class="ui">Find a trade</b> lists offers
+                            worth making. Nothing is sent to your league.
+                        </li>
+                    </ul>
 
-            <h2 id="sign-in">2. Sign in and check your setup</h2>
-            <p>
-                Right after you install it, Handcuff opens its settings page. You can open it again
-                any time from its button in the toolbar. In the season, your ESPN league page works
-                as well as a draft room: open it and a note in the corner says whether Handcuff read
-                the league.
-            </p>
-            <figure>
-                <img
-                    loading="lazy"
-                    decoding="async"
-                    src="./img/settings-welcome.png"
-                    width="420"
-                    height="720"
-                    alt="The settings page: a welcome note, then numbered steps. 1, Sign in, with a Sign in with Google button. 2, Check your setup, with a Check my setup button."
-                />
-                <figcaption>The settings page right after installing.</figcaption>
-            </figure>
-            <ol>
-                <li>
-                    <strong>Sign in</strong> the way the page asks: with the Google account you were
-                    invited with, or by pasting your access key (it starts with otc_) and pressing
-                    <strong>Save key</strong>.
-                </li>
-                <li>
-                    <strong>Check my setup</strong> makes sure the server answers and lets you in.
-                    It runs by itself after you sign in or save a key. When it says
-                    <strong>Ready</strong>, you're set.
-                </li>
-            </ol>
-            <p>
-                That check doesn't try a draft room. To know that one works on your computer, join a
-                <a href="#draft">mock draft</a> for a few picks: the Get ready list on the
-                <a href="/app/board/">Board</a> then says that it was read.
-            </p>
-            <p>
-                If the toolbar button ever shows a <strong>!</strong>, click it. The
-                <strong>Needs a look</strong> box at the top of the settings page says what to do,
-                such as signing in again, opening an ESPN league once, or reloading the extension
-                after an update. Nothing else needs you: when everything is fine the mark goes away
-                by itself.
-            </p>
-
-            <h2 id="draft">3. In the draft room</h2>
-            <p>
-                Open your draft room as you normally would. The panel appears on the right side of
-                the page by itself. Mock drafts work too, and are the best way to try Handcuff
-                before your real draft.
-            </p>
-            <ul>
-                <li>
-                    <strong>Sleeper:</strong> open the draft page (its address looks like
-                    sleeper.com/draft/nfl/…). The first time, the panel asks which team is yours:
-                    choose it, and it remembers. In a mock draft the teams have no names, so count
-                    your column on the board: the third column is Team 3.
-                </li>
-                <li>
-                    <strong>ESPN:</strong> join the draft room from your league page. The panel
-                    finds your team from the room. It reads your league's settings with your ESPN
-                    login, which stays in your browser.
-                </li>
-            </ul>
-            <figure class="panel">
-                <img
-                    loading="lazy"
-                    decoding="async"
-                    src="./img/panel-choose-team.png"
-                    width="414"
-                    height="828"
-                    alt="The panel before a team is chosen, asking Which team is yours? with a button for each team in the draft."
-                />
-                <figcaption>
-                    On Sleeper, choose your team once. (All pictures use made-up numbers.)
-                </figcaption>
-            </figure>
-            <p>
-                The arrow at the top of the panel folds it into a small button at the bottom right
-                of the page. Click that button to open it again.
-            </p>
-
-            <h2 id="panel">4. Reading the panel</h2>
-            <p>
-                The top of the panel shows whose turn it is and the pick clock. When it's your turn,
-                it turns amber and says <strong>You're on the clock</strong>. Below it are three
-                tabs. A fourth, Report, appears when the draft is over.
-            </p>
-            <p>
-                A tag beside a name (<strong>IR</strong>, <strong>PUP</strong>,
-                <strong>Out</strong>, <strong>Doubtful</strong>, <strong>Suspended</strong> or
-                <strong>Questionable</strong>) is the player's injury status. Tap it, or point at
-                it, to see what it has meant. The tag is for your information: it does not itself
-                change any number or the order of the advice. If your league has scoring rules the
-                projected points leave out, the panel names them.
-            </p>
-            <p>
-                The bar at the bottom of the panel shows how full your team is and what it still
-                needs (for example <strong>Need RB, WR</strong>). Tap it to open
-                <strong>My team</strong>: your starters, then your bench, with
-                <strong>Close</strong> to go back. If it follows the wrong team, press
-                <strong>Not my team?</strong> at the bottom of that sheet and choose yours.
-            </p>
-            <p>
-                To check a player who is not near the top, type part of his name in the
-                <strong>Find a player</strong> box on the Advice tab (or pick a position). It shows
-                him with his true rank, or says who took him and when, and it never moves the best
-                pick; <strong>Clear</strong> puts the list back.
-            </p>
-            <h3>Advice</h3>
-            <figure class="panel">
-                <img
-                    loading="lazy"
-                    decoding="async"
-                    src="./img/panel-advice.png"
-                    width="414"
-                    height="828"
-                    alt="The Advice tab: the best pick now, with its position, projected points, team value and plain-word reasons, then a list of other options with how far behind the best they are and the chance each is still there at your next pick, and the My team bar at the bottom."
-                />
-                <figcaption>The Advice tab when you're on the clock.</figcaption>
-            </figure>
-            <ul>
-                <li>
-                    Before your turn the top card is headed <strong>Plan for</strong> and your next
-                    pick's number: it is the advice as things stand, and it changes as others pick.
-                    It is a <strong>first look</strong>: the top three, each with the chance he is
-                    still there at your pick, and the first player likely to last (75% or more) is
-                    marked <strong>Likely still there</strong>. If none of the three is likely to
-                    last, one later player who is is added. On your turn the rest of the draft is
-                    checked, which can put another of them first. When the player at the top of your
-                    list is taken, a line says who took him and at which pick.
-                </li>
-                <li>
-                    <strong>Best pick now</strong> is the player who adds the most to your team if
-                    you take him now, with the reasons in plain words. When the players just behind
-                    him are too close to tell apart (within 3 points a season for the check of the
-                    whole draft, 1 point for a quick answer), the card says
-                    <strong>Toss-up with</strong> and their names: any of them is a good pick, so
-                    choose on what you know that the numbers don't.
-                </li>
-                <li>
-                    <strong>Team value</strong> is how much the pick adds to your team's season, in
-                    fantasy points. It counts the players you could still get later, so a player who
-                    will surely last to your next pick is worth little now.
-                </li>
-                <li>
-                    <strong>Other options</strong> shows how far behind the best pick each one is
-                    (<strong>vs best</strong>) and the chance he is still there at your next pick.
-                </li>
-            </ul>
-            <h3>Who lasts</h3>
-            <figure class="panel">
-                <img
-                    loading="lazy"
-                    decoding="async"
-                    src="./img/panel-who-lasts.png"
-                    width="414"
-                    height="828"
-                    alt="The Who lasts tab: a list of players with the usual pick each one goes at and the chance each is still available at your next pick."
-                />
-                <figcaption>The Who lasts tab.</figcaption>
-            </figure>
-            <p>
-                Every player's chance to still be there at your next pick, and the one after. Use it
-                to see whether you can wait on a player.
-            </p>
-            <h3>Opponents</h3>
-            <figure class="panel">
-                <img
-                    loading="lazy"
-                    decoding="async"
-                    src="./img/panel-opponents.png"
-                    width="414"
-                    height="828"
-                    alt="The Opponents tab: the teams that pick before your next turn, what each has drafted, and buttons to say whether a manager is there or on autopick."
-                />
-                <figcaption>The Opponents tab.</figcaption>
-            </figure>
-            <p>
-                The teams that pick before your next turn: what they have drafted, who is likely on
-                autopick, and the likeliest picks of the team on the clock. If you know a manager is
-                away (or there in person), press <strong>On autopick</strong> or
-                <strong>Here</strong> on their row; <strong>Auto</strong> lets Handcuff judge from
-                their picks. In a league with past drafts, each manager's habits from those drafts
-                show under their name.
-            </p>
-            <p>
-                The guesses come from how people draft, and get better as the draft goes on and each
-                manager shows their habits. They are chances, not promises.
-            </p>
-            <h3>Report, after the draft</h3>
-            <p>
-                When the board is full, a Report tab opens by itself. Every team gets a grade, a
-                projected season (points, with the range 80% of seasons fall in), and its chance to
-                make the playoffs and win the title, from 2,000 simulated seasons that use your
-                league's own schedule and playoff settings. Grades compare the teams in your league
-                with each other. If you followed the advice, read your own grade as a bit generous:
-                it is judged by the same projections the advice picks by, and the tab says by how
-                much. Share my grade makes a picture of your own grade to copy or save; no other
-                team is on it.
-            </p>
-            <h3>Auctions</h3>
-            <p>
-                In an auction draft the Advice tab becomes a price list.
-                <strong>Worth to you</strong> is what a player adds to your team, in dollars.
-                <strong>Likely</strong> is what the room will probably pay, and
-                <strong>Bid up to</strong> is the most worth paying.
-                <strong>On the block</strong> shows the player being bid on with a verdict, and
-                <strong>Nominate</strong> lists players the others will likely pay more for than
-                they are worth to you, so naming them drains rival budgets.
-            </p>
-            <h3>Extra notes in the panel</h3>
-            <ul>
-                <li>
-                    <strong>News</strong> badge: between picks the server may check fresh news on a
-                    player near your pick and show what it found, with links. It does not change any
-                    number. These checks cost money, so they are off unless the server's owner turns
-                    them on.
-                </li>
-                <li>
-                    <strong>Keeper league</strong> note: before a keeper draft, the panel links to
-                    the Keepers page (below).
-                </li>
-            </ul>
-
-            <h2 id="phone">5. On a phone</h2>
-            <p>
-                For a Sleeper draft on a phone, open Handcuff on the web, sign in (or enter your
-                access key), paste the draft's link and press <strong>Follow the draft</strong>. If
-                your Sleeper league is saved here, press <strong>Follow</strong> and its name
-                instead. You get the same panel, full screen.
-            </p>
-            <p>
-                For an ESPN draft, join the draft room on your computer with the extension on, then
-                open Handcuff on the web on your phone, signed in to the same account (or with the
-                same access key). <strong>Your ESPN draft is live. Follow it</strong> appears above
-                the Sleeper box: tap your league. If you reload the draft room, the phone finds the
-                draft again by itself. The computer must stay open in the draft room: the phone gets
-                the picks through it.
-            </p>
-            <p>
-                If your draft doesn't appear, press <strong>Look again</strong>. If the phone stops
-                getting picks, reload the page and tap your league again.
-            </p>
-            <p><a href="/app/">Open Handcuff on the web</a></p>
-            <figure class="panel">
-                <img
-                    loading="lazy"
-                    decoding="async"
-                    src="./img/phone-setup.png"
-                    width="390"
-                    height="700"
-                    alt="The web page on a phone: a box for the draft link or number, the account you are signed in with, a Follow the draft button, and links to Your league this week and Get ready for a draft."
-                />
-                <figcaption>The web page on a phone.</figcaption>
-            </figure>
-
-            <h3 id="add-to-phone">Keep it on your phone</h3>
-            <p>
-                Added to your Home Screen, Handcuff opens full screen from its own icon. On iPhone
-                it is also what makes kickoff alerts possible. Sign in first, then add it: your
-                sign-in comes along.
-            </p>
-            <p><strong>iPhone and iPad</strong></p>
-            <ol>
-                <li>
-                    In Safari, tap <strong>Share</strong> (on newer iPhones it is behind the
-                    <strong>•••</strong> button).
-                </li>
-                <li>
-                    Choose <strong>Add to Home Screen</strong>, then <strong>Add</strong>. Leave
-                    <strong>Open as Web App</strong> on.
-                </li>
-                <li>
-                    Open Handcuff from your Home Screen. If it asks, sign in once there (with an
-                    access key, enter your key once more).
-                </li>
-            </ol>
-            <p>Don't see Share? You may be inside another app. Open the page in Safari.</p>
-            <p><strong>Android</strong></p>
-            <p>
-                Press <strong>Add to home screen</strong> on the League page's card, if it offers
-                one. Otherwise open the browser's menu and choose
-                <strong>Add to Home screen</strong>.
-            </p>
-
-            <h2 id="before">6. Before the draft</h2>
-            <p>
-                The menu (along the bottom on a phone, at the top on a computer) has League, Draft,
-                Prep, Results and Account; on a computer it has Guide too. Prep and Results are
-                groups: each page in them is still its own page, and a row of links under the header
-                moves between them. A footer has the rest (Guide, Dynasty trades, What's new,
-                privacy, terms and how to reach us). Pages that use your account show a
-                <strong>Sign in with Google</strong> button (use the Google account you were invited
-                with), with "Use an access key instead" under it, and bring you back to the same
-                page after. A browser sign-in ends after 30 days unused, so you may see it again
-                later.
-            </p>
-            <h3>Prep</h3>
-            <p>
-                Board, Practice, Keepers, Scouting and Sheet share one
-                <strong>Your league</strong> box at the top, so you set the league once. Press
-                <strong>Change</strong> to edit it, or open <strong>Fill in from a league</strong>:
-                <strong>Use ESPN league…</strong> for a league the extension has read (it also fills
-                in your draft spot from ESPN's draft order), or a Sleeper league's link or username.
-                If the box says a league's settings were not read, press
-                <strong>Fill in from this league</strong>. Where your draft spot isn't known, the
-                Sheet is made for the 1st pick until you choose your spot.
-            </p>
-            <ul>
-                <li>
-                    <a href="/app/board/">Board</a>: before the draft, every player in value tiers
-                    for your scoring and league size (in an auction with prices, before a rookie
-                    draft the rookies), the players other managers take much later or earlier than
-                    we would (bargains and overpriced), whose average pick has moved in the last
-                    week, and your own tags and notes, which show as badges in the draft panel. The
-                    <strong>My notes</strong> tab can <strong>Save my notes to a file</strong> and
-                    <strong>Load notes from a file</strong>, so they survive if the server's copy is
-                    ever lost. In your league's row, <strong>to do</strong> opens the list of what
-                    is done and what is left before your draft.
-                </li>
-                <li>
-                    <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
-                    against computer teams, with the live panel helping you. Pick the settings
-                    yourself, give a Sleeper league's link, or choose an ESPN league you have opened
-                    with the extension. With a Sleeper league, the computer teams draft like your
-                    real leaguemates did in past drafts.
-                </li>
-                <li>
-                    <a href="/app/keepers/">Keepers</a>: list the players you could keep with the
-                    round (or price) each would cost, or fill them in from your Sleeper league. For
-                    each player, <strong>Surplus</strong> is what he adds over the best player you
-                    could expect at that pick, in season points (in an auction: what a room would
-                    pay for him, less his keeper price, in dollars).
-                    <strong>Chance still there</strong>
-                    is the chance he would last to that pick anyway. Players kept together are
-                    weighed together, so the best set can differ from the top surpluses.
-                </li>
-                <li>
-                    <a href="/app/scouting/">Scouting</a>: before the draft, what each leaguemate
-                    has done in this league's past drafts (only the habits that repeat from year to
-                    year, such as when they take a kicker or defense) and, for Sleeper, who they are
-                    likely to take in rounds 1 and 2. Sleeper: paste the league. ESPN: open your
-                    league page with the extension and it sends the past drafts.
-                </li>
-                <li>
-                    <a href="/app/cheatsheet/">Cheat sheet</a>: a one-page printout in case your
-                    screen or connection fails mid-draft: tiers by position, who should still be
-                    there at each of your picks, and in an auction what to pay.
-                </li>
-            </ul>
-            <h3>Results</h3>
-            <ul>
-                <li>
-                    <a href="/app/stats/">How it did</a> (the Stats page): how well the advice and
-                    the pick guesses did on real past drafts.
-                </li>
-                <li>
-                    <a href="/app/strategies/">Strategies</a>: popular draft strategies (Robust RB,
-                    late quarterback, early tight end and more), each tested on real drafts against
-                    the advice, with a verdict.
-                </li>
-                <li>
-                    <a href="/app/rewind/">Your past draft</a> (Sleeper): replay one of your past
-                    drafts with the advice in your seat, and compare the two teams on how the season
-                    really went. Everyone else keeps their real picks.
-                </li>
-            </ul>
-            <h3>Also in the footer</h3>
-            <ul>
-                <li>
-                    <a href="/app/dynasty/">Dynasty trades</a>: values for dynasty players and
-                    rookie picks, and a trade checker. Pick your league's format (1 QB or
-                    superflex), put players and picks on each side, and it says which side gets more
-                    and how often a lead that size held up on past seasons. A value is the points
-                    above a starter over three seasons; under a 10% lead it calls the trade about
-                    even. It has not been checked against real trades.
-                </li>
-            </ul>
-
-            <h3 id="share">Sharing an ESPN league's past&nbsp;drafts</h3>
-            <p>
-                Sharing lets the pick guesses start from how your ESPN leaguemates drafted before.
-                Open your league on ESPN in Chrome with the extension signed in, press
-                <strong>Share past drafts</strong> at the bottom right, read what is sent, and press
-                <strong>Share</strong>. It saves the finished drafts of this season and up to three
-                earlier ones, without anyone's name. It needs your own account, not a shared access
-                key. The drafts include your leaguemates' picks, so only share if your league is
-                fine with it. To remove them, press the same button and
-                <strong>Delete them</strong>, or use <a href="/app/account/">your account page</a>.
-            </p>
-
-            <h2 id="league">7. The League page, during the season</h2>
-            <p>
-                <a href="/app/league/">The League page</a> looks at your league's season. Choose
-                Sleeper or ESPN. For Sleeper, type your Sleeper username and press
-                <strong>Find my leagues</strong>, then pick your league (or paste its link instead);
-                every tab then uses that league, and its name stays on top. To change it, press
-                <strong>Switch league</strong>. For ESPN, open your league on ESPN (your team or the
-                league home) in Chrome with the extension signed in; it sends the league to
-                Handcuff, and a note in the corner of the ESPN page says so. If you open the league
-                before signing in to the extension, the note says to sign in, and the league is sent
-                as soon as you do. The Handcuff toolbar button on a league page says when the league
-                was last read. Unless it says otherwise, every number is
-                <strong>starting-lineup points</strong>: what a team's best lineup scored, with an
-                open spot filled by a typical waiver pickup.
-            </p>
-            <p>
-                The buttons under the league name are <strong>This week</strong>,
-                <strong>Lineup</strong>, <strong>Waivers</strong>, <strong>Trades</strong> (the
-                trade analyzer) and <strong>More</strong>. More opens a list of the other pages in
-                two groups, the race for the title and looking back, each with a line on what it
-                answers; pick one and press <strong>‹ More</strong> to go back to the list. The page
-                opens on This week.
-            </p>
-            <p>
-                Before a league's draft, the This week, Lineup, Waivers and Trades buttons show a
-                card instead. It says how many days are left, once your league has set a date, with
-                <strong>Practice in this league</strong>. On draft day a Sleeper league also has
-                <strong>Follow this league's draft</strong>. The tabs start working with week 1.
-                Once the season is over, This week becomes <strong>Off-season</strong>: how your
-                season ended, and what to do until kickoff.
-            </p>
-            <p>
-                An ESPN league's rosters and projections are from the last time you opened it on
-                ESPN. Injury news is newer: it comes from Sleeper, and players whose status changed
-                since then are marked. After you open a league once, the extension also keeps
-                reading it in the background while Chrome is running (every half hour, every quarter
-                hour on game days), so you rarely need to open it again. Open each league once every
-                season, or if the extension's settings say it stopped. The extension's settings page
-                lists these leagues, with a Stop button for each and a switch for all of them. A
-                second switch there, off at first, keeps this going when Chrome is closed: Chrome
-                then starts when you sign in to your computer and stays in the tray. Turning it off
-                restores the usual way.
-            </p>
-            <ul>
-                <li>
-                    <strong>Waivers</strong>: who to add and drop this week, from projected points
-                    over the next few weeks, and the players Sleeper managers are adding fastest. A
-                    separate list suggests a defense to stream for this week only, from the betting
-                    line. It suggests no kicker for the week. News alerts at the top list your
-                    injured and questionable players and what each costs you over the weeks left. It
-                    never makes a claim for you.
-                </li>
-                <li>
-                    <strong>This week</strong>: everything to do now on one screen, from the Lineup
-                    and Waivers pages: lineup fixes and changes first, then up to three pickups and
-                    a defense to stream, each with its points and, for lineup changes, the kickoff
-                    to beat. It adds no advice of its own: each row opens the page it came from. A
-                    pickup that would drop a player a lineup change starts is left off, and the page
-                    says to see Waivers. Under the list, the Lineup and the Waivers there is a link
-                    to your league's team page on ESPN or Sleeper, where you make the change.
-                </li>
-                <li>
-                    <strong>Lineup</strong>: your chance to beat this week's opponent, any empty or
-                    injured starter, and the changes to make. A riskier or safer player is suggested
-                    only when that really raises your chance. Once games start it counts the real
-                    scores, locks whoever has played and updates the odds when you refresh. The odds
-                    are estimates, and it never changes your lineup. At a game with rain forecast,
-                    quarterbacks, receivers and tight ends count for 10% less (running backs 5%),
-                    and a note on the tab says so. It only tips a close call; rain at an indoor game
-                    or a roof that is closed changes nothing. In a Sleeper league with auto-subs on,
-                    an <strong>Auto-subs</strong> card names whom to put in for a Questionable
-                    starter, so he goes in by himself if the starter is ruled out. You set it in
-                    Sleeper's phone app: Handcuff can't see which subs you have already named.
-                </li>
-                <li>
-                    <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
-                    the league's real weeks with and without it. A trade's <strong>gap</strong> is
-                    how far apart the two sides came out.
-                </li>
-                <li>
-                    <strong>What if</strong>: switch trades off to see how the standings would look
-                    without them.
-                </li>
-                <li>
-                    <strong>Lineup regret</strong>: the points each team left on its bench, and the
-                    losses its best lineup would have won.
-                </li>
-                <li>
-                    <strong>Luck</strong>: a team's real wins minus the wins its scores earned,
-                    where each week a team's score is played against every other team's. Positive
-                    means the schedule handed it wins its scores didn't earn.
-                </li>
-                <li>
-                    <strong>Season recap</strong>: awards such as best and worst trade, best pickup,
-                    most active manager and draft steal, ready to copy as text.
-                </li>
-                <li>
-                    <strong>Managers</strong>: each manager's habits (trades, pickups, lineup
-                    accuracy) and badges for clear leaders. Lineup accuracy is points started over
-                    the points of the best lineup the roster allowed.
-                </li>
-                <li>
-                    <strong>Week recap</strong>: what happened in the last finished week: the lead
-                    game and every other game in a few sentences, the awards, the power ranks and
-                    the game to watch next. "Copy for the group chat" puts a short version (under
-                    700 characters) on your clipboard; "Copy for your own AI" copies the week's
-                    facts and instructions for an assistant you already use (the team and player
-                    names go with it). The sentences are fixed wordings filled from the week's
-                    numbers: no model, no cost. Only finished weeks, with the team names managers
-                    gave.
-                </li>
-                <li>
-                    <strong>Rivalries</strong>: your record, streak and points against each
-                    leaguemate over the seasons the server could read, plus the five closest games
-                    and the five biggest blowouts. Regular season only; games with managers who left
-                    the league are not counted.
-                </li>
-                <li>
-                    <strong>Playoff odds</strong>: each team's chance of making the playoffs and of
-                    winning the title after every week, from the points scored so far and the
-                    league's schedule.
-                </li>
-                <li>
-                    <strong>Draft vs reality</strong>: each team's draft graded on the real season.
-                    <strong>Over expected</strong> is what its picks returned minus what the same
-                    draft slots returned across the league; an average draft is a B.
-                </li>
-                <li>
-                    <strong>Power rankings</strong>: teams ranked by their record against everyone
-                    (how many of the other teams each would have beaten each week), with recent
-                    weeks counting more.
-                </li>
-                <li>
-                    <strong>Your dynasty roster</strong>: its worth over coming seasons (Sleeper
-                    dynasty leagues only).
-                </li>
-                <li>
-                    <strong>Trades</strong>: pick the players each team would give and see what the
-                    trade is worth to each team, in projected points over the rest of the regular
-                    season: the change in the projected points of its best starting lineup. Nothing
-                    is sent to your league. When there are offers worth making,
-                    <strong>Find a trade</strong> lists them. Near your league's trade deadline, the
-                    tab says when trades close.
-                </li>
-            </ul>
-
-            <h3 id="guillotine">Guillotine leagues</h3>
-            <p>
-                Handcuff recognizes ESPN guillotine (Knockout) leagues and Sleeper Chopped leagues.
-                What if, Luck, Rivalries, Playoff odds and Power rankings need head-to-head games.
-                In their place More has <strong>Who's left</strong>: every team, and the week it
-                went out. There are no trade ideas either. A league whose commissioner runs the
-                rules by hand is not recognized. Teams that are out are left out: their players
-                count as free. Once you are out, This week says how it ended, and there is no
-                lineup, move or alert.
-            </p>
-            <p>
-                <strong>Bids.</strong> In an ESPN Knockout league with FAAB money, while two or more
-                teams are still in and yours is one of them, the Waivers tab bids by a fixed rule:
-                it adds the free player who lifts your best lineup most over the weeks left (over
-                this week and the next three while more than six teams are in), bids a quarter of
-                your money left if he adds two or more points a week and $1 otherwise, and does that
-                up to three times. On made-up leagues it won more titles than the usual moves. On
-                replays of real 2025 Sleeper Chopped leagues it won more titles than the early bids
-                those managers really made, but real managers who bid this way did not win more, so
-                it has not been shown to beat active managers in real life. On Sleeper Chopped
-                leagues, and on ESPN leagues without FAAB money or once you are out, the moves are
-                the usual ones, which are also not shown to beat active managers, so don't lean on
-                their bids.
-            </p>
-
-            <h2 id="alerts">8. Phone alerts</h2>
-            <p>
-                Handcuff can send a message to your phone shortly before a kickoff, only when your
-                lineup needs a change: a starter who is out or on a bye, or a swap worth a point or
-                more. If a league couldn't be read, a message says its lineup wasn't checked, so
-                silence means nothing needed doing. It works for Sleeper and ESPN leagues, costs
-                nothing, and never changes your lineup itself.
-            </p>
-            <ol>
-                <li>
-                    On your phone, open <a href="/app/league/">the League page</a>, signed in, and
-                    stay on the <strong>Lineup</strong> tab.
-                </li>
-                <li>
-                    iPhone or iPad only: Apple only allows alerts from an app on your Home Screen.
-                    Sign in first, then add it: your sign-in comes along. The
-                    <strong>Phone alerts</strong> card shows the steps: Share, Add to Home Screen,
-                    then open Handcuff from there. It opens on your league. If it asks, sign in once
-                    there (with an access key, enter your key once more).
-                </li>
-                <li>
-                    Press <strong>Turn on alerts</strong>. That one tap also covers every league you
-                    play in this season, up to ten, and a league you join later is added by itself.
-                </li>
-                <li>Press <strong>Send a test alert</strong> to see one arrive.</li>
-            </ol>
-            <p>
-                <a href="/app/account/#alerts">Your Account page</a> has
-                <strong>Phone alerts</strong> all year, also before your draft and after the season,
-                with one switch for each kind: <strong>Before kickoff and Saturday evening</strong>,
-                <strong>Waivers and trade deadline</strong> (the evening before your league's waiver
-                claims run, on game days, and two days before your trade deadline),
-                <strong>Week recap</strong> (Tuesday) and <strong>Before my drafts</strong> (the day
-                before and an hour before). Under them, untick a league to leave it out, or switch
-                <strong>All my leagues</strong>. To turn every alert off, press
-                <strong>Turn off alerts</strong>, or <strong>Turn off on all phones</strong> if you
-                have more than one. On the League page's Lineup tab,
-                <strong>Alert me before kickoff for this league</strong> turns the league shown on
-                and off.
-            </p>
-            <p>What you get:</p>
-            <ul>
-                <li>
-                    <strong>Before each kickoff</strong>, a message for what locks then, and one
-                    reminder a little later if the change is still open. Tapping it opens that
-                    league's Lineup tab.
-                </li>
-                <li>
-                    <strong>Saturday evening</strong>, once, about 8 PM Eastern: the changes to make
-                    for Sunday, all in one message, when the final injury reports are out. Nothing
-                    to change means no message. If an ESPN league hasn't been read this week, it
-                    asks you to open it before Sunday.
-                </li>
-                <li>With two or more leagues on, each league's lines come under its name.</li>
-                <li>
-                    For an ESPN league the message ends with when the extension last read the
-                    league. After you change your lineup on ESPN, open the league once more so the
-                    next message knows. The extension keeps ESPN leagues up to date while Chrome is
-                    running; if a league needs a visit, the toolbar <strong>!</strong> says so.
-                </li>
-            </ul>
-            <p>
-                On past Sleeper leagues, checking your lineup before every kickoff beat managers who
-                check often by about 0.9 points a week (about half that under ESPN's lineup spots).
-                That is a small, tested gain for the lineup only, not for the draft, waivers or
-                trades, and it needs you to act on the messages.
-            </p>
-            <h2 id="trust">9. Which numbers are tested</h2>
-            <p>
-                Some numbers were checked against what really happened in past seasons. Others only
-                describe what already happened. Both are useful, but only the first kind is a
-                forecast you can lean on.
-            </p>
-            <ul>
-                <li>
-                    <strong>Tested on real past drafts and seasons:</strong> the lineup advice and
-                    phone alerts (a small gain, see Phone alerts), the pick advice (compared with
-                    real managers of any skill, all seasons together; not shown against sharp
-                    drafters), the chances in Who lasts and Opponents, the Report tab's playoff odds
-                    (they came true at about the rates they said), the weekly playoff odds, the
-                    trade analyzer (on 8,116 real trades with a clear winner it named the side that
-                    gained more 60% of the time, so far from a sure call), the keeper surplus (it
-                    tracked what keeping really gained clearly better than "round kept minus ADP":
-                    correlation 0.50 against 0.23), the strategy verdicts, and power rankings (they
-                    predicted the rest of the season better than the win-loss record, though no
-                    better than total points). The <a href="/app/stats/">Stats</a> and
-                    <a href="/app/strategies/">Strategies</a>
-                    pages show the numbers.
-                </li>
-                <li>
-                    <strong>Not shown to beat sharp managers:</strong> the Waivers tab's add and
-                    drop moves. Check the news before you claim. The defense stream did well on past
-                    seasons, but the gain is small and it uses default scoring, not your league's.
-                </li>
-                <li>
-                    <strong>Hindsight, not forecasts:</strong> Trades and pickups, What if, Luck,
-                    Lineup regret, Season recap, Managers and Draft vs reality. They replay what
-                    happened using the best lineup each roster allowed, which nobody could have
-                    known at kickoff, so they judge results, not the decisions when they were made.
-                </li>
-            </ul>
-
-            <h2 id="trouble">10. If something is wrong</h2>
-            <ul>
-                <li>
-                    <strong>No panel on the page.</strong> Click Handcuff's toolbar button on that
-                    page. The settings page says whether you're in a draft room and, if not, where
-                    to find it. Then click Check my setup and reload the draft page.
-                </li>
-                <li>
-                    <strong>"Not signed in"</strong> in the panel. Your sign-in ended or your key
-                    was not accepted. Open the settings (the sliders button in the panel) and sign
-                    in again, or check the key.
-                </li>
-                <li>
-                    <strong>"Reconnecting" or "Offline".</strong> The panel lost the server. It
-                    tries again by itself; check your internet connection, or press Try again.
-                </li>
-                <li>
-                    <strong>"Reload needed".</strong> Handcuff was updated. Reload the draft page.
-                </li>
-                <li>
-                    <strong>"Not found".</strong> Check you are on the draft's own page, or that the
-                    link you pasted is the draft's (sleeper.com/draft/nfl/…), not the league's.
-                </li>
-                <li>
-                    <strong>The panel can't read the draft room.</strong> If the room changed and
-                    the panel stays stale, you can still use the advice: open
-                    <a href="/app/practice/">Practice</a>, choose
-                    <strong>I enter every pick</strong>, set your league and your draft spot, and
-                    start. Type each team's pick as it happens and press Enter (the page says who
-                    Enter takes first; <strong>Undo</strong> takes the last pick back). The panel on
-                    that page gives its advice on the board you make. Your picks are also kept in
-                    this browser, so if the server restarts the page offers to start again from
-                    them. Snake drafts only. If the panel says <strong>Behind</strong> for 20
-                    seconds, tap <strong>Go on by hand</strong> instead: it opens Practice in a new
-                    tab with the board the server already has, so you don't type the earlier picks,
-                    and the live draft keeps running. The picks you enter there are not kept in this
-                    browser: after a server restart, tap <strong>Go on by hand</strong> again.
-                </li>
-                <li>
-                    <strong>The server is down on draft night.</strong> The panel reconnects by
-                    itself when it comes back. Print the
-                    <a href="/app/cheatsheet/">Cheat sheet</a> the day before as a paper backup.
-                </li>
-                <li>
-                    <strong>The wrong team.</strong> Tap the My team bar at the bottom of the panel,
-                    then <strong>Not my team?</strong>, and choose yours.
-                </li>
-            </ul>
-            <p>
-                <strong>Not covered yet:</strong> Yahoo leagues, and defensive players (IDP). A
-                league that starts them still works, but you pick your defenders yourself.
-            </p>
-            <p>
-                Still stuck? Tell the person who invited you what the panel or the settings page
-                says. When the panel shows a problem, <strong>Copy diagnostics</strong> copies the
-                details to send them. Anything that looks wrong or off can also be sent from
-                <strong>Report a problem</strong>, at the bottom of every page. It shows exactly
-                what it sends before you press Send.
-            </p>
-            <h2 id="your-data">Your data</h2>
-            <p>
-                Handcuff only reads your draft and league pages, and never your Sleeper or ESPN
-                password. The <a href="/app/privacy/">privacy policy</a> says what it keeps and why,
-                and the <a href="/app/terms/">terms of use</a> cover the rest. To see what is kept
-                for your account, or to delete all of it, open
-                <a href="/app/account/">your account page</a>. To remove the extension, click
-                <strong>Remove</strong> on it at chrome://extensions.
-            </p>
-            <p class="updated">
-                Headlines use Barlow Condensed, under the
-                <a href="../fonts/OFL.txt">SIL Open Font License</a>.
-            </p>
+                    <details class="more">
+                        <summary>The pages under More</summary>
+                        <div>
+                            <ul>
+                                <li>
+                                    <strong>Week recap:</strong> last week, ready to copy for your
+                                    group chat or your own AI (names go with it).
+                                </li>
+                                <li><strong>Trades and pickups:</strong> each one graded.</li>
+                                <li>
+                                    <strong>What if:</strong> the standings without your league's
+                                    trades.
+                                </li>
+                                <li><strong>Lineup regret:</strong> points left on the bench.</li>
+                                <li>
+                                    <strong>Luck:</strong> real wins minus the wins the scores
+                                    earned.
+                                </li>
+                                <li><strong>Season recap:</strong> the season's awards.</li>
+                                <li><strong>Managers:</strong> each manager's habits.</li>
+                                <li>
+                                    <strong>Rivalries:</strong> your record against each leaguemate.
+                                </li>
+                                <li>
+                                    <strong>Playoff odds:</strong> chances of the playoffs and the
+                                    title.
+                                </li>
+                                <li>
+                                    <strong>Draft vs reality:</strong> each draft graded on the real
+                                    season.
+                                </li>
+                                <li>
+                                    <strong>Power rankings:</strong> record against everyone, recent
+                                    weeks counting more.
+                                </li>
+                                <li>
+                                    <strong>Your dynasty roster:</strong> its worth over coming
+                                    seasons (Sleeper only).
+                                </li>
+                            </ul>
+                            <p>
+                                Press <b class="ui">Share</b> on Rivalries or Playoff odds, or
+                                <b class="ui">Share my result</b> on the Week recap, to make a
+                                picture. Nothing leaves your device until you share, copy or save
+                                it.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Before the draft, and after the season</summary>
+                        <div>
+                            <p>
+                                Before the draft, the first tab is <b class="ui">Your draft</b>: it
+                                counts down and lists what to do. Lineup, Waivers and Trades open
+                                after it. Once the season is over, an
+                                <b class="ui">Off-season</b> tab shows how you finished and what
+                                comes next.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Guillotine leagues</summary>
+                        <div id="guillotine">
+                            <p>
+                                For ESPN Knockout and Sleeper Chopped leagues. More has
+                                <strong>Who's left:</strong> every team and the week it went out.
+                                Once you're out, This week says how it ended. A league whose
+                                commissioner runs the rules by hand is not recognized.
+                            </p>
+                            <p>
+                                <strong>Bids.</strong> Only for ESPN Knockout leagues with waiver
+                                money (FAAB). The bid rule won more titles than the usual moves on
+                                made-up leagues, but real managers who bid this way didn't win more,
+                                so don't lean on the bids.
+                            </p>
+                            <p>
+                                <a href="../guillotine/"
+                                    >Work out your chance of surviving the week</a
+                                >
+                            </p>
+                        </div>
+                    </details>
+                </section>
+                <section id="alerts" aria-labelledby="alerts-title">
+                    <div class="topic">
+                        <h2 id="alerts-title">Phone alerts</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        A message before kickoff, only when your lineup needs a change. It never
+                        changes your lineup.
+                    </p>
+                    <ol>
+                        <li>
+                            On your phone, sign in and open
+                            <a href="/app/account/#alerts">your Account page</a>. In the season, the
+                            <b class="ui">Lineup</b> tab has the same card.
+                        </li>
+                        <li>
+                            iPhone or iPad only: Apple only allows alerts from an app on your Home
+                            Screen. Sign in first, then add it: your sign-in comes along. The
+                            <b class="ui">Phone alerts</b> card shows the steps: Share, Add to Home
+                            Screen, then open Handcuff from there. If it asks, sign in there (or
+                            enter your key) once more. Then open Account again.
+                        </li>
+                        <li>
+                            Press <b class="ui">Turn on alerts</b>. That one tap also covers every
+                            league you play in this season, up to ten, and a league you join later
+                            is added by itself.
+                        </li>
+                        <li>Press <b class="ui">Send a test alert</b> to see one arrive.</li>
+                    </ol>
+                    <details class="more">
+                        <summary>What you get, and when</summary>
+                        <div>
+                            <ul>
+                                <li>
+                                    <strong>Before each kickoff:</strong> what locks then, with one
+                                    reminder.
+                                </li>
+                                <li>
+                                    <strong>Saturday evening,</strong> about 8 PM Eastern: Sunday's
+                                    changes in one message. If an ESPN league hasn't been read this
+                                    week, it asks you to open it before Sunday.
+                                </li>
+                                <li>If a league couldn't be read, a message says so.</li>
+                                <li>After changing your lineup on ESPN, open the league again.</li>
+                            </ul>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Choose which messages you get</summary>
+                        <div>
+                            <p>
+                                <a href="/app/account/#alerts">Your Account page</a> has a switch
+                                for each kind, all year:
+                                <b class="ui">Before kickoff and Saturday evening</b>,
+                                <b class="ui">Waivers and trade deadline</b> (the evening before
+                                claims run, Sunday and Monday night, and two days before the
+                                deadline), <b class="ui">Week recap</b> (Tuesday) and
+                                <b class="ui">Before my drafts</b> (the evening before and an hour
+                                before).
+                            </p>
+                            <p>
+                                Under them, untick a league to leave it out, or switch
+                                <b class="ui">All my leagues</b>. The Lineup tab has
+                                <b class="ui">Alert me before kickoff for this league</b>.
+                                <b class="ui">Turn off on all phones</b> stops everything.
+                            </p>
+                        </div>
+                    </details>
+                    <p class="quiet">
+                        On past Sleeper leagues, checking your lineup before every kickoff beat
+                        managers who check often by about 0.9 points a week (about half that under
+                        ESPN's lineup spots). That is a small gain, for the lineup only, and only if
+                        you act on the messages.
+                    </p>
+                </section>
+                <section id="install" aria-labelledby="install-title">
+                    <div class="topic">
+                        <h2 id="install-title">Install it</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        The extension is for Chrome (or Edge or Brave) on a computer, and only ESPN
+                        needs it.
+                    </p>
+                    <p><a class="go" href="/app/extension/">Get the extension</a></p>
+                    <ol>
+                        <li>
+                            Unzip it, and keep the <strong>Handcuff-…</strong> folder somewhere it
+                            will stay.
+                        </li>
+                        <li>
+                            In Chrome, go to
+                            <b class="ui" data-elsewhere>chrome://extensions</b> and switch on
+                            <b class="ui" data-elsewhere>Developer mode</b>.
+                        </li>
+                        <li>
+                            Click <b class="ui" data-elsewhere>Load unpacked</b> and choose the
+                            folder with manifest.json in it.
+                        </li>
+                    </ol>
+                    <p class="quiet">
+                        Chrome may warn about "developer mode extensions". That is expected.
+                    </p>
+                    <details class="more">
+                        <summary>Updating to a new version</summary>
+                        <div id="update">
+                            <p>
+                                Replace the folder's contents with the new zip's, click the reload
+                                arrow on Handcuff at chrome://extensions, then reload any draft
+                                page. A <strong>!</strong> on the toolbar button shows a day after a
+                                new one is ready. The web pages update by themselves.
+                            </p>
+                        </div>
+                    </details>
+                </section>
+                <section id="sign-in" aria-labelledby="sign-in-title">
+                    <div class="topic">
+                        <h2 id="sign-in-title">Sign in and check your setup</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        The extension opens its settings page after installing; its toolbar button
+                        opens it again.
+                    </p>
+                    <ol>
+                        <li>
+                            <b class="ui">Sign in</b> with the Google account you use for Handcuff.
+                        </li>
+                        <li>
+                            "Another server, or an access key", at the bottom, takes an access key
+                            (otc_…) instead: paste it and click Save.
+                        </li>
+                        <li>
+                            Press <b class="ui">Check my setup</b> if it hasn't run.
+                            <b class="ui">Ready</b> means you're set.
+                        </li>
+                    </ol>
+                    <p>
+                        To be sure that a draft room works too, join a mock draft for a few picks.
+                    </p>
+                    <details class="more">
+                        <summary>The Needs a look box</summary>
+                        <div>
+                            <p>
+                                A <strong>!</strong> on the toolbar button means this box says what
+                                to do. In the season, your ESPN league page also shows a note saying
+                                whether Handcuff read it.
+                            </p>
+                            <figure>
+                                <img
+                                    loading="lazy"
+                                    decoding="async"
+                                    src="./img/settings-welcome.webp"
+                                    width="420"
+                                    height="640"
+                                    alt="The settings page: a welcome note, then numbered steps. 1, Sign in, with a Sign in with Google button. 2, Check your setup, with a Check my setup button."
+                                />
+                                <figcaption>The settings page right after installing.</figcaption>
+                            </figure>
+                        </div>
+                    </details>
+                </section>
+                <section id="trust" aria-labelledby="trust-title">
+                    <div class="topic">
+                        <h2 id="trust-title">Which numbers are tested</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        Some numbers were checked against what really happened in past seasons.
+                        Others only describe what already happened. Only the first kind is a
+                        forecast.
+                    </p>
+                    <ul class="plain">
+                        <li>
+                            <strong>Tested on real past drafts and seasons:</strong> lineups and
+                            phone alerts, the pick advice and its chances, playoff odds, trades,
+                            keepers, strategies and power rankings.
+                            <details class="more">
+                                <summary>What each test showed</summary>
+                                <div>
+                                    <p>
+                                        The lineup advice and phone alerts (a small gain, see Phone
+                                        alerts), the pick advice (compared with real managers of any
+                                        skill, all seasons together; not shown against sharp
+                                        drafters), the chances in Who lasts and Opponents, the
+                                        Report tab's playoff odds (they came true at about the rates
+                                        they said), the weekly playoff odds, the trade analyzer (on
+                                        8,116 real trades with a clear winner it named the side that
+                                        gained more 60% of the time, so far from a sure call), the
+                                        keeper surplus (it tracked what keeping really gained better
+                                        than "round kept minus ADP"), the strategy verdicts, and
+                                        power rankings (they predicted the rest of the season better
+                                        than the win-loss record, though no better than total
+                                        points). The <a href="/app/stats/">Stats</a> and
+                                        <a href="/app/strategies/">Strategies</a> pages show the
+                                        numbers.
+                                    </p>
+                                </div>
+                            </details>
+                        </li>
+                        <li>
+                            <strong>Not shown to beat sharp managers:</strong> the Waivers tab's add
+                            and drop moves. Check the news before you claim. The weekly defense did
+                            well on past seasons, but the gain is small and it uses default scoring,
+                            not your league's.
+                        </li>
+                        <li>
+                            <strong>Hindsight, not forecasts:</strong> Trades and pickups, What if,
+                            Luck, Lineup regret, Season recap, Managers and Draft vs reality. They
+                            judge results, not the decisions when they were made.
+                        </li>
+                    </ul>
+                </section>
+                <section id="trouble" aria-labelledby="trouble-title">
+                    <div class="topic">
+                        <h2 id="trouble-title">If something is wrong</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <details class="more">
+                        <summary>The panel is missing, signed out or stuck</summary>
+                        <div>
+                            <p>
+                                No panel: click Handcuff's toolbar button on the draft page, press
+                                Check my setup and reload. Not signed in: open the settings (the
+                                sliders button in the panel) and sign in again. Reconnecting or
+                                Offline: check your internet, or press Try again. Reload needed:
+                                reload the draft page. Not found: use the draft's own link, not the
+                                league's. Wrong team: tap the My team bar, then
+                                <b class="ui">Not my team?</b>.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>The panel can't read the draft room</summary>
+                        <div>
+                            <p>
+                                Open <a href="/app/practice/">Practice</a>, choose
+                                <b class="ui">I enter every pick</b> and type each pick (<b
+                                    class="ui"
+                                    >Undo</b
+                                >
+                                takes one back). Snake drafts only; these picks are kept in this
+                                browser. If the panel says <b class="ui">Behind</b>, tap
+                                <b class="ui">Go on by hand</b> to start with the board so far;
+                                picks entered that way are not kept.
+                            </p>
+                        </div>
+                    </details>
+                    <details class="more">
+                        <summary>Handcuff is down on draft night</summary>
+                        <div>
+                            <p>
+                                It reconnects by itself. Print the
+                                <a href="/app/cheatsheet/">Cheat sheet</a> the day before.
+                            </p>
+                        </div>
+                    </details>
+                    <p>
+                        <strong>Not covered yet:</strong> Yahoo leagues, and defensive players
+                        (IDP). A league that starts them still works, but you pick your defenders
+                        yourself.
+                    </p>
+                    <p>
+                        Still stuck? Send <b class="ui">Report a problem</b>, at the bottom of every
+                        page: it shows what it sends first. <b class="ui">Copy diagnostics</b>
+                        copies the panel's details for whoever is helping you.
+                    </p>
+                </section>
+                <section id="your-data" aria-labelledby="your-data-title">
+                    <div class="topic">
+                        <h2 id="your-data-title">Your data</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <p>
+                        Handcuff only reads your draft and league pages, never your Sleeper or ESPN
+                        password. See the <a href="/app/privacy/">privacy policy</a> and
+                        <a href="/app/terms/">terms of use</a>.
+                        <a href="/app/account/">Your account page</a> shows what is kept and can
+                        delete it all. <b class="ui" data-elsewhere>Remove</b> at
+                        chrome://extensions takes the extension off.
+                    </p>
+                </section>
+                <p class="updated">
+                    Last updated December 25, 2026. Headlines use Barlow Condensed, under the
+                    <a href="../fonts/OFL.txt">SIL Open Font License</a>.
+                </p>
+            </div>
         </main>
-        <nav class="site-tabs" aria-label="Handcuff places">
-            <a href="/app/league/"
-                ><svg
-                    width="23"
-                    height="23"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="m13 19 6-6" />
-                    <path
-                        d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5"
-                    />
-                    <path
-                        d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586"
-                    />
-                    <path d="m16 16 4 4" />
-                    <path d="m19 21 2-2" />
-                    <path d="m5 14 4 4" />
-                    <path d="m5 21-2-2" />
-                    <path d="M7.5 16.5 4 20" /></svg
-                >League</a
-            >
-            <a href="/app/"
-                ><svg
-                    width="23"
-                    height="23"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M11 5h10" />
-                    <path d="M11 12h10" />
-                    <path d="M11 19h10" />
-                    <path d="M4 4h1v5" />
-                    <path d="M4 9h2" />
-                    <path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg
-                >Draft</a
-            >
-            <a href="/app/board/"
-                ><svg
-                    width="23"
-                    height="23"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                    <path
-                        d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
-                    />
-                    <path d="M12 11h4" />
-                    <path d="M12 16h4" />
-                    <path d="M8 11h.01" />
-                    <path d="M8 16h.01" /></svg
-                >Prep</a
-            >
-            <a href="/app/stats/"
-                ><svg
-                    width="23"
-                    height="23"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M16 7h6v6" />
-                    <path d="m22 7-8.5 8.5-5-5L2 17" /></svg
-                >Results</a
-            >
-            <a href="/app/account/"
-                ><svg
-                    width="23"
-                    height="23"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                >
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                    <path d="M16 3.128a4 4 0 0 1 0 7.744" />
-                    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                    <circle cx="9" cy="7" r="4" /></svg
-                >Account</a
-            >
-        </nav>
-        <footer class="site-foot" aria-label="More Handcuff pages">
-            <p class="site-mark">
-                <svg
-                    width="20"
-                    height="20"
-                    viewBox="12 12 72 72"
-                    fill="none"
-                    aria-hidden="true"
-                    focusable="false"
-                >
-                    <mask
-                        id="foot-otg-a"
-                        maskUnits="userSpaceOnUse"
-                        x="0"
-                        y="0"
-                        width="96"
-                        height="96"
-                    >
-                        <rect width="96" height="96" fill="white" />
-                        <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
-                    </mask>
-                    <g mask="url(#foot-otg-a)">
-                        <rect
-                            x="17"
-                            y="16"
-                            width="17"
-                            height="64"
-                            rx="8.5"
-                            fill="var(--ot-mark-starter, #ffb224)"
-                        />
-                        <rect
-                            x="62"
-                            y="16"
-                            width="17"
-                            height="64"
-                            rx="8.5"
-                            fill="var(--ot-mark-backup, #f6f1e6)"
-                        />
-                    </g>
-                    <mask
-                        id="foot-otg-b"
-                        maskUnits="userSpaceOnUse"
-                        x="0"
-                        y="0"
-                        width="96"
-                        height="96"
-                    >
-                        <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
-                        <path
-                            d="M41 48H55M44 44v8M52 44v8"
-                            stroke="black"
-                            stroke-width="2.6"
-                            stroke-linecap="round"
-                        />
-                    </mask>
-                    <rect
-                        x="24"
-                        y="30"
-                        width="48"
-                        height="36"
-                        fill="var(--ot-mark-starter, #ffb224)"
-                        mask="url(#foot-otg-b)"
-                    />
-                </svg>
-                Handcuff
-            </p>
-            <a href="/app/guide/" aria-current="page">Guide</a>
-            <a href="/app/dynasty/">Dynasty trades</a>
-            <a href="/app/privacy/">Privacy</a>
-            <a href="/app/terms/">Terms</a>
-            <a href="/app/privacy/#contact">Contact</a>
-            <a href="/app/new/">What's new</a>
-            <a href="/app/problem/?from=guide">Report a problem</a>
-        </footer>
+        <!--chrome:foot-->
+        <script type="module" src="../../site/chrome-main.tsx"></script>
     </body>
 </html>

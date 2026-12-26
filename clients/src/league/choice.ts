@@ -58,13 +58,14 @@ export function saveChoice(
   store.setItem(CHOICE_KEY, JSON.stringify(choice));
 }
 
-export type Platform = "sleeper" | "espn";
+export type Platform = "sleeper" | "espn" | "yahoo";
 /** The ESPN league picked last (the League and scouting pages share it). */
 export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
-const PLATFORM_KEY = "ontheclock.league.platform.v1";
+export const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
-  return store.getItem(PLATFORM_KEY) === "espn" ? "espn" : "sleeper";
+  const kept = store.getItem(PLATFORM_KEY);
+  return kept === "espn" || kept === "yahoo" ? kept : "sleeper";
 }
 
 export function savePlatform(
@@ -82,4 +83,56 @@ export function seenMark(token: string): string {
     hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;
   }
   return hash.toString(36);
+}
+
+/** A Yahoo league read with the person's own Yahoo connection: the server knows whose
+ * team it is, so the username kept with it only says "me". */
+const YAHOO_ME = "me";
+
+export const YAHOO_CHOICE_KEY = "ontheclock.league.yahoo.v1";
+
+/** The league number our server gives a Yahoo league: Yahoo's own is its last nine digits. */
+export const YAHOO_LEAGUE = /^\d{10,13}$/;
+
+export function loadYahooChoice(store: {
+  getItem(key: string): string | null;
+}): LeagueChoice | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(store.getItem(YAHOO_CHOICE_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+  const { leagueId, name } = (raw ?? {}) as { leagueId?: unknown; name?: unknown };
+  if (typeof leagueId !== "string" || !YAHOO_LEAGUE.test(leagueId)) return null;
+  const known = typeof name === "string" ? name.trim().slice(0, MAX_LEAGUE_NAME) : "";
+  return known === ""
+    ? { leagueId, username: YAHOO_ME }
+    : { leagueId, username: YAHOO_ME, name: known };
+}
+
+export function saveYahooChoice(
+  store: { setItem(key: string, value: string): void },
+  league: { readonly leagueId: string; readonly name: string },
+): void {
+  const { leagueId, name } = league;
+  store.setItem(YAHOO_CHOICE_KEY, JSON.stringify({ leagueId, name }));
+}
+
+/** The site's name, as the pages and buttons say it. */
+export const siteName = (platform: Platform): string => NAMES[platform];
+
+/** The platforms whose leagues the server reads itself, without the extension. */
+export type ServerRead = Exclude<Platform, "espn">;
+
+const NAMES: Record<Platform, string> = { sleeper: "Sleeper", espn: "ESPN", yahoo: "Yahoo" };
+
+/** The league chosen on a platform whose leagues the server reads itself. ESPN's comes
+ * from the extension instead (`espn-choice.ts`): `null`. */
+export function chosenLeague(
+  store: { getItem(key: string): string | null },
+  platform: Platform,
+): LeagueChoice | null {
+  if (platform === "yahoo") return loadYahooChoice(store);
+  return platform === "sleeper" ? loadChoice(store) : null;
 }

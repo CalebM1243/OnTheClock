@@ -8,12 +8,6 @@ import {
   type KeyValueStore,
 } from "./settings";
 
-/** Where the privacy notice of the server the extension talks to is, or of
- * Handcuff's own server when the saved address is not one it would use. */
-export function privacyHref(serverUrl: string): string {
-  return serverPageHref(serverUrl, "/app/privacy/");
-}
-
 /** A page (`path`) of the server the extension talks to, or of Handcuff's own server
  * when the saved address is not one it would use. */
 export function serverPageHref(serverUrl: string, path: string): string {

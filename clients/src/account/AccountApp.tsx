@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { GoogleButton } from "../ui/GoogleButton";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut, KeptOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { accountWords } from "../dashboard/front/account-words";
 import { startHref, useAccountProbe } from "../site/account-probe";
 import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
@@ -26,6 +27,7 @@ import { AlertsLater } from "./AlertsLater";
 import { SiteFooter } from "../ui/SiteNav";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { NewsRow } from "./NewsRow";
+import { YahooCard } from "./YahooCard";
 import {
   confirms,
   dayText,
@@ -119,6 +121,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
             onDeleted={onDeleted}
+            yahoo={<YahooCard serverUrl={serverUrl} fetch={fetch} token={token} />}
             shared={
               <SharedDrafts
                 key={token}
@@ -219,6 +222,7 @@ function Body(props: {
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element | null {
   const { loaded } = props;
@@ -233,6 +237,7 @@ function Body(props: {
         onOthers={props.onOthers}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
+        yahoo={props.yahoo}
         shared={props.shared}
       />
     );
@@ -261,6 +266,7 @@ function Account(props: {
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element {
   const { data } = props;
@@ -273,6 +279,7 @@ function Account(props: {
       {/* Room for a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
       <WhatWeKeep data={data} />
+      {props.yahoo}
       {props.shared}
       <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
     </div>
@@ -564,13 +571,13 @@ function DeleteSection(props: {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const ready = confirms(typed, props.name) && !busy;
+  const words = accountWords(useAccountProbe()?.signup);
   return (
     <section class="ots-card ota-danger" aria-labelledby="ota-delete">
       <h2 id="ota-delete">Delete your account and data</h2>
       <p>
         This deletes your account, signs you out everywhere (this browser, your phone and the
-        extension) and deletes everything listed above. Your email comes off the invite list, so
-        coming back takes a new invite. It can't be undone.
+        extension) and deletes everything listed above. {words.deleting}
       </p>
       <form
         class="otd-setup ota-form"
@@ -619,6 +626,8 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
   // not read out: the keyboard and a screen reader are taken to the heading instead.
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  // The open door puts people on the list too, so only an invite-only server says so.
+  const invited = useAccountProbe()?.signup === "invite";
   return (
     <section class="ots-card" aria-labelledby="ota-done">
       <h2 id="ota-done" ref={heading} tabIndex={-1}>
@@ -636,12 +645,17 @@ function Deleted(props: { readonly result: DeletedOut }): JSX.Element {
             {removed.what}: {removed.count} deleted.
           </li>
         ))}
-        {result.inviteRemoved && <li>Your email is off the invite list.</li>}
+        {result.inviteRemoved && invited && <li>Your email is off the invite list.</li>}
         <li>
           The extension on your computer no longer works with this account. Remove it from Chrome if
           you won't use it again.
         </li>
       </ul>
+      <p>
+        <a class="ot-btn" data-kind="primary" href="/app/">
+          Go to the front page
+        </a>
+      </p>
     </section>
   );
 }

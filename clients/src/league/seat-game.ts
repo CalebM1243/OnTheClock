@@ -1,6 +1,7 @@
 /** Where a player of the best lineup is in his week, for his row: when he plays, that he is
  * playing, or that he is done. */
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
+import { shownPoints } from "./counted";
 import { DEFENDER_SLOTS } from "../core/idp";
 import { dayAndTime } from "./move-row";
 
@@ -19,6 +20,14 @@ export function seatStage(player: LineupPlayerOut): SeatStage {
  * points there is no number to show. */
 export const notRated = (player: LineupPlayerOut): boolean =>
   player.unrated === true && typeof player.scored !== "number";
+
+/** His team has no game this week. No kickoff alone may only mean that the schedule is not
+ * in, so he must be projected for nothing too. */
+export const onHisBye = (player: LineupPlayerOut): boolean =>
+  player.team !== null &&
+  typeof player.kickoff !== "string" &&
+  shownPoints(player) === 0 &&
+  seatStage(player) === "before";
 
 /** The statuses of a player who sits a game out, as ESPN and Sleeper name them. */
 const SITS = new Set(["Out", "IR", "PUP", "Sus"]);

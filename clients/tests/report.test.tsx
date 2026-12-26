@@ -7,10 +7,10 @@ import {
   GENEROUS,
   GENEROUS_GUILLOTINE,
   reportView,
-  RUNS_HIGH,
   seasonNote,
   slotLabel,
 } from "../src/core/report-view";
+import { RUNS_HIGH } from "../src/core/runs-high";
 import { reduce, type DraftState } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -379,7 +379,7 @@ describe("reportView", () => {
     expect(view?.notes).toContain("There are no 2027 projections yet, so this uses 2026's.");
     const unread = { ...served, projections: { ...served.projections, unread: true } };
     expect(reportView(withReport(finished(), { ...unread, type: "report" }), 7)?.notes).toContain(
-      "The 2027 projections could not be read, so this uses 2026's for now.",
+      "The 2027 projections couldn't be read, so this uses 2026's for now.",
     );
   });
 });

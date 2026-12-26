@@ -338,6 +338,17 @@ class Settings(BaseSettings):
     """The Google OAuth client's id (Google Cloud console, "Credentials"). With
     ``google_client_secret`` and ``accounts_db`` it turns on Sign in with Google."""
     google_client_secret: SecretStr | None = None
+    yahoo_client_id: str | None = None
+    """The Yahoo developer app's client id (docs/YAHOO_SEASON.md). With
+    ``yahoo_client_secret``, ``accounts_db``, ``data_key`` and a public address people can
+    connect their Yahoo leagues, once the ``yahoo_leagues`` feature is on."""
+    yahoo_client_secret: SecretStr | None = None
+    yahoo_api_url: str = "https://fantasysports.yahooapis.com/fantasy/v2"
+    yahoo_login_url: str = "https://api.login.yahoo.com"
+    """Both only ever differ in tests, where a made-up Yahoo answers."""
+    yahoo_calls_per_minute: float = Field(default=60, gt=0, le=600)
+    """Every call to Yahoo's Fantasy API this process makes, all users together. Yahoo
+    doesn't say how many it allows; it answers HTTP 999 past that."""
     signup: Literal["invite", "open"] = "invite"
     """Who may make an account by signing in with Google. ``invite`` (the default): only
     the operator's emails and the invite list. ``open``: anyone with a Google account,
@@ -444,6 +455,7 @@ class Settings(BaseSettings):
         "models_token",
         "status_token",
         "google_client_secret",
+        "yahoo_client_secret",
         "import_salt",
         mode="before",
     )
@@ -553,7 +565,7 @@ class Settings(BaseSettings):
         parse_levels(text)  # raises FeatureSettingError (a ValueError) with the reason
         return text
 
-    @field_validator("google_client_id", "public_url", mode="before")
+    @field_validator("google_client_id", "yahoo_client_id", "public_url", mode="before")
     @classmethod
     def _blank_is_none(cls, value: object) -> object:
         if isinstance(value, str):
@@ -604,6 +616,20 @@ class Settings(BaseSettings):
             return "set ONTHECLOCK_GOOGLE_CLIENT_ID and ONTHECLOCK_GOOGLE_CLIENT_SECRET"
         if self.accounts_db is None:
             return "set ONTHECLOCK_ACCOUNTS_DB"
+        if self.public_origin is None:
+            return "set ONTHECLOCK_PUBLIC_URL to this server's https:// address"
+        return None
+
+    @property
+    def yahoo_problem(self) -> str | None:
+        """Why nobody can connect a Yahoo account, or ``None`` when they can (once the
+        ``yahoo_leagues`` feature is on for them)."""
+        if self.yahoo_client_id is None or self.yahoo_client_secret is None:
+            return "set ONTHECLOCK_YAHOO_CLIENT_ID and ONTHECLOCK_YAHOO_CLIENT_SECRET"
+        if self.accounts_db is None:
+            return "set ONTHECLOCK_ACCOUNTS_DB"
+        if self.data_key is None:
+            return "set ONTHECLOCK_DATA_KEY (a Yahoo sign-in is only kept encrypted)"
         if self.public_origin is None:
             return "set ONTHECLOCK_PUBLIC_URL to this server's https:// address"
         return None

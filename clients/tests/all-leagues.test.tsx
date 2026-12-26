@@ -26,7 +26,7 @@ import {
 import { forgetWeeks } from "../src/league/AllLeagues";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadLeagueSheet } from "../src/league/more-loader";
-import { RAIN_RETRY_MS } from "../src/league/Lineup";
+import { RAIN_RETRY_MS } from "../src/league/lineup-words";
 import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
 
 const id = (n: number): string => `11802083715313500${n + 10}`;

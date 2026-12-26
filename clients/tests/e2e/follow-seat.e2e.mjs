@@ -133,7 +133,9 @@ async function run(browser, serverUrl, hellos, device, label, seat) {
         named = seat === 1 ? 2 : 1; // the stand-in draft has two teams
         hellos.length = 0;
         await page.goto(`${serverUrl}/app/?draft=${DRAFT}`);
-        await page.getByText(`Your seat changed from ${seat} to ${named} in Sleeper.`).waitFor();
+        await page
+            .getByText(`Your draft spot changed from ${seat} to ${named} in Sleeper.`)
+            .waitFor();
         await helloFor(page, hellos, named);
         check(
             hellos.some((h) => h.hello.slot === named),

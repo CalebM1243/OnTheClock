@@ -40,7 +40,7 @@ export function ifHePlays(player: Doubtful): string | null {
 /** How his injury status differs from the one ESPN gave when it was last read. */
 export function sinceRead(player: Doubtful): string | null {
   if (player.statusChanged !== true) return null;
-  return `${player.injury === null ? "cleared" : "new"} since your ESPN read`;
+  return `${player.injury === null ? "cleared" : "new"} since we read ESPN`;
 }
 
 /** What stands beside his team: "4.6 pts, 7.2 if he plays". Null when there is nothing to

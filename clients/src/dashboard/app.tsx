@@ -11,9 +11,6 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
-import { findPast, type LookPast } from "../core/find-past";
-import type { TagsFetch } from "../core/tags";
-import { LookPastContext } from "../ui/FurtherDown";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { type PlayerTag } from "../core/tags";
 import { useTags } from "./useTags";
@@ -24,6 +21,7 @@ import type { DraftContext, Presence, SleeperUserLeague } from "../core/api.gen"
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
+import { accountWords } from "./front/account-words";
 import { checkServerUrl } from "../core/server-url";
 import { closeAllOver } from "../league/tab-history";
 import { checkSeat } from "../core/seat-follow";
@@ -31,8 +29,6 @@ import { followInAddress, landedInAddress, leaveInAddress, moveInAddress } from 
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
-import { LivePanel } from "../ui/LivePanel";
-import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
@@ -47,7 +43,7 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, submitDraft, type ReadLeague, Unread } from "./league-draft";
-import { useKeptDraft, useOtherDrafts } from "./draft-memory";
+import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
@@ -64,7 +60,7 @@ import {
 } from "./remembered";
 import { signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { wasSignedIn } from "../site/signed-in-note";
-import { liveBoard } from "./live-board";
+import { LiveDraftLater } from "./live-later";
 import { keepScreenOn } from "./wakelock";
 
 export { loadRemembered, saveRemembered, type Remembered, type TextStore };
@@ -176,6 +172,7 @@ function sendPresence(
     token: where.token,
     setTimeout: (callback: () => void, ms: number): unknown => setTimeout(callback, ms),
     clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    askForKey: accountWords(null).askForKey,
   } satisfies Parameters<typeof sayPresence>[0];
   void sayPresence(deps, where.draftId, slot, presence).then((result) => {
     if (!where.current()) return;
@@ -456,7 +453,7 @@ function Setup(props: SetupProps): JSX.Element {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <p>Follow a draft from this device: who to take, and who will still be there.</p>
+        <SetupIntro lost={signedIn && props.leagueId === null && !espnChosen(props.storage)} />
         <Lead
           night={night}
           setup={props}
@@ -481,6 +478,21 @@ function Setup(props: SetupProps): JSX.Element {
       </form>
       <SiteFooter />
     </div>
+  );
+}
+
+/** The line under the title; for someone signed in with no league, the way to choose one. */
+function SetupIntro(props: { readonly lost: boolean }): JSX.Element {
+  if (!props.lost) {
+    return <p>Follow a draft from this device: who to take, and who will still be there.</p>;
+  }
+  return (
+    <>
+      <p>On draft night this page tells you who to take, and who will still be there next time.</p>
+      <a class="otd-choose-league" href="/app/league/">
+        Choose your league
+      </a>
+    </>
   );
 }
 
@@ -535,6 +547,16 @@ function Lead(props: {
       </OtherDraftFold>
     </>
   );
+}
+
+/** The saved username's leagues, for a draft opened straight by a link (#1573). */
+function readOwn(props: AppProps, account: Account | null | undefined, token: string): ReadOwn {
+  const { loadLeagues, leagueUser } = props;
+  const signedIn = account?.signedIn === true;
+  const sent = signedIn ? "" : token.trim();
+  if (loadLeagues === undefined || !leagueUser || !(signedIn || sent !== "")) return undefined;
+  return () =>
+    loadLeagues(leagueUser, sent).then((got) => (got.kind === "ok" ? got.leagues : null));
 }
 
 /** The setup form, with what the app gives it. */
@@ -967,47 +989,6 @@ function useRemembered(
   return [remembered, update, setRemembered];
 }
 
-/** How the panel asks the server for a name past an auction sheet's first players. An
- * ESPN draft has no such read. */
-function useLookUp(
-  props: AppProps,
-  token: string,
-  draftId: string | null,
-  slot: number | null,
-): LookPast | undefined {
-  const { serverUrl, fetch: given } = props;
-  return useMemo(() => {
-    const checked = checkServerUrl(serverUrl);
-    if (!checked.ok || draftId === null || slot === null || ESPN_FEED_ID.test(draftId))
-      return undefined;
-    // Same origin only: a signed-in page's cookie goes with it, nowhere else.
-    // The page's own fetch, which a GET suits as well as the PUT it is typed for.
-    const get = (given ?? fetch) as unknown as TagsFetch;
-    const ask: TagsFetch = (url, init) =>
-      get(url, { ...init, credentials: "same-origin" } as typeof init);
-    return (name) => findPast(ask, checked.url, token, draftId, slot, name);
-  }, [serverUrl, given, token, draftId, slot]);
-}
-
-/** The live draft's place on the page. Gives the panel its way to ask. */
-function LookUp(at: {
-  readonly app: AppProps;
-  readonly token: string;
-  readonly draftId: string;
-  readonly slot: number | null;
-  readonly children: JSX.Element;
-}): JSX.Element {
-  const look = useLookUp(at.app, at.token, at.draftId, at.slot);
-  return (
-    <DraftPlayers place="rail">
-      <h1 class="ot-sr">Live draft</h1>
-      <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
-    </DraftPlayers>
-  );
-}
-/** Where the draft panel's links lead on the website. */
-const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
-
 /** The draft named in the address, if it is one: nonsense there is as good as nothing. */
 const useNamed = (address: AppProps["draftFromAddress"]) =>
   useMemo(() => (address ? followed(address.trim()) : null), [address]);
@@ -1031,7 +1012,7 @@ export function App(props: AppProps): JSX.Element {
   const { refind, noteDraft } = useEspnRefind(props, store, now);
   const [team, start] = useFollowedSeat(props, now, setFollowing, store);
   const leave = useDraftAddress({ ...now, setFollowing });
-  const drafts = useOtherDrafts();
+  const drafts = useOtherDrafts(following, readOwn(props, account, remembered.token));
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
@@ -1065,31 +1046,28 @@ export function App(props: AppProps): JSX.Element {
     );
   }
   return (
-    <LookUp app={props} token={remembered.token} draftId={draftId} slot={slot}>
-      <LivePanel
-        wholePage
-        ownPage
-        {...drafts.line(draftId, (to, leagueId) => start(to, remembered.token, leagueId))}
-        turnSignal={{ storage: props.storage }}
-        theme={siteTheme}
-        store={store}
-        refind={refind}
-        slot={slot}
-        findingTeam={team.finding}
-        notice={team.notice}
-        tags={tags}
-        {...SITE_PAGES}
-        board={liveBoard}
-        onGoByHand={openPractice}
-        onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
-        onSayPresence={(team, presence) => {
-          const to = { draftId, token: remembered.token };
-          sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
-        }}
-        onRetry={() => client?.retry()}
-        onOpenSettings={leave}
-      />
-    </LookUp>
+    <LiveDraftLater
+      app={props}
+      token={remembered.token}
+      draftId={draftId}
+      {...drafts.line(draftId, (to, leagueId) => start(to, remembered.token, leagueId))}
+      turnSignal={{ storage: props.storage }}
+      theme={siteTheme}
+      store={store}
+      refind={refind}
+      slot={slot}
+      findingTeam={team.finding}
+      notice={team.notice}
+      tags={tags}
+      onGoByHand={openPractice}
+      onChooseSlot={(chosen) => chooseSlot(store, now, chosen, team.forget)}
+      onSayPresence={(team, presence) => {
+        const to = { draftId, token: remembered.token };
+        sendPresence(props, store, { ...to, current: sameChannel(opened) }, team, presence);
+      }}
+      onRetry={() => client?.retry()}
+      onOpenSettings={leave}
+    />
   );
 }
 
@@ -1298,5 +1276,5 @@ function takeSeat(
   if (asked !== null && !byPage) return null;
   if (seat === asked) return null;
   cur.update(withLookedSlot(cur.remembered, draftId, seat));
-  return asked === null ? null : `Your seat changed from ${asked} to ${seat} in Sleeper.`;
+  return asked === null ? null : `Your draft spot changed from ${asked} to ${seat} in Sleeper.`;
 }

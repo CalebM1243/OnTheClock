@@ -1,7 +1,7 @@
 /**
  * A finished league's pages (issue #961). The server answers Lineup, Waivers and Trades of
  * a league whose season ended with a 409 whose `detail` is a plain sentence ("This
- * league's season ended after week 17. The look-back tabs still work."). The pages show
+ * league's season ended after week 17. The pages under More still work."). The pages show
  * that sentence as a normal notice instead of a text of their own. Every other 409 keeps
  * the page's own text.
  *
@@ -90,17 +90,6 @@ export async function seasonOverOf(answer: Answer): Promise<string | null> {
   if (answer.status !== 409) return null;
   try {
     return seasonOverSentence(await answer.json());
-  } catch {
-    return null;
-  }
-}
-
-/** The "starts once week N has been played" sentence of a 409 answer; `null` for any
- * other answer. Its pages show it as a calm notice with nothing to try again. */
-export async function startsOnceOf(answer: Answer): Promise<string | null> {
-  if (answer.status !== 409) return null;
-  try {
-    return startsSentence(await answer.json());
   } catch {
     return null;
   }

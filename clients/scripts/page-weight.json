@@ -1,6 +1,6 @@
 {
   ".": 8100,
-  ". +boot-app": 123400,
+  ". +boot-app": 36700,
   ". +open": 30000,
   "account": 48600,
   "board": 90000,
@@ -10,8 +10,8 @@
   "fonts": 30000,
   "guide": 17100,
   "keepers": 78500,
-  "league": 156100,
-  "league+later": 79300,
+  "league": 103324,
+  "league+later": 105300,
   "practice": 145000,
   "privacy": 11800,
   "rewind": 57700,

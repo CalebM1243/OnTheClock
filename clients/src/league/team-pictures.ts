@@ -59,7 +59,7 @@ export function useTeamPictures(
         const league = result.leagues.find((l) => l.leagueId === chosen) ?? result.leagues[0];
         show(league?.pictures);
       });
-    } else if (chosen !== null) {
+    } else if (platform === "sleeper" && chosen !== null) {
       void request<{ kind: "ok"; pictures: unknown }>(
         fetch,
         serverUrl,

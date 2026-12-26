@@ -3,13 +3,13 @@
  * in, to show later (draft-record.ts), and their other leagues, so another one about to
  * draft can be mentioned on the live page.
  */
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { SleeperUserLeague } from "../core/api.gen";
 import type { DraftStore } from "../core/state";
 import type { LivePanelProps } from "../ui/LivePanel";
-import { draftRecordOf } from "./draft-record";
 import { saveDraftRecord, whoKey } from "./draft-record-store";
+import { loadLive } from "./live-later";
 import { otherDraft } from "./other-draft";
 import type { TextStore } from "./remembered";
 
@@ -30,19 +30,38 @@ export function useKeptDraft(
   const who = whoKey(account?.signedIn ? account.email : null);
   useEffect(() => {
     if (!following || draftId === null) return undefined;
-    const keep = (): void => {
-      const record = draftRecordOf(store.state, { draftId, slot, who });
-      if (record !== null) saveDraftRecord(storage, record);
+    let stop: (() => void) | null = null;
+    let left = false;
+    // Its code comes with the panel's; a lost script is the panel's to say.
+    void loadLive().then(
+      ({ draftRecordOf }) => {
+        if (left) return;
+        const keep = (): void => {
+          const record = draftRecordOf(store.state, { draftId, slot, who });
+          if (record !== null) saveDraftRecord(storage, record);
+        };
+        keep();
+        stop = store.subscribe(keep);
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      stop?.();
     };
-    keep();
-    return store.subscribe(keep);
   }, [storage, store, following, draftId, slot, who]);
 }
 
+/** Reads the saved username's leagues; left out without one, or without a way in. */
+export type ReadOwn = (() => Promise<readonly SleeperUserLeague[] | null>) | undefined;
+
 /** The leagues the Draft page read, kept while a draft is followed, so another one of
  * them about to draft can be mentioned there. A page opened straight onto a draft has
- * read none, and says nothing. */
-export function useOtherDrafts(): {
+ * read none: `read` asks for them then, once. */
+export function useOtherDrafts(
+  following: boolean,
+  read: ReadOwn,
+): {
   readonly keep: (leagues: readonly SleeperUserLeague[]) => void;
   /** Signs out, and forgets them: they were that person's. */
   readonly forget: (signOut: () => void) => void;
@@ -52,12 +71,29 @@ export function useOtherDrafts(): {
   ) => Pick<LivePanelProps, "otherDraft">;
 } {
   const leagues = useRef<readonly SleeperUserLeague[]>([]);
+  const [, setRead] = useState(0);
+  const asked = useRef(false);
+  const wanted = following && read !== undefined && leagues.current.length === 0;
+  useEffect(() => {
+    if (!wanted || asked.current) return;
+    asked.current = true;
+    void read().then(
+      (found) => {
+        // Signed out meanwhile: they were that person's.
+        if (found === null || !asked.current) return;
+        leagues.current = found;
+        setRead((n) => n + 1);
+      },
+      () => undefined,
+    );
+  }, [wanted]);
   return {
     keep: (read) => {
       leagues.current = read;
     },
     forget: (signOut) => {
       leagues.current = [];
+      asked.current = false;
       signOut();
     },
     line: (followed, follow) => ({

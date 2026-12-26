@@ -60,7 +60,7 @@ async function onMore() {
  * It waits across a reload. */
 async function opened(page, name) {
     await page.waitForFunction(
-        () => (document.querySelector("style[data-more-pages]")?.textContent ?? "").length > 500,
+        () => (document.querySelector('style[data-later="more"]')?.textContent ?? "").length > 500,
     );
     await page.getByRole("heading", { level: 1, name }).waitFor();
     await page.getByText("Opening this page…").waitFor({ state: "detached" });

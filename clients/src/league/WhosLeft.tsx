@@ -8,7 +8,7 @@ import type { JSX } from "preact";
 import type { Guillotine, LineupOut, LineupSurviveOut } from "../core/api.gen";
 import { ProblemRow } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
-import { chance } from "./Lineup";
+import { chance } from "./lineup-words";
 import { Loading } from "./Loading";
 import { aimWords, isSettled } from "./guillotine-week";
 import { NoLeague, useChosenLeague } from "./Moves";

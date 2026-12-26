@@ -205,7 +205,7 @@ function ProblemForm(props: FormProps): JSX.Element {
         />
       </label>
       <p class="otp-hint">
-        <span id="otp-names">Please leave out other people's names.</span>
+        <span id="otp-names">Leave out other people's names.</span>
         <span id="otp-count" class="otp-count">
           {draft.text.length.toLocaleString("en-US")} / {MAX_TEXT.toLocaleString("en-US")}
         </span>

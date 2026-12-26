@@ -350,6 +350,29 @@ describe("Done on Lineup and Waivers", () => {
     expect(done("Start Ann")).toBeNull();
   });
 
+  it("of a claim on This week ends when that claim has run", () => {
+    const theirs = advice({ moves: [{ ...claim("Wan"), claimRuns: TONIGHT }] });
+    const mine = lineup();
+    const store = week("sleeper", mine, theirs);
+    fireEvent.click(done("Claim Wan") as HTMLElement);
+    expect(done("Claim Wan")).toBeNull();
+    cleanup();
+    week("sleeper", mine, theirs, store, Date.parse(TONIGHT));
+    expect(done("Claim Wan")).not.toBeNull();
+  });
+
+  it("still takes on an old answer whose run time has passed", () => {
+    const theirs = advice({ moves: [{ ...claim("Wan"), claimRuns: READ }] });
+    week("sleeper", lineup(), theirs);
+    fireEvent.click(done("Claim Wan") as HTMLElement);
+    expect(done("Claim Wan")).toBeNull();
+  });
+
+  it("makes a claim due when it runs", () => {
+    const theirs = advice({ moves: [{ ...claim("Wan"), claimRuns: TONIGHT }] });
+    expect(work(lineup(), theirs).picked?.pickups[0]?.due).toBe(Date.parse(TONIGHT));
+  });
+
   it("folds a claim on Waivers", () => {
     const theirs = advice({ moves: [claim("Wan")] });
     render(

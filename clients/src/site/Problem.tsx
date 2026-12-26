@@ -5,7 +5,8 @@ import type { JSX } from "preact";
 
 import { AgainButton } from "./AgainButton";
 import { askedLately, CHECK_INTERNET, passes, useAskAgain } from "./ask-again";
-import { NO_CONNECTION, OUR_SIDE, siteWhy } from "./problem-words";
+import { ConnectYahoo } from "./ConnectYahoo";
+import { needsYahoo, NO_CONNECTION, OUR_SIDE, siteWhy } from "./problem-words";
 
 export { NO_CONNECTION, OUR_SIDE };
 
@@ -71,7 +72,9 @@ export function Problem(props: {
         We couldn&apos;t {props.verb ?? "load"} {props.what}
       </h2>
       <p>{sentence}</p>
-      {props.onRetry !== undefined && (
+      {needsYahoo(props.message) ? (
+        <ConnectYahoo />
+      ) : props.onRetry === undefined ? null : (
         <AgainButton
           what={props.what}
           kind={props.page === true ? "primary" : undefined}

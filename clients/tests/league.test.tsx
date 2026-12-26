@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { autoRefreshMs, LeagueApp, trendWorth } from "../src/league/LeagueApp";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { autoRefreshMs } from "../src/league/waiver-words";
+import { trendWorth } from "../src/league/Waivers";
 import { COUNT_KEY } from "../src/league/league-count";
 import { DRAFTS_KEY } from "../src/league/draft-note";
 import { AdviceView } from "../src/league/Waivers";
@@ -206,7 +208,13 @@ describe("league inputs", () => {
     );
     // The server says whether it clears the floor; a rounded 2.0 may not.
     expect(trendWorth({ ...base, gain: 2, worthClaim: false })).toBe(
-      "+2.0 pts for you: not worth a claim yet",
+      "+2.0 pts for you over the next weeks. Not worth a claim yet",
+    );
+    expect(trendWorth({ ...base, gain: 2, worthClaim: false }, false, 4)).toBe(
+      "+2.0 pts for you over the next 4 weeks. Not worth a claim yet",
+    );
+    expect(trendWorth({ ...base, gain: 2, worthClaim: false }, false, 1)).toBe(
+      "+2.0 pts for you this week. Not worth a claim yet",
     );
     expect(trendWorth({ ...base, gain: 2, worthClaim: true, toIr: player("3", "Cy") })).toBe(
       "+2.0 pts for you, moving Cy to IR",
@@ -296,15 +304,10 @@ describe("LeagueApp", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
     expect(screen.getByRole("alert").textContent).toContain("league link");
-    // A name that can't be one. With no name at all the link asks which team is theirs.
+    // A name that can't be one. With a league link it asks which team is theirs (team-pick).
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
       target: { value: "not a name" },
     });
-    fireEvent.input(screen.getByLabelText("Sleeper league link or number"), {
-      target: { value: LEAGUE },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Use this league" }));
-    expect(screen.getByRole("alert").textContent).toContain("username");
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     expect(screen.getByRole("alert").textContent).toContain("username");
     expect(calls).toEqual([]);
@@ -377,10 +380,14 @@ describe("LeagueApp", () => {
     expect(screen.queryByText("Bench")).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Lineup" })).toBeNull();
     expect(screen.getByText("Trending on Sleeper, free in your league")).toBeTruthy();
-    expect(screen.getByText("12,345").parentElement?.textContent).toBe("12,345 adds");
-    expect(screen.getByText(/Trending data from Sleeper, 30 min old\./)).toBeTruthy();
+    expect(screen.getByText("12,345").parentElement?.textContent).toBe("12,345 adds today");
+    expect(
+      screen.getByText(/The counts are Sleeper's, for the last 24 hours, 30 min old\./),
+    ).toBeTruthy();
     expect(screen.getByText("+4.5 pts for you, dropping Ben Bench")).toBeTruthy();
-    expect(screen.getByText("+1.2 pts for you: not worth a claim yet")).toBeTruthy();
+    expect(
+      screen.getByText("+1.2 pts for you over the next weeks. Not worth a claim yet"),
+    ).toBeTruthy();
     expect(screen.queryByText("None of these would improve your lineup.")).toBeNull();
     const before = calls.length;
     expect(screen.getByText(/^Sleeper's projection for .+: 3 h old\.$/)).toBeTruthy();
@@ -467,7 +474,7 @@ describe("injured reserve", () => {
       ],
     });
     expect(text).not.toContain("would improve your lineup"); // one of them does
-    expect(text).toContain("+0.4 pts for you: not worth a claim yet");
+    expect(text).toContain("+0.4 pts for you over the next weeks. Not worth a claim yet");
     expect(text).not.toContain("add Zed Zero now");
     expect(text).not.toContain("add Sam Small now");
     expect(text).toContain("Add Walt Worth now");
@@ -746,7 +753,7 @@ describe("ESPN leagues", () => {
     expect(await screen.findByText("League 1249989 (2026)")).toBeTruthy(); // on top, in the bar
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
     fireEvent.click(await screen.findByRole("button", { name: /^ESPN league 1754697/ }));
-    await waitFor(() => screen.getByText(/No ESPN read of this league yet/));
+    await waitFor(() => screen.getByText(/We haven't read this league yet/));
     expect(screen.getByText("League 1754697 (2026)")).toBeTruthy();
     expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
   });
@@ -780,7 +787,7 @@ describe("ESPN leagues", () => {
   });
 
   it("lists a finished league whose waivers read is gone, so its tabs answer plainly", async () => {
-    const over = "This league's season ended after week 17. The look-back tabs still work.";
+    const over = "This league's season ended after week 17. The pages under More still work.";
     const finished = [
       { leagueId: "1249989", season: 2026, readAt: "2026-12-10T17:50:00Z", seasonOver: true },
     ];
@@ -864,7 +871,7 @@ describe("ESPN leagues", () => {
     expect(loadPlatform(store)).toBe("sleeper");
     store.setItem("ontheclock.league.platform.v1", "espn");
     expect(loadPlatform(store)).toBe("espn");
-    store.setItem("ontheclock.league.platform.v1", "yahoo");
+    store.setItem("ontheclock.league.platform.v1", "newsite");
     expect(loadPlatform(store)).toBe("sleeper");
   });
 });

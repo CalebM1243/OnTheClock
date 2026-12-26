@@ -51,7 +51,8 @@ export function useMarks(whose: Whose | null, shown: Shown | null): Marks | null
     next,
     mark: (key, runs) => {
       next.current = `undo ${key}`;
-      addMark(whose, shown, key, runs);
+      // A run that has passed is an old answer's: the mark must still take.
+      addMark(whose, shown, key, runs !== null && runs > shown.now ? runs : null);
       again();
     },
     undo: (key) => {

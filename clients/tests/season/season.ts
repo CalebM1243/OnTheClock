@@ -42,7 +42,7 @@ const MOMENTS: readonly Moment[] = [
     name: "before the draft",
     at: "2027-08-24T13:00:00-05:00",
     tabs: ["Your draft"],
-    expect: /Your draft is in 4 days/,
+    expect: /Draft in 4 days/,
   },
   {
     name: "week 1",

@@ -571,7 +571,7 @@ function Swings(props: { readonly odds: Odds }): JSX.Element | null {
   if (odds.swings.length === 0) return null;
   return (
     <>
-      <h3 class="otl-group">Swing weeks (ringed on the chart)</h3>
+      <h3 class="otl-group">Biggest changes (circled on the chart)</h3>
       <ul class="otl-swings">
         {odds.swings.map((swing: OddsSwingOut) => (
           <li key={`${swing.team}-${swing.week}`}>

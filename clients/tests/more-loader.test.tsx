@@ -49,7 +49,7 @@ describe("MorePage", () => {
     render(<MorePage {...PROPS} page="luck" />);
     expect(screen.getByRole("status").textContent).toContain("Opening this page");
     await screen.findByText("The luck page");
-    expect(document.querySelector("style[data-more-pages]")?.textContent).toBe(".x{}");
+    expect(document.querySelector('style[data-later="more"]')?.textContent).toBe(".x{}");
   });
 
   it("shows the page when its script came between the first draw and the page's own ask", async () => {

@@ -1,9 +1,9 @@
-/** The worker's end of the panel's report of its own fault (#1345). Fire and forget:
- * nothing waits for it, retries it or says it failed. */
+/** The worker's end of the panel's two reports (#1345, #1182): a fault of the panel, and a
+ * shared picture. Fire and forget: nothing waits for it, retries it or says it failed. */
 import { DAY_KEY, PER_DAY } from "../core/web-outbox";
 import type { ToWorker } from "./protocol";
 
-export type Telling = Extract<ToWorker, { kind: "pageError" }>;
+export type Telling = Extract<ToWorker, { kind: "pageError" | "shared" }>;
 
 export interface TellDeps {
   readonly storage: {
@@ -29,13 +29,17 @@ export async function tellServer(message: Telling, deps: TellDeps): Promise<void
   try {
     const server = await deps.server();
     if (!server.ok) return;
-    if (!(await underDayLimit(deps.storage))) return;
-    await deps.fetch(`${server.url}/api/v1/page-errors`, {
+    if (message.kind === "pageError" && !(await underDayLimit(deps.storage))) return;
+    const [path, body] =
+      message.kind === "pageError"
+        ? ["/api/v1/page-errors", { ...message.report, extension: deps.version }]
+        : ["/api/v1/usage/shared", { card: message.card, how: message.how }];
+    await deps.fetch(`${server.url}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${server.token}` },
-      body: JSON.stringify({ ...message.report, extension: deps.version }),
+      body: JSON.stringify(body),
     });
   } catch {
-    // Not told: the next fault is.
+    // Not told: the next fault or picture is.
   }
 }

@@ -61,6 +61,8 @@ export interface ConnectionView {
   readonly canRetry: boolean;
   /** True when the settings (server address, token) need the person's attention. */
   readonly needsSettings: boolean;
+  /** The draft can't be found: a page with a link box offers it before trying again. */
+  readonly chooseAnother?: true;
   /** Whole seconds since the trouble began, when the clock was given (else absent). */
   readonly lostFor?: number;
   /** With a board on the panel and the clock known: the part of `detail` that stays
@@ -89,7 +91,7 @@ export function refindView(refind: Refind): ConnectionView {
     ? {
         ...plain,
         tone: "busy",
-        label: "Finding your draft again...",
+        label: "Finding your draft again…",
         detail:
           "We restarted and are looking for your ESPN draft again. This is the last board we saw.",
         needsSettings: false,
@@ -741,6 +743,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
           "We can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
         canRetry: true,
         needsSettings: false,
+        chooseAnother: true,
       };
     case "refused":
       return {
@@ -1529,7 +1532,7 @@ function sourceNotes(served: ServedAdvice): string[] {
   if (research !== null) notes.push(research);
   const unknown = served.advice.rosterWithoutProjection.length;
   if (unknown > 0) {
-    notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
+    notes.push(`No projection for ${unknown} of your players; each counts as a free pickup.`);
   }
   return notes;
 }
@@ -1543,7 +1546,7 @@ export function projectionNotes(served: ServedAdvice): string[] {
     const used = served.projections.season;
     if (served.projections.unread) {
       const whose = used === null ? "last season's" : `${used}'s`;
-      notes.push(`Could not read the ${standsInFor} projections. Using ${whose} for now.`);
+      notes.push(`We couldn't read the ${standsInFor} projections. Using ${whose} for now.`);
     } else {
       // A draft held before its season is projected (a mock draft months ahead).
       notes.push(
@@ -1882,7 +1885,7 @@ export function heatLine(heat: number): string | null {
   if (off < HEAT_SHOWN_PERCENT) return null;
   const percent = Math.round(off / 5) * 5;
   const way = heat > 1 ? "over" : "under";
-  return `This room pays about ${percent}% ${way} usual prices. Likely prices count it.`;
+  return `This draft pays about ${percent}% ${way} usual prices. Likely prices count it.`;
 }
 
 /** What is said when an auction's sheet could not be read (see `message-repair.ts`): the
@@ -2994,7 +2997,7 @@ function boardNotices(live: LiveMessage): string[] {
   }
   if (mostlyUnmatched(snapshot)) {
     notices.push(
-      "Some drafted players could not be matched. Check that a suggestion is still available.",
+      "We couldn't match some drafted players. Check that a suggestion is still available.",
     );
   }
   return notices;

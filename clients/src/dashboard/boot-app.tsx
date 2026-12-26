@@ -9,13 +9,14 @@ import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
 import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
-import { PAGE_PANEL_CSS } from "./sideways.styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { DraftLink, strangersDraft } from "./draft-link";
 import { browserFeed } from "./page-feed";
 import { DRAFT_NIGHT_CSS } from "./draft-night";
+import { loadLive } from "./live-later";
 import { noteSignedIn } from "./front/stranger";
+import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { DASHBOARD_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
 import { watchedFetch } from "./watched-fetch";
@@ -42,12 +43,21 @@ async function signOut(): Promise<void> {
 const loadReadings = (token: string) =>
   readDraftReadings((url, init) => fetch(url, init), location.origin, token);
 
+/** The page's own styles, with a place between them for the panel's, which come with it. */
+function addStyles(): void {
+  const style = document.createElement("style");
+  style.textContent = DASHBOARD_CSS + DRAFT_NIGHT_CSS + PLAYER_PIC_CSS;
+  const panel = document.createElement("style");
+  panel.dataset.later = "panel";
+  const last = document.createElement("style");
+  last.textContent = SITE_NAV_CSS + TAP_CSS;
+  document.head.append(style, panel, last);
+}
+
 export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
-  const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + DRAFT_NIGHT_CSS + PAGE_PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
-  document.head.append(style);
+  addStyles();
   const choice = loadChoice(browserStore());
   const page = (
     <PicturesFrom platform="sleeper">
@@ -103,14 +113,23 @@ export function bootApp(host: HTMLElement): void {
   const address = new URL(location.href);
   const shared = strangersDraft(browserStore(), address);
   if (shared !== null) history.replaceState(null, "", address);
-  mountPage(
-    shared === null ? (
-      page
-    ) : (
-      <DraftLink store={browserStore()} draftId={shared}>
-        {page}
-      </DraftLink>
-    ),
-    host,
+  const mount = (): void =>
+    mountPage(
+      shared === null ? (
+        page
+      ) : (
+        <DraftLink store={browserStore()} draftId={shared}>
+          {page}
+        </DraftLink>
+      ),
+      host,
+    );
+  // A lost script is asked for again, and said, by the panel's own place.
+  const panelHere = loadLive().then(
+    () => undefined,
+    () => undefined,
   );
+  // A page opened on a draft opens with its panel; the first screen stands until then.
+  if (/[?&]draft=./.test(location.search)) void panelHere.then(mount);
+  else mount();
 }

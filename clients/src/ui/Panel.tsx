@@ -1248,7 +1248,7 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
       <div class="otc-lead-band">
         <div class="otc-best-value">
           <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>team value</span>
+          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
         </div>
         <span class="otc-card-role">{best.role}</span>
       </div>
@@ -1538,8 +1538,10 @@ function OddsTable(props: {
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">Player</span>
-          <span role="columnheader" class="otc-right">
-            ADP
+          <span role="columnheader" class="otc-right" aria-label="Avg pick">
+            Avg
+            <br />
+            pick
           </span>
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>
@@ -2467,16 +2469,19 @@ function Start(props: {
     return <Connecting connection={connection} />;
   }
   const settings = connection.needsSettings && props.onOpenSettings;
+  // A draft that can't be found is not mended by trying again: the other way is the main one.
+  const [main, other] =
+    connection.chooseAnother && settings ? [undefined, "true"] : ["true", undefined];
   const actions =
     connection.canRetry || settings || props.onCopy ? (
       <div class="otc-empty-actions">
         {connection.canRetry ? (
-          <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+          <button type="button" class="otc-btn" data-primary={main} onClick={props.onRetry}>
             Try again
           </button>
         ) : null}
         {settings ? (
-          <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+          <button type="button" class="otc-btn" data-primary={other} onClick={props.onOpenSettings}>
             {connection.settingsLabel ?? "Open settings"}
           </button>
         ) : null}
