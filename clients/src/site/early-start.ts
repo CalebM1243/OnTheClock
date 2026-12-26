@@ -20,8 +20,10 @@ const TABS: Readonly<Record<string, readonly (typeof lineupPath)[]>> = {
   waivers: [advicePath],
 };
 
-/** The league to ask for: the one in the link, else the one chosen on this device. */
-function sleeperChoice(link: ReturnType<typeof parseDeepLink>, store: TextStore) {
+/** The league to ask for: the one in the link, else the one chosen on this device. A Yahoo
+ * league is read by the page itself: nothing of a Sleeper one is asked for it. */
+function sleeperChoice(platform: string, link: ReturnType<typeof parseDeepLink>, store: TextStore) {
+  if (platform !== "sleeper") return null;
   if (link !== null && link.leagueId !== null && link.username !== null)
     return { leagueId: link.leagueId, username: link.username };
   return loadChoice(store);
@@ -41,7 +43,7 @@ function leaguePaths(store: TextStore, hash: string, savedTab: string | null): s
     const known = leagueId !== null && /^\d{1,20}$/.test(leagueId);
     return [ESPN_LEAGUES, ...(known ? reads.map((path) => path("espn", leagueId, null)) : [])];
   }
-  const choice = sleeperChoice(link, store);
+  const choice = sleeperChoice(platform, link, store);
   if (choice === null) return [];
   const { leagueId, username } = choice;
   return [formatPath(leagueId), ...reads.map((path) => path("sleeper", leagueId, username))];

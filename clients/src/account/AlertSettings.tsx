@@ -40,6 +40,9 @@ export const LEAGUES_HEAD = "Leagues";
 export const NO_LEAGUE =
   "No league is chosen yet. Turn on all my leagues, or tick one on its Lineup tab.";
 export const LEFT_OUT = "Ten leagues is the most. Left out: ";
+export const YAHOO_BY_HAND = "A new Yahoo league is turned on from its Lineup tab.";
+export const YAHOO_WAIVERS = "Before your trade deadline";
+export const YAHOO_ALSO = "Yahoo leagues get the trade deadline only.";
 export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
 export const THIS_OFF = "Turn off this phone";
 export const ALL_OFF = "Turn off on all phones";
@@ -327,6 +330,13 @@ function ThisPhone(props: {
   );
 }
 
+/** What the waiver switch says: Yahoo leagues have no waiver messages yet. */
+function waiverNote(included: readonly WatchedOut[]): string {
+  const yahoo = included.filter((l) => l.platform === "yahoo").length;
+  if (yahoo === 0) return NOTES.waivers;
+  return yahoo === included.length ? YAHOO_WAIVERS : `${NOTES.waivers}. ${YAHOO_ALSO}`;
+}
+
 /** One switch for each kind, for every league that isn't left out. */
 function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut }): JSX.Element {
   const { status, settings } = props;
@@ -350,7 +360,13 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
             id={kind}
             settings={settings}
             label={LABELS[kind]}
-            note={some ? `On for ${on} of ${included.length} leagues.` : NOTES[kind]}
+            note={
+              some
+                ? `On for ${on} of ${included.length} leagues.`
+                : kind === "waivers"
+                  ? waiverNote(included)
+                  : NOTES[kind]
+            }
             checked={included.length > 0 ? on > 0 : chosen[kind]}
             onChange={(next) =>
               change(() => send("kinds", { kind, on: next }), { box: { key: kind, on: next } })
@@ -422,6 +438,9 @@ function Leagues(props: {
       {all &&
         sleeperName(page.storage) === "" &&
         !leagues.some((l) => l.platform === "sleeper") && <p class="ots-meaning">{SLEEPER_NOTE}</p>}
+      {all && leagues.some((l) => l.platform === "yahoo") && (
+        <p class="ots-meaning">{YAHOO_BY_HAND}</p>
+      )}
       {leagues.length === 0 && <p class="ots-meaning">{NO_LEAGUE}</p>}
       {leagues.length > 0 && <p class="ots-meaning">Untick a league to leave it out.</p>}
       {leagues.map((league, i) => {
