@@ -862,12 +862,6 @@ export interface LastSaleOut {
   readonly yourBid: number | null;
 }
 
-export interface LeagueChoice {
-  readonly leagueId: string;
-  readonly platform: "sleeper" | "espn";
-  readonly username: string | null;
-}
-
 /**
  * What This week says of the week before, without the rest of its story.
  */
@@ -875,6 +869,12 @@ export interface LastWeekAnswer {
   readonly gotThrough: StoryGotThroughOut | null;
   readonly lastWeek: StoryLastWeekOut | null;
   readonly week: number | null;
+}
+
+export interface LeagueChoice {
+  readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
+  readonly username: string | null;
 }
 
 /**

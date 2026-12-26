@@ -195,10 +195,10 @@
    "followingPickNo": 3,
    "history": null,
    "managerId": "m2",
+   "marksWaiting": false,
    "modelName": "two",
    "nextPickNo": 2,
    "oddsCorrected": false,
-   "marksWaiting": false,
    "onTheClock": false,
    "opponents": [
     {
@@ -1329,7 +1329,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.636649Z",
+   "readAt": "2026-12-26T00:06:23.638499Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -1535,10 +1535,10 @@
    "followingPickNo": 3,
    "history": null,
    "managerId": "m2",
+   "marksWaiting": false,
    "modelName": "two",
    "nextPickNo": 2,
    "oddsCorrected": false,
-   "marksWaiting": false,
    "onTheClock": true,
    "opponents": [
     {
@@ -2640,7 +2640,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.636649Z",
+   "readAt": "2026-12-26T00:06:23.638499Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2891,10 +2891,10 @@
    "followingPickNo": 6,
    "history": null,
    "managerId": "m2",
+   "marksWaiting": false,
    "modelName": "two",
    "nextPickNo": 3,
    "oddsCorrected": false,
-   "marksWaiting": false,
    "onTheClock": true,
    "opponents": [
     {
@@ -3998,7 +3998,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.636649Z",
+   "readAt": "2026-12-26T00:06:23.638499Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4030,14 +4030,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-23T15:06:16.684820Z",
+  "sentAt": "2026-12-26T00:06:23.674702Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-23T15:06:16.685032Z",
+  "sentAt": "2026-12-26T00:06:23.674840Z",
   "type": "block"
  },
  {
@@ -4045,7 +4045,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-23T15:06:16.690745Z",
+   "readAt": "2026-12-26T00:06:23.680087Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
