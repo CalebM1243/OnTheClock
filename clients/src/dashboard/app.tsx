@@ -31,7 +31,7 @@ import { followInAddress, landedInAddress, leaveInAddress, moveInAddress } from 
 import { draftIdFromInput } from "../core/sleeper";
 import { DraftStore } from "../core/state";
 import type { ByHandOffer, Refind } from "../core/view";
-import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import { LivePanel } from "../ui/LivePanel";
 import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
 import { GoogleOrKey } from "../site/KeyForm";
@@ -47,7 +47,7 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, submitDraft, type ReadLeague, Unread } from "./league-draft";
-import { otherDraft } from "./other-draft";
+import { useKeptDraft, useOtherDrafts } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
@@ -434,7 +434,7 @@ function Setup(props: SetupProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader page="panel" heading="Draft" />
       <form
-        class="otd-setup"
+        class={night.kind === "form" ? "otd-setup" : "otd-setup otd-lobby"}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -442,7 +442,14 @@ function Setup(props: SetupProps): JSX.Element {
         }}
       >
         <p>Follow a draft from this device: who to take, and who will still be there.</p>
-        <Lead night={night} setup={props} espn={espn} who={who} placed={placed}>
+        <Lead
+          night={night}
+          setup={props}
+          espn={espn}
+          who={who}
+          placed={placed}
+          show={problem !== null || Boolean(props.pasted)}
+        >
           <DraftBox value={draft} onInput={setDraft} />
           {problem === null ? null : <ProblemLine problem={problem} />}
           <button type="submit" disabled={reading}>
@@ -474,6 +481,8 @@ function Lead(props: {
   readonly espn: JSX.Element;
   readonly who: JSX.Element;
   readonly placed: boolean;
+  /** Something in the link box has to be seen. */
+  readonly show: boolean;
   /** The link box and its button. */
   readonly children: ComponentChildren;
 }): JSX.Element {
@@ -506,10 +515,45 @@ function Lead(props: {
       </Place>
       {night.top}
       {start ? <EspnStart storage={setup.storage} /> : null}
-      <OtherDraftFold show={false} espn={start || night.platform === "espn"}>
+      <OtherDraftFold show={props.show} espn={start || night.platform === "espn"}>
         {children}
       </OtherDraftFold>
     </>
+  );
+}
+
+/** The setup form, with what the app gives it. */
+function SetupScreen(props: {
+  readonly app: AppProps;
+  readonly remembered: Remembered;
+  readonly account: Account | null | undefined;
+  readonly onSignOut: () => void;
+  readonly onList: SetupProps["onList"];
+  readonly onStart: (draftId: string, token: string, leagueId?: string) => void;
+  readonly onFollowEspn: SetupProps["onFollowEspn"];
+}): JSX.Element {
+  const { app } = props;
+  return (
+    <Setup
+      serverUrl={app.serverUrl}
+      storage={app.storage}
+      readFeeds={app.readFeeds}
+      onFollowEspn={props.onFollowEspn}
+      remembered={props.remembered}
+      account={props.account}
+      onSignOut={props.onSignOut}
+      readLeague={app.readLeague}
+      loadReadings={app.loadReadings}
+      leagueId={app.leagueId ?? null}
+      leagueUser={app.leagueUser ?? null}
+      loadLeagues={app.loadLeagues}
+      loadEspn={app.loadEspn}
+      loadDay={app.loadDay}
+      onList={props.onList}
+      onFollowLeague={props.onStart}
+      pasted={pastedNumber(app.pasteFromAddress)}
+      onGo={props.onStart}
+    />
   );
 }
 
@@ -985,35 +1029,23 @@ export function App(props: AppProps): JSX.Element {
     onLive: team.onLive,
   });
 
+  useKeptDraft(props.storage, store, { following, draftId, slot, account });
+
   if (!following || draftId === null) {
     return (
-      <Setup
+      <SetupScreen
         key={left}
-        serverUrl={props.serverUrl}
-        storage={props.storage}
-        readFeeds={props.readFeeds}
+        app={props}
+        remembered={remembered}
+        account={account}
+        onSignOut={() => drafts.forget(signOut)}
+        onList={drafts.keep}
+        onStart={start}
         onFollowEspn={(found, token) => {
           noteDraft(found);
           update(followingEspn(remembered, found, token));
           setFollowing(true);
         }}
-        remembered={remembered}
-        account={account}
-        onSignOut={() => {
-          drafts.drop();
-          signOut();
-        }}
-        readLeague={props.readLeague}
-        loadReadings={props.loadReadings}
-        leagueId={props.leagueId ?? null}
-        leagueUser={props.leagueUser ?? null}
-        loadLeagues={props.loadLeagues}
-        loadEspn={props.loadEspn}
-        loadDay={props.loadDay}
-        onList={drafts.keep}
-        onFollowLeague={start}
-        pasted={pastedNumber(props.pasteFromAddress)}
-        onGo={start}
       />
     );
   }
@@ -1130,37 +1162,6 @@ function useDraftAddress(
       leaveInAddress(window.location, window.history);
       now.setFollowing(false);
     });
-  };
-}
-
-/** The leagues the Draft page read, kept while a draft is followed, so another one of
- * them about to draft can be mentioned there. A page opened straight onto a draft has
- * read none, and says nothing. */
-function useOtherDrafts(): {
-  readonly keep: (leagues: readonly SleeperUserLeague[]) => void;
-  /** Forgets them: they were that person's. */
-  readonly drop: () => void;
-  readonly line: (
-    followed: string,
-    follow: (draftId: string, leagueId: string) => void,
-  ) => Pick<LivePanelProps, "otherDraft">;
-} {
-  const leagues = useRef<readonly SleeperUserLeague[]>([]);
-  return {
-    keep: (read) => {
-      leagues.current = read;
-    },
-    drop: () => {
-      leagues.current = [];
-    },
-    line: (followed, follow) => ({
-      otherDraft: (now) => {
-        const other = otherDraft(leagues.current, followed, now);
-        if (other === null) return null;
-        const { name, when, draftId, leagueId } = other;
-        return { name, when, onSwitch: () => follow(draftId, leagueId) };
-      },
-    }),
   };
 }
 

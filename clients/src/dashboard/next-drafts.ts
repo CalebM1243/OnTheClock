@@ -17,7 +17,8 @@ export interface NextDraft {
   readonly onNow: boolean;
   /** When it is set to start (epoch ms); null: no date. */
   readonly start: number | null;
-  /** The date as Sleeper has it, however long ago it was: "Was due …". */
+  /** The date as Sleeper has it, however long ago it was: "Was due …". Left out when the
+   * server says nothing of dates. */
   readonly due?: number | null;
   readonly teams?: number;
 }
@@ -40,13 +41,14 @@ export function nextDrafts(
     if (typeof draftId !== "string" || !/^\d{1,25}$/.test(draftId)) continue;
     const onNow = status === "drafting";
     const due = onNow ? null : dateOf(league);
+    const said = "draftStart" in league;
     open.push({
       leagueId: league.leagueId,
       draftId,
       name: league.name,
       onNow,
       start: due !== null && due > now - LATE_MS ? due : null,
-      due,
+      ...(said ? { due } : {}),
       ...(league.teams === null ? {} : { teams: league.teams }),
     });
   }
@@ -54,10 +56,11 @@ export function nextDrafts(
   return open.sort((a, b) => rank(a) - rank(b)).slice(0, MAX_NEXT_DRAFTS);
 }
 
-/** "On now", "Today, 6:00 PM", "Sun, Sep 5, 6:00 PM" or "No date yet". */
+/** "On now", "Today, 6:00 PM", "Sun, Sep 5, 6:00 PM", "No date yet", or "" when no date
+ * was said either way. */
 export function draftWhen(draft: NextDraft, now: number, timeZone?: string): string {
   if (draft.onNow) return "On now";
-  if (draft.start === null) return "No date yet";
+  if (draft.start === null) return draft.due === undefined ? "" : "No date yet";
   const zone = timeZone === undefined ? {} : { timeZone };
   const day = (ms: number): string => new Date(ms).toLocaleDateString("en-US", zone);
   const time = new Date(draft.start).toLocaleTimeString("en-US", {

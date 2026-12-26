@@ -1857,6 +1857,21 @@ function TeamSide(props: {
   return <TeamRail me={me} picker={picker} />;
 }
 
+/** The draft clock, once there is one. */
+function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Element | null }) {
+  const { view, clockExtra, other } = props.panel;
+  if (!view.clock) return null;
+  return (
+    <Clock
+      clock={view.clock}
+      behind={view.connection.tone === "problem"}
+      extra={clockExtra}
+      now={props.now}
+      other={other}
+    />
+  );
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
@@ -1900,15 +1915,7 @@ export function Panel(props: PanelProps): JSX.Element {
             leagueName={props.leagueName}
           />
 
-          {view.clock ? (
-            <Clock
-              other={props.other}
-              clock={view.clock}
-              behind={view.connection.tone === "problem"}
-              extra={props.clockExtra}
-              now={now.line}
-            />
-          ) : null}
+          <PanelClock panel={props} now={now.line} />
           <div class="otc-main">
             <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
             <Notices

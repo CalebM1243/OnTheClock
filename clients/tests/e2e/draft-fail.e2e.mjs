@@ -57,9 +57,7 @@ try {
         }
         failing = "";
         await page.getByRole("button", { name: "Try again" }).click();
-        await page
-            .getByRole("button", { name: "Open the draft" })
-            .waitFor({ timeout: WAIT });
+        await page.getByRole("button", { name: "Open the draft" }).waitFor({ timeout: WAIT });
         check((await page.getByText(BLOCK).count()) === 0, `${down}: "Try again" reads again`);
         await context.close();
     }

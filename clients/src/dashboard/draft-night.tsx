@@ -20,7 +20,7 @@ import {
   type LoadedUserLeagues,
 } from "../league/load";
 import type { Readings } from "../site/draft-reading";
-import { isRememberedDrafted } from "../league/drafted-leagues";
+import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues";
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
 import { GetReadyLineLater } from "../site/GetReadyLine";
 import { useLeftToDo } from "../site/LeftToDoLater";
@@ -36,7 +36,7 @@ import { useLookAgain } from "./look-again";
 import { nextDrafts, type NextDraft } from "./next-drafts";
 import { LOBBY_CSS } from "./lobby.styles";
 import type { TextStore } from "./remembered";
-import { keptEspnLeague } from "../site/espn-names";
+import { keepEspnLeagues, keptEspnLeague } from "../site/espn-names";
 import { chosenEspnLeague } from "../league/espn-choice";
 
 export type LoadLeagues = (username: string, token: string) => Promise<LoadedUserLeagues>;
@@ -192,6 +192,14 @@ function useEspnLeague(props: DraftNightProps, look: number): Answer<EspnLeagueK
       ? () =>
           loadEspn(token).then((got) => {
             if (got.kind !== "ok") return failedList(got);
+            keepEspnLeagues(
+              storage,
+              got.leagues.map((l) => ({
+                id: l.leagueId,
+                season: l.season,
+                ...(l.name ? { name: l.name } : {}),
+              })),
+            );
             const chosen = storage.getItem(ESPN_CHOICE_KEY);
             return got.leagues.find((l) => l.leagueId === chosen) ?? got.leagues[0] ?? null;
           })
@@ -248,6 +256,7 @@ function useRememberDrafted(props: DraftNightProps, finished: Finished | null | 
     if (finished === null || finished === undefined) return;
     if (finished.draftId !== undefined) onFinished?.(finished.draftId);
     const { key } = finished;
+    if (key.startsWith("sleeper:")) rememberDrafted(storage, key.slice("sleeper:".length));
     void import("../site/ready").then((ready) => {
       const was = ready.loadReady(storage).facts[key];
       ready.rememberFacts(storage, key, {
@@ -404,7 +413,7 @@ function listed(
     name: first.name,
     draftId: first.draftId,
     onNow: first.onNow,
-    start: first.due ?? null,
+    ...(first.due === undefined ? {} : { start: first.due }),
     ...(first.teams === undefined ? {} : { teams: first.teams }),
     ...(own ? seatIn(chosen) : {}),
     ...(own && chosen?.shape ? { shape: chosen.shape } : {}),
@@ -429,7 +438,7 @@ function chosenNext(
     name: chosen.name ?? "Your league",
     draftId,
     onNow: state.kind === "drafting" || coming?.onNow === true,
-    ...(coming === undefined ? {} : { start: coming.start }),
+    ...(coming?.start ? { start: coming.start } : {}),
     // Asked without a username, "no spot" only means nobody was asked for.
     ...(leagueUser === null ? {} : seatIn(chosen)),
     ...(chosen.shape === undefined ? {} : { shape: chosen.shape }),
