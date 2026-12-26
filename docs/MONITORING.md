@@ -221,6 +221,14 @@ How it is kept safe:
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 
+## Copies of the disk
+
+Nothing here watches Railway's copies of the volume
+([DEPLOY.md](DEPLOY.md#copies-of-the-disk-and-putting-one-back)). To see that the last one
+is less than two days old: in Railway, the service's volume, **Backups**, the newest row's
+time. Look when the plan changes and after any change to the volume, since a wiped or
+replaced volume starts without copies.
+
 ## Changing it
 
 - Thresholds: `MonitorLimits` in `backend/src/ontheclock/monitor.py`.

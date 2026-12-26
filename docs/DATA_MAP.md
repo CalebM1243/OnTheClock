@@ -71,6 +71,13 @@ free (fixed here; before, a copy of the volume taken after a deletion still held
 What was deleted before that is erased too: the first time the server opens each file, it
 rewrites it whole (`erase_earlier`) and marks it as done.
 
+Copies of the volume: none today. Once Railway's daily and weekly copies are turned on
+([DEPLOY.md](DEPLOY.md#copies-of-the-disk-and-putting-one-back)), a deleted account's data
+stays in them for up to 27 days (daily copies 6 days, weekly 27; monthly ones stay off).
+If a copy is put back, the accounts deleted since it was taken are deleted again at once,
+from a list of their numbers saved before the restore (numbers only; the server works them
+out from the accounts file, and keeps no list of its own).
+
 ## In the server's memory
 
 Gone on a restart, except that the ESPN league page rows come back from
