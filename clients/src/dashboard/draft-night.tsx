@@ -29,7 +29,7 @@ import { Problem } from "../site/Problem";
 import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
 import { draftedSinceRead, loadDraftRecord, type DraftRecord } from "./draft-record-store";
 import { DraftRecordCard } from "./DraftRecordCard";
-import type { ReadLeague } from "./league-draft";
+import { LEAGUE_UNREAD, type ReadLeague } from "./league-draft";
 import { LeadCard, OtherDrafts } from "./Lobby";
 import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
 import { useLookAgain } from "./look-again";
@@ -156,15 +156,16 @@ function useChosen(props: DraftNightProps, look: number): Answer<SleeperLeagueRe
   const { leagueId, leagueUser, readLeague, token, ready } = props;
   const read =
     leagueId !== null && readLeague !== undefined && ready
-      ? () =>
+      ? () => {
+          let lost = false;
+          const onLost = (): void => {
+            lost = true;
+          };
           // With the username, the answer holds the person's own spot too.
-          (leagueUser === null
-            ? readLeague(leagueId, token)
-            : readLeague(leagueId, token, leagueUser)
-          ).then((got) => {
-            // Kept for the to-do list and the Board's, which have no read of their own.
-            return chosenAnswer(got);
-          })
+          return readLeague(leagueId, token, leagueUser ?? undefined, onLost).then((got) =>
+            lost && !wasRead(got) ? { failed: LEAGUE_UNREAD } : chosenAnswer(got),
+          );
+        }
       : null;
   return useAnswer(read, [leagueId, leagueUser, readLeague, token, ready], look);
 }
