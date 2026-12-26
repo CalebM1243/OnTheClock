@@ -300,6 +300,7 @@ class Template:
         return out
 
 
+_USER_DRAFTS = re.compile(r"^/user/(\d+)/drafts/nfl/(\d{4})$")
 _USER_LEAGUES = re.compile(r"^/user/(\d+)/leagues/nfl/(\d{4})$")
 _LEAGUE = re.compile(
     r"^/league/(\d+)(?:/(users|rosters|drafts|traded_picks|winners_bracket|matchups/\d+"
@@ -377,6 +378,11 @@ class SundaySleeper(FakeSleeper):
                 n = int(m[1]) // 100 - USER_BASE // 100
                 self._count(n, "user leagues")
                 return json.dumps([t.league_json(n)] if 0 <= n < self.accounts else []).encode()
+            m = _USER_DRAFTS.match(path)
+            if m:
+                n = int(m[1]) // 100 - USER_BASE // 100
+                self._count(n, "user drafts")
+                return self._league_part(n, "drafts") if 0 <= n < self.accounts else b"[]"
             m = re.match(r"^/user/([A-Za-z0-9_]+)$", path)
             if m:
                 key = m[1]
