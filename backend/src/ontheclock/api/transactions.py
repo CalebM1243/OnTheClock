@@ -56,6 +56,7 @@ from ontheclock.transactions.espn import (
     espn_finished_through,
     espn_input,
     espn_matchup_weeks,
+    espn_other_positions,
     espn_pairings,
     espn_schedule,
     kept_for_the_winter,
@@ -155,6 +156,12 @@ class WhatIfSideOut(DomainModel):
 class WhatIfTradeOut(DomainModel):
     week: int
     sides: list[WhatIfSideOut]
+    picks: int = Field(default=0, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF)
+    """How many draft picks changed hands too."""
+    money: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Waiver money changed hands too."""
 
 
 class WhatIfGameOut(DomainModel):
@@ -210,7 +217,9 @@ class WhatIfOut(DomainModel):
     )
 
     @classmethod
-    def of(cls, w: WhatIf) -> WhatIfOut:
+    def of(cls, w: WhatIf, extras: Sequence[tuple[int, bool]] = ()) -> WhatIfOut:
+        """``extras``: the draft picks and the waiver money of each trade, when known."""
+        extras = extras or [(0, False)] * len(w.trades)
         return cls(
             teams=list(w.teams),
             trades=[
@@ -220,8 +229,10 @@ class WhatIfOut(DomainModel):
                         WhatIfSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives))
                         for s in t.sides
                     ],
+                    picks=picks,
+                    money=money,
                 )
-                for t in w.trades
+                for t, (picks, money) in zip(w.trades, extras, strict=True)
             ],
             games=[
                 WhatIfGameOut(week=g.week, home=g.home, away=g.away,
@@ -511,7 +522,8 @@ class TransactionCard(DomainModel):
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
             luck=None if card.luck is None else LuckOut.of(card.luck),
-            whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
+            whatif=None if card.whatif is None
+            else WhatIfOut.of(card.whatif, card.whatif_extras),
             regret=None if card.regret is None else RegretOut.of(card.regret),
             mine=mine,
         )  # fmt: skip
@@ -614,8 +626,10 @@ def _marked(card: TransactionCard, team: int | None) -> TransactionCard:
 
 
 def _mine(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
-    """The card with the person's own ESPN team, from their waivers read."""
-    return _marked(card, own_team(request.app, _caller_key(request), league_id))
+    """The card with what the person's waivers read adds: their own ESPN team, and whether
+    the trade deadline has passed."""
+    mine = _marked(card, own_team(request.app, _caller_key(request), league_id))
+    return _closed(request, league_id, mine)
 
 
 def _for_me(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
@@ -725,6 +739,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         espn_draft_picks(snapshot),
         espn_draft_names(snapshot, names),
         auction=snapshot.draft_auction,
+        others=espn_other_positions(snapshot),
     )
     # The recap is about one NFL week: a league with two-week matchups has none yet.
     story = (

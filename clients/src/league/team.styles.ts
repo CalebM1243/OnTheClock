@@ -20,6 +20,7 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-teams > li:first-child { padding-top: 0; }
 .otl-teams:last-child > li:last-child { padding-bottom: 0; }
 .ots-frame .otl-foldcard > summary { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-foldcard > .otl-teams { margin-top: var(--ot-space-3); }
 .otl-place { flex: none; width: max(24px, 1.1 * var(--ot-text-lg)); display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.1; font-weight: 700; color: var(--ot-text-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 360px) { .otl-page .ots-team-l { --d: 48px; } }
 .otl-team-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

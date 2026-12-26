@@ -61,10 +61,14 @@ function pickShort(pick: SeasonDraftPick, auction: boolean): string {
   return `${pick.name}, ${pickWhere(pick, auction)}`;
 }
 
-/** The picks as the season recap's draft awards take them (keepers left out). */
+/** Said in place of a grade, for a team that drafted nobody we rate. */
+const UNGRADED = "Not graded: only defenders drafted";
+
+/** The picks as the season recap's draft awards take them (keepers and players we don't
+ * rate left out). */
 export function recapDraft(report: SeasonDraftReport): DraftPickResult[] {
   return report.picks
-    .filter((p) => !p.keeper)
+    .filter((p) => !p.keeper && p.unrated !== true)
     .map((p) => ({
       team: teamName(report.teamNames, p.team),
       teamNo: p.team,
@@ -158,15 +162,21 @@ function TeamGrades(props: {
           <TeamRow
             team={team.team}
             name={teamName(names, team.team)}
-            place={team.rank}
+            place={team.grade === "" ? "" : team.rank}
             right={
-              <Figure under={`${signed(team.over)} pts`}>
-                <span class="otv-grade" data-grade={team.grade.slice(0, 1)}>
-                  {team.grade}
-                </span>
-              </Figure>
+              team.grade === "" ? undefined : (
+                <Figure under={`${signed(team.over)} pts`}>
+                  <span class="otv-grade" data-grade={team.grade.slice(0, 1)}>
+                    {team.grade}
+                  </span>
+                </Figure>
+              )
             }
           >
+            {team.grade === "" && <span class="otl-team-sub">{UNGRADED}</span>}
+            {team.outWeek !== undefined && team.outWeek !== null && (
+              <span class="otl-team-sub">Out in week {team.outWeek}</span>
+            )}
             {team.best !== null && (
               <span class="otl-team-sub">
                 Best: <span class="otv-pick">{pickShort(team.best, auction)}</span>
@@ -187,6 +197,7 @@ function TeamGrades(props: {
 export function ReportView(props: { readonly report: SeasonDraftReport; readonly names: Names }) {
   const { report, names } = props;
   const auction = report.kind === "auction";
+  const unrated = report.picks.filter((p) => p.unrated === true);
   return (
     <div class="otl-page" data-cols="">
       <div class="otl-col">
@@ -194,6 +205,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
           <h2 id="otv-teams-title" data-page-heading>
             Draft grades in hindsight
           </h2>
+          {report.onlySeason && <p class="otl-note">For the {report.onlySeason} season only.</p>}
           <TeamGrades report={report} names={names} auction={auction} />
           <More label="How the grades work">
             <p class="otl-note">
@@ -202,7 +214,11 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
               waiver pickup), whatever happened to him after the draft. The points beside a grade
               are "over expected": that value minus what the same draft slot returned across this
               whole league; the grade compares teams with each other, so an average draft is a B.
-              Keepers aren't counted. Hindsight, not a judgment of the pick when it was made.
+              Keepers aren't counted.
+              {unrated.length > 0 && " Neither are defenders: we don't rate them."}
+              {report.teamDrafts.some((t) => t.outWeek) &&
+                " A team that was knocked out is graded on the weeks it was in, against the same share of what its picks returned."}{" "}
+              Hindsight, not a judgment of the pick when it was made.
             </p>
           </More>
         </section>
@@ -236,6 +252,16 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
           <h2 id="otv-chart-title">Every pick against what it cost</h2>
           <PickScatter report={report} />
         </section>
+        {unrated.length > 0 && (
+          <details class="ots-card otl-foldcard">
+            <summary>{plural(unrated.length, "pick")} not rated</summary>
+            <ol class="otl-teams otv-picks">
+              {unrated.map((pick) => (
+                <PickRow key={pick.pickNo} pick={pick} names={names} auction={auction} />
+              ))}
+            </ol>
+          </details>
+        )}
       </div>
     </div>
   );
@@ -276,12 +302,16 @@ function PickRow(props: {
           </span>
         </span>
       </span>{" "}
-      <Figure
-        tone={toneOf(pick.over)}
-        under={`${Math.round(pick.value)}\u00a0pts, ${Math.round(pick.expected)}\u00a0usual`}
-      >
-        {signed(pick.over)}
-      </Figure>
+      {pick.unrated === true ? (
+        <span class="otl-team-sub">Not rated</span>
+      ) : (
+        <Figure
+          tone={toneOf(pick.over)}
+          under={`${Math.round(pick.value)}\u00a0pts, ${Math.round(pick.expected)}\u00a0usual`}
+        >
+          {signed(pick.over)}
+        </Figure>
+      )}
     </li>
   );
 }
@@ -314,7 +344,7 @@ function PickList(props: {
 export function PickScatter(props: { readonly report: SeasonDraftReport }): JSX.Element | null {
   const { report } = props;
   const auction = report.kind === "auction";
-  const counted = report.picks;
+  const counted = report.picks.filter((p) => p.unrated !== true);
   if (counted.length === 0) return null;
   const height = 320;
   const pad = { left: 46, right: 12, top: 10, bottom: 34 };
@@ -332,7 +362,7 @@ export function PickScatter(props: { readonly report: SeasonDraftReport }): JSX.
     <>
       <ChartBox
         height={height}
-        label={`Each of the ${counted.length} picks: starting-lineup points it returned against its ${auction ? "price rank" : "draft slot"}. ${steals} picks beat the league's expected curve; the best and worst are listed below.`}
+        label={`Each of the ${counted.length} ${counted.length < report.picks.length ? "rated " : ""}picks: starting-lineup points it returned against its ${auction ? "price rank" : "draft slot"}. ${steals} picks beat the league's expected curve; the best and worst are listed below.`}
       >
         {(width) => {
           const x = xIn(width);

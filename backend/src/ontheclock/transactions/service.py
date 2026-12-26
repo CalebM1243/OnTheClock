@@ -17,17 +17,17 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper import SleeperClient
+from ontheclock.adapters.sleeper.projections import position_of
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
-from ontheclock.domain.nfl import normalize_position
-from ontheclock.inseason.seasons import LeagueSeason, finite_numbers
+from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.story.facts import story_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
-from ontheclock.transactions.extras import extras_of
-from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.extras import beside_players, extras_of
+from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of, counted_trades
 from ontheclock.transactions.season import (
@@ -39,6 +39,7 @@ from ontheclock.transactions.season import (
 )
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
+from ontheclock.waivers.rules import VALUED
 from ontheclock.waivers.season_end import sleeper_long_matchups, sleeper_over
 
 MAX_WEEK = 18
@@ -64,6 +65,11 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
         for r in season.rosters
         if r.wins is not None and r.losses is not None
     }
+
+
+def _knocked_out(season: LeagueSeason) -> dict[int, int]:
+    """In a guillotine league: team -> the week it went out."""
+    return {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week}
 
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
@@ -155,6 +161,46 @@ class TransactionService:
         except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
             return None, None  # the report card still works without the draft
 
+    def _defenders(self) -> frozenset[str]:
+        """The players the player list gives a position we don't rate: the season's
+        projections, where the other positions come from, leave them out."""
+        return frozenset(
+            p
+            for p, x in self._listed().items()
+            if x.position is not None and x.position not in VALUED
+        )
+
+    async def _grade(
+        self,
+        data: SeasonData,
+        moves: list[Move],
+        season: LeagueSeason,
+        names: Mapping[str, str],
+        teams: Mapping[str, str],
+    ) -> tuple[Report, DraftCard | None]:
+        """The season's moves and its draft, graded. One league at a time (the reads are
+        not held)."""
+        draft = season.draft
+        async with self._lock:
+            report = await asyncio.to_thread(grade_season, data, moves)
+            if draft is None:
+                return report, None
+            graded = await asyncio.to_thread(
+                grade_draft,
+                data,
+                picks_of(draft),
+                names,
+                auction=draft.type == "auction",
+                out=_knocked_out(season),
+                others=self._defenders(),
+            )
+        if graded is None:
+            return report, None
+        clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
+        dynasty = season.kind is LeagueKindCode.DYNASTY
+        only = season.season if dynasty else None
+        return report, replace(graded, clubs=clubs, only_season=only)
+
     async def _coming(
         self, league_id: str, week: int, league: Any, state: Any
     ) -> dict[int, list[tuple[int, int]]]:
@@ -207,25 +253,15 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         if not data.rosters:
             raise TransactionsNotReadyError("no week has been played yet")
-        draft = league_season.draft
-        graded = None
-        async with self._lock:  # one league graded at a time (the reads are not held)
-            report = await asyncio.to_thread(grade_season, data, moves_in)
-            if draft is not None:
-                graded = await asyncio.to_thread(
-                    grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
-                )
-        if graded is not None:
-            clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
-            graded = replace(graded, clubs=clubs)
+        report, graded = await self._grade(data, moves_in, league_season, names, teams)
 
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)
 
         schedule = sleeper_schedule(league_season)
-        whatif = await asyncio.to_thread(
-            whatif_of, data, counted_trades(moves_in, data), schedule, names
-        )
+        extras = extras_of(league_season)
+        counted = counted_trades(moves_in, data)
+        whatif = await asyncio.to_thread(whatif_of, data, counted, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
         story = await asyncio.to_thread(
             story_of,
@@ -256,11 +292,12 @@ class TransactionService:
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
             story=story,
-            extras=extras_of(league_season),
+            extras=extras,
         )
         return replace(
             card,
             trades_closed=trades_closed(league, upto),
+            whatif_extras=beside_players(counted, extras.money),
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
@@ -296,7 +333,7 @@ class TransactionService:
                     continue
                 full = " ".join(p for p in (player.first_name, player.last_name) if p)
                 names[row.player_id] = full or row.player_id
-                position = normalize_position(player.position)
+                position = position_of(row)
                 if position is not None:
                     positions[row.player_id] = position
                 if player.team:

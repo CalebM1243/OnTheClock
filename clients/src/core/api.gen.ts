@@ -1920,6 +1920,7 @@ export interface SeasonDraftPick {
   readonly round: number;
   readonly slot: number;
   readonly team: number;
+  readonly unrated?: boolean;
   readonly value: number;
 }
 
@@ -1928,6 +1929,7 @@ export interface SeasonDraftReport {
   readonly curve: readonly SeasonDraftCurvePoint[];
   readonly kind: "snake" | "auction";
   readonly myTeam?: number;
+  readonly onlySeason?: string;
   readonly picks: readonly SeasonDraftPick[];
   readonly readAt: string | null;
   readonly roundBests: readonly SeasonDraftRound[];
@@ -1946,6 +1948,7 @@ export interface SeasonDraftRound {
 export interface SeasonDraftTeam {
   readonly best: SeasonDraftPick | null;
   readonly grade: string;
+  readonly outWeek?: number;
   readonly over: number;
   readonly picks: number;
   readonly rank: number;
@@ -2736,6 +2739,8 @@ export interface WhatIfSideOut {
 }
 
 export interface WhatIfTradeOut {
+  readonly money?: boolean;
+  readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
 }

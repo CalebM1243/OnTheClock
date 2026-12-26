@@ -93,6 +93,8 @@ export interface ReportView {
   readonly gradeCard: OwnGrade | null;
   /** One line about the person's team, for the top of the tab. */
   readonly headline: string | null;
+  /** In a dynasty league, the one season the grades are for; else null. */
+  readonly onlySeason: string | null;
   /** Under the person's own team: why its grade runs generous when they followed
    * the advice, in a sentence. The measured numbers are in `how` (see GENEROUS). */
   readonly caveat: string | null;
@@ -356,6 +358,12 @@ function shareText(rows: readonly ReportTeamRow[], served: ServedReport): string
   return ["Draft report (Handcuff)", ...lines].join("\n");
 }
 
+/** A dynasty league's season, the one year its grades are for; else null. */
+function onlySeason(state: DraftState): string | null {
+  const context = state.live?.snapshot.context;
+  return context?.leagueKind === "dynasty" ? context.season : null;
+}
+
 /** The report tab, or null while the draft is on (there is no tab then). */
 export function reportView(state: DraftState, slot: number | null): ReportView | null {
   // A rookie draft isn't graded: no tab (#1577).
@@ -390,6 +398,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     guillotine,
     weeks: report.regularWeeks,
     headline: headline(mine, teams),
+    onlySeason: onlySeason(state),
     caveat: mine === null ? null : RUNS_HIGH,
     notes: notes(served),
     how: how(served, mine !== null),
@@ -409,6 +418,7 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     inLeague: false,
     gradeCard: null,
     headline: null,
+    onlySeason: null,
     caveat: null,
     notes: [],
     how: [],

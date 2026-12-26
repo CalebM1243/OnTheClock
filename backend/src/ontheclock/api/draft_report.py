@@ -62,6 +62,10 @@ class SeasonDraftPick(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
     """His NFL team letters; left out for a player no longer listed (and on ESPN)."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """A player we don't rate (a defender): in none of the grades, and his points mean nothing."""
 
     @classmethod
     def of(cls, g: PickGrade, clubs: Mapping[str, str]) -> SeasonDraftPick:
@@ -79,6 +83,7 @@ class SeasonDraftPick(DomainModel):
             value=g.value,
             expected=g.expected,
             over=round(g.over, 1),
+            unrated=g.unrated,
         )
 
 
@@ -88,9 +93,14 @@ class SeasonDraftTeam(DomainModel):
     value: float
     over: float
     grade: str
+    """Empty for a team that drafted nobody we rate."""
     rank: int
     best: SeasonDraftPick | None
     worst: SeasonDraftPick | None
+    out_week: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The week a team in a guillotine league went out."""
 
     @classmethod
     def of(cls, t: TeamDraft, clubs: Mapping[str, str]) -> SeasonDraftTeam:
@@ -103,6 +113,7 @@ class SeasonDraftTeam(DomainModel):
             rank=t.rank,
             best=SeasonDraftPick.of(t.best, clubs) if t.best else None,
             worst=SeasonDraftPick.of(t.worst, clubs) if t.worst else None,
+            out_week=t.out_week,
         )
 
 
@@ -134,6 +145,10 @@ class SeasonDraftReport(DomainModel):
     )
     """The person's own team, when it is known."""
     read_at: datetime | None = None
+    only_season: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Set in a dynasty league: the one season these grades are for."""
 
     @classmethod
     def of(
@@ -157,6 +172,7 @@ class SeasonDraftReport(DomainModel):
             ],
             team_names={str(k): v for k, v in (team_names or {}).items()},
             read_at=read_at,
+            only_season=card.only_season,
         )
 
 

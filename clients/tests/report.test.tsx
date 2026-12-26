@@ -545,3 +545,28 @@ describe("a guillotine league's draft report (#1627)", () => {
     expect([view?.shareText, view?.how, view?.rows]).toEqual([now?.shareText, now?.how, now?.rows]);
   });
 });
+
+describe("a dynasty league's draft report (#1579)", () => {
+  function dynasty(): DraftState {
+    const [live] = demoMessages(demo());
+    const context = { ...live.snapshot.context, leagueKind: "dynasty" as const, season: "2027" };
+    const snapshot = { ...live.snapshot, context, status: "complete" as const, onTheClock: null };
+    return reduce(demoState(), {
+      kind: "message",
+      message: { ...live, feed: "finished", snapshot },
+    });
+  }
+
+  it("says which season the grades are for, with or without a team chosen", () => {
+    show(withReport(dynasty()));
+    expect(screen.getByText("For the 2027 season only.")).toBeTruthy();
+    cleanup();
+    show(withReport(dynasty()), null);
+    expect(screen.getByText("For the 2027 season only.")).toBeTruthy();
+  });
+
+  it("says nothing of it in any other league", () => {
+    show(withReport());
+    expect(screen.queryByText(/season only/)).toBeNull();
+  });
+});

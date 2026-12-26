@@ -8,6 +8,9 @@ from typing import Any
 import pytest
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.transactions import TransactionCard
+from ontheclock.domain.enums import Position
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 
@@ -19,6 +22,7 @@ POINTS = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
 class _Player:
     def __init__(self, pid: str) -> None:
         self.first_name, self.last_name, self.position = "P", pid, "RB"
+        self.fantasy_positions: tuple[str, ...] = ("RB",)
         self.team = "KC"
 
 
@@ -107,6 +111,14 @@ def test_a_whole_league_is_graded_with_its_draft() -> None:
     assert draft is not None
     assert draft.kind == "snake"
     assert [p.slot for p in draft.picks] == [1, 2]
+
+
+def test_only_a_dynasty_league_s_draft_grades_name_their_season() -> None:
+    for kind, season in ((2, "2026"), (0, None), (1, None)):
+        service = _service(_Client(_with_draft(_league(type=kind), "snake")))
+        draft = asyncio.run(service.draft(LEAGUE))
+        assert draft is not None
+        assert draft.only_season == season
 
 
 def test_an_auction_draft_ranks_by_price() -> None:
@@ -362,6 +374,9 @@ def test_picks_and_waiver_money_are_on_the_move_and_ungraded_trades_are_counted(
     ]
     card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
     assert [(m.picks, m.money) for m in card.moves] == [(2, True)]
+    whatif = TransactionCard.of(card).whatif
+    assert whatif is not None
+    assert [(t.picks, t.money) for t in whatif.trades] == [(2, True)]
     assert card.ungraded_trades == 2
 
 
@@ -370,4 +385,61 @@ def test_a_plain_trade_has_no_extras() -> None:
     answers[f"/league/{LEAGUE}/transactions/2"] = [_traded({"star": 1}, {"star": 2})]
     card = asyncio.run(_service(_Client(answers)).report(LEAGUE))
     assert [(m.picks, m.money) for m in card.moves] == [(0, False)]
+    whatif = TransactionCard.of(card).whatif
+    assert whatif is not None
+    assert [(t.picks, t.money) for t in whatif.trades] == [(0, False)]
     assert card.ungraded_trades == 0
+
+
+def test_a_cornerback_who_also_plays_receiver_counts_as_a_receiver() -> None:
+    """Issue #1596: Sleeper lists him as a DB with DB and WR as his fantasy positions."""
+
+    class TwoWay(_Client):
+        async def get_season_projections(self, season: str) -> list[_Row]:
+            rows = [_Row(p) for p in POINTS]
+            for row in rows:
+                if row.player_id == "star":
+                    row.player.position, row.player.fantasy_positions = "DB", ("DB", "WR")
+            return rows
+
+    answers = _with_draft(_league(), "snake")
+    answers[f"/league/{LEAGUE}"] |= {"roster_positions": ["WR", "RB", "BN"]}
+    for week in (2, 3):  # he scores 20 on his team's bench
+        for side in answers[f"/league/{LEAGUE}/matchups/{week}"]:
+            if side["roster_id"] == 1:
+                side["starters"], side["points"] = ["other"], POINTS["other"]
+    answers[f"/league/{LEAGUE}/transactions/1"] = [
+        {"type": "trade", "status": "complete", "leg": 1, "roster_ids": [1, 2],
+         "adds": {"star": 1, "bad1": 2, "bad2": 2, "bad3": 2},
+         "drops": {"bad1": 1, "bad2": 1, "bad3": 1, "star": 2}},
+    ]  # fmt: skip
+    service = _service(TwoWay(answers))
+    card = asyncio.run(service.report(LEAGUE))
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert draft is not None
+    star = next(p for p in draft.picks if p.player == "star")
+    assert (star.position, star.unrated) == ("WR", False)
+    assert star.value > 0
+    # Lineup regret: he belonged in the receiver's spot.
+    assert card.regret is not None
+    mine = next(t for t in card.regret.teams if t.team == 1)
+    assert [w.regret for w in mine.weeks if w.week > 1] == [20.0, 20.0]
+    # What if: without the trade his team loses his points.
+    assert card.whatif is not None
+    assert any(effect != 0 for cell in card.whatif.cells for effect in cell.effects)
+
+
+def test_a_defender_only_the_player_list_knows_is_not_rated() -> None:
+    """The season's projections hold no defender; a player nobody lists still counts."""
+
+    class Without(_Client):
+        async def get_season_projections(self, season: str) -> list[_Row]:
+            return [_Row(p) for p in POINTS if p not in ("star", "bad1")]
+
+    listed = {"star": SleeperPlayer("star", "Line Backer", Position.LB, "KC")}
+    client = Without(_with_draft(_league(), "snake"))
+    service = TransactionService(client, listed=lambda: listed)  # type: ignore[arg-type]
+    asyncio.run(service.report(LEAGUE))
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert draft is not None
+    assert {p.player: p.unrated for p in draft.picks} == {"bad1": False, "star": True}
