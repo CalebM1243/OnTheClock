@@ -39,7 +39,7 @@ import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
 import { useOrder } from "./card-order";
 import { Finished, forgetFinishes } from "./FinishedLeagues";
-import { chance, RAIN_RETRY_MS } from "./Lineup";
+import { chance, RAIN_RETRY_MS } from "./lineup-words";
 import { dayAndTime } from "./move-row";
 import { StatusTag } from "../ui/StatusTag";
 import {

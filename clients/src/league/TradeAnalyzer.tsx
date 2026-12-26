@@ -16,7 +16,6 @@ import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
-import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
@@ -650,14 +649,9 @@ function TradePanel(props: TabProps): JSX.Element {
   );
 }
 
-export const tradeTab: LeagueTab = {
-  needsOpponents: true,
-  id: "trade",
-  label: "Trades",
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      <TradePanel {...props} />
-    </PicturesFrom>
-  ),
-  css: ANALYZER_CSS,
-};
+/** The tab, called by its button's part of the page (later-tabs.tsx). */
+export const tradePage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    <TradePanel {...props} />
+  </PicturesFrom>
+);

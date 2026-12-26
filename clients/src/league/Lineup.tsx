@@ -59,8 +59,6 @@ import { StatusTag } from "../ui/StatusTag";
 import { shortName } from "../core/short-name";
 import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
-import { LINEUP_CSS } from "./lineup.styles";
-import { MARKED_CSS } from "./marked.styles";
 import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -84,6 +82,7 @@ import {
   type LeagueFetch,
   type Platform,
 } from "./load";
+import { chance, RAIN_RETRY_MS, ReadAt, scoresMissing } from "./lineup-words";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { isOld } from "./age";
 import { ChanceContext } from "./chance-seen";
@@ -99,9 +98,6 @@ import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
-
-/** How long to wait before asking again when the rain forecast was still being read. */
-export const RAIN_RETRY_MS = 4000;
 
 export interface LineupProps {
   /** Show the small "Phone alerts" link in the heading (the card is below). */
@@ -335,13 +331,6 @@ function compareFold(props: LineupProps, lineup: LineupOut): JSX.Element {
   );
 }
 
-/** "58%", never rounding a chance to a certain 0 or 100. */
-export function chance(value: number): string {
-  if (value > 0 && value < 0.01) return "under 1%";
-  if (value < 1 && value > 0.99) return "over 99%";
-  return `${Math.round(value * 100)}%`;
-}
-
 /** Every player the tab shows, to see whether any is counted for less because of rain. */
 export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   const swaps = [
@@ -435,35 +424,6 @@ export function standingText(live: LineupLiveOut): string | null {
 /** When an ESPN league was last read there; `null` for any other league. */
 export function espnVisit(lineup: LineupOut, platform: Platform | undefined): string | null {
   return platform === "espn" ? lineup.projectionsAt : null;
-}
-
-/** What the scores and the odds leave out when some games are newer than the last look at
- * the league on ESPN, and what to do about it; "" when nothing is missing. */
-export function scoresMissing(live: LineupLiveOut | null | undefined): string {
-  if (!live || (!live.unscored && !live.ended)) return "";
-  const read = live.asOf === null ? "" : dayAndTime(live.asOf);
-  return (
-    `Games have ${live.unscored ? "started" : "ended"} since your league was last read on ESPN` +
-    `${read === "" ? "" : ` (${read})`}, so ${live.unscored ? "their" : "their final"} scores ` +
-    "aren't in these numbers. Open the league on ESPN on your computer to see them."
-  );
-}
-
-/** ESPN's lineup is only as new as the extension's last read; `projectionsAt` is its time.
- * Without the set lineup (an old extension), no lineup was read to speak of. */
-export function ReadAt(props: {
-  readonly lineup: LineupOut;
-  readonly platform: Platform | undefined;
-}): JSX.Element | null {
-  const { startersKnown, projectionsAt } = props.lineup;
-  if (props.platform !== "espn" || !startersKnown || !projectionsAt) return null;
-  const read = dayAndTime(projectionsAt);
-  if (read === "") return null;
-  return (
-    <p class="otl-note">
-      Your ESPN lineup as read {read}. Changed it since? Open the league on ESPN on your computer.
-    </p>
-  );
 }
 
 /** What the matchup says beyond its bar: why there are no odds, or whom you play against
@@ -1308,13 +1268,9 @@ function LineupPanel(props: TabProps): JSX.Element {
   );
 }
 
-export const lineupTab: LeagueTab = {
-  id: "lineup",
-  label: "Lineup",
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      <LineupPanel {...props} />
-    </PicturesFrom>
-  ),
-  css: `${MARKED_CSS}${LINEUP_CSS}`,
-};
+/** The tab, called by its button's part of the page (later-tabs.tsx). */
+export const lineupPage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    <LineupPanel {...props} />
+  </PicturesFrom>
+);

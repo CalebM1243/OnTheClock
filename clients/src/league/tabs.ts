@@ -2,14 +2,12 @@
 import { h } from "preact";
 
 import type { IconName } from "../site/Icon";
-import { lineupTab } from "./Lineup";
+import { lineupTab, tradeTab, waiversTab } from "./later-tabs";
 import { MORE, type MoreId } from "./more-meta";
 import { MorePage } from "./more-loader";
 import type { Play } from "./play";
 import { thisWeekTab } from "./ThisWeek";
-import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
-import { waiversTab } from "./Waivers";
 
 /** A page under More: its code is loaded when it is first opened (more-pages.ts). */
 function more(page: MoreId): { readonly page: MoreId; readonly tab: LeagueTab } {

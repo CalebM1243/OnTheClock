@@ -22,7 +22,6 @@ import {
   MarksContext,
   type MarkedJob,
 } from "./marked";
-import { MARKED_CSS } from "./marked.styles";
 import { marking, pickupMark, streamMark } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
 import type { ComponentChildren, JSX } from "preact";
@@ -81,7 +80,6 @@ import type { LeagueTab, TabProps } from "./types";
 import { keptAdvice } from "./kept";
 import { Loading } from "./Loading";
 import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
-import { WAIVERS_CSS } from "./waivers.styles";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
@@ -89,6 +87,7 @@ import { Stale } from "./Stale";
 import { Sure } from "./Sure";
 import { useTwoColumns } from "./two-columns";
 import { nextWeeks } from "./weeks";
+import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -135,13 +134,6 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
     />
   );
-}
-
-/** How long the page waits before asking again on its own: only in a news window,
- * once the server would read the news again; never more often than once a minute. */
-export function autoRefreshMs(advice: WaiverAdvice): number | null {
-  if (advice.newsWindow === null || advice.refreshSeconds === null) return null;
-  return Math.max(60, advice.refreshSeconds) * 1000;
 }
 
 export { ESPN_CHOICE_KEY } from "./load";
@@ -565,18 +557,6 @@ function suggestedAges(advice: WaiverAdvice, now: number): readonly string[] {
     const age = ageText(add.updatedAt, now);
     return age === "" ? [] : [`Sleeper's projection for ${add.name}: ${age}.`];
   });
-}
-
-/** "Look again Sunday from 11 AM", in the reader's time zone. */
-export function lookAgainText(at: string): string {
-  const when = new Date(at);
-  if (Number.isNaN(when.getTime())) return "";
-  const day = when.toLocaleDateString("en-US", { weekday: "long" });
-  const time = when.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
-  });
-  return `Look again ${day} from ${time}.`;
 }
 
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
@@ -1074,32 +1054,6 @@ function TrendItem(props: {
   );
 }
 
-/** A league site locks a roster spot once that player's game starts: say so when it is why
- * there is no move. */
-export function LockNote(props: {
-  hold: WaiverAdvice["lockHold"];
-  platform: "sleeper" | "espn" | undefined;
-}) {
-  const site = props.platform === "sleeper" ? "Sleeper" : "ESPN";
-  if (props.hold === "ir") {
-    return (
-      <p>
-        A player in injured reserve has to come out before you can add anyone, and {site} has them
-        locked because their game has started. Look again on Tuesday.
-      </p>
-    );
-  }
-  if (props.hold === "drops") {
-    return (
-      <p>
-        The players you would drop have games that have started, so {site} keeps them locked. Look
-        again on Tuesday.
-      </p>
-    );
-  }
-  return null;
-}
-
 /** The players to take out of IR, before any move. */
 function IrNotices(props: {
   /** Missing from an answer saved or served before the field existed. */
@@ -1158,13 +1112,9 @@ function irRoom(
   return over ? " That needs one more open spot." : "";
 }
 
-export const waiversTab: LeagueTab = {
-  id: "waivers",
-  label: "Waivers",
-  css: `${MARKED_CSS}${WAIVERS_CSS}`,
-  panel: (props) => (
-    <PicturesFrom platform={props.platform}>
-      {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
-    </PicturesFrom>
-  ),
-};
+/** The tab, called by its button's part of the page (later-tabs.tsx). */
+export const waiversPage: LeagueTab["panel"] = (props) => (
+  <PicturesFrom platform={props.platform}>
+    {props.platform === "sleeper" ? <SleeperPanel {...props} /> : <EspnPanel {...props} />}
+  </PicturesFrom>
+);

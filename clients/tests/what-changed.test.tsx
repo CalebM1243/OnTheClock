@@ -1,6 +1,6 @@
 /** Saying what is new when an open Lineup page's answer is replaced (issue #1015). */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut, WaiverAdvice } from "../src/core/api.gen";
 import { LeagueApp } from "../src/league/LeagueApp";
@@ -16,6 +16,10 @@ import {
   whatChangedWaivers,
   type Item,
 } from "../src/league/what-changed";
+import { loadTabs } from "../src/league/later-tabs";
+
+// Time stands still in these tests: the tabs are here from the start.
+beforeAll(loadTabs);
 
 const START = Date.parse("2026-12-27T15:50:00Z");
 const MIN = 60_000;

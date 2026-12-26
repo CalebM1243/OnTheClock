@@ -4,13 +4,17 @@
  * by hand: no test waits for real.
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, savePlatform, type LeagueFetch } from "../src/league/load";
 import { COUNT_KEY } from "../src/league/league-count";
 import { STUCK_AFTER_MS } from "../src/league/Loading";
 import { startOn } from "./more-tabs";
+import { loadTabs } from "../src/league/later-tabs";
+
+// Time stands still in these tests: the tabs are here from the start.
+beforeAll(loadTabs);
 
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";

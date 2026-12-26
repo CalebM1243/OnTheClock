@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../src/core/api.gen";
-import { AdviceView } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/Waivers";
 import { actionText, limitText } from "../src/league/news-alerts";
 
 afterEach(cleanup);

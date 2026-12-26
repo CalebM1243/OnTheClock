@@ -66,7 +66,6 @@ import { Guard } from "../site/Guard";
 import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
-export { AdviceView, autoRefreshMs, trendWorth } from "./Waivers";
 
 /** A page to open: a tab (with both lineups over it or not), the More list or all your
  * leagues. Anything else opens the first tab. */

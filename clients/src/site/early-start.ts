@@ -47,6 +47,43 @@ function leaguePaths(store: TextStore, hash: string, savedTab: string | null): s
   return [formatPath(leagueId), ...reads.map((path) => path("sleeper", leagueId, username))];
 }
 
+/** The part of the League page each of its tabs is in; the More pages are one part. */
+const TAB_PARTS: Readonly<Record<string, string | null>> = {
+  week: null,
+  lineup: "Lineup",
+  waivers: "Waivers",
+  trade: "TradeAnalyzer",
+  [ALL_LEAGUES]: "AllLeagues",
+};
+
+/** The part a page opens on, when it opens on one: its code can be on its way with the page's
+ * own, instead of after it. The Draft page opens on the panel when its address names a draft. */
+export function openingPart(
+  pathname: string,
+  search: string,
+  hash: string,
+  savedTab: string | null,
+): string | null {
+  if (!pathname.startsWith("/app/league/")) return /[?&]draft=./.test(search) ? "live-part" : null;
+  const tab = parseDeepLink(hash)?.tab ?? savedTab ?? "week";
+  const own = TAB_PARTS[tab];
+  return own === undefined ? "more-pages" : own;
+}
+
+/** Asks for the part's files, named on this script's own tag by the build. */
+function askForPart(page: Window, part: string | null): void {
+  const tag = page.document.querySelector<HTMLScriptElement>("script[data-parts]");
+  if (tag === null || part === null) return;
+  const parts = JSON.parse(tag.dataset.parts ?? "{}") as Record<string, readonly string[]>;
+  for (const file of parts[part] ?? []) {
+    const link = page.document.createElement("link");
+    link.rel = "modulepreload";
+    link.crossOrigin = "";
+    link.href = file;
+    page.document.head.append(link);
+  }
+}
+
 /** What the page at `pathname` asks for first. */
 export function firstPaths(
   pathname: string,
@@ -71,7 +108,7 @@ export function firstPaths(
 export function startEarly(page: Window & typeof globalThis): void {
   try {
     const store = page.localStorage;
-    const { origin, pathname, hash } = page.location;
+    const { origin, pathname, search, hash } = page.location;
     const { token } = loadRemembered(store);
     // Every page asks who is signed in (by the cookie, never the key); signed out, that is all.
     askEarly(origin, "", "/auth/me");
@@ -79,6 +116,7 @@ export function startEarly(page: Window & typeof globalThis): void {
     const savedTab =
       browserTabHistory(page).current() ?? page.document.documentElement.dataset.tab ?? null;
     for (const path of firstPaths(pathname, store, hash, savedTab)) askEarly(origin, token, path);
+    askForPart(page, openingPart(pathname, search, hash, savedTab));
   } catch {
     // Blocked storage: the page asks for itself.
   }

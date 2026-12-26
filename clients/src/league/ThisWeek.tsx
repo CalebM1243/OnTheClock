@@ -22,7 +22,7 @@ import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
-import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./Lineup";
+import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./lineup-words";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { keptAdvice, keptLineup } from "./kept";
 import { keptLineupLine } from "./stale-lineup";
@@ -68,7 +68,7 @@ import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
 import { WEEK_CSS } from "./week.styles";
-import { autoRefreshMs, lookAgainText, LockNote } from "./Waivers";
+import { autoRefreshMs, lookAgainText, LockNote } from "./waiver-words";
 
 /** Both answers, each as it arrives (null while it is on the way), each kept current the
  * way the Lineup and Waivers tabs are: read again when the phone wakes and every few minutes. */

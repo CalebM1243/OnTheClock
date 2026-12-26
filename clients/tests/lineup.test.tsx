@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import { Lineup, LineupView, chance, standingText } from "../src/league/Lineup";
+import { Lineup, LineupView, standingText } from "../src/league/Lineup";
+import { chance } from "../src/league/lineup-words";
 import { chanceChange, deadline } from "../src/league/move-row";
 import { PicturesFrom } from "../src/league/pics";
 import type { LeagueFetch } from "../src/league/load";

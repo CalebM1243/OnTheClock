@@ -29,6 +29,39 @@ export function nextPages(bundle) {
     );
 }
 
+/** The pages with parts that load on their own (src/site/later.tsx): the script the page runs,
+ * and its parts by the name the build gives them. A renamed part is changed here and in
+ * src/site/early-start.ts. */
+const PARTS = {
+    "/league/index.html": {
+        page: "league",
+        parts: ["Lineup", "Waivers", "TradeAnalyzer", "AllLeagues", "more-pages"],
+    },
+    "/index.html": { page: "boot-app", parts: ["live-part"] },
+};
+
+/** What each part of the page at `path` needs that the page itself doesn't already load. */
+export function pageParts(bundle, path) {
+    const { page, parts } = PARTS[path] ?? { page: "", parts: [] };
+    const own = new Set(files(bundle, page));
+    return Object.fromEntries(
+        parts.map((part) => [part, files(bundle, part).filter((file) => !own.has(file))]),
+    );
+}
+
+/** The page's parts, named on the early script: it asks at once for the one the page opens on. */
+export function withParts(html, path, parts) {
+    if (Object.keys(parts).length === 0) return html;
+    const up = "../".repeat(path.split("/").filter(Boolean).length - 1) || "./";
+    const named = Object.fromEntries(
+        Object.entries(parts).map(([part, names]) => [part, names.map((name) => `${up}${name}`)]),
+    );
+    return html.replace(
+        '<script type="module" async ',
+        `<script type="module" async data-parts='${JSON.stringify(named)}' `,
+    );
+}
+
 /** The page with the script before its own module scripts. `names`: from the built folder. */
 export function withEarlyStart(html, path, names) {
     const own = html.search(/<script type="module"/);
@@ -70,7 +103,8 @@ export function earlyStartPlugin() {
             handler: (html, { bundle, path }) => {
                 if (bundle === undefined) return html;
                 const page = withFilesForKnown(html, path, files(bundle, "boot-app"));
-                return withEarlyStart(page, path, files(bundle, "early"));
+                const early = withEarlyStart(page, path, files(bundle, "early"));
+                return withParts(early, path, pageParts(bundle, path));
             },
         },
     };
