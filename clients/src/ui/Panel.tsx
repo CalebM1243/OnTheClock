@@ -1248,7 +1248,7 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
       <div class="otc-lead-band">
         <div class="otc-best-value">
           <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>team value</span>
+          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
         </div>
         <span class="otc-card-role">{best.role}</span>
       </div>

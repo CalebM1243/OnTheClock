@@ -52,7 +52,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 
 | Doc | What it covers |
 |---|---|
-| [WORDS.md](WORDS.md) | One word for each thing, on every page, and the words not to use |
+| [WORDS.md](WORDS.md) | One name for each thing, how numbers and dates are written, how buttons, errors and empty pages sound |
 | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) | The shared look of every dashboard page: tokens, header and menu, buttons, tabs, chart colours, and the rules for a new page |
 
 ## Draft features
