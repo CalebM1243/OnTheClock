@@ -441,9 +441,9 @@ describe("the page's cards", () => {
     await waitFor(() => expect(card?.textContent).toContain("on for 1 phone"));
     expect(card?.textContent).toContain("2 browsers and extensions");
     expect(screen.getByRole("link", { name: "Get the Chrome extension" })).toBeTruthy();
-    expect(
-      screen.getByRole("link", { name: "Set them up in the Lineup tab" }).getAttribute("href"),
-    ).toBe("/app/league/#lineup");
+    expect(screen.getByRole("link", { name: "Choose what you get" }).getAttribute("href")).toBe(
+      "#alerts",
+    );
   });
 
   it("signs out: the key and saved league are forgotten and the sign-in form comes back", async () => {

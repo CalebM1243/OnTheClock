@@ -162,9 +162,20 @@ export async function sendAlerts(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
-  path: "devices" | "devices/remove" | "test" | "leagues" | "all" | "drafts",
+  path:
+    | "devices"
+    | "devices/check"
+    | "devices/remove"
+    | "test"
+    | "leagues"
+    | "leagues/leave"
+    | "kinds"
+    | "all"
+    | "drafts"
+    | "off",
   body: object,
   timeoutMs = LOAD_TIMEOUT_MS,
+  read?: (body: unknown) => void,
 ): Promise<string | null> {
   // A proxy cutting the connection behind it (502, 504): the change may well have been
   // saved, so it counts as no answer and the status is read back.
@@ -180,7 +191,10 @@ export async function sendAlerts(
         { method: "POST", body: JSON.stringify(body), ownAnswer: cut },
         timeoutMs,
         async (answer): Promise<string | null> => {
-          if (answer.status === 200) return null;
+          if (answer.status === 200) {
+            read?.(await answer.json());
+            return null;
+          }
           const told = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
           if (typeof told?.detail === "string") return told.detail;
           return cut(answer.status) ? LOST : UNEXPECTED;
@@ -192,3 +206,55 @@ export async function sendAlerts(
     return LOST;
   }
 }
+
+/**
+ * Whether the server keeps this phone for this account. Opening a page only asks: a phone
+ * is saved by a tap, so turning alerts off on all phones holds. `why`: it couldn't be told
+ * (`null` when no answer came).
+ */
+export async function phoneKept(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  held: Device,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<boolean | { readonly why: string | null }> {
+  let kept = false;
+  const problem = await sendAlerts(
+    fetchFn,
+    baseUrl,
+    token,
+    "devices/check",
+    { endpoint: held.endpoint },
+    timeoutMs,
+    (body) => {
+      kept = (body as { kept?: unknown } | null)?.kept === true;
+    },
+  );
+  if (problem === null) return kept;
+  return { why: problem === LOST ? null : problem };
+}
+
+/** What `/alerts/all` is sent: the switch, with the Sleeper name and the time zone. */
+export function allBody(username: string | null, on: boolean, waivers: boolean): object {
+  return {
+    on,
+    waivers: on && waivers,
+    username: username ?? "",
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+export const BLOCKED =
+  "Notifications are blocked for Handcuff. Allow them in your phone's settings, then try again.";
+/** The same on a computer, where the setting is the browser's. */
+export const BLOCKED_ON_A_COMPUTER = BLOCKED.replace("your phone's", "your browser's");
+
+export function blockedText(): string {
+  const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return touch ? BLOCKED : BLOCKED_ON_A_COMPUTER;
+}
+
+export const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
+export const TEST_SENT = "Sent. It should arrive in a few seconds.";
+export const SAVED = "Saved.";
