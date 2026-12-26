@@ -7,10 +7,10 @@ import {
   GENEROUS,
   GENEROUS_GUILLOTINE,
   reportView,
-  RUNS_HIGH,
   seasonNote,
   slotLabel,
 } from "../src/core/report-view";
+import { RUNS_HIGH } from "../src/core/runs-high";
 import { reduce, type DraftState } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";

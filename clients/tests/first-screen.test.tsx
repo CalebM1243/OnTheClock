@@ -9,8 +9,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   files,
   nextPages,
+  pageParts,
   withEarlyStart,
   withFilesForKnown,
+  withParts,
 } from "../scripts/early-start-plugin.mjs";
 import {
   couldMatch,
@@ -182,6 +184,38 @@ describe("the early script's place", () => {
       league: ["assets/league-1.js", "assets/a-1.js", "assets/more-1.js", "assets/b-1.js"],
       main: ["assets/main-1.js", "assets/boot-1.js"],
     });
+  });
+});
+
+describe("the parts a page may open on", () => {
+  const chunk = (fileName: string, name: string, imports: string[] = []) => ({
+    type: "chunk",
+    fileName,
+    name,
+    imports,
+  });
+  const bundle = Object.fromEntries(
+    [
+      chunk("assets/league-1.js", "league", ["assets/shared-1.js"]),
+      chunk("assets/shared-1.js", "shared"),
+      chunk("assets/Lineup-1.js", "Lineup", ["assets/shared-1.js", "assets/pics-1.js"]),
+      chunk("assets/pics-1.js", "pics"),
+    ].map((one) => [one.fileName, one]),
+  );
+
+  it("are named with only what the page doesn't load already", () => {
+    expect(pageParts(bundle, "/league/index.html").Lineup).toEqual([
+      "assets/Lineup-1.js",
+      "assets/pics-1.js",
+    ]);
+    expect(pageParts(bundle, "/board/index.html")).toEqual({});
+  });
+
+  it("stand on the early script's tag", () => {
+    const page = '<script type="module" async crossorigin src="../assets/early-1.js"></script>';
+    const named = withParts(page, "/league/index.html", { Lineup: ["assets/Lineup-1.js"] });
+    expect(named).toContain(`data-parts='{"Lineup":["../assets/Lineup-1.js"]}'`);
+    expect(withParts(page, "/board/index.html", {})).toBe(page);
   });
 });
 

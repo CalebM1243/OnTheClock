@@ -3,7 +3,7 @@
 import type { JSX } from "preact";
 
 import { ordinal } from "../core/ordinal";
-import { RUNS_HIGH } from "../core/report-view";
+import { RUNS_HIGH } from "../core/runs-high";
 import { PlayerCell, PlayerPic, type PicSource } from "../ui/PlayerPic";
 import type { DraftRecord, RecordPick } from "./draft-record-store";
 

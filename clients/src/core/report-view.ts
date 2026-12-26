@@ -12,6 +12,7 @@ import type {
   ServedReport,
   TeamReport,
 } from "./api.gen";
+import { RUNS_HIGH } from "./runs-high";
 import { gradeTone, type GradeTone } from "./grade-tone";
 import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
@@ -296,10 +297,6 @@ export const GENEROUS =
 /** The same for a guillotine league, which has no playoffs. */
 export const GENEROUS_GUILLOTINE =
   "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did).";
-
-/** What stays in view of it, under the grade. */
-export const RUNS_HIGH =
-  "This grade uses the same projections as the advice, so it runs high for teams that followed it.";
 
 function headline(mine: ReportTeamRow | null, teams: number): string | null {
   if (mine === null) return null;

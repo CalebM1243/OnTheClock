@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { autoRefreshMs, LeagueApp, trendWorth } from "../src/league/LeagueApp";
+import { LeagueApp } from "../src/league/LeagueApp";
+import { autoRefreshMs } from "../src/league/waiver-words";
+import { trendWorth } from "../src/league/Waivers";
 import { COUNT_KEY } from "../src/league/league-count";
 import { DRAFTS_KEY } from "../src/league/draft-note";
 import { AdviceView } from "../src/league/Waivers";

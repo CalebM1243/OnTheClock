@@ -8,8 +8,8 @@ import { useEffect, useRef } from "preact/hooks";
 import type { SleeperUserLeague } from "../core/api.gen";
 import type { DraftStore } from "../core/state";
 import type { LivePanelProps } from "../ui/LivePanel";
-import { draftRecordOf } from "./draft-record";
 import { saveDraftRecord, whoKey } from "./draft-record-store";
+import { loadLive } from "./live-later";
 import { otherDraft } from "./other-draft";
 import type { TextStore } from "./remembered";
 
@@ -30,12 +30,25 @@ export function useKeptDraft(
   const who = whoKey(account?.signedIn ? account.email : null);
   useEffect(() => {
     if (!following || draftId === null) return undefined;
-    const keep = (): void => {
-      const record = draftRecordOf(store.state, { draftId, slot, who });
-      if (record !== null) saveDraftRecord(storage, record);
+    let stop: (() => void) | null = null;
+    let left = false;
+    // Its code comes with the panel's; a lost script is the panel's to say.
+    void loadLive().then(
+      ({ draftRecordOf }) => {
+        if (left) return;
+        const keep = (): void => {
+          const record = draftRecordOf(store.state, { draftId, slot, who });
+          if (record !== null) saveDraftRecord(storage, record);
+        };
+        keep();
+        stop = store.subscribe(keep);
+      },
+      () => undefined,
+    );
+    return () => {
+      left = true;
+      stop?.();
     };
-    keep();
-    return store.subscribe(keep);
   }, [storage, store, following, draftId, slot, who]);
 }
 

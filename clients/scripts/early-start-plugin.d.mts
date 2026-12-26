@@ -21,3 +21,12 @@ export function earlyStartPlugin(): {
         ): string;
     };
 };
+export function pageParts(
+    bundle: Record<string, BuiltFile>,
+    path: string,
+): Record<string, string[]>;
+export function withParts(
+    html: string,
+    path: string,
+    parts: Readonly<Record<string, readonly string[]>>,
+): string;
