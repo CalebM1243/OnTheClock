@@ -401,7 +401,15 @@ def test_a_league_is_switched_on_and_off(
 ) -> None:
     jake = keys["jake"]
     league = {"platform": "sleeper", "leagueId": "123456789", "username": "jake_s", "on": True}
-    on = [{"platform": "sleeper", "leagueId": "123456789", "waivers": False, "found": False}]
+    on = [
+        {
+            "platform": "sleeper",
+            "leagueId": "123456789",
+            "waivers": False,
+            "found": False,
+            "recap": False,
+        }
+    ]
     assert api.post(f"{ALERTS}/leagues", json=league, headers=jake).json() == {"leagues": on}
     assert api.get(ALERTS, headers=jake).json()["leagues"] == on
     assert api.get(ALERTS, headers=keys["sam"]).json()["leagues"] == []

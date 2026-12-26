@@ -5208,6 +5208,11 @@
       "title": "Platform",
       "type": "string"
      },
+     "recap": {
+      "default": false,
+      "title": "Recap",
+      "type": "boolean"
+     },
      "timeZone": {
       "default": "",
       "pattern": "^[A-Za-z0-9_+/-]{0,64}$",
@@ -14554,6 +14559,11 @@
       ],
       "title": "Platform",
       "type": "string"
+     },
+     "recap": {
+      "default": false,
+      "title": "Recap",
+      "type": "boolean"
      },
      "waivers": {
       "title": "Waivers",

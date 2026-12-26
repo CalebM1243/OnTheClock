@@ -109,6 +109,10 @@ class League:
     last_week: int = 0
     """ESPN: the league's last week (season * 100 + week) as a read said it, 0 when none has.
     Reads expire after 7 days; this still says that a finished league is finished."""
+    recap: bool = False
+    """Also alert on Tuesday when the week's recap is ready."""
+    recap_week: int = 0
+    """The week (season * 100 + week) whose recap was last told."""
 
 
 @dataclass(frozen=True)
@@ -380,7 +384,7 @@ class PushStore:
         tag = self._league_key(league.platform, league.league_id)
         with self._writing() as db:
             # Switching a setting on or off doesn't forget the name last read, the trade
-            # deadline already told, or that an ESPN league is over (its read may be gone).
+            # deadline or recap already told, or that an ESPN league is over.
             row = db.execute(
                 "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
             ).fetchone()
@@ -391,6 +395,7 @@ class PushStore:
                     title=league.title or kept.title,
                     deadline=kept.deadline,
                     last_week=league.last_week or kept.last_week,
+                    recap_week=kept.recap_week,
                 )
             sealed = self._sealed_league(db, account, tag, league)
             others = db.execute(
@@ -453,6 +458,8 @@ class PushStore:
                 "auto": league.auto,
                 "season": league.season,
                 "lastWeek": league.last_week,
+                "recap": league.recap,
+                "recapWeek": league.recap_week,
             },
         )
 
@@ -470,7 +477,12 @@ class PushStore:
             kept = self._opened_league(account, tag, row[0])
             if kept is not None:
                 league = replace(
-                    league, waivers=kept.waivers, auto=kept.auto, deadline=kept.deadline
+                    league,
+                    waivers=kept.waivers,
+                    auto=kept.auto,
+                    deadline=kept.deadline,
+                    recap=kept.recap,
+                    recap_week=kept.recap_week,
                 )
             sealed = self._sealed_league(db, account, tag, league)
             db.execute(
@@ -490,6 +502,24 @@ class PushStore:
             if kept is None or not kept.waivers:
                 return False
             sealed = self._sealed_league(db, account, tag, replace(kept, deadline=deadline))
+            db.execute(
+                "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
+                (sealed, account, tag),
+            )
+        return True
+
+    def mark_recap(self, account: int, league: League, week: int) -> bool:
+        """Note that ``week``'s recap is told. ``False``, and nothing noted: the league
+        no longer asks for recaps."""
+        tag = self._league_key(league.platform, league.league_id)
+        with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            kept = None if row is None else self._opened_league(account, tag, row[0])
+            if kept is None or not kept.recap:
+                return False
+            sealed = self._sealed_league(db, account, tag, replace(kept, recap_week=week))
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                 (sealed, account, tag),
@@ -529,6 +559,8 @@ class PushStore:
                 auto=bool(told.get("auto", False)),
                 season=int(told.get("season", 0)),
                 last_week=int(told.get("lastWeek", 0)),
+                recap=bool(told.get("recap", False)),
+                recap_week=int(told.get("recapWeek", 0)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -806,6 +838,8 @@ class PushStore:
                     auto=True,
                     season=item.season or (prev.season if prev else 0),
                     last_week=prev.last_week if prev else 0,
+                    recap=prev.recap if prev else False,
+                    recap_week=prev.recap_week if prev else 0,
                 )
                 db.execute(
                     "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",

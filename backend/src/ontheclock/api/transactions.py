@@ -530,9 +530,12 @@ class TransactionCard(DomainModel):
 
 
 def get_service(request: Request) -> TransactionService:
-    service: TransactionService | None = getattr(request.app.state, "transactions", None)
+    return get_service_of(request.app)
+
+
+def get_service_of(app: FastAPI) -> TransactionService:
+    service: TransactionService | None = getattr(app.state, "transactions", None)
     if service is None:
-        app = request.app
         service = TransactionService(app.state.sleeper_client, listed=lambda: listed_players(app))
         app.state.transactions = service
     return service

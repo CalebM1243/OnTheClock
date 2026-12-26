@@ -35,7 +35,7 @@ class Named(Protocol):
 def player_name(player: Named) -> str:
     """A player as the app writes him: a team defense is "Patriots D/ST". :data:`A_PLAYER`
     when the read gave his number for a name."""
-    if player.name.lstrip("-").isdecimal() and player.position != "DEF":
+    if not player.name.strip() or player.name.lstrip("-").isdecimal():
         return A_PLAYER
     if player.position != "DEF" or player.name.endswith("D/ST"):
         return player.name

@@ -550,6 +550,7 @@ class AlertLoop:
         drafts: DraftTick | None = None,
         delivered: Callable[[int], None] | None = None,
         deadlines: DraftTick | None = None,
+        recaps: DraftTick | None = None,
     ) -> None:
         self.delivered = delivered
         """Told the account each time a notification of this loop reaches a phone."""
@@ -560,7 +561,8 @@ class AlertLoop:
         forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
         leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
         are looked up). ``drafts``: the reminders before a draft, whatever the day.
-        ``deadlines``: the message before a league's trade deadline."""
+        ``deadlines``: the message before a league's trade deadline. ``recaps``: the
+        Tuesday week recap alerts."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -575,6 +577,7 @@ class AlertLoop:
         self.evening_readers = evening_readers or {}
         self.drafts = drafts
         self.deadlines = deadlines
+        self.recaps = recaps
         self._no_lineup: set[tuple[int, str]] = set()
         """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
         self._pickup_left: dict[int, float] = {}
@@ -590,12 +593,12 @@ class AlertLoop:
             await self._alerts(now)
         except Exception:  # not a cancel: stopping the server must not start a look
             log.exception("phone alerts: the round failed")
-        for extra in (self.drafts, self.deadlines):
+        for extra in (self.drafts, self.deadlines, self.recaps):
             if extra is not None:
                 try:
                     await extra.tick(now)
                 except Exception:
-                    log.exception("phone alerts: the draft reminders or deadlines failed")
+                    log.exception("phone alerts: the reminders, deadlines or recaps failed")
         # After the alerts, so a slow Sleeper never holds back one that is due.
         await self._look(now)
 
