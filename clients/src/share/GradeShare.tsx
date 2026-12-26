@@ -66,29 +66,33 @@ function Buttons({ file }: { readonly file: File }): JSX.Element {
     const item = new ClipboardItem({ "image/png": Promise.resolve<Blob>(file) });
     tried(navigator.clipboard.write([item]), "Copied.");
   };
+  // One button stands out, as on the other cards: Share where there is one, else Copy,
+  // else Save.
+  const ways = [
+    canShareFile(file) && { words: "Share", go: () => tried(shareFile(file), "") },
+    canCopy() && { words: "Copy picture", go: copy },
+    {
+      words: "Save picture",
+      go: () => {
+        downloadFile(file);
+        setSaid("Saved.");
+      },
+    },
+  ].filter((way) => way !== false);
   return (
     <>
       <div class="otc-card-buttons">
-        {canShareFile(file) && (
-          <button type="button" class="otc-btn" onClick={() => tried(shareFile(file), "")}>
-            Share
+        {ways.map((way, i) => (
+          <button
+            key={way.words}
+            type="button"
+            class="otc-btn"
+            data-primary={i === 0 ? "true" : undefined}
+            onClick={way.go}
+          >
+            {way.words}
           </button>
-        )}
-        {canCopy() && (
-          <button type="button" class="otc-btn" onClick={copy}>
-            Copy picture
-          </button>
-        )}
-        <button
-          type="button"
-          class="otc-btn"
-          onClick={() => {
-            downloadFile(file);
-            setSaid("Saved.");
-          }}
-        >
-          Save picture
-        </button>
+        ))}
       </div>
       <p class="otc-card-said" role="status">
         {said}

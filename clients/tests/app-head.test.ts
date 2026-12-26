@@ -4,11 +4,15 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { SCREENS, splashName, withAppHead } from "../scripts/app-head-plugin.mjs";
+import { LIGHT } from "../src/site/tokens";
+import { SCREENS, SPLASH_MODES, splashName, withAppHead } from "../scripts/app-head-plugin.mjs";
 import {
   APP_ICON_SIZES,
   BADGE_SIZE,
   MASKABLE_SIZE,
+  LIGHT_BACKUP,
+  LIGHT_PAGE,
+  LIGHT_STARTER,
   PAGE,
   appIconPng,
   badgePng,
@@ -47,7 +51,9 @@ describe("every page", () => {
       [`<link rel="apple-touch-icon" href="${up}icons/icon-180.png">`, 1],
       ['<meta name="apple-mobile-web-app-capable" content="yes">', 1],
       ['<meta name="apple-mobile-web-app-title" content="Handcuff">', 1],
-      ['rel="apple-touch-startup-image"', SCREENS.length],
+      ['rel="apple-touch-startup-image"', SCREENS.length * 2],
+      ["(prefers-color-scheme:light)", SCREENS.length],
+      ["(prefers-color-scheme:dark)", SCREENS.length],
     ] as const) {
       expect(built.split(line).length - 1, line).toBe(count);
     }
@@ -64,7 +70,10 @@ describe("the pictures", () => {
     expect(file("icons/icon-maskable-512.png").equals(maskableIconPng())).toBe(true);
     expect(file("icons/badge-96.png").equals(badgePng())).toBe(true);
     for (const screen of SCREENS)
-      expect(file(splashName(screen)).equals(splashPng(screen)), splashName(screen)).toBe(true);
+      for (const mode of SPLASH_MODES) {
+        const name = splashName(screen, mode);
+        expect(file(name).equals(splashPng(screen, mode)), name).toBe(true);
+      }
   });
 
   it("fill the whole square: a phone would paint a see-through corner black", () => {
@@ -108,6 +117,15 @@ describe("the pictures", () => {
     const { rgba, width, height } = readPng(splashPng(SCREENS[0]!));
     expect([width, height]).toEqual([750, 1334]);
     expect([...(rgba?.subarray(0, 4) ?? [])]).toEqual([...PAGE, 255]);
+  });
+
+  it("open on the light page's color when the phone is light, with the light mark", () => {
+    const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+    expect(rgb(LIGHT.color.bg)).toEqual(LIGHT_PAGE);
+    expect(rgb(LIGHT.color.markStarter)).toEqual(LIGHT_STARTER);
+    expect(rgb(LIGHT.color.markBackup)).toEqual(LIGHT_BACKUP);
+    const { rgba } = readPng(splashPng(SCREENS[0]!, "light"));
+    expect([...(rgba?.subarray(0, 4) ?? [])]).toEqual([...LIGHT_PAGE, 255]);
   });
 });
 
