@@ -42,7 +42,12 @@ import { wasRead } from "../league/draft-state";
 import { chosenEspnLeague } from "../league/espn-choice";
 import type { LoadedLeagues } from "../league/load";
 import { leagueIdFromInput, loadPlatform } from "../league/load";
-import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
+import {
+  SIGN_IN_FIRST_TO_FOLLOW,
+  YAHOO_PASTED,
+  YAHOO_PASTED_CHOOSE,
+  type Problem,
+} from "../league/pasted";
 import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, submitDraft, type ReadLeague, Unread } from "./league-draft";
@@ -52,6 +57,7 @@ import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
 import { OtherDraftFold } from "./Lobby";
 import type { LoadDay } from "./lobby-read";
+import type { LoadYahoo } from "./yahoo-night";
 import { browserReadFeeds, useRefind, type DraftShape } from "./espn-refind";
 import { pageFeed, type PageFeed, type PageFeedDeps } from "./page-feed";
 import {
@@ -124,6 +130,8 @@ export interface AppProps {
   readonly loadEspn?: (token: string) => Promise<LoadedLeagues>;
   /** Reads a league's draft date and spot for the countdown card. */
   readonly loadDay?: LoadDay;
+  /** Makes the card about the chosen Yahoo league. */
+  readonly loadYahoo?: LoadYahoo;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -412,6 +420,7 @@ interface SetupProps {
   readonly loadLeagues: LoadLeagues | undefined;
   readonly loadEspn: AppProps["loadEspn"];
   readonly loadDay: AppProps["loadDay"];
+  readonly loadYahoo: AppProps["loadYahoo"];
   readonly onList: (leagues: readonly SleeperUserLeague[]) => void;
   /** A draft followed by name, and the league it is of. */
   readonly onFollowLeague: (draftId: string, token: string, leagueId: string) => void;
@@ -449,12 +458,19 @@ function useNight(
     loadEspn: props.loadEspn,
     loadReadings: props.loadReadings,
     loadDay: props.loadDay,
+    loadYahoo: props.loadYahoo,
     onList: props.onList,
     who: props.account ? whoKey(props.account.signedIn ? props.account.email : null) : null,
     // The finished draft's number is not put back in the box (what was typed stays).
     onFinished: (done) => now.setDraft((typed) => (typed === done ? "" : typed)),
     onFollow: (draftId, leagueId) => props.onFollowLeague(draftId, sent, leagueId),
   });
+}
+
+/** A Yahoo link pasted by someone whose league is a Yahoo one is sent to choose it. */
+function whereYahooIsOn(problem: Problem, storage: TextStore): Problem {
+  const offered = problem.message === YAHOO_PASTED.message && loadPlatform(storage) === "yahoo";
+  return offered ? YAHOO_PASTED_CHOOSE : problem;
 }
 
 function Setup(props: SetupProps): JSX.Element {
@@ -512,7 +528,9 @@ function Setup(props: SetupProps): JSX.Element {
           show={problem !== null || Boolean(props.pasted)}
         >
           <DraftBox value={draft} onInput={setDraft} />
-          {problem === null ? null : <ProblemLine problem={problem} />}
+          {problem === null ? null : (
+            <ProblemLine problem={whereYahooIsOn(problem, props.storage)} />
+          )}
           <button type="submit" disabled={reading}>
             Follow the draft
           </button>
@@ -635,6 +653,7 @@ function SetupScreen(props: {
       loadLeagues={app.loadLeagues}
       loadEspn={app.loadEspn}
       loadDay={app.loadDay}
+      loadYahoo={app.loadYahoo}
       onList={props.onList}
       onFollowLeague={props.onStart}
       pasted={pastedNumber(app.pasteFromAddress)}

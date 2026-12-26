@@ -4,7 +4,7 @@
  * it ("Your league" and the "Get ready" facts), so the Board, Practice and the cheat sheet
  * open already filled in. A failed read says nothing and keeps nothing.
  */
-import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, YahooSetupOut } from "../core/api.gen";
 import { loadBoard } from "../board/load";
 import { readLeague, type KeepersFetch } from "../keepers/load";
 import { loadKnownEspn, rememberSeen, setupFromKnown } from "../site/espn-known";
@@ -15,12 +15,13 @@ import {
   loadSetup,
   saveSetup,
   setupFromSleeper,
+  setupFromYahoo,
   type LeagueSetup,
   type Source,
 } from "../site/league-setup";
 import { rememberFacts, type Facts } from "../site/ready";
 import type { TextStore } from "../dashboard/remembered";
-import { MAX_LEAGUE_NAME, type LeagueFetch } from "./load";
+import { loadYahooSetup, MAX_LEAGUE_NAME, type LeagueFetch } from "./load";
 
 export interface DraftDay {
   readonly setup: LeagueSetup;
@@ -35,10 +36,10 @@ export interface DraftDayAsk {
   readonly token: string;
   readonly storage: TextStore;
   readonly now: () => number;
-  /** The Sleeper league with the username it was chosen with, or the ESPN league. */
+  /** The Sleeper league with the username it was chosen with, or the ESPN or Yahoo league. */
   readonly league:
     | { readonly kind: "sleeper"; readonly id: string; readonly user: string }
-    | { readonly kind: "espn"; readonly id: string };
+    | { readonly kind: "espn" | "yahoo"; readonly id: string };
 }
 
 const isSource = (source: Source, league: DraftDayAsk["league"]): boolean =>
@@ -58,6 +59,14 @@ function keep(ask: DraftDayAsk, asked: Source, read: Partial<LeagueSetup>, facts
   saveSetup(storage, stands ? cleanSetup({ leagueTeams, formatName }, was) : setup);
   rememberFacts(storage, `${league.kind}:${league.id}`, facts);
   return { setup, facts };
+}
+
+/** Keep what a read of a Yahoo league said; `asked` is "Your league" as it was before. */
+export function keepYahooDay(ask: DraftDayAsk, asked: Source, found: YahooSetupOut): DraftDay {
+  const { draftDate, drafted } = found.league;
+  const teams = found.league.leagueTeams ?? found.league.teams;
+  const read = { dateMs: draftDate, readAt: ask.now(), drafted, teams };
+  return keep(ask, asked, setupFromYahoo(found, ask.league.id), read);
 }
 
 export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
@@ -85,6 +94,10 @@ export async function loadDraftDay(ask: DraftDayAsk): Promise<DraftDay | null> {
       readAt: ask.now(),
       drafted,
     });
+  }
+  if (league.kind === "yahoo") {
+    const answer = await loadYahooSetup(fetch, serverUrl, token, league.id);
+    return answer.kind === "ok" ? keepYahooDay(ask, asked, answer.setup) : null;
   }
   const known = (await loadKnownEspn(fetch, serverUrl, token)).find(
     (l) => l.leagueId === league.id,

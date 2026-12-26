@@ -52,7 +52,7 @@ function Figure(props: { readonly shown: Countdown }): JSX.Element {
 }
 
 function dateLine(league: NextLeague, start: number | null, kind: Countdown["kind"]): string {
-  const site = { espn: "ESPN", sleeper: "Sleeper" }[league.platform];
+  const site = { espn: "ESPN", sleeper: "Sleeper", yahoo: "Yahoo" }[league.platform];
   if (kind === "on") return "Your draft is running.";
   if (start === null) return `The date shows here once it is set on ${site}.`;
   const date = fullDate(start);
