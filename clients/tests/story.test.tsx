@@ -296,7 +296,10 @@ describe("the Week recap page", () => {
       games: STORY.games.map((g, i) => (i === lead ? { ...g, half, totalFirst, totalSecond } : g)),
     });
     render(<Story {...props(() => Promise.resolve(answer(200, withHalf(2, 338.4, 292.9))))} />);
-    expect(await screen.findByText("Both weeks: 338.4 to 292.9")).toBeTruthy();
+    // Decided: the big figures are both weeks', and the line under them is this week's.
+    expect(await screen.findByText(/^This week \d/)).toBeTruthy();
+    expect(document.body.textContent).toContain("338.4");
+    expect(document.body.textContent).toContain("292.9");
     cleanup();
     render(<Story {...props(() => Promise.resolve(answer(200, withHalf(1, null, null))))} />);
     expect(await screen.findByText("Week 1 of 2")).toBeTruthy();

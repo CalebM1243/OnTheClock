@@ -227,6 +227,7 @@ export const PANEL_CSS = `
 /* Too narrow for a long name beside its number: the number goes under the name. */
 @media (max-width: 360px) { .otc-best { flex-wrap: wrap; row-gap: 8px; } .otc-best-main { flex: 1 1 calc(400 * var(--otc-u) - 280px); } .otc-best-value { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; } .otc-best-name { font-size: min(var(--otc-name, calc(24 * var(--otc-u))), calc(28 * var(--otc-u))); } }
 .otc-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: calc(15 * var(--otc-u)); line-height: 1.35; color: var(--text); }
+.otc-reasons li { text-wrap: balance; }
 .otc-reasons li { display: flex; gap: 10px; overflow-wrap: anywhere; }
 .otc-reasons li::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--accent-mark); }
 

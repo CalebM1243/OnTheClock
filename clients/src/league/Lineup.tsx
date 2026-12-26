@@ -50,6 +50,7 @@ import { shortName } from "../core/short-name";
 import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { LINEUP_CSS } from "./lineup.styles";
+import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
@@ -776,7 +777,7 @@ function NothingToChange({ lineup }: { readonly lineup: LineupOut }): JSX.Elemen
       </span>
       <span>
         {lineup.bestBall
-          ? "Best ball: Sleeper counts your best lineup by itself, so there is nothing to set."
+          ? COUNTS_ITSELF
           : lineup.fine
             ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
             : "Your set lineup already has the most projected points."}

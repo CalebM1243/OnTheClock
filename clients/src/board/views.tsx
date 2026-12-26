@@ -539,9 +539,8 @@ function Cost(props: {
   readonly board: BoardOut;
 }): JSX.Element | null {
   const auction = useContext(AuctionContext);
-  const rookies = useContext(RookiesContext);
-  // A rookie list carries no average picks.
-  if (auction === null && props.player.adp === null && rookies) return null;
+  // No usual draft spot (no rookie has one): nothing to say, rather than a dash.
+  if (auction === null && props.player.adp === null) return null;
   if (auction !== null) {
     return (
       <span class="otb-num otb-price" title="Likely price, and the most worth bidding">

@@ -28,6 +28,7 @@ import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep
 import { isOld } from "./age";
 import { ageText, loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { ChanceContext } from "./chance-seen";
+import { COUNTS_ITSELF } from "./best-ball";
 import { pickupListed } from "./cover";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -420,14 +421,18 @@ function Foot(props: {
   readonly read: Fresh | undefined;
   /** A pickup is listed above. */
   readonly pickups: boolean;
+  /** There is nothing to do, so the card says so. */
+  readonly quiet?: boolean;
 }): JSX.Element {
   const { mine, theirs } = props;
+  // A quiet best ball week says this in the card above, in place of the tick's line.
+  const said = props.quiet === true && mine?.bestBall === true ? COUNTS_ITSELF : null;
   const again = theirs?.lookAgain ?? null;
   return (
     <div class="otl-foot">
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
       {mine?.notes
-        .filter((note) => !note.startsWith(AVERAGED_START))
+        .filter((note) => !note.startsWith(AVERAGED_START) && note !== said)
         .map((note) => (
           <p key={note} class="otl-note">
             {note}
@@ -547,6 +552,7 @@ function WeekFoot(props: ViewProps): JSX.Element {
       now={props.now}
       read={props.read}
       pickups={w.adds}
+      quiet={isQuiet(w)}
     />
   );
 }
@@ -606,7 +612,11 @@ function Jobs(
         {nothing && (
           <div class="otl-calm">
             <CalmMark />
-            <p class="otl-week-nothing">Nothing to do right now.</p>
+            {w.mine?.bestBall === true ? (
+              <p>{COUNTS_ITSELF}</p>
+            ) : (
+              <p class="otl-week-nothing">Nothing to do right now.</p>
+            )}
           </div>
         )}
         {!flat && <WeekFoot {...props} />}

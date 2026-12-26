@@ -204,7 +204,15 @@ function GameBlock(props: {
 }): JSX.Element {
   const { story, text, lead } = props;
   const game = story.games[text.game];
-  const shownPts = game === undefined ? [] : gamePts(game.first.points, game.second.points);
+  // Once a two-week matchup is decided, the big figures are the ones that decided it.
+  const decided =
+    game?.half === 2 && typeof game.totalFirst === "number" && typeof game.totalSecond === "number";
+  const shownPts =
+    game === undefined
+      ? []
+      : decided
+        ? gamePts(game.totalFirst, game.totalSecond)
+        : gamePts(game.first.points, game.second.points);
   return (
     <div class="otl-game">
       <h3>{text.headline}</h3>
@@ -225,14 +233,16 @@ function GameBlock(props: {
   );
 }
 
-/** Under a game that is one week of a two-week matchup: which week, or both weeks' points,
- * the leading side's first. */
+/** Under a game that is one week of a two-week matchup: which week, or once it is decided
+ * this week's own points (the figures above are both weeks'). */
 function TwoWeeks({ game }: { readonly game: WeekStory["games"][number] }): JSX.Element {
-  const { half, totalFirst, totalSecond } = game;
+  const { half, totalFirst, totalSecond, first, second } = game;
   const both = typeof totalFirst === "number" && typeof totalSecond === "number";
+  const week = gamePts(first.points, second.points).join(" to ");
+  const soFar = both ? gamePts(totalFirst, totalSecond).join(" to ") : "";
   return (
     <p class="otl-note">
-      {both ? `Both weeks: ${gamePts(totalFirst, totalSecond).join(" to ")}` : `Week ${half} of 2`}
+      {!both ? `Week ${half} of 2` : half === 2 ? `This week ${week}` : `Both weeks: ${soFar}`}
     </p>
   );
 }
