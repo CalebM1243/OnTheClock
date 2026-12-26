@@ -1,11 +1,12 @@
 /**
- * This week for someone knocked out of a guillotine league (issue #1463): how it ended and
- * who is still in. One card in place of the whole tab.
+ * This week for someone knocked out of a guillotine league (issue #1463): how it ended, who
+ * is still in, and the recap of that week. One card in place of the whole tab.
  */
 import type { JSX } from "preact";
 
 import type { Guillotine } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { askForWeek } from "./asked-week";
 import { placeText } from "./guillotine-week";
 
 export function outTitle(week: number | null): string {
@@ -16,6 +17,7 @@ export function KnockedOut(props: {
   readonly week: number | null;
   /** `null` while the waiver answer that lists the teams is on its way or failed. */
   readonly league: Guillotine | null;
+  readonly onOpen: (id: string) => void;
   /** What stands where the list will be. */
   readonly missing?: JSX.Element | null;
 }): JSX.Element {
@@ -42,6 +44,18 @@ export function KnockedOut(props: {
               </li>
             ))}
           </ul>
+          {week !== null && (
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={() => {
+                askForWeek(week);
+                props.onOpen("week-recap");
+              }}
+            >
+              See the week {week} recap
+            </button>
+          )}
         </>
       )}
     </section>

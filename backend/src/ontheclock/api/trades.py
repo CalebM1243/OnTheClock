@@ -1088,10 +1088,13 @@ async def espn_trade_ideas(
     if read is None or read.snapshot is None:
         raise await no_espn_read(request, league_id)
     snapshot = read.snapshot
-    byes = await get_game_lines(request).byes(snapshot.season)
-    league = get_trade_store_of(app).labelled(
-        caller, league_id, as_trade_league(snapshot, read.read_at, read.inputs.statuses, byes)
-    )
+    lines = get_game_lines(request)
+    byes = await lines.byes(snapshot.season)
+    games = await lines.week(snapshot.season, snapshot.period)
+    # The same numbers as the Trades tab shows (``_keep_for_other_tabs`` in api/waivers.py).
+    news, sleeper = read.inputs.statuses, read.inputs.sleeper
+    made_of = as_trade_league(snapshot, read.read_at, news, byes, games=games, sleeper=sleeper)
+    league = get_trade_store_of(app).labelled(caller, league_id, made_of)
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
     _check_named(league, body)
@@ -1103,6 +1106,8 @@ async def espn_trade_ideas(
     key = (
         caller,
         read.read_at,
+        # Ideas made on ESPN's numbers alone (Sleeper was down) go once Sleeper's are in.
+        bool(sleeper),
         _ideas_key(league_id, body.team, league),
         marks.blocked,
         body.get,

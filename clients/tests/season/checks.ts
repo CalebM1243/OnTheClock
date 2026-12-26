@@ -13,15 +13,7 @@ export interface Known {
 
 /** When one of these is fixed, the run fails until its line is removed, so the list can't
  * go stale. Then add the moment that proves the fix (see README.md). */
-export const KNOWN: readonly Known[] = [
-  {
-    issue: 1313,
-    moment: "next August",
-    path: "/app/league/",
-    pattern: /This season is over(?![\s\S]*(this year|new season))/i,
-    says: "nothing leads to this year's league",
-  },
-];
+export const KNOWN: readonly Known[] = [];
 
 /** Faults that were fixed: the run fails if one comes back. */
 export const FIXED: readonly Known[] = [
@@ -31,6 +23,13 @@ export const FIXED: readonly Known[] = [
     path: "/app/",
     pattern: /Get ready:/,
     says: "the Draft page still counts down to a draft that is over",
+  },
+  {
+    issue: 1313,
+    moment: "next August",
+    path: "/app/league/",
+    pattern: /This season is over(?![\s\S]*(this year|new season))/i,
+    says: "nothing leads to this year's league",
   },
 ];
 

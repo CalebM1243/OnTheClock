@@ -5,7 +5,9 @@
  * league can be filled in from Sleeper (its link and your username) or from an ESPN league the extension read; ESPN's scoring isn't read, so it stays "check this"
  * until the person has looked at it.
  */
+import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
+import { passes, useAskAgain } from "./ask-again";
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -330,6 +332,7 @@ export function knownUser(storage: LeagueBarProps["storage"], leagueId: string):
 function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm: () => void }) {
   const { setup, set } = props;
   const [busy, setBusy] = useState(false);
+  const [lost, setLost] = useState(false);
   const fill = async (auto = false): Promise<void> => {
     const { source } = setup;
     if (source.kind === "typed") return;
@@ -344,7 +347,9 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         return now.source.kind === "sleeper" && now.source.id === source.id && !now.settingsRead;
       };
       if (USERNAME.test(user)) {
-        props.say(await readSleeperInto(props, set, source.id, user, auto ? same : undefined));
+        const words = await readSleeperInto(props, set, source.id, user, auto ? same : undefined);
+        setLost(passes(words));
+        props.say(words);
       } else {
         props.say('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
@@ -370,6 +375,8 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
       void fill(true).finally(() => props.onSettled?.());
     } else props.onSettled?.();
   }, [named]);
+  // And again once the connection is back: until then the page works with guessed numbers.
+  useAskAgain("the league's settings", named !== null && lost ? () => void fill(true) : undefined);
   if (setup.settingsRead || !props.open) return null;
   return (
     <div class="ots-league-fill">
@@ -553,6 +560,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />
+      <NewSeasonLater {...part} />
       <SleeperRefresh {...part} />
       <RereadLater {...part} />
       {open === "form" ? <Change {...part} form={form} /> : null}

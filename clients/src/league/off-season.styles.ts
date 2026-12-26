@@ -30,5 +30,7 @@ export const OFF_SEASON_CSS = `
 .ots-frame .otl-off .otl-menu button:hover { background: none; }
 .otl-off .otl-menu-go { display: inline-flex; }
 }
+.ots-new-season { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.ots-new-season p { margin: 0; }
 @media (hover: hover) { .ots-frame .otl-off .otl-menu :is(a, button):hover strong { text-decoration: underline; } }
 `;

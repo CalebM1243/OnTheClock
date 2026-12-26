@@ -8,6 +8,7 @@ export const ALL_LEAGUES_CSS = `
 .ots-card .ola-head h2 { flex: 0 1 auto; margin: 0; min-width: 0; font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 650; }
 /* The name is the button; its reach is the whole card. */
 .ots-frame .ola-open { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; min-height: 44px; margin: -14px 0; padding: 0; border: 0; background: none; color: var(--ot-text-2); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+.ots-frame .ola-last { position: relative; }
 .ola-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); }
 .ots-frame .ola-open:focus-visible { outline: none; }
 .ola-open:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }

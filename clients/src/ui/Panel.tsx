@@ -1005,10 +1005,15 @@ function AuctionSheet(props: {
 /** A true minus sign: a hyphen sits too low and too short beside figures. */
 const MINUS = "\u2212";
 
-function FillDefenders({ text }: { readonly text: string | null }) {
+function FillDefenders(props: { readonly text: string | null; readonly lead?: boolean }) {
+  const { text } = props;
   if (text === null) return null;
   return (
-    <section class="otc-dynasty otc-fill" aria-label="Defenders">
+    <section
+      class="otc-dynasty otc-fill"
+      data-lead={props.lead === true ? "true" : "false"}
+      aria-label="Defenders"
+    >
       <span class="otc-dynasty-title">{text}</span>
     </section>
   );
@@ -1270,6 +1275,14 @@ function CardTitle({ title, working }: { readonly title: string; readonly workin
   return working ? <Fitted full={title} tight="Finding your pick…" /> : <>{title}</>;
 }
 
+/** Whether the best-pick card is lit: a final answer on the person's turn, unless the
+ * defender card leads. */
+function lit(advice: AdviceView, mine: boolean): "true" | "false" {
+  const final = advice.fresh && !advice.checking;
+  const settled = final || advice.pending === "soFar";
+  return mine && settled && !advice.connectionLost && !advice.defendersLead ? "true" : "false";
+}
+
 /** The best-pick card (never moved or changed by the finder). */
 function BestCard(props: {
   readonly advice: AdviceView;
@@ -1284,13 +1297,10 @@ function BestCard(props: {
   // The connection lost, or an earlier board once the pick is over, settles nothing.
   const settled = !working && !advice.connectionLost;
   const was = useWas(advice.turn, best, settled, finder.board.takenIds);
-  const final = advice.fresh && !advice.checking;
   return (
     <section
       class="otc-card otc-card-lead"
-      data-mine={
-        mine && !advice.connectionLost && (final || advice.pending === "soFar") ? "true" : "false"
-      }
+      data-mine={lit(advice, mine)}
       data-turn={mine ? "true" : "false"}
       data-working={working ? "true" : "false"}
       data-was={was === null ? "false" : "true"}
@@ -1414,7 +1424,7 @@ function AdviceOptions(props: {
   const list = useBoxOnTop(finder.expanded, null, false);
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
-      <FillDefenders text={advice.fillDefenders} />
+      <FillDefenders text={advice.fillDefenders} lead={advice.defendersLead === true} />
       <Dynasty banner={advice.dynasty} />
       {plan === null ? (
         <BestCard advice={advice} mine={mine} finder={finder} />
@@ -2528,6 +2538,7 @@ function youAreUp(view: PanelView): string | null {
   const { clock, advice } = view;
   if (clock?.mode !== "mine" || advice.status !== "ready" || !advice.fresh) return null;
   if (advice.auction !== null || advice.best === null) return null;
+  if (advice.defendersLead) return "You're up: fill a defender";
   return `You're up: ${advice.best.name}${advice.checking ? " so far" : ""}`;
 }
 

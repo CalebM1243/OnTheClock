@@ -391,6 +391,12 @@ interface SetupProps {
   readonly pasted?: string | null;
 }
 
+/** Until the server says who is signed in, somebody who was, last time, sees their league's
+ * place kept: not the link box first, taken away once we know. */
+function expecting(props: SetupProps): boolean {
+  return props.account === undefined && wasSignedIn(props.storage);
+}
+
 /** The top of the page: the drafts that are next, or what comes after the draft. */
 function useNight(
   props: SetupProps,
@@ -405,6 +411,7 @@ function useNight(
     storage: props.storage,
     token: sent,
     ready: now.signedIn || (sent !== "" && sent.length <= 512),
+    expecting: expecting(props),
     leagueId: props.leagueId,
     leagueUser: props.leagueUser,
     readLeague: props.readLeague,

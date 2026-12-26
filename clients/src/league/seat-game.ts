@@ -39,6 +39,11 @@ export function satOut(player: LineupPlayerOut): boolean {
   return none && player.injury !== null && SITS.has(player.injury);
 }
 
+/** `seatWhen` for a row with no score of the real game beside it: one who sat out is said
+ * to have, since "final" could be read while his club still plays. */
+export const rowWhen = (player: LineupPlayerOut, current: boolean): string =>
+  satOut(player) ? "didn't play" : seatWhen(player, current);
+
 /** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final" (or that a
  * defender didn't play); "" when the
  * schedule isn't known. `current` is false while the scores are an older read, which can't

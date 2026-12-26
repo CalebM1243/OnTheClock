@@ -589,6 +589,48 @@ describe("the page", () => {
     ],
   });
 
+  it("counts the defender rounds it leaves to the reader", () => {
+    const made = {
+      slot: 3,
+      defenders: 11,
+      sheet: {
+        snapshot: { ...snapshot, context: context() },
+        advice,
+        availability: report(),
+        noOddsBecause: null,
+        board: [],
+      },
+    } as unknown as Parameters<typeof Sheet>[0]["made"];
+    render(<Sheet made={made} />);
+    const sheet = screen.getByRole("article", { name: "Draft cheat sheet" });
+    expect(sheet.textContent).toContain("15 rounds: 4 here, 11 for your defenders");
+    expect(sheet.textContent).toContain("Pick your 11 defenders yourself.");
+  });
+
+  it("says what an auction keeps for defenders, and bids the live draft's most", () => {
+    const made = {
+      slot: 3,
+      defenders: 7,
+      sheet: {
+        snapshot: { ...snapshot, context: context() },
+        advice: {
+          ...advice,
+          advice: { ...advice.advice, auction: { budgetLeft: 193, maxBid: 179, options: [] } },
+        },
+        availability: report(),
+        noOddsBecause: null,
+        board: [],
+      },
+    } as unknown as Parameters<typeof Sheet>[0]["made"];
+    render(<Sheet made={made} />);
+    const sheet = screen.getByRole("article", { name: "Draft cheat sheet" });
+    expect(sheet.textContent).toContain(
+      "$200 to spend, $7 of it kept for your defenders, no bid above $179",
+    );
+    expect(sheet.textContent).toContain("This sheet keeps $7 for them, $1 each.");
+    expect(sheet.textContent).not.toContain("middle rounds");
+  });
+
   it("prints a rookie draft's sheet: its rounds, your picks and one list by place", () => {
     const made = {
       slot: 3,

@@ -93,8 +93,12 @@ export function usePlay(
     } else {
       void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
         if (result.kind !== "ok") return void say(null);
-        const shown = result.leagues.find((k) => k.leagueId === id) ?? result.leagues[0];
-        say(shown?.guillotine === true ? "guillotine" : "usual");
+        const shown =
+          id === null ? result.leagues[0] : result.leagues.find((k) => k.leagueId === id);
+        // A league that is no longer listed, or a finished season's kept history, can't say
+        // how it was played: what this device was told during the season stands.
+        const silent = shown === undefined || (shown.seasonOver && !shown.guillotine);
+        say(shown?.guillotine === true ? "guillotine" : silent ? null : "usual");
       });
     }
     return () => {

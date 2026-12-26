@@ -340,6 +340,14 @@ export function saveSetup(store: TextStore, setup: LeagueSetup): void {
 
 // ------------------------------------------------------ what each page reads
 
+/** The budget the sheet prices: an auction keeps $1 of it for each defender spot, as the
+ * live draft does, since the sheet has no players for them. */
+function auctionMoney(setup: LeagueSetup): number {
+  if (!setup.auction || setup.rookie !== undefined) return setup.budget;
+  const left = setup.budget - setup.defenders;
+  return left >= 1 ? left : setup.budget;
+}
+
 /** The cheat sheet's settings (the platform and every field it sends). */
 export function sheetSettings(setup: LeagueSetup): SheetSettings {
   const slots = setup.slots;
@@ -356,7 +364,7 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
     // 0 (not known) becomes the sheet's usual spot, 1.
     slot: setup.slot,
     slots,
-    budget: setup.budget,
+    budget: auctionMoney(setup),
     passTd: setup.passTd,
     pool: setup.rookie === undefined ? "all" : "rookies",
   });
