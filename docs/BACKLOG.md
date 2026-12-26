@@ -60,7 +60,10 @@ Saved searches (bookmark them):
    `Closes #N` in the PR body so the merge closes the item. The usual PR rules apply
    (draft first, the reviewer thread reviews, review findings are fixed in the same PR,
    the reviewer merges). A change people will notice adds its line to
-   `clients/src/site/whats-new-list.ts` in the same PR.
+   `clients/src/site/whats-new-list.ts` in the same PR. Does a page, tab or button move,
+   change its name or go away? Not between 15 August and the end of week 17
+   ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#during-the-season)); otherwise that line says
+   where it went.
 3. **Not worth it**: if the measurement says no gain, close the item with a comment
    giving the numbers (and remove any experiment flag, per the scope rule). A result
    that says "don't do this" is a finished item.
