@@ -533,12 +533,7 @@ function Setup(props: SetupProps): JSX.Element {
         }}
       >
         <SetupIntro
-          lost={
-            signedIn &&
-            props.leagueId === null &&
-            !espnChosen(props.storage) &&
-            !yahooChosen(props.storage)
-          }
+          lost={signedIn && props.leagueId === null && !otherChosen(props.storage)}
           auction={auction}
         />
         <Lead
@@ -612,6 +607,9 @@ function SetupIntro(props: { readonly lost: boolean; readonly auction: boolean }
 /** An ESPN league is the one chosen: its draft needs no link (#1455). */
 const espnChosen = (storage: TextStore): boolean =>
   loadPlatform(storage) === "espn" && chosenEspnLeague(storage) !== null;
+
+/** An ESPN or a Yahoo league is the one chosen: there is no league left to choose. */
+const otherChosen = (storage: TextStore): boolean => espnChosen(storage) || yahooChosen(storage);
 
 /** The top of the page. With a card about the next or the last draft, the link box folds
  * away under it; without one the link box is the page. */
