@@ -111,8 +111,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-chance::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-surface) calc(50% - 1px), var(--ot-surface) calc(50% + 1px), transparent calc(50% + 1px)), repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) 10%); }
 .otl-chance > span { transition: width var(--ot-slow) ease-out, left var(--ot-slow) ease-out; }
-.otl-chance-now { display: block; height: 100%; background: var(--ot-accent); }
-.otl-chance-gain { display: block; height: 100%; background: var(--ot-good); }
+.otl-chance-now { display: block; height: 100%; background: var(--ot-meter); }
+.otl-chance-gain { display: block; height: 100%; background: var(--ot-good); box-shadow: inset 2px 0 0 var(--ot-meter-gap); }
 /* How far it has moved today, flat, parted from the rest by a gap for eyes that can't tell the colors. */
 .otl-chance-moved { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-inline: 2px solid var(--ot-surface); background: var(--ot-bad); }
 .otl-chance-moved[data-up="true"] { background: var(--ot-good); }

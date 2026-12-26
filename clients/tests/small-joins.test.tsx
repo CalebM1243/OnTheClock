@@ -1,5 +1,5 @@
 /** Small places where two pages didn't feel like one app (#1511, #1534). */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { cleanup, render } from "@testing-library/preact";
@@ -37,6 +37,18 @@ describe("Trades, the faces", () => {
 describe("the mark and the name", () => {
   it("are read as the name alone", () => {
     expect(render(<Brand />).container.textContent).toBe("Handcuff");
+  });
+
+  it("are drawn together only by the shared piece", () => {
+    const src = join(__dirname, "../src");
+    const own = (readdirSync(src, { recursive: true }) as string[]).filter(
+      (file) =>
+        file.endsWith(".tsx") &&
+        /<(Logo|Mark)\b[^>]*\/>\s*(<\w+[^>]*>)?\s*Handcuff/.test(
+          readFileSync(join(src, file), "utf8"),
+        ),
+    );
+    expect(own.map((file) => file.replaceAll("\\", "/"))).toEqual(["site/Brand.tsx"]);
   });
 
   it("have the same room on the pages with no script", () => {

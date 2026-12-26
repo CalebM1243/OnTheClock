@@ -77,6 +77,10 @@ export const COLOR = {
   tileEdge: "transparent",
   /** The edge of a filled amber button. */
   accentEdge: "#ffb224",
+  /** The amber fill of a bar that says a number: 3:1 on every surface, so its end shows. */
+  meter: "#ffb224",
+  /** Parts it from a green part beside it, where the two are alike to some eyes. */
+  meterGap: "#00000000",
   /** How strong a team's color is behind its player, against the dark page's strength. White
    * turns a full wash to candy pink or to mud. */
   teamWash: "100%",
@@ -199,6 +203,8 @@ export const LIGHT = {
     tile: "var(--ot-inset)",
     tileEdge: "var(--ot-line)",
     accentEdge: "#e2950c",
+    meter: "#ba6c00",
+    meterGap: "#fffdf9",
     teamWash: "55%",
     waiting: "#f4ead9",
     leadTop: "var(--ot-inset)",

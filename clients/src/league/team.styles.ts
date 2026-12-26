@@ -35,7 +35,7 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-fig-under { color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.3; }
 .otl-meter { display: block; height: 6px; margin-top: var(--ot-space-1); border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-meter > span { display: block; height: 100%; min-width: 2px; border-radius: var(--ot-radius-sm); background: var(--ot-other); }
-.otl-meter[data-mine] > span { background: var(--ot-accent); }
+.otl-meter[data-mine] > span { background: var(--ot-meter); }
 @media (forced-colors: active) { .otl-meter { border: 1px solid CanvasText; } .otl-meter > span { forced-color-adjust: none; } }
 .otl-halves { display: grid; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
 .otl-half-team { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); min-width: 0; }
