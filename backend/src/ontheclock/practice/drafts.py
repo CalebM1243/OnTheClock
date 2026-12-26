@@ -1475,7 +1475,8 @@ class PracticeDrafts:
             except LeagueNotUsableError as exc:
                 raise PracticeError(str(exc), exc.code) from exc
         return [
-            (m.platform_id, m.name)
+            # By username first: the page finds the person's own team by theirs.
+            (m.platform_id, m.display_name or m.name)
             # "Team 2" before "Team 10".
             for m in sorted(context.managers, key=lambda m: (len(m.platform_id), m.platform_id))
         ]
