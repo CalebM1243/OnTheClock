@@ -175,6 +175,7 @@ describe("theme-init.js", () => {
       const calls: string[] = [];
       const place = { search, pathname, hash: "" };
       const kept = { getItem: (k: string) => (k === "ontheclock.practice.v1" ? practice : null) };
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the repo's own file
       new Function("localStorage", "document", "location", "history", script)(
         kept,
         { documentElement: { setAttribute: () => undefined } },
