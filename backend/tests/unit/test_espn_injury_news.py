@@ -427,6 +427,18 @@ async def test_only_regular_season_weeks_are_read(week: int, read: bool) -> None
     assert (await _espn_news(sleeper, Clock()).read(SEASON, week, 0.0) is not None) is read
 
 
+async def test_only_the_season_and_weeks_being_played_are_read() -> None:
+    sleeper = Sleeper()
+    sleeper.week = 3
+    service = _espn_news(sleeper, Clock())
+    for season, week in [(SEASON + 1, 1), (2100, 18), (SEASON, 6), (SEASON, 18)]:
+        assert await service.read(season, week, 0.0) is None
+    assert sleeper.reads == 0
+    for week in (3, 5):  # ESPN's week can be ahead of Sleeper's for a while
+        assert await service.read(SEASON, week, 0.0) is not None
+    assert sleeper.reads == 2
+
+
 async def test_a_failed_read_is_left_alone_for_a_minute() -> None:
     sleeper, clock = Sleeper(), Clock()
     service = _espn_news(sleeper, clock)
