@@ -347,7 +347,7 @@ function how(served: ServedReport, hasTeam: boolean): string[] {
   if (report.guillotine) return howGuillotine(report, hasTeam);
   const out = [
     ...(hasTeam ? [GENEROUS] : []),
-    `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player (his average draft position, ADP), without our numbers.`,
+    `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player on average, without our numbers.`,
     "Preseason projections miss a lot: on real 2025 and 2026 drafts these odds were right on average, but most of a season is still luck, injuries and waiver moves. Treat a 10-point gap in playoff odds as a lean, not a verdict.",
   ];
   const season = seasonNote(report);
@@ -362,7 +362,7 @@ function notes(served: ServedReport): string[] {
     const used = `${served.projections.season ?? "last season"}'s`;
     out.push(
       served.projections.unread
-        ? `The ${standsIn} projections could not be read, so this uses ${used} for now.`
+        ? `The ${standsIn} projections couldn't be read, so this uses ${used} for now.`
         : `There are no ${standsIn} projections yet, so this uses ${used}.`,
     );
   }

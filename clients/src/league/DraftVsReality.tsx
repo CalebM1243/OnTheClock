@@ -316,7 +316,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
               Graded on {plural(report.weeksGraded, "played week")}. A pick's value is the
               starting-lineup points his team's draft class lost without him (open spots count as a
               waiver pickup), whatever happened to him after the draft. The points beside a grade
-              are "over expected": that value minus what the same draft slot returned across this
+              are "over expected": that value minus what the same draft pick returned across this
               whole league; the grade compares teams with each other, so an average draft is a B.
               Keepers aren't counted.
               {unrated.length > 0 && " Neither are defenders: we don't rate them."}
@@ -482,7 +482,7 @@ export function PickScatter(props: { readonly report: SeasonDraftReport }): JSX.
     <>
       <ChartBox
         height={height}
-        label={`Each of the ${counted.length} ${counted.length < report.picks.length ? "rated " : ""}picks: starting-lineup points it returned against its ${auction ? "price rank" : "draft slot"}. ${steals} picks beat the league's expected curve; the best and worst are listed below.`}
+        label={`Each of the ${counted.length} ${counted.length < report.picks.length ? "rated " : ""}picks: starting-lineup points it returned against its ${auction ? "price rank" : "draft pick"}. ${steals} picks beat the league's expected curve; the best and worst are listed below.`}
       >
         {(width) => {
           const x = xIn(width);

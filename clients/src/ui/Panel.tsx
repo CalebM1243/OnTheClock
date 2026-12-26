@@ -1248,7 +1248,7 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
       <div class="otc-lead-band">
         <div class="otc-best-value">
           <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>team value</span>
+          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
         </div>
         <span class="otc-card-role">{best.role}</span>
       </div>
@@ -1538,8 +1538,10 @@ function OddsTable(props: {
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">Player</span>
-          <span role="columnheader" class="otc-right">
-            ADP
+          <span role="columnheader" class="otc-right" aria-label="Avg pick">
+            Avg
+            <br />
+            pick
           </span>
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>

@@ -1251,5 +1251,5 @@ function takeSeat(
   if (asked !== null && !byPage) return null;
   if (seat === asked) return null;
   cur.update(withLookedSlot(cur.remembered, draftId, seat));
-  return asked === null ? null : `Your seat changed from ${asked} to ${seat} in Sleeper.`;
+  return asked === null ? null : `Your draft spot changed from ${asked} to ${seat} in Sleeper.`;
 }

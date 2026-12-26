@@ -758,7 +758,7 @@ describe("ESPN leagues", () => {
     expect(await screen.findByText("League 1249989 (2026)")).toBeTruthy(); // on top, in the bar
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
     fireEvent.click(await screen.findByRole("button", { name: /^ESPN league 1754697/ }));
-    await waitFor(() => screen.getByText(/No ESPN read of this league yet/));
+    await waitFor(() => screen.getByText(/We haven't read this league yet/));
     expect(screen.getByText("League 1754697 (2026)")).toBeTruthy();
     expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
   });

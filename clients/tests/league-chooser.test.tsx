@@ -222,7 +222,7 @@ describe("choosing a league on the League page", () => {
     expect(screen.getByRole("link", { name: "Go to Practice" }).getAttribute("href")).toBe(
       "/app/practice/",
     );
-    expect(screen.queryByRole("link", { name: /early tier list/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /early Board/ })).toBeNull();
     cleanup();
     const nobody = server(() => answer(404));
     view(new Store(), nobody.fetch);
@@ -252,7 +252,7 @@ describe("choosing a league on the League page", () => {
       /Me_User has no leagues for this season yet. A league shows up here once its commissioner renews it on Sleeper./,
     );
     screen.getByRole("link", { name: "Go to Practice" });
-    expect(screen.getByRole("link", { name: /early tier list/ }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /early Board/ }).getAttribute("href")).toBe(
       "/app/board/",
     );
   });

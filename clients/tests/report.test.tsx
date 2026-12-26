@@ -379,7 +379,7 @@ describe("reportView", () => {
     expect(view?.notes).toContain("There are no 2027 projections yet, so this uses 2026's.");
     const unread = { ...served, projections: { ...served.projections, unread: true } };
     expect(reportView(withReport(finished(), { ...unread, type: "report" }), 7)?.notes).toContain(
-      "The 2027 projections could not be read, so this uses 2026's for now.",
+      "The 2027 projections couldn't be read, so this uses 2026's for now.",
     );
   });
 });

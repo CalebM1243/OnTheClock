@@ -235,7 +235,7 @@ describe("buildView: what can be missing or wrong", () => {
     expect(view.advice.notes).toEqual([
       "Ranked by today's value only: the server has no models.",
       "Adjusted by research on 148 players, newest from 2027-08-20.",
-      "No projection for 1 of your players; they count as replacement level.",
+      "No projection for 1 of your players; each counts as a free pickup.",
     ]);
     expect(view.advice.best?.reasons[0]).toBe("Fills your TE slot.");
     // A mock draft for a season nobody has projected yet says whose numbers it shows.
@@ -247,7 +247,7 @@ describe("buildView: what can be missing or wrong", () => {
     // The season could not be read at all, and old numbers say how old.
     early.projections = { ...early.projections, unread: true, daysOld: 1 };
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes.slice(1, 3)).toEqual([
-      "Could not read the 2027 projections. Using 2026's for now.",
+      "We couldn't read the 2027 projections. Using 2026's for now.",
       "These projections were read 1 day ago.",
     ]);
     // A server that mixes in expert ranks names both sources, or says why it could not.
@@ -322,7 +322,7 @@ describe("buildView: what can be missing or wrong", () => {
 
   it("warns while more than one drafted ESPN player in ten is unmatched", () => {
     const warning =
-      "Some drafted players could not be matched. Check that a suggestion is still available.";
+      "We couldn't match some drafted players. Check that a suggestion is still available.";
     const board = (unmatched: number, platform = "espn") =>
       withLive(demoState(), (live) => {
         (live.snapshot.context as { platform: string }).platform = platform;
@@ -1052,10 +1052,10 @@ describe("buildView: an auction", () => {
     expect(buildView(auctionState(), 7, NOW).advice.auction!.heat).toBeNull();
     expect(buildView(auctionState({ roomHeat: 1.08 }), 7, NOW).advice.auction!.heat).toBeNull();
     expect(buildView(auctionState({ roomHeat: 1.27 }), 7, NOW).advice.auction!.heat).toBe(
-      "This room pays about 25% over usual prices. Likely prices count it.",
+      "This draft pays about 25% over usual prices. Likely prices count it.",
     );
     expect(heatLine(0.8)).toBe(
-      "This room pays about 20% under usual prices. Likely prices count it.",
+      "This draft pays about 20% under usual prices. Likely prices count it.",
     );
     expect(heatLine(0.9)).toMatch(/about 10% under/);
     expect(heatLine(Number.NaN)).toBeNull();

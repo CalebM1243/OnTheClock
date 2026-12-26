@@ -898,7 +898,7 @@ function StreamSection({ advice }: { readonly advice: WaiverAdvice }) {
   if (streams.length === 0 && advice.streams.length > 0) return null;
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
-      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
+      <h2 id="otl-stream-title">A defense for week {advice.week}</h2>
       {streams.length === 0 ? (
         <p>{noStreamText(advice)}</p>
       ) : (

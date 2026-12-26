@@ -7,7 +7,7 @@ import { readableDetail } from "../site/problem-words";
 import type { KeptOut } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
-import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 
 export const ACCOUNT_PATH = "/api/v1/account";
@@ -75,7 +75,7 @@ function isFailure(value: unknown): value is Failure {
 function failure(status: number, body: unknown, sentKey: boolean): Failure {
   if (status === 401) return { kind: "needs-key", wrongKey: sentKey };
   if (status === 409) return { kind: "no-account" };
-  if (status === 429) return { kind: "problem", message: "Too many requests. Wait a minute." };
+  if (status === 429) return { kind: "problem", message: TOO_MANY };
   if (status === 403)
     return { kind: "problem", message: "We couldn't accept that request. Reload the page." };
   const said = readableDetail(status, (body as { detail?: unknown } | null)?.detail);

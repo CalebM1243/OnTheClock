@@ -298,10 +298,10 @@ export function espnLeagueWasKnown(
 }
 
 export const EXPIRED_VISIT =
-  "The last ESPN read has expired. Open your league on ESPN with the extension.";
+  "What we read from ESPN has expired. Open your league on ESPN with the extension.";
 /** What a 410 from the league pages says: a read was kept and has run out (issue #997). */
 export const ESPN_EXPIRED =
-  "The last ESPN read of this league has expired. Open the league on ESPN in a browser with " +
+  "What we read of this league has expired. Open the league on ESPN in a browser with " +
   "the Handcuff extension.";
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
@@ -450,8 +450,7 @@ export const ESPN_REOPEN =
   "your computer (with the Handcuff extension). Once the NFL regular season is over there " +
   "are no more moves to show.";
 export const ESPN_404 =
-  "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
-  "Handcuff extension.";
+  "We haven't read this league yet. Open it on ESPN in a browser with the " + "Handcuff extension.";
 
 /** Why the trades card has nothing for an ESPN league, and what to do. */
 export const ESPN_HISTORY_404 =

@@ -62,10 +62,13 @@ export function withParts(html, path, parts) {
     );
 }
 
+/** Plain pages: they ask the server for nothing (scripts/site-chrome-plugin.mjs). */
+const ASKS_NOTHING = /^\/(guide|privacy|terms)\//;
+
 /** The page with the script before its own module scripts. `names`: from the built folder. */
 export function withEarlyStart(html, path, names) {
     const own = html.search(/<script type="module"/);
-    if (own < 0 || names.length === 0) return html;
+    if (own < 0 || names.length === 0 || ASKS_NOTHING.test(path)) return html;
     const up = "../".repeat(path.split("/").filter(Boolean).length - 1) || "./";
     const [first, ...rest] = names;
     const tags = [

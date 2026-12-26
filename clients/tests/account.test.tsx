@@ -141,7 +141,7 @@ describe("loading the account", () => {
 
   it.each([
     [409, { kind: "no-account" }],
-    [429, { kind: "problem", message: "Too many requests. Wait a minute." }],
+    [429, { kind: "problem", message: "Too many tries. Wait a minute, then try again." }],
     [
       500,
       {

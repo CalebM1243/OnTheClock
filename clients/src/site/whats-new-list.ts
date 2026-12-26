@@ -19,6 +19,36 @@ export interface WhatsNew {
 /** Newest first. */
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
+    date: "2026-12-26",
+    title: "Both lineups side by side",
+    text: "See your team and your opponent's, spot by spot, from the Lineup tab.",
+    href: "/app/league/#lineup",
+  },
+  {
+    date: "2026-12-26",
+    title: "Choose your phone alerts",
+    text: "Pick the messages you want, with reminders before your drafts.",
+    href: "/app/account/#alerts",
+  },
+  {
+    date: "2026-12-26",
+    title: "All your leagues together",
+    text: "One page shows what each of your leagues needs from you this week.",
+    href: "/app/league/",
+  },
+  {
+    date: "2026-12-26",
+    title: "Your draft, counted down",
+    text: "Before the draft, the League page lists what is left to do.",
+    href: "/app/league/",
+  },
+  {
+    date: "2026-12-26",
+    title: "A page for guillotine leagues",
+    text: "See your chance of lasting another week when the lowest score goes out.",
+    href: "/app/guillotine/",
+  },
+  {
     date: "2026-12-24",
     title: "A new name and look",
     text: "We have a new name, a new logo and clearer pages.",

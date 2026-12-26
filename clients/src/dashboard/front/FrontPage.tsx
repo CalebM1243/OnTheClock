@@ -105,14 +105,14 @@ export const SHOWS: readonly {
     title: "Your week at a glance",
     text: "Your chance to win this week, and the changes worth making.",
     alt: "The week card: both teams' projected points, your chance to win this week, and the chance once you make the suggested lineup changes.",
-    height: 236,
+    height: 239,
   },
   {
     id: "lineup",
     title: "Your lineup, player by player",
     text: "Any starter who is out or on a bye, and the swaps worth making. A phone alert before kickoff, only when something needs a change. One switch covers up to ten leagues.",
     alt: "The lineup page: five slots, each with the player, the range of points he usually scores and his projection.",
-    height: 351,
+    height: 382,
     number: LINEUP_NUMBER,
   },
   {
@@ -120,7 +120,7 @@ export const SHOWS: readonly {
     title: "Will you make the playoffs?",
     text: "Your odds after every week, in Sleeper leagues.",
     alt: "The playoff chances card: your team's chance of making the playoffs after week 14, how it moved since last week, and a bar for the twelve teams.",
-    height: 218,
+    height: 229,
   },
 ];
 

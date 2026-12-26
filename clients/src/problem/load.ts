@@ -234,7 +234,7 @@ export type SendResult =
 function reasonFor(status: number, body: unknown): string {
   const detail = record(body)?.detail;
   if (typeof detail === "string" && detail !== "") return detail;
-  if (status === 422) return "Please check what you wrote and try again.";
+  if (status === 422) return "Check what you wrote, then try again.";
   if (status === 413) return "That report is too big to send.";
   if (status === 403) return "That didn't come from this site's own page. Open the page again.";
   return `We couldn't send your report (error ${status}). Try again in a moment.`;
