@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
@@ -22,11 +22,19 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field, SecretStr
 
 from ontheclock.account_data import AccountDataHolders
-from ontheclock.accounts import Account, AccountError, AccountNotFoundError, AccountStore
+from ontheclock.accounts import (
+    Account,
+    AccountError,
+    AccountNotFoundError,
+    AccountStore,
+    DeletedNumbers,
+    OtherAccountsFileError,
+)
 from ontheclock.alerts_push.store import PushStore
 from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
 from ontheclock.imports import ImportStore
+from ontheclock.unused_accounts import due_at_once
 
 NamePath = Annotated[
     str, Path(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]*$")
@@ -206,6 +214,113 @@ async def delete_account(name: NamePath, store: Store, request: Request) -> Resp
     if holders is not None:  # what a request let in just before stored meanwhile
         holders.forget(account.id)
     return Response(status_code=204)
+
+
+MAX_DELETED_LISTED = 100_000
+"""More numbers than any accounts file here can have given out."""
+
+
+class DeletedList(DomainModel):
+    """The numbers of the deleted accounts, to save before a copy of the disk is put
+    back and to send again afterwards (``docs/DEPLOY.md``, "Putting a copy back")."""
+
+    file_id: str = Field(min_length=1, max_length=64)
+    issued: int = Field(ge=0, le=MAX_DELETED_LISTED)
+    saved_at: datetime
+    numbers: list[int] = Field(max_length=MAX_DELETED_LISTED)
+
+
+class RepeatDeletions(DeletedList):
+    apply: bool = False
+    """False: only say which accounts would be deleted."""
+    expect: list[int] | None = Field(default=None, max_length=MAX_DELETED_LISTED)
+    """With ``apply``: the accounts the call without it answered. Deleted only if they
+    are still exactly the accounts that are back."""
+
+
+class RepeatedOut(DomainModel):
+    applied: bool
+    restored: list[int]
+    """Accounts on the list that this copy of the disk brought back."""
+    deleted: list[int]
+    kept: list[int]
+    """Accounts whose data couldn't all be deleted: send the list again."""
+    most: int
+    """More accounts back than this, and ``apply`` is refused."""
+
+
+CLOCK_SLACK = timedelta(minutes=5)
+"""How far ahead of this server's clock a list's time may be (two clocks differ)."""
+
+
+@router.get("/deleted-accounts", response_model=DeletedList)
+async def deleted_accounts(store: Store) -> DeletedList:
+    saved = await asyncio.to_thread(store.deleted_numbers)
+    return DeletedList(
+        file_id=saved.file_id, issued=saved.issued, saved_at=saved.saved_at, numbers=saved.numbers
+    )
+
+
+@router.post("/deleted-accounts/repeat", response_model=RepeatedOut)
+async def repeat_deletions(body: RepeatDeletions, store: Store, request: Request) -> RepeatedOut:
+    """After a copy of the disk was put back: delete again the accounts that were
+    deleted between that copy and the list's time, each as a person deleting their own
+    account does (their sessions, invite and everything kept for them). An account made
+    after the list was saved is never touched, and a list from another accounts file
+    is refused (409). With ``apply`` false nothing is deleted. Either way new accounts
+    are numbered above the list's highest number from now on.
+
+    Three stops, since the server can't check the list itself: a list dated in the
+    future is refused (the "made before the list" guard would protect nobody); ``apply``
+    must name in ``expect`` the accounts the call without it answered, and is refused
+    when they are no longer exactly the ones that are back; and it is refused when more
+    came back than the share of all accounts that the unused-accounts check would remove
+    at once (:func:`ontheclock.unused_accounts.due_at_once`)."""
+    if body.saved_at.tzinfo is None:
+        raise HTTPException(status_code=422, detail="savedAt needs a time zone.")
+    if body.saved_at > store.now() + CLOCK_SLACK:
+        raise HTTPException(status_code=422, detail="savedAt is in the future.")
+    if body.apply and body.expect is None:
+        raise HTTPException(
+            status_code=422, detail="Send the accounts the first call answered as expect."
+        )
+    saved = DeletedNumbers(
+        file_id=body.file_id, issued=body.issued, saved_at=body.saved_at, numbers=body.numbers
+    )
+    try:
+        restored = await asyncio.to_thread(store.restored_before, saved)
+    except OtherAccountsFileError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    most = due_at_once(await asyncio.to_thread(len, store))
+    if not body.apply:
+        return RepeatedOut(applied=False, restored=restored, deleted=[], kept=[], most=most)
+    if sorted(set(body.expect or [])) != restored:
+        raise HTTPException(
+            status_code=409,
+            detail=f"The accounts that are back changed since they were shown (now "
+            f"{restored}); nothing was deleted. Look again without apply.",
+        )
+    if len(restored) > most:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{len(restored)} accounts are back, more than the {most} that may be "
+            "deleted at once; nothing was deleted. Delete them one by one if that is right.",
+        )
+    holders: AccountDataHolders | None = getattr(request.app.state, "account_data", None)
+    deleted: list[int] = []
+    kept: list[int] = []
+    for number in restored:
+        if holders is not None and holders.forget(number).failed:
+            kept.append(number)
+            continue
+        try:
+            await asyncio.to_thread(store.delete_own, number)
+        except AccountNotFoundError:
+            continue
+        if holders is not None:  # what a request let in just before stored meanwhile
+            holders.forget(number)
+        deleted.append(number)
+    return RepeatedOut(applied=True, restored=restored, deleted=deleted, kept=kept, most=most)
 
 
 def _imports(request: Request) -> ImportStore:

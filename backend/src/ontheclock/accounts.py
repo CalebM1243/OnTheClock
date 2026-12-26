@@ -257,6 +257,10 @@ class AccountNotFoundError(AccountError):
     pass
 
 
+class OtherAccountsFileError(AccountError):
+    """A list of deleted accounts was saved from another accounts file than this one."""
+
+
 class CannotJudgeError(AccountError):
     """The store can't tell which accounts may be removed as unused, so none may."""
 
@@ -299,6 +303,18 @@ class Session:
     created_at: datetime
     expires_at: datetime
     renewed_at: datetime
+
+
+@dataclass(frozen=True)
+class DeletedNumbers:
+    """The numbers of an accounts file's deleted accounts, as saved before a copy of the
+    disk is put back (:meth:`AccountStore.deleted_numbers`)."""
+
+    file_id: str
+    issued: int
+    """The highest number the file had given out."""
+    saved_at: datetime
+    numbers: list[int]
 
 
 @dataclass(frozen=True)
@@ -1085,6 +1101,49 @@ class AccountStore:
             and n not in living
             and not any(above < n <= up_to for above, up_to in others)
         )
+
+    def deleted_numbers(self) -> DeletedNumbers:
+        """Every number this file gave out to an account that no longer exists, with the
+        file's id, its highest number and the time: what a restored copy of the disk
+        needs to delete again (:meth:`repeat_deletions`, ``docs/DEPLOY.md``). Numbers
+        only, which say nothing about anyone."""
+        with self._lock:
+            issued = self._db.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'accounts'"
+            ).fetchone()
+            living = {row[0] for row in self._db.execute("SELECT id FROM accounts")}
+            others = self._db.execute("SELECT above, up_to FROM not_given").fetchall()
+        top = 0 if issued is None else int(issued[0])
+        numbers = [
+            n
+            for n in range(1, top + 1)
+            if n not in living and not any(above < n <= up_to for above, up_to in others)
+        ]
+        return DeletedNumbers(
+            file_id=self.file_id, issued=top, saved_at=self._now(), numbers=numbers
+        )
+
+    def restored_before(self, saved: DeletedNumbers) -> list[int]:
+        """Of ``saved.numbers``, the accounts that are here again because this file is
+        an older copy of the one the list was read from: made before the list was
+        saved, so not somebody new who got an old number since. Raises
+        :class:`OtherAccountsFileError` for a list from another accounts file. Also
+        numbers new accounts above ``saved.issued`` from now on, so nobody new gets a
+        number the newer file had already given out."""
+        if saved.file_id != self.file_id:
+            raise OtherAccountsFileError(
+                "that list was saved from another accounts file; nothing was deleted"
+            )
+        with self._lock:
+            self._start_numbers_at(saved.issued)
+            self._data_version = -1
+            self._reload()
+            wanted = set(saved.numbers)
+            return sorted(
+                account.id
+                for account in self._by_id.values()
+                if account.id in wanted and account.created_at < saved.saved_at
+            )
 
     def drop_gone(self, account_id: int) -> None:
         """This file's rows about an account that no longer exists."""
