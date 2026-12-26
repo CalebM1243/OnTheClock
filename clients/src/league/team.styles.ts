@@ -44,6 +44,8 @@ export const TEAM_CSS = `${TEAM_DISC_CSS}
 .otl-half-team .otl-fig-num { font-size: var(--ot-text-title); }
 .otl-half-team .otl-team-name { font-size: var(--ot-text-md); }
 .otl-show-all { margin-top: var(--ot-space-3); }
+/* The page of all leagues: here, not with its own styles, because its title stands while they load. */
+.ola { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otl-whole { white-space: nowrap; }
 @container (max-width: 14em) { .otl-whole { white-space: normal; } }
 .otl-kicker { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }

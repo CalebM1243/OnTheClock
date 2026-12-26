@@ -1,6 +1,5 @@
 /** The page of all your leagues: one short card a league, so three or four fit a phone. */
 export const ALL_LEAGUES_CSS = `
-.ola { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .ots-frame .ola-sum { margin: 0; text-wrap: balance; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; font-weight: 700; color: var(--ot-text); }
 .ola-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 @media (min-width: 900px) { .ola-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); } }
