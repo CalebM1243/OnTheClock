@@ -186,7 +186,12 @@ describe("the practice page", () => {
         }}
       />,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
+    const start = await screen.findByRole("button", { name: "Start the practice draft" });
+    start.focus();
+    fireEvent.click(start);
+    // Busy, not disabled: a disabled button would drop the keyboard.
+    await waitFor(() => expect(start.getAttribute("aria-disabled")).toBe("true"));
+    expect(document.activeElement).toBe(start);
     await screen.findByText("You're on the clock.");
     expect(storage.data["ontheclock.practice.v1"]).toBe(DRAFT);
     await waitFor(() => expect(opened).toEqual([{ draftId: DRAFT, slot: 3 }]));

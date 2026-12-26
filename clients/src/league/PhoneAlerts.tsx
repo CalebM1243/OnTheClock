@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
+import { useHeadingOnNew } from "../site/AgainButton";
 import { IphoneSteps } from "../site/IphoneSteps";
 import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
@@ -552,9 +553,13 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
   const alerts = usePhoneAlerts(props);
   const { state } = alerts;
   const folded = useFolded(state);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // "Turn on", "Turn off", "Finish" and "Try again" go away once they have worked.
+  const almost = state.kind === "on" && state.almost;
+  useHeadingOnNew(state.kind === "loading" ? undefined : `${state.kind} ${almost}`, heading);
   if (state.kind === "loading" || state.kind === "hidden") return null;
   const title = (
-    <h2 id="otl-alerts-title" tabIndex={-1}>
+    <h2 id="otl-alerts-title" tabIndex={-1} ref={heading}>
       Phone alerts
     </h2>
   );

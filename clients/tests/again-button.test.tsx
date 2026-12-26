@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { Freshness, type Fresh } from "../src/league/keep-current";
 import { Loading } from "../src/league/Loading";
+import { useHeadingOnNew } from "../src/site/AgainButton";
 import { NO_CONNECTION } from "../src/site/problem-words";
 import { Problem, ProblemRow } from "../src/site/Problem";
 
@@ -112,5 +113,37 @@ describe("Try again keeps the keyboard's place", () => {
     await new Promise((done) => setTimeout(done));
     rerender(<Tab part={{}} />);
     await waitFor(() => expect(here()).toBe("Best lineup"));
+  });
+});
+
+describe("a view that takes the place of another", () => {
+  const View = (props: { readonly view: string | undefined }): JSX.Element => {
+    useHeadingOnNew(props.view);
+    return (
+      <main>
+        <h1>Draft</h1>
+        {props.view === "form" && <button type="button">Open</button>}
+      </main>
+    );
+  };
+
+  it("goes on from the page's heading when the button went with the old one", async () => {
+    const { rerender } = render(<View view="form" />);
+    screen.getByRole("button").focus();
+    rerender(<View view="draft" />);
+    await waitFor(() => expect(here()).toBe("Draft"));
+  });
+
+  it("takes nothing as the page opens, or from a person who is elsewhere", async () => {
+    const { rerender } = render(<View view={undefined} />);
+    rerender(<View view="form" />);
+    await new Promise((done) => setTimeout(done));
+    expect(document.activeElement).toBe(document.body);
+    const other = document.body.appendChild(document.createElement("button"));
+    other.focus();
+    rerender(<View view="draft" />);
+    await new Promise((done) => setTimeout(done));
+    expect(document.activeElement).toBe(other);
+    other.remove();
   });
 });

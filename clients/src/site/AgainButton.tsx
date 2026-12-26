@@ -5,8 +5,8 @@
  * button if it failed again, else on the heading of what has loaded. Someone who has moved
  * on meanwhile is left alone.
  */
-import type { ComponentChildren, JSX } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import type { ComponentChildren, JSX, RefObject } from "preact";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
 /** The longest a page waits for an answer, and some. */
 export const KEEP_PLACE_MS = 40_000;
@@ -48,6 +48,20 @@ function heading(around: readonly Element[]): HTMLElement | null {
 export function focusHeading(): void {
   const found = heading([document.body]);
   if (found !== null) put(found);
+}
+
+/** `view` took the place of another, and the button that asked for it is gone with that one:
+ * the keyboard goes on from `title`, the changed box's own heading, or else from the page's.
+ * Not as the page opens, nor when what was not known yet (`undefined`) becomes known. */
+export function useHeadingOnNew(view: unknown, title?: RefObject<HTMLElement | null>): void {
+  const was = useRef(view);
+  useEffect(() => {
+    const before = was.current;
+    was.current = view;
+    if (before === undefined || before === view || !isFree()) return;
+    if (title === undefined) focusHeading();
+    else if (title.current !== null) put(title.current);
+  }, [view, title]);
 }
 
 let stop: (() => void) | null = null;

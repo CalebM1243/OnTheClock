@@ -605,8 +605,12 @@ describe("signing in", () => {
   it("signs out at the server and offers sign-in again", async () => {
     const signOut = vi.fn(() => Promise.resolve());
     signedIn({ google: true, signedIn: true, email: "friend@example.com" }, { signOut });
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    const button = await screen.findByRole("button", { name: "Sign out" });
+    button.focus();
+    fireEvent.click(button);
     expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+    // The button is gone, so the keyboard goes on from the page's heading.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(signOut).toHaveBeenCalledOnce();
   });
 

@@ -50,15 +50,18 @@ const FRIDAY = Date.parse("2026-12-18T17:00:00Z");
 function card(win: InstallWindow, store = storage(), now = FRIDAY) {
   const install = installOffer(win);
   const shown = render(
-    <KeepOnPhone
-      install={install}
-      storage={store}
-      platform="sleeper"
-      leagueId="1179000000000000001"
-      username="me"
-      withKey={false}
-      now={now}
-    />,
+    <main>
+      <h1>League</h1>
+      <KeepOnPhone
+        install={install}
+        storage={store}
+        platform="sleeper"
+        leagueId="1179000000000000001"
+        username="me"
+        withKey={false}
+        now={now}
+      />
+    </main>,
   );
   return { install, store, shown };
 }
@@ -169,8 +172,11 @@ describe("the x", () => {
   it("hides it for good, also after signing out", async () => {
     const phone = device();
     const { store, shown } = card(phone.win);
-    fireEvent.click(screen.getByRole("button", { name: "Don't show this again" }));
+    const x = screen.getByRole("button", { name: "Don't show this again" });
+    x.focus();
+    fireEvent.click(x);
     await waitFor(() => expect(title()).toBeNull());
+    expect(document.activeElement?.textContent).toBe("League"); // the keyboard stays on the page
     shown.unmount();
     clearSavedLeague(store);
     card(phone.win, store);

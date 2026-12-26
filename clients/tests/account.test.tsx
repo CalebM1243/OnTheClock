@@ -459,8 +459,12 @@ describe("the page's cards", () => {
       );
     });
     render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    const button = await screen.findByRole("button", { name: "Sign out" });
+    button.focus();
+    fireEvent.click(button);
     await screen.findByLabelText("Access key");
+    // The button is gone, so the keyboard goes on from the sign-in page's heading.
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(posts).toEqual(["/auth/signout"]);
     expect(store.getItem(KEY) ?? "").toBe("");
     expect(store.getItem("ontheclock.setup.v1") ?? "").toBe("");

@@ -90,7 +90,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
         {props.phone && <PhoneNotice url={url} share={props.share} copy={props.copy} />}
         {props.chrome === true && <NeedsChrome class="ote-phone" url={url} copy={props.copy} />}
         <p>
-          <a class="ot-btn ote-download" href={`./${ZIP_NAME}`} download>
+          <a class="ot-btn ote-download" data-wrap="true" href={`./${ZIP_NAME}`} download>
             Download the extension
           </a>
         </p>

@@ -682,7 +682,7 @@ function StartButton(props: { readonly button: StartState }): JSX.Element {
   const start = (
     <button
       type="submit"
-      disabled={!button.signedOut && button.busy}
+      aria-disabled={(!button.signedOut && button.busy) || undefined}
       data-busy={button.busy}
       data-waiting={button.waiting}
     >

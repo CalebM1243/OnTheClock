@@ -130,13 +130,23 @@ describe("the phone alerts card", () => {
         unsubscribe,
       }),
     );
-    fireEvent.click(await screen.findByText("Turn on alerts"));
+    const press = async (words: string): Promise<void> => {
+      const button = await screen.findByText(words);
+      button.focus();
+      fireEvent.click(button);
+    };
+    // Each goes away once it has worked: the keyboard goes on from the card's heading.
+    const onHeading = () =>
+      waitFor(() => expect(document.activeElement?.textContent).toBe("Phone alerts"));
+    await press("Turn on alerts");
     const testButton = await screen.findByText<HTMLButtonElement>("Send a test alert");
+    await onHeading();
     await waitFor(() => expect(testButton.disabled).toBe(false));
     fireEvent.click(testButton);
     await screen.findByText(TEST_SENT);
-    fireEvent.click(screen.getByText("Turn off"));
+    await press("Turn off");
     await screen.findByText("Turn on alerts");
+    await onHeading();
     expect(unsubscribe).toHaveBeenCalled();
     // One tap on "Turn on alerts" also switches on alerts for every league.
     expect(sent.map((s) => s.path)).toEqual([

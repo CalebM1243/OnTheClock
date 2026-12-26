@@ -647,8 +647,10 @@ describe("the page", () => {
     expect(screen.getByText("1. Alpha")).toBeTruthy();
     expect(screen.getByText("3. Cee")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
+    screen.getByText("Make my sheet").focus();
     fireEvent.click(screen.getByText("Make my sheet"));
     await screen.findByLabelText("Draft cheat sheet");
+    await waitFor(() => expect(document.activeElement?.tagName).toBe("H1"));
     expect(screen.getAllByText("Alpha Back")[0]).toBeTruthy();
     expect(screen.getAllByText("Quinn Arm")[0]).toBeTruthy();
     expect(calls.some((c) => c.includes("slot=3"))).toBe(true);

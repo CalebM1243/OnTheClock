@@ -43,6 +43,7 @@ import { SettingsForm } from "./SettingsForm";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
@@ -145,6 +146,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [mode, setMode] = useState<Mode>("settings");
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
   const tags = useTags(props.loadTags, token);
+  useHeadingOnNew(step.kind === "sheet");
   const dynasty = useDynastyLeague(props, token, setup.source);
   const changeSetup = (next: LeagueSetup): void => {
     // Kept as typed (a lineup with no starters says so and can't be sent); what is saved

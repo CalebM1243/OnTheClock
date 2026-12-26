@@ -44,6 +44,7 @@ ${GOOGLE_CSS}
 .otd-privacy a::after { content: "›" / ""; color: var(--ot-faint); font-size: var(--ot-text-lg); line-height: 1; }
 .otd-privacy a:hover { color: var(--ot-text); background: var(--ot-raised); }
 .otd-setup .otd-link { height: auto; padding: 0; background: none; color: var(--ot-link); font-weight: 600; text-decoration: underline; border-radius: 0; min-height: 24px; }
+@media (pointer: coarse) { .otd-setup .otd-who .otd-link { padding: 10px 0; margin: -10px 0; } }
 /* A phone on its side: header, clock, tabs and footer would leave the advice a strip
    a few lines high, or none, so the whole page scrolls instead (the panel's short-window
    rule also pins its clock in one compact line here). The panel's styles
