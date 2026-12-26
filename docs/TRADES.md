@@ -494,6 +494,8 @@ result.
 * Only the first idea was measured here, not the second and third.
 * The page's numbers are not exactly the measured ones: its form estimate also mixes this
   week's Sleeper projection into later weeks, as on Sleeper leagues.
+* This week's number for the averaged positions is ESPN's and Sleeper's averaged, the one the
+  Trades tab shows (docs/WAIVERS.md, "This week's number"). It was measured with ESPN's own.
 * **Chance to play** is as the ESPN page has it (status, and the return table for players
   who are out); without a status, the form estimate's. Kickers and defenses keep ESPN's
   number and are never traded.
