@@ -39,7 +39,7 @@ const NARROW_PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, is
 const running = (page) =>
     page.waitForFunction(() => document.querySelector("#app [data-boot]") === null);
 
-/** The links in the row of pages under the header (Prep: 5, Results: 3), by page. */
+/** The links in the row of pages under the header (Prep: 5, How it did: 3), by page. */
 const ROWS = {
     "/board/": 5,
     "/practice/": 5,
@@ -86,7 +86,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
             .locator(phone ? ".ot-bar a, .site-tabs a" : ".ot-sitenav-list a, .site-row a")
             .first();
         await menu.waitFor();
-        // "Your past draft" joins Results' row when its answer is in, a moment after the page.
+        // "Your past draft" joins the How it did row when its answer is in, a moment after the page.
         await page
             .waitForFunction(
                 (count) => document.querySelectorAll(".ots-pages a").length === count,

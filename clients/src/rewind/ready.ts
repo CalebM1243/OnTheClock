@@ -1,5 +1,5 @@
 /**
- * Whether the rewind page is worth linking to: the pages of the Results group ask the
+ * Whether the rewind page is worth linking to: the pages of the How it did group ask the
  * server which seasons can be replayed and leave "Your past draft" out of their row of
  * links when there are none. The link waits for the answer: it is the last one, so it may
  * come without moving the others, but it never shows and then goes. Any answer but a clear

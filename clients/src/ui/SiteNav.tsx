@@ -1,6 +1,6 @@
 /**
- * The menu every dashboard page shares: League, Draft, Prep, Results and Guide, in the
- * order of a season's work. Prep and Results hold several pages each (see PageHeader). Absolute paths: the pages are all served
+ * The menu every dashboard page shares: League, Draft, Prep, How it did and Guide, in the
+ * order of a season's work. Prep and How it did hold several pages each (see PageHeader). Absolute paths: the pages are all served
  * under `/app/` on the server's own origin. Wider than a phone they are one row of links
  * on the title's row; on a phone they are a bar at the bottom of the screen (`SiteBar`),
  * with Account in Guide's place (Guide moves to the footer).
@@ -47,7 +47,7 @@ export interface SiteSection {
 }
 
 /**
- * The menu: five page links, then Account set apart (`SITE_ACCOUNT`). Prep and Results are groups of separate pages. Each page keeps
+ * The menu: five page links, then Account set apart (`SITE_ACCOUNT`). Prep and How it did are groups of separate pages. Each page keeps
  * its own address and its own code; the header draws a group as a row of links.
  */
 export const SITE_PAGES: readonly SiteSection[] = [
@@ -74,7 +74,7 @@ export const SITE_PAGES: readonly SiteSection[] = [
   },
   {
     href: "/app/stats/",
-    label: "Results",
+    label: "How it did",
     pages: [
       { page: "stats", href: "/app/stats/", label: "How it did" },
       { page: "strategies", href: "/app/strategies/", label: "Strategies" },
