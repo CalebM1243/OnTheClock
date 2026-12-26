@@ -294,6 +294,13 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
   ];
 }
 
+/** The button to Waivers: under the first spot with no fix, and only once we know that there
+ * is a pickup to see. */
+function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickups) {
+  const known = cover !== "" || pickups.status !== "idle";
+  return first === true && known ? pickups.open : undefined;
+}
+
 function HoleItem(props: {
   readonly hole: LineupHoleOut;
   readonly goal: Goal;
@@ -327,6 +334,7 @@ function HoleItem(props: {
         : cover === ""
           ? " Couldn't check for free players."
           : " Couldn't check again, so he may be gone.";
+  const open = pickupOpener(props.first, cover, pickups);
   const none = `${NO_ONE_THERE}${cover === "" ? "" : ` ${cover}`}${looked}`;
   return (
     <li class="otl-swap otl-hole" data-row>
@@ -341,8 +349,8 @@ function HoleItem(props: {
       {props.first && pickups.again !== undefined && (
         <AgainButton what="free players" onClick={pickups.again} />
       )}
-      {props.first && pickups.open !== undefined && (
-        <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
+      {open !== undefined && (
+        <button type="button" class="ot-btn" data-wrap="true" onClick={open}>
           See the pickup on Waivers
         </button>
       )}

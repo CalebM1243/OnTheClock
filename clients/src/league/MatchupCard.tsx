@@ -13,6 +13,7 @@ import type { LineupLiveOut, LineupNameOut, LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { RISE, SETTLE, useMove } from "../ui/motion";
 import { BothContext, hasBoth } from "./both";
+import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
 import { ChanceContext, type Moved, movedSince } from "./chance-seen";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
@@ -231,6 +232,8 @@ function Side(props: {
   readonly team?: string | undefined;
 }): JSX.Element {
   const { name, points, under } = props;
+  // Your own side reads "You", with the circle of the team's name, as on Your leagues.
+  const shown = props.you === true ? ownName(name) : name;
   // A score that changes while the page is open rises into its place, never one just read.
   const score = useMove<HTMLSpanElement>(points, RISE);
   return (
@@ -241,7 +244,7 @@ function Side(props: {
         style={props.team ? { background: teamFill(Number(props.team)), color: "#fff" } : undefined}
         aria-hidden="true"
       />
-      <span class="otl-mside-name">{name}</span>
+      <span class="otl-mside-name">{shown}</span>
       {points !== null && (
         <span ref={score} class="otl-mside-pts">
           {points.toFixed(1)}

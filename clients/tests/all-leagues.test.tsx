@@ -234,7 +234,7 @@ describe("the page of all leagues", () => {
   it("opens a league's own This week on a tap, whose first job is the same", async () => {
     const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", FRIDAY) });
     const store = visit(at);
-    await waitFor(() => expect(sum()).toBe("All 2 leagues need something"));
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
     expect(loadChoice(store)?.leagueId).toBe(id(80)); // looking chooses nothing
     fireEvent.click(screen.getByRole("button", { name: "Two" }));
     expect(loadChoice(store)?.leagueId).toBe(id(2));
@@ -253,7 +253,7 @@ describe("the page of all leagues", () => {
       waivers: () => (up ? [200, waivers()] : [500]),
     };
     visit(server({ [id(1)]: broken, [id(2)]: change("Fine", SUNDAY) }));
-    await waitFor(() => expect(sum()).toBe("1 of 2 leagues needs something"));
+    await waitFor(() => expect(sum()).toBe("1 league needs something, 1 not read this week"));
     expect(said("Broken")).toContain("We couldn't load this league.");
     expect(said("Fine")).toContain("Start Fine Starter");
     up = true;
@@ -325,7 +325,7 @@ describe("the page of all leagues", () => {
     });
     const at = server({ [id(1)]: one("A"), [id(2)]: one("B") });
     visit(at, true, () => now);
-    await waitFor(() => expect(sum()).toBe("All 2 leagues need something"));
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
     changed = true;
     now += 3 * 86_400_000;
     document.dispatchEvent(new Event("visibilitychange"));
@@ -357,6 +357,19 @@ describe("the page of all leagues", () => {
     });
     visit(server({ [id(1)]: down("A"), [id(2)]: down("B") }));
     await waitFor(() => expect(sum()).toBe("Your leagues didn't fully load"));
+  });
+
+  it("calls a team without a name yours, and a named one by its name", async () => {
+    const mine = (team: string) => (): Reply => [200, { ...lineup("One", SUNDAY), team }];
+    visit(
+      server({
+        [id(1)]: { site: "sleeper", name: "Unnamed", lineup: mine("Team 10") },
+        [id(2)]: { site: "sleeper", name: "Named", lineup: mine("Gridiron Gurus") },
+      }),
+    );
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
+    const teams = [...document.querySelectorAll(".ola-match .ola-words strong")];
+    expect(teams.map((one) => one.textContent).sort()).toEqual(["Gridiron Gurus", "You"]);
   });
 
   it("never says all set when a part is missing", async () => {
@@ -521,7 +534,7 @@ describe("the page of all leagues", () => {
     full = false;
     await vi.advanceTimersByTimeAsync(BUSY_MS);
     expect(said("One")).toContain("Start One Starter");
-    expect(sum()).toBe("All 2 leagues need something");
+    expect(sum()).toBe("Both leagues need something");
   });
 
   it("asks once more when the rain wasn't in yet, as the league's own page does", async () => {

@@ -36,6 +36,18 @@ from ontheclock.waivers.service import (
 )
 
 NO_OPPONENT = "No opponent this week."
+NEVER_AN_OPPONENT = "Teams in this league don't play each other."
+
+
+def _why_no_opponent(
+    entries: Mapping[int, Mapping[str, Any]], settings: Mapping[str, Any], week: int
+) -> str:
+    """A regular-season week in which nobody has an opponent is no bye: this league has none.
+    In the playoffs that can be the weeks after the final."""
+    start = settings.get("playoff_week_start") or 0
+    regular = not start or week < start
+    paired = any(entry.get("matchup_id") is not None for entry in entries.values())
+    return NEVER_AN_OPPONENT if regular and entries and not paired else NO_OPPONENT
 
 
 class LineupService:
@@ -236,8 +248,8 @@ def sleeper_week(
     own = entries.get(int(mine.team_id))
     other = _partner(own, entries)
     opponent = next((t for t in read.teams if other is not None and t.team_id == str(other)), None)
-    no_odds = NO_OPPONENT if opponent is None else None
     settings = finite_numbers(league.get("settings"))
+    no_odds = _why_no_opponent(entries, settings, week) if opponent is None else None
     if (
         no_odds is None
         and not is_guillotine(league)

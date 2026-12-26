@@ -41,6 +41,8 @@ export interface EspnKnown {
   readonly readAt: number | null;
   /** True once ESPN says the draft has started or is over. */
   readonly drafted: boolean;
+  /** Set for a guillotine league, which only the waivers list says. */
+  readonly guillotine?: true;
 }
 
 const LOAD_MS = 15_000;
@@ -92,6 +94,7 @@ const fromKept = (k: EspnLeagueKept): EspnKnown => ({
   draftDate: null,
   readAt: null,
   drafted: false,
+  ...(k.guillotine ? { guillotine: true as const } : {}),
 });
 
 /** A draft spot past the size the pages use (an 18-team league's 18th) is "not known": the
@@ -127,6 +130,7 @@ export function mergeKnown(
             ...have,
             teams: have.teams ?? k.teams,
             slots: Object.keys(k.slots).length > 0 ? k.slots : have.slots,
+            ...(k.guillotine ? { guillotine: true as const } : {}),
           },
     );
   }
@@ -188,6 +192,8 @@ export function setupFromKnown(known: EspnKnown, setup: LeagueSetup): Partial<Le
         : { kind: "espn", id: known.leagueId, name },
     platform: "espn",
     teams: known.teams === null ? setup.teams : fitTeams(known.teams),
+    ...(known.teams === null ? {} : { leagueTeams: known.teams }),
+    ...(known.guillotine === true ? { formatName: "guillotine" } : {}),
     slot: known.draftSlot ?? 0,
     ...(known.scoring === null
       ? { scoringChecked: false }

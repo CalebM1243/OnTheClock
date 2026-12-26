@@ -503,7 +503,7 @@ export function looksLikeAdvice(body: unknown): body is WaiverAdvice {
   );
 }
 
-/** "12 min old", "3 h old", or "" when unknown. `now` in ms. */
+/** "just now", "12 min old", "3 h old", or "" when unknown. `now` in ms. */
 /** What the page says about a news window the server reported ("" for none). */
 export function newsWindowText(window: string | null, refreshSeconds: number | null): string {
   if (window === null || refreshSeconds === null) return "";
@@ -529,6 +529,7 @@ export function ageText(when: string | null, now: number): string {
   const at = Date.parse(when);
   if (Number.isNaN(at)) return "";
   const minutes = Math.max(0, Math.round((now - at) / 60_000));
+  if (minutes === 0) return "just now";
   if (minutes < 60) return `${minutes} min old`;
   const hours = Math.round(minutes / 60);
   // "1483 h old" means nothing at a glance: past two days, count days.

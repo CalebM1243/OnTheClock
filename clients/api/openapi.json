@@ -10961,6 +10961,11 @@
       ],
       "title": "Draftid"
      },
+     "formatName": {
+      "default": "",
+      "title": "Formatname",
+      "type": "string"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"

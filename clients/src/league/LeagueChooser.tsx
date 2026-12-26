@@ -123,7 +123,9 @@ const STAGE: Readonly<Record<string, string>> = {
 function teamsText(league: SleeperUserLeague): string {
   const teams = league.teams === null ? "" : `${league.teams} teams`;
   const stage = STAGE[league.status ?? ""] ?? "";
-  return [teams, league.guillotine ? "guillotine" : "", stage].filter((p) => p !== "").join(" · ");
+  return [teams, league.formatName || (league.guillotine ? "guillotine" : ""), stage]
+    .filter((p) => p !== "")
+    .join(" · ");
 }
 
 function SleeperChooser(props: ChooserProps): JSX.Element {

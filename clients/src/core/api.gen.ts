@@ -2061,6 +2061,7 @@ export interface SleeperLeagueFormat {
 
 export interface SleeperUserLeague {
   readonly draftId: string | null;
+  readonly formatName: string;
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string;

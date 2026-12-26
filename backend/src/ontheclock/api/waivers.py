@@ -61,6 +61,7 @@ from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
 from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
+from ontheclock.recommend.keeper_league import format_name
 from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_draft_season
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
@@ -1024,6 +1025,8 @@ class SleeperUserLeague(DomainModel):
     """Other people's text: cut to :data:`MAX_LEAGUE_NAME` characters, never logged."""
     teams: int | None
     guillotine: bool
+    format_name: str = ""
+    """"dynasty", "keeper", "best ball" and so on; "" for a one-year league."""
     status: str | None = None
     """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
     draft_id: str | None = None
@@ -1062,6 +1065,7 @@ async def sleeper_user_leagues(
             name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
             teams=league.total_rosters or league.settings.num_teams,
             guillotine=league.settings.type == GUILLOTINE_TYPE,
+            format_name=format_name(league.settings.type, league.settings.best_ball),
             status=league_status(league.status),
             draft_id=league_draft_id(league.draft_id),
         )
