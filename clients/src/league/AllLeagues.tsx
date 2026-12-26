@@ -16,6 +16,8 @@ import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
+import { useKnownProbe } from "../site/account-probe";
+import { needsYahoo, YAHOO_AGAIN, YAHOO_CONNECT_PAGE } from "../site/problem-words";
 import { TeamDisc } from "../site/TeamDisc";
 import { aimWords, outcomeOf, outOf, SITES, teamsLeftText } from "./guillotine-week";
 import {
@@ -27,6 +29,7 @@ import {
   KEEP_MS,
   leagueKey,
   loadMyLeagues,
+  renewedIn,
   loadWeek,
   MAX_READ,
   type LeagueWeek,
@@ -49,6 +52,8 @@ import {
   type LeagueFetch,
   ESPN_CHOICE_KEY,
   loadPlatform,
+  loadYahooChoice,
+  type Platform,
 } from "./load";
 import { neverAnswered } from "./linked";
 import { Loading } from "./Loading";
@@ -60,12 +65,15 @@ import { Pic, PicturesFrom } from "./pics";
 import { dueFirst, dueOf, oneDefense, withoutDone, type Job, type Work } from "./this-week";
 import { marksOf } from "./marked-done";
 import { allMarkedText, canMark, shownOf, whoseMarks } from "./marked";
+import { yahooAsk } from "./yahoo-ask";
+import { forgetYahooDates, useYahooDates } from "./yahoo-dates";
 import type { TextStore } from "../dashboard/remembered";
 import { keepDrafts } from "./draft-note";
 import { LEAGUES_LABEL, myUsername, rememberCount } from "./league-count";
 
 export { ALL_LEAGUES_CSS } from "./all-leagues.styles";
 export { loadMyLeagues } from "./all-leagues";
+export { yahooAsk } from "./yahoo-ask";
 export { keepDrafts } from "./draft-note";
 
 interface Kept {
@@ -82,6 +90,7 @@ export function forgetWeeks(): void {
   kept.clear();
   keptLists.clear();
   forgetFinishes();
+  forgetYahooDates();
 }
 
 interface Reading {
@@ -243,6 +252,8 @@ export interface AllLeaguesProps {
   readonly chooser: ChooserProps;
   /** Make it the chosen league and open its This week. */
   readonly onOpen: (league: OpenedLeague) => void;
+  /** A Yahoo league to name as the source of the list's data, `null` without one. */
+  readonly onFromYahoo?: (leagueId: string | null) => void;
 }
 
 const SITE = SITES;
@@ -406,6 +417,18 @@ function Again(props: { readonly children: string; readonly onAgain: () => void 
   );
 }
 
+/** Only connecting again helps, so the card says where. */
+function Reconnect(props: { readonly text: string }): JSX.Element {
+  return (
+    <div class="ola-again">
+      <span>{props.text}</span>
+      <a class="ot-btn" href={YAHOO_CONNECT_PAGE}>
+        Connect Yahoo
+      </a>
+    </div>
+  );
+}
+
 const LAST_WEEK =
   "This is last week's read. Open the league on ESPN on your computer to see this week.";
 
@@ -444,6 +467,7 @@ function WeekPart(props: {
   const { week, onAgain } = props;
   if (week.kind === "over") return <Quiet>The season is over.</Quiet>;
   if (week.kind === "busy") return <Quiet>Checking this league again in a minute.</Quiet>;
+  if (week.kind === "quiet" && needsYahoo(week.message)) return <Reconnect text={week.message} />;
   if (week.kind === "quiet")
     return <Quiet>{week.message === ESPN_REOPEN ? LAST_WEEK : week.message}</Quiet>;
   if (week.kind === "problem")
@@ -601,7 +625,7 @@ function unread(weeks: readonly (LeagueWeek | null)[]): string {
     (week) =>
       week?.kind === "problem" ||
       week?.kind === "needs-key" ||
-      (week?.kind === "quiet" && week.message === ESPN_REOPEN),
+      (week?.kind === "quiet" && (week.message === ESPN_REOPEN || needsYahoo(week.message))),
   ).length;
   return n === 0 ? "" : `, ${n} not read this week`;
 }
@@ -659,11 +683,13 @@ export function useMyLeagues(
   const { fetch, serverUrl, token, storage, now } = props;
   const username = myUsername(storage);
   const who = [serverUrl, token, username ?? ""].join(" ");
+  // Yahoo's list is asked for only where Yahoo is switched on for this person.
+  const yahoo = yahooAsk(storage, useKnownProbe()?.yahoo === true);
   const [mine, setMine] = useState<MyLeagues | null>(() => keptLists.get(who) ?? null);
   const [round, setRound] = useState(0);
   useEffect(() => {
     let live = true;
-    void loadMyLeagues({ fetch, serverUrl, token }, username).then((found) => {
+    void loadMyLeagues({ fetch, serverUrl, token }, username, yahoo).then((found) => {
       if (!live) return;
       rememberCount(storage, found, now());
       keepDrafts(storage, found, now());
@@ -673,7 +699,7 @@ export function useMyLeagues(
     return () => {
       live = false;
     };
-  }, [fetch, who, storage, round]);
+  }, [fetch, who, storage, round, yahoo]);
   return { mine, again: () => setRound((n) => n + 1) };
 }
 
@@ -688,7 +714,10 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   const refused = mine.leagues.map(reading.weekOf).find((week) => week?.kind === "needs-key");
   const over = (league: MyLeague): boolean =>
     league.over || reading.weekOf(league)?.kind === "over";
-  const active = mine.leagues.filter((league) => !over(league));
+  const active = useYahooDates(
+    props,
+    mine.leagues.filter((league) => !over(league)),
+  );
   const playing = active.filter(canRead);
   const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
   const shown = useOrder(active, inOrder(active, reading.weekOf, props.now()), settled);
@@ -748,6 +777,23 @@ function Other(props: { readonly chooser: ChooserProps }): JSX.Element {
   );
 }
 
+/** "Sleeper", "Sleeper and ESPN", "Sleeper, ESPN and Yahoo". */
+function sites(failed: readonly Platform[]): string {
+  const names = failed.map((site) => SITE[site]);
+  const last = names.pop();
+  return names.length === 0 ? `${last}` : `${names.join(", ")} and ${last}`;
+}
+
+/** Yahoo asks that its data says where it is from: the page's footer does, as on a
+ * league's own pages, once a Yahoo league is listed here. */
+function useFromYahoo(
+  mine: MyLeagues | null,
+  say: ((leagueId: string | null) => void) | undefined,
+): void {
+  const listed = mine?.leagues.find((league) => league.platform === "yahoo")?.leagueId ?? null;
+  useEffect(() => say?.(listed), [listed]);
+}
+
 /** The league this browser showed last, from what is saved here alone. */
 function lastUsed(storage: TextStore): OpenedLeague | null {
   if (loadPlatform(storage) === "espn") {
@@ -755,6 +801,12 @@ function lastUsed(storage: TextStore): OpenedLeague | null {
     if (leagueId === null) return null;
     const name = keptEspnLeague(storage, leagueId)?.name ?? "";
     return { platform: "espn", leagueId, name, username: null };
+  }
+  if (loadPlatform(storage) === "yahoo") {
+    const yahoo = loadYahooChoice(storage);
+    return yahoo === null
+      ? null
+      : { platform: "yahoo", leagueId: yahoo.leagueId, name: yahoo.name ?? "", username: null };
   }
   const choice = loadChoice(storage);
   return choice === null
@@ -782,6 +834,8 @@ function LastUsed(
       (league.leagueId === last.leagueId || league.renewedFrom === last.leagueId),
   );
   if (last === null || listed === true) return null;
+  // Yahoo: this season's league of the same name has a card, and the old one would be twice.
+  if (last.platform === "yahoo" && renewedIn(last, props.mine?.leagues ?? [])) return null;
   return (
     <div class="ots-card ola-card ola-last">
       <div class="ola-head">
@@ -822,6 +876,7 @@ function NoneListed(props: {
 export function AllLeagues(props: AllLeaguesProps): JSX.Element {
   const { mine, again } = useMyLeagues(props);
   const none = mine !== null && mine.leagues.length === 0;
+  useFromYahoo(mine, props.onFromYahoo);
   return (
     <div class="ola">
       <PageTitle id="ola-title">{LEAGUES_LABEL}</PageTitle>
@@ -830,10 +885,9 @@ export function AllLeagues(props: AllLeaguesProps): JSX.Element {
       <LastUsed {...props} mine={mine} />
       {mine !== null && mine.leagues.length > 0 && <Cards {...props} mine={mine} />}
       {mine !== null && mine.leagues.length > 0 && mine.failed.length > 0 && (
-        <Again onAgain={again}>
-          {`Your ${mine.failed.map((site) => SITE[site]).join(" and ")} leagues didn't load.`}
-        </Again>
+        <Again onAgain={again}>{`Your ${sites(mine.failed)} leagues didn't load.`}</Again>
       )}
+      {mine?.yahooEnded === true && <Reconnect text={YAHOO_AGAIN} />}
       {mine !== null && <Other chooser={props.chooser} />}
     </div>
   );
