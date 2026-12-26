@@ -3,6 +3,7 @@
  * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
+import { isSleeperId } from "../site/sleeper-id";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
@@ -194,7 +195,7 @@ function UserForm(props: {
           autocapitalize="off"
           spellcheck={false}
           maxLength={40}
-          value={value}
+          value={isSleeperId(value) ? "" : value}
           // People write their name as "@name"; Sleeper's names have no "@".
           onInput={(event) =>
             setValue((event.target as HTMLInputElement).value.replace(/^\s*@/, ""))

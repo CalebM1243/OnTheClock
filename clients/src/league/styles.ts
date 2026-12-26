@@ -126,6 +126,9 @@ export const LEAGUE_CSS = `
 .otl-paste .otl-find { padding: var(--ot-space-1) 0 var(--ot-space-2); }
 .otl-leagues { list-style: none; margin: 0; padding: 0; }
 .otl-leagues > li + li { border-top: 1px solid var(--ot-line); }
+.otl-untaken { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: 10px 0; color: var(--ot-muted); }
+.otl-teampick { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.ots-card .otl-teampick :is(h2, h3, p) { margin: 0; }
 .ots-frame .otl-leagues button { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .otl-every { margin-bottom: var(--ot-space-3); border-bottom: 1px solid var(--ot-line); }
 .ots-frame .otl-leagues button:hover .otl-league-name { text-decoration: underline; }

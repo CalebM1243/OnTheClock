@@ -157,6 +157,12 @@ or `lineup/espn/{league}`, never an access key or a sign-in. It comes to the ser
 that page's requests; the server reads and logs none of it. The home-screen app reads it
 once and deletes it; signing out, deleting the account or saving another key deletes it.
 
+## In the browser
+
+Someone who picked their team from a league link's list has its name kept in `localStorage`
+(`ontheclock.league.sleeper.teams.v1`, Sleeper's number for them -> the team's name), so the
+pages can print the name in place of the number. Signing out clears it.
+
 ## In the browser (extension storage)
 
 Settings, the sign-in (or access key), the panel's layout, and for the ESPN leagues kept

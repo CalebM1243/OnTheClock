@@ -2155,6 +2155,19 @@ export interface SleeperLeagueFormat {
   readonly status: string | null;
 }
 
+export interface SleeperLeagueTeams {
+  readonly name: string | null;
+  readonly teams: readonly SleeperTeamChoice[];
+}
+
+export interface SleeperTeamChoice {
+  readonly manager: string | null;
+  readonly name: string | null;
+  readonly roster: number;
+  readonly taken: boolean;
+  readonly user: string | null;
+}
+
 export interface SleeperTeamPictures {
   readonly pictures: Readonly<Partial<Record<string, string>>>;
 }
