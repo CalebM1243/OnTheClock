@@ -141,7 +141,7 @@ try {
             row,
         );
         check(!(await isOpen(first.page)), `${name}: the list is closed on the first visit`);
-        await first.page.getByRole("button", { name: "2 to do" }).click();
+        await first.page.getByRole("button", { name: "3 to do" }).click();
         const said = await text(first.page);
         check(
             /Your draft: Fri, Aug 27, 7:00 PM CDT/.test(said),
