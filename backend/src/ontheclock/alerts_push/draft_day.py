@@ -193,11 +193,11 @@ def _moved_to(start: float, now: float, zone: str) -> str:
 
 
 def _link(note: DraftNote) -> str:
-    """What a tap on one draft's reminder opens. A Sleeper draft by its number; an ESPN or
-    Yahoo one by its league, for the Draft page to choose (clients/src/dashboard/draft-tap.ts)."""
-    if note.platform != "sleeper":
-        return f"/app/#draft/{note.platform}/{quote(note.league_id, safe='')}"
-    return f"/app/?draft={quote(note.draft_id, safe='')}" if note.draft_id else "/app/"
+    """What a tap on one draft's reminder opens: a Sleeper draft by its number, else the
+    Draft page."""
+    if note.platform == "sleeper" and note.draft_id:
+        return f"/app/?draft={quote(note.draft_id, safe='')}"
+    return "/app/"
 
 
 def message(due: list[tuple[str, DraftNote]], now: float, zone: str) -> dict[str, str]:

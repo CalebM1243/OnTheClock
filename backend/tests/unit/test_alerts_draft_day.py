@@ -234,12 +234,12 @@ async def test_messages_for_one_time_never_share_a_tag(store: PushStore) -> None
     assert not any("sleeper" in m["tag"] for m in fakes.sent)
 
 
-def test_an_espn_or_yahoo_reminder_opens_that_league() -> None:
+def test_an_espn_or_yahoo_reminder_opens_the_draft_page() -> None:
     start = at("America/Chicago", 28, 19).timestamp()
     for platform in ("espn", "yahoo"):
         note = DraftNote(platform, "471000000001", name="Alpha", start=start)
         url = message([("hour", note)], start - 3600, "America/Chicago")["url"]
-        assert url == f"/app/#draft/{platform}/471000000001"
+        assert url == "/app/"
 
 
 async def test_two_drafts_the_same_evening_share_a_message(store: PushStore) -> None:
