@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import { chosenEspnLeague } from "./espn-choice";
+import { rememberPlay } from "./kind";
 import { Loading } from "./Loading";
 import { BeforeDraftLater } from "./BeforeDraftLater";
 import { ClosedTab } from "./ClosedTab";
@@ -55,6 +56,7 @@ async function readKnown(
   if (platform === "sleeper") {
     if (sleeperId === null) return { league, state: null, name: null };
     const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
+    if (read?.play !== undefined) rememberPlay(storage, league, read.play);
     return { league, state: read?.state ?? null, name: read?.name ?? null };
   }
   // The read the bar shares; the gate itself waits no longer than its own limit.

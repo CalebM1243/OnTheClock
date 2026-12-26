@@ -83,6 +83,10 @@ export interface ReportView {
   readonly message: string | null;
   readonly rows: readonly ReportTeamRow[];
   readonly mine: ReportTeamRow | null;
+  /** The lowest score is out each week: no weekly games and no playoffs to speak of (#1627). */
+  readonly guillotine: boolean;
+  /** The weeks the projected points are for. */
+  readonly weeks: number;
   /** The draft belongs to a league, so there is a season to go on to. */
   readonly inLeague: boolean;
   /** The person's own grade as a picture to share; null when their team isn't known. */
@@ -258,6 +262,10 @@ function teamRow(
 export const GENEROUS =
   "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did) and made the playoffs 62-68% of the time (51-52% for the rest): in 2025 about 9 points less often than their odds said, in 2026 about as often.";
 
+/** The same for a guillotine league, which has no playoffs. */
+export const GENEROUS_GUILLOTINE =
+  "Followed the pick advice? Read this grade as generous: it uses the same projections the advice picks by. In real 2025 and 2026 drafts, teams following the advice graded A- or better 74-89% of the time (about 13% of all teams did).";
+
 /** What stays in view of it, under the grade. */
 export const RUNS_HIGH =
   "This grade uses the same projections as the advice, so it runs high for teams that followed it.";
@@ -296,8 +304,19 @@ export function seasonNote(report: DraftReport): string | null {
   return `Uses your league's season: ${base}${extras.length ? `, ${extras.join(", ")}` : ""}.`;
 }
 
+/** How the grades work where the lowest score goes out each week. */
+function howGuillotine(report: DraftReport, hasTeam: boolean): string[] {
+  return [
+    ...(hasTeam ? [GENEROUS_GUILLOTINE] : []),
+    "The lowest score goes out each week. This report doesn't say who lasts: it compares the teams by the points they should score.",
+    `Grades come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player on average, without our numbers.`,
+    "Preseason projections miss a lot: most of a season is still luck, injuries and waiver moves. Treat one step between two grades as a lean, not a verdict.",
+  ];
+}
+
 function how(served: ServedReport, hasTeam: boolean): string[] {
   const report = served.report;
+  if (report.guillotine) return howGuillotine(report, hasTeam);
   const out = [
     ...(hasTeam ? [GENEROUS] : []),
     `Grades and odds come from ${report.seasons.toLocaleString("en-US")} simulated seasons on the same projections the pick advice uses, so a team that followed the advice will tend to grade well. "Usual" is where the market takes a player (his average draft position, ADP), without our numbers.`,
@@ -325,8 +344,12 @@ function notes(served: ServedReport): string[] {
 }
 
 function shareText(rows: readonly ReportTeamRow[], served: ServedReport): string {
+  const { guillotine } = served.report;
   const playoffs = served.report.playoffTeams !== null;
   const lines = rows.map((row) => {
+    if (guillotine) {
+      return `${row.rank}. ${row.name}: ${row.grade} (beats ${row.winRate} of the league in a week)`;
+    }
     const odds = playoffs ? `, playoffs ${row.playoffs ?? "–"}, title ${row.title ?? "–"}` : "";
     return `${row.rank}. ${row.name}: ${row.grade} (wins ${row.winRate} of weekly matchups${odds})`;
   });
@@ -350,6 +373,8 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     return over ? empty("waiting", WAITING) : null;
   }
   const report = served.report;
+  // Absent from a server older than this client, which reads as a league as usual.
+  const { guillotine } = report;
   const teams = report.teams.length;
   const rows = report.teams.map((team) => teamRow(team, teams, slot, state.live?.snapshot ?? null));
   const mine = rows.find((row) => row.mine) ?? null;
@@ -362,6 +387,8 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     mine,
     inLeague: (state.live?.snapshot.context.leagueId ?? null) !== null,
     gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
+    guillotine,
+    weeks: report.regularWeeks,
     headline: headline(mine, teams),
     caveat: mine === null ? null : RUNS_HIGH,
     notes: notes(served),
@@ -377,6 +404,8 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     message,
     rows: [],
     mine: null,
+    guillotine: false,
+    weeks: 0,
     inLeague: false,
     gradeCard: null,
     headline: null,

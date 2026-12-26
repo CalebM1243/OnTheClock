@@ -1091,7 +1091,8 @@ that he is still held back at that run.
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
   **Pickups switched off** (`disable_adds` 1): the answer says `addsOff` and leaves out the
   moves, the defense, the trending players and any pickup in the news; the news on the team's
-  own players and the roster stay. Waivers says "Your league has pickups switched off". The
+  own players and the roster stay. Waivers says "Your league has pickups switched off", and no
+  phone message about waivers is sent. The
   commissioner can change it any day, so it is read each time and no page says for how long.
   **Too many players** (more than the league's spots outside injured reserve and the taxi
   squad, once drafted): Sleeper locks the lineup and pickups, so the lineup and waiver

@@ -102,6 +102,8 @@ export interface ProfilesProps {
   readonly profiles: readonly Profile[];
   readonly label: (team: number) => string;
   readonly records?: readonly TeamRecord[] | undefined;
+  /** Best ball: every lineup is the best one, so nothing is said of lineups. */
+  readonly bestBall?: boolean;
 }
 
 export function Profiles(props: ProfilesProps): JSX.Element {
@@ -130,9 +132,9 @@ export function Profiles(props: ProfilesProps): JSX.Element {
         <p class="otl-note">
           A pickup counts as added points when the lineup a manager could have set (starters picked
           by their season average, paid their real points that week) scored more with him than
-          without. Badges go only to a clear leader; a tie earns none. Best lineup is points started
-          over the points of the best lineup the roster allowed each week; benched is the
-          difference.
+          without. Badges go only to a clear leader; a tie earns none.
+          {props.bestBall !== true &&
+            " Best lineup is points started over the points of the best lineup the roster allowed each week; benched is the difference."}
         </p>
       </More>
     </div>
@@ -240,6 +242,9 @@ const COLUMNS: readonly Column[] = [
   },
 ];
 
+/** The columns a best ball league goes without. */
+const OF_LINEUPS: ReadonlySet<string> = new Set([LINEUP.id, "bench"]);
+
 /** Nothing to compare: every team has 0, or nobody's number is known. */
 function isBare(column: Column, profiles: readonly Profile[]): boolean {
   if (column.id === "pickups") return profiles.every((p) => p.pickups === 0);
@@ -280,11 +285,15 @@ export function sorted(
 
 function ManagerTable(props: ProfilesProps): JSX.Element {
   const { profiles } = props;
-  const [sort, setSort] = useState<Sort>({ by: LINEUP.id, down: true });
-  const columns = COLUMNS.filter((column) => !isBare(column, profiles));
+  const [sort, setSort] = useState<Sort>({
+    by: props.bestBall === true ? "pickups" : LINEUP.id,
+    down: true,
+  });
+  const all = props.bestBall === true ? COLUMNS.filter((c) => !OF_LINEUPS.has(c.id)) : COLUMNS;
+  const columns = all.filter((column) => !isBare(column, profiles));
   // Without a lineup of any team, nobody knows what was benched either.
   const lineups = profiles.some((p) => p.lineupEfficiency !== null);
-  const bare = COLUMNS.filter((c) => !columns.includes(c) && (lineups || c.id !== "bench"));
+  const bare = all.filter((c) => !columns.includes(c) && (lineups || c.id !== "bench"));
   const regrets = profiles.some((p) => p.dropRegret !== null);
   const choose = (by: string): void =>
     setSort((now) => ({ by, down: now.by === by ? !now.down : by !== "team" }));

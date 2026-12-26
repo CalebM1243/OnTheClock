@@ -434,6 +434,7 @@ export interface DraftReport {
   readonly draftId: string;
   readonly draftType: DraftType;
   readonly engineVersion: number;
+  readonly guillotine: boolean;
   readonly leagueSettings: boolean;
   readonly medianGame: boolean;
   readonly playoffTeams: number | null;
@@ -2074,11 +2075,13 @@ export interface ShownHabit {
 }
 
 export interface SleeperLeagueFormat {
+  readonly bestBall?: boolean;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly guillotine: boolean;
   readonly hasPlayers: boolean | null;
   readonly name: string | null;
+  readonly nothingToDecide?: boolean;
   readonly status: string | null;
 }
 
@@ -2370,6 +2373,7 @@ export interface TradeLeagueOut {
   readonly notes?: readonly string[];
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
+  readonly tradesOff?: boolean;
   readonly week: number;
   readonly weeklySource: string;
   readonly weeksCounted: number;

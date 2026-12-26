@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { MarketView, ServedReport } from "../src/core/api.gen";
 import { encodeHello, parseMessage, type ReportMessage } from "../src/core/messages";
-import { GENEROUS, reportView, RUNS_HIGH, seasonNote, slotLabel } from "../src/core/report-view";
+import {
+  GENEROUS,
+  GENEROUS_GUILLOTINE,
+  reportView,
+  RUNS_HIGH,
+  seasonNote,
+  slotLabel,
+} from "../src/core/report-view";
 import { reduce, type DraftState } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -307,6 +314,7 @@ describe("reportView", () => {
       (copy) => (copy.report.leagueSettings = "yes"),
       (copy) => (copy.report.reseed = 1),
       (copy) => (copy.report.medianGame = "no"),
+      (copy) => (copy.report.guillotine = "yes"),
       (copy) => (copy.report.roundWeeks = [1, "2"]),
       (copy) => (copy.report.roundWeeks = 2),
       (copy) => (copy.report.roundWeeks = [1, 1, 1, 1, 1, 1, 1, 1, 1]),
@@ -481,5 +489,59 @@ describe("the report tab", () => {
     show(withReport(finished(), { ...message, report: { ...message.report, teams } }));
     expect(screen.getAllByText(evil).length).toBeGreaterThan(0);
     expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("a guillotine league's draft report (#1627)", () => {
+  const usual = demoDraftReport();
+  const chop: ReportMessage = {
+    ...usual,
+    report: {
+      ...usual.report,
+      guillotine: true,
+      playoffTeams: null,
+      teams: usual.report.teams.map((team) => ({ ...team, playoffs: null, title: null })),
+    },
+  };
+  const notHere = /playoff|title|regular season|weekly wins|weekly matchups/i;
+
+  it("speaks of points and the week, never of playoffs or a regular season", () => {
+    const { container } = show(withReport(finished(), chop));
+    for (const fold of container.querySelectorAll("details")) fold.open = true;
+    const text = container.textContent;
+    expect(text).not.toMatch(notHere);
+    expect(text).toContain("Of the league beaten in a week");
+    expect(text).toContain("Place by points (80%)");
+    expect(text).toContain("points if it played all 14 weeks (");
+    expect(text).toContain("Beats, in a week");
+    expect(text).toContain("The lowest score goes out each week.");
+  });
+
+  it("shares and explains it in the same words, with the same grades and order", () => {
+    const view = reportView(withReport(finished(), chop), 7)!;
+    const before = reportView(withReport(), 7)!;
+    expect(view.guillotine).toBe(true);
+    expect(view.shareText).not.toMatch(notHere);
+    expect(view.shareText.split("\n")[1]).toMatch(/: A \(beats 57% of the league in a week\)$/);
+    expect(view.how.join(" ")).not.toMatch(notHere);
+    expect(view.how[0]).toBe(GENEROUS_GUILLOTINE);
+    expect(reportView(withReport(finished(), chop), null)!.how).not.toContain(GENEROUS_GUILLOTINE);
+    expect(view.rows.map((row) => [row.rank, row.grade, row.points])).toEqual(
+      before.rows.map((row) => [row.rank, row.grade, row.points]),
+    );
+  });
+
+  it("reads a report from a server that doesn't say as a league as usual", () => {
+    const { guillotine, ...older } = usual.report;
+    expect(guillotine).toBe(false);
+    const parsed = parseMessage(JSON.stringify({ ...usual, report: older }));
+    expect(parsed.ok).toBe(true);
+    const view = reportView(
+      withReport(finished(), { ...usual, report: older as typeof usual.report }),
+      7,
+    );
+    const now = reportView(withReport(), 7);
+    expect(view?.guillotine).toBeFalsy();
+    expect([view?.shareText, view?.how, view?.rows]).toEqual([now?.shareText, now?.how, now?.rows]);
   });
 });

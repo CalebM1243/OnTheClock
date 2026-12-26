@@ -138,6 +138,7 @@ export const WEEK_CSS = `
 .ots-card .otl-group { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 650; }
 .ots-card.otl-match > .otl-left { margin: 0; line-height: 1.3; }
 .otl-jobs { list-style: none; margin: 0; padding: 0; }
+.ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
 .ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }

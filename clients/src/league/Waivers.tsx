@@ -320,6 +320,11 @@ function noStream(advice: WaiverAdvice): boolean {
   return Boolean(advice.linesAt) && advice.streams.length === 0;
 }
 
+/** Over the moves of a league that keeps its players: what they leave out (issue #1567). */
+const KEEPS_PLAYERS =
+  "This league keeps its players. These moves count this season only, and players worth " +
+  "keeping are never the drop.";
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
@@ -366,19 +371,22 @@ function MovesSection(props: {
       {advice.moves.length === 0 ? (
         !advice.lockHold && <p>{noMovesText(advice)}</p>
       ) : (
-        <ol ref={list} class="otl-jobs">
-          {advice.moves.map((move) => (
-            <li
-              key={move.add.playerId}
-              id={moveId(move.add.playerId)}
-              tabIndex={-1}
-              class="otl-advice otl-row"
-              data-row
-            >
-              <MoveRow move={pickupMove(move, advice, props.now)} />
-            </li>
-          ))}
-        </ol>
+        <>
+          {advice.keepsPlayers && <p class="otl-note">{KEEPS_PLAYERS}</p>}
+          <ol ref={list} class="otl-jobs">
+            {advice.moves.map((move) => (
+              <li
+                key={move.add.playerId}
+                id={moveId(move.add.playerId)}
+                tabIndex={-1}
+                class="otl-advice otl-row"
+                data-row
+              >
+                <MoveRow move={pickupMove(move, advice, props.now)} />
+              </li>
+            ))}
+          </ol>
+        </>
       )}
       <GoLink go={props.go} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
@@ -396,7 +404,7 @@ function movesTitle(advice: WaiverAdvice): string {
 
 /** What the card says without a move. */
 function noMovesText(advice: WaiverAdvice): string {
-  if (advice.addsOff === true) return "Your commissioner can turn them back on in Sleeper.";
+  if (advice.addsOff === true) return "Your commissioner can turn pickups back on in Sleeper.";
   return streamed(advice).length > 0
     ? "No other pickup is worth a claim. The defense below is worth a look."
     : "No add beats your roster by enough to be worth a claim this week.";
@@ -666,7 +674,10 @@ function useNewsCard(
 function teamsTable(advice: WaiverAdvice, out: boolean) {
   const guillotine = advice.guillotine ?? null;
   return {
-    table: guillotine === null ? null : <GuillotineSection league={guillotine} />,
+    table:
+      guillotine === null ? null : (
+        <GuillotineSection league={guillotine} addsOff={advice.addsOff === true} />
+      ),
     tableFirst: out || guillotine?.over === true,
   };
 }

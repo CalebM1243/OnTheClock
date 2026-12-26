@@ -2429,6 +2429,11 @@
       "title": "Engineversion",
       "type": "integer"
      },
+     "guillotine": {
+      "default": false,
+      "title": "Guillotine",
+      "type": "boolean"
+     },
      "leagueSettings": {
       "default": false,
       "title": "Leaguesettings",
@@ -11026,6 +11031,12 @@
    "SleeperLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "draftId": {
       "anyOf": [
        {
@@ -11073,6 +11084,12 @@
        }
       ],
       "title": "Name"
+     },
+     "nothingToDecide": {
+      "default": false,
+      "title": "Nothingtodecide",
+      "type": "boolean",
+      "x-omitted": true
      },
      "status": {
       "anyOf": [
@@ -12690,6 +12707,12 @@
       },
       "title": "Teams",
       "type": "array"
+     },
+     "tradesOff": {
+      "default": false,
+      "title": "Tradesoff",
+      "type": "boolean",
+      "x-omitted": true
      },
      "week": {
       "title": "Week",

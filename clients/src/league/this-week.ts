@@ -365,6 +365,9 @@ function answersOf(lineup: LoadedLineup | null, advice: Loaded | null) {
   return { mine, theirs, over };
 }
 
+/** Whether there may be pickups to list, once the lineup is in to check them against. */
+const canAdd = (advice: WaiverAdvice | null): boolean => advice !== null && advice.addsOff !== true;
+
 /** What the two answers come to, so far. */
 export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site?: Platform) {
   const { mine, theirs, over } = answersOf(lineup, advice);
@@ -388,7 +391,7 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site
     jobs,
     count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
     week: weekOf(mine, theirs),
-    waiting: theirs !== null && lineup === null,
+    waiting: lineup === null && canAdd(theirs),
   };
 }
 

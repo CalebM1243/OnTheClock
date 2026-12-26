@@ -46,6 +46,9 @@ export interface TransactionsProps {
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
 }
 
+/** The report card says it beside lineup regret, which best ball has none of. */
+const isBestBall = (card: TransactionCard): boolean => card.regret?.bestBall === true;
+
 export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedCard | null>(null);
@@ -70,6 +73,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       <Profiles
         profiles={loaded.card.profiles ?? []}
         label={(t) => teamLabel(names, t)}
+        bestBall={isBestBall(loaded.card)}
         records={loaded.card.luck?.teams}
       />
     );

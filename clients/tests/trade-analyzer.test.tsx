@@ -747,6 +747,32 @@ describe("who tends to trade", () => {
   });
 });
 
+describe("a league that keeps its players", () => {
+  const line = "This league keeps its players. This counts this season only.";
+  const show = (league: TradeLeagueOut): void =>
+    void render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={() => Promise.resolve(answer(200, league))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+
+  it("is told that a trade counts this season only (issue #1567)", async () => {
+    show({ ...TRADE_LEAGUE, keepsPlayers: true });
+    await screen.findByText(line);
+  });
+
+  it("alone: a one-season league is told nothing", async () => {
+    show(TRADE_LEAGUE);
+    await screen.findByRole("button", { name: "Find a trade" });
+    expect(screen.queryByText(line)).toBeNull();
+  });
+});
+
 describe("who starts more or less", () => {
   const WITH_DETAIL: TradeAnalysisOut = {
     ...ANALYSIS,

@@ -77,7 +77,8 @@ export function startersLine(lineup: LineupOut, current: boolean): string {
   const toCome = count("before");
   if (toCome === stages.length) {
     const best = `best lineup ${lineup.pointsBest.toFixed(1)}`;
-    if (!lineup.startersKnown) return `B${best.slice(1)}`;
+    // In best ball nobody sets one.
+    if (!lineup.startersKnown || lineup.bestBall === true) return `B${best.slice(1)}`;
     const set = setStarters(lineup).filter((s) => s.player !== null).length;
     return `${set} set, ${best}`;
   }
@@ -194,13 +195,18 @@ function Face(props: {
   );
 }
 
+function titleOf(lineup: LineupOut): string {
+  if (lineup.bestBall === true) return "What counts this week";
+  return lineup.startersKnown ? "Your starters" : "Best lineup";
+}
+
 export function Starters(props: {
   readonly lineup: LineupOut;
   readonly onOpen: () => void;
 }): JSX.Element {
   const { lineup } = props;
   // Without the set lineup the faces are the best lineup, and are named that.
-  const title = lineup.startersKnown ? "Your starters" : "Best lineup";
+  const title = titleOf(lineup);
   const current = stageOf(lineup) !== "read";
   const line = startersLine(lineup, current);
   const starters = setStarters(lineup);
