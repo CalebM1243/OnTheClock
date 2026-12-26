@@ -2,14 +2,8 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { PlayoffOdds as Odds } from "../src/core/api.gen";
-import {
-  ScrubBox,
-  ScrubMarks,
-  keyWeek,
-  scrubRows,
-  scrubSpoken,
-  weekAt,
-} from "../src/league/odds-scrub";
+import { keyWeek, scrubSpoken, weekAt as weekIn } from "../src/league/chart-scrub";
+import { ScrubBox, ScrubMarks, scrubRows } from "../src/league/odds-scrub";
 import { CHART, xAt, yAt } from "../src/league/oddsChart";
 
 afterEach(cleanup);
@@ -32,6 +26,7 @@ const ODDS: Odds = {
   bracket: null,
 };
 const WIDTH = 400;
+const weekAt = (x: number, count: number, width: number): number => weekIn(x, count, width, CHART);
 
 describe("the week under a finger", () => {
   it("is the nearest week, never outside the chart", () => {
@@ -85,7 +80,7 @@ describe("what the card says", () => {
   });
 
   it("is one sentence for a screen reader", () => {
-    expect(scrubSpoken(2, scrubRows(ODDS, "playoffs", null, 1))).toBe(
+    expect(scrubSpoken("After week 2", scrubRows(ODDS, "playoffs", null, 1))).toBe(
       "After week 2: You 20%, Team 1 70%.",
     );
   });
@@ -210,5 +205,38 @@ describe("the listening box", () => {
     const right = box.querySelector<HTMLElement>(".otl-scrub-card")?.style;
     expect(right?.right).not.toBe("");
     expect(right?.left).toBe("");
+  });
+});
+
+describe("the other League charts", () => {
+  it("says each strong luck line's wins at the marked week", async () => {
+    const { strongLines, weekRows } = await import("../src/league/LuckLines");
+    const teams = [
+      { team: 1, luck: 1.5, byWeek: [0.5, 1.5] },
+      { team: 2, luck: 0.2, byWeek: [0.1, 0.2] },
+      { team: 3, luck: -1, byWeek: [-0.4, -1] },
+    ] as never[];
+    const strong = strongLines(teams, 2, null);
+    expect(weekRows(strong, (team) => `Team ${team}`, 0)).toEqual([
+      { team: 1, name: "Team 1", value: "+0.5", kind: "other" },
+      { team: 2, name: "You", value: "+0.1", kind: "mine" },
+      { team: 3, name: "Team 3", value: "-0.4", kind: "other" },
+    ]);
+    expect(weekRows(strong, (team) => `Team ${team}`, 7)).toEqual([]);
+  });
+
+  it("says each colored line's running total of points from moves", async () => {
+    const { raceRows } = await import("../src/league/Charts");
+    const shown = [
+      { team: 4, values: [1, 12.34] },
+      { team: 9, values: [-2] },
+    ];
+    expect(raceRows(shown, (team) => `Team ${team}`, 1)).toEqual([
+      { team: 4, name: "Team 4", value: "+12.3", kind: "other" },
+    ]);
+    expect(raceRows(shown, (team) => `Team ${team}`, 0).map((row) => row.value)).toEqual([
+      "+1.0",
+      "\u22122.0",
+    ]);
   });
 });

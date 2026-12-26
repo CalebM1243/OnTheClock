@@ -999,7 +999,7 @@ was tested applies:
 
 | When | Numbers for QB, RB, WR, TE | Floor | Moves |
 |---|---|---|---|
-| Last week's games all in, this week's first game not started, forecast available | the Wednesday forecast (#723) | 2 | up to 4 |
+| Last week's games all in, this week's first game not started, forecast available | this week: Sleeper's number, read now (#1881); the next three weeks: the Wednesday forecast (#723) | 2 | up to 4 |
 | The same days without a forecast (week 1, a file missing) | as before | 6 | up to 5, as before |
 | From this week's first kickoff until its last game ends (kickoff + 4 hours) | as before | 2 | up to 4 |
 
@@ -1220,7 +1220,7 @@ kickoff he counts in full, if the projections were read by then (a copy kept fro
 inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issues #809 and #932: a Questionable player with ESPN at 0 and a Sleeper number counts Sleeper's number, at 0.63 of it until the inactives are out), and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
 and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
-and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
+and not the weeks after this one in the owner's Wednesday forecast, which replaces the app's own number there. This week's number for moves is Sleeper's, marked down like this (issue #1881).
 
 Dated copies of Sleeper's weekly projections, 2026 weeks 11 to 15, number against number:
 
@@ -1917,9 +1917,29 @@ A second replay written from scratch on the same leagues gave +3.15, +1.21 and +
 app's lineups together are level with competitive managers' own teams; on pickups alone the
 app is still about 1 point a week behind them. It is **not** an edge over them.
 
-**Not known:** the live page already has Sleeper's midweek number and injury tag. Nobody
-saved those for past seasons, so the tests compared with a Wednesday number that had
-neither. The gain on the live page may be smaller. ESPN leagues were not tested.
+**This week is Sleeper's number (issue #1881).** Until 26 December 2026 the live page
+valued a forecast player's coming game from the forecast alone, which is made from last
+week's games and last week's final injury report, and left Sleeper's current projection
+out (only a tag that rules a player out got through). For the two days in which most claims
+are made the page knew less than a manager looking at Sleeper. Now the week being decided
+is today's number for everyone: Sleeper's current projection, with the Questionable
+markdown. The next three weeks stay the forecast's, and later weeks and points per game
+move as the forecast did. One exception: a player Sleeper lists no points for this week,
+though the forecast has his team playing and no tag rules him out, keeps the forecast's
+number.
+
+Why: in a replay of 1,473 competitive teams, 2022 to 2025, pickups alone, the tested
+version is 0.70 points a week behind the competitive manager [-1.50, +0.06]. With this
+week's kickoff number read on Wednesday it is level (+0.22 [-0.58, +0.99]), a gain of
++0.92 [+0.39, +1.44], up in 4 of 4 seasons. The kickoff number knows later news too, so
+that is a ceiling. With only news that was public by Wednesday morning the gain is +0.20
+[-0.15, +0.57]. Expected on the live page: +0.2 to +0.9 a week. "Level" is the most that
+may be said; nothing found puts the app ahead on pickups.
+
+**Not known:** none of this is shown for the live page. Nobody saved Sleeper's midweek
+numbers before 14 December 2026, so no past season can replay what the page reads on a
+Wednesday. The 2027 season is the first that can (issue #1883). ESPN leagues were not
+tested, and always read the current number.
 
 **The port.** The live path, run from downloaded files over 2025 weeks 2-17, comes within
 0.05 points of the research's answers for 98.4% of its 21,306 player-weeks-ahead. **The

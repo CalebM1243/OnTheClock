@@ -62,11 +62,14 @@ def week_window(games: WeekLines | None, now: datetime) -> Window:
 
 @dataclass(frozen=True)
 class WednesdayOutlook:
-    """``inner`` (today's numbers) with the Wednesday forecast for this week and the next
-    three, turned into the league's scoring; later weeks and points per game move by as
-    much as the forecast moved the app's own total. A player without a forecast, or whom
-    Sleeper's tag now rules out (the forecast knows last week's report only), keeps
-    today's numbers."""
+    """``inner`` (today's numbers) with the Wednesday forecast for the next three weeks,
+    turned into the league's scoring; later weeks and points per game move by as much as
+    the forecast moved the app's own total. This week stays today's number, Sleeper's
+    current projection with its doubt (#1881): the forecast is made from last week's
+    games and report, and competitive managers read what has come out since. Only a
+    player Sleeper lists no points for this week, though the forecast has his team
+    playing, takes the forecast's number this week. A player without a forecast, or
+    whom Sleeper's tag now rules out, keeps today's numbers."""
 
     inner: LiveOutlook
     week: int
@@ -82,7 +85,7 @@ class WednesdayOutlook:
 
     @cached_property
     def used(self) -> frozenset[str]:
-        """The players whose numbers come from the forecast."""
+        """The players whose later weeks come from the forecast."""
         return frozenset(
             pid
             for pid, points in self.forecast.points.items()
@@ -156,6 +159,10 @@ class WednesdayOutlook:
             value = points[ahead]
             if value is None:
                 return self.inner.outlook(player_id, week, now)
+            if ahead == 0 and (today := self.inner.outlook(player_id, week, now)) > 0.0:
+                # The week being decided (#1881): the forecast knows last week's games
+                # and report; Sleeper's number, read now, also knows the days since.
+                return today
             return value * self._scale(player_id)
         return self.inner.outlook(player_id, week, now) * self._ratio(player_id)
 

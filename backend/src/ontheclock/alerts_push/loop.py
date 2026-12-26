@@ -52,6 +52,9 @@ from ontheclock.alerts_push.evening import (
     season_under_way,
     tonight,
 )
+from ontheclock.alerts_push.midweek import LIVES as MIDWEEK_LIVES
+from ontheclock.alerts_push.midweek import TITLE as MIDWEEK_TITLE
+from ontheclock.alerts_push.midweek import answer_adds, earlier_ends, midweek_end, midweek_lines
 from ontheclock.alerts_push.names import JOINER as JOINER
 from ontheclock.alerts_push.names import TITLE_CHARS as TITLE_CHARS
 from ontheclock.alerts_push.names import clean_title as clean_title
@@ -139,6 +142,9 @@ EVENING_MARK = 0.125
 Sunday and late-look marks."""
 SKIP_MARK = 0.0625
 """The same, for "this league has no run to alert about tonight": looked at once."""
+MIDWEEK_MARK = 0.1875
+"""Added to the end of an evening window to keep what a Thursday to Saturday look sent
+apart from the evening-before message's marks and every other one."""
 SATURDAY_MARK = 0.75
 """Added to the first Sunday kickoff to keep what the Saturday evening message sent apart
 from every kickoff's alert, the waiver alert (:data:`WAIVER_MARK`) and the late looks."""
@@ -291,6 +297,18 @@ class SleeperWaiverReader:
             return EveningLook(run)
         read = await self._read(account, league, slate, frozenset(), previous=True)
         return EveningLook(run, read=read)
+
+    @for_alerts
+    async def midweek(self, account: int, league: League, slate: Slate) -> WaiverRead:
+        """The answer for a Thursday to Saturday look: the tab's own, and nothing for a
+        league with pickups switched off."""
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                off = await self._waivers.adds_off(league.league_id)
+        except Exception as exc:
+            log.warning("phone alerts: a league's settings weren't read (%s)", type(exc).__name__)
+            return WaiverRead(failed=True)
+        return WaiverRead() if off else await self._read(account, league, slate, frozenset())
 
     @for_alerts
     async def late(self, account: int, league: League, slate: Slate) -> WaiverRead:
@@ -568,6 +586,7 @@ class AlertLoop:
         deadlines: OwnTick | None = None,
         yahoo_drafts: OwnTick | None = None,
         yahoo_saturday: Reader | None = None,
+        midweek_readers: dict[str, WaiverReader] | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -578,7 +597,8 @@ class AlertLoop:
         are looked up). ``drafts``: the reminders before a draft, whatever the day.
         ``recaps``: the Tuesday week recap alerts. ``deadlines``: the message before a
         league's trade deadline. ``yahoo_drafts``: the reminders before a Yahoo draft.
-        ``yahoo_saturday``: a Yahoo league's read for the Saturday message."""
+        ``yahoo_saturday``: a Yahoo league's read for the Saturday message.
+        ``midweek_readers``: the reads for the Thursday to Saturday waiver message."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -591,6 +611,7 @@ class AlertLoop:
         self.rain = rain
         self.finder = finder
         self.evening_readers = evening_readers or {}
+        self.midweek_readers = midweek_readers or {}
         self.drafts = drafts
         self.recaps = recaps
         self.deadlines = deadlines
@@ -715,6 +736,8 @@ class AlertLoop:
                     await self._waivers(account, slate)
                     await self._late_waivers(account, slate)
                     await self._evening(account, slate)
+                    # After the evening message: what it says tonight is not news here.
+                    await self._midweek(account, slate)
                 except Exception:
                     log.exception("phone alerts: an account's check failed")
 
@@ -1075,6 +1098,9 @@ class AlertLoop:
             await asyncio.to_thread(self.store.tell, account, league, mark, done)
             return None, None
         named = None if SAID in done.out else look.run
+        if advice is not None and SAID not in done.out:
+            # Kept for the Thursday to Saturday looks: a player of this answer is not news.
+            done = replace(done, added=answer_adds(advice))
         return _Due(league, end, tuple(lines), done, told), named
 
     async def _send_evening(self, account: int, due: list[_Due], run: datetime) -> None:
@@ -1095,6 +1121,84 @@ class AlertLoop:
             },
             run,
             EVENING_MARK,
+        )
+
+    async def _midweek(self, account: int, slate: Slate) -> None:
+        """The Thursday to Saturday waiver message (issue #1882): in the evening window,
+        each league is looked at once a day, and all whose first move is a player who can
+        be added now and was in no waiver message of this week share one notification.
+        Nothing new is silence. A league that can't be read is tried again at each check
+        until the window ends, never says so and never holds up another. Reading stops at
+        the evening message's time budget; a league not reached is still due."""
+        now = self.clock()
+        due: list[_Due] = []
+        clock = asyncio.get_running_loop().time
+        started, tried = clock(), 0
+        for league in await self._playing(account, slate):
+            reader = self.midweek_readers.get(league.platform)
+            if not league.wants_waivers or reader is None:
+                continue
+            end = midweek_end(slate, now, league.zone)
+            if end is None:
+                continue
+            mark = end.timestamp() + MIDWEEK_MARK
+            told = await asyncio.to_thread(self.store.told, account, league, mark)
+            if told.count:
+                continue
+            if tried and clock() - started > EVENING_READ_SECONDS:
+                break
+            tried += 1
+            try:
+                read = await reader(account, league, slate)
+                advice = read.advice
+                if read.failed or (advice is None and read.say):
+                    continue  # unreadable, or ESPN not opened: silent, asked again
+                lines: list[str] = []
+                if advice is not None:
+                    lines = midweek_lines(advice, await self._told_this_week(account, league, end))
+                if lines and await self._done_playing(account, league, slate, advice):
+                    lines = []
+                if lines and read.note:
+                    lines.append(read.note)
+            except Exception:
+                log.exception("phone alerts: a league's midweek waiver check failed")
+                continue
+            if lines and advice is not None:
+                done = Told(1, checked=True, added=answer_adds(advice))
+                due.append(_Due(league, end, tuple(lines), done, told))
+            else:
+                await asyncio.to_thread(
+                    self.store.tell, account, league, mark, Told(1, checked=True)
+                )
+        if due:
+            await self._send_midweek(account, due)
+
+    async def _told_this_week(self, account: int, league: League, end: datetime) -> frozenset[str]:
+        """The players this league's waiver messages have told of since Monday: the
+        evening-before message's answer and the earlier Thursday to Saturday looks'."""
+        told: set[str] = set()
+        for evening in earlier_ends(end):
+            for mark in (EVENING_MARK, MIDWEEK_MARK):
+                at = evening.timestamp() + mark
+                told |= (await asyncio.to_thread(self.store.told, account, league, at)).added
+        return frozenset(told)
+
+    async def _send_midweek(self, account: int, due: list[_Due]) -> None:
+        due = _urgent_first(due)
+        end = due[0].kickoff
+        lines = _compose(due, await self._names(account), "More on your Waivers tab.")
+        await self._remember(account, due, MIDWEEK_MARK)
+        await self._deliver(
+            account,
+            due,
+            {
+                "title": MIDWEEK_TITLE,
+                "body": "\n".join(lines),
+                "url": _open(due, "waivers"),
+                "tag": f"midweek-{int(end.timestamp())}-{int(self.clock().timestamp())}",
+            },
+            end + MIDWEEK_LIVES,
+            MIDWEEK_MARK,
         )
 
     async def _done_playing(

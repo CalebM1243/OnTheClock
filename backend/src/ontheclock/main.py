@@ -776,6 +776,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             },
             late_readers={"sleeper": sleeper_waivers.late},
             evening_readers={"sleeper": sleeper_waivers.evening, "espn": espn_waivers.evening},
+            midweek_readers={"sleeper": sleeper_waivers.midweek, "espn": espn_waivers},
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
