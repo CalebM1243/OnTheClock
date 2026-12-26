@@ -78,7 +78,11 @@ async function visitor(browser, settings, me) {
     const page = await browser.newPage(settings);
     page.setDefaultTimeout(WAIT);
     page.errors = [];
-    page.on("pageerror", (error) => page.errors.push(error.message));
+    page.on("pageerror", (error) => {
+        // Our page fades out and "Google" doesn't take part (#1503): the browser says so, and
+        // core/reports.ts leaves it out too.
+        if (!error.message.startsWith("Transition was")) page.errors.push(error.message);
+    });
     await page.route("**/auth/me", me);
     await page.route("**/api/**", (route) => json(route, { detail: "no" }, 401));
     return page;
@@ -115,13 +119,7 @@ async function reachSignIn(page, base, path) {
 async function practiceSignsIn(page, base, path, device) {
     try {
         await page.route("**/auth/google/start**", (route) =>
-            // It allows the fade between pages (#1503) as our pages do: the browser reports a
-            // fade that the other page refuses as an error. The real one leaves this site.
-            route.fulfill({
-                status: 200,
-                contentType: "text/html",
-                body: "<style>@view-transition { navigation: auto; }</style>Google",
-            }),
+            route.fulfill({ status: 200, contentType: "text/html", body: "Google" }),
         );
         await page.goto(`${base}${path}`);
         await page.getByRole("button", { name: /^Sign in( and start)?$/ }).click();
