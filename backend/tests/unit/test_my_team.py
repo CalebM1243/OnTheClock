@@ -57,3 +57,13 @@ def test_the_report_card_names_the_team_too(card_league: FakeSleeperAPI) -> None
     with _api() as api:
         assert api.get(CARD, params={"user": "two"}).json()["mine"] == 2
         assert "mine" not in api.get(CARD).json()
+
+
+def test_the_week_recap_names_the_team_for_each_ask(card_league: FakeSleeperAPI) -> None:
+    _user(card_league, "two", "2")
+    story = CARD.replace("/transactions", "/story")
+    with _api() as api:
+        assert api.get(story, params={"user": "two"}).json()["mine"] == 2
+        assert api.get(story).json().get("mine") is None
+        assert api.get(story, params={"user": "nobody_at_all"}).json().get("mine") is None
+        assert api.get(story, params={"user": "bad name!"}).status_code == 422

@@ -11817,6 +11817,17 @@
       "title": "Name",
       "type": "string"
      },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
      "player": {
       "anyOf": [
        {
@@ -11827,6 +11838,17 @@
        }
       ],
       "title": "Player"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid"
      },
      "points": {
       "title": "Points",
@@ -12166,6 +12188,28 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid"
      },
      "points": {
       "title": "Points",
@@ -14809,6 +14853,17 @@
        }
       ],
       "title": "Median"
+     },
+     "mine": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mine"
      },
      "nextGames": {
       "items": {

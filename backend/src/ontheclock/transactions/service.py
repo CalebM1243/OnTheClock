@@ -275,6 +275,7 @@ class TransactionService:
             knockout=sleeper_knockout(league_season),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
             by_record=league_season.settings.get("divisions", 0) < 2,
+            nfl_teams=teams,
         )
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)

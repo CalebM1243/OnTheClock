@@ -2202,7 +2202,9 @@ export type Status = (typeof Status_VALUES)[number];
 export interface StoryAwardEntryOut {
   readonly count: number | null;
   readonly name: string;
+  readonly nflTeam: string | null;
   readonly player: string | null;
+  readonly playerId: string | null;
   readonly points: number;
   readonly team: number;
 }
@@ -2271,6 +2273,8 @@ export interface StoryNextGameOut {
 
 export interface StoryPlayerLineOut {
   readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string | null;
   readonly points: number;
   readonly position: string | null;
 }
@@ -2715,6 +2719,7 @@ export interface WeekStory {
   readonly knockedOut: readonly StoryChopTeamOut[];
   readonly lastWeek: StoryLastWeekOut | null;
   readonly median: number | null;
+  readonly mine: number | null;
   readonly nextGames: readonly StoryNextGameOut[];
   readonly playoff: boolean;
   readonly playoffScoresKnown: boolean;

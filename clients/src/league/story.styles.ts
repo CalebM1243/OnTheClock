@@ -1,12 +1,12 @@
 /** The Week recap tab's own styles (the cards and buttons come from the shared ones). */
 
+import { LEAD_CSS } from "./LeadGame";
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
 
-export const STORY_CSS = `
+export const STORY_CSS = `${LEAD_CSS}
 .otl-game :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
 .otl-game h3 { font-size: var(--ot-text-base); }
 .otw-lead .otl-game { gap: var(--ot-space-3); }
-@media (min-width: 900px) { .otw-lead .otl-game { max-width: 640px; } }
 .otw-lead .otl-game h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.2; }
 .otw-games > li { align-items: flex-start; }
 @media (min-width: 900px) {
@@ -29,9 +29,19 @@ export const STORY_CSS = `
 }
 .otw-chop { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
 .otw-chop p { flex: 1 1 200px; margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.2; overflow-wrap: anywhere; }
-.otw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
-.otw-list li { overflow-wrap: anywhere; }
+.otw-awards .otl-team-words { display: flex; flex-direction: column; }
+.otw-awards .otl-team-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.otw-awards .op-lead { margin: 0; }
+.otw-copied { color: var(--ot-muted); font-size: var(--ot-text-sm); } .otw-copied:empty { display: none; }
+.otw-lead .otw-copy { margin-top: var(--ot-space-4); }
+.otl-more + .otw-copy { margin-top: var(--ot-space-3); }
 .otw-copy .otl-refresh { min-height: 44px; }
 .otw-copy { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
 .otw-chat { white-space: pre-wrap; background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: var(--ot-space-3) 0; overflow-wrap: anywhere; }
+/* Next week's games are two names each: beside each other where there is one column. */
+@media (max-width: 899.98px) {
+  .otw-ahead > li { align-items: center; }
+  .otw-ahead .otl-game { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); align-items: center; gap: var(--ot-space-3); }
+  .otw-ahead .otl-team-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+}
 `;

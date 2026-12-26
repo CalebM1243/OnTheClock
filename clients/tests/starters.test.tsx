@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut } from "../src/core/api.gen";
 import { faceScore, setStarters, Starters, startersLine } from "../src/league/Starters";
+import { PlayerMeta } from "../src/ui/PlayerMeta";
 
 afterEach(cleanup);
 
@@ -128,13 +129,36 @@ describe("the line under the faces", () => {
   const stages = (...players: LineupPlayerOut[]): LineupOut =>
     lineup({ best: players.map((p) => ({ slot: "RB", player: p })) });
 
-  it("says how many are set and the best total before any game", () => {
-    expect(startersLine(lineup({}), true)).toBe("3 set, best lineup 128.1");
+  /** Set lineup of A, B and C, with `n` of them to sit for someone better. */
+  const changing = (n: number, more: Partial<LineupOut> = {}): LineupOut => {
+    const set = ["A", "B", "C"].map((name) => ({ slot: "RB", player: player(name) }));
+    const out = set.slice(0, n).map((seat) => swap(player(`New ${seat.player.name}`), seat.player));
+    const best = set.map((seat, i) => ({ slot: seat.slot, player: out[i]?.start ?? seat.player }));
+    return lineup({ best, changes: out, pointsSet: 128.1, ...more });
+  };
+
+  it("says all is set, with the best total, when nothing should change", () => {
+    expect(startersLine(changing(0), true)).toBe("All set: 128.1 points");
   });
 
-  it("does not count an empty slot as set", () => {
+  it("says how many to change", () => {
+    expect(startersLine(changing(1, { pointsSet: 120 }), true)).toBe(
+      "1 to change. Best lineup: 128.1 points",
+    );
+    expect(startersLine(changing(2, { pointsSet: 110 }), true)).toBe(
+      "2 to change. Best lineup: 128.1 points",
+    );
+  });
+
+  it("counts an empty slot as one to change", () => {
     const holes = [{ slot: "RB", player: null, reason: "empty", fix: swap(player("A"), null) }];
-    expect(startersLine(lineup({ holes }), true)).toBe("2 set, best lineup 128.1");
+    expect(startersLine(lineup({ holes }), true)).toBe("1 to change. Best lineup: 128.1 points");
+  });
+
+  it("names the best possible when a swap too small to advise is left", () => {
+    expect(startersLine(changing(0, { pointsSet: 127.8 }), true)).toBe(
+      "Lineup set. Best possible: 128.1 points",
+    );
   });
 
   it("counts playing, done and to come during games", () => {
@@ -171,7 +195,7 @@ describe("the card", () => {
     const onOpen = show();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Your starters: 3 set, best lineup 128.1. Open Lineup",
+        name: "Your starters: Lineup set. Best possible: 128.1 points. Open Lineup",
       }),
     );
     expect(onOpen).toHaveBeenCalledOnce();
@@ -284,5 +308,25 @@ describe("points under the faces on game day", () => {
     render(<Starters lineup={lineup({ holes, best })} onOpen={() => undefined} />);
     expect(document.querySelectorAll(".otl-faces li")).toHaveLength(2);
     expect(document.querySelectorAll(".otl-face-score")).toHaveLength(1);
+  });
+});
+
+describe("an IR tag beside words that say to IR", () => {
+  afterEach(cleanup);
+  const tag = (status: string, beside: string) =>
+    render(<PlayerMeta player={{ injury: status }} beside={beside} />).container;
+
+  it("is only read out", () => {
+    const shown = tag("IR", "Move Ann to IR");
+    expect(shown.querySelector(".op-injury")).toBeNull();
+    expect(shown.querySelector(".ot-sr")?.textContent).toBe("on injured reserve");
+  });
+
+  it("stays for any other status, and beside other words", () => {
+    expect(tag("Out", "Move Ann to IR").querySelector(".op-injury")).not.toBeNull();
+    cleanup();
+    expect(tag("IR", "Move Ann out of IR").querySelector(".op-injury")).not.toBeNull();
+    cleanup();
+    expect(tag("IR", "Drop Ann").querySelector(".op-injury")).not.toBeNull();
   });
 });

@@ -243,6 +243,7 @@ export function draftReport(extremes = false) {
                 value,
                 expected,
                 over: tenth(value - expected),
+                playerId: String(pickNo),
             });
         }
     const teamDrafts = Array.from({ length: TEAMS }, (_, i) => {
@@ -271,6 +272,7 @@ export function draftReport(extremes = false) {
         teams: TEAMS,
         weeksGraded: WEEKS,
         readAt: "2026-12-16T01:00:00Z",
+        myTeam: 12,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         picks,
         curve: picks.map((p) => ({ slot: p.pickNo, expected: p.expected })),
@@ -1082,7 +1084,7 @@ export function guillotineLeague(extremes = false, out = false) {
  * and an emoji one. */
 export function weekStory(extremes = false) {
     const all = JSON.parse(readFileSync(new URL("./story-fixture.json", import.meta.url), "utf8"));
-    return extremes ? all.extremes : all.normal;
+    return { ...(extremes ? all.extremes : all.normal), mine: 4 };
 }
 
 /** A board with only what the page before a draft shows: who usually goes when. */

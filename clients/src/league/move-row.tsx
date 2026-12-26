@@ -324,7 +324,7 @@ function weeksText(move: WaiverMove): string {
 }
 
 /** A move worth less than this is called a small gain (the usual floor for a move). */
-const SMALL_GAIN = 6;
+export const SMALL_GAIN = 6;
 
 export function pickupMove(move: WaiverMove, advice: WaiverAdvice, now: number): Move {
   const { add, drop, toIr } = move;

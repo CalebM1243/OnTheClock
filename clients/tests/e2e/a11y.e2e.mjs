@@ -205,6 +205,7 @@ const boardPlayer = (n, extra = {}) => ({
     adpGap: 0,
     label: null,
     adpChange: null,
+    injury: null,
     ...extra,
 });
 const BOARD = {

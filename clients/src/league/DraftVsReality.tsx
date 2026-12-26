@@ -12,6 +12,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { SeasonDraftCurvePoint, SeasonDraftPick, SeasonDraftReport } from "../core/api.gen";
 import { Pic } from "../ui/pics";
 import { TeamDisc } from "../site/TeamDisc";
+import { ordinal } from "../core/ordinal";
+import { shortName } from "../core/short-name";
 import { ChartBox } from "./chartkit";
 import { More } from "./More";
 import { ShowAll } from "./ShowAll";
@@ -25,6 +27,7 @@ import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
 import { draftLine } from "./more-lines";
 import { plural } from "./plural";
+import { useShort } from "./two-columns";
 
 export interface DraftVsRealityProps {
   readonly username?: string | undefined;
@@ -45,15 +48,14 @@ export function signed(value: number): string {
   return value > 0 ? `+${text}` : text;
 }
 
-/** "pick 14" or, in an auction, "$42". */
+/** Where he went: "pick 14", or "$12" in an auction. */
 function pickWhere(pick: SeasonDraftPick, auction: boolean): string {
   return auction && pick.amount !== null ? `$${pick.amount}` : `pick\u00a0${pick.pickNo}`;
 }
 
 /** "Name (RB), pick 14" or, in an auction, "Name (RB), $42". */
 export function pickText(pick: SeasonDraftPick, auction: boolean): string {
-  const position = pick.position === null ? "" : ` (${pick.position})`;
-  return `${pick.name}${position}, ${pickWhere(pick, auction)}`;
+  return `${pick.name}${pick.position === null ? "" : ` (${pick.position})`}, ${pickWhere(pick, auction)}`;
 }
 
 /** The short form for a team's row: "Star Back, pick 14", or "Star Back, $12". */
@@ -148,6 +150,33 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   return <ReportView report={report} names={markMine(report.teamNames, report.myTeam)} />;
 }
 
+/** Shorter still, so that a team's best and worst share a line: "S. Back, pick 14". */
+function pickBrief(pick: SeasonDraftPick, auction: boolean): string {
+  return pickShort({ ...pick, name: shortName(pick.name, pick.position) }, auction);
+}
+
+/** The picks behind a team's grade: a line each, or both on one where there is one column. */
+function BestAndWorst(props: {
+  readonly team: SeasonDraftReport["teamDrafts"][number];
+  readonly auction: boolean;
+}): JSX.Element | null {
+  const { best, worst } = props.team;
+  const short = useShort();
+  const said = short ? pickBrief : pickShort;
+  const lines = [
+    best !== null && { word: "Best", pick: best },
+    worst !== null && { word: "Worst", pick: worst },
+  ]
+    .filter((line) => line !== false)
+    .map(({ word, pick }) => (
+      <span key={word} class={short ? undefined : "otl-team-sub"}>
+        {word}: <span class="otv-pick">{said(pick, props.auction)}</span>
+      </span>
+    ));
+  if (!short) return <>{lines}</>;
+  return lines.length === 0 ? null : <span class="otl-team-sub otv-both">{lines}</span>;
+}
+
 /** Every team's grade, points over expected, and its best and worst pick. */
 function TeamGrades(props: {
   readonly report: SeasonDraftReport;
@@ -177,16 +206,7 @@ function TeamGrades(props: {
             {team.outWeek !== undefined && team.outWeek !== null && (
               <span class="otl-team-sub">Out in week {team.outWeek}</span>
             )}
-            {team.best !== null && (
-              <span class="otl-team-sub">
-                Best: <span class="otv-pick">{pickShort(team.best, auction)}</span>
-              </span>
-            )}
-            {team.worst !== null && (
-              <span class="otl-team-sub">
-                Worst: <span class="otv-pick">{pickShort(team.worst, auction)}</span>
-              </span>
-            )}
+            <BestAndWorst team={team} auction={auction} />
           </TeamRow>
         </li>
       ))}
@@ -194,16 +214,100 @@ function TeamGrades(props: {
   );
 }
 
+/** Your own draft first: its grade, its place, and the picks that made and cost it most. */
+function YourDraft(props: {
+  readonly team: SeasonDraftReport["teamDrafts"][number];
+  readonly report: SeasonDraftReport;
+}): JSX.Element {
+  const { team, report } = props;
+  const auction = report.kind === "auction";
+  const graded = report.teamDrafts.filter((t) => t.grade !== "").length;
+  const tone = toneOf(team.over);
+  const picks = [
+    { word: "your best", pick: team.best },
+    { word: "your worst", pick: team.worst },
+  ].filter((row, i) => row.pick !== null && (i === 0 || row.pick.pickNo !== team.best?.pickNo));
+  return (
+    <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otv-yours-title">
+      <h2 id="otv-yours-title" data-page-heading>
+        Draft grades in hindsight
+      </h2>
+      <div class="otv-yours">
+        <p class="otv-yours-who">
+          <TeamDisc team={team.team} name={teamName(report.teamNames, team.team)} mine size="s" />
+          <span>Your draft</span>
+        </p>
+        <strong class="otv-yours-grade otv-grade" data-grade={team.grade.slice(0, 1)}>
+          {team.grade}
+        </strong>
+        <p class="otv-yours-sub">
+          <strong>
+            {ordinal(team.rank)} of {graded}
+          </strong>{" "}
+          <span class={tone === "up" ? "ot-up" : tone === "down" ? "ot-down" : undefined}>
+            {signed(team.over)} pts
+          </span>{" "}
+          <span>against what your picks usually return</span>
+        </p>
+        <ol class="otl-teams otv-picks">
+          {picks.map(
+            ({ word, pick }) =>
+              pick !== null && <OwnPick key={word} pick={pick} word={word} auction={auction} />,
+          )}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/** One of your own picks: his picture, where he went, and his points against the slot. */
+function OwnPick(props: {
+  readonly pick: SeasonDraftPick;
+  /** "your best" or "your worst". */
+  readonly word: string;
+  readonly auction: boolean;
+}): JSX.Element {
+  const { pick, word, auction } = props;
+  const player = {
+    playerId: pick.playerId ?? "",
+    name: pick.name,
+    position: pick.position,
+    team: null,
+  };
+  return (
+    <li>
+      <Pic player={player} />
+      <span class="otl-team-words">
+        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <span class="otl-team-sub">
+          <span class="otl-whole">{pickWhere(pick, auction).replace(/^p/, "P")}</span> · {word}
+        </span>
+      </span>{" "}
+      <Figure
+        tone={toneOf(pick.over)}
+        under={`${Math.round(pick.value)}\u00a0pts, ${Math.round(pick.expected)}\u00a0usual\u00a0here`}
+      >
+        {signed(pick.over)}
+      </Figure>
+    </li>
+  );
+}
+
 export function ReportView(props: { readonly report: SeasonDraftReport; readonly names: Names }) {
   const { report, names } = props;
   const auction = report.kind === "auction";
   const unrated = report.picks.filter((p) => p.unrated === true);
+  const mine = report.teamDrafts.find((t) => t.team === report.myTeam && t.grade !== "");
   return (
     <div class="otl-page" data-cols="">
+      {mine !== undefined && <YourDraft team={mine} report={report} />}
       <div class="otl-col">
-        <section class="ots-card otl-topcard" aria-labelledby="otv-teams-title">
-          <h2 id="otv-teams-title" data-page-heading>
-            Draft grades in hindsight
+        <section
+          class={mine === undefined ? "ots-card otl-topcard" : "ots-card"}
+          aria-labelledby="otv-teams-title"
+        >
+          <h2 id="otv-teams-title" data-page-heading={mine === undefined ? "" : undefined}>
+            {mine === undefined ? "Draft grades in hindsight" : "Every team"}
           </h2>
           {report.onlySeason && <p class="otl-note">For the {report.onlySeason} season only.</p>}
           <TeamGrades report={report} names={names} auction={auction} />
@@ -248,10 +352,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
             </ol>
           </details>
         )}
-        <section class="ots-card" aria-labelledby="otv-chart-title">
-          <h2 id="otv-chart-title">Every pick against what it cost</h2>
-          <PickScatter report={report} />
-        </section>
+        <ChartCard report={report} />
         {unrated.length > 0 && (
           <details class="ots-card otl-foldcard">
             <summary>{plural(unrated.length, "pick")} not rated</summary>
@@ -336,6 +437,25 @@ function PickList(props: {
         </ol>
       )}
     </ShowAll>
+  );
+}
+
+/** The chart of every pick; in one column a closed line, like the lists beside it. */
+function ChartCard(props: { readonly report: SeasonDraftReport }): JSX.Element {
+  const title = "Every pick against what it cost";
+  if (useShort()) {
+    return (
+      <details class="ots-card otl-foldcard">
+        <summary>{title}</summary>
+        <PickScatter report={props.report} />
+      </details>
+    );
+  }
+  return (
+    <section class="ots-card" aria-labelledby="otv-chart-title">
+      <h2 id="otv-chart-title">{title}</h2>
+      <PickScatter report={props.report} />
+    </section>
   );
 }
 
