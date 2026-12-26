@@ -237,6 +237,9 @@ export const WEEK_CSS = `${MARKED_CSS}
   .otl-weekside:has(> .otl-starters:first-child) { height: 100%; }
   .otl-weekside > .otl-starters { box-sizing: border-box; min-height: min(100%, 360px); }
   .otl-weekmain > .otl-week { flex: 1 0 auto; }
+  /* With nothing to do the card holds one line and is as tall as that line (#1833): it is not
+     pulled to the height of the starters beside it, and Around the league follows right under. */
+  .otl-weekmain > .otl-week.otl-flat { flex: 0 0 auto; }
   /* The card is as tall as the jobs beside it, up to a height that keeps the faces, bigger here
      and in the middle of it, near the top of a long week. */
   .otl-faces { margin-top: auto; row-gap: var(--ot-space-2); justify-content: center; }
@@ -245,8 +248,6 @@ export const WEEK_CSS = `${MARKED_CSS}
   .otl-faces .op-pic, .otl-faces .otl-nobody { --d: 52px; }
   .otl-faces .op-logo { right: -5px; bottom: -3px; width: 23px; height: 23px; }
   .otl-starters[data-scores="true"] .otl-faces { margin-bottom: auto; }
-  /* Beside a tall card, the calm one centers its line. */
-  .otl-flat .otl-calm { flex-direction: column; justify-content: center; text-align: center; }
   .otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 52px; }
   .otl-starters[data-scores="true"] .otl-starters-line { margin-bottom: 0; }
 }
@@ -304,24 +305,27 @@ export const WEEK_CSS = `${MARKED_CSS}
      then as wide as half of them, at 64. */
   .otl-starters[data-scores="false"] .otl-faces { align-self: center; width: 100%; max-width: max(var(--half) * 64px, (100% - var(--all) * 58px) * 9999); }
   .otl-starters[data-scores="false"] .otl-faces li { width: min(64px, max(100% / var(--all), (var(--all) * 58px - 100%) * 9999)); }
-  /* The two teams and the bar stay close together; the chance is the card's big figure. */
-  .otl-match.otl-match { display: grid; grid-template-columns: minmax(0, 760px) minmax(0, 1fr); column-gap: var(--ot-space-8); align-items: center; }
+  /* Not the phone's card pulled wide (#1833): the two scores stand together at the left, as
+     close as on a phone, and the chance is the card's second figure at the right, with its
+     bar under it. */
+  .otl-match.otl-match { display: grid; grid-template-columns: fit-content(62%) minmax(0, 1fr); column-gap: var(--ot-space-8); align-items: center; }
   .otl-match > * { grid-column: 1 / -1; }
-  .otl-match > .otl-msides { grid-area: 2 / 1; }
-  .otl-match > .otl-chance { grid-area: 3 / 1; }
-  .otl-match > .otl-odds-line { grid-area: 2 / 2; line-height: 1.4; }
-  .otl-match > .otl-left { grid-area: 3 / 2; }
+  .otl-match > .otl-msides { grid-area: 2 / 1 / span 2; flex-wrap: nowrap; gap: var(--ot-space-6); }
+  .otl-match > .otl-msides > .otl-mside { flex: 0 1 auto; }
+  .otl-match > .otl-chance { grid-area: 3 / 2; align-self: start; }
+  .otl-match > .otl-odds-line { grid-area: 2 / 2; align-self: end; line-height: 1.4; }
+  .otl-match > .otl-left { grid-area: 4 / 2; }
   /* No opponent, so no bar: the line belongs under your score. */
-  .otl-match:not(:has([data-you="false"])) > .otl-left { grid-area: 3 / 1; }
+  .otl-match:not(:has([data-you="false"])) > .otl-left { grid-area: 4 / 1; }
   .otl-mside-pts { font-size: min(var(--ot-text-giant), max(96px, 8.5vw)); }
   .otl-crest { width: 44px; height: 44px; font-size: var(--ot-text-md); }
   .otl-mside-name { font-size: var(--ot-text-md); }
-  .ots-card.otl-match > .otl-odds-line strong { display: block; margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-display); }
+  .ots-card.otl-match > .otl-odds-line strong { display: block; margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-big); }
   .ots-card.otl-match[data-stage="final"] > .otl-odds-line strong { font-size: var(--ot-text-big); }
   .otl-match:has(> .otl-seeboth) > .otl-odds-line:not(:has(~ .otl-left)) { grid-row-end: auto; }
   .otl-match:has(> .otl-seeboth) > .otl-left { padding-right: max(0px, 11.4 * var(--ot-text-sm) - var(--ot-large)); padding-bottom: min(var(--ot-control), var(--ot-large)); }
   .otl-match .otl-moved { margin-left: 0; }
-  .ots-frame .otl-match > .otl-seeboth { grid-area: 3 / 2; justify-self: end; margin: min(var(--ot-control), var(--ot-large)) 0 0; }
+  .ots-frame .otl-match > .otl-seeboth { grid-area: 4 / 2; justify-self: end; margin: min(var(--ot-control), var(--ot-large)) 0 0; }
 }
 /* A move in one column: his face, then who, when, and who makes way under one another. */
 .otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }

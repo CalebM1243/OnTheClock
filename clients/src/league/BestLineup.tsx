@@ -21,6 +21,8 @@ function ticksTo(most: number): readonly number[] {
   return Array.from({ length: Math.floor(most / 10) + 1 }, (_, i) => i * 10);
 }
 
+type Seat = LineupOut["best"][number];
+
 const across = (points: number, most: number): string =>
   `${(Math.min(1, Math.max(0, points / most)) * 100).toFixed(1)}%`;
 
@@ -47,6 +49,26 @@ function Bar(props: {
   );
 }
 
+/** Once his game is on or over, what is known, on the same scale: a bar from 0 to his points so
+ * far (#1833). While he plays there is a tick at the final score they point to; after the game
+ * the server's projection is his score, so there is nothing left to mark. The same quiet color
+ * as the range bars; the figures stand under his points, so it is hidden from screen readers. */
+function SoFar(props: { readonly player: LineupPlayerOut; readonly most: number }): JSX.Element {
+  const { player, most } = props;
+  const playing = seatStage(player) === "playing";
+  return (
+    <span
+      class="otl-range-bar otl-sofar"
+      aria-hidden="true"
+      data-tick={playing}
+      style={{
+        "--b": across(player.scored ?? 0, most),
+        "--p": across(player.projected, most),
+      }}
+    />
+  );
+}
+
 /** The scale over the bars, for a card wide enough for their column. */
 function Scale({ most }: { readonly most: number }): JSX.Element {
   return (
@@ -62,8 +84,31 @@ function Scale({ most }: { readonly most: number }): JSX.Element {
 const isAhead = (player: LineupPlayerOut): boolean =>
   player.unrated !== true && seatStage(player) === "before";
 
+/** His game is on or over and we rate him: his points so far are worth a bar. */
+const hasBegun = (player: LineupPlayerOut): boolean =>
+  player.unrated !== true && !notRated(player) && !satOut(player) && seatStage(player) !== "before";
+
+/** What the chart column holds for one seat. */
+function RangeCell({ seat, most }: { readonly seat: Seat; readonly most: number }): JSX.Element {
+  const { player } = seat;
+  if (player !== null && isAhead(player))
+    return (
+      <td class="num otl-range">
+        <Bar player={player} most={most} at="column" />
+        <span class="ot-sr">{range(player)}</span>
+      </td>
+    );
+  if (player !== null && hasBegun(player))
+    return (
+      <td class="num otl-range">
+        <SoFar player={player} most={most} />
+      </td>
+    );
+  return <td class="num otl-range">{player?.unrated === true && "–"}</td>;
+}
+
 /** The slot, with his position under it where it doesn't say it (FLEX). */
-function Slot(props: { readonly seat: LineupOut["best"][number] }): JSX.Element {
+function Slot(props: { readonly seat: Seat }): JSX.Element {
   const { player, slot } = props.seat;
   const position = player === null || player.position === slot ? null : player.position;
   return (
@@ -170,9 +215,15 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
   const seats = lineup.best.filter(
     (seat) => seat.player?.unrated === true || ratedSeats([seat]).length > 0,
   );
-  // The likely scores are for games still to come: with all of them on or over, no column.
-  const ranged = seats.some(({ player }) => player !== null && isAhead(player));
-  const most = Math.max(1, ...lineup.best.map((seat) => seat.player?.high ?? 0));
+  // The column holds a likely range before a game and the points so far after its kickoff, so
+  // the scale stays while any seat has either.
+  const ranged = seats.some(
+    ({ player }) => player !== null && (isAhead(player) || hasBegun(player)),
+  );
+  const most = Math.max(
+    1,
+    ...lineup.best.map((seat) => Math.max(seat.player?.high ?? 0, seat.player?.scored ?? 0)),
+  );
   return (
     <table class="otl-table otl-seats" style={{ "--ten": across(10, most) }}>
       <caption class="ot-sr">Your best lineup</caption>
@@ -197,18 +248,7 @@ export function BestLineupTable(props: { readonly lineup: LineupOut }): JSX.Elem
                 <SeatWho seat={seat} current={current} most={most} />
               </span>
             </td>
-            {ranged && (
-              <td class="num otl-range">
-                {seat.player !== null && isAhead(seat.player) ? (
-                  <>
-                    <Bar player={seat.player} most={most} at="column" />
-                    <span class="ot-sr">{range(seat.player)}</span>
-                  </>
-                ) : (
-                  seat.player?.unrated === true && "–"
-                )}
-              </td>
-            )}
+            {ranged && <RangeCell seat={seat} most={most} />}
             <td class="num otl-seat-pts">
               {seat.player === null ? (
                 "–"

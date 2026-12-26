@@ -59,6 +59,7 @@ function row(player: LineupPlayerOut, over: object = {}, zone = "America/Chicago
 }
 const under = () => document.querySelector(".otl-seat-under")?.textContent?.trim();
 const bar = () => document.querySelector(".otl-range-bar");
+const sofar = () => document.querySelector<HTMLElement>(".otl-sofar");
 
 describe("a row of the best lineup", () => {
   it("before kickoff: his opponent, his kickoff and his projection over the range", () => {
@@ -69,13 +70,23 @@ describe("a row of the best lineup", () => {
 
   it("while he plays: his real points over the final score they point to", () => {
     const live = { live: LIVE };
-    expect(row(PLAYING, live)).toEqual(["TE Good One ARI playing", "15.2 proj 20.3"]);
-    expect(bar()).toBeNull(); // no figures stand under it any more
+    expect(row(PLAYING, live)).toEqual(["TE Good One ARI playing", "", "15.2 proj 20.3"]);
+    // No range once his game is on (the ruling); the column draws his points so far, with a
+    // tick at the score they point to.
+    expect(document.querySelector(".otl-range-line")).toBeNull();
+    expect(sofar()?.getAttribute("data-tick")).toBe("true");
+    expect(sofar()?.style.getPropertyValue("--b")).toBe("56.3%"); // 15.2 of the top, 27
+    expect(sofar()?.style.getPropertyValue("--p")).toBe("75.2%"); // 20.3 of 27
   });
 
   it("after his game: only his points", () => {
-    expect(row(DONE, { live: LIVE })).toEqual(["TE Good One ARI final", "15.2"]);
-    expect(bar()).toBeNull();
+    expect(row(DONE, { live: LIVE })).toEqual(["TE Good One ARI final", "", "15.2"]);
+    expect(document.querySelector(".otl-range-line")).toBeNull();
+    // His points fill the scale (he is the only seat), and there is no tick: the projection
+    // is his score by now.
+    expect(sofar()?.getAttribute("data-tick")).toBe("false");
+    expect(sofar()?.style.getPropertyValue("--b")).toBe("100.0%");
+    expect(sofar()?.getAttribute("aria-hidden")).toBe("true");
     expect(under()).toBeUndefined();
   });
 
@@ -91,7 +102,8 @@ describe("a row of the best lineup", () => {
   });
 
   it("shows a real zero as his points", () => {
-    expect(row({ ...PLAYING, scored: 0 }, { live: LIVE })[1]).toBe("0.0 proj 20.3");
+    expect(row({ ...PLAYING, scored: 0 }, { live: LIVE })[2]).toBe("0.0 proj 20.3");
+    expect(sofar()?.style.getPropertyValue("--b")).toBe("0.0%");
   });
 
   it("tags an injury only while there is a choice to make", () => {
@@ -122,17 +134,32 @@ describe("a row of the best lineup", () => {
     expect(row(BEFORE, { best })[0]).toMatch(/^FLEX TE Good One/);
   });
 
-  it("has a range column only while a game is still to come", () => {
+  it("keeps the chart column once every game has started: points so far, not ranges", () => {
     const best = [{ slot: "TE", player: DONE }];
     row(DONE, { best, live: { ...LIVE, left: 0, opponentLeft: 0 } });
     const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
-    expect(heads).toEqual(["Slot and player", "Pts"]);
+    expect(heads).toEqual(["Slot and player", "Range", "Pts"]);
+    expect(document.querySelectorAll("tbody .otl-sofar")).toHaveLength(1);
     cleanup();
     row(DONE, { best: [...best, { slot: "FLEX", player: BEFORE }], live: LIVE });
-    // Drawn in the column on a computer and under the name on a phone; one shows at a time.
-    // The player whose game is over has neither: his points are what he scored.
-    expect(document.querySelectorAll("tbody .otl-range-bar")).toHaveLength(2);
+    // Before his game the range is drawn in the column on a computer and under the name on a
+    // phone; one shows at a time. The player whose game is over has his points in the column
+    // and nothing under his name.
+    expect(document.querySelectorAll("tbody .otl-range-bar")).toHaveLength(3);
     expect(document.querySelectorAll("tbody .otl-range-line")).toHaveLength(1);
+    expect(document.querySelectorAll("tbody .otl-sofar")).toHaveLength(1);
+  });
+
+  it("scales to a score above every likely range, so a big game stays on the chart", () => {
+    const big = { ...DONE, scored: 41, projected: 41 };
+    row(big, { best: [{ slot: "TE", player: big }], live: LIVE });
+    expect(sofar()?.style.getPropertyValue("--b")).toBe("100.0%");
+  });
+
+  it("draws nothing for one who sat his game out", () => {
+    const out = { ...DONE, scored: 0, injury: "Out" };
+    row(out, { best: [{ slot: "TE", player: out }], live: LIVE });
+    expect(sofar()).toBeNull();
   });
 
   it("an empty defender seat doesn't keep the range column", () => {
@@ -141,9 +168,13 @@ describe("a row of the best lineup", () => {
       { slot: "LB", player: null },
     ];
     row(DONE, { best, live: { ...LIVE, left: 0, opponentLeft: 0 } });
+    expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
+    cleanup();
+    // With nobody rated left to chart, there is no column.
+    const unrated = { ...DONE, unrated: true };
+    row(unrated, { best: [{ slot: "LB", player: unrated }, best[1]], live: LIVE });
     const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
     expect(heads).toEqual(["Slot and player", "Pts"]);
-    expect(document.querySelectorAll("tbody tr")).toHaveLength(1);
   });
 
   it("a defender we don't rate has no row, so his number is never shown as a name", () => {

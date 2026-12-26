@@ -122,6 +122,10 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-range-bar { position: relative; display: block; height: 10px; border-radius: var(--ot-radius-pill); }
 .otl-range-bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--a); width: calc(var(--b) - var(--a)); border-radius: var(--ot-radius-pill); background: var(--ot-other); }
 .otl-range-bar::after { content: ""; position: absolute; top: -4px; bottom: -4px; left: calc(var(--p) - 2px); width: 4px; border-radius: var(--ot-radius-pill); background: var(--ot-text); box-shadow: 0 0 0 2px var(--ot-surface); }
+/* A game that is on or over: from 0 to his points so far, and a thin tick at his projection. */
+.otl-sofar::before { left: 0; width: var(--b); }
+.otl-sofar::after { left: calc(var(--p) - 1px); width: 2px; background: var(--ot-text-2); }
+.otl-sofar[data-tick="false"]::after { content: none; }
 .otl-range-line { height: 4px; margin-top: 5px; background: var(--ot-raised); }
 .otl-range-line::after { top: -3px; bottom: -3px; left: calc(var(--p) - 1.5px); width: 3px; }
 .otl-range-scale { position: relative; display: block; height: 1.3em; }
