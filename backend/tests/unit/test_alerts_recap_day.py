@@ -9,16 +9,32 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from ontheclock import main
+from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.fair import current_turn
+from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push import recap_day
+from ontheclock.alerts_push.deadline_day import DeadlineAlerts
+from ontheclock.alerts_push.draft_day import DraftReminders
+from ontheclock.alerts_push.loop import AlertLoop
 from ontheclock.alerts_push.recap_day import RecapAlerts, Weekly
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery, Subscription
+from ontheclock.api import transactions
+from ontheclock.api.alerts import Alerts
+from ontheclock.config import Settings
+from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
+from ontheclock.transactions.report import Card
+from ontheclock.transactions.service import TransactionsNotReadyError
 from ontheclock.waivers.matchup import Slate
 
 ZONES = [f"Etc/GMT{offset:+d}" for offset in range(-10, 11)]
@@ -210,3 +226,60 @@ async def test_reads_that_hang_lose_no_message_and_nobody_behind_them(
     await alerts.tick(at(zone, 14, 9))
     await alerts.tick(at(zone, 14, 9, 1))
     assert len(fakes.sent) == 1
+
+
+async def test_a_recap_that_arrives_is_noted_as_use(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes, told = Fakes(store), list[int]()
+    alerts = fakes.alerts()
+    alerts.delivered = told.append
+    fakes.outcome = Delivery.FAILED
+    await alerts.tick(at(zone, 14, 9))
+    assert told == []
+    fakes.outcome = Delivery.SENT
+    await alerts.tick(at(zone, 14, 9, 5))
+    assert told == [1]
+
+
+@pytest.mark.parametrize("why", [TransactionsNotReadyError("no"), NotFoundError("gone")])
+async def test_a_league_that_cannot_be_told_is_read_once_an_hour(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch, why: Exception
+) -> None:
+    """The report card says "can't be graded" and "no such league" by raising: a whole
+    season was read again at every check, all Tuesday and Wednesday."""
+    zone, reads = "America/Chicago", list[str]()
+    on(store, zone)
+
+    class Cards:
+        async def report(self, league_id: str) -> Card:
+            reads.append(league_id)
+            raise why
+
+    monkeypatch.setattr(transactions, "get_service_of", lambda app: Cards())
+    fakes = Fakes(store)
+    readers = main._recap_readers(SimpleNamespace())  # type: ignore[arg-type]
+    alerts = RecapAlerts(store, fakes, fakes, readers, active=lambda _: True)  # type: ignore[arg-type]
+    for minutes in range(0, 180, 5):
+        await alerts.tick(at(zone, 14, 9) + timedelta(minutes=minutes))
+    assert len(reads) == 3
+
+
+def test_every_kind_of_message_notes_the_account_as_used(monkeypatch: pytest.MonkeyPatch) -> None:
+    built: list[AlertLoop] = []
+
+    def spy(loop: AlertLoop | None) -> contextlib.AbstractAsyncContextManager[None]:
+        if loop is not None:
+            built.append(loop)
+        return contextlib.nullcontext()
+
+    monkeypatch.setattr(alert_loop, "running", spy)
+    with TestClient(create_app(Settings(environment="test"))) as api:
+        app = cast(FastAPI, api.app)
+        app.state.alerts = Alerts(store=None, sender=None)  # type: ignore[arg-type]
+        main._alert_loop(app)
+    loop = built[-1]
+    assert loop.delivered is not None
+    for part in (loop.drafts, loop.recaps, loop.deadlines):
+        assert isinstance(part, (DraftReminders, RecapAlerts, DeadlineAlerts))
+        assert part.delivered is loop.delivered

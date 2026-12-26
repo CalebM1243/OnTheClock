@@ -1311,3 +1311,13 @@ async def test_only_a_real_grant_in_the_scope_lets_a_request_in(open_env: OpenEn
         assert await status(ConnectorGrant(caller)) == 200
         for imposter in (caller, {"caller": caller}, True, 1, "grant", object()):
             assert await status(imposter) == 401, imposter
+
+
+async def test_clearing_the_username_on_the_consent_page_forgets_it(open_env: OpenEnv) -> None:
+    async with open_env() as env:
+        account = env.accounts.account_for_google("google-sub-1", ADMIN_EMAIL)
+        for given, kept in (("me_user", "me_user"), ("", None)):
+            verifier = new_verifier()
+            code = await get_code(env, verifier, sleeper=given)
+            await token(env, **code_form(code, verifier))
+            assert env.store.sleeper(account.id) == kept

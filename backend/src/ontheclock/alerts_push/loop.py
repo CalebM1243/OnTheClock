@@ -67,6 +67,7 @@ from ontheclock.alerts_push.sunday import (
 from ontheclock.alerts_push.sunday import (
     UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
 )
+from ontheclock.alerts_push.turns import Turns
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.alerts_push.words import (
     AGE_LINE,
@@ -578,6 +579,8 @@ class AlertLoop:
         self.drafts = drafts
         self.deadlines = deadlines
         self.recaps = recaps
+        self._turns = Turns()
+        self._send_turns = Turns()
         self._no_lineup: set[tuple[int, str]] = set()
         """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
         self._pickup_left: dict[int, float] = {}
@@ -635,6 +638,7 @@ class AlertLoop:
 
         async def read(account: int, league: League) -> None:
             async with slot:
+                self._turns.begun(account)
                 try:
                     read = await self.readers[league.platform](account, league, slate)
                     got[account][_key(league)] = read  # the Saturday message uses it too
@@ -644,17 +648,17 @@ class AlertLoop:
 
         # One league of each account in turn, so an account with many slow leagues can't
         # use up the run before the others have had their first.
+        waiting = [(a, leagues[a]) for a in self._turns.order(sorted(leagues))]
         try:
             async with asyncio.timeout(READ_RUN_SECONDS):
                 for place in range(max((len(x) for x in leagues.values()), default=0)):
-                    await asyncio.gather(
-                        *(read(a, x[place]) for a, x in leagues.items() if place < len(x))
-                    )
+                    await asyncio.gather(*(read(a, x[place]) for a, x in waiting if place < len(x)))
         except TimeoutError:
             log.warning("phone alerts: the reads ran out of time; what was read is sent")
 
         async def finish(account: int) -> None:
             async with slot:
+                self._send_turns.begun(account)
                 try:
                     if due[account]:
                         await self._send(account, due[account])
@@ -667,7 +671,7 @@ class AlertLoop:
 
         try:
             async with asyncio.timeout(max(30.0, RUN_SECONDS - (loop.time() - started))):
-                await asyncio.gather(*(finish(a) for a in accounts))
+                await asyncio.gather(*(finish(a) for a in self._send_turns.order(sorted(accounts))))
         except TimeoutError:
             log.warning("phone alerts: the sending ran out of time")
 

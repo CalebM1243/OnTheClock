@@ -460,3 +460,18 @@ async def test_a_restart_does_not_read_every_league_at_once(
     assert max(reads) < most + each
     assert sum(reads) == leagues
     assert len({m["body"] for m in fakes.sent}) == len(fakes.sent) == accounts
+
+
+async def test_a_deadline_message_that_arrives_is_noted_as_use(
+    store: PushStore, fakes: Fakes
+) -> None:
+    on(store)
+    fakes.sleeper()
+    alerts, told = fakes.alerts(), list[int]()
+    alerts.delivered = told.append
+    fakes.outcome = Delivery.FAILED
+    await alerts.tick(at(20, 12))
+    assert told == []
+    fakes.outcome = Delivery.SENT
+    await alerts.tick(at(20, 12, 5))
+    assert told == [1]

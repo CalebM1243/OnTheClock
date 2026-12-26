@@ -281,6 +281,8 @@ class ConnectorAuth:
         return None if kept is None else kept.request
 
     def issue_code(self, request: AuthRequest, account: int, sleeper: str | None) -> str:
+        """``sleeper``: the username to keep, ``""`` to forget the one kept, ``None`` to
+        leave it."""
         code = secrets.token_urlsafe(32)
         with self._lock:
             self._prune()
