@@ -42,6 +42,7 @@ from ontheclock.privacy import ExclusionList
 from ontheclock.scouting.report import Leaguemate, ScoutingReport, build_report
 from ontheclock.sessions.history import HistorySettings
 from ontheclock.sessions.predictions import RoomListSource
+from ontheclock.shared_read import SharedReads
 
 log = logging.getLogger(__name__)
 
@@ -167,7 +168,7 @@ class ScoutingService:
         self._max = max_kept
         self._clock = clock
         self._kept: OrderedDict[str, tuple[float, ScoutingReport]] = OrderedDict()
-        self._making: dict[str, asyncio.Future[ScoutingReport]] = {}
+        self._making = SharedReads[ScoutingReport]()
 
     async def sleeper(self, league_id: str) -> ScoutingReport:
         """The report for a Sleeper league (raises the adapter's errors when the league
@@ -187,20 +188,10 @@ class ScoutingService:
         kept = self._kept.get(league_id)
         if kept is not None and self._clock() - kept[0] < self._keep:
             return kept[1]
-        making = self._making.get(league_id)
-        if making is not None:
-            return await asyncio.shield(making)
-        future: asyncio.Future[ScoutingReport] = asyncio.get_running_loop().create_future()
-        self._making[league_id] = future
-        try:
-            report = await make()
-        except BaseException as exc:
-            future.set_exception(exc)
-            future.exception()  # read here: nobody else may be waiting
-            raise
-        finally:
-            self._making.pop(league_id, None)
-        future.set_result(report)
+        return await self._making.get(league_id, lambda: self._make_and_keep(league_id))
+
+    async def _make_and_keep(self, league_id: str) -> ScoutingReport:
+        report = await make()
         self._kept[league_id] = (self._clock(), report)
         self._kept.move_to_end(league_id)
         while len(self._kept) > self._max:

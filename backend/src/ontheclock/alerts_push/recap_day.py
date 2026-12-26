@@ -91,12 +91,15 @@ class RecapAlerts:
         readers: dict[str, RecapReader],
         *,
         active: Callable[[int], bool],
+        delivered: Callable[[int], None] | None = None,
     ) -> None:
+        """``delivered``: told the account each time a message reaches a phone."""
         self.store = store
         self.sender = sender
         self.lines = lines
         self.readers = readers
         self.active = active
+        self.delivered = delivered
         self._turns = Turns()
         self._next: dict[tuple[int, str, str], datetime] = {}
         """When each league read lately may be read again (:data:`LOOK_AGAIN`). Forgotten
@@ -221,6 +224,8 @@ class RecapAlerts:
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        if Delivery.SENT in outcomes and self.delivered is not None:
+            await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
             # Nothing got through: leave it due, so the next check tries again.
             for item, _ in due:

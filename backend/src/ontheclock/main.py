@@ -743,15 +743,16 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
 
     # "Alert me for all my leagues": the card and the daily look find leagues with this.
     finder = AppFinder(service, espn_kept)
+    delivered = _delivered(app)
     reminders = DraftReminders(
         ready.store,
         ready.sender,
         AppDraftFinder(service, _espn_pages(app), time.time),
         active=active,
+        delivered=delivered,
     )
     app.state.alerts = replace(ready, finder=finder, drafts=reminders)
     yahoo = _yahoo_alert_reader(app, service, lines)
-    delivered = _delivered(app)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     espn_waivers = _espn_waiver_reader(app)
     return alert_loop.running(
@@ -789,6 +790,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                     "yahoo": yahoo_alerts.YahooDeadlines(yahoo, ready.store),
                 },
                 active=active,
+                delivered=delivered,
             ),
             recaps=RecapAlerts(
                 ready.store,
@@ -796,6 +798,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 lines,
                 {**_recap_readers(app), "yahoo": yahoo_alerts.YahooRecaps(yahoo)},
                 active=active,
+                delivered=delivered,
             ),
         )
     )

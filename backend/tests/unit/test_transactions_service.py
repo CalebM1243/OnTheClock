@@ -312,13 +312,13 @@ def test_fifty_drafts_are_kept() -> None:
     assert LEAGUE in service._drafts
 
 
-def test_a_cancelled_read_cancels_its_waiters_and_is_forgotten() -> None:
+def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     service = _service(_Client({}))
-    started = asyncio.Event()
+    started, release = asyncio.Event(), asyncio.Event()
 
     async def slow(league_id: str) -> Card:
         started.set()
-        await asyncio.sleep(60)
+        await release.wait()
         return Card((), (), 1)
 
     service._read = slow  # type: ignore[method-assign]
@@ -331,10 +331,9 @@ def test_a_cancelled_read_cancels_its_waiters_and_is_forgotten() -> None:
         first.cancel()
         with pytest.raises(asyncio.CancelledError):
             await first
-        with pytest.raises(asyncio.CancelledError):
-            await second
-        assert service._reading == {}
-        assert service._kept == {}
+        release.set()
+        card = await asyncio.wait_for(second, 5)
+        assert await service.report("1") is card  # and it is kept
 
     asyncio.run(run())
 

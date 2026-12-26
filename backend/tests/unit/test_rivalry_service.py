@@ -1,5 +1,5 @@
 """The rivalry service: its cache, its eviction, a read shared by concurrent callers,
-and what callers sharing a cancelled read get."""
+and what callers get when the one who started it leaves."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from typing import Any, cast
 
 import pytest
 
-from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.weeks import without_matchups
 from ontheclock.rivalry.service import (
@@ -93,7 +92,7 @@ async def test_concurrent_callers_share_one_read() -> None:
     assert results[0] is results[1] is results[2]
 
 
-async def test_callers_sharing_a_cancelled_read_get_an_error_not_a_cancel() -> None:
+async def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     gate = asyncio.Event()
     client, clock = FakeClient(gate), Clock()
     service = _service(client, clock)
@@ -104,10 +103,9 @@ async def test_callers_sharing_a_cancelled_read_get_an_error_not_a_cancel() -> N
     reader.cancel()
     with pytest.raises(asyncio.CancelledError):
         await reader
-    with pytest.raises(PlatformUnavailableError):
-        await asyncio.wait_for(waiter, 5)
     gate.set()
-    await asyncio.wait_for(service.report("7"), 5)  # a new read works
+    assert (await asyncio.wait_for(waiter, 5)).games
+    assert client.reads == ["7"]
 
 
 async def test_a_league_without_matchups_has_no_rivalries() -> None:

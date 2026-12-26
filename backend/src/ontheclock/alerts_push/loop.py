@@ -601,6 +601,7 @@ class AlertLoop:
         self.delivered = delivered
         """Told the account each time a notification of this loop reaches a phone."""
         self._turns = Turns()
+        self._send_turns = Turns()
         self._yahoo_turns = Turns()
         self._no_lineup: set[tuple[int, str]] = set()
         """Leagues read as best ball, where nobody sets a lineup. Forgotten by a restart."""
@@ -674,6 +675,7 @@ class AlertLoop:
 
         async def read(account: int, league: League) -> None:
             async with slot:
+                self._turns.begun(account)
                 try:
                     read = await self.readers[league.platform](account, league, slate)
                     got[account][_key(league)] = read  # the Saturday message uses it too
@@ -700,6 +702,7 @@ class AlertLoop:
 
         async def finish(account: int) -> None:
             async with slot:
+                self._send_turns.begun(account)
                 try:
                     await self._yahoo_saturdays(account, slate, apart[account], got[account])
                     await self._saturday(account, slate, due[account], got[account])
@@ -713,8 +716,9 @@ class AlertLoop:
             async with asyncio.timeout(max(30.0, RUN_SECONDS - (loop.time() - started))):
                 await asyncio.gather(*(send(a) for a in accounts if due[a]))
                 # People with a Yahoo league last: Yahoo is read one league at a time.
-                await asyncio.gather(*(finish(a) for a in accounts if not apart[a]))
-                await asyncio.gather(*(finish(a) for a in accounts if apart[a]))
+                turns = self._send_turns.order(sorted(accounts))
+                await asyncio.gather(*(finish(a) for a in turns if not apart[a]))
+                await asyncio.gather(*(finish(a) for a in turns if apart[a]))
         except TimeoutError:
             log.warning("phone alerts: the sending ran out of time")
 
@@ -1401,6 +1405,11 @@ class AlertLoop:
                 await self.tick()
             except Exception:  # a bug or a slow run must not end the loop for the season
                 log.exception("phone alerts: a run failed")
+            except asyncio.CancelledError:
+                me = asyncio.current_task()
+                if me is None or me.cancelling():
+                    raise  # the server is stopping
+                log.exception("phone alerts: a run failed")  # somebody else's cancellation
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
 
 

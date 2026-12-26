@@ -27,7 +27,7 @@ from ontheclock.alerts_push.draft_day import (
     merged,
     message,
 )
-from ontheclock.alerts_push.store import DraftNote, PushStore, Setting
+from ontheclock.alerts_push.store import DraftNote, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.sealing import DataKey
@@ -505,3 +505,64 @@ async def test_the_reads_stop_at_the_time_limit(
     await fakes.reminders().tick(at(zone, 28, 18))
     assert clock.time() - began < 2.5  # one read limit for each draft would be 5
     assert len(fakes.sent) == 1  # said from what was last read
+
+
+async def test_the_pick_is_still_told_when_only_a_league_has_the_username(
+    store: PushStore,
+) -> None:
+    """The daily look falls back on a watched league's username; so must the read just
+    before the message, or "You pick 4th" is lost."""
+    zone = "America/Chicago"
+    store.add(1, PHONE)
+    store.watch(1, League("sleeper", "1", "jo", zone=zone))
+    store.update_setting(
+        1, lambda s: Setting(chosen=False, drafts=True, username="", zone=zone), create=True
+    )
+    start = at(zone, 28, 19)
+
+    class Client:
+        async def get_raw_nfl_state(self) -> dict[str, str]:
+            return {"season": "2027"}
+
+        async def get_user(self, username: str) -> Any:
+            assert username == "jo"
+            return SimpleNamespace(user_id="7")
+
+        async def get_user_leagues(self, user_id: str, season: str) -> list[Any]:
+            return [
+                SimpleNamespace(
+                    sport="nfl", status="pre_draft", draft_id="91", league_id="1", name="Alpha"
+                )
+            ]
+
+        async def get_draft(self, draft_id: str, *, fresh: bool) -> Any:
+            return SimpleNamespace(
+                status="pre_draft",
+                start_time=int(start.timestamp() * 1000),
+                type="snake",
+                draft_order={"7": 4},
+            )
+
+    async def no_espn(account: int) -> list[tuple[KeptLeague, float]]:
+        return []
+
+    finder = AppDraftFinder(SimpleNamespace(client=Client()), no_espn, lambda: 0.0)  # type: ignore[arg-type]
+    fakes = Fakes(store)
+    reminders = DraftReminders(store, fakes, finder, active=lambda _: True)  # type: ignore[arg-type]
+    await reminders.tick(at(zone, 28, 18))
+    assert [m["body"] for m in fakes.sent] == ["Alpha. You pick 4th."]
+
+
+async def test_a_reminder_that_arrives_is_noted_as_use(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes, told = Fakes(store), list[int]()
+    fakes.drafts = [draft(at(zone, 28, 19))]
+    reminders = fakes.reminders()
+    reminders.delivered = told.append
+    fakes.outcome = Delivery.FAILED
+    await reminders.tick(at(zone, 28, 18))
+    assert told == []
+    fakes.outcome = Delivery.SENT
+    await reminders.tick(at(zone, 28, 18, 5))
+    assert told == [1]

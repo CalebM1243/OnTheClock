@@ -254,11 +254,14 @@ class DraftReminders:
         finder: DraftFinder,
         *,
         active: Callable[[int], bool],
+        delivered: Callable[[int], None] | None = None,
     ) -> None:
+        """``delivered``: told the account each time a message reaches a phone."""
         self.store = store
         self.sender = sender
         self.finder = finder
         self.active = active
+        self.delivered = delivered
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         """One per account: a look from the card and the round each read the records
         and write the whole list back."""
@@ -406,7 +409,9 @@ class DraftReminders:
         now: float,
         zone: str,
     ) -> None:
-        if not await deliver(self.store, self.sender, account, due, now, zone):
+        if not await deliver(
+            self.store, self.sender, account, due, now, zone, delivered=self.delivered
+        ):
             # Nothing got through: leave it due, so the next check tries again.
             await asyncio.to_thread(self.store.keep_drafts, account, before)
 

@@ -656,6 +656,34 @@ def _run_with_fake_waits(
     return sleeps
 
 
+async def test_a_cancellation_meant_for_someone_else_does_not_end_the_checks(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check that waits on work another caller gave up gets that caller's cancellation;
+    the server's own stop still ends the loop."""
+    world, ticks, again = World(store, both_sunday(), SUNDAY), 0, asyncio.Event()
+
+    async def tick() -> None:
+        nonlocal ticks
+        ticks += 1
+        if ticks == 1:
+            given_up = asyncio.get_running_loop().create_future()
+            given_up.cancel()
+            await given_up
+        again.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(alert_loop, "FIRST_DELAY_SECONDS", 0.0)
+    monkeypatch.setattr(alert_loop, "INTERVAL_SECONDS", 0.0)
+    monkeypatch.setattr(world.loop, "tick", tick)
+    running = asyncio.create_task(world.loop.run())
+    await asyncio.wait_for(again.wait(), 10)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert ticks == 2
+
+
 def test_run_keeps_checking_and_survives_a_failed_check(
     store: PushStore, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -732,3 +760,44 @@ def test_an_alert_that_reaches_a_phone_counts_as_use(
     world.loop.delivered = told.append
     world.run_to(SUNDAY - timedelta(minutes=35))
     assert sorted(set(told)) == noted
+
+
+def test_leagues_that_hang_do_not_keep_the_others_from_their_alert(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.2)
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+
+    async def read(account: int, league: League, _: Slate) -> Read:
+        if account == 40:
+            return Read(week(a_out(), ["A"]))
+        await asyncio.sleep(0.05)
+        return Read(failed=True)
+
+    world.loop.readers["sleeper"] = read
+    for n in range(1, 41):
+        store.add(n, device(f"p{n}"))
+        store.watch(n, League("sleeper", f"{n}00", "u"))
+    world.run_to(SUNDAY - timedelta(minutes=20))
+    assert [body for body in world.bodies if "Player A is out" in body]
+
+
+def test_waiver_reads_that_hang_do_not_keep_the_others_from_their_alert(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second half of a check, sending and the waiver reads, takes turns too."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    reached: list[int] = []
+
+    async def waivers(account: int, slate: Slate) -> None:
+        reached.append(account)
+        await asyncio.sleep(0.05 if account < 40 else 0)
+
+    for n in range(1, 41):
+        store.add(n, device(f"p{n}"))
+        store.watch(n, League("sleeper", f"{n}00", "u"))
+    monkeypatch.setattr(world.loop, "_waivers", waivers)
+    waited = asyncio.timeout
+    monkeypatch.setattr(asyncio, "timeout", lambda s: waited(0.2 if s and s > 60 else s))
+    world.run_to(SUNDAY - timedelta(minutes=20))
+    assert 40 in reached

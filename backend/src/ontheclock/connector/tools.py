@@ -35,6 +35,11 @@ ESPN_STALE_SECONDS = 3 * 3600.0
 """An ESPN read older than this is said to be old (the extension reads again every 30
 minutes while ESPN is open, 15 on game days)."""
 LINEUP_NOTES = 6
+CAN_BE_ADDED = {"now": "now", "claim": "by a waiver claim", "no": "not today"}
+"""The Waivers route's ``addable`` in words; anything else can't be told."""
+LOOK_AGAIN = "Look again Sunday at noon Eastern: late news often changes the moves."
+"""Said when the route gives a ``lookAgain`` (always the coming Sunday at
+:data:`~ontheclock.waivers.addable.SUNDAY_LOOK`)."""
 
 LeagueArg = Annotated[
     str | None,
@@ -331,7 +336,7 @@ async def _waiver_advice(ctx: Context, picked: Picked) -> dict[str, Any]:
                 "drop": player(m.get("drop")) or None,
                 "points_gained": _num(m.get("gain")),
                 "bid": m.get("bid"),
-                "cannot_add_because": clean(m.get("addable") or "", 200) or None,
+                "can_be_added": CAN_BE_ADDED.get(str(m.get("addable"))),
             }
             for m in _rows(d.get("moves"))
         ],
@@ -356,7 +361,7 @@ async def _waiver_advice(ctx: Context, picked: Picked) -> dict[str, Any]:
         "budget_left": d.get("budgetLeft"),
         "projections_at": d.get("projectionsAt"),
     }
-    notes = [clean(d["lookAgain"], 300)] if d.get("lookAgain") else []
+    notes = [LOOK_AGAIN] if d.get("lookAgain") else []
     if d.get("addsOff"):
         notes.append("This league has pickups switched off, so nobody can be added now.")
     elif not data["moves"]:
