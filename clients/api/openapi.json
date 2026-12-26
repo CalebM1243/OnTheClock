@@ -1750,6 +1750,144 @@
     "title": "CardTeamOut",
     "type": "object"
    },
+   "ClaimPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "ClaimPlayerOut",
+    "type": "object"
+   },
+   "ClaimResultOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "dropped": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClaimPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "player": {
+      "$ref": "#/components/schemas/ClaimPlayerOut"
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     },
+     "winnerBid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winnerbid"
+     },
+     "won": {
+      "title": "Won",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "player",
+     "won",
+     "bid",
+     "dropped",
+     "winner",
+     "winnerBid"
+    ],
+    "title": "ClaimResultOut",
+    "type": "object"
+   },
+   "ClaimResultsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "claims": {
+      "items": {
+       "$ref": "#/components/schemas/ClaimResultOut"
+      },
+      "minItems": 1,
+      "title": "Claims",
+      "type": "array"
+     },
+     "ranAt": {
+      "format": "date-time",
+      "title": "Ranat",
+      "type": "string"
+     },
+     "until": {
+      "format": "date-time",
+      "title": "Until",
+      "type": "string"
+     }
+    },
+    "required": [
+     "ranAt",
+     "until",
+     "claims"
+    ],
+    "title": "ClaimResultsOut",
+    "type": "object"
+   },
    "ClockOut": {
     "additionalProperties": false,
     "properties": {
@@ -13152,6 +13290,17 @@
        }
       ],
       "title": "Budgetleft"
+     },
+     "claims": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ClaimResultsOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "guillotine": {
       "anyOf": [

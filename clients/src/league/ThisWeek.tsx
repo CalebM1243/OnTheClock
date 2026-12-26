@@ -8,6 +8,7 @@ import { Problem, ProblemRow } from "../site/Problem";
 import { GoLink, type Go } from "./GoLink";
 import { KeepOnPhone } from "./KeepOnPhone";
 import { rememberKind } from "./kind";
+import { ClaimsLine } from "./ClaimsLine";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -467,6 +468,9 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
   );
 }
 
+const adviceIn = (loaded: Loaded | null): WaiverAdvice | null =>
+  loaded?.kind === "ok" ? loaded.advice : null;
+
 /** What stands in the whole tab's place, if anything. */
 function insteadOfWeek(props: Parameters<typeof goneCard>[0]) {
   return blocked(props.lineup, props.advice, props.onAgain) ?? goneCard(props);
@@ -716,6 +720,7 @@ export function ThisWeekView(props: {
           site={props.platform}
         />
       )}
+      <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
       <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
       {best !== null && <Underfoot {...props} w={w} />}

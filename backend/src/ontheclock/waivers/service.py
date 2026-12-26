@@ -30,6 +30,7 @@ from ontheclock.adapters.sleeper.projections import (
     rookie_season,
 )
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
+from ontheclock.adapters.sleeper.team_names import team_names_of
 from ontheclock.adapters.sleeper.whole import (
     NotWholeError,
     check_drafted,
@@ -52,6 +53,7 @@ from ontheclock.waivers.addable import (
     sunday_played,
 )
 from ontheclock.waivers.advice_inputs import AdviceInputs
+from ontheclock.waivers.claims import last_results
 from ontheclock.waivers.defenders import Defender, defenders_in
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
@@ -112,6 +114,7 @@ from ontheclock.waivers.stand_in import (
     projected,
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
+from ontheclock.waivers.team_advice import ClaimNews, TeamAdvice
 from ontheclock.waivers.wednesday import WednesdayStore
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
@@ -730,12 +733,55 @@ class WaiverService:
             league_id, username, refresh=refresh, lines=lines, owner=owner, leave_out=leave_out
         )
         advice = await self._advised(league_id, read)
+        return advice, await self._over(read, owner=owner, names=names)
+
+    async def team_advice(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+        owner: bool = False,
+    ) -> TeamAdvice:
+        """:meth:`advice`, and what the page says about the team beside it."""
+        read = await self.advice_inputs(
+            league_id, username, refresh=refresh, lines=lines, owner=owner
+        )
+        advice = await self._advised(league_id, read)
+        news = await self._claim_news(league_id, read, lines)
+        return TeamAdvice(advice, news, await self._over(read, owner=owner, names=True))
+
+    async def _over(self, read: AdviceInputs, *, owner: bool, names: bool) -> OverRoster | None:
         gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
         if gone or not extra_players(read.league, read.team):
-            return advice, None
+            return None
         if not names:
-            return advice, _count_alone(read.league, read.team)
-        return advice, await self._drops(read, owner=owner)
+            return _count_alone(read.league, read.team)
+        return await self._drops(read, owner=owner)
+
+    async def _claim_news(
+        self, league_id: str, read: AdviceInputs, lines: GameLines | None
+    ) -> ClaimNews | None:
+        """What became of the team's claims in the last run (issue #1715), from the
+        transactions the advice has just read: it asks Sleeper for none itself. The team
+        names, needed for a lost claim only, are kept a day by the client."""
+        roster, week = read.team.get("roster_id"), read.inputs["week"]
+        if lines is None or type(roster) is not int:
+            return None
+        # Sleeper files Wednesday's run under the week that has just ended.
+        kept = [self._moves_kept.get((league_id, n)) for n in (week - 1, week)]
+        moves = [move for found in kept if found is not None for move in found[0]]
+        now = lines.now()
+        found = last_results(moves, roster, _players(read.team), now)
+        if found is None:
+            return None
+        until = found.until(await self._week_times(lines, read.inputs["season"], week) or ())
+        if now >= until:
+            return None
+        lost = any(c.winner is not None for c in found.claims)
+        names = team_names_of(await self._league_users(league_id), read.rosters) if lost else {}
+        return ClaimNews(found, until, names, {**read.inputs["unlisted"], **read.inputs["players"]})
 
     async def over_roster(
         self,

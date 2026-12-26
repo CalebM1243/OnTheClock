@@ -377,6 +377,33 @@ export function waiverAdvice() {
     };
 }
 
+/** What became of the claims of Wednesday 16 December's run: one won, one lost, long names. */
+export function claimResults() {
+    const player = (playerId, name, position, team) => ({ playerId, name, position, team });
+    return {
+        ranAt: "2026-12-16T08:00:00Z",
+        until: "2026-12-17T20:00:00Z",
+        claims: [
+            {
+                player: player("11", "Marquez Valdes-Scantling", "WR", "KC"),
+                won: true,
+                bid: 11,
+                dropped: player("12", "Equanimeous St. Brown", "WR", "NO"),
+                winner: null,
+                winnerBid: null,
+            },
+            {
+                player: player("KC", "Kansas City Chiefs", "DEF", "KC"),
+                won: false,
+                bid: 5,
+                dropped: null,
+                winner: "The Longest Named Team In The County",
+                winnerBid: 14,
+            },
+        ],
+    };
+}
+
 /** A Sleeper keeper league read from the platform, and the keeper plan for it. */
 export function keeperLeague() {
     return {

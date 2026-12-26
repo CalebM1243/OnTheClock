@@ -8,8 +8,14 @@ export const WEEK_CSS = `
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-lastweek, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
+/* Your claims: one row that opens in place. */
+.ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
+.ots-frame details.otl-claims[open] { padding-bottom: var(--ot-space-4); }
+.ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
+.otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
+.ots-card.otl-claims .otl-note { margin: 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 /* The light is a layer of its own, so it can come up and go down: brighter while you lead, out while you are behind. */

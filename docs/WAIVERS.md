@@ -1311,6 +1311,15 @@ next three weeks fell 3.4 against the prior three, versus 1.7 for same-week adde
 0.8 for teams that added nobody (mostly teams with depth, which is what a small stake
 says). Descriptive, not causal: the groups differ in more than timing.
 
+**What became of your claims** (issue #1715, Sleeper only; `claims`, `waivers/claims.py`): This
+week says which of your claims in the last run went through and who got the others, until 36 hours
+after the run or the next kickoff. It comes from the transactions read for the lines above, so
+Sleeper is asked for nothing more (for a lost claim, once a day, for the team names). In 60
+finished leagues of 2025, Sleeper wrote the reason on every failed claim. Only "This player was
+claimed by another owner." beside another team's completed claim in the same run is called lost
+(876 of 1,282 failed claims). The rest are left out: no room on the roster, over the budget, a drop
+that has started playing, or no winner to be seen. The winner's bid was never the lower one.
+
 ## ESPN leagues
 
 ESPN needs the person's own login for a private league, so the server never reads ESPN
