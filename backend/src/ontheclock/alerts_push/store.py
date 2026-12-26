@@ -162,6 +162,9 @@ class Setting:
     kickoff: bool = True
     """With :attr:`waivers` and :attr:`recap`: what a league added later starts with."""
     recap: bool = False
+    yahoo_told: tuple[tuple[str, str, float], ...] = ()
+    """The reminders sent before a Yahoo draft: ``(hashed league tag, "day" or "hour",
+    when it was sent)``. Nothing Yahoo said is in it."""
 
 
 @dataclass(frozen=True)
@@ -752,6 +755,9 @@ class PushStore:
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
                 kickoff=bool(told.get("kickoff", True)),
                 recap=bool(told.get("recap", False)),
+                yahoo_told=tuple(
+                    (str(a), str(b), float(c)) for a, b, c in told.get("yahooTold", [])
+                ),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved setting can't be opened")
@@ -776,6 +782,7 @@ class PushStore:
                 "draftsLooked": setting.drafts_looked,
                 "kickoff": setting.kickoff,
                 "recap": setting.recap,
+                "yahooTold": [list(x) for x in setting.yahoo_told],
             },
         )
 
@@ -1004,6 +1011,9 @@ class PushStore:
         for league in self.leagues(account):
             if league.platform == platform:
                 self.unwatch(account, platform, league.league_id)
+        if platform == "yahoo" and self.setting(account).yahoo_told:
+            self.update_setting(account, lambda now: replace(now, yahoo_told=()))
+            self._erase()
 
     def drop_found(self, account: int) -> None:
         """Forget the leagues the switch found (the switch was turned off)."""

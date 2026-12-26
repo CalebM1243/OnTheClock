@@ -406,22 +406,39 @@ class DraftReminders:
         now: float,
         zone: str,
     ) -> None:
-        told = message(due, now, zone)
-        # Two messages for one time must not share a tag: the phone would keep only the later,
-        # without a sound. The league is named as the store hashes it.
-        first = min((note for _, note in due), key=lambda note: note.start)
-        told["tag"] += f"-{self.store.tag_of(first.platform, first.league_id)}"
-        payload = json.dumps(told, ensure_ascii=False).encode()
-        ttl = max(60, int(min(note.start for _, note in due) - now))
-        outcomes = []
-        for device in await asyncio.to_thread(self.store.devices, account):
-            outcome = await self.sender.send(device, payload, ttl=ttl)
-            outcomes.append(outcome)
-            if outcome is Delivery.GONE:
-                await asyncio.to_thread(self.store.remove, account, device.endpoint)
-        if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
+        if not await deliver(self.store, self.sender, account, due, now, zone):
             # Nothing got through: leave it due, so the next check tries again.
             await asyncio.to_thread(self.store.keep_drafts, account, before)
+
+
+async def deliver(
+    store: PushStore,
+    sender: Sender,
+    account: int,
+    due: list[tuple[str, DraftNote]],
+    now: float,
+    zone: str,
+    *,
+    delivered: Callable[[int], None] | None = None,
+) -> bool:
+    """Send the reminders due to the account's phones. ``False``: nothing got through and
+    it is worth another try."""
+    told = message(due, now, zone)
+    # Two messages for one time must not share a tag: the phone would keep only the later,
+    # without a sound. The league is named as the store hashes it.
+    first = min((note for _, note in due), key=lambda note: note.start)
+    told["tag"] += f"-{store.tag_of(first.platform, first.league_id)}"
+    payload = json.dumps(told, ensure_ascii=False).encode()
+    ttl = max(60, int(min(note.start for _, note in due) - now))
+    outcomes = []
+    for device in await asyncio.to_thread(store.devices, account):
+        outcome = await sender.send(device, payload, ttl=ttl)
+        outcomes.append(outcome)
+        if outcome is Delivery.GONE:
+            await asyncio.to_thread(store.remove, account, device.endpoint)
+    if Delivery.SENT in outcomes and delivered is not None:
+        await asyncio.to_thread(delivered, account)
+    return not outcomes or Delivery.SENT in outcomes or Delivery.FAILED not in outcomes
 
 
 class AppDraftFinder:

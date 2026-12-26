@@ -39,6 +39,7 @@ from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import places_of
+from ontheclock.api.yahoo_season import CONNECT_YAHOO, NOT_CONNECTED, accounts_of
 from ontheclock.domain.models import DomainModel
 
 log = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ class Alerts:
 
 
 class WatchedOut(DomainModel):
-    platform: Literal["sleeper", "espn"]
+    platform: Literal["sleeper", "espn", "yahoo"]
     league_id: str
     waivers: bool
     """Also alerted on Sunday about waiver moves."""
@@ -89,7 +90,7 @@ class WatchedOut(DomainModel):
 
 
 class LeftOutOut(DomainModel):
-    platform: Literal["sleeper", "espn"]
+    platform: Literal["sleeper", "espn", "yahoo"]
     league_id: str
     name: str
     """Other people's text, already cleaned."""
@@ -124,7 +125,7 @@ class KindIn(DomainModel):
 
 
 class LeaveIn(DomainModel):
-    platform: Literal["sleeper", "espn"]
+    platform: Literal["sleeper", "espn", "yahoo"]
     league_id: Annotated[str, Field(pattern=r"^\d{1,25}$")]
     out: bool
 
@@ -157,7 +158,7 @@ class AllOut(DomainModel):
 
 
 class LeagueIn(DomainModel):
-    platform: Literal["sleeper", "espn"]
+    platform: Literal["sleeper", "espn", "yahoo"]
     league_id: Annotated[str, Field(pattern=r"^\d{1,25}$")]
     username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
     time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
@@ -214,10 +215,14 @@ def _account(request: Request) -> Account | None:
     return caller.account if isinstance(caller, Caller) else None
 
 
+def _other(platform: str) -> Literal["sleeper", "yahoo"]:
+    return "yahoo" if platform == "yahoo" else "sleeper"
+
+
 def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
     return [
         WatchedOut(
-            platform="espn" if x.platform == "espn" else "sleeper",
+            platform="espn" if x.platform == "espn" else _other(x.platform),
             league_id=x.league_id,
             waivers=x.waivers,
             found=x.auto,
@@ -439,6 +444,9 @@ async def all_off(request: Request) -> DevicesOut:
 @router.post("/leagues", response_model=LeaguesOut)
 async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
     alerts, account = _ready(request)
+    if league.on and league.platform == "yahoo":
+        await _connected_yahoo(request, account.id)
+        league = league.model_copy(update={"username": ""})
     if league.on:
         kept = await asyncio.to_thread(_asked, alerts, account.id, league)
         if not await asyncio.to_thread(alerts.store.watch, account.id, kept):
@@ -447,11 +455,29 @@ async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
             )
         if await forget_if_deleted(request.app, account):
             raise HTTPException(status_code=401, detail="That account was deleted.")
+        if league.platform == "yahoo":
+            await _still_yahoo(request, alerts, account.id)
         await asyncio.to_thread(_include, alerts, account.id, league, True)
     else:
         await asyncio.to_thread(alerts.store.unwatch, account.id, league.platform, league.league_id)
         await asyncio.to_thread(_include, alerts, account.id, league, False)
     return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
+
+
+async def _connected_yahoo(request: Request, account: int) -> None:
+    """Alerts for a Yahoo league need the Yahoo switch on and Yahoo connected."""
+    yahoo = accounts_of(request)  # 404 while the switch is off for this caller
+    if await asyncio.to_thread(yahoo.connected_at, account) is None:
+        raise HTTPException(status_code=CONNECT_YAHOO, detail=NOT_CONNECTED)
+
+
+async def _still_yahoo(request: Request, alerts: Alerts, account: int) -> None:
+    """Disconnected while the league was being saved: it goes with the connection."""
+    try:
+        await _connected_yahoo(request, account)
+    except HTTPException:
+        await asyncio.to_thread(alerts.store.unwatch_platform, account, "yahoo")
+        raise
 
 
 @router.post("/devices", response_model=DevicesOut)

@@ -981,7 +981,7 @@ export interface LeagueIn {
   readonly kickoff: boolean | null;
   readonly leagueId: string;
   readonly on: boolean;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly recap: boolean | null;
   readonly timeZone: string;
   readonly username: string;
@@ -1031,13 +1031,13 @@ export interface LeaguesOut {
 export interface LeaveIn {
   readonly leagueId: string;
   readonly out: boolean;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
 }
 
 export interface LeftOutOut {
   readonly leagueId: string;
   readonly name: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
 }
 
 export interface LikelyPick {
@@ -2727,7 +2727,7 @@ export interface WatchedOut {
   readonly leagueId: string;
   readonly muted: boolean;
   readonly name: string;
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly recap: boolean;
   readonly waivers: boolean;
 }
