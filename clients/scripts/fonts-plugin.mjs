@@ -9,7 +9,7 @@
  * the drawn first screen's title waits for this one. Cut from the bold file with fonttools:
  * `pyftsubset barlow-condensed-700-v1.woff2 --text=<letters> --flavor=woff2
  * --layout-features=kern --no-hinting`. tests/fonts.test.ts says when a title needs a new cut. */
-export const TITLE_LETTERS = " .ABCDHKLMPSTWYacdefghiklnoprstuvwy";
+export const TITLE_LETTERS = " '.ABCDHKLMPSTWYacdefghiklnoprstuvwy";
 const TITLE_FILE = "barlow-condensed-title-v1.woff2";
 const FILES = { 600: "barlow-condensed-600-v1.woff2", 700: "barlow-condensed-700-v1.woff2" };
 

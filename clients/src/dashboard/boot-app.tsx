@@ -82,7 +82,7 @@ export function bootApp(host: HTMLElement): void {
               fetch: (url, init) => fetch(url, init),
               serverUrl: location.origin,
               token,
-              storage: localStorage,
+              storage: browserStore(),
               now: Date.now,
               league,
             }),

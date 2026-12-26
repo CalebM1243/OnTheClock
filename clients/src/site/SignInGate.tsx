@@ -1,6 +1,7 @@
 /** The one screen a page shows someone who isn't signed in (#1304): its title, then one
  * card that says what signing in gets them, with the sign-in button (or the access key
  * field where the server has no Google sign-in). Nothing else of the page is drawn. */
+import { browserStore } from "./browser-store";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
@@ -27,11 +28,7 @@ export function useSignedOut(token: string, asked: boolean, known = false): bool
 }
 
 function signedInBefore(): boolean {
-  try {
-    return wasSignedIn(window.localStorage);
-  } catch {
-    return false; // blocked storage
-  }
+  return wasSignedIn(browserStore());
 }
 
 /** Drawn where a part of a page learns the server wants a key: tells the page, which then

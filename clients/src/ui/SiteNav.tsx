@@ -8,6 +8,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { wasSignedIn } from "../site/signed-in-note";
@@ -220,20 +221,11 @@ export const BAR_PAGES: readonly (SiteLink | SiteSection)[] = [
   SITE_ACCOUNT,
 ];
 
-/** This browser's saved data, or none where it is blocked. */
-function saved(): Storage | null {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** Whether to put the dot beside Account: something big went in and What's new has not
  * been opened since (never on that page itself). */
 function useNews(): boolean {
   const [news] = useState(() => {
-    const store = typeof location === "undefined" ? null : saved();
+    const store = typeof location === "undefined" ? null : browserStore();
     if (store === null || location.pathname.startsWith("/app/new")) return false;
     return hasNews(store, new Date());
   });
@@ -282,7 +274,7 @@ const IN_SIGHT: ReadonlySet<string> = new Set(["/app/guide/", PROBLEM_HREF]);
  * first link that appears, which lies above the button that was pressed. */
 function useFold() {
   const [folds] = useState(() => {
-    const store = typeof location === "undefined" ? null : saved();
+    const store = typeof location === "undefined" ? null : browserStore();
     return store !== null && wasSignedIn(store);
   });
   const [open, setOpen] = useState(false);

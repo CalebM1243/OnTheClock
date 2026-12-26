@@ -194,7 +194,13 @@ describe("the Draft page after the draft (#1315)", () => {
   it.each(["pre_draft", "drafting"])(
     "doesn't call a %s keeper league's draft done, and offers it",
     async (status) => {
-      const read = readState({ status, hasPlayers: true, draftId: "900002", name: "Office" });
+      const read = readState({
+        status,
+        draftStatus: status,
+        hasPlayers: true,
+        draftId: "900002",
+        name: "Office",
+      });
       const store = after({ readLeague: () => Promise.resolve(read) });
       await openIt();
       expect(screen.queryByText("Your draft is done")).toBeNull();
