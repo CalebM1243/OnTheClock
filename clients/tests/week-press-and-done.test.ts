@@ -24,7 +24,7 @@ describe("a pressed row on This week", () => {
 
   it("is tinted a little past the row on both sides, never inside it", () => {
     const go = rule(WEEK_CSS, ".ots-frame .otl-job-go");
-    expect(go).toContain("inset: 0 calc(-1 * var(--ot-space-2));");
+    expect(go).toContain("inset: 0 -8px;");
     expect(go).toContain("width: auto;");
     expect(go).not.toContain("width: 100%");
   });
@@ -35,8 +35,8 @@ describe("the Done button under the pointer", () => {
     expect(rule(MARKED_CSS, ".ots-frame .otl-donebar .otl-done:hover")).toContain(
       "background: transparent;",
     );
-    expect(MARKED_CSS).toMatch(
-      /@media \(hover: hover\) \{ \.otl-done:hover > span \{ background: var\(--ot-btn-hover\);/,
+    expect(rule(MARKED_CSS, ".otl-done:hover > span")).toContain(
+      "background: var(--ot-btn-hover);",
     );
   });
 

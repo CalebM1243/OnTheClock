@@ -151,10 +151,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-card > .otl-note + .otl-jobs { margin-top: var(--ot-space-3); }
 .otl-jobs li + li { border-top: 1px solid var(--ot-line); }
 .ots-frame .otl-job { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
-/* Pressed, the row's tint stands a little past its words on both sides and keeps its size
-   (base.ts): a row shrunk like a button looks like a box that doesn't fit its card. */
-.ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0 calc(-1 * var(--ot-space-2)); width: auto; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }
-.otl-jobs > li:first-child > .otl-job > .otl-job-go { top: -6px; }
+.ots-frame .otl-job-go { position: absolute; z-index: 1; inset: 0 -8px; width: auto; min-height: 0; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; }
+.otl-jobs > li:first-child .otl-job-go { top: -6px; }
 .ots-frame .otl-job:has(> .otl-job-go:hover) .otl-job-title { text-decoration: underline; text-underline-offset: 3px; }
 .otl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--ot-space-3); min-height: 60px; box-sizing: border-box; }
 .otl-advice { padding: var(--ot-space-3) 0; }
