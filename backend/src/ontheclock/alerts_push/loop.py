@@ -636,6 +636,7 @@ class AlertLoop:
         accounts: list[int] = []
         leagues: dict[int, list[League]] = {}
         apart: dict[int, list[League]] = {}
+        named: set[tuple[int, str]] = set()
         for account in await asyncio.to_thread(self.store.listening):
             # One account that can't be read is skipped, never the whole round.
             try:
@@ -646,6 +647,7 @@ class AlertLoop:
                 log.exception("phone alerts: an account couldn't be read")
                 continue
             accounts.append(account)
+            named |= {(account, x.league_id) for x in found if x.platform == "yahoo"}
             on = [
                 x
                 for x in found
@@ -655,6 +657,8 @@ class AlertLoop:
             ]
             leagues[account] = [x for x in on if x.platform != "yahoo"]
             apart[account] = [x for x in on if x.platform == "yahoo"]
+        # A league no longer watched (Yahoo disconnected, the account gone) loses its name here.
+        self._yahoo_names = {k: name for k, name in self._yahoo_names.items() if k in named}
         await asyncio.gather(
             self._shared(slate, accounts, leagues, apart), self._apart(slate, apart)
         )

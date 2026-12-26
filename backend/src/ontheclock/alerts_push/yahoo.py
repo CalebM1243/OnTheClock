@@ -324,6 +324,8 @@ class YahooReader:
                     read = await self._week(accounts.person(account), league, slate)
         except YahooSignedOutError:
             return Read(missing=True, ended=True)
+        if await asyncio.to_thread(accounts.connected_at, account) != connected:
+            return Read()  # disconnected while it was read: nothing of it is kept or said
         # Also after a failure: what Yahoo did say isn't asked for again.
         self._read[key] = replace(
             held, nothing=read.week is None and not read.failed, read_at=asked
@@ -340,6 +342,7 @@ class YahooReader:
         key, week = (account, league.league_id), (slate.season, slate.week)
         if accounts is None or not self._allowed(account) or self._saturdays.get(key) == week:
             return Read()
+        self._saturdays = {k: at for k, at in self._saturdays.items() if at == week}
         self._saturdays[key] = week
         try:
             if await asyncio.to_thread(accounts.connected_at, account) is None:

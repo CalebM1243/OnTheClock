@@ -341,6 +341,34 @@ def test_a_league_yahoo_cant_find_is_asked_for_once(store: PushStore) -> None:  
     assert yahoo.reads == 1
 
 
+def test_disconnected_while_it_was_read_says_and_keeps_nothing(store: PushStore) -> None:  # noqa: F811
+    world, yahoo = made(store, timedelta(minutes=40))
+    lineups = yahoo.lineup
+
+    async def lineup(*asked: Any) -> LineupWeek:
+        found = await lineups(*asked)
+        yahoo.connected = None
+        store.unwatch_platform(1, "yahoo")
+        return found
+
+    yahoo.lineup = lineup  # type: ignore[method-assign]
+    world.run_to(SUNDAY - timedelta(minutes=35))
+    assert yahoo.reads == 1
+    assert world.sent == []
+    assert yahoo.reader._read == {}
+
+
+def test_a_leagues_name_goes_with_the_connection(store: PushStore) -> None:  # noqa: F811
+    world, yahoo = made(store, timedelta(minutes=40))
+    yahoo.week = replace(yahoo.week, league_name="Alpha")
+    world.run_to(SUNDAY - timedelta(minutes=35))
+    assert world.loop._yahoo_names == {(1, LEAGUE.league_id): "Alpha"}
+    yahoo.connected = None
+    store.unwatch_platform(1, "yahoo")
+    world.run_to(SUNDAY - timedelta(minutes=25))
+    assert world.loop._yahoo_names == {}
+
+
 def test_what_was_read_goes_with_the_connection(store: PushStore) -> None:  # noqa: F811
     world, yahoo = made(store, timedelta(minutes=40))
 
