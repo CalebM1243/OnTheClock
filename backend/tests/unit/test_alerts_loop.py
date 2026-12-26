@@ -21,7 +21,7 @@ from ontheclock.alerts_push.loop import AlertLoop, Read, due_kickoffs
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
+from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek, Playoffs
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Slate, next_slate
@@ -444,6 +444,32 @@ def test_a_team_knocked_out_gets_nothing(store: PushStore) -> None:
     world.watch("1", Read(week(a_out(), ["A"], out=True)))
     world.watch("2", Read())  # season over, or the team is gone
     world.run_to(SUNDAY)
+    assert world.sent == []
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_knocked_out_team_isnt_sent_to_look_at_a_lineup_when_sleeper_fails(
+    store: PushStore, restarted: bool
+) -> None:
+    day = slate(BUF=SUNDAY, SF=LATE)
+    world = World(store, day, SUNDAY - timedelta(minutes=80))
+    # A guillotine league takes the knocked-out team's players away.
+    world.watch("1", Read(week([], ["A"], out=True)))
+    world.run_to(SUNDAY)
+    if restarted:
+        world = World(store, day, SUNDAY + timedelta(minutes=5))
+    world.reads["1"] = Read(failed=True)
+    world.run_to(LATE)
+    assert world.sent == []
+
+
+def test_a_bye_week_isnt_worth_a_look_when_sleeper_fails(store: PushStore) -> None:
+    world = World(store, slate(BUF=SUNDAY, SF=LATE), SUNDAY - timedelta(minutes=80))
+    team = week([player("A", "SF", 12.0, "Out")], ["A"])
+    world.watch("1", Read(replace(team, playoffs=Playoffs("quarterfinals", "bye", False))))
+    world.run_to(SUNDAY)
+    world.reads["1"] = Read(failed=True)
+    world.run_to(LATE)
     assert world.sent == []
 
 
