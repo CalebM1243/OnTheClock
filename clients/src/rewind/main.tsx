@@ -5,6 +5,7 @@ import { STATS_CSS } from "../stats/styles";
 import { RewindApp } from "./RewindApp";
 import { REWIND_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -14,7 +15,7 @@ if (host !== null) {
   mountPage(
     <RewindApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
     />,
     host,

@@ -42,7 +42,8 @@ import { forgetPast, freshLast, lastAlone, loadLast, loadPast, saveLast } from "
 import { DraftLater } from "./PanelLater";
 import { useHeadingAfter } from "./place";
 import { useSender } from "./sender";
-import { KeyForm } from "../site/KeyForm";
+import { KeyForm, SignInRanOut } from "../site/KeyForm";
+import { askAccountAgain } from "../site/account-probe";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
@@ -173,6 +174,8 @@ function useKeyedClient(props: PracticeAppProps): {
       fetch: async (url, init) => {
         const answer = await props.fetch(url, init);
         if (answer.status === 401 || answer.status === 403) setRefused(true);
+        // The sign-in may have run out since the page asked who is here.
+        if (answer.status === 401 && token === "") void askAccountAgain();
         return answer;
       },
       baseUrl: props.serverUrl,
@@ -569,6 +572,7 @@ function SetupScreen(props: {
             })}
       />
       <div class="otp-setup-wrap">
+        <SignInRanOut />
         {props.children}
         {props.hideForm === true ? null : (
           <>

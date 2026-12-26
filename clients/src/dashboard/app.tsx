@@ -34,7 +34,7 @@ import type { ByHandOffer, Refind } from "../core/view";
 import { LivePanel } from "../ui/LivePanel";
 import { DraftPlayers } from "../player/draft-players";
 import { SiteFooter } from "../ui/SiteNav";
-import { GoogleOrKey } from "../site/KeyForm";
+import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import type { Readings } from "../site/draft-reading";
 import { startHref } from "../site/account-probe";
@@ -56,7 +56,7 @@ import {
   type TextStore,
 } from "./remembered";
 import { signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
-import { SIGNED_IN_NOTE } from "../site/signed-in-note";
+import { wasSignedIn } from "../site/signed-in-note";
 import { liveBoard } from "./live-board";
 import { keepScreenOn } from "./wakelock";
 
@@ -213,7 +213,7 @@ function Who(props: {
   readonly onSignOut: () => void;
 }): JSX.Element {
   const { account } = props;
-  const before = !!props.storage.getItem(SIGNED_IN_NOTE);
+  const before = wasSignedIn(props.storage);
   // Who is here couldn't be asked, and somebody was, last time (#1548).
   if (account === null && props.kept === "" && before) return <Unread />;
   if (account === undefined && props.token === "") {
@@ -238,9 +238,12 @@ function Who(props: {
   }
   if (account?.google === true) {
     return (
-      <GoogleOrKey href={signInHref(props.draftId, props.leagueId)}>
-        <TokenField token={props.token} onInput={props.onToken} />
-      </GoogleOrKey>
+      <>
+        <SignInRanOut />
+        <GoogleOrKey href={signInHref(props.draftId, props.leagueId)}>
+          <TokenField token={props.token} onInput={props.onToken} />
+        </GoogleOrKey>
+      </>
     );
   }
   return <TokenField token={props.token} onInput={props.onToken} />;

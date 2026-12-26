@@ -6,6 +6,7 @@ import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { CheatSheetApp } from "./CheatSheetApp";
 import { CHEATSHEET_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -15,7 +16,7 @@ if (host !== null) {
   mountPage(
     <CheatSheetApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       loadTags={(token) =>
         fetchTags(

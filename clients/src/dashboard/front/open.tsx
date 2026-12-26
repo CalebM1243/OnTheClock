@@ -6,6 +6,7 @@ import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
 import { noteSignedIn } from "./stranger";
 import { mountPage } from "../../site/Guard";
+import { browserStore } from "../../site/browser-store";
 
 /** Shown when the draft page can't be fetched: what happened, and a way to try again. */
 function failed(): HTMLElement {
@@ -43,11 +44,11 @@ export function openFront(host: HTMLElement): void {
     <Front
       picture="front-panel.jpg"
       onSignedIn={() => {
-        noteSignedIn(localStorage, true);
+        noteSignedIn(browserStore(), true);
         void toApp();
       }}
       onKey={(token) => {
-        saveRemembered(localStorage, { ...loadRemembered(localStorage), token });
+        saveRemembered(browserStore(), { ...loadRemembered(browserStore()), token });
         void toApp();
       }}
     />,

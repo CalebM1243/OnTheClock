@@ -10,6 +10,7 @@ import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -30,7 +31,7 @@ if (host !== null) {
     <PicturesFrom platform="sleeper">
       <PracticeApp
         serverUrl={location.origin}
-        storage={localStorage}
+        storage={browserStore()}
         fetch={(url, init) => fetch(url, init)}
         leagueFromAddress={new URLSearchParams(location.search).get("league")}
         espnFromAddress={new URLSearchParams(location.search).get("espn")}

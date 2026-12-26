@@ -4,6 +4,7 @@ import { STATS_CSS } from "../stats/styles";
 import { AccountApp } from "./AccountApp";
 import { ACCOUNT_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -13,7 +14,7 @@ if (host !== null) {
   mountPage(
     <AccountApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       alertsFetch={(url, init) => fetch(url, init)}
     />,

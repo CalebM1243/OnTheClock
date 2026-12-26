@@ -5,6 +5,7 @@ import { STATS_CSS } from "../stats/styles";
 import { ProblemApp } from "./ProblemApp";
 import { PROBLEM_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -14,7 +15,7 @@ if (host !== null) {
   mountPage(
     <ProblemApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       search={location.search}
       userAgent={navigator.userAgent}

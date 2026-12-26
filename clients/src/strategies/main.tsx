@@ -3,6 +3,7 @@ import type { Strategies } from "../core/api.gen";
 import { drawnData, start } from "../site/drawn";
 import { guarded } from "../site/Guard";
 import { StrategiesApp } from "./StrategiesApp";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -12,7 +13,7 @@ if (host !== null) {
       <StrategiesApp
         drawn={drawnData() as Strategies | null}
         serverUrl={location.origin}
-        storage={localStorage}
+        storage={browserStore()}
         fetch={(url, init) => fetch(url, init)}
       />,
     ),

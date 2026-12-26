@@ -10,6 +10,7 @@ import { PicturesFrom } from "../ui/pics";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { TryApp } from "./TryApp";
 import { TRY_CSS } from "./styles";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -17,7 +18,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + PLAYER_PIC_CSS + TRY_CSS;
   document.head.append(style);
   // Only read, for the owner trying the page before it opens: nothing is ever stored.
-  const { token } = loadRemembered(localStorage);
+  const { token } = loadRemembered(browserStore());
   render(
     guarded(
       <PicturesFrom platform="sleeper">

@@ -106,14 +106,18 @@ function failureWords(
 /** What a fill or read says. When the server wants a key, Sign in with Google is offered
  * too (when the server has it on), as on the other pages. */
 export function Said(props: { readonly message: string }): JSX.Element | null {
+  const probe = useAccountProbe();
+  const onPractice = currentPath().startsWith("/app/practice/");
   // Practice's own Start button is its sign-in: one button to a page.
-  const google = useAccountProbe()?.google === true && !currentPath().startsWith("/app/practice/");
+  const google = probe?.google === true && !onPractice;
+  const atStart =
+    props.message === KEY_WORDS && probe?.google === true && !probe.signedIn && onPractice;
   if (props.message === "") return null;
   const href = googleStartHref(currentPath());
   return (
     <>
       <p class="ots-league-note" role="status">
-        {props.message}
+        {atStart ? "Press Sign in and start to read your league." : props.message}
       </p>
       {props.message === KEY_WORDS && google ? <GoogleButton href={href} /> : null}
     </>

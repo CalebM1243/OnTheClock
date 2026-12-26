@@ -8,7 +8,34 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { GoogleButton } from "../ui/GoogleButton";
-import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
+import {
+  currentPath,
+  googleStartHref,
+  signInEnded,
+  useAccountProbe,
+  useProbeState,
+} from "./account-probe";
+
+/** What a page says where the sign-in ran out (#1550): the same words everywhere. */
+export function EndedWords(props: { readonly more?: string }): JSX.Element {
+  return (
+    <p role="status">
+      Your sign-in ended. Sign in again to carry on.
+      {props.more}
+    </p>
+  );
+}
+
+/** Over a form that works signed out, for someone whose sign-in ran out. */
+export function SignInRanOut(): JSX.Element | null {
+  useProbeState(); // drawn again when the answer arrives; `signInEnded` is false until then
+  return signInEnded() ? <EndedWords /> : null;
+}
+
+/** Google sign-in needs its cookie: say so rather than go round and come back signed out. */
+export const NO_COOKIES =
+  "Your browser blocks cookies, so Google sign-in can't work here. An access key works until " +
+  "you close this page.";
 
 /** Sign in with Google first, the access key folded under it. Used by every page that
  * offers both, the draft page's setup included. */
@@ -77,11 +104,12 @@ export function KeyForm(props: {
         <>
           {props.bare !== true && (
             <p>
-              {open
+              {open || signInEnded()
                 ? "Sign in to use this page."
                 : "This page is open to invited users. Sign in with the Google account you were invited with."}
             </p>
           )}
+          {!navigator.cookieEnabled && <p class="otd-problem">{NO_COOKIES}</p>}
           <GoogleOrKey href={googleStartHref(currentPath())} open={props.wrongKey}>
             <>
               {field}

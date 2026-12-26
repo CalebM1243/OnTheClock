@@ -46,7 +46,7 @@ export function sleeperUserOf(store: Pick<Store, "getItem">): string | null {
   }
 }
 
-const sameSource = (a: Source, b: Source): boolean =>
+export const sameSource = (a: Source, b: Source): boolean =>
   a.kind === b.kind && (a.kind === "typed" || (b.kind !== "typed" && a.id === b.id));
 
 /** The league the League page has chosen now, as a source (typed when there is none). */

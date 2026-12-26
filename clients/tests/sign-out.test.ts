@@ -140,7 +140,8 @@ describe("signing out", () => {
     store.setItem(REMEMBERED_KEY, JSON.stringify({ token: "otc_secret" }));
     store.setItem("somebody.else", "kept");
     forgetOnDevice(store);
-    expect([...store.data.keys()]).toEqual(["somebody.else"]);
+    // The count of forgettings stays: it says nothing about anyone.
+    expect([...store.data.keys()]).toEqual(["somebody.else", "ontheclock.forgotten.v1"]);
     expect(SAVED_LEAGUE_KEYS).toContain("ontheclock.practice.v1");
     expect(SAVED_LEAGUE_KEYS).toContain("ontheclock.practice.hand.v1");
   });
@@ -154,6 +155,11 @@ const HARMLESS: readonly string[] = [
   "ontheclock.practice.before-sign-in.v1",
   // The colour choice says nothing about who used the browser.
   "ontheclock.theme.v1",
+  // The open League tab's name over a sign-in (session storage), and the storage probe.
+  "ontheclock.league.return",
+  "ontheclock.probe",
+  // How many times a person was forgotten here: other windows compare it.
+  "ontheclock.forgotten.v1",
   // Whether this device buzzes or sounds on a turn (#1346), and a choice about share
   // pictures on it (#1179): about the device, not a league.
   "ontheclock.turnsignal.v1",
