@@ -69,8 +69,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
     };
   }, [fetch, serverUrl, token, attempt, deleted]);
 
-  const [changes, setChanges] = useState(0);
-  const alerts = useAlerts(props, token, loaded?.kind === "ok" && deleted === null, changes);
+  const { alerts, changed } = useAlerts(props, token, loaded?.kind === "ok" && deleted === null);
 
   const { stuck, signOut } = useSignOut(storage, () => {
     setToken("");
@@ -108,7 +107,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
           <Body
             loaded={loaded}
             alerts={alerts}
-            settings={alertsCard(props, token, () => setChanges((n) => n + 1))}
+            settings={alertsCard(props, token, changed)}
             onSignOut={signOut}
             // Only a Google sign-in can: someone here with an access key isn't offered it.
             onOthers={token === "" ? () => signOutOthers(fetch, serverUrl, "") : null}
@@ -191,8 +190,8 @@ function useAlerts(
   props: AccountAppProps,
   token: string,
   wanted: boolean,
-  changes: number,
-): LoadedAlerts | null {
+): { alerts: LoadedAlerts | null; changed: () => void } {
+  const [changes, setChanges] = useState(0);
   const { serverUrl, fetch } = props;
   const [alerts, setAlerts] = useState<LoadedAlerts | null>(null);
   useEffect(() => {
@@ -208,7 +207,7 @@ function useAlerts(
       live = false;
     };
   }, [fetch, serverUrl, token, wanted, changes]);
-  return alerts;
+  return { alerts, changed: () => setChanges((n) => n + 1) };
 }
 
 function Body(props: {

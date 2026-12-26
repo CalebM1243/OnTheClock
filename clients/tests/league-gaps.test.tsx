@@ -44,7 +44,7 @@ const DEVICE: Device = {
 function alertsServer(leagues: readonly object[]) {
   const status = { available: true, reason: null, publicKey: KEY, devices: 1, leagues };
   const fetch: LeagueFetch = (_url, init) => {
-    const body = init.method === "POST" ? {} : status;
+    const body = init.method === "POST" ? { kept: true } : status;
     return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
   };
   return fetch;
@@ -85,7 +85,7 @@ async function watched(
 }
 
 describe("phone alerts say which league they are on for", () => {
-  const SLEEPER = { platform: "sleeper", leagueId: "111111", waivers: false };
+  const SLEEPER = { platform: "sleeper", leagueId: "111111", waivers: false, kickoff: true };
 
   it("is on only when the platform and the number both match", async () => {
     expect(await watched([SLEEPER], "sleeper", "111111")).toBe(true);
@@ -97,8 +97,8 @@ describe("phone alerts say which league they are on for", () => {
 
   it("finds the league among several the server watches", async () => {
     const others = [
-      { platform: "espn", leagueId: "111111", waivers: false },
-      { platform: "sleeper", leagueId: "999999", waivers: false },
+      { platform: "espn", leagueId: "111111", waivers: false, kickoff: true },
+      { platform: "sleeper", leagueId: "999999", waivers: false, kickoff: true },
     ];
     expect(await watched([...others, SLEEPER], "sleeper", "111111")).toBe(true);
     expect(await watched(others, "sleeper", "111111")).toBe(false);
