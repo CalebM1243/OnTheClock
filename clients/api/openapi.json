@@ -3295,6 +3295,13 @@
       ],
       "title": "Name"
      },
+     "pictures": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Pictures",
+      "type": "object"
+     },
      "readAt": {
       "format": "date-time",
       "title": "Readat",
@@ -10947,6 +10954,20 @@
     "title": "SleeperLeagueFormat",
     "type": "object"
    },
+   "SleeperTeamPictures": {
+    "additionalProperties": false,
+    "properties": {
+     "pictures": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Pictures",
+      "type": "object"
+     }
+    },
+    "title": "SleeperTeamPictures",
+    "type": "object"
+   },
    "SleeperUserLeague": {
     "additionalProperties": false,
     "properties": {
@@ -18570,6 +18591,50 @@
     "summary": "Sleeper Matchup",
     "tags": [
      "lineup"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/pictures": {
+   "get": {
+    "description": "The league's team pictures, for the circles beside team names. A read that fails\ngives none: the circles keep their letters.",
+    "operationId": "sleeper_team_pictures_api_v1_sleeper_leagues__league_id__pictures_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperTeamPictures"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Team Pictures",
+    "tags": [
+     "waivers"
     ]
    }
   },

@@ -1009,6 +1009,10 @@ class WaiverService:
             return False
         return finite_numbers(league.get("settings")).get("disable_adds") == 1
 
+    async def league_users(self, league_id: str) -> object:
+        """:meth:`_league_users`, for the team pictures."""
+        return await self._league_users(league_id)
+
     async def _league_users(self, league_id: str) -> object:
         """The league's members (the client keeps them a day); ``None`` when unreadable:
         only the team names come from it, never worth failing the page for."""

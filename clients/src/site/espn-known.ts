@@ -21,6 +21,8 @@ import {
 export interface EspnKnown {
   readonly leagueId: string;
   readonly name: string | null;
+  /** The person's own team's name; null or absent when ESPN's read doesn't say. */
+  readonly yourTeam?: string | null;
   readonly teams: number | null;
   readonly slots: EspnLeagueKept["slots"];
   /** ESPN's draft spot for the person: null until ESPN sets a whole order (and always for
@@ -62,6 +64,7 @@ function fromPractice(raw: unknown): EspnKnown | null {
   return {
     leagueId: raw.leagueId,
     name: orNull(raw.name, isText),
+    yourTeam: orNull(raw.yourTeam, isText),
     teams: orNull(raw.teams, isWhole),
     slots: isRecord(raw.slots) ? raw.slots : {},
     draftSlot: orNull(raw.draftSlot, isWhole),

@@ -151,7 +151,8 @@ server sends only data.)
 - Authentication information: **yes** (the sign-in session the extension keeps;
   never a Sleeper or ESPN password or cookie).
 - Website content: **yes** (draft boards, rosters, weekly lineups and points, player lists,
-  team names, trades, pickups and standings on Sleeper and ESPN fantasy football pages; the
+  team names, team picture addresses, trades, pickups and standings on Sleeper and ESPN
+  fantasy football pages; the
   privacy policy lists each read, and docs/DATA_MAP.md what the server does with it).
 - "Report a problem" (optional, only when a person presses it): the text they write plus the
   page, app version, browser and window size shown above the Send button, and the account

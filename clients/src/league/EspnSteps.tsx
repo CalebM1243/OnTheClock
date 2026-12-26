@@ -48,6 +48,16 @@ function useLookOnReturn(onLook: () => void): void {
   }, []);
 }
 
+/** The one step left for someone whose league came from the extension before. */
+function OpenStep(): JSX.Element {
+  return (
+    <li>
+      <strong>Open your league on ESPN</strong>
+      <span>Your team or the league home. A few seconds later it is here too.</span>
+    </li>
+  );
+}
+
 function Steps(props: {
   readonly phone: boolean;
   /** Safari or Firefox: the button to get the extension is not the thing to press. */
@@ -74,15 +84,29 @@ function Steps(props: {
         <strong>Sign in to it</strong>
         <span>With the same Google account as here.</span>
       </li>
-      <li>
-        <strong>Open your league on ESPN</strong>
-        <span>Your team or the league home. A few seconds later it is here too.</span>
-      </li>
+      <OpenStep />
     </ol>
   );
 }
 
-function SendToComputer(): JSX.Element {
+/** The last step alone, and the full steps a tap away for another computer. */
+function Returning(props: { readonly phone: boolean; readonly other: boolean }): JSX.Element {
+  const [all, setAll] = useState(false);
+  if (all) return <Steps phone={props.phone} other={props.other} />;
+  return (
+    <>
+      <ol class="otl-set-steps">
+        <OpenStep />
+      </ol>
+      <button type="button" class="ot-btn" data-kind="quiet" onClick={() => setAll(true)}>
+        Set up another computer
+      </button>
+    </>
+  );
+}
+
+/** Passes the extension page's link on, and says how that went. */
+function SendLink(): JSX.Element {
   const [said, setSaid] = useState("");
   const share =
     typeof navigator.share === "function"
@@ -91,9 +115,6 @@ function SendToComputer(): JSX.Element {
   const copy = copier();
   return (
     <>
-      <p class="otl-start-say">
-        <strong>ESPN needs a computer, once.</strong> After that your league is on this phone too.
-      </p>
       <button
         type="button"
         class="ot-btn"
@@ -111,19 +132,42 @@ function SendToComputer(): JSX.Element {
   );
 }
 
+function SendToComputer(props: { readonly returning: boolean }): JSX.Element {
+  return (
+    <>
+      <p class="otl-start-say">
+        {props.returning ? (
+          <>
+            <strong>Open your league on your computer.</strong> Then it is on this phone too.
+          </>
+        ) : (
+          <>
+            <strong>ESPN needs a computer, once.</strong> After that your league is on this phone
+            too.
+          </>
+        )}
+      </p>
+      <SendLink />
+    </>
+  );
+}
+
 export function EspnSteps(props: {
   readonly onLook: () => void;
+  /** This browser has had an ESPN league before: the extension is set up. */
+  readonly returning?: boolean;
   /** Tests say which; the browser's own answer by default. */
   readonly phone?: boolean;
   /** Tests say which: Safari or Firefox on a computer. */
   readonly chrome?: boolean;
 }): JSX.Element {
+  const returning = props.returning === true;
   const phone = props.phone ?? onPhone();
   const other = !phone && (props.chrome ?? inOtherBrowser());
   useLookOnReturn(props.onLook);
   return (
     <div class="otl-espn">
-      {phone ? <SendToComputer /> : null}
+      {phone ? <SendToComputer returning={returning} /> : null}
       {phone ? <h3>On the computer</h3> : null}
       {other ? (
         <NeedsChrome
@@ -132,7 +176,11 @@ export function EspnSteps(props: {
           copy={copier()}
         />
       ) : null}
-      <Steps phone={phone} other={other} />
+      {returning ? (
+        <Returning phone={phone} other={other} />
+      ) : (
+        <Steps phone={phone} other={other} />
+      )}
       <p class="otl-espn-look">
         <span>{phone ? "Done on the computer?" : "This page looks again when you come back."}</span>
         <button type="button" class="ot-btn" onClick={props.onLook}>

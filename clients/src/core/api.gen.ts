@@ -607,6 +607,7 @@ export interface EspnLeagueKept {
   readonly guillotine: boolean;
   readonly leagueId: string;
   readonly name: string | null;
+  readonly pictures: Readonly<Partial<Record<string, string>>>;
   readonly readAt: string;
   readonly season: number;
   readonly seasonOver: boolean;
@@ -2057,6 +2058,10 @@ export interface SleeperLeagueFormat {
   readonly hasPlayers: boolean | null;
   readonly name: string | null;
   readonly status: string | null;
+}
+
+export interface SleeperTeamPictures {
+  readonly pictures: Readonly<Partial<Record<string, string>>>;
 }
 
 export interface SleeperUserLeague {

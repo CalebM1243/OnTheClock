@@ -10,6 +10,8 @@ import { AgainButton } from "../site/AgainButton";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { keptEspnLeague } from "../site/espn-names";
+
 import type { LineupOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
@@ -282,7 +284,7 @@ function Gone(props: { readonly work: Work; readonly lineup: LineupOut }): JSX.E
   const out = week === null ? "Your team is out" : `Out in week ${week}`;
   return (
     <div class="ola-match">
-      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+      <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine plain />
       <span class="ola-words">
         <strong>{lineup.team}</strong>
         <span class="ola-line">
@@ -307,7 +309,7 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
   return (
     <>
       <div class="ola-match">
-        <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine />
+        <TeamDisc team={Number(lineup.teamId ?? 1)} name={lineup.team} mine plain />
         <span class="ola-words">
           <strong>{ownName(lineup.team)}</strong>
           <MatchLine lineup={lineup} />
@@ -709,7 +711,9 @@ function Other(props: { readonly chooser: ChooserProps }): JSX.Element {
 function lastUsed(storage: TextStore): OpenedLeague | null {
   if (loadPlatform(storage) === "espn") {
     const leagueId = storage.getItem(ESPN_CHOICE_KEY);
-    return leagueId === null ? null : { platform: "espn", leagueId, name: "", username: null };
+    if (leagueId === null) return null;
+    const name = keptEspnLeague(storage, leagueId)?.name ?? "";
+    return { platform: "espn", leagueId, name, username: null };
   }
   const choice = loadChoice(storage);
   return choice === null

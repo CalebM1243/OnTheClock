@@ -102,7 +102,7 @@ function Leagues(
     return (
       <li key={leagueKey(league)}>
         <button type="button" aria-pressed={open} onClick={() => pick(props, league)}>
-          <TeamDisc team={i + 1} name={league.name} />
+          <TeamDisc team={i + 1} name={league.name} plain />
           <span class="otl-team-words">
             <span class="otl-league-name">{league.name}</span>
             <span class="otl-league-meta">

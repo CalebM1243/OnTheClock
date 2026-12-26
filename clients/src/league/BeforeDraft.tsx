@@ -109,7 +109,7 @@ function MySpot(props: { readonly setup: LeagueSetup; readonly name: string }): 
   const kind = describeSetup({ ...setup, slot: 0 });
   return (
     <div class="otl-spot">
-      <TeamDisc team={spot || 1} name={name} mine size="l" />
+      <TeamDisc team={spot || 1} name={name} mine size="l" plain />
       <span class="otl-team-words">
         <strong class="otl-spot-name">{name}</strong>
         <span class="otl-league-meta">{kind}</span>
@@ -155,16 +155,19 @@ function DraftLinks(
   );
 }
 
+/** Whose team the card is about: the Sleeper user, or the ESPN team as the Practice page
+ * names it, else the league. */
+function teamName(props: BeforeDraftProps, day: DraftDay | null): string {
+  if (props.platform === "sleeper") return loadChoice(props.storage)?.username ?? "";
+  const league = day?.setup.source.kind === "espn" ? day.setup.source.name : undefined;
+  return day?.team ?? league ?? "Your team";
+}
+
 function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
   const { read, state, platform } = props;
   const drafting = state.kind === "drafting";
   const today = drafting || daysLeft(read.day, props.now()) === 0;
-  const name =
-    platform === "sleeper"
-      ? (loadChoice(props.storage)?.username ?? "")
-      : read.day?.setup.source.kind === "espn"
-        ? (read.day.setup.source.name ?? "Your team")
-        : "Your team";
+  const name = teamName(props, read.day);
   const practicedAt = read.day === null ? undefined : practiced(props, read.day);
   return (
     <section class="ots-card otl-topcard otl-draft-lead" aria-labelledby="otl-draft-title">

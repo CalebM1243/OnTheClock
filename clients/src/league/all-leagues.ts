@@ -102,7 +102,8 @@ async function espnLeagues(at: Server): Promise<MyLeagues> {
   const leagues = kept.leagues.map((l) => ({
     platform: "espn" as const,
     leagueId: l.leagueId,
-    name: more.get(l.leagueId)?.name ?? `ESPN league ${l.leagueId}`,
+    // The list itself names a league the practice copy no longer has.
+    name: more.get(l.leagueId)?.name ?? (l.name || `ESPN league ${l.leagueId}`),
     teams: l.teams ?? null,
     username: null,
     undrafted: l.drafted === false,

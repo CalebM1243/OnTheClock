@@ -48,8 +48,9 @@ before the first paint, so there is no flash, and marks a browser that has used 
 both sides compare this hash with that file. If the two drift apart, only the saved choice and
 that mark stop working, never the page."""
 
-PICTURE_HOSTS = "https://a.espncdn.com https://sleepercdn.com"
-"""The two image servers the player pictures come from (``ONTHECLOCK_PLAYER_PICTURES``)."""
+PICTURE_HOSTS = "https://a.espncdn.com https://g.espncdn.com https://sleepercdn.com"
+"""The image servers pictures come from (``ONTHECLOCK_PLAYER_PICTURES``): players and NFL
+logos, and on ``g.espncdn.com`` ESPN's ready-made fantasy team pictures."""
 
 
 SLEEPER_API_HOST = "https://api.sleeper.app"
@@ -60,7 +61,7 @@ DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
 
 
 def dashboard_csp(*, pictures: bool = True, draft_page: bool = False) -> str:
-    """The dashboard's policy. With ``pictures`` off, the two image servers are left out, so
+    """The dashboard's policy. With ``pictures`` off, the image servers are left out, so
     the browser never asks them for anything and every player shows his letters. The
     ``draft_page`` alone may also connect to Sleeper's API."""
     images = f"'self' data: {PICTURE_HOSTS}" if pictures else "'self' data:"

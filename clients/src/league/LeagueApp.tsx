@@ -3,6 +3,7 @@
  * league"), the tab buttons, then the chosen tab's panel. The tabs themselves are listed
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
+import { LeaguePictures } from "./team-pictures";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -675,29 +676,32 @@ function LeaguePage(
     ...whatPicksDo(storage, account.picked, picked),
     ...rememberedUser(storage),
   };
+  const pictured = { token, platform, epoch, leagueId: choice?.leagueId ?? null };
   return (
     <KeyContext.Provider value={useKey}>
-      <div class="ots-frame" ref={frame}>
-        <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
-        <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
-        {view === LEAGUES_ID ? (
-          <EveryLeague key={epoch} chooser={chooser} storage={storage} />
-        ) : needsLeague && watch.gone === null ? (
-          <NoLeagueYet waiting={account.waiting} chooser={chooser} />
-        ) : (
-          <TheLeague
-            {...{ chooser, both, view, first }}
-            bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
-            onAll={several ? () => openPage(LEAGUES_ID) : undefined}
-            onPick={(id) => pick(id, frame.current)}
-          >
-            <Gone gone={watch.gone} storage={storage} reload={changed}>
-              <OpenPage key={epoch} {...props} {...at} {...ways} />
-            </Gone>
-          </TheLeague>
-        )}
-        <SiteFooter from={`league-${view}` as ProblemFrom} />
-      </div>
+      <LeaguePictures {...props} {...pictured}>
+        <div class="ots-frame" ref={frame}>
+          <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
+          <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
+          {view === LEAGUES_ID ? (
+            <EveryLeague key={epoch} chooser={chooser} storage={storage} />
+          ) : needsLeague && watch.gone === null ? (
+            <NoLeagueYet waiting={account.waiting} chooser={chooser} />
+          ) : (
+            <TheLeague
+              {...{ chooser, both, view, first }}
+              bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
+              onAll={several ? () => openPage(LEAGUES_ID) : undefined}
+              onPick={(id) => pick(id, frame.current)}
+            >
+              <Gone gone={watch.gone} storage={storage} reload={changed}>
+                <OpenPage key={epoch} {...props} {...at} {...ways} />
+              </Gone>
+            </TheLeague>
+          )}
+          <SiteFooter from={`league-${view}` as ProblemFrom} />
+        </div>
+      </LeaguePictures>
     </KeyContext.Provider>
   );
 }

@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     player_pictures: bool = True
     """``ONTHECLOCK_PLAYER_PICTURES=off`` takes the player pictures and team logos out of the
-    pages: the content policy stops allowing the two image servers, so no picture is
+    pages: the content policy stops allowing the image servers, so no picture is
     requested and every player shows his letters on his team's color."""
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0

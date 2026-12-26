@@ -14,6 +14,7 @@ import type {
   TransactionCard,
   WaiverAdvice,
 } from "../core/api.gen";
+import { keepEspnLeagues } from "../site/espn-names";
 import { seenMark } from "./choice";
 import { beforeWeekOne, seasonOverOf, seasonOverSentence } from "./season-over";
 
@@ -267,6 +268,14 @@ export function rememberEspnLeagues(
 ): void {
   if (result.kind !== "ok" || result.leagues.length === 0) return;
   shownFirst.set(store, result.leagues[0]?.leagueId ?? null);
+  keepEspnLeagues(
+    store,
+    result.leagues.map((l) => ({
+      id: l.leagueId,
+      season: l.season,
+      ...(l.name ? { name: l.name } : {}),
+    })),
+  );
   try {
     store.setItem(ESPN_SEEN_KEY, seenMark(token));
   } catch {

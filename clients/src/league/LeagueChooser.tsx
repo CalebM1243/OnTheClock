@@ -12,6 +12,7 @@ import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
+import { keepEspnLeagues, keptEspnLeague, keptEspnLeagues } from "../site/espn-names";
 import type { TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
 import { LeagueSheetLater, loadLeagueSheet } from "./more-loader";
@@ -486,7 +487,7 @@ function LeagueList(props: {
             aria-pressed={league.leagueId === props.current}
             onClick={() => props.onPick(league)}
           >
-            <TeamDisc team={index + 1} name={league.name} />
+            <TeamDisc team={index + 1} name={league.name} plain />
             <span class="otl-team-words">
               <span class="otl-league-name">{league.name}</span>
               <span class="otl-league-meta">{teamsText(league)}</span>
@@ -507,16 +508,21 @@ export function espnLeagueLabel(league: EspnLeagueKept, name?: string): string {
 /** The names of the person's ESPN leagues, asked for once there is a league to name (so a
  * page without one asks nothing, and the lineup is never kept waiting). */
 function useEspnNames(
-  props: Pick<ChooserProps, "serverUrl" | "fetch" | "token">,
+  props: Pick<ChooserProps, "serverUrl" | "fetch" | "token" | "storage">,
   wanted: boolean,
 ): ReadonlyMap<string, string> {
-  const { serverUrl, fetch, token } = props;
+  const { serverUrl, fetch, token, storage } = props;
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
     void loadEspnNames(fetch, serverUrl, token).then((found) => {
-      if (live) setNames(found);
+      if (!live) return;
+      keepEspnLeagues(
+        storage,
+        Array.from(found, ([id, name]) => ({ id, name })),
+      );
+      setNames(found);
     });
     return () => {
       live = false;
@@ -540,6 +546,8 @@ function EspnList(
   },
 ): JSX.Element {
   const { storage, names, start = false } = props;
+  const nameFor = (id: string): string | undefined =>
+    names.get(id) ?? keptEspnLeague(storage, id)?.name;
   const kept = storage.getItem(ESPN_CHOICE_KEY);
   const shown = props.leagues.find((l) => l.leagueId === kept) ?? props.leagues[0];
   return (
@@ -551,10 +559,10 @@ function EspnList(
             aria-pressed={!start && league.leagueId === shown?.leagueId}
             onClick={() => props.onEspn(league.leagueId)}
           >
-            <TeamDisc team={index + 1} name={names.get(league.leagueId) ?? "League"} />
+            <TeamDisc team={index + 1} name={nameFor(league.leagueId) ?? "League"} plain />
             <span class="otl-team-words">
               <span class="otl-league-name">
-                {espnLeagueLabel(league, names.get(league.leagueId))}
+                {espnLeagueLabel(league, nameFor(league.leagueId))}
               </span>
               {league.teams === null ? null : (
                 <span class="otl-league-meta">{league.teams} teams</span>
@@ -616,10 +624,12 @@ function EspnChooser(props: ChooserProps): JSX.Element {
       </>
     );
   }
+  // Someone who has had a league here has the extension: they see the last step alone.
+  const returning = keptEspnLeagues(storage).length > 0;
   if (leagues.leagues.length === 0 && start) {
     return (
       <>
-        <EspnSteps onLook={() => setAttempt((n) => n + 1)} />
+        <EspnSteps returning={returning} onLook={() => setAttempt((n) => n + 1)} />
         <NotNow />
       </>
     );
@@ -628,8 +638,8 @@ function EspnChooser(props: ChooserProps): JSX.Element {
     return (
       <>
         <p class="ots-status">
-          No ESPN league yet: open your league on ESPN in a browser where the Handcuff extension is
-          signed in.
+          {returning ? "The last ESPN read has expired" : "No ESPN league yet"}: open your league on
+          ESPN in a browser where the Handcuff extension is signed in.
           <GetExtension />
         </p>
         <button type="button" class="ot-btn" onClick={() => setAttempt((n) => n + 1)}>
@@ -667,9 +677,19 @@ function sleeperWords(choice: LeagueChoice | null): BarWords {
   return [choice?.name ?? "Your Sleeper league", where];
 }
 
-function espnWords(espn: EspnLeagueKept | null, names: ReadonlyMap<string, string>): BarWords {
-  if (espn === null) return ["Your ESPN league", "ESPN"];
-  return [names.get(espn.leagueId) ?? espnLeagueLabel(espn), `ESPN · ${espn.season}`];
+/** Where the server no longer has the league, what this browser last knew of it (#1455). */
+function espnWords(
+  espn: EspnLeagueKept | null,
+  names: ReadonlyMap<string, string>,
+  storage: TextStore,
+): BarWords {
+  const kept = keptEspnLeague(storage, espn?.leagueId ?? storage.getItem(ESPN_CHOICE_KEY));
+  if (espn === null) {
+    const where = kept?.season === undefined ? "ESPN" : `ESPN · ${kept.season}`;
+    return [kept?.name ?? "Your ESPN league", where];
+  }
+  const name = names.get(espn.leagueId) ?? kept?.name ?? espnLeagueLabel(espn);
+  return [name, `ESPN · ${espn.season}`];
 }
 
 /** The two buttons that open the leagues: a phone shows one and a computer the other.
@@ -737,7 +757,9 @@ export function LeagueBar(
   const { button, headpick } = useOpeners(props.open);
   useWarmList();
   const sleeper = platform === "sleeper";
-  const [title, where] = sleeper ? sleeperWords(props.choice) : espnWords(espn, names);
+  const [title, where] = sleeper
+    ? sleeperWords(props.choice)
+    : espnWords(espn, names, props.storage);
   return (
     <section class="otl-bar" aria-label="League">
       {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}

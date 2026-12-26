@@ -137,7 +137,10 @@ describe("every league over", () => {
     const at = server({
       [id(1)]: over("Work", odds("missed")),
       [id(2)]: over("Office", odds("champion")),
-      "1754691": over("unnamed", odds("final"), { site: "espn", listed: { season: 2027 } }),
+      "1754691": over("unnamed", odds("final"), {
+        site: "espn",
+        listed: { season: 2027, name: "" },
+      }),
     });
     const onOpen = open(at);
     await waitFor(() => expect(names()).toEqual(["Office", "ESPN league 1754691", "Work"]));

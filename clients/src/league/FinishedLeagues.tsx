@@ -91,7 +91,7 @@ function End(props: { readonly finish: Finish }): JSX.Element {
   const shown = mine ?? champion;
   return (
     <div class="ola-match ola-end">
-      <TeamDisc team={shown.team} name={shown.name} mine={mine !== null} />
+      <TeamDisc team={shown.team} name={shown.name} mine={mine !== null} plain />
       <span class="ola-words">
         {text !== null && <strong>{text}</strong>}
         {winner !== null &&
