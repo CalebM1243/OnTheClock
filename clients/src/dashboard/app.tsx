@@ -288,12 +288,17 @@ export function practiceFrom(
 }
 
 /** Where to go from here, under the form: the rest of the site is in the menu and footer. */
-function PageLinks(props: { readonly practice: string | null }): JSX.Element {
+function PageLinks(props: {
+  /** False once the card above has a button to the League page: "See your week" and a row
+   * to the same page under it said one thing twice (issue #1534). */
+  readonly league: boolean;
+  readonly practice: string | null;
+}): JSX.Element {
   // Before a draft and after a season there is no week to speak of (issue #1618).
   const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
     <p class="otd-privacy">
-      <a href="/app/league/">{league}</a>
+      {props.league ? <a href="/app/league/">{league}</a> : null}
       <a href="/app/board/">Get ready for a draft</a>
       {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
     </p>
@@ -335,6 +340,7 @@ function EspnDraftsFor(props: {
     readonly serverUrl: string;
     readonly readFeeds: ReadFeeds | undefined;
     readonly onFollowEspn: (found: EspnDraft, token: string) => void;
+    readonly storage: TextStore;
   };
   readonly token: string;
   readonly signedIn: boolean;
@@ -353,6 +359,7 @@ function EspnDraftsFor(props: {
       onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
       league={props.league}
       quiet={props.quiet}
+      onEspn={loadPlatform(setup.storage) === "espn"}
     />
   );
 }
@@ -467,6 +474,7 @@ function Setup(props: SetupProps): JSX.Element {
   const league = useLeagueKind(props.storage);
   const night = useNight(props, { sent, signedIn, setDraft });
   const sleeper = isSleeper(league, props);
+  const [auction] = useState(() => auctionKept(props.storage, props.leagueId));
   const espn = (
     <EspnDraftsFor
       setup={props}
@@ -502,7 +510,10 @@ function Setup(props: SetupProps): JSX.Element {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <SetupIntro lost={signedIn && props.leagueId === null && !espnChosen(props.storage)} />
+        <SetupIntro
+          lost={signedIn && props.leagueId === null && !espnChosen(props.storage)}
+          auction={auction}
+        />
         <Lead
           night={night}
           setup={props}
@@ -523,17 +534,41 @@ function Setup(props: SetupProps): JSX.Element {
         <Place at="foot" away={placed} quiet>
           {who}
         </Place>
-        <PageLinks practice={practiceFrom(night, props)} />
+        <PageLinks league={night.stage !== "after"} practice={practiceFrom(night, props)} />
       </form>
       <SiteFooter />
     </div>
   );
 }
 
+/** Whether the chosen league drafts by auction, as far as the last visit saved: the prep pages
+ * keep the draft type of the league they were filled in from. Read at the first draw, so the
+ * line under the title never changes under the reader's eyes (issue #1631). Settings typed by
+ * hand, or kept for another league than the chosen Sleeper one, say nothing. */
+export function auctionKept(storage: TextStore, leagueId: string | null): boolean {
+  try {
+    const kept = JSON.parse(storage.getItem("ontheclock.setup.v1") ?? "null") as {
+      readonly auction?: unknown;
+      readonly source?: { readonly kind?: unknown; readonly id?: unknown } | null;
+    } | null;
+    if (kept?.auction !== true) return false;
+    const kind = kept.source?.kind;
+    if (kind === "espn") return loadPlatform(storage) === "espn";
+    return kind === "sleeper" && leagueId !== null && kept.source?.id === leagueId;
+  } catch {
+    return false;
+  }
+}
+
 /** The line under the title; for someone signed in with no league, the way to choose one. */
-function SetupIntro(props: { readonly lost: boolean }): JSX.Element {
+function SetupIntro(props: { readonly lost: boolean; readonly auction: boolean }): JSX.Element {
   if (!props.lost) {
-    return <p>Follow a draft from this device: who to take, and who will still be there.</p>;
+    // In an auction nobody "will still be there": the page is about the bid.
+    return props.auction ? (
+      <p>Follow an auction from this device: what to bid, and when to let go.</p>
+    ) : (
+      <p>Follow a draft from this device: who to take, and who will still be there.</p>
+    );
   }
   return (
     <>

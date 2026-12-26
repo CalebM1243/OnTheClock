@@ -5,11 +5,16 @@ import type { JSX } from "preact";
 import { EXTENSION_PAGE } from "../getext/load";
 
 /** A short sentence with the link, for the end of a paragraph. */
-export function GetExtension(): JSX.Element {
+export function GetExtension(props: {
+  /** The sentence before it has already said what the extension is for: only the link. */
+  readonly linkOnly?: boolean;
+}): JSX.Element {
   return (
     <>
       {" "}
-      ESPN leagues are read by Handcuff's Chrome extension, which you install once on a computer.{" "}
+      {props.linkOnly === true
+        ? null
+        : "ESPN leagues are read by Handcuff's Chrome extension, which you install once on a computer. "}
       <a
         href={EXTENSION_PAGE}
         // Tall enough for a finger without pushing the lines of the paragraph apart.

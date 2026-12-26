@@ -1022,11 +1022,15 @@ noon Eastern, #719) on 2,605 teams of competitive managers in leagues never used
 | The version less Wednesday-only advice | **+3.24 [+2.49, +4.09]** | +2.63 +2.22 +3.65 +4.45 |
 | The version less the earlier helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+| The version less the same managers' rosters under the app's lineup rule (pickups alone; rebuild of 26 Dec 2026, 1,961 teams that never traded) | -0.85 [-1.62, -0.09] | -0.59 -1.92 -0.45 -0.46 |
+
+A second replay written from scratch on the same leagues gave +3.15, +1.21 and +0.01 for the three rows above. The row "less the real managers" compares the app's pickups and the app's lineup rule with the managers' pickups and their own lineups; that lineup rule alone is worth +0.86 [+0.56, +1.15] on the managers' own rosters in the rebuild.
 
 *The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
 
-So it is about 3 points a week over Wednesday-only advice and level with competitive
-managers: **not an edge over them**. The floor alone is not confirmed. The test had no
+So it is about 3 points a week over Wednesday-only advice. Pickups and the app's lineups
+together are level with competitive managers' own teams; on pickups alone the app is still
+about 1 point a week behind them. It is **not an edge over them**. The floor alone is not confirmed. The test had no
 midweek Sleeper number or injury tag, which the live page has, so the live gain may be
 smaller. #646 checks it on 2027.
 
@@ -1899,11 +1903,15 @@ teams of competitive managers in real Sleeper leagues, 2022-2025.
 | The version less Wednesday-only advice | +3.24 [+2.49, +4.09] | +2.63 +2.22 +3.65 +4.45 |
 | The version less today's helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
 | The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+| The version less the same managers' rosters under the app's lineup rule (pickups alone; rebuild of 26 Dec 2026, 1,961 teams that never traded) | -0.85 [-1.62, -0.09] | -0.59 -1.92 -0.45 -0.46 |
+
+A second replay written from scratch on the same leagues gave +3.15, +1.21 and +0.01 for the three rows above. The row "less the real managers" compares the app's pickups and the app's lineup rule with the managers' pickups and their own lineups; that lineup rule alone is worth +0.86 [+0.56, +1.15] on the managers' own rosters in the rebuild.
 
 *The replay behind this table left a small lean toward our side: read the figures 0.1 to 0.3 a week lower (see "What the Sunday look is worth").*
 
-**What may be claimed:** about 3 points a week over Wednesday-only advice, and level with
-competitive managers. It is **not** an edge over them.
+**What may be claimed:** about 3 points a week over Wednesday-only advice. Pickups and the
+app's lineups together are level with competitive managers' own teams; on pickups alone the
+app is still about 1 point a week behind them. It is **not** an edge over them.
 
 **Not known:** the live page already has Sleeper's midweek number and injury tag. Nobody
 saved those for past seasons, so the tests compared with a Wednesday number that had

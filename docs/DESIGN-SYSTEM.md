@@ -10,13 +10,13 @@ page) shares one look, defined in `clients/src/site/`:
 - `base.ts`: `SITE_CSS`, the shared pieces built only from those tokens. `DASHBOARD_CSS`
   starts with it, so a page that includes the dashboard's styles gets it for free.
 - `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu). The menu
-  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: five links (League, Draft, Prep, Results, Guide),
-  with Prep and Results each a group of pages. A new page goes into a group there (or into
+  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: five links (League, Draft, Prep, How it did, Guide),
+  with Prep and How it did each a group of pages. A new page goes into a group there (or into
   `SITE_FOOTER`). A page of a group passes only `page="..."` to `PageHeader`: the header is
   named by the group and a row of links to the group's pages sits under it (`.ots-pages`).
   Pages keep their own addresses and code.
   On a phone (720 px and below, or a touch screen under 450 px high) the row gives way to a
-  bar fixed to the bottom (`SiteBar`: League, Draft, Prep, Results, Account; Guide moves to
+  bar fixed to the bottom (`SiteBar`: League, Draft, Prep, How it did, Account; Guide moves to
   the footer). It is hidden while a field has the keyboard, is not on a running draft, and
   is 48 px high on a phone held sideways. The League page shows the league's name at the top
   right, which opens the league choice.
@@ -43,7 +43,7 @@ Header, then the section's row of links, then the title and its one line:
 
 ```
 [logo] Handcuff ........ menu (bar at the bottom on a phone)
-Board  Practice  Keepers  Scouting  Sheet      <- Prep and Results only
+Board  Practice  Keepers  Scouting  Sheet      <- Prep and How it did only
 Keepers                                        <- the one h1, 32 px
 For leagues where you keep players.            <- at most one line
 ```

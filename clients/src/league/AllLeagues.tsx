@@ -40,7 +40,7 @@ import {
 import { lastShown } from "./news-day";
 import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
-import { useOrder } from "./card-order";
+import { keptHeight, useOrder } from "./card-order";
 import { Finished, forgetFinishes } from "./FinishedLeagues";
 import { chance, RAIN_RETRY_MS } from "./lineup-words";
 import { dayAndTime } from "./move-row";
@@ -490,6 +490,11 @@ function WeekPart(props: {
   );
 }
 
+/** A waiting card stands as tall as it was last time, so the cards under it don't move. Its
+ * shapes give way where the card was lower than they are (`data-held` in the styles). */
+const heldAt = (tall: number | null): { height: string } | undefined =>
+  tall === null ? undefined : { height: `${tall}px` };
+
 /** Grey shapes the size of a card's week, until it is in. */
 function Waiting(): JSX.Element {
   return (
@@ -569,6 +574,8 @@ function LeagueCard(props: {
   readonly byHand: boolean;
   readonly now: number;
   readonly onOpen: () => void;
+  /** How tall the card was on the last visit, while its week is on the way; else `null`. */
+  readonly tall: number | null;
 }): JSX.Element {
   const { league, reading, now } = props;
   const week = reading.weekOf(league);
@@ -578,7 +585,12 @@ function LeagueCard(props: {
   const read = stale || (isOld(league.readAt, now) ? ageText(league.readAt, now) : "");
   const live = read === "" && mine !== null && stageOf(mine) === "live";
   return (
-    <li class="ots-card ola-card">
+    <li
+      class="ots-card ola-card"
+      data-league={leagueKey(league)}
+      data-held={props.tall !== null || undefined}
+      style={heldAt(props.tall)}
+    >
       <div class="ola-head">
         <h2>
           <button type="button" class="ola-open" onClick={props.onOpen}>
@@ -720,7 +732,11 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   );
   const playing = active.filter(canRead);
   const settled = !first.some((league) => isWaiting(reading.weekOf(league)));
-  const shown = useOrder(active, inOrder(active, reading.weekOf, props.now()), settled);
+  const best = inOrder(active, reading.weekOf, props.now());
+  const { shown, kept, list } = useOrder(active, best, settled, props.storage, "playing");
+  // Shapes stand in the card until its week is in: only then is its old height held.
+  const waits = (league: MyLeague): boolean =>
+    reading.weekOf(league) === null && first.includes(league) && !league.undrafted;
   const card = (league: MyLeague): JSX.Element => (
     <LeagueCard
       key={leagueKey(league)}
@@ -729,6 +745,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
       byHand={!first.includes(league)}
       now={props.now()}
       onOpen={() => props.onOpen(league)}
+      tall={waits(league) ? keptHeight(kept, leagueKey(league), innerWidth) : null}
     />
   );
   return (
@@ -739,7 +756,11 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {summary(playing, first, reading)}
         </p>
       )}
-      {shown.length > 0 && <ul class="ola-list">{shown.map(card)}</ul>}
+      {shown.length > 0 && (
+        <ul class="ola-list" ref={list}>
+          {shown.map(card)}
+        </ul>
+      )}
       <Finished
         {...props}
         ended={mine.leagues.filter(over)}

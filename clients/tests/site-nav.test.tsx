@@ -15,8 +15,22 @@ import {
 afterEach(cleanup);
 
 describe("SiteNav", () => {
-  it("has five links: League, Draft, Prep, Results, Guide", () => {
-    expect(SITE_PAGES.map((s) => s.label)).toEqual(["League", "Draft", "Prep", "Results", "Guide"]);
+  it("never calls a place Results: that would mean last week's score (#1533)", () => {
+    const labels = [...SITE_PAGES.map((s) => s.label), ...ALL_PAGES.map((p) => p.label)];
+    expect(labels.filter((label) => /results/i.test(label))).toEqual([]);
+    // The group has the name of its first page, the one its link opens.
+    const group = SITE_PAGES.find((s) => s.href === "/app/stats/");
+    expect(group?.label).toBe(group?.pages[0]?.label);
+  });
+
+  it("has five links: League, Draft, Prep, How it did, Guide", () => {
+    expect(SITE_PAGES.map((s) => s.label)).toEqual([
+      "League",
+      "Draft",
+      "Prep",
+      "How it did",
+      "Guide",
+    ]);
     render(<SiteNav current={null} />);
     const links = screen.getAllByRole("link", { hidden: true });
     // The five page links, then Account set apart at the end.
@@ -62,7 +76,7 @@ describe("SiteNav", () => {
       "Scouting",
       "Sheet",
     ]);
-    expect(SITE_PAGES.find((s) => s.label === "Results")?.pages.map((p) => p.label)).toEqual([
+    expect(SITE_PAGES.find((s) => s.label === "How it did")?.pages.map((p) => p.label)).toEqual([
       "How it did",
       "Strategies",
       "Your past draft",
@@ -92,10 +106,10 @@ describe("PageHeader", () => {
     expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe("Prep");
   });
 
-  it("does the same for Results, including the past-draft page", () => {
+  it("does the same for How it did, including the past-draft page", () => {
     render(<PageHeader page="rewind" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your past draft");
-    const row = screen.getByRole("navigation", { name: "Results pages" });
+    const row = screen.getByRole("navigation", { name: "How it did pages" });
     expect(row.querySelector('[aria-current="page"]')?.textContent).toBe("Your past draft");
   });
 
@@ -121,7 +135,7 @@ describe("the phone's bar", () => {
       "League",
       "Draft",
       "Prep",
-      "Results",
+      "How it did",
       "Account",
     ]);
   });
@@ -130,7 +144,7 @@ describe("the phone's bar", () => {
     ["/app/", "Draft"],
     ["/app/league/", "League"],
     ["/app/keepers/", "Prep"],
-    ["/app/rewind/", "Results"],
+    ["/app/rewind/", "How it did"],
     ["/app/account/", "Account"],
   ])("marks where %s is", (path, label) => {
     const bar = at(path);
@@ -161,10 +175,10 @@ describe("an upright phone's header", () => {
   it("names the section, and the page isn't named again where the header or the row does", () => {
     expect(drawn("practice")).toEqual({ here: "Prep", said: true });
     expect(drawn("panel", "Draft")).toEqual({ here: "Draft", said: true });
-    expect(drawn("stats")).toEqual({ here: "Results", said: true });
+    expect(drawn("stats")).toEqual({ here: "How it did", said: true });
     expect(drawn("account", "Account")).toEqual({ here: "Account", said: true });
     expect(drawn("strategies", "Which draft strategies work?")).toEqual({
-      here: "Results",
+      here: "How it did",
       said: false,
     });
   });
