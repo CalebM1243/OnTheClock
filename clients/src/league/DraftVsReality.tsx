@@ -10,9 +10,11 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { SeasonDraftCurvePoint, SeasonDraftPick, SeasonDraftReport } from "../core/api.gen";
+import { Pic } from "../ui/pics";
 import { TeamDisc } from "../site/TeamDisc";
 import { ChartBox } from "./chartkit";
 import { More } from "./More";
+import { ShowAll } from "./ShowAll";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { markMine, teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
@@ -43,16 +45,20 @@ export function signed(value: number): string {
   return value > 0 ? `+${text}` : text;
 }
 
+/** "pick 14" or, in an auction, "$42". */
+function pickWhere(pick: SeasonDraftPick, auction: boolean): string {
+  return auction && pick.amount !== null ? `$${pick.amount}` : `pick\u00a0${pick.pickNo}`;
+}
+
 /** "Name (RB), pick 14" or, in an auction, "Name (RB), $42". */
 export function pickText(pick: SeasonDraftPick, auction: boolean): string {
-  const where = auction && pick.amount !== null ? `$${pick.amount}` : `pick\u00a0${pick.pickNo}`;
-  return `${pick.name}${pick.position === null ? "" : ` (${pick.position})`}, ${where}`;
+  const position = pick.position === null ? "" : ` (${pick.position})`;
+  return `${pick.name}${position}, ${pickWhere(pick, auction)}`;
 }
 
 /** The short form for a team's row: "Star Back, pick 14", or "Star Back, $12". */
 function pickShort(pick: SeasonDraftPick, auction: boolean): string {
-  const where = auction && pick.amount !== null ? `$${pick.amount}` : `pick\u00a0${pick.pickNo}`;
-  return `${pick.name}, ${where}`;
+  return `${pick.name}, ${pickWhere(pick, auction)}`;
 }
 
 /** The picks as the season recap's draft awards take them (keepers left out). */
@@ -200,78 +206,106 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
             </p>
           </More>
         </section>
-        <section class="ots-card" aria-labelledby="otv-chart-title">
-          <h2 id="otv-chart-title">Every pick against its slot</h2>
-          <PickScatter report={report} />
-        </section>
       </div>
       <div class="otl-col">
         <section class="ots-card" aria-labelledby="otv-steals-title">
           <h2 id="otv-steals-title">Biggest steals</h2>
-          <PickList picks={report.steals} names={names} auction={auction} empty="No steals yet." />
+          <PickList picks={report.steals} names={names} auction={auction} what="steals" />
         </section>
         <section class="ots-card" aria-labelledby="otv-busts-title">
           <h2 id="otv-busts-title">Biggest busts</h2>
-          <PickList picks={report.busts} names={names} auction={auction} empty="No busts yet." />
+          <PickList picks={report.busts} names={names} auction={auction} what="busts" />
         </section>
-        <section class="ots-card" aria-labelledby="otv-rounds-title">
-          <h2 id="otv-rounds-title">
-            {auction ? "Best value by price tier" : "Best value by round"}
-          </h2>
-          <ol class="otl-teams">
-            {report.roundBests.map((row) => (
-              <PickRow
-                key={row.round}
-                pick={row.best}
-                before={`${auction ? "Tier" : "Round"} ${row.round}: `}
-                names={names}
-                auction={auction}
-              />
-            ))}
-          </ol>
+        {report.roundBests.length > 0 && (
+          <details class="ots-card otl-foldcard">
+            <summary>{auction ? "Best value by price tier" : "Best value by round"}</summary>
+            <ol class="otl-teams otv-picks">
+              {report.roundBests.map((row) => (
+                <PickRow
+                  key={row.round}
+                  pick={row.best}
+                  round={auction ? "Tier" : "Round"}
+                  names={names}
+                  auction={auction}
+                />
+              ))}
+            </ol>
+          </details>
+        )}
+        <section class="ots-card" aria-labelledby="otv-chart-title">
+          <h2 id="otv-chart-title">Every pick against what it cost</h2>
+          <PickScatter report={report} />
         </section>
       </div>
     </div>
   );
 }
 
-/** One pick: who he was, who took him, and his points against what the slot returns. */
+/** One pick: his face, who took him where, and his points against what the slot returns. */
 function PickRow(props: {
   readonly pick: SeasonDraftPick;
-  readonly before?: string;
+  /** The round or price tier it was the best of. */
+  readonly round?: string;
   readonly names: Names;
   readonly auction: boolean;
 }): JSX.Element {
-  const { pick, names } = props;
+  const { pick, names, round } = props;
   const team = teamName(names, pick.team);
+  const player = {
+    playerId: pick.playerId ?? "",
+    name: pick.name,
+    position: pick.position,
+    team: pick.club ?? null,
+  };
   return (
-    <li>
-      <TeamDisc team={pick.team} name={team} size="s" />
-      <span class="otl-team-words">
-        <strong class="otl-team-name">{`${props.before ?? ""}${pickText(pick, props.auction)}`}</strong>
-        <span class="otl-team-sub">
-          Picked by {team}: {pick.value.toFixed(1)} points of lineup against{" "}
-          {pick.expected.toFixed(1)} expected
+    <li class="ot-taps">
+      {round !== undefined && (
+        <span class="otl-place">
+          <span class="otl-sr">{round} </span>
+          {pick.round}
         </span>
-      </span>
-      <Figure tone={toneOf(pick.over)}>{signed(pick.over)}</Figure>
+      )}
+      <Pic player={player} />
+      <span class="otl-team-words">
+        <strong class="otl-team-name">{pick.name}</strong>{" "}
+        <span class="otl-team-sub otv-by">
+          <span class="otl-whole">{pickWhere(pick, props.auction).replace(/^p/, "P")}</span> ·{" "}
+          <TeamDisc team={pick.team} name={team.replace(/ \(you\)$/, "")} size="s" />
+          <span class="otv-by-team" title={team}>
+            {team}
+          </span>
+        </span>
+      </span>{" "}
+      <Figure
+        tone={toneOf(pick.over)}
+        under={`${Math.round(pick.value)}\u00a0pts, ${Math.round(pick.expected)}\u00a0usual`}
+      >
+        {signed(pick.over)}
+      </Figure>
     </li>
   );
 }
 
+/** The most of a kind shown before "Show all". */
+const TOP_PICKS = 3;
+
 function PickList(props: {
   readonly picks: readonly SeasonDraftPick[];
+  readonly what: string;
   readonly names: Names;
   readonly auction: boolean;
-  readonly empty: string;
 }): JSX.Element {
-  if (props.picks.length === 0) return <p>{props.empty}</p>;
+  if (props.picks.length === 0) return <p>No {props.what} yet.</p>;
   return (
-    <ol class="otl-teams">
-      {props.picks.map((pick) => (
-        <PickRow key={pick.pickNo} pick={pick} names={props.names} auction={props.auction} />
-      ))}
-    </ol>
+    <ShowAll items={props.picks} what={props.what} first={TOP_PICKS}>
+      {(shown) => (
+        <ol class="otl-teams otv-picks">
+          {shown.map((pick) => (
+            <PickRow key={pick.pickNo} pick={pick} names={props.names} auction={props.auction} />
+          ))}
+        </ol>
+      )}
+    </ShowAll>
   );
 }
 

@@ -25,7 +25,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import DraftRecord
@@ -112,6 +112,8 @@ class DraftCard:
     steals: tuple[PickGrade, ...]
     busts: tuple[PickGrade, ...]
     round_bests: tuple[RoundBest, ...]
+    clubs: Mapping[str, str] = field(default_factory=dict)
+    """Each drafted player's NFL team, where the platform gives it."""
 
 
 def grade_draft(

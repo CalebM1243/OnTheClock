@@ -9018,6 +9018,14 @@
       "title": "Benched",
       "type": "array"
      },
+     "benchedPlayers": {
+      "items": {
+       "$ref": "#/components/schemas/RegretPlayerOut"
+      },
+      "title": "Benchedplayers",
+      "type": "array",
+      "x-omitted": true
+     },
      "lostWin": {
       "title": "Lostwin",
       "type": "boolean"
@@ -9032,6 +9040,14 @@
       },
       "title": "Started",
       "type": "array"
+     },
+     "startedPlayers": {
+      "items": {
+       "$ref": "#/components/schemas/RegretPlayerOut"
+      },
+      "title": "Startedplayers",
+      "type": "array",
+      "x-omitted": true
      },
      "team": {
       "title": "Team",
@@ -9093,6 +9109,54 @@
      "opponentsKnown"
     ],
     "title": "RegretOut",
+    "type": "object"
+   },
+   "RegretPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points"
+    ],
+    "title": "RegretPlayerOut",
     "type": "object"
    },
    "RegretTeamOut": {
@@ -10112,6 +10176,18 @@
       ],
       "title": "Amount"
      },
+     "club": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Club",
+      "x-omitted": true
+     },
      "expected": {
       "title": "Expected",
       "type": "number"
@@ -10131,6 +10207,18 @@
      "pickNo": {
       "title": "Pickno",
       "type": "integer"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid",
+      "x-omitted": true
      },
      "position": {
       "anyOf": [
@@ -13143,6 +13231,12 @@
       },
       "title": "Teams",
       "type": "array"
+     },
+     "tradesClosed": {
+      "default": false,
+      "title": "Tradesclosed",
+      "type": "boolean",
+      "x-omitted": true
      },
      "ungradedTrades": {
       "default": 0,

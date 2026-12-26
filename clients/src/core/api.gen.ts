@@ -1669,9 +1669,11 @@ export interface RecentPickOut {
 
 export interface RegretBlunderOut {
   readonly benched: readonly string[];
+  readonly benchedPlayers?: readonly RegretPlayerOut[];
   readonly lostWin: boolean;
   readonly regret: number;
   readonly started: readonly string[];
+  readonly startedPlayers?: readonly RegretPlayerOut[];
   readonly team: number;
   readonly week: number;
 }
@@ -1685,6 +1687,14 @@ export interface RegretOut {
   readonly opponentsKnown: boolean;
   readonly teams: readonly RegretTeamOut[];
   readonly weeks: number;
+}
+
+export interface RegretPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string | null;
+  readonly team: string | null;
 }
 
 export interface RegretTeamOut {
@@ -1899,11 +1909,13 @@ export interface SeasonDraftCurvePoint {
 
 export interface SeasonDraftPick {
   readonly amount: number | null;
+  readonly club?: string;
   readonly expected: number;
   readonly keeper: boolean;
   readonly name: string;
   readonly over: number;
   readonly pickNo: number;
+  readonly playerId?: string;
   readonly position: string | null;
   readonly round: number;
   readonly slot: number;
@@ -2446,6 +2458,7 @@ export interface TransactionCard {
   readonly regret: RegretOut | null;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
+  readonly tradesClosed?: boolean;
   readonly ungradedTrades?: number;
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;

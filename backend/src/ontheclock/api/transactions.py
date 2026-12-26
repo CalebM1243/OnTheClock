@@ -68,7 +68,7 @@ from ontheclock.transactions.espn import (
     without_later_weeks,
 )
 from ontheclock.transactions.grade import grade_season
-from ontheclock.transactions.regret import RegretCard, regret_of
+from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
@@ -342,6 +342,10 @@ class RegretTeamOut(DomainModel):
     weeks: list[RegretWeekOut]
 
 
+class RegretPlayerOut(CardPlayerOut):
+    points: float
+
+
 class RegretBlunderOut(DomainModel):
     team: int
     week: int
@@ -351,6 +355,13 @@ class RegretBlunderOut(DomainModel):
     started: list[str]
     """Started players who were not in the best lineup, with their points."""
     lost_win: bool
+    benched_players: list[RegretPlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    started_players: list[RegretPlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The same players as benched and started, with what a page needs to draw them."""
 
 
 class RegretOut(DomainModel):
@@ -391,6 +402,8 @@ class RegretOut(DomainModel):
                 RegretBlunderOut(
                     team=b.team, week=b.week, regret=b.regret, benched=list(b.benched),
                     started=list(b.started), lost_win=b.lost_win,
+                    benched_players=_regret_players(b.benched_players),
+                    started_players=_regret_players(b.started_players),
                 )
                 for b in r.blunders
             ],
@@ -398,6 +411,15 @@ class RegretOut(DomainModel):
             opponents_known=r.opponents_known,
             best_ball=r.best_ball,
         )  # fmt: skip
+
+
+def _regret_players(players: tuple[RegretPlayer, ...]) -> list[RegretPlayerOut]:
+    return [
+        RegretPlayerOut(
+            player_id=p.player_id, name=p.name, position=p.position, team=p.team, points=p.points
+        )
+        for p in players
+    ]
 
 
 def _card_players(players: tuple[CardPlayer, ...]) -> list[CardPlayerOut]:
@@ -420,6 +442,10 @@ class TransactionCard(DomainModel):
     profiles: list[ManagerProfileOut] = Field(default_factory=list)
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
+    trades_closed: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Trades are off or past their deadline: no page then says to find one."""
     read_at: datetime | None = None
     luck: LuckOut | None = None
     """Schedule luck of the regular season; absent when the schedule is not known."""
@@ -481,6 +507,7 @@ class TransactionCard(DomainModel):
                 )
                 for p in card.profiles
             ],
+            trades_closed=card.trades_closed,
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
             luck=None if card.luck is None else LuckOut.of(card.luck),
@@ -570,6 +597,16 @@ async def sleeper_transactions(
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
+def _closed(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
+    """The card with whether the trade deadline has passed, from the person's waivers
+    read."""
+    league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
+    ends = None if league is None else league.deadline_at
+    if ends is None or datetime.now(UTC) <= ends:
+        return card
+    return card.model_copy(update={"trades_closed": True})
+
+
 def _marked(card: TransactionCard, team: int | None) -> TransactionCard:
     """The card with whose team is the person's, when that team is in it."""
     known = any(t.team == team for t in card.teams)
@@ -579,6 +616,11 @@ def _marked(card: TransactionCard, team: int | None) -> TransactionCard:
 def _mine(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
     """The card with the person's own ESPN team, from their waivers read."""
     return _marked(card, own_team(request.app, _caller_key(request), league_id))
+
+
+def _for_me(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
+    """The card as this person's waivers read completes it."""
+    return _closed(request, league_id, _mine(request, league_id, card))
 
 
 @router.post(
@@ -620,15 +662,15 @@ async def espn_transactions_from_history(
     newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
     if newer is not None and newer.season > graded.season:
         # Last season's page changes nothing once this season's history is here (#1267).
-        return _mine(request, league_id, TransactionCard.of(newer.card, newer.read_at))
+        return _for_me(request, league_id, TransactionCard.of(newer.card, newer.read_at))
     if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
-        return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
+        return _for_me(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
+    return _for_me(request, league_id, TransactionCard.of(graded.card, read_at))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -674,7 +716,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
     whatif = await asyncio.to_thread(
         whatif_of, data, counted_trades(moves, data), schedule, names, matchups
     )
-    regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups)
+    regret = await asyncio.to_thread(
+        regret_of, data, names, schedule, matchups, espn_about(snapshot)
+    )
     drafted = await asyncio.to_thread(
         grade_draft,
         data,
@@ -805,4 +849,4 @@ def espn_transactions_kept(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return _mine(request, league_id, TransactionCard.of(kept.card, kept.read_at))
+    return _for_me(request, league_id, TransactionCard.of(kept.card, kept.read_at))

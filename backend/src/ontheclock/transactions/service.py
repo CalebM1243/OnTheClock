@@ -66,6 +66,16 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
     }
 
 
+def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
+    """Whether a Sleeper league takes no more trades once ``finished`` weeks are over:
+    trades are switched off, or the deadline week has passed (0 or 99: no deadline)."""
+    settings = obj(league.get("settings"))
+    if settings.get("disable_trades") == 1:
+        return True
+    deadline = settings.get("trade_deadline")
+    return isinstance(deadline, int) and 1 <= deadline <= min(finished, MAX_WEEK)
+
+
 class TransactionService:
     def __init__(
         self,
@@ -190,10 +200,7 @@ class TransactionService:
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
         team_names = await read_team_names(self._client, league_id, rosters)
-        names, positions, teams = await self._players(season)
-        listed = self._listed()
-        names = {**{p: x.name for p, x in listed.items() if x.name}, **names}
-        teams = {**{p: x.team for p, x in listed.items() if x.team}, **teams}
+        names, positions, teams = await self._named(season)
         try:
             data, moves_in = await asyncio.to_thread(season_input, league_season, positions)
         except ReplayError as exc:
@@ -208,11 +215,18 @@ class TransactionService:
                 graded = await asyncio.to_thread(
                     grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
                 )
+        if graded is not None:
+            clubs = {p.player: teams[p.player] for p in graded.picks if p.player in teams}
+            graded = replace(graded, clubs=clubs)
+
+        def about(player: str) -> tuple[str | None, str | None]:
+            return positions.get(player), teams.get(player)
+
         schedule = sleeper_schedule(league_season)
         whatif = await asyncio.to_thread(
             whatif_of, data, counted_trades(moves_in, data), schedule, names
         )
-        regret = await asyncio.to_thread(regret_of, data, names, schedule)
+        regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
         story = await asyncio.to_thread(
             story_of,
             data,
@@ -237,7 +251,7 @@ class TransactionService:
             len(data.rosters),
             team_names,
             data=data,
-            about=lambda p: (positions.get(p), teams.get(p)),
+            about=about,
             whatif=whatif,
             luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
@@ -246,6 +260,7 @@ class TransactionService:
         )
         return replace(
             card,
+            trades_closed=trades_closed(league, upto),
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
@@ -255,6 +270,17 @@ class TransactionService:
             self._client, league_id, kind, number,
             league=league, state=state, monotonic=self._monotonic,
         )  # fmt: skip
+
+    async def _named(
+        self, season: str
+    ) -> tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]]:
+        """:meth:`_players`, with the player list's names and teams for those the season's
+        projections leave out."""
+        names, positions, teams = await self._players(season)
+        listed = self._listed()
+        names = {**{p: x.name for p, x in listed.items() if x.name}, **names}
+        teams = {**{p: x.team for p, x in listed.items() if x.team}, **teams}
+        return names, positions, teams
 
     async def _players(
         self, season: str
