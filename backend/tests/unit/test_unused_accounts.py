@@ -51,6 +51,8 @@ class World:
         self.holders.register("test", "test", count=lambda _: 1, forget=self._forget)
         self.notices: list[int] = []
         self.number = 0
+        self.busy_every = 1
+        """Days between two uses of the busy accounts: more where there are hundreds."""
 
     def open(self, *, owner: str = OWNER, key: DataKey | None = KEY) -> AccountStore:
         return AccountStore(
@@ -88,8 +90,9 @@ class World:
 
     def day(self) -> Outcome:
         self.clock.now += timedelta(days=1)
-        for account_id in getattr(self, "busy", []):
-            self.store.note_use(account_id)
+        if (self.clock.now - START).days % self.busy_every == 0:
+            for account_id in getattr(self, "busy", []):
+                self.store.note_use(account_id)
         return self.check()
 
     def days(self, how_many: int) -> list[Outcome]:
@@ -426,6 +429,7 @@ def test_twenty_a_day_at_most(world: World) -> None:
     world.keep_busy(0)
     world.busy = [world.signup(f"more{n}@example.com") for n in range(240)]
     world.busy += [a.id for a in world.store.accounts() if a.name.startswith("busy")]
+    world.busy_every = 30
     world.days(DAYS - 1)
     assert world.day() == Outcome("done", 20)
     assert world.day() == Outcome("done", 5)
