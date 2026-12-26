@@ -47,7 +47,7 @@ import { SIGN_IN_FIRST_TO_FOLLOW, type Problem } from "../league/pasted";
 import { useBoardLeague } from "./followed";
 import { useLeagueKind, type LeagueKind } from "./league-kind";
 import { DraftBox, submitDraft, type ReadLeague, Unread } from "./league-draft";
-import { useKeptDraft, useOtherDrafts } from "./draft-memory";
+import { useKeptDraft, useOtherDrafts, type ReadOwn } from "./draft-memory";
 import { useDraftNight, type DraftNight, type LoadLeagues } from "./draft-night";
 import { whoKey } from "./draft-record-store";
 import { EspnStart } from "./EspnStart";
@@ -552,6 +552,16 @@ function Lead(props: {
   );
 }
 
+/** The saved username's leagues, for a draft opened straight by a link (#1573). */
+function readOwn(props: AppProps, account: Account | null | undefined, token: string): ReadOwn {
+  const { loadLeagues, leagueUser } = props;
+  const signedIn = account?.signedIn === true;
+  const sent = signedIn ? "" : token.trim();
+  if (loadLeagues === undefined || !leagueUser || !(signedIn || sent !== "")) return undefined;
+  return () =>
+    loadLeagues(leagueUser, sent).then((got) => (got.kind === "ok" ? got.leagues : null));
+}
+
 /** The setup form, with what the app gives it. */
 function SetupScreen(props: {
   readonly app: AppProps;
@@ -1046,7 +1056,7 @@ export function App(props: AppProps): JSX.Element {
   const { refind, noteDraft } = useEspnRefind(props, store, now);
   const [team, start] = useFollowedSeat(props, now, setFollowing, store);
   const leave = useDraftAddress({ ...now, setFollowing });
-  const drafts = useOtherDrafts();
+  const drafts = useOtherDrafts(following, readOwn(props, account, remembered.token));
 
   useChannel(props, store, opened, setClient, {
     draftId: following ? draftId : null,
