@@ -749,9 +749,15 @@ export function sheetTitle(made: Made): string {
   return noSpot ? name : `${name}, pick ${made.slot}`;
 }
 
-/** An auction's money. */
-const moneyWords = (auction: { readonly budgetLeft: number; readonly maxBid: number }): string =>
-  `, $${auction.budgetLeft} to spend, no bid above $${auction.maxBid}`;
+/** An auction's money. What is kept for defenders was taken off before the server priced
+ * the sheet, so it is added back to say what there is to spend. */
+function moneyWords(
+  auction: { readonly budgetLeft: number; readonly maxBid: number },
+  defenders: number,
+): string {
+  const kept = defenders > 0 ? `, $${defenders} of it kept for your defenders` : "";
+  return `, $${auction.budgetLeft + defenders} to spend${kept}, no bid above $${auction.maxBid}`;
+}
 
 /** The draft in one line, and what the sheet leaves to the reader: both printed. */
 function SheetFacts({ made }: { readonly made: Made }): JSX.Element {
@@ -766,12 +772,14 @@ function SheetFacts({ made }: { readonly made: Made }): JSX.Element {
         {teams} teams, {all} rounds
         {defenders > 0 && `: ${rounds} here, ${defenders} for your defenders`},{" "}
         {rookie === undefined ? draftType : "rookies only"}
-        {auction !== null && moneyWords(auction)}
+        {auction !== null && moneyWords(auction, defenders)}
       </p>
       {defenders > 0 && (
         <p>
-          Pick your {defenders === 1 ? "defender" : `${defenders} defenders`} yourself. Others start
-          taking them in the middle rounds, so players last longer than this sheet says.
+          Pick your {defenders === 1 ? "defender" : `${defenders} defenders`} yourself.{" "}
+          {auction === null
+            ? "Others start taking them in the middle rounds, so players last longer than this sheet says."
+            : `This sheet keeps $${defenders} for them${defenders === 1 ? "" : ", $1 each"}.`}
         </p>
       )}
     </>
