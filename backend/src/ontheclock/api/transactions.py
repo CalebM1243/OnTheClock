@@ -26,8 +26,10 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
 from ontheclock.api.look_back import history_is_current
+from ontheclock.api.my_team import MyUser, sleeper_my_team
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
@@ -40,16 +42,20 @@ from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
     espn_about,
+    espn_by_record,
     espn_draft_names,
     espn_draft_picks,
+    espn_finished_through,
     espn_input,
     espn_matchup_weeks,
+    espn_pairings,
     espn_schedule,
     kept_for_the_winter,
     last_week_in,
@@ -60,7 +66,7 @@ from ontheclock.transactions.espn import (
 )
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import RegretCard, regret_of
-from ontheclock.transactions.report import Card, CardPlayer, card_of
+from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.transactions.whatif import WhatIf, whatif_of
@@ -118,6 +124,15 @@ class CardMoveOut(DomainModel):
         default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
     )
     """Waiver money changed hands too."""
+    unrated: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Only players we don't rate changed teams (defenders): the trade has no grade."""
+    left_out: list[str] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """Players we don't rate in a trade that also moved players we do: the trade has no
+    winner and adds to no total."""
 
 
 class CardTeamOut(DomainModel):
@@ -410,6 +425,11 @@ class TransactionCard(DomainModel):
     or its schedule is not known."""
     regret: RegretOut | None = None
     """Points each team left on its bench (the "Lineup regret" tab)."""
+    mine: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The asking person's team; left out when it isn't known. Never part of the kept card,
+    which everyone in the league shares."""
 
     @classmethod
     def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
@@ -430,6 +450,8 @@ class TransactionCard(DomainModel):
                     winner=m.winner,
                     swing=m.swing,
                     picks=m.picks,
+                    unrated=m.unrated,
+                    left_out=list(m.left_out),
                     money=m.money,
                 )
                 for m in card.moves
@@ -471,6 +493,16 @@ def get_service(request: Request) -> TransactionService:
     return service
 
 
+HISTORIES_READ_AT_ONCE = 20
+
+
+def _reading(app: FastAPI) -> set[str]:
+    reading: set[str] | None = getattr(app.state, "history_reading", None)
+    if reading is None:
+        reading = app.state.history_reading = set()
+    return reading
+
+
 def grading_slot(app: FastAPI) -> asyncio.Semaphore:
     slot: asyncio.Semaphore | None = getattr(app.state, "grading_slot", None)
     if slot is None:
@@ -499,9 +531,14 @@ def get_card_store(request: Request) -> CardStore:
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
 ) -> TransactionCard:
     try:
-        return TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        card = TransactionCard.of(await service.report(league_id), datetime.now(UTC))
+        return _marked(
+            card, await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except TransactionsNotReadyError as exc:
@@ -513,6 +550,17 @@ async def sleeper_transactions(
 
 
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+
+
+def _marked(card: TransactionCard, team: int | None) -> TransactionCard:
+    """The card with whose team is the person's, when that team is in it."""
+    known = any(t.team == team for t in card.teams)
+    return card.model_copy(update={"mine": team if known else None})
+
+
+def _mine(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
+    """The card with the person's own ESPN team, from their waivers read."""
+    return _marked(card, own_team(request.app, _caller_key(request), league_id))
 
 
 @router.post(
@@ -528,37 +576,41 @@ async def espn_transactions_from_history(
 ) -> TransactionCard:
     # One history is held and graded at a time: a second is turned away before its body
     # is read, so queued requests can't pile up in memory.
-    slot = grading_slot(request.app)
-    if slot.locked():
+    # One upload an account is read at a time, and HISTORIES_READ_AT_ONCE in all (each at
+    # most MAX_HISTORY_BYTES). Grading follows, one at a time.
+    reading = _reading(request.app)
+    caller = _caller_key(request)
+    if caller in reading or len(reading) >= HISTORIES_READ_AT_ONCE:
         raise HTTPException(
             status_code=429,
             detail="Another league is being graded. Try again in a few seconds.",
             headers={"Retry-After": "10"},
         )
-    await slot.acquire()  # not locked: takes it at once
+    reading.add(caller)
     try:
         try:
             async with asyncio.timeout(BODY_SECONDS):
                 raw = await _body(request, MAX_HISTORY_BYTES)
         except TimeoutError:
             raise HTTPException(status_code=408, detail="the history came too slowly") from None
-        snapshot = _parse(EspnHistorySnapshot, raw)
-        read_at = datetime.now(UTC)
-        graded = await _grade(snapshot, read_at)
+        async with grading_slot(request.app):
+            snapshot = _parse(EspnHistorySnapshot, raw)
+            read_at = datetime.now(UTC)
+            graded = await _grade(snapshot, read_at)
     finally:
-        slot.release()
+        reading.discard(caller)
     newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
     if newer is not None and newer.season > graded.season:
         # Last season's page changes nothing once this season's history is here (#1267).
-        return TransactionCard.of(newer.card, newer.read_at)
+        return _mine(request, league_id, TransactionCard.of(newer.card, newer.read_at))
     if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
-        return TransactionCard.of(graded.card, read_at)
+        return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return TransactionCard.of(graded.card, read_at)
+    return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -595,7 +647,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
     report = await asyncio.to_thread(grade_season, data, moves)
     schedule = espn_schedule(snapshot)
     matchups = espn_matchup_weeks(snapshot)
-    whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names, matchups)
+    whatif = await asyncio.to_thread(
+        whatif_of, data, counted_trades(moves, data), schedule, names, matchups
+    )
     regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups)
     drafted = await asyncio.to_thread(
         grade_draft,
@@ -603,6 +657,22 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         espn_draft_picks(snapshot),
         espn_draft_names(snapshot, names),
         auction=snapshot.draft_auction,
+    )
+    # The recap is about one NFL week: a league with two-week matchups has none yet.
+    story = (
+        None
+        if matchups
+        else await asyncio.to_thread(
+            story_of,
+            data,
+            schedule,
+            names,
+            team_names(snapshot),
+            season=snapshot.season,
+            finished_through=espn_finished_through(snapshot),
+            upcoming=espn_pairings(snapshot),
+            by_record=espn_by_record(snapshot),
+        )
     )
     card = card_of(
         report,
@@ -614,6 +684,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         whatif=whatif,
         luck=luck_of(schedule),
         regret=regret,
+        story=story,
     )
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
@@ -704,4 +775,4 @@ def espn_transactions_kept(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return TransactionCard.of(kept.card, kept.read_at)
+    return _mine(request, league_id, TransactionCard.of(kept.card, kept.read_at))

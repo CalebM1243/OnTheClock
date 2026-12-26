@@ -83,6 +83,9 @@ class BracketReport:
     note: str | None = None
     """Why the numbers are what they are, when that isn't the usual (a read that failed)."""
     caveats: tuple[str, ...] = field(default_factory=tuple)
+    final_week: int | None = None
+    """The league week the final was played, once it is decided; ``None`` before, and for a
+    final of several weeks."""
 
 
 def seed_order(games: SeasonGames, ids: Sequence[int]) -> list[int]:
@@ -319,7 +322,13 @@ def bracket_report(
             for t in ids
         ]
         teams.sort(key=lambda t: (-t.title, t.team))
-        return BracketReport("done", None, basis, now, tuple(teams), note=note, caveats=caveats)
+        lengths = round_weeks or fmt.weeks_per_round
+        last = rounds_total - 1
+        final_week = start + _round_end(fmt.regular_weeks, lengths, last) - 1
+        return BracketReport(
+            "done", None, basis, now, tuple(teams), note=note, caveats=caveats,
+            final_week=final_week if _weeks_of(lengths, last) == 1 else None,
+        )  # fmt: skip
     field_now = parsed.field
     if forecast_of is None and espn and not rebuilt:
         forecast_of = lambda f: espn_forecast(  # noqa: E731

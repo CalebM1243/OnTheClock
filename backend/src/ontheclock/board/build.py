@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -30,7 +31,10 @@ LINEUP = [
 BENCH = 6
 
 
-def roster_for(superflex: bool) -> RosterRequirements:
+def roster_for(superflex: bool, own: Sequence[RosterSlot] | None = None) -> RosterRequirements:
+    """``own``: the league's lineup and bench, spot by spot, instead of the usual one."""
+    if own is not None:
+        return RosterRequirements.from_slot_list(list(own))
     slots = list(LINEUP)
     if superflex:
         slots.append(RosterSlot.SUPER_FLEX)
@@ -38,8 +42,12 @@ def roster_for(superflex: bool) -> RosterRequirements:
     return RosterRequirements.from_slot_list(slots)
 
 
-def scoring_for(ppr: float, pass_td: int) -> ScoringSettings:
-    return ScoringSettings(points_per_reception=ppr, passing_td_points=float(pass_td))
+def scoring_for(ppr: float, pass_td: int, te_premium: float = 0.0) -> ScoringSettings:
+    return ScoringSettings(
+        points_per_reception=ppr,
+        passing_td_points=float(pass_td),
+        te_reception_bonus=te_premium,
+    )
 
 
 @dataclass(frozen=True)
@@ -66,12 +74,14 @@ def make_board(
     teams: int,
     history: AdpHistory,
     today: date,
+    te_premium: float = 0.0,
+    slots: Sequence[RosterSlot] | None = None,
 ) -> Board:
     """Value every projected player in the format and tier the list. The format's own
     draft list gives each player's ADP; ``history`` gives how it has moved."""
-    scoring = scoring_for(ppr, pass_td)
+    scoring = scoring_for(ppr, pass_td, te_premium)
     projected = inputs.store.board(inputs.payload, scoring)
-    roster = roster_for(superflex)
+    roster = roster_for(superflex, slots)
     findings = inputs.researched.findings if inputs.researched is not None else ()
     valued = value_board(
         list(projected.baselines), findings, Demand.before_the_draft(roster, teams)

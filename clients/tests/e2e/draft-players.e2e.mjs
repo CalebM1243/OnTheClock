@@ -19,6 +19,8 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 ).filter((message) => message.type !== "report");
+/** An iPad held upright. */
+const TABLET = { viewport: { width: 768, height: 1024 }, hasTouch: true };
 const DRAFT = `practice-${"ef".repeat(16)}`;
 
 const watchdog = setTimeout(() => {
@@ -103,8 +105,14 @@ async function tour(browser, base, device, settings, scheme) {
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `practice-open-${device}-${scheme}.png`) });
-        problems.push(...(await covered(page)).map((what) => `the view covers ${what}`));
-        if (!settings.isMobile) {
+        const view = await sheet.boundingBox();
+        const { width, height } = settings.viewport;
+        if (view.x < 0 || view.y < 0 || view.x + view.width > width || view.y + 100 > height)
+            problems.push(`the view is off the screen (${JSON.stringify(view)})`);
+        // An upright tablet has one column: there is nothing to stand beside.
+        if (device !== "tablet")
+            problems.push(...(await covered(page)).map((what) => `the view covers ${what}`));
+        if (device === "desktop") {
             const advice = await page.locator(".otp-advice").boundingBox();
             const box = await sheet.boundingBox();
             if (box.x + box.width > advice.x) problems.push("the view covers the advice");
@@ -219,9 +227,10 @@ async function main() {
         for (const [device, settings] of [
             ["desktop", DESKTOP],
             ["phone", PHONE],
+            ["tablet", TABLET],
         ])
             for (const scheme of ["dark", "light"])
-                for (const screen of [tour, livePage])
+                for (const screen of device === "tablet" ? [tour] : [tour, livePage])
                     problems.push(...(await screen(browser, base, device, settings, scheme)));
         check(
             problems.length === 0,

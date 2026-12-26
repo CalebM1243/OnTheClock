@@ -1033,12 +1033,14 @@ class AccountStore:
         page = min(max(page, 0), pages - 1)
         return ordered[page * per_page : (page + 1) * per_page], pages
 
-    def admit_google(self, subject: str, email: str) -> Account:
+    def admit_google(
+        self, subject: str, email: str, *, on_new: Callable[[], None] | None = None
+    ) -> Account:
         """The account of this Google user, made if they are allowed in and are new:
         :meth:`sign_in_check` and the insert happen in one transaction, so two people
         can't both take the last place. Raises :class:`SignInRefusedError`. Someone let in
         by the open door goes on the invite list, so closing sign-up again signs them
-        out of nothing."""
+        out of nothing. ``on_new`` is called, after the commit, if the account is new."""
         email = normal_email(email)
         if not subject or len(subject) > 255:
             raise AccountError("Google sent no usable user id")
@@ -1066,6 +1068,8 @@ class AccountStore:
             with self._lock:
                 self._made_here_today(subject)  # starts the day's set
                 self._made.add(self._person_hash(subject))
+        if existing is None and on_new is not None:
+            on_new()
         with self._lock:
             return self._by_id[account_id]
 
@@ -1245,6 +1249,30 @@ class AccountStore:
         with self._writing() as db:
             account_id = self._id_of(db, name)
             return db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,)).rowcount
+
+    def end_other_sessions(self, account_id: int, keep_token: str) -> int:
+        """Sign the account out everywhere but the session ``keep_token`` is. How many
+        sessions ended."""
+        keep = key_hash(keep_token) if looks_like_session(keep_token) else ""
+        with self._writing() as db:
+            return db.execute(
+                "DELETE FROM sessions WHERE account_id = ? AND token_hash != ?",
+                (account_id, keep),
+            ).rowcount
+
+    def id_named(self, name: str) -> int | None:
+        """The account's number by its name (``None``: no such account)."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT id FROM accounts WHERE name = ?", (name.strip(),)
+            ).fetchone()
+        return None if row is None else int(row[0])
+
+    def id_with_email(self, email: str) -> int | None:
+        """The account's number by its email (``None``: no such account)."""
+        with self._lock:
+            self._reload()
+            return self._id_by_email.get(normal_email(email))
 
     def sessions_of(self, account_id: int) -> list[Session]:
         """The account's sessions that have not ended, oldest first."""
