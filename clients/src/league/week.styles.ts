@@ -308,7 +308,7 @@ export const WEEK_CSS = `${MARKED_CSS}
   /* Not the phone's card pulled wide (#1833): the two scores stand together at the left, as
      close as on a phone, and the chance is the card's second figure at the right, with its
      bar under it. */
-  .otl-match.otl-match { display: grid; grid-template-columns: fit-content(62%) minmax(0, 1fr); column-gap: var(--ot-space-10, 56px); align-items: center; }
+  .otl-match.otl-match { display: grid; grid-template-columns: fit-content(62%) minmax(0, 1fr); column-gap: var(--ot-space-8); align-items: center; }
   .otl-match > * { grid-column: 1 / -1; }
   .otl-match > .otl-msides { grid-area: 2 / 1 / span 2; flex-wrap: nowrap; gap: var(--ot-space-6); }
   .otl-match > .otl-msides > .otl-mside { flex: 0 1 auto; }
