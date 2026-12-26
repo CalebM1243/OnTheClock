@@ -521,11 +521,11 @@ def test_every_competitive_seat_counts_however_the_league_scores() -> None:
 
 
 def test_the_lines_allow_for_the_replays_small_lean() -> None:
-    """Issue #834: the first step passes only above +0.3, the second above +0.1, an issue
-    about the real manager only above +0.3; the dummy keeps 0."""
-    assert report.FIRST_STEP_ABOVE == 0.3
-    assert report.SECOND_STEP_ABOVE == 0.1
-    assert report.REAL_MANAGER_ABOVE == 0.3
+    """Issues #834 and #1868: the first step passes only above +0.5, the second above +0.2,
+    an issue about the real manager only above +0.5; the dummy keeps 0."""
+    assert report.FIRST_STEP_ABOVE == 0.5
+    assert report.SECOND_STEP_ABOVE == 0.2
+    assert report.REAL_MANAGER_ABOVE == 0.5
     assert report.DUMMY_ABOVE == 0.0
     assert report.KEEP_ABOVE == 1.6
 
@@ -553,16 +553,21 @@ def _estimate(low: float = 1.0, high: float = 2.0) -> rg.Estimate:
     ("changed", "says", "not_said"),
     [
         ({"first": (0.0, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),
-        ({"first": (0.3, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),
-        ({"first": (0.31, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
+        ({"first": (0.4, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),  # passed until #1868
+        ({"first": (0.5, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),
+        ({"first": (0.51, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
+        ({"first": (0.6, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
         ({"first": (-1.0, 1.6)}, "the version stays on", "below +1.6"),
         ({"first": (-1.0, 1.59)}, "below +1.6", "the version stays on"),
         ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "together held"),
-        ({"second": (0.1, 3.0)}, "not shown, and nothing changes", "together held"),
-        ({"second": (0.11, 3.0)}, "forecast together held", "nothing changes"),
+        ({"second": (0.15, 3.0)}, "not shown, and nothing changes", "together held"),
+        ({"second": (0.2, 3.0)}, "not shown, and nothing changes", "together held"),
+        ({"second": (0.21, 3.0)}, "forecast together held", "nothing changes"),
+        ({"second": (0.25, 3.0)}, "forecast together held", "nothing changes"),
         ({"real": (0.0, 3.0)}, "minus the real manager", "file an issue"),
-        ({"real": (0.3, 3.0)}, "minus the real manager", "file an issue"),
-        ({"real": (0.31, 3.0)}, "above +0.3: file an issue", "VOID"),
+        ({"real": (0.4, 3.0)}, "minus the real manager", "file an issue"),
+        ({"real": (0.5, 3.0)}, "minus the real manager", "file an issue"),
+        ({"real": (0.51, 3.0)}, "above +0.5: file an issue", "VOID"),
         ({"dummy": (0.0, 3.0)}, "fails, as it must", "VOID"),
         ({"dummy": (0.01, 3.0)}, "VERDICT: VOID", "docs may say"),
     ],
@@ -589,6 +594,22 @@ def test_the_lines_that_decide(
     text = report.text(_made_rows({}, 2), own_numbers=False, sealed=False)
     assert says in text
     assert not_said not in text
+
+
+def test_the_verdict_itself_moves_with_the_lines() -> None:
+    """Issue #1868: `passed` and `second_judged` at the new lines."""
+
+    def verdict(first: float, arm: str = lg.VERSION) -> report.Verdict:
+        return report.Verdict(arm, _estimate(first, 3.0), _estimate(), _estimate(-2.0, -1.0))
+
+    assert not verdict(0.4).passed
+    assert not verdict(0.5).passed
+    assert verdict(0.6).passed
+    assert verdict(0.6).second_judged
+    assert not verdict(0.4).second_judged
+    assert not verdict(0.6, lg.OWN).second_judged
+    void = report.Verdict(lg.VERSION, _estimate(0.6, 3.0), _estimate(), _estimate(0.01, 1.0))
+    assert not void.passed
 
 
 def test_the_printed_chance_to_pass_is_the_chance_above_the_new_line(

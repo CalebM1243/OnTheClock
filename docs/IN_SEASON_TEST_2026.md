@@ -125,7 +125,9 @@ is fixed before the question is asked again on another season (added 26 December
 
 - **Measure:** the first trade idea (PR 569), points a week over the regular-season weeks left,
   as its own backtest does: one team, before week 4, 6, 8 or 10.
-- **Pass:** your range is above 0. The list stays.
+- **Pass:** your range is above 0. The list stays. In a draw a row is weighed by its league's
+  draw times the mean of its two players' draws (since 26 December 2026, #1867, see "Changes
+  before step 5"); the range as it was printed before stands beside it and decides nothing.
 - **Fail:** "Trades worth offering" comes off the page.
 - **Mean only:** your gain against that of a random trade that looks as real (spread 0.67, so
   one season shows a gap of 1.9). If your mean is behind, the list stays as the range says and
@@ -602,6 +604,48 @@ uncorrected in the one run, which on 2025 leaned against the lead by that +0.06.
 
 **23 December 2026 (no 2026 league had been crawled), issue #834: a small lean in the replay.** The replay leaves players the real manager added between Wednesday and Sunday open to our side. On the explored leagues of 2022 to 2025 that is worth about 0.15 a week to question 7's first step (at most 0.3) and about 0.05 to the second. The replay stays as it is, and the lines move instead: the first step passes only if its range is above +0.3, the second only above +0.1, and an issue about the real manager is filed only if that range is above +0.3. All were 0 before.
 
+**26 December 2026, issue #1868: question 7's lines moved up again (no 2026 league, result or
+price file had been opened). Every change makes a pass harder, none easier.** The lean of #834
+was measured again, on the test's own replay. 2025 tune leagues, 1,211 competitive seats in 300
+leagues, the forecast fitted without 2025, points a week. "Fair pool": a player the manager
+added between Wednesday and Sunday is gone at our Sunday look with the chance that busy leagues
+of that size had added him by then. "Closed": he is never open to us.
+
+| | as the test runs | fair pool | closed | lean, test minus fair | lean, test minus closed |
+|---|---|---|---|---|---|
+| First step | +4.26 [+3.00, +5.63] | +3.96 | +3.79 | +0.30 [+0.10, +0.53] | +0.47 [+0.21, +0.76] |
+| Second step | +1.69 [+0.77, +2.66] | +1.58 | +1.54 | +0.12 [-0.06, +0.30] | +0.15 [-0.07, +0.39] |
+
+On older tune leagues (inputs rebuilt quickly and not vouched for, so only the paired leans):
+first step 2022 +0.16, 2023 +0.14, 2024 +0.06; second step +0.12, +0.09, -0.09. The four
+seasons average 0.16 and 0.06, as the note of 23 December says. But one season's lean is known
+only to about 0.2 either way, 2025's sits on the old first line and above the old second, and
+"at most 0.3" was wrong (closed cost 0.47 in 2025). So the first step now passes only above
++0.5 (was +0.3), the second only above +0.2 (was +0.1), and an issue about the real manager is
+filed only above +0.5 (was +0.3). The replay is unchanged and no saved row changes.
+
+**26 December 2026, issue #1867: question 2's range corrected (no 2026 league, result or price
+file had been opened). This makes question 2 easier to pass.** Its range was about twice as
+wide as the luck it stands for. A draw weighed a row by its league's draw times the draw of
+the player given times the draw of the player got; with about one idea a league and nearly
+every pair of players its own, the same one-off luck was counted three times. Checked on 2025
+tune leagues (831 first ideas in 1,031 leagues) with 200 made-up seasons on the real ideas
+(each idea's gain is a planted gain plus player luck shared by every league that holds him):
+the value really moved by 0.35 from season to season, the test printed a spread of 0.67, and
+its range held the planted gain in 200 of 200 seasons; a planted +1.5 a week (2025 measured
++1.56) passed in only 69%. A row is now weighed by its league's draw times the mean of its two
+players' draws: printed spread 1.05 times the real one, the range holds the truth in 95.5%,
+a planted 0 passes in 4 of 200 and a planted +1.5 in 197. The worthless versions still fail
+under it on 2025: the dummy +0.15 [-0.52, +0.85], a random look-alike trade +0.19 [-0.53,
++0.86]. On 2025 tune rows the first idea reads +1.56 [+0.91, +2.24] (before [+0.35, +2.90]).
+The pass line stays at 0, no saved row changes, and questions 3 and 4 keep the product (real
+trades come about four a league with the same stars again and again; their printed spread was
+1.07 and 1.15 times the real one). The report prints the range as it was before beside the
+new one, for the first idea and for the dummy, labelled and deciding nothing. Question 2's
+2025 columns in the table above (spread, smallest effect, chance to pass) are replaced at the
+freeze. The test owner's stand-in (the project's coordinator) agreed to both changes on 26
+December 2026.
+
 **23 December 2026 (no 2026 league had been crawled): question 7 added.** Known then: the version
 had passed on 2,605 teams of 2022 to 2025 (+3.24 [+2.49, +4.09]), and nobody had scored it on 2026.
 
@@ -617,13 +661,13 @@ Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
   files. Seats: every competitive manager (`backtest/whole_attention.py`, `COMPETITIVE`) in the
   first 1,000 sealed leagues by hash that the frozen code can replay. Range: 95%, leagues and
   players resampled, each start above an average start at the position, as above.
-* **Pass:** the range is above +0.3 (`FIRST_STEP_ABOVE`, the most the replay's lean was worth, #834). The docs may then say that the whole version held in a season it
+* **Pass:** the range is above +0.5 (`FIRST_STEP_ABOVE`; the replay's lean, #834, was worth 0.30 to it on 2025; it was +0.3 until 26 December 2026, #1868). The docs may then say that the whole version held in a season it
   wasn't built on. That says nothing about ESPN leagues, one part of it alone, or managers.
 * **Miss:** "not shown in 2026", and the word "confirmed" comes out of the docs and the page. The
   version stays on until 2027's check (#646), unless the top of the range is below +1.6, half of
   what it showed before. Then those leagues go back to the floor of 6, 2 moves and no forecast.
 * **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
-  range. Above +0.1 (`SECOND_STEP_ABOVE`): the lower floor and the forecast together held. The
+  range. Above +0.2 (`SECOND_STEP_ABOVE`, +0.1 until 26 December 2026, #1868): the lower floor and the forecast together held. The
   forecast alone is not judged: the lower floor and the four moves can pass this step without
   it (26 December 2026, #1845, under "How the results are judged"). Otherwise that is "not shown" and
   nothing changes.
@@ -631,7 +675,7 @@ Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
   first step missed, minus no moves, without any Sleeper number, and the version minus the same
   without the forecast (its floor, moves and Sunday look on Wednesday's plain numbers; added 26
   December 2026, #1845), which is the forecast's own share. The first can't take "not
-  proven" off. If its whole range is above +0.3 (`REAL_MANAGER_ABOVE`), an issue is filed.
+  proven" off. If its whole range is above +0.5 (`REAL_MANAGER_ABOVE`, +0.3 until 26 December 2026), an issue is filed.
 * **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
   It must not pass.
 * **Size:** from the 2022 to 2025 range, one season's spread is about 0.8 for the first step
