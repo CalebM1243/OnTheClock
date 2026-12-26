@@ -1151,7 +1151,17 @@ export function playerView() {
             scored: null,
             scoredAt: null,
         },
-        games: points.map((p, i) => ({ week: i + 1, points: p, bye: i === 5 })),
+        // What he did in each game, as the server words it: on one line.
+        games: points.map((p, i) => ({
+            week: i + 1,
+            points: p,
+            bye: i === 5,
+            ...(p === null
+                ? {}
+                : {
+                      line: `${12 + (i % 9)} car, ${Math.round(p * 4)} yds${p > 15 ? ", 1 TD" : ""} \u00b7 ${1 + (i % 4)} rec (${3 + (i % 4)} tgt), ${Math.round(p * 1.5)} yds \u00b7 ${58 + i}% snaps`,
+                  }),
+        })),
         season: { games: 13, points: 198.8, perGame: 15.3, rank: 11, ranked: 92 },
         opponents: Object.fromEntries(
             "LAC @PHI @NYG BAL @JAX . LV DET @BUF WAS @DEN IND @DAL @HOU LAR DEN @LV"

@@ -114,7 +114,13 @@ def test_a_free_player_with_his_games_and_the_waivers_pages_numbers(
     assert (view["status"], view["owner"], view["closed"]) == ("free", None, None)
     assert view["ahead"] == asked  # the same numbers as the Waivers page's, not new ones
     assert [g["week"] for g in view["games"]] == list(range(1, 11))
-    assert view["games"][0] == {"week": 1, "points": 10.0, "bye": False}
+    # Each game says what he did in it; a week without a game says nothing.
+    assert view["games"][0] == {
+        "week": 1,
+        "points": 10.0,
+        "bye": False,
+        "line": "10 rec, 0 yds",
+    }
     assert view["games"][4] == {"week": 5, "points": None, "bye": True}
     assert view["games"][6] == {"week": 7, "points": None, "bye": False}
     assert view["season"] == {"games": 8, "points": 80.0, "perGame": 10.0, "rank": 2, "ranked": 2}
@@ -350,6 +356,7 @@ def test_an_espn_player_gets_his_games_in_the_espn_leagues_scoring(
     assert (view["status"], view["owner"]) == ("taken", "The Rivals")
     assert view["ahead"]["player"]["projected"] == 20
     assert view["games"][0]["points"] == 20.0  # ten catches at two points each
+    assert view["games"][0]["line"] == "10 rec, 0 yds"  # found by his Sleeper id
     assert view["season"]["perGame"] == 20.0
     assert (mine["status"], mine["games"]) == ("yours", [])  # no sure match: no games
 

@@ -395,6 +395,19 @@ class WeeklyStatsStore:
         """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""
         return _unpack_weeks(self.held(week))
 
+    def stats_of(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
+        """One player's own stats in weeks 1 to ``week - 1`` of ``season``, by week, for
+        the weeks he has a row (his first, as he was scored). Nothing when another season
+        is held or a week is not: the player view only adds these to what it shows."""
+        if season != self._season or any(w not in self._weeks for w in range(1, week)):
+            return {}
+        found: dict[int, dict[str, float]] = {}
+        for number in range(1, week):
+            row = next((r for r in self._weeks[number].rows if r.player_id == player_id), None)
+            if row is not None:
+                found[number] = dict(zip(row.keys, row.values, strict=True))
+        return found
+
     def held(self, week: int) -> tuple[tuple[_Row, ...], ...]:
         """Weeks 1 to ``week - 1`` as kept. A kept week never changes, so this may be
         handed to another thread (:func:`form_stats_of`)."""

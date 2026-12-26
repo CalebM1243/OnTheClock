@@ -85,6 +85,10 @@ class PlayerGame(DomainModel):
     points: float | None
     """``None``: no points that week (a bye, or he didn't play)."""
     bye: bool
+    line: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """What he did in that game: "6 rec (8 tgt), 94 yds, 1 TD"."""
 
 
 class PlayerSeason(DomainModel):
@@ -172,10 +176,15 @@ class _Past:
     """By week behind us, the team he belonged to then."""
 
 
-def _past(stats: SeasonStats | None, key: str | None, club_now: str | None = None) -> _Past:
+def _past(
+    stats: SeasonStats | None,
+    key: str | None,
+    club_now: str | None = None,
+    lines: Mapping[int, Mapping[str, float]] | None = None,
+) -> _Past:
     if stats is None or key is None:
         return _Past()
-    games = played_weeks(stats, key)
+    games = played_weeks(stats, key, lines)
     team = stats.team_before(key, stats.weeks + 1)
     if all(g.points is None for g in games):
         return _Past(team=team)  # nothing to draw: seventeen empty weeks say nothing
@@ -269,7 +278,10 @@ async def _view(
         matchup=matchup,
         games=[
             PlayerGame(
-                week=g.week, points=None if g.points is None else round(g.points, 1), bye=g.bye
+                week=g.week,
+                points=None if g.points is None else round(g.points, 1),
+                bye=g.bye,
+                line=g.line,
             )
             for g in past.games
         ],
@@ -357,7 +369,12 @@ async def sleeper_player_view(
     to score."""
     context, closed = await _or_closed(_sleeper(request, league_id, user, service, lines, reads))
     season, stats = await _sleeper_stats(service, league_id)
-    past = await asyncio.to_thread(_past, stats, player_id, _club(context, player_id))
+    done = (
+        {}
+        if season is None or stats is None
+        else service.week_stats(str(season), stats.weeks + 1, player_id)
+    )
+    past = await asyncio.to_thread(_past, stats, player_id, _club(context, player_id), done)
 
     async def scored(week: int) -> tuple[float | None, datetime | None]:
         # Sleeper scores the players somebody has: for a free one there is nothing to read.
@@ -448,7 +465,8 @@ async def _espn_past(
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN player's games could not be read (%s)", type(exc).__name__)
         return _Past()
-    return await asyncio.to_thread(_past, stats, key, club_now)
+    done = {} if stats is None else service.week_stats(state[0], stats.weeks + 1, key)
+    return await asyncio.to_thread(_past, stats, key, club_now, done)
 
 
 @router.get(

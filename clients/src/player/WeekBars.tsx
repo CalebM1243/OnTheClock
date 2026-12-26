@@ -1,7 +1,8 @@
 /**
  * A player's season as one thin bar a week: filled for the points he scored, outlined for
  * the weeks ahead. Touch, point at or move over a week with the arrow keys to read it in the
- * line above. The same numbers stand in a list for a screen reader. The points stand over
+ * line above, with what he did in that game under it (his catches, yards and share of the
+ * snaps, as the server words them). The same numbers stand in a list for a screen reader. The points stand over
  * each bar and the week's opponent under it; a long season scrolls sideways, opened at now.
  */
 import type { JSX } from "preact";
@@ -22,6 +23,8 @@ export interface Week {
   readonly live?: boolean;
   /** Who his team plays, "vs KC" at home or "@ BUF" away; not there when not known. */
   readonly against?: string;
+  /** What he did in a game behind us: "6 rec (8 tgt), 94 yds, 1 TD". */
+  readonly line?: string;
 }
 
 export interface Now {
@@ -179,6 +182,8 @@ export function WeekBars(props: {
   const top = Math.max(10, ...weeks.map((w) => w.points ?? 0));
   const best = bestOf(weeks);
   const shown = weeks[picked];
+  // Before a week is picked, the line under the heading is his best week's.
+  const did = (shown ?? best)?.line;
   const pickAt = (event: { clientX: number; currentTarget: HTMLElement }): void => {
     const all = event.currentTarget.querySelector(".otv-cols")?.getBoundingClientRect();
     if (all === undefined || all.width === 0) return;
@@ -203,6 +208,11 @@ export function WeekBars(props: {
           )}
         </p>
       </div>
+      {weeks.some((w) => w.line !== undefined) && (
+        <p class="otv-did" aria-hidden="true">
+          {did}
+        </p>
+      )}
       <div
         ref={box}
         class="otv-bars"
@@ -239,6 +249,7 @@ export function WeekBars(props: {
         {weeks.map((week) => (
           <li key={week.week}>
             Week {week.week}: {weekWords(week)}
+            {week.line !== undefined && `. ${week.line}`}
           </li>
         ))}
       </ul>

@@ -1220,6 +1220,11 @@ class WaiverService:
         season_rows = await self._rows(season, 0)
         return await self._played(season, week, season_rows, scoring)
 
+    def week_stats(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
+        """One player's stats in each week before ``week``, as :meth:`season_stats` just
+        read them; nothing when they are not held."""
+        return {} if self._weekly is None else self._weekly.stats_of(season, week, player_id)
+
     async def _played(
         self, season: str, week: int, season_rows: _Kept, scoring: ScoringSettings
     ) -> SeasonStats | None:
