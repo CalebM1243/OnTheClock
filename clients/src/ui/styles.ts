@@ -86,6 +86,8 @@ export const PANEL_CSS = `
 .otc-clock-sub { font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-clock[data-mode="mine"] .otc-clock-sub { color: var(--accent-ink); font-weight: 600; }
 .otc-clock[data-mode="waiting"] .otc-clock-sub { display: block; white-space: nowrap; text-overflow: ellipsis; }
+/* The night's words take room of their own: two lines, so the pick is never cut off. */
+.otc-clock[data-mode="waiting"][data-night] .otc-clock-sub { display: -webkit-box; white-space: normal; }
 .otc-clock-time { font-weight: 700; font-size: calc(32 * var(--otc-u)); line-height: 1; color: var(--soft); flex-shrink: 0; padding: 6px 0; }
 .otc-clock[data-mode="mine"] .otc-clock-time { font-size: calc(40 * var(--otc-u)); color: var(--accent-ink); }
 /* An auction has no pick clock: the person's money stands in its place, and a player won
@@ -106,6 +108,8 @@ export const PANEL_CSS = `
 .otc-clock[data-won="true"] { background: color-mix(in srgb, var(--good) 18%, var(--raised)); box-shadow: inset 0 0 0 2px var(--good); }
 .otc-clock[data-won="true"] :is(.otc-clock-sub, .otc-clock-money span) { color: var(--text); }
 .otc-clock-time[data-low="true"] { color: var(--low); }
+/* A slow draft's "7 h 59 min": small and on one line, so the headline keeps its width. */
+.otc-clock .otc-clock-time[data-long="true"] { font-size: calc(18 * var(--otc-u)); white-space: nowrap; }
 .otc-clock[data-mode="mine"] .otc-clock-time[data-low="true"] { margin-right: -8px; padding: 6px 8px; border-radius: 10px; background: var(--accent-ink); color: var(--accent); }
 
 .otc-notice { margin: 12px 12px 0; padding: 12px 16px; border-radius: 14px; background: var(--notice-bg); color: var(--notice-text); font-size: calc(13 * var(--otc-u)); display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-shrink: 0; overflow-wrap: anywhere; }

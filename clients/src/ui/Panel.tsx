@@ -38,7 +38,14 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS, GONE_BY_THEN, IF_GONE, agoWords, pastRow } from "../core/view";
+import {
+  DIAGNOSTICS_AFTER_SECONDS,
+  GONE_BY_THEN,
+  IF_GONE,
+  NIGHT_WORDS,
+  agoWords,
+  pastRow,
+} from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -340,6 +347,7 @@ function Clock(props: {
       data-mode={clock.mode}
       data-behind={String(props.behind)}
       data-won={clock.won === true ? "true" : undefined}
+      data-night={clock.sub.startsWith(NIGHT_WORDS) ? "true" : undefined}
       aria-label="Draft clock"
     >
       <ClockText clock={clock} now={props.now ?? null} />
@@ -358,6 +366,7 @@ function Clock(props: {
           class="otc-clock-time display num"
           ref={seconds}
           data-low={low ? "true" : "false"}
+          data-long={clock.secondsLeft >= 3600 ? "true" : "false"}
           title="Estimated from when the last pick was seen"
           role="timer"
           aria-label={`About ${clock.secondsLeft} seconds left`}

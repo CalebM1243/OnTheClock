@@ -3,6 +3,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-23T15:06:16.603+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -1355,6 +1358,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-23T15:06:16.628+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -2667,6 +2673,9 @@
   "beatSeconds": 5.0,
   "feed": "following",
   "feedError": null,
+  "pauseEndMinute": null,
+  "pauseStartMinute": null,
+  "sentAt": "2026-12-23T15:06:16.646+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {

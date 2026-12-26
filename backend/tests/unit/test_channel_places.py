@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from ontheclock.domain.enums import DraftType
+from ontheclock.domain.enums import DraftStatus, DraftType
+from ontheclock.domain.events import StatusChanged
 from ontheclock.sessions.places import BUSY_TEXT, FILE_NAME, AdvicePlaces
 from tests.factories import make_context
 from tests.unit.test_channel import QUICK, FakeSocket
@@ -151,6 +152,7 @@ async def test_with_two_places_the_third_draft_gets_its_board_and_the_busy_word(
     assert third.of("advice") == []
 
     # A draft that ends frees its place; the third gets advice without a reload.
+    source.send(StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE))
     source.finish()
     await advised.over(first)
     await third.until(lambda: third.of("advice"))

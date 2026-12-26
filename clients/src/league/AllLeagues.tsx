@@ -521,6 +521,7 @@ function Corner(props: { readonly week: LeagueWeek | null; readonly now: number 
 }
 
 function draftText(league: MyLeague, now: number): string {
+  if (league.onNow === true) return "Drafting now";
   if (league.draftAt === null || league.draftAt < now) return "Hasn't drafted yet";
   return `Drafts ${dayAndTime(new Date(league.draftAt).toISOString(), now)}`;
 }

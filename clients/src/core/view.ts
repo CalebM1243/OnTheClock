@@ -41,6 +41,7 @@ import {
 } from "./format";
 import type { GoneHit } from "./finder";
 import { openNow, openStarterFor, teamSheet, teamSize, type TeamSheet } from "./my-team";
+import { type NightPause, pausedMs, pausedUntil } from "./night-pause";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
@@ -838,10 +839,27 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
 
 // ------------------------------------------------------------------ the clock
 
+export const NIGHT_WORDS = "Paused until";
+const LONGEST_PICK_MS = 60 * 86_400_000;
+
+/** "Paused until 8:00 AM · " while a slow draft stands still for the night, in the
+ * person's own time zone; "" at any other time. */
+function nightWords(snapshot: DraftSnapshot & { readonly pause?: NightPause }, nowMs: number) {
+  const timer = snapshot.context.settings.pickTimerSeconds;
+  if (snapshot.pause === undefined || timer === null || !(timer > 0)) return "";
+  const until = pausedUntil(nowMs, snapshot.pause);
+  if (until === null) return "";
+  const time = new Date(until).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${NIGHT_WORDS} ${time} · `;
+}
+
 /** Seconds left for the pick on the clock, estimated: the server passes on no clock
  * of the platform's, so this counts from when the last pick was made (the platform's
- * time for it, when it gave one) or else was seen. */
-export function estimateSecondsLeft(snapshot: DraftSnapshot, nowMs: number): number | null {
+ * time for it, when it gave one) or else was seen, less the nights it stood still. */
+export function estimateSecondsLeft(
+  snapshot: DraftSnapshot & { readonly pause?: NightPause },
+  nowMs: number,
+): number | null {
   const timer = snapshot.context.settings.pickTimerSeconds;
   if (snapshot.status !== "drafting" || timer === null || !(timer > 0)) return null;
   // A keeper league's board already holds the keepers' picks, later rounds included,
@@ -853,7 +871,10 @@ export function estimateSecondsLeft(snapshot: DraftSnapshot, nowMs: number): num
   if (startText === null || startText === undefined) return null;
   const start = Date.parse(startText);
   if (!Number.isFinite(start)) return null;
-  const left = timer - (nowMs - start) / 1000;
+  // A pick this old says nothing, and no night need be counted for it.
+  if (nowMs - start > LONGEST_PICK_MS) return null;
+  const still = snapshot.pause === undefined ? 0 : pausedMs(start, nowMs, snapshot.pause);
+  const left = timer - (nowMs - start - still) / 1000;
   // Past zero (autopick is about to fire, or our clock is off) or far beyond the
   // timer (their clock or ours is wrong): say nothing instead of something false.
   if (left < 0 || left > timer + 5) return null;
@@ -1025,17 +1046,18 @@ function pickClock(
   const picking = `${managerName(managers(snapshot).get(up.managerId), up.slot)} is picking`;
   const pickText = `Pick ${pickLabel(up.pickNo, teams)}`;
   const secondsLeft = estimateSecondsLeft(snapshot, nowMs);
+  const night = nightWords(snapshot, nowMs);
   if (snapshot.status === "paused") {
     return { mode: "paused", headline: "Draft paused", sub: pickText, secondsLeft: null };
   }
   if (managerId === null) {
-    return { mode: "waiting", headline: picking, sub: pickText, secondsLeft };
+    return { mode: "waiting", headline: picking, sub: night + pickText, secondsLeft };
   }
   if (up.managerId === managerId) {
     return {
       mode: "mine",
       headline: "You're on the clock",
-      sub: `Round ${up.round}, pick ${up.roundPick} · ${ordinal(up.pickNo)} overall`,
+      sub: `${night}Round ${up.round}, pick ${up.roundPick} · ${ordinal(up.pickNo)} overall`,
       secondsLeft,
       turn: `pick-${up.pickNo}`,
     };
@@ -1045,7 +1067,7 @@ function pickClock(
     return {
       mode: "noPicksLeft",
       headline: "You have no picks left",
-      sub: `${pickText} · ${picking}`,
+      sub: `${night}${pickText} · ${picking}`,
       secondsLeft,
     };
   }
@@ -1054,7 +1076,7 @@ function pickClock(
     mode: "waiting",
     headline: before === 1 ? "You're up next" : `You're up in ${before} picks`,
     // What matters first: on a phone the line ends where the screen does (#1490).
-    sub: `Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
+    sub: `${night}Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
     secondsLeft,
     picksBefore: before,
   };
@@ -3083,7 +3105,7 @@ function shownClock(
 ): ClockView | null {
   return followingStopped(state)
     ? null
-    : clockView(snapshot, managerId, nowMs, {
+    : clockView(snapshot, managerId, nowMs - aheadOfSleeper(state), {
         choosing: choosingSlot(state),
         lastBid,
       });

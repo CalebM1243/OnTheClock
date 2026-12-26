@@ -394,12 +394,16 @@ describe("the page of all leagues", () => {
       [id(2)]: { site: "sleeper", name: "Done", listed: { status: "complete" } },
       [id(3)]: change("Now", SUNDAY),
       [id(4)]: { site: "sleeper", name: "No date", listed: { status: "pre_draft" } },
+      [id(5)]: { site: "sleeper", name: "Tonight", listed: { status: "drafting" } },
     });
     visit(at);
     await waitFor(() => expect(sum()).toBe("1 league needs something"));
-    await waitFor(() => expect(names().slice(0, 3)).toEqual(["Now", "Later", "No date"]));
+    await waitFor(() =>
+      expect(names().slice(0, 4)).toEqual(["Now", "Later", "No date", "Tonight"]),
+    );
     expect(said("Later")).toMatch(/Drafts \w{3}, Jan [89], \d+:00 [AP]M/);
     expect(said("No date")).toContain("Hasn't drafted yet");
+    expect(said("Tonight")).toContain("Drafting now");
     const fold = screen.getByText("1 finished league").closest("details") as HTMLElement;
     expect(fold.hasAttribute("open")).toBe(false);
     expect(within(fold).getByText("Done")).toBeTruthy();

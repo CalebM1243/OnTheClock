@@ -96,6 +96,7 @@ from ontheclock.api import (
 )
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
@@ -483,6 +484,7 @@ def create_app(
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
+                clocks=DraftClocks(client),
             )
             app.state.live_channels = channels
             # ESPN drafts: fed by the extension in the draft room, so they cost no

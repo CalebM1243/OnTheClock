@@ -1621,3 +1621,37 @@ describe("buildView: an ESPN player the server couldn't match", () => {
     expect(buildView(bare, 7, NOW).odds.rows.map((row) => row.playerId)).toContain(otherBare);
   });
 });
+
+describe("the countdown on a device with a wrong clock (#1216)", () => {
+  // The server's true moment is NOW: 52 of the pick's 90 seconds are left.
+  /** A state that heard the demo board `skew` ms off the server's clock (less than 0:
+   * the device is slow), each message `delay` ms after it was sent. */
+  function heard(skew: number, delays: readonly number[] = [0], stamped = true): DraftState {
+    let state = reduce(EMPTY_STATE, { kind: "status", status: { phase: "open" } });
+    for (const delay of delays) {
+      for (const message of demoMessages(demo({ picksMade: 30 }))) {
+        const sent =
+          message.type === "live" && stamped
+            ? { ...message, sentAt: new Date(NOW - delay).toISOString() }
+            : message;
+        state = reduce(state, { kind: "message", message: sent, heardAt: NOW + skew });
+      }
+    }
+    return state;
+  }
+
+  const left = (state: DraftState, skew: number): number | null | undefined =>
+    buildView(state, 7, NOW + skew).clock?.secondsLeft;
+
+  it.each([-10_000, 60_000])("counts true with the device %i ms off", (skew) => {
+    expect(left(heard(skew), skew)).toBe(52);
+  });
+
+  it("is not moved by one message delayed 5 s after quick ones", () => {
+    expect(left(heard(0, [0, 0, 0, 5_000]), 0)).toBe(52);
+  });
+
+  it("without sentAt (an older server) counts from the device's clock, as before", () => {
+    expect(left(heard(-10_000, [0], false), -10_000)).toBe(62);
+  });
+});

@@ -1170,6 +1170,8 @@ export interface LineupUpsideOut {
 export interface LiveDraft {
   readonly feed: "following" | "finished" | "stopped";
   readonly feedError: string | null;
+  readonly pauseEndMinute: number | null;
+  readonly pauseStartMinute: number | null;
   readonly snapshot: DraftSnapshot;
 }
 
