@@ -8,6 +8,23 @@ and uvicorn options), pinned to **one CPU** like Railway's free plan, with the r
 2025 models (`models-train2025-*`). Each simulated draft had one person following it on
 the live channel with advice on, and made a pick every 30 seconds.
 
+## Shared past drafts on disk (measured 2026-12-25)
+
+**Past drafts are stored compressed** (issue #1638). Filling the 20 MB total of a volume of
+1 GB or less with made-up 12-team, 15-round ESPN drafts (player names, positions and teams,
+40 scoring values), five seasons an account and every league different:
+
+| | A season | Accounts that fit |
+|---|---|---|
+| Before | 59 KB | **68** |
+| Now | 7.8 KB | **514** |
+
+Seasons stored before the change stay as they are (read as before) and shrink when they are
+imported again. A server gone back to an earlier version starts, lists and deletes the
+compressed ones; its export leaves them out until it goes forward again. At the total, or
+with too little free disk, sharing answers "This server has no room for more shared drafts
+just now." or "This server has too little disk space to save drafts just now."
+
 ## 100, 300 and 1,000 people (measured 2026-12-25)
 
 Local server and stand-ins only, as in the sections below, real 2025 models. Two things
