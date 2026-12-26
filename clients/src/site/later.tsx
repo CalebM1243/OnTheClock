@@ -13,7 +13,8 @@ import { Problem } from "./Problem";
 
 type Trouble = "updated" | "offline";
 
-/** Set while a reload made for a missing script has not yet led to a page that loads. */
+/** The parts a reload was made for that have not loaded since, by name, with commas between.
+ * Each part takes only its own name out: the others load all the time. */
 export const RELOADED_KEY = "ontheclock.league.moreReloaded";
 
 /** A script's own styles, in the place the page keeps for them among its own. */
@@ -28,33 +29,41 @@ function addStyles(slot: string, css: string): void {
   style.append(css);
 }
 
-function forgetReload(): void {
+const reloadedFor = (): readonly string[] =>
+  (sessionStorage.getItem(RELOADED_KEY) ?? "").split(",").filter((name) => name !== "");
+
+function forgetReload(name: string): void {
   try {
-    sessionStorage.removeItem(RELOADED_KEY);
+    const before = reloadedFor();
+    const left = before.filter((other) => other !== name);
+    if (left.length === before.length) return;
+    if (left.length === 0) sessionStorage.removeItem(RELOADED_KEY);
+    else sessionStorage.setItem(RELOADED_KEY, left.join(","));
   } catch {
     // Nothing was kept, so there is nothing to forget.
   }
 }
 
-/** True the first time only; false where it can't be remembered, so nothing loops. */
-function mayReloadByItself(): boolean {
+/** True the first time only for each part; false where it can't be remembered, so nothing loops. */
+function mayReloadByItself(name: string): boolean {
   try {
-    if (sessionStorage.getItem(RELOADED_KEY) !== null) return false;
-    sessionStorage.setItem(RELOADED_KEY, "1");
+    const before = reloadedFor();
+    if (before.includes(name)) return false;
+    sessionStorage.setItem(RELOADED_KEY, [...before, name].join(","));
     return true;
   } catch {
     return false;
   }
 }
 
-async function whyMissing(): Promise<Trouble> {
+async function whyMissing(name: string): Promise<Trouble> {
   try {
     const answer = await fetch(location.pathname, { cache: "no-store" });
     if (!answer.ok) return "offline";
   } catch {
     return "offline";
   }
-  if (mayReloadByItself()) location.reload();
+  if (mayReloadByItself(name)) location.reload();
   return "updated";
 }
 
@@ -77,9 +86,11 @@ function NotLoaded(props: {
 }
 
 /** A part of the page in a script of its own: `load` brings it once, and `useIt` gives it to
- * the component that shows it, with what to show until it is here. `slot`: the `data-later` of
+ * the component that shows it, with what to show until it is here. `name`: its own among all
+ * parts, for the reload above. `slot`: the `data-later` of
  * the style element its styles go in. */
 export function part<T>(
+  name: string,
   bring: () => Promise<T>,
   cssOf: (loaded: T) => string,
   waiting: JSX.Element = <Loading>Opening this page…</Loading>,
@@ -87,12 +98,15 @@ export function part<T>(
 ) {
   let here: T | null = null;
   let loading: Promise<T> | null = null;
+  const waitingFor = new Set<(loaded: T) => void>();
   const load = (): Promise<T> => {
     loading ??= bring().then(
       (loaded) => {
         here = loaded;
         addStyles(slot, cssOf(loaded));
-        forgetReload();
+        forgetReload(name);
+        for (const run of waitingFor) run(loaded);
+        waitingFor.clear();
         return loaded;
       },
       (error: unknown) => {
@@ -120,7 +134,7 @@ export function part<T>(
           if (live) setArrived(true);
         },
         async () => {
-          const why = await whyMissing();
+          const why = await whyMissing(name);
           if (live) setTrouble(why);
         },
       );
@@ -134,5 +148,11 @@ export function part<T>(
       trouble !== null ? <NotLoaded what={what} why={trouble} onAgain={again} /> : waiting;
     return { here: null, wait };
   };
-  return { load, useIt, ifLoaded: (): T | null => here };
+  /** Runs `run` once the part is here, whichever ask brings it. The answer calls it off. */
+  const whenHere = (run: (loaded: T) => void): (() => void) => {
+    if (here !== null) run(here);
+    else waitingFor.add(run);
+    return () => void waitingFor.delete(run);
+  };
+  return { load, useIt, whenHere, ifLoaded: (): T | null => here };
 }
