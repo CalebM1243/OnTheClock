@@ -219,6 +219,7 @@ describe("the card after the draft", () => {
     saveDraftRecord(store, record({ league: "espn:77", draftId: "espn-x", at }));
     const kept: EspnLeagueKept = {
       pictures: {},
+      leagueKind: null,
       leagueId: "77",
       name: "Work",
       season: 2027,
@@ -254,6 +255,7 @@ describe("the card after the draft", () => {
     saveDraftRecord(store, record({ league: "espn:77", draftId: "espn-x" }));
     const kept: EspnLeagueKept = {
       pictures: {},
+      leagueKind: null,
       leagueId: "77",
       name: "Work",
       season,

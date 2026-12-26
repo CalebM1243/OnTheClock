@@ -7,7 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { rememberKind } from "../site/league-kind";
+import { espnKindKey, rememberKind } from "../site/league-kind";
 import { DraftSoon } from "./DraftSoon";
 import {
   espnState,
@@ -113,12 +113,12 @@ async function readKnown(
     result.kind === "ok"
       ? (result.leagues.find((k) => k.leagueId === chosen) ?? result.leagues[0])
       : undefined;
-  return {
-    league,
-    state: espnState(shown),
-    name: null,
-    espnId: shown !== undefined && ESPN_ID.test(shown.leagueId) ? shown.leagueId : null,
-  };
+  const espnId = shown !== undefined && ESPN_ID.test(shown.leagueId) ? shown.leagueId : null;
+  const kind = shown?.leagueKind;
+  if (open() && espnId !== null && (kind === "keeper" || kind === "redraft")) {
+    rememberKind(storage, espnKindKey(espnId), kind);
+  }
+  return { league, state: espnState(shown), name: null, espnId };
 }
 
 /** The league has no team yet: its draft is ahead, or on now. */

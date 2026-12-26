@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardOut } from "../src/core/api.gen";
 import { TiersView } from "../src/board/views";
-import { loadKeeping } from "../src/board/load";
+import { loadKeeping } from "../src/board/keeping-read";
 import { loadSleeperKind } from "../src/league/load";
 import { rosterTab } from "../src/league/RosterTab";
 import { moreGroups, moreRows, TABS } from "../src/league/tabs";

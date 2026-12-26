@@ -59,6 +59,8 @@ class LeagueShape:
     """The league's own name; ``None`` when the read had none."""
     pictures: tuple[tuple[int, str], ...] = ()
     """Each team's own picture by team number, where ESPN hosts it."""
+    keepers: int | None = None
+    """How many players each team keeps; ``None``: not said (an older extension)."""
 
 
 @dataclass(frozen=True)

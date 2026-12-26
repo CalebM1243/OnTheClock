@@ -96,6 +96,7 @@ from ontheclock.waivers.espn import (
 )
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
 from ontheclock.waivers.espn_inputs import EspnInputs
+from ontheclock.waivers.espn_keepers import Held, MyPlayer, held_of, kept_of
 from ontheclock.waivers.espn_news import (
     EspnNews,
     News,
@@ -1454,6 +1455,22 @@ class EspnLeagueKept(DomainModel):
     season_over: bool = False
     """The league's whole season has been played: ESPN's last week for it is past, or only
     the look-back history is kept (issue #813) and its waivers read has expired."""
+    league_kind: LeagueKind | None = None
+    """``keeper`` or ``redraft``, from how many players ESPN says a team keeps; ``None``:
+    not said (an older extension)."""
+    kept: list[str] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """A keeper league before its draft only: the players its teams keep. ``None``: not
+    such a league, not known, or not set yet."""
+    keepers_unset: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """A keeper league before its draft whose teams still hold last season's players."""
+    my_players: list[MyPlayer] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """The person's own team in such a league, for the Keepers page."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -1468,6 +1485,7 @@ class EspnLeagueKept(DomainModel):
             slots={} if shape is None else sheet_slots(shape),
             guillotine=shape is not None and shape.guillotine,
             drafted=None if shape is None else shape.drafted,
+            league_kind=None if shape is None else _espn_kind(shape.keepers),
         )
 
 
@@ -1662,6 +1680,26 @@ def _league_name(upload: bytes) -> str | None:
     return (name or "").strip()[:MAX_LEAGUE_NAME].strip() or None
 
 
+class _LeagueKeepers(ExtensionModel):
+    """ESPN's ``settings.draftSettings.keeperCount`` in the extension's upload; older
+    extensions send none. Read apart from the snapshot, like the league's name."""
+
+    keeper_count: Annotated[int, Field(ge=0, le=100)] | None = None
+
+
+def _keeper_count(upload: bytes) -> int | None:
+    try:
+        return _LeagueKeepers.model_validate_json(upload).keeper_count
+    except ValidationError:
+        return None  # odd: not said
+
+
+def _espn_kind(keepers: int | None) -> LeagueKind | None:
+    if keepers is None:
+        return None
+    return LeagueKind.KEEPER if keepers > 0 else LeagueKind.REDRAFT
+
+
 class _TeamLogo(ExtensionModel):
     id: int
     logo: Annotated[str | None, BeforeValidator(espn_picture)] = None
@@ -1716,6 +1754,7 @@ def _keep_waivers(
         guillotine=is_guillotine(snapshot),
         drafted=_drafted(snapshot),
         name=_league_name(upload),
+        keepers=_keeper_count(upload),
         pictures=_team_logos(upload),
     )
     view = guillotine_view(snapshot)
@@ -2078,10 +2117,13 @@ async def espn_leagues_kept(
         league = EspnLeagueKept.of(one)
         if not shown:
             league = league.model_copy(update={"pictures": {}})
-        snapshot = one.snapshot
+        snapshot, shape = one.snapshot, one.shape
         if snapshot is None:
             return _Listed(one.at, league)
-        return _Listed(one.at, league, snapshot.final_scoring_period, season_ended(snapshot))
+        held = None
+        if shape is not None and shape.drafted is False:
+            held = held_of(snapshot, shape.keepers)
+        return _Listed(one.at, league, snapshot.final_scoring_period, season_ended(snapshot), held)
 
     in_memory = {k.league_id: listed_as(k) for k in store.leagues(caller)}
     # The leagues only on the file are looked at one at a time and let go of again: a list
@@ -2098,7 +2140,9 @@ async def espn_leagues_kept(
     in_memory |= {k.league_id: listed_as(k) for k in store.leagues(caller)}
     kept = {one.league.league_id: one for one in on_file} | in_memory
     newest_first = sorted(kept.values(), key=lambda one: one.at, reverse=True)
-    found = await _with_season_over(request.app, newest_first)
+    found = await _with_keepers(
+        request.app, newest_first, await _with_season_over(request.app, newest_first)
+    )
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     store_of_weeks = _power_store(request.app)
@@ -2140,6 +2184,8 @@ class _Listed:
     """The league's last scoring period, when ESPN said it."""
     read_after: bool = False
     """It was read after that period."""
+    held: Held | None = None
+    """An undrafted keeper league's rosters."""
 
 
 async def _with_season_over(app: FastAPI, kept: Sequence[_Listed]) -> list[EspnLeagueKept]:
@@ -2168,7 +2214,29 @@ def _finished_league(league_id: str, kept: KeptWeeks) -> EspnLeagueKept:
         read_at=kept.read_at,
         teams=kept.teams,
         season_over=True,
+        league_kind=_espn_kind(kept.keepers),
     )
+
+
+async def _with_keepers(
+    app: FastAPI, listed: Sequence[_Listed], leagues: Sequence[EspnLeagueKept]
+) -> list[EspnLeagueKept]:
+    """``leagues`` (one for each of ``listed``, in its order), each undrafted keeper
+    league's kept players matched to our ids. The player list is asked for only when there
+    is such a league."""
+    service = get_espn_news(app)
+    index = None
+    if service is not None and any(one.held is not None for one in listed):
+        index = await service.player_index()
+
+    def filled(one: _Listed, league: EspnLeagueKept) -> EspnLeagueKept:
+        if one.held is None or index is None:
+            return league
+        found = kept_of(one.held, index)
+        update = {"kept": found.kept, "keepers_unset": found.unset, "my_players": found.mine}
+        return league.model_copy(update=update)
+
+    return [filled(one, league) for one, league in zip(listed, leagues, strict=True)]
 
 
 @router.get(

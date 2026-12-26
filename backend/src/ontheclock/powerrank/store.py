@@ -33,6 +33,8 @@ class KeptWeeks:
     """The person's own team in ``season``; ``None``: not said."""
     teams: int | None = None
     """How many teams the league had."""
+    keepers: int | None = None
+    """How many players each team keeps; ``None``: not said."""
 
 
 class PowerStore:
@@ -53,11 +55,21 @@ class PowerStore:
         name: str | None = None,
         team: int | None = None,
         teams: int | None = None,
+        keepers: int | None = None,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = KeptWeeks(
-            league, season, read_at, self._monotonic() - age, keep, final_week, name, team, teams
+            league,
+            season,
+            read_at,
+            self._monotonic() - age,
+            keep,
+            final_week,
+            name,
+            team,
+            teams,
+            keepers,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:

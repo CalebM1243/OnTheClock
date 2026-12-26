@@ -145,6 +145,8 @@ export interface WaiverSnapshot {
   /** The league's own name (ESPN's `settings.name`), trimmed and cut at 100 characters;
    * absent when ESPN sends none. Shown as text only; never logged. */
   readonly name?: string;
+  /** ESPN's `draftSettings.keeperCount`: how many players a team keeps. */
+  readonly keeperCount?: number;
   readonly period: number;
   readonly teamId: number;
   readonly lineupSlotCounts: Record<string, number>;
@@ -328,6 +330,12 @@ export function leagueName(settings: Json): { name?: string } {
   const given = typeof settings.name === "string" ? settings.name.trim() : "";
   const name = Array.from(given).slice(0, 100).join("").trim();
   return name === "" ? {} : { name };
+}
+
+export function keeperCount(settings: Json): { keeperCount?: number } {
+  const draft = isRecord(settings.draftSettings) ? settings.draftSettings : {};
+  const count = int(draft.keeperCount);
+  return count !== null && count >= 0 && count <= 100 ? { keeperCount: count } : {};
 }
 
 /** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
@@ -625,6 +633,7 @@ export function waiverSnapshot(
     snapshot: {
       season,
       ...leagueName(settings),
+      ...keeperCount(settings),
       period,
       teamId,
       lineupSlotCounts: slotCounts(settings),
