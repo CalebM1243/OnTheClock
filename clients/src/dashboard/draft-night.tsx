@@ -733,6 +733,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
 export const DRAFT_NIGHT_CSS =
   LOBBY_CSS +
   `
+.otd-other button[type="submit"] { display: block; width: 100%; margin-top: var(--ot-space-3); }
 .otd-unread { padding: 0; }
 .otd-unread-name { margin: 0; padding: var(--ot-space-4) var(--ot-space-4) 0; text-align: center; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 .otd-unread .ots-problem { padding-top: var(--ot-space-3); background: none; }
