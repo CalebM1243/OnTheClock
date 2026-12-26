@@ -562,6 +562,7 @@ def test_the_format_says_the_leagues_state_and_draft(
         "hasPlayers": True if status in ("pre_draft", "drafting") else None,
         "draftSlot": None, "draftStart": None, "draftStatus": None,
         "leagueKind": "redraft", "kept": None, "keepersUnset": False,
+        "defenders": 0,
     }  # fmt: skip
 
 

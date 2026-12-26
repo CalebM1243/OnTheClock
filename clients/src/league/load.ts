@@ -416,6 +416,14 @@ export async function loadEspnNames(
 export interface SleeperKind {
   readonly play: Play;
   readonly kind: Kind | null;
+  /** Starting spots that take individual defenders (0: none, or not said). */
+  readonly defenders: number;
+}
+
+/** The answer's count of defender spots. */
+function defendersIn(body: unknown): number {
+  const count = (body as { defenders?: unknown } | null)?.defenders;
+  return typeof count === "number" && count > 0 ? count : 0;
 }
 
 /** A Sleeper league's kind; `null` when the server can't say, so a page is never hidden on a
@@ -435,7 +443,8 @@ export async function loadSleeperKind(
     async (answer) => {
       const body: unknown = await answer.json();
       if (answer.status !== 200) return { kind: "ok", found: null };
-      return { kind: "ok", found: { play: playIn(body), kind: kindIn(body) } };
+      const found = { play: playIn(body), kind: kindIn(body), defenders: defendersIn(body) };
+      return { kind: "ok", found };
     },
     timeoutMs,
   );

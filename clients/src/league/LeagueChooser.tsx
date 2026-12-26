@@ -23,6 +23,7 @@ import {
   loadChoice,
   loadEspnLeagues,
   loadEspnNames,
+  loadSleeperKind,
   loadUserLeagues,
   oldReadText,
   NO_SLEEPER_USER,
@@ -35,6 +36,7 @@ import {
   rememberEspnLeagues,
   yahooForKey,
 } from "./load";
+import { IDP_NOTICE } from "../core/idp";
 import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";
 import { isSleeperId, rememberTeam, shownUser } from "../site/sleeper-id";
@@ -894,6 +896,25 @@ function espnWords(
   return [name, `ESPN · ${espn.season}`];
 }
 
+/** How many defender spots the chosen Sleeper league starts (0 for any other, and while
+ * the server hasn't said). */
+function useDefenders(props: ChooserProps): number {
+  const { serverUrl, fetch, token, platform } = props;
+  const leagueId = platform === "sleeper" ? props.choice?.leagueId : undefined;
+  const [found, setFound] = useState({ leagueId, spots: 0 });
+  useEffect(() => {
+    if (leagueId === undefined) return undefined;
+    let live = true;
+    void loadSleeperKind(fetch, serverUrl, token, leagueId).then((kind) => {
+      if (live) setFound({ leagueId, spots: kind?.defenders ?? 0 });
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, leagueId]);
+  return found.leagueId === leagueId ? found.spots : 0;
+}
+
 /** The two buttons that open the leagues: a phone shows one and a computer the other.
  * Closing puts the focus back where it was opened from; the hidden one doesn't take it. */
 function useOpeners(open: boolean): {
@@ -965,6 +986,7 @@ export function LeagueBar(
   const names = useEspnNames(props, platform === "espn" && espn !== null);
   const { button, headpick } = useOpeners(props.open);
   useWarmList();
+  const defenders = useDefenders(props);
   const sleeper = platform === "sleeper";
   const [title, where] =
     platform === "espn"
@@ -1015,6 +1037,11 @@ export function LeagueBar(
           Switch league
         </button>
       </div>
+      {defenders > 0 && (
+        <p class="otl-bar-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      )}
       {props.open && (
         <LeagueSheetLater {...props} button={button.current} onClose={() => props.onOpen(false)} />
       )}

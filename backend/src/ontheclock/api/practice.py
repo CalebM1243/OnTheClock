@@ -227,6 +227,9 @@ class PracticeTeam(DomainModel):
 
 class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
+    defenders: int = 0
+    """Starting spots for individual defenders (DL, LB, DB, IDP flex); 0: none. A league
+    that starts any: the page offers the settings instead, as we don't predict its draft."""
 
 
 class EspnPracticeLeague(DomainModel):
@@ -558,10 +561,12 @@ async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
 async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
     """A Sleeper league's teams, to choose which is yours."""
     try:
-        teams = await drafts.peek_league(league_id)
+        teams, defenders = await drafts.peek_league_lineup(league_id)
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
-    return PracticeTeams(teams=[PracticeTeam(team_id=i, name=n) for i, n in teams])
+    return PracticeTeams(
+        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams], defenders=defenders
+    )
 
 
 @router.get(

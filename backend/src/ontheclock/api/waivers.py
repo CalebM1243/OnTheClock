@@ -67,6 +67,7 @@ from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.playoffodds.espn_title import keep_espn_lines
 from ontheclock.powerrank.store import KEEP_SECONDS, KeptWeeks, PowerStore
+from ontheclock.prediction.dataset import defender_spots
 from ontheclock.recommend.keeper_league import format_name
 from ontheclock.sessions.advice import AdviceService, ProjectionStore, current_draft_season
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -993,6 +994,9 @@ class SleeperLeagueFormat(DomainModel):
     draft_slot: int | None = None
     """Only when ``user`` was given: that user's seat in :attr:`draft_id`'s draft order;
     ``None``: no user, order not set, user not in the draft, or a read failed."""
+    defenders: int = 0
+    """Starting spots for individual defenders (DL, LB, DB, IDP flex): 0 in a league that
+    starts none. We don't rate defenders, so the pages say so when this is above 0."""
 
     league_kind: LeagueKind | None = None
     """Whether teams keep no player, some or all; ``None``: not sent or an unknown kind."""
@@ -1059,6 +1063,7 @@ async def sleeper_league_format(
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         status=status,
         draft_id=draft_id,
+        defenders=_defenders_of(league),
         draft_start=_sane_start(draft.start_time)
         if draft is not None and draft.status == "pre_draft"
         else None,
@@ -1182,6 +1187,15 @@ async def sleeper_league_teams(
         name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
         teams=teams,
     )
+
+
+def _defenders_of(league: dict[str, object]) -> int:
+    """Individual-defender starting spots in the league's ``roster_positions`` (0 when the
+    list is missing or odd)."""
+    listed = league.get("roster_positions")
+    if not isinstance(listed, list):
+        return 0
+    return min(defender_spots(p for p in listed if isinstance(p, str)), 20)
 
 
 async def _draft_slot(

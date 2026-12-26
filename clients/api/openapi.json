@@ -5077,6 +5077,11 @@
       ],
       "title": "Catchpoints"
      },
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
+     },
      "draftDate": {
       "anyOf": [
        {
@@ -8763,6 +8768,11 @@
    "PracticeTeams": {
     "additionalProperties": false,
     "properties": {
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/PracticeTeam"
@@ -11526,6 +11536,11 @@
       "title": "Bestball",
       "type": "boolean",
       "x-omitted": true
+     },
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
      },
      "draftId": {
       "anyOf": [

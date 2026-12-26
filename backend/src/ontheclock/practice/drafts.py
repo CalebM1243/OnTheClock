@@ -61,6 +61,7 @@ from ontheclock.practice.league import (
 )
 from ontheclock.practice.market import DEFAULT_SHIFT, shifted_universe
 from ontheclock.practice.source import PracticeSource
+from ontheclock.prediction.dataset import IDP_SLOTS
 from ontheclock.prediction.live import LivePredictor, LiveState
 from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
@@ -1462,6 +1463,12 @@ class PracticeDrafts:
 
     async def peek_league(self, league_id: str) -> list[tuple[str, str]]:
         """The league's teams as ``(team id, name)``, for choosing which is yours."""
+        teams, _ = await self.peek_league_lineup(league_id)
+        return teams
+
+    async def peek_league_lineup(self, league_id: str) -> tuple[list[tuple[str, str]], int]:
+        """The league's teams as in :meth:`peek_league`, and how many starting spots take
+        individual defenders (0 in a league that starts none)."""
         if self._sleeper is None:
             raise PracticeError("Sleeper leagues can't be read here")
         with redacting_logs():
@@ -1472,11 +1479,13 @@ class PracticeDrafts:
                 )  # fmt: skip
             except LeagueNotUsableError as exc:
                 raise PracticeError(str(exc), exc.code) from exc
-        return [
+        teams = [
             (m.platform_id, m.display_name or m.team_name or f"Team {m.platform_id}")
             # "Team 2" before "Team 10".
             for m in sorted(context.managers, key=lambda m: (len(m.platform_id), m.platform_id))
         ]
+        defenders = sum(context.roster.slots.get(slot, 0) for slot in IDP_SLOTS)
+        return teams, defenders
 
 
 __all__ = [

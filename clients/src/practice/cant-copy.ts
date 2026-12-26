@@ -11,17 +11,23 @@ export interface CantCopy {
   readonly teams: number;
 }
 
+export const NO_DEFENDERS =
+  "Your league starts defensive players, and we don't rate them. Practice leaves them out.";
+
 /** `dynasty`: the server refused it as one, or it is known to be one (never read from the
  * server's words, which change). `teams`: how many it has, when read;
- * `own`: the size in "Your league", when that is this league. */
+ * `own`: the size in "Your league", when that is this league; `defenders`: its starting spots
+ * for individual defenders, which no practice draft has (#1126). */
 export function cantCopy(
   dynasty: boolean,
   teams: number | undefined,
   own: number | undefined,
+  defenders = 0,
 ): CantCopy | null {
   if (dynasty) {
     return { words: "Practice can't copy a dynasty league yet.", teams: offeredTeams(own ?? 12) };
   }
+  if (defenders > 0) return { words: NO_DEFENDERS, teams: offeredTeams(teams ?? own ?? 12) };
   if (teams === undefined || canPractice({ teams })) return null;
   return {
     words: `Practice takes ${FEWEST} to ${MOST} teams. Yours has ${teams}.`,
