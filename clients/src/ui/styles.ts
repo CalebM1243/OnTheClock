@@ -40,7 +40,7 @@ export const PANEL_CSS = `
 .otc .num { font-variant-numeric: tabular-nums; }
 .otc-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otc .otc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.otc .display { font-family: var(--ot-font-head, "Space Grotesk", Inter, system-ui, sans-serif); }
+.otc .display { font-family: var(--ot-font-head, inherit); }
 
 .otc-main { flex: 1 1 auto; min-width: 0; min-height: calc(800 * var(--otc-u) - 800px); display: flex; flex-direction: column; }
 .otc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 8px; flex-shrink: 0; flex-wrap: wrap; }
