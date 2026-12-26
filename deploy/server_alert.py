@@ -81,9 +81,10 @@ ALERTS = {
         "Some drafts are told the server is busy and get no advice.",
         f"{HEALS} If it happens often, choose a bigger server (docs/CAPACITY.md).",
     ),
-    "pages": (
-        "Pages that broke: browsers reported five or more in the last hour. "
-        "The usage page (/admin/usage) says which."
+    "pages": trouble(
+        "Pages that broke",
+        "Some people see a page that broke, with a Reload button: five or more in the last hour.",
+        "The usage page (/admin/usage) says which. If it keeps happening, " + THREAD[0].lower() + THREAD[1:],
     ),
 }
 

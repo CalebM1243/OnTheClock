@@ -1061,6 +1061,13 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_REWIND_DIR` | none (`/data/rewind` in the image) | Where draft rewinds keep each season's files (Sleeper's projections and stats, and the operator's pack). Not set: rewinds answer 503. See `docs/REWIND.md` |
 | `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_TRY_DRAFT_PACK` | `false` | Make the saved answers of the try-draft in quiet time (needs `ONTHECLOCK_KEPT_DIR`, pick models and advice). See `docs/PRACTICE.md` |
+| `ONTHECLOCK_STORY_AI` | `false` | Claude's version of the weekly recap. **Costs money** when on, on the Anthropic account of `ANTHROPIC_API_KEY`; stays off without `ONTHECLOCK_STORY_DIR` and a key. See `docs/STORY.md` |
+| `ONTHECLOCK_STORY_DIR` | _(unset)_ | Where the written recaps and what they cost are kept |
+| `ONTHECLOCK_STORY_MODEL` | `claude-haiku-5-5` | The model that writes them |
+| `ONTHECLOCK_STORY_WEEK_CAP` | `0.50` | Most dollars for one league's week, both styles together |
+| `ONTHECLOCK_STORY_ACCOUNT_DAY_CAP` | `1` | Most dollars for one account in a day |
+| `ONTHECLOCK_STORY_DAY_CAP` | `3` | Most dollars in a day, everyone together |
+| `ONTHECLOCK_STORY_MONTH_CAP` | `20` | Most dollars in a month, everyone together |
 | `ONTHECLOCK_OWN_WEEK_DIR` | none (`/data/own_week` in the image) | Where the files behind the stand-in for Sleeper's weekly numbers are kept (about 150 MB). Not set: no stand-in. See `docs/WAIVERS.md` |
 | `ONTHECLOCK_WEEKLY_SOURCE` | `auto` | This week's numbers on the Sleeper League pages: `auto` (Sleeper's; the stand-in, for the owner, when they can't be read), `sleeper` or `own` |
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
