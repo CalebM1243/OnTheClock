@@ -153,6 +153,13 @@ CREATE TABLE IF NOT EXISTS saved_leagues (
     account_id INTEGER PRIMARY KEY,
     choice TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS draft_readings (
+    account_id INTEGER NOT NULL,
+    platform TEXT NOT NULL,
+    at TEXT NOT NULL,
+    picks INTEGER NOT NULL,
+    PRIMARY KEY (account_id, platform)
+);
 CREATE TABLE IF NOT EXISTS account_features (
     account_id INTEGER NOT NULL,
     feature TEXT NOT NULL,
@@ -401,6 +408,7 @@ _ACCOUNT_TABLES = (
     "account_deliveries",
     "unused_watch",
     "saved_leagues",
+    "draft_readings",
 )
 """This file's tables with a row per account, but for the sessions."""
 
@@ -510,11 +518,13 @@ class AccountStore:
         self._db.execute("COMMIT")
 
     def _drop_leagues_left_behind(self) -> None:
-        """A server from before the followed league doesn't know its table, so an account
-        deleted there left its row behind. It goes when the file is next opened."""
-        self._db.execute(
-            "DELETE FROM saved_leagues WHERE account_id NOT IN (SELECT id FROM accounts)"
-        )
+        """A server from before the followed league or the draft readings doesn't know
+        their tables, so an account deleted there left its rows behind. They go when the
+        file is next opened."""
+        for table in ("saved_leagues", "draft_readings"):
+            self._db.execute(
+                f"DELETE FROM {table} WHERE account_id NOT IN (SELECT id FROM accounts)"  # noqa: S608
+            )
 
     def _start_numbers_at(self, floor: int) -> None:
         """Make the next new account's number higher than ``floor`` (never lowers it).
@@ -989,6 +999,45 @@ class AccountStore:
         with self._writing() as db:
             gone = db.execute(
                 "DELETE FROM saved_leagues WHERE account_id = ?", (account_id,)
+            ).rowcount
+        if gone:
+            self._erase_log()
+        return gone
+
+    def save_draft_reading(
+        self, account_id: int, platform: str, at: datetime, picks: int, *, oldest: datetime
+    ) -> None:
+        """Keep the newest reading of a draft room for an account that still exists
+        (:mod:`ontheclock.draft_readings`), and drop every reading from before
+        ``oldest``. Nothing held in memory changes."""
+        with self._lock:
+            self._db.execute("DELETE FROM draft_readings WHERE at < ?", (_text(oldest),))
+            self._db.execute(
+                "INSERT OR REPLACE INTO draft_readings (account_id, platform, at, picks) "
+                "SELECT id, ?, ?, ? FROM accounts WHERE id = ?",
+                (platform, _text(at), picks, account_id),
+            )
+
+    def prune_draft_readings(self, oldest: datetime) -> int:
+        """Delete every account's readings from before ``oldest``."""
+        with self._writing() as db:
+            gone = db.execute("DELETE FROM draft_readings WHERE at < ?", (_text(oldest),)).rowcount
+        if gone:
+            self._erase_log()
+        return gone
+
+    def draft_readings(self, account_id: int) -> list[tuple[str, str, int]]:
+        """``(platform, at, picks)`` for each platform read for this account."""
+        with self._lock:
+            return self._db.execute(
+                "SELECT platform, at, picks FROM draft_readings WHERE account_id = ?",
+                (account_id,),
+            ).fetchall()
+
+    def forget_draft_readings(self, account_id: int) -> int:
+        with self._writing() as db:
+            gone = db.execute(
+                "DELETE FROM draft_readings WHERE account_id = ?", (account_id,)
             ).rowcount
         if gone:
             self._erase_log()

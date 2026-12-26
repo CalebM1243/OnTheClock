@@ -5,11 +5,13 @@ import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice } from "../league/load";
+import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
 import { PAGE_PANEL_CSS } from "./sideways.styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
+import { DraftLink, strangersDraft } from "./draft-link";
 import { browserFeed } from "./page-feed";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
@@ -34,6 +36,9 @@ async function signOut(): Promise<void> {
   noteSignedIn(localStorage, false);
 }
 
+const loadReadings = (token: string) =>
+  readDraftReadings((url, init) => fetch(url, init), location.origin, token);
+
 export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
@@ -41,7 +46,7 @@ export function bootApp(host: HTMLElement): void {
   style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
-  render(
+  const page = (
     <PicturesFrom platform="sleeper">
       <App
         serverUrl={location.origin}
@@ -61,6 +66,7 @@ export function bootApp(host: HTMLElement): void {
             user ?? null,
           )
         }
+        loadReadings={loadReadings}
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>
@@ -71,7 +77,19 @@ export function bootApp(host: HTMLElement): void {
           )
         }
       />
-    </PicturesFrom>,
+    </PicturesFrom>
+  );
+  const address = new URL(location.href);
+  const shared = strangersDraft(localStorage, address);
+  if (shared !== null) history.replaceState(null, "", address);
+  render(
+    shared === null ? (
+      page
+    ) : (
+      <DraftLink store={localStorage} draftId={shared}>
+        {page}
+      </DraftLink>
+    ),
     host,
   );
 }

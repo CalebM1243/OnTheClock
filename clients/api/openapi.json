@@ -2430,6 +2430,53 @@
     "title": "DraftPick",
     "type": "object"
    },
+   "DraftReadingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "picks": {
+      "title": "Picks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "at",
+     "picks"
+    ],
+    "title": "DraftReadingOut",
+    "type": "object"
+   },
+   "DraftReadingsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "espn": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DraftReadingOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sleeper": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DraftReadingOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "DraftReadingsOut",
+    "type": "object"
+   },
    "DraftReport": {
     "additionalProperties": false,
     "properties": {
@@ -15317,6 +15364,28 @@
     ]
    }
   },
+  "/api/v1/account/draft-reading": {
+   "get": {
+    "description": "When this account's browser last read a draft room on each platform.",
+    "operationId": "draft_reading_api_v1_account_draft_reading_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftReadingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Draft Reading",
+    "tags": [
+     "account"
+    ]
+   }
+  },
   "/api/v1/account/league": {
    "get": {
     "description": "The league this account follows, as last chosen on any of its devices.",
@@ -18730,6 +18799,25 @@
        "pattern": "^\\d{1,25}$",
        "title": "Draft Id",
        "type": "string"
+      }
+     },
+     {
+      "description": "`page`: the draft page read them, not the extension.",
+      "in": "query",
+      "name": "by",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "const": "page",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`page`: the draft page read them, not the extension.",
+       "title": "By"
       }
      }
     ],

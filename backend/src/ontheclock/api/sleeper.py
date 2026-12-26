@@ -12,7 +12,16 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+)
 from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.adapters.errors import (
@@ -22,6 +31,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
+from ontheclock.api.account import note_draft_reading
 from ontheclock.api.draft_clock import DraftClocks, without_no_limit
 from ontheclock.api.security import (
     Caller,
@@ -304,7 +314,16 @@ class FeedTaken(DomainModel):
         503: {"description": "The server is following as many drafts as it allows."},
     },
 )
-async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> FeedTaken:
+async def feed_draft(
+    request: Request,
+    draft_id: SleeperIdPath,
+    hub: Hub,
+    background: BackgroundTasks,
+    by: Annotated[
+        Literal["page"] | None,
+        Query(description="`page`: the draft page read them, not the extension."),
+    ] = None,
+) -> FeedTaken:
     """The picks of this draft as the extension read them from Sleeper. While they keep
     coming the server makes (almost) no Sleeper calls of its own for the draft, so this is
     what lets many drafts run at once. Starts the draft's feed if there is none; nothing
@@ -344,7 +363,14 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
         )
         if isinstance(caller, Caller):
             session.watched_by(caller.key)  # before the feed: it may make the draft shared
-        return FeedTaken(taken=session.feed(feed.picks, feed.draft, feed.traded_picks))
+        taken = session.feed(feed.picks, feed.draft, feed.traded_picks)
+        # The note says that the extension works, so the draft page's own reads don't count.
+        if taken and feed.picks and by != "page":
+            done = isinstance(feed.draft, dict) and feed.draft.get("status") == "complete"
+            note_draft_reading(
+                request, background, "sleeper", draft_id, len(feed.picks), complete=done
+            )
+        return FeedTaken(taken=taken)
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:
             held[0].forget(held[1], draft_id)

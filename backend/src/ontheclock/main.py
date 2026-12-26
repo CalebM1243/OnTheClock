@@ -125,6 +125,7 @@ from ontheclock.damaged import (
 )
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
+from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.features import EXPERT_MIX, STAND_IN, Features
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
@@ -418,6 +419,7 @@ def create_app(
                     _probing(app, settings),
                     _handcuffs_kept(app),
                     _alert_loop(app),
+                    pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                     _tidying(app, settings, accounts),
                 ):
@@ -953,6 +955,7 @@ def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) 
     _add_alerts_holder(app, holders)
     connector.add_holder(app, holders)
     _add_saved_league_holder(app, holders)
+    _add_draft_readings_holder(app, holders)
 
 
 def _add_saved_league_holder(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -971,6 +974,27 @@ def _add_saved_league_holder(app: FastAPI, holders: AccountDataHolders) -> None:
     holders.register(
         "saved-league",
         "The league you follow, so your other devices know it",
+        count=count,
+        forget=forget,
+    )
+
+
+def _add_draft_readings_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def held() -> DraftReadings | None:
+        accounts: AccountStore | None = app.state.accounts
+        return None if accounts is None else DraftReadings(accounts)
+
+    def count(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.count(account_id)
+
+    def forget(account_id: int) -> int:
+        store = held()
+        return 0 if store is None else store.forget(account_id)
+
+    holders.register(
+        "draft-reading",
+        "When your browser last read a draft room, and how many picks",
         count=count,
         forget=forget,
     )
