@@ -216,7 +216,7 @@ const BITS = `
  * moved by ui/motion.ts. */
 const MOTION = `
 .ots-frame button, .ot-btn { transition: background-color var(--ot-fast), border-color var(--ot-fast), transform var(--ot-fast); }
-.ots-frame button:not(.ot-tap, .otl-seeboth, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
+.ots-frame button:not(.ot-tap, .otl-seeboth, .otl-job-go, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
 @media (hover: hover) {
   .ot-btn:not([data-kind]):hover:not(:disabled) { background: var(--ot-btn-hover); }
   :where(.ots-frame) :where(tbody tr:hover) { background: var(--ot-raised); }
