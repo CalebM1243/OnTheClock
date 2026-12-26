@@ -21,6 +21,9 @@ export interface TappedPage {
   };
 }
 
+/** The page waits for the list, so a slow server may hold it up no longer than this. */
+export const TAP_WAIT_MS = 4_000;
+
 /** Choose the league the address names, and take the name out of the address. */
 export async function followDraftTap(
   page: TappedPage,
@@ -31,7 +34,7 @@ export async function followDraftTap(
   const leagueId = /^#draft\/espn\/(\d{1,20})$/.exec(hash)?.[1];
   page.history.replaceState(page.history.state, "", pathname + search);
   if (leagueId === undefined) return;
-  const got = await loadEspnLeagues(fetchFn, origin, loadRemembered(store).token);
+  const got = await loadEspnLeagues(fetchFn, origin, loadRemembered(store).token, TAP_WAIT_MS);
   if (got.kind !== "ok" || !got.leagues.some((league) => league.leagueId === leagueId)) return;
   rememberPlatform(store, "espn");
   rememberEspn(store, leagueId);

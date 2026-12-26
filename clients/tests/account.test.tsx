@@ -532,7 +532,7 @@ describe("the page's cards", () => {
       );
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText(
-      "Besides your account, we keep 1 thing about you. We couldn't check all of them just now.",
+      "Besides your account, we keep 1 kind of thing about you. We couldn't check all of them just now.",
     );
     const outer = document.querySelector<HTMLDetailsElement>(".ota-fold");
     expect(outer?.open).toBe(false);
@@ -557,7 +557,7 @@ describe("the page's cards", () => {
       );
     render(<AccountApp serverUrl={BASE} storage={keyed()} fetch={fetch} />);
     await screen.findByText("We keep nothing about you beyond this account.");
-    expect(screen.getByText("1 thing we could keep, and don't have from you")).toBeTruthy();
+    expect(screen.getByText("1 kind of thing we could keep, and don't have from you")).toBeTruthy();
   });
 
   it("tells an access-key account that signing out forgets the key on this device", async () => {

@@ -531,12 +531,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
           offer={offer}
           open={open === "todo"}
           onFix={fix}
-          remind={{
-            serverUrl: props.serverUrl,
-            token: props.token,
-            fetch: props.fetch,
-            storage: props.storage,
-          }}
+          remind={props}
         />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />

@@ -1,7 +1,7 @@
 /** A tapped draft reminder (#1648): the Draft page opens on the league it names. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { followDraftTap, type TappedPage } from "../src/dashboard/draft-tap";
+import { followDraftTap, TAP_WAIT_MS, type TappedPage } from "../src/dashboard/draft-tap";
 import { ESPN_CHOICE_KEY, loadPlatform, savePlatform, type LeagueFetch } from "../src/league/load";
 
 function memory(): { getItem(k: string): string | null; setItem(k: string, v: string): void } {
@@ -63,4 +63,26 @@ describe("a tapped draft reminder", () => {
       expect(asked).toEqual([]);
     },
   );
+
+  it("lets the page open when the server is slow", async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = ((_url: string, init?: { signal?: AbortSignal }) =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        })) as unknown as LeagueFetch;
+      const store = memory();
+      savePlatform(store, "sleeper");
+      let open = false;
+      const tapped = followDraftTap(page("#draft/espn/77").page, store, silent).then(() => {
+        open = true;
+      });
+      await vi.advanceTimersByTimeAsync(TAP_WAIT_MS + 100);
+      expect(open).toBe(true);
+      await tapped;
+      expect(loadPlatform(store)).toBe("sleeper");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
