@@ -253,6 +253,7 @@ spots are told. ESPN sends its own numbers for defenders, so its messages are as
 A starter on a bye whom nobody on the bench can replace (often the only kicker or defense) has
 no kickoff either, and is told the same way: once, at that kickoff, and only with a free player
 to name. "Player A is on a bye. No one on your bench can fill in. Add free agent Player B."
+The same holds for a starter with no NFL team (released): "Player A has no game this week. ..."
 
 ## The Sunday waiver alert
 

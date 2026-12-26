@@ -580,3 +580,14 @@ def test_a_short_schedule_is_not_taken_for_a_bye(store: PushStore) -> None:
     world.run_to(LATE)
     assert world.bodies == []
     assert world.waivers_asked == []
+
+
+def test_a_starter_without_a_team_nobody_covers_is_told_once(store: PushStore) -> None:
+    games = slate(BUF=EARLY, MIA=LATE, **WHOLE_WEEK)
+    world = Sunday(store, games, EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([replace(player("A", "KC", 0.0), team=None)], ["A"])))
+    world.waivers["1"] = _answer([_mv("Now", team="MIA")])
+    world.run_to(LATE)
+    assert world.bodies == [
+        "Player A has no game this week. No one on your bench can fill in. Add free agent Now."
+    ]
