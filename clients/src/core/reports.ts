@@ -147,8 +147,9 @@ export function noteShared(card: ShareCard, how: ShareHow): void {
 export function watchStrays(target: Window): () => void {
   const onError = (event: ErrorEvent): void => reportCrash(event.error, undefined, true);
   const onRejection = (event: PromiseRejectionEvent): void => {
-    // A request given up on is not a fault.
-    if ((event.reason as { name?: unknown } | null)?.name === "AbortError") return;
+    // A request given up on is not a fault, nor a fade the next page doesn't take part in.
+    const why = event.reason as { name?: unknown; message?: unknown } | null;
+    if (why?.name === "AbortError" || String(why?.message).startsWith("Transition was")) return;
     reportCrash(event.reason, undefined, true);
   };
   target.addEventListener("error", onError);

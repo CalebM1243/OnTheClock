@@ -1,6 +1,7 @@
 /** What the Waivers tab says that This week says too. This week loads without the tab
  * (later-tabs.tsx), so nothing it uses may come from ./Waivers. */
 import type { WaiverAdvice } from "../core/api.gen";
+import { siteName } from "./platform-link";
 
 /** How long the page waits before asking again on its own: only in a news window,
  * once the server would read the news again; never more often than once a minute. */
@@ -25,9 +26,9 @@ export function lookAgainText(at: string): string {
  * there is no move. */
 export function LockNote(props: {
   hold: WaiverAdvice["lockHold"];
-  platform: "sleeper" | "espn" | undefined;
+  platform: "sleeper" | "espn" | "yahoo" | undefined;
 }) {
-  const site = props.platform === "sleeper" ? "Sleeper" : "ESPN";
+  const site = siteName(props.platform ?? "espn");
   if (props.hold === "ir") {
     return (
       <p>

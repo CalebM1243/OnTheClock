@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { setOutbox } from "../src/core/reports";
 import { reduce } from "../src/core/state";
 import { buildView } from "../src/core/view";
 import { demoDraftReport, demoMessages } from "../src/demo/scenario";
@@ -87,5 +88,24 @@ describe("sharing the draft grade from the report tab", () => {
     expect(await screen.findByText("This browser couldn't make the picture.")).toBeTruthy();
     await press("Close");
     expect(screen.getByRole("button", { name: "Share my grade" })).toBeTruthy();
+  });
+});
+
+describe("counting a shared grade (#1182)", () => {
+  it("counts a picture once it is saved, under the kind of draft it was", async () => {
+    canDraw();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const shared = vi.fn();
+    setOutbox({ base: "", page: () => "practice", pageError: () => undefined, shared });
+    open(over());
+    await press("Share my grade");
+    await press("Save picture");
+    expect(shared).toHaveBeenCalledWith(
+      expect.stringMatching(/draft-grade|practice-grade/),
+      "save",
+    );
+    setOutbox(null);
   });
 });

@@ -16,7 +16,7 @@ import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
-import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
+import { chosenLeague, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -636,7 +636,7 @@ function TradePanel(props: TabProps): JSX.Element {
     );
   }
   const { serverUrl, fetch, token, platform, storage } = props;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   return (
     <TradeAnalyzer
       serverUrl={serverUrl}

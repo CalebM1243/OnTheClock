@@ -78,7 +78,11 @@ async function visitor(browser, settings, me) {
     const page = await browser.newPage(settings);
     page.setDefaultTimeout(WAIT);
     page.errors = [];
-    page.on("pageerror", (error) => page.errors.push(error.message));
+    page.on("pageerror", (error) => {
+        // Our page fades out and "Google" doesn't take part (#1503): the browser says so, and
+        // core/reports.ts leaves it out too.
+        if (!error.message.startsWith("Transition was")) page.errors.push(error.message);
+    });
     await page.route("**/auth/me", me);
     await page.route("**/api/**", (route) => json(route, { detail: "no" }, 401));
     return page;

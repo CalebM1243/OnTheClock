@@ -2,7 +2,7 @@
  * on the Waivers tab, or of the ESPN league the extension last sent. */
 import type { JSX } from "preact";
 
-import { loadChoice } from "./load";
+import { chosenLeague } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { ODDS_CSS } from "./odds.styles";
 import { PlayoffOdds } from "./PlayoffOdds";
@@ -22,7 +22,7 @@ function OddsPanel(props: TabProps): JSX.Element {
       token={token}
       platform={platform}
       leagueId={leagueId}
-      username={platform === "sleeper" ? (loadChoice(storage)?.username ?? "") : ""}
+      username={chosenLeague(storage, platform)?.username ?? ""}
       storage={storage}
     />
   );

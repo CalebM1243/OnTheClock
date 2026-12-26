@@ -3,7 +3,7 @@
  * answer is kept on the device, so the menu opens with the rows it had and does not jump. */
 import { useEffect, useState } from "preact/hooks";
 
-import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, loadSleeperKind } from "./load";
+import { chosenLeague, ESPN_CHOICE_KEY, loadEspnLeagues, loadSleeperKind } from "./load";
 import type { Play } from "./play";
 import { isDynasty, rememberKind as rememberKeeps } from "../site/league-kind";
 import type { TabProps } from "./types";
@@ -33,7 +33,9 @@ function kinds(storage: TabProps["storage"]): Kinds {
 /** Which league is on screen, as its kind is kept under. */
 function leagueKind(storage: TabProps["storage"], platform: TabProps["platform"]): string {
   const id =
-    platform === "sleeper" ? loadChoice(storage)?.leagueId : storage.getItem(ESPN_CHOICE_KEY);
+    platform === "espn"
+      ? storage.getItem(ESPN_CHOICE_KEY)
+      : chosenLeague(storage, platform)?.leagueId;
   return `${platform}:${id ?? ""}`;
 }
 
@@ -112,5 +114,5 @@ export function useGuillotine(...asked: Parameters<typeof usePlay>): boolean | n
  * say so (the gate before a tab, and {@link useGuillotine}), so nothing more is asked for. */
 export function dynastyLeague(props: Pick<TabProps, "storage" | "platform">): boolean {
   const { storage, platform } = props;
-  return platform === "sleeper" && isDynasty(storage, loadChoice(storage)?.leagueId);
+  return platform === "sleeper" && isDynasty(storage, chosenLeague(storage, platform)?.leagueId);
 }

@@ -343,8 +343,19 @@ function useLinkedRow(): void {
       row.scrollIntoView({ block: "start" });
     };
     open();
+    // While the page is still loading, the browser's own jump to the link can come after
+    // this and take the focus away again: give it back once loaded, if nothing has it.
+    const again = (): void => {
+      window.setTimeout(() => {
+        if (document.activeElement === document.body) open();
+      });
+    };
+    if (document.readyState !== "complete") window.addEventListener("load", again);
     window.addEventListener("hashchange", open);
-    return () => window.removeEventListener("hashchange", open);
+    return () => {
+      window.removeEventListener("load", again);
+      window.removeEventListener("hashchange", open);
+    };
   }, []);
 }
 

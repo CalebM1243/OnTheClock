@@ -61,6 +61,8 @@ export interface ConnectionView {
   readonly canRetry: boolean;
   /** True when the settings (server address, token) need the person's attention. */
   readonly needsSettings: boolean;
+  /** The draft can't be found: a page with a link box offers it before trying again. */
+  readonly chooseAnother?: true;
   /** Whole seconds since the trouble began, when the clock was given (else absent). */
   readonly lostFor?: number;
   /** With a board on the panel and the clock known: the part of `detail` that stays
@@ -741,6 +743,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
           "We can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
         canRetry: true,
         needsSettings: false,
+        chooseAnother: true,
       };
     case "refused":
       return {

@@ -103,6 +103,19 @@ describe("the report", () => {
     stop();
   });
 
+  it("leaves out a fade that the next page doesn't take part in", () => {
+    const stop = watchStrays(window);
+    const reject = (message: string): void => {
+      const reason = Object.assign(secretError(), { message });
+      window.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason }));
+    };
+    reject("Transition was aborted because of invalid state. ViewTransition opt-in disabled");
+    expect(sent).toHaveLength(0);
+    reject("something of ours");
+    expect(sent).toHaveLength(1);
+    stop();
+  });
+
   it("never throws, whatever the outbox does", () => {
     setOutbox({
       ...outbox,

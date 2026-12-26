@@ -221,6 +221,16 @@ describe("the Draft page after the draft (#1315)", () => {
     expect(screen.queryByRole("button", { name: "Go to this year's league" })).toBeNull();
   });
 
+  it("says once that this year's draft is the next one (#1553)", async () => {
+    open([league(SOON, { previousLeagueId: LATER })], {
+      readLeague: () =>
+        Promise.resolve({ state: { kind: "over" }, name: "Office League", draftSlot: null }),
+    });
+    await screen.findByRole("button", { name: "Go to this year's league" });
+    expect(screen.queryByText(/has a new season/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Family League" })).toBeTruthy();
+  });
+
   it("leads to the recap when the season is over", async () => {
     after(drafted("over"));
     const recap = await screen.findByRole("link", { name: "See the season recap" });

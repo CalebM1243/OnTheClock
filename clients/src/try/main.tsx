@@ -12,7 +12,7 @@ const host = document.getElementById("app");
 if (host !== null) {
   // Only read, for the owner trying the page before it opens: nothing is ever stored.
   const { token } = loadRemembered(browserStore());
-  // `start` takes over the page the build drew, whose first element is marked as not started.
+  // The build drew the page (draw.tsx): the script takes that over, it doesn't replace it.
   start(
     host,
     guarded(

@@ -2469,16 +2469,19 @@ function Start(props: {
     return <Connecting connection={connection} />;
   }
   const settings = connection.needsSettings && props.onOpenSettings;
+  // A draft that can't be found is not mended by trying again: the other way is the main one.
+  const [main, other] =
+    connection.chooseAnother && settings ? [undefined, "true"] : ["true", undefined];
   const actions =
     connection.canRetry || settings || props.onCopy ? (
       <div class="otc-empty-actions">
         {connection.canRetry ? (
-          <button type="button" class="otc-btn" data-primary="true" onClick={props.onRetry}>
+          <button type="button" class="otc-btn" data-primary={main} onClick={props.onRetry}>
             Try again
           </button>
         ) : null}
         {settings ? (
-          <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+          <button type="button" class="otc-btn" data-primary={other} onClick={props.onOpenSettings}>
             {connection.settingsLabel ?? "Open settings"}
           </button>
         ) : null}

@@ -7,7 +7,7 @@
  */
 import { CARRY_ATTRIBUTES, CARRY_COOKIE, dropCarry, type CookieJar } from "../site/carry-cookie";
 import { chooseLinked, parseDeepLink, type DeepLink } from "./deep-link";
-import { ESPN_CHOICE_KEY, loadChoice, type Platform } from "./load";
+import { ESPN_CHOICE_KEY, loadChoice, loadYahooChoice, type Platform } from "./load";
 
 const ONE_DAY_SECONDS = 86_400;
 const MAX_TEXT = 100;
@@ -26,6 +26,7 @@ export function linkText(
   username: string | null,
 ): string | null {
   if (platform === "espn") return `lineup/espn/${leagueId}`;
+  if (platform === "yahoo") return `lineup/yahoo/${leagueId}`;
   if (platform !== "sleeper" || username === null) return null;
   return `lineup/sleeper/${leagueId}/${username}`;
 }
@@ -67,7 +68,12 @@ export function takeCarry(
   standalone: boolean | undefined,
 ): void {
   if (standalone !== true) return;
-  if (loadChoice(store) !== null || (store.getItem(ESPN_CHOICE_KEY) ?? "") !== "") return;
+  if (
+    loadChoice(store) !== null ||
+    loadYahooChoice(store) !== null ||
+    (store.getItem(ESPN_CHOICE_KEY) ?? "") !== ""
+  )
+    return;
   const value = cookieValue(jar);
   if (value === null) return;
   dropCarry(jar);

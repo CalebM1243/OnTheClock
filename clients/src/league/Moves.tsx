@@ -4,7 +4,13 @@ import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 
 import { GetExtension } from "../ui/GetExtension";
-import { EXPIRED_VISIT, espnLeagueWasKnown, loadChoice, type Failure, type Platform } from "./load";
+import {
+  chosenLeague,
+  EXPIRED_VISIT,
+  espnLeagueWasKnown,
+  type Failure,
+  type Platform,
+} from "./load";
 import type { TabProps } from "./types";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -23,7 +29,9 @@ export type ChosenLeague = string | null | undefined | LeagueTrouble;
  * league the extension last sent (or this browser chose, when the list can't be read). */
 export function useChosenLeague(props: TabProps): ChosenLeague {
   const espn = useEspnChoice(props);
-  if (props.platform === "sleeper") return loadChoice(props.storage)?.leagueId ?? null;
+  if (props.platform !== "espn") {
+    return chosenLeague(props.storage, props.platform)?.leagueId ?? null;
+  }
   switch (espn.kind) {
     case "looking":
       return undefined;

@@ -6,6 +6,7 @@ import type { SleeperUserLeague } from "../src/core/api.gen";
 import { App, type AppProps } from "../src/dashboard/app";
 import { countdown } from "../src/dashboard/countdown";
 import { pickNumber } from "../src/dashboard/Lobby";
+import { LOBBY_CSS } from "../src/dashboard/lobby.styles";
 import type { TextStore } from "../src/dashboard/remembered";
 import type { DraftDay } from "../src/league/draft-day";
 import { readState } from "../src/league/draft-state";
@@ -381,6 +382,19 @@ describe("what is left to do", () => {
     expect(all.getAttribute("href")).toBe("/app/board/");
   });
 
+  it("does not say the order isn't set under a card that names the spot", async () => {
+    const words = /hasn't set the draft order/;
+    const store = new Store();
+    keptSetup(store, 0);
+    open([league({ draftStart: NOW + 3 * DAY })], 4, { storage: store });
+    expect(await screen.findByRole("heading", { name: /things? left to do/ })).toBeTruthy();
+    expect(document.querySelector(".otd-spot")?.textContent).toBe("You pick 4th of 12");
+    expect(screen.queryByText(words)).toBeNull();
+    cleanup();
+    open([league({ draftStart: NOW + 3 * DAY })], null, { storage: store });
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
   it("names what to do, not how things stand", async () => {
     open([league({ draftStart: NOW + 3 * DAY })], 3);
     const practice = await screen.findByRole("link", { name: "Practice this draft" });
@@ -409,6 +423,11 @@ describe("the link box", () => {
     expect(fold().open).toBe(false);
     expect(screen.queryByRole("timer")).toBeNull();
   });
+});
+
+it("uses the whole width on a laptop: two columns, the card across both", () => {
+  const wide = LOBBY_CSS.slice(LOBBY_CSS.lastIndexOf("@media (min-width: 900px)"));
+  expect(wide).toMatch(/\.otd-setup\.otd-lobby \{ display: grid; max-width: none; grid-template/);
 });
 
 it("leaves the page as it was with no league chosen", async () => {

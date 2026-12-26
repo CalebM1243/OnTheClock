@@ -18,6 +18,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import Field, SecretStr
 
 from ontheclock.account_data import AccountDataHolders
@@ -233,8 +234,9 @@ def export_imports(imports: Imports) -> Response:
     """Every imported draft once, as corpus lines (JSON Lines), without names or ids."""
     if not imports.readable:
         raise _closed()
-    body = "".join(draft.model_dump_json() + "\n" for draft in imports.export())
-    return Response(content=body, media_type="application/x-ndjson")
+    # Sent draft by draft: unpacked, they are many times what the store holds.
+    lines = (draft.model_dump_json() + "\n" for draft in imports.export())
+    return StreamingResponse(lines, media_type="application/x-ndjson")
 
 
 class ImportedLeagueQuery(DomainModel):

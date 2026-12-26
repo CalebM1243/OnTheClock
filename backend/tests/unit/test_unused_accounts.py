@@ -424,6 +424,8 @@ def test_more_than_a_tenth_at_once_removes_nobody(world: World) -> None:
     assert all(world.has(account) for account in unused)
 
 
+# 265 accounts over 90 days of checks: 10 s alone, over the 30 s limit on a busy runner.
+@pytest.mark.timeout(120)
 def test_twenty_a_day_at_most(world: World) -> None:
     unused = [world.signup() for _ in range(25)]
     world.keep_busy(0)

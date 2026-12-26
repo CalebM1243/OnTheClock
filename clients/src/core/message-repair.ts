@@ -17,13 +17,10 @@
  * `auctionUnreadable` and dropped items set `auctionItemsDropped` on the advice message,
  * and the view says so (see `AUCTION_UNREADABLE` in view.ts).
  */
+import { isNumber, isRecord } from "./guards";
 
 type Json = Record<string, unknown>;
 
-const isObject = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const isNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
 const isCount = (value: unknown): value is number =>
   isNumber(value) && Number.isInteger(value) && value >= 0;
 const isText = (value: unknown): value is string => typeof value === "string";
@@ -50,7 +47,7 @@ function nullIfMissing(option: Json, key: string): void {
 }
 
 function validOption(option: unknown): boolean {
-  if (!isObject(option)) return false;
+  if (!isRecord(option)) return false;
   for (const key of ["priceLow", "priceHigh"]) nullIfMissing(option, key);
   for (const key of ["position", "nflTeam"]) nullIfMissing(option, key);
   return (
@@ -102,7 +99,7 @@ function auctionReadable(message: Json, auction: Json, notes: string[]): boolean
 function mendAuction(message: Json, draft: Json, notes: string[]): void {
   const auction = draft.auction;
   if (auction === undefined || auction === null) return;
-  if (!isObject(auction) || !auctionReadable(message, auction, notes)) {
+  if (!isRecord(auction) || !auctionReadable(message, auction, notes)) {
     dropSheet(message, draft, notes);
     return;
   }
@@ -123,7 +120,7 @@ function researchReadable(research: Json): boolean {
 function mendResearch(message: Json, notes: string[]): void {
   const research = message.research;
   if (research === undefined || research === null) return;
-  if (isObject(research) && researchReadable(research)) return;
+  if (isRecord(research) && researchReadable(research)) return;
   notes.push("dropped the research note (it was not readable)");
   message.research = null;
 }
@@ -131,7 +128,7 @@ function mendResearch(message: Json, notes: string[]): void {
 /** Repairs for an advice message. */
 export function mendAdvice(message: Json): string[] {
   const notes: string[] = [];
-  if (isObject(message.advice)) mendAuction(message, message.advice, notes);
+  if (isRecord(message.advice)) mendAuction(message, message.advice, notes);
   mendResearch(message, notes);
   return notes;
 }
@@ -140,7 +137,7 @@ function historyReadable(history: Json): boolean {
   const { managers, notes } = history;
   return (
     Array.isArray(managers) &&
-    managers.every((m) => isObject(m) && isText(m.managerId)) &&
+    managers.every((m) => isRecord(m) && isText(m.managerId)) &&
     Array.isArray(notes) &&
     notes.every(isText)
   );
@@ -149,10 +146,10 @@ function historyReadable(history: Json): boolean {
 /** Repairs for a report: a history that cannot be read is left out. */
 export function mendAvailability(message: Json): string[] {
   const report = message.report;
-  if (!isObject(report)) return [];
+  if (!isRecord(report)) return [];
   const history = report.history;
   if (history === undefined || history === null) return [];
-  if (isObject(history) && historyReadable(history)) return [];
+  if (isRecord(history) && historyReadable(history)) return [];
   report.history = null;
   return ["dropped the report's history (it was not readable)"];
 }
@@ -172,7 +169,7 @@ function mendMoney(owner: Json, keys: readonly string[], odd: { count: number })
 
 function mendSlots(context: Json, notes: string[]): void {
   const roster = context.roster;
-  if (!isObject(roster) || !isObject(roster.slots)) return;
+  if (!isRecord(roster) || !isRecord(roster.slots)) return;
   const entries = Object.entries(roster.slots);
   const good = entries.filter(([, count]) => isCount(count));
   if (good.length === entries.length) return;
@@ -184,18 +181,18 @@ function mendSlots(context: Json, notes: string[]): void {
 export function mendLive(message: Json): string[] {
   const notes: string[] = [];
   const snapshot = message.snapshot;
-  if (!isObject(snapshot)) return notes;
-  if (isObject(snapshot.context)) mendSlots(snapshot.context, notes);
+  if (!isRecord(snapshot)) return notes;
+  if (isRecord(snapshot.context)) mendSlots(snapshot.context, notes);
   const odd = { count: 0 };
   for (const team of Array.isArray(snapshot.teams) ? snapshot.teams : []) {
-    if (!isObject(team)) continue;
+    if (!isRecord(team)) continue;
     mendMoney(team, ["budgetLeft", "budgetSpent", "maxBid"], odd);
     for (const entry of Array.isArray(team.entries) ? team.entries : []) {
-      if (isObject(entry)) mendMoney(entry, ["auctionAmount"], odd);
+      if (isRecord(entry)) mendMoney(entry, ["auctionAmount"], odd);
     }
   }
   for (const pick of Array.isArray(snapshot.picks) ? snapshot.picks : []) {
-    if (isObject(pick)) mendMoney(pick, ["auctionAmount"], odd);
+    if (isRecord(pick)) mendMoney(pick, ["auctionAmount"], odd);
   }
   if (odd.count > 0) notes.push(`${odd.count} price(s) or budget(s) on the board were not numbers`);
   return notes;

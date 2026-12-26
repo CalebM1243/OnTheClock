@@ -31,7 +31,7 @@ export function LuckPanel(props: {
   readonly luck: LuckOut | null | undefined;
   readonly label: (team: number) => string;
   /** Which platform's league this is; without it the ESPN wording is used. */
-  readonly platform?: "sleeper" | "espn";
+  readonly platform?: "sleeper" | "espn" | "yahoo";
 }): JSX.Element {
   const { luck } = props;
   if (luck === null || luck === undefined || luck.teams.length === 0) {

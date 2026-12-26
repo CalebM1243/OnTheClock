@@ -16,7 +16,13 @@ import {
   type ComingDraft,
   type LeagueState,
 } from "./draft-state";
-import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
+import {
+  ESPN_CHOICE_KEY,
+  chosenLeague,
+  loadEspnLeagues,
+  type LeagueFetch,
+  type ServerRead,
+} from "./load";
 import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
@@ -44,11 +50,19 @@ const ESPN_ID = /^\d{1,20}$/;
 
 /** Answers kept for a short while per page, so moving between tabs doesn't ask again. */
 const KEPT_MS = 20_000;
+/** How old the answer for a league that plays must be before a page that wakes asks again:
+ * only the end of its season can change it. */
+const SEASON_KEPT_MS = 60 * 60_000;
 const kept = new WeakMap<LeagueFetch, Map<string, { at: number; known: Known }>>();
 
-function recall(fetchFn: LeagueFetch, key: string, now: number): Known | null {
+function recall(
+  fetchFn: LeagueFetch,
+  key: string,
+  now: number,
+  keptMs: number = KEPT_MS,
+): Known | null {
   const found = kept.get(fetchFn)?.get(key);
-  return found !== undefined && now - found.at < KEPT_MS ? found.known : null;
+  return found !== undefined && now - found.at < keptMs ? found.known : null;
 }
 
 function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known): void {
@@ -58,14 +72,22 @@ function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known):
 }
 
 async function readSleeper(
-  props: TabProps,
+  props: TabProps & { readonly platform: ServerRead },
   league: string,
   sleeperId: string | null,
   open: () => boolean,
 ): Promise<Known> {
-  const { serverUrl, storage, fetch, token } = props;
+  const { serverUrl, storage, fetch, token, platform } = props;
   if (sleeperId === null) return { league, state: null, name: null };
-  const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
+  const read = await loadSleeperState(
+    fetch,
+    serverUrl,
+    token,
+    sleeperId,
+    undefined,
+    null,
+    platform,
+  );
   if (read?.play !== undefined) rememberPlay(storage, league, read.play);
   if (read?.inSeason === true) rememberDrafted(storage, sleeperId);
   if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
@@ -80,7 +102,7 @@ async function readKnown(
   open: () => boolean,
 ): Promise<Known> {
   const { serverUrl, storage, fetch, token, platform } = props;
-  if (platform === "sleeper") return readSleeper(props, league, sleeperId, open);
+  if (platform !== "espn") return readSleeper({ ...props, platform }, league, sleeperId, open);
   // The read the bar shares; the gate itself waits no longer than its own limit.
   const late = new Promise<{ kind: "late" }>((r) =>
     setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
@@ -105,8 +127,8 @@ const isWaiting = (state: LeagueState | null): boolean =>
 
 function useLeagueState(props: TabProps): Known | null {
   const { serverUrl, storage, fetch, token, platform, now } = props;
-  const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
-  const league = platform === "sleeper" ? `sleeper:${sleeperId}` : "espn";
+  const sleeperId = chosenLeague(storage, platform)?.leagueId ?? null;
+  const league = platform === "espn" ? "espn" : `${platform}:${sleeperId}`;
   const key = `${serverUrl}|${league}|${platform === "espn" ? storage.getItem(ESPN_CHOICE_KEY) : ""}`;
   const [known, setKnown] = useState<Known | null>(() => recall(fetch, key, now()));
   useEffect(() => {
@@ -126,14 +148,19 @@ function useLeagueState(props: TabProps): Known | null {
     };
   }, [key, token, fetch, serverUrl]);
   const waiting = known !== null && isWaiting(known.state);
-  // Back from the draft room: ask again, so the tabs open without a reload.
+  // No state is no reason to stop looking: Sleeper calls the playoffs something else.
+  const playing = known !== null && !waiting && known.state?.kind !== "over" && platform !== "espn";
+  // Back from the draft room, or after the last week: ask again, so the tabs open, or the
+  // off-season page comes, without a reload.
   useEffect(() => {
-    if (!waiting) return undefined;
+    if (!waiting && !playing) return undefined;
+    const keptMs = waiting ? KEPT_MS : SEASON_KEPT_MS;
     let live = true;
     const look = (): void => {
-      if (document.visibilityState !== "visible" || recall(fetch, key, now()) !== null) return;
+      if (document.visibilityState !== "visible") return;
+      if (recall(fetch, key, now(), keptMs) !== null) return;
       void readKnown(props, league, sleeperId, () => live).then((next) => {
-        // A read that failed says nothing new: the draft card stays.
+        // A read that failed says nothing new: what is shown stays.
         if (!live || (next.state === null && (next.espnId ?? null) === null)) return;
         remember(fetch, key, now(), next);
         setKnown(next);
@@ -144,7 +171,7 @@ function useLeagueState(props: TabProps): Known | null {
       live = false;
       document.removeEventListener("visibilitychange", look);
     };
-  }, [waiting, key, token, fetch, serverUrl]);
+  }, [waiting, playing, key, token, fetch, serverUrl]);
   return known !== null && known.league === league ? known : null;
 }
 
@@ -158,7 +185,7 @@ function offPage(shared: TabProps, tab: string, known: Known | null): OffSeasonP
   const leagueId =
     platform === "espn"
       ? (known?.espnId ?? chosenEspnLeague(storage))
-      : (loadChoice(storage)?.leagueId ?? null);
+      : (chosenLeague(storage, platform)?.leagueId ?? null);
   return (message) => <OffSeasonLater {...shared} message={message} leagueId={leagueId} />;
 }
 
@@ -187,7 +214,10 @@ export function DraftGate(
   const beside =
     shared.platform === "espn"
       ? chosenEspnLeague(shared.storage) !== null
-      : isRememberedDrafted(shared.storage, loadChoice(shared.storage)?.leagueId ?? null);
+      : isRememberedDrafted(
+          shared.storage,
+          chosenLeague(shared.storage, shared.platform)?.leagueId ?? null,
+        );
   const page = offPage(shared, id, known);
   const tab = (): JSX.Element => (
     <OffSeasonContext.Provider value={page}>{children()}</OffSeasonContext.Provider>
@@ -203,8 +233,7 @@ export function DraftGate(
     return underDraftDate(tab(), id === "week" ? known.coming : undefined, shared.now);
   }
   if (state.kind === "over") return page(SEASON_OVER);
-  const leagueId =
-    shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
+  const leagueId = chosenLeague(shared.storage, shared.platform)?.leagueId ?? null;
   return (
     <BeforeDraftLater
       {...shared}

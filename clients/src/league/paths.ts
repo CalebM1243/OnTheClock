@@ -1,7 +1,7 @@
 /** The addresses of the League page's first answers, in one place: the page asks for them,
  * and so does the small script that asks before the page's code is here (site/early-start.ts).
  * Both must write the same address, or the answer would be fetched twice. */
-import type { Platform } from "./choice";
+import type { Platform, ServerRead } from "./choice";
 
 const league = (platform: Platform, leagueId: string): string =>
   `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}`;
@@ -21,5 +21,6 @@ export const bothPath = (platform: Platform, leagueId: string, username: string 
 export const advicePath = (platform: Platform, leagueId: string, username: string | null): string =>
   `${league(platform, leagueId)}/waivers${userQuery(platform, username)}`;
 
-/** A Sleeper league's kind and where it is in its year. */
-export const formatPath = (leagueId: string): string => `${league("sleeper", leagueId)}/format`;
+/** A Sleeper (or Yahoo) league's kind and where it is in its year. */
+export const formatPath = (leagueId: string, platform: ServerRead = "sleeper"): string =>
+  `${league(platform, leagueId)}/format`;

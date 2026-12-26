@@ -73,10 +73,10 @@ import {
 } from "./keep-current";
 import { DEFENDER_SLOTS, defenderHole, unratedSpot } from "../core/idp";
 import {
+  chosenLeague,
   ageText,
   canTryAgain,
   loadAdvice,
-  loadChoice,
   loadEspnAdvice,
   weeklySourceText,
   type LeagueFetch,
@@ -1233,7 +1233,7 @@ function LineupPanel(props: TabProps): JSX.Element {
   const { serverUrl, fetch, token, platform, storage, now } = props;
   // A best ball league with no pickups and no trades is never sent anything.
   const push = knownPlay(props) === "settled" ? undefined : props.push;
-  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const username = chosenLeague(storage, platform)?.username ?? null;
   return (
     <ChanceContext.Provider value={{ storage, platform, leagueId, username }}>
       <div class="otl-lineup">

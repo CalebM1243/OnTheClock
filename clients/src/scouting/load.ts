@@ -8,9 +8,10 @@ import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { siteDown } from "../site/problem-words";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY } from "../core/words";
 import type { ScoutingReport } from "../core/api.gen";
-import type { LeagueFetch, Platform } from "../league/load";
+import type { LeagueFetch, Platform as LeaguePlatform } from "../league/load";
 
-export type { Platform };
+/** Scouting reads Sleeper and ESPN leagues only. */
+export type Platform = Exclude<LeaguePlatform, "yahoo">;
 
 export type Scouted =
   | { readonly kind: "ok"; readonly report: ScoutingReport }

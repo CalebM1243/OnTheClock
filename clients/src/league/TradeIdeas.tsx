@@ -23,6 +23,7 @@ import {
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
 import { More } from "./More";
+import { siteName } from "./platform-link";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
 import { names, Swap, teamNumber } from "./TradePieces";
@@ -239,11 +240,11 @@ function Trust(props: {
         Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within
         three. After three days, try another offer.
       </p>
-      {props.platform === "espn" && (
+      {(props.platform === "espn" || props.platform === "yahoo") && (
         <p>
-          The test numbers above come from Sleeper leagues. On ESPN leagues this was only tested on
-          made-up leagues. Ideas are for redraft leagues. The analyzer values players its own way,
-          so it may show a different gain.
+          The test numbers above come from Sleeper leagues. On {siteName(props.platform)} leagues
+          this was only tested on made-up leagues. Ideas are for redraft leagues. The analyzer
+          values players its own way, so it may show a different gain.
         </p>
       )}
     </More>

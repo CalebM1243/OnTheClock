@@ -616,7 +616,7 @@ const bothShown = {
         // The fold fades in; half faded, its small text has too little contrast.
         await page
             .locator("details[open] .otvs-table")
-            .evaluate((table) => Promise.all(table.getAnimations().map((a) => a.finished)));
+            .evaluate((table) => table.getAnimations().forEach((fade) => fade.finish()));
     },
 };
 

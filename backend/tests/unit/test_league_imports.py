@@ -4,8 +4,10 @@ their owner, exported and deleted by the operator."""
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import sqlite3
+import zlib
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -13,11 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.history import EspnPastSeason, past_season_draft
+from ontheclock.api.admin import export_imports
 from ontheclock.api.imports import keep_history
 from ontheclock.api.share import NOT_SAVED
 from ontheclock.config import Settings
@@ -436,6 +440,59 @@ def test_with_a_key_drafts_are_sealed_on_disk(tmp_path: Path) -> None:
     assert all('"espn"' not in text and '"picks"' not in text for text in stored)
     # The salt came from the settings: no salt file was written beside the store.
     assert not (tmp_path / "import_salt").exists()
+
+
+def test_a_draft_is_kept_packed_and_comes_back_exactly(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+        (kept,) = store.export()
+    (stored,) = raw_drafts(path)
+    plain = kept.model_dump_json()
+    assert len(stored) * 3 < len(plain)
+    assert stored.isascii()
+    assert json.loads(stored)["platform"] == "espn"  # what an earlier version lists by
+    assert kept.picks == draft().picks
+    unchanged = {"draft_hash", "league_hash", "team_managers"}
+    assert kept.model_dump(exclude=unchanged) == draft().model_dump(exclude=unchanged)
+
+
+@pytest.mark.parametrize("key", [None, DataKey(DATA_KEY)])
+def test_a_draft_an_earlier_version_kept_unpacked_is_read_as_before(
+    tmp_path: Path, key: DataKey | None
+) -> None:
+    path = tmp_path / IMPORTS_FILE
+    salt = bytes.fromhex(SALT)
+    with ImportStore(path, salt=salt, key=key) as store:
+        store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+        before = list(store.export())
+        with closing(sqlite3.connect(path)) as db, db:  # 2025 as it was written before
+            old = before[0].model_dump_json()
+            (who, league) = db.execute("SELECT account, league FROM imports").fetchone()
+            sealed = old if key is None else key.seal(old, store._context(who, league, "2025"))
+            db.execute("UPDATE imports SET draft = ? WHERE season = '2025'", (sealed,))
+        assert list(store.export()) == before
+        (listed,) = store.leagues("1")
+        assert (listed.platform, listed.seasons) == ("espn", ("2026", "2025"))
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        '{"packed":"~~~~","platform":"espn"}',
+        '{"packed":5,"platform":"espn"}',
+        '{"packed":"","platform":"espn"}',
+    ],
+)
+def test_a_packed_draft_that_cannot_be_unpacked_is_left_out(tmp_path: Path, damaged: str) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("UPDATE imports SET draft = ? WHERE season = '2025'", (damaged,))
+        assert [d.season for d in store.export()] == ["2026"]
+        (listed,) = store.leagues("1")
+        assert listed.platform == "espn"
 
 
 def test_drafts_kept_before_the_key_was_set_are_sealed_at_the_next_open(tmp_path: Path) -> None:
@@ -864,9 +921,11 @@ def _add_a_field(path: Path, store: ImportStore, key: DataKey, season: str) -> N
     query = "SELECT id, account, league, season, draft FROM imports WHERE season = ?"
     for row, who, league, year, stored in db.execute(query, (season,)).fetchall():
         context = store._context(who, league, year)
-        body = json.loads(key.open(stored, context))
+        kept = json.loads(key.open(stored, context))
+        body = json.loads(zlib.decompress(base64.b85decode(kept["packed"])))
         body["picks"][0]["weather"] = "rain"
-        sealed = key.seal(json.dumps(body), context)
+        kept["packed"] = base64.b85encode(zlib.compress(json.dumps(body).encode())).decode()
+        sealed = key.seal(json.dumps(kept, separators=(",", ":")), context)
         db.execute("UPDATE imports SET draft = ? WHERE id = ?", (sealed, row))
     db.commit()
     db.close()
@@ -924,3 +983,15 @@ def test_a_draft_from_a_newer_version_does_not_stop_the_server(tmp_path: Path) -
         health = api.get("/healthz").json()
     assert health["status"] == "ok"
     assert health["data"] == "ok"  # not moved aside as damaged
+
+
+def test_the_export_is_sent_in_pieces(store: ImportStore) -> None:
+    store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+    answer = export_imports(store)
+    assert isinstance(answer, StreamingResponse)  # not one body holding every draft
+
+    async def pieces() -> list[str]:
+        return [str(piece) async for piece in answer.body_iterator]
+
+    sent = asyncio.run(pieces())
+    assert [CorpusDraft.model_validate_json(line).season for line in sent] == ["2025", "2026"]
