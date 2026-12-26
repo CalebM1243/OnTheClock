@@ -11,7 +11,7 @@ import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
 import { readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
-import { loadSetup } from "./league-setup";
+import { loadSetup, type LeagueSetup } from "./league-setup";
 import { LEFT_CSS } from "./left-to-do.styles";
 import { isOpen, leagueKey, loadReady, type Item } from "./ready";
 
@@ -26,6 +26,9 @@ export interface LeftToDoProps {
   readonly storage: TextStore;
   /** The league the page is about (`sleeper:123`). */
   readonly league: string;
+  /** The person's draft spot as the page just read it. A league saved before its order was set
+   * still says there is none, right under a card that names the spot. */
+  readonly spot?: number | null | undefined;
   /** Asks when draft rooms were last read on this account; without it that is left out. */
   readonly read?: (() => Promise<Readings | undefined>) | undefined;
   /** Makes `league` the one the Board shows, then opens the Board. */
@@ -117,6 +120,12 @@ function AlsoRow(props: { readonly row: Also }): JSX.Element {
   );
 }
 
+/** The saved setup, with the spot the page just read where none was saved. */
+function setupNow({ storage, spot }: LeftToDoProps): LeagueSetup {
+  const saved = loadSetup(storage);
+  return saved.slot === 0 && spot ? { ...saved, slot: spot } : saved;
+}
+
 export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
   const { storage, league, read, also = [] } = props;
   const [readings, setReadings] = useState<Readings | undefined>(undefined);
@@ -134,7 +143,7 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
       live = false;
     };
   }, [league, back]);
-  const setup = loadSetup(storage);
+  const setup = setupNow(props);
   const mine = leagueKey(setup.source) === league;
   const ready = mine
     ? readyFor({

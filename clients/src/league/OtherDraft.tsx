@@ -6,6 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { draftsSeenDone } from "../dashboard/draft-record-store";
 import type { TextStore } from "../dashboard/remembered";
 import { countIsOld, hasSeveral, LEAGUES_ID, myUsername, rememberCount } from "./league-count";
 import { espnLeagueNow, type LeagueChoice, type LeagueFetch, type Platform } from "./load";
@@ -49,6 +50,20 @@ export function readDrafts(store: TextStore): DraftNote | null {
   } catch {
     return null;
   }
+}
+
+/** The kept drafts that may still be on or to come. A list from before a draft says nothing of
+ * how it went: a draft this device followed to its end is over, and one that began hours ago
+ * is left out until the list is read again, a few seconds after the page. */
+export function notOver(store: TextStore, now: number): readonly KeptDraft[] {
+  const note = readDrafts(store);
+  if (note === null) return [];
+  const done = draftsSeenDone(store);
+  return note.drafts.filter((d) => {
+    if (d.draftId !== null && done.includes(d.draftId)) return false;
+    if (d.onNow) return now - note.at <= SOON_MS;
+    return d.start === null || note.at >= d.start || now - d.start < SOON_MS;
+  });
 }
 
 /** The drafts to speak of, the one on now or soonest first. */
@@ -205,7 +220,7 @@ export function OtherDraft(props: Props): JSX.Element | null {
   const { storage, view } = props;
   const now = props.now();
   useFreshList(props);
-  const all = hasSeveral(storage) ? (readDrafts(storage)?.drafts ?? []) : [];
+  const all = hasSeveral(storage) ? notOver(storage, now) : [];
   const soon = draftsSoon(all, pageLeague(props, all), now);
   useClock(all, now);
   const show = useNoJump(soon.length > 0, view);
