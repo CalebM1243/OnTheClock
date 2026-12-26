@@ -4,13 +4,14 @@ night they go at 9 PM the evening before (issue #1649)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from ontheclock.alerts_push.evening import is_due, tonight
 from ontheclock.alerts_push.loop import Read
-from ontheclock.alerts_push.names import player_name
+from ontheclock.alerts_push.names import A_PLAYER, player_name
 from ontheclock.alerts_push.night import waking
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.sunday import saturday_look
@@ -81,3 +82,8 @@ def test_a_person_in_berlin_gets_the_saturday_message_once_at_9_pm(store: PushSt
     assert len(sent) == 1
     local = sent[0].astimezone(ZoneInfo("Europe/Berlin"))
     assert (local.weekday(), local.hour) == (5, 21)
+
+
+@pytest.mark.parametrize("sent", ["", " ", "-16005"])
+def test_a_defense_nobody_named_is_not_called_by_its_number(sent: str) -> None:
+    assert player_name(SimpleNamespace(name=sent, position="DEF")) == A_PLAYER

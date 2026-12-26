@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 from collections.abc import Iterator
@@ -12,6 +13,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from ontheclock.adapters.fair import current_turn
+from ontheclock.alerts_push import recap_day
 from ontheclock.alerts_push.recap_day import RecapAlerts, Weekly
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery, Subscription
@@ -30,11 +33,16 @@ class Fakes:
         self.facts: Weekly | None = Weekly(2027, 5, "Alpha escapes Beta")
         self.sent: list[dict[str, str]] = []
         self.outcome = Delivery.SENT
+        self.reads: list[tuple[int, str | None]] = []
+        self.hangs: set[int] = set()
 
     async def upcoming(self) -> Slate | None:
         return None if self.slate is None else Slate(2027, self.slate, {})
 
     async def read(self, account: int, league: League) -> Weekly | None:
+        self.reads.append((account, current_turn()))
+        if account in self.hangs:
+            await asyncio.sleep(60)
         return self.facts
 
     async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
@@ -151,3 +159,54 @@ async def test_no_team_name_is_in_the_file(store: PushStore) -> None:
     await Fakes(store).alerts().tick(at(zone, 14, 9))
     store.close()
     assert b"Secret" not in b"".join(p.read_bytes() for p in store.path.parent.iterdir())
+
+
+async def test_a_league_with_nothing_to_tell_is_asked_again_only_each_hour(
+    store: PushStore,
+) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.facts = Weekly(2027, 4, "Old news")
+    alerts = fakes.alerts()
+    for minute in range(120):
+        await alerts.tick(at(zone, 14, 9) + timedelta(minutes=minute))
+    assert len(fakes.reads) == 2
+
+
+async def test_a_check_reads_few_leagues_and_the_next_goes_on(store: PushStore) -> None:
+    zone = "America/Chicago"
+    for account in range(1, 13):
+        store.add(account, replace(PHONE, endpoint=f"{PHONE.endpoint}{account}"))
+        league = League("sleeper", str(account), "jo", zone=zone, title="Mine", recap=True)
+        store.watch(account, league)
+    fakes = Fakes(store)
+    alerts = fakes.alerts()
+    for minute, reached in ((0, 5), (1, 10), (2, 12)):
+        await alerts.tick(at(zone, 14, 9, minute))
+        assert len({account for account, _ in fakes.reads}) == reached
+    assert len(fakes.sent) == 12
+
+
+async def test_a_reads_calls_take_the_accounts_own_turn(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    await fakes.alerts().tick(at(zone, 14, 9))
+    assert fakes.reads == [(1, "alert:1")]
+
+
+async def test_reads_that_hang_lose_no_message_and_nobody_behind_them(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recap_day, "RUN_SECONDS", 0.1)
+    zone = "America/Chicago"
+    for account in (1, 2):
+        store.add(account, replace(PHONE, endpoint=f"{PHONE.endpoint}{account}"))
+        store.watch(account, League("sleeper", "1", "jo", zone=zone, recap=True))
+    fakes = Fakes(store)
+    fakes.hangs = {1}
+    alerts = fakes.alerts()
+    await alerts.tick(at(zone, 14, 9))
+    await alerts.tick(at(zone, 14, 9, 1))
+    assert len(fakes.sent) == 1
