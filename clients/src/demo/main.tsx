@@ -11,6 +11,8 @@ import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
 import { PANEL_CSS } from "../ui/styles";
+import head600 from "../dashboard/public/fonts/barlow-condensed-600-v1.woff2?url";
+import head700 from "../dashboard/public/fonts/barlow-condensed-700-v1.woff2?url";
 import {
   DEMO_PLAYERS,
   DEMO_TEAMS,
@@ -21,6 +23,19 @@ import {
   demoMessages,
   demoNews,
 } from "./scenario";
+
+/** The headline font of the site and the draft room (issue #1588): every published picture
+ * of the panel is taken here, and must look like what a person gets. The same two files the
+ * site ships, and the token as the draft room sets it (extension/room.styles.ts). */
+const DEMO_FONT_CSS = `${[
+  [600, head600],
+  [700, head700],
+]
+  .map(
+    ([weight, file]) =>
+      `@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:${weight};font-display:block;src:url(${file}) format("woff2")}`,
+  )
+  .join("")}.otc{--ot-font-head:"Barlow Condensed","Arial Narrow",system-ui,sans-serif}`;
 
 const params = new URLSearchParams(location.search);
 const state = params.get("state") ?? "mine";
@@ -331,7 +346,7 @@ function show(): void {
     : "";
   render(
     <>
-      <style>{PANEL_CSS}</style>
+      <style>{DEMO_FONT_CSS + PANEL_CSS}</style>
       <LivePanel
         store={store}
         slot={slot}

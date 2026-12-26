@@ -346,7 +346,7 @@ describe("answers first, in plain words", () => {
     expect(count(12)).toBe("12");
   });
 
-  it("leaves 'Your past draft' out of the Results links when no season is ready", async () => {
+  it("leaves 'Your past draft' out of the How it did links when no season is ready", async () => {
     const fetch: StatsFetch = (url) =>
       Promise.resolve(url.endsWith("/api/v1/rewind") ? answer(200, []) : answer(200, BOARD));
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
