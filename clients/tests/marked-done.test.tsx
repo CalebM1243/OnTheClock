@@ -17,7 +17,7 @@ import type {
 import type { TextStore } from "../src/dashboard/remembered";
 import { allMarked, allSet } from "../src/league/all-leagues";
 import { LineupView } from "../src/league/Lineup";
-import { MarkedLeague } from "../src/league/marked";
+import { MarkedLeague, OneDefense } from "../src/league/marked";
 import {
   addMark,
   DONE_KEY,
@@ -439,5 +439,21 @@ describe("two defenses for one spot", () => {
     expect([got.todo, got.count, got.twin]).toEqual([0, 0, true]);
     const none = oneDefense(withoutDone(all, () => true));
     expect([none.todo, none.count, none.twin]).toEqual([0, 0, false]);
+  });
+
+  it("says on Waivers which one it stands instead of", () => {
+    const view = (one: boolean) =>
+      render(
+        <OneDefense.Provider value={one}>
+          <AdviceView advice={both()} now={NOW} onRefresh={() => undefined} />
+        </OneDefense.Provider>,
+      );
+    view(true);
+    expect(document.body.textContent).toContain(
+      "Instead of the Steelers claim above, if you'd rather have one now. You need only one.",
+    );
+    cleanup();
+    view(false);
+    expect(document.body.textContent).not.toContain("Instead of the");
   });
 });
