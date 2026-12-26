@@ -148,6 +148,7 @@ BREAKAGES: dict[str, tuple[dict[str, Break | int], int, str]] = {
     "every roster empty in a league that plays": (
         {r"/league/\d+/rosters": lambda teams: [t | {"players": None} for t in teams]},
         502, CANT_READ),
+    "no teams in a league that plays": ({r"/league/\d+/rosters": lambda _: []}, 502, CANT_READ),
     "stats missing in the projections": ({PROJECTIONS: without("stats")}, 502, CANT_READ),
     "no projections": ({PROJECTIONS: lambda _: []}, 502, CANT_READ),
     "week missing in the state": ({"/state/nfl": without("week")}, 502, CANT_READ),
