@@ -63,6 +63,21 @@ describe("the Draft page that can't read", () => {
     expect(screen.queryByLabelText("Access key", { exact: false })).toBeNull();
   });
 
+  it("keeps the card's place, not the link box, until the sign-in check answers", async () => {
+    let answer: (account: Account) => void = () => undefined;
+    const loadAccount = () => new Promise<Account>((done) => (answer = done));
+    open({ loadAccount });
+    const box = () => screen.queryByLabelText("Draft link or number", { exact: false });
+    const folded = () => box()?.closest("details") !== null;
+    expect(box() === null || folded()).toBe(true);
+    answer(SIGNED_OUT);
+    await waitFor(() => expect(box() !== null && !folded()).toBe(true));
+    cleanup();
+    // Somebody new: the box is the page, and stays.
+    open({ loadAccount: () => new Promise(() => undefined) }, new Store());
+    expect(box() !== null && !folded()).toBe(true);
+  });
+
   it("asks as before when nobody was here, or they are signed out", async () => {
     open({ loadAccount: offline }, new Store());
     await screen.findByLabelText("Access key", { exact: false });

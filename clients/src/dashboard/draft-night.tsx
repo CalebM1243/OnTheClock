@@ -22,7 +22,7 @@ import {
 import type { Readings } from "../site/draft-reading";
 import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues";
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
-import { GetReadyLineLater } from "../site/GetReadyLine";
+import { GetReadyLineLater, readyLineSoon } from "../site/GetReadyLine";
 import { useLeftToDo } from "../site/LeftToDoLater";
 import { Skeleton } from "../site/Skeleton";
 import { Problem } from "../site/Problem";
@@ -587,6 +587,12 @@ function draftedBefore(
   return { kind: "lobby", platform, stage: "after", top };
 }
 
+/** Grey shapes in the card's place, which may turn out to be the form's. */
+function Reading(): JSX.Element {
+  useEffect(readyLineSoon, []);
+  return <Skeleton shape="card" />;
+}
+
 /** The page while an answer is on its way. `elsewhere`: another league may yet take the
  * card (#1642). */
 function whileReading(
@@ -599,7 +605,7 @@ function whileReading(
   const drafted = elsewhere ? null : draftedBefore(props, platform);
   if (drafted !== null) return drafted;
   const holdsLive = platform === "espn";
-  return { kind: "reading", platform, holdsLive, top: <Skeleton shape="card" /> };
+  return { kind: "reading", platform, holdsLive, top: <Reading /> };
 }
 
 /** The page while something it goes by is still to come; `null` when nothing is. */

@@ -7,7 +7,7 @@ import { BoardApp } from "../src/board/BoardApp";
 import { App } from "../src/dashboard/app";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { readDraftReadings, type Readings } from "../src/site/draft-reading";
-import { GetReadyLineLater } from "../src/site/GetReadyLine";
+import { GetReadyLineLater, readyLineSoon } from "../src/site/GetReadyLine";
 import { leftOf, readyFor, ReadyItems, ReadyTag, type GetReadyProps } from "../src/site/GetReady";
 import { LeagueBar } from "../src/site/LeagueBar";
 import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
@@ -681,6 +681,21 @@ describe("proof that a draft room was read (#1358)", () => {
     expect(Number(/(\d+) things/.exec(asked)?.[1])).toBe(
       Number(/(\d+) things/.exec(without)?.[1]) + 1,
     );
+  });
+
+  it("doesn't wait for the server, and is there at once when its code was fetched before", async () => {
+    const store = new Memory();
+    saveSetup(store, espn);
+    rememberFacts(store, "espn:111", facts({ dateMs: Date.now() + 8 * DAY, readAt: Date.now() }));
+    const never = () => new Promise<Readings | undefined>(() => undefined);
+    const line = () => render(<GetReadyLineLater storage={store} load={never} token="key" />);
+    line();
+    await screen.findByText(/Get ready:/);
+    cleanup();
+    readyLineSoon();
+    await new Promise((done) => setTimeout(done, 20));
+    line();
+    expect(screen.getByText(/Get ready:/)).toBeTruthy();
   });
 });
 
