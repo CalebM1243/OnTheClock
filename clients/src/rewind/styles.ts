@@ -40,8 +40,8 @@ export const REWIND_CSS = `
 .otw-strip-read { margin: var(--ot-space-2) 0 0; min-height: 2.6em; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.4; }
 .otw-fold { margin-top: var(--ot-space-3); }
 .otw-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
-.otw-notes { margin: var(--ot-space-2) 0 0; padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-direction: column; gap: 4px; }
-.otw-hint { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otw-notes { margin: var(--ot-space-2) 0 0; padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-base); display: flex; flex-direction: column; gap: 4px; }
+.otw-hint { color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otw-picks { list-style: none; margin: var(--ot-space-3) 0 0; padding: 0; display: flex; flex-direction: column; }
 .otw-pick { padding: var(--ot-space-3) 0; border-bottom: 1px solid var(--ot-line); display: grid; grid-template-columns: 150px 1fr; gap: var(--ot-space-2) var(--ot-space-4); align-items: start; }
 .otw-sides { display: grid; gap: var(--ot-space-2) var(--ot-space-5); } @media (min-width: 900px) { .otw-sides { grid-template-columns: 1fr 1fr; } }

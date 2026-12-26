@@ -8,7 +8,7 @@ export const DYNASTY_CSS = `
 .ots-head { margin: 0 0 var(--ot-space-4); }
 .ots-card h2.ots-head-kicker { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ot-muted); }
 .ots-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; max-width: 40ch; }
-.ots-head-sub { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-head-sub { margin: var(--ot-space-2) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
 .otdy-sides { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
 @media (min-width: 760px) { .otdy-sides { grid-template-columns: 1fr 1fr; } }

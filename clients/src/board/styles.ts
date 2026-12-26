@@ -6,7 +6,7 @@ export const BOARD_CSS = `
 
 .otb-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--ot-space-3); margin-bottom: 6px; } .otb-head h2, .otb-head p { margin: 0 !important; }
 .otb-about { color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otb-about p { margin: 0 0 var(--ot-space-2); max-width: 75ch; }
+.otb-about p { margin: 0 0 var(--ot-space-2); max-width: 75ch; font-size: var(--ot-text-base); }
 .otb-section h2 { display: flex; align-items: center; gap: 6px; }
 .otb-up h2 { color: var(--ot-pos-rb); }
 .otb-down h2 { color: var(--ot-bad); }
@@ -103,7 +103,7 @@ export const BOARD_CSS = `
 .otb-file { margin: 0 0 var(--ot-space-3, 12px); }
 .otb-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .otb-file-confirm { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
-.otb-empty { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otb-empty { color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otb-group { margin-top: 14px; }
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }

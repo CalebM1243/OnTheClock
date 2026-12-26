@@ -75,7 +75,7 @@ export const PRACTICE_CSS = `
 .otp-yours { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 75%); color: var(--ot-text); box-shadow: var(--ot-lead-shadow); }
 .otp-yours strong { color: var(--ot-accent-text); }
 .otp-done { background: var(--ot-good-bg); color: var(--ot-good); }
-.otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otp-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .otp-filters { display: flex; flex-direction: column; gap: 8px; }
 /* One line, scrolled sideways on a narrow phone, as the Board's positions are. */
 .otp-filters div { flex-wrap: nowrap; overflow-x: auto; } .otp-filters button { flex: none; }
@@ -143,7 +143,7 @@ export const PRACTICE_CSS = `
 .otp-enter button { height: 52px; padding: 0 18px; border-radius: var(--ot-radius-md); border: 0; background: var(--ot-text); color: var(--ot-bg); font: inherit; font-weight: 700; cursor: pointer; }
 .otp-enter button:disabled { background: var(--ot-raised); color: var(--ot-faint); cursor: default; }
 .otp-enter input:focus-visible, .otp-enter button:focus-visible, .otp-restart button:focus-visible, .otp-undo button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-.otp-takes { grid-column: 1 / -1; margin: 0; min-height: 22px; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
+.otp-takes { grid-column: 1 / -1; margin: 0; min-height: 22px; font-size: var(--ot-text-base); color: var(--ot-text-2); }
 .otp-undo .otp-secondary:disabled { opacity: .55; cursor: default; }
 .otp-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .otp-confirm span { flex: 1 1 100%; }
