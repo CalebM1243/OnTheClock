@@ -3,7 +3,7 @@
  * where he is in this league. It asks only when the name is sent, and suggests nobody.
  */
 import type { JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { PlayerAnswer } from "../core/api.gen";
 import { Tap, type TapPlayer } from "../player/Tap";
@@ -11,6 +11,7 @@ import { ProblemRow } from "../site/Problem";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { shownPoints } from "./counted";
 import { findPlayer, type Asking, type Choice, type Found } from "./find-player";
+import { onFindWish, takeFindWish } from "./find-wish";
 import { howToAdd } from "./move-row";
 
 /** As many as the server names when a name fits more. */
@@ -32,13 +33,36 @@ export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JS
       if (asked.current.count === count) setShown(found);
     });
   };
+  // A name from site search: looked up at once, and the one player it finds is opened.
+  const card = useRef<HTMLElement>(null);
+  const opens = useRef(false);
+  const looker = useRef(look);
+  looker.current = look;
+  useEffect(() => {
+    const take = (): void => {
+      const wished = takeFindWish();
+      if (wished === null) return;
+      setName(wished);
+      opens.current = true;
+      looker.current(wished);
+      card.current?.scrollIntoView?.({ block: "nearest" });
+    };
+    take();
+    return onFindWish(take);
+  }, []);
+  useEffect(() => {
+    if (shown === null || shown.kind === "looking" || !opens.current) return;
+    opens.current = false;
+    if (shown.kind === "one") card.current?.querySelector<HTMLElement>(".ot-tap")?.click();
+  }, [shown]);
   const send = (event: Event): void => {
     event.preventDefault();
     const query = name.trim();
+    opens.current = false;
     if (query !== "") look(query);
   };
   return (
-    <section class="ots-card otl-find" aria-labelledby="otl-find-title">
+    <section ref={card} class="ots-card otl-find" aria-labelledby="otl-find-title">
       <h2 id="otl-find-title">Look up a player</h2>
       <form class="otl-find-form" role="search" onSubmit={send}>
         <input

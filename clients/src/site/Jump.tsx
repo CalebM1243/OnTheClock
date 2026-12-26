@@ -1,5 +1,6 @@
 /**
- * Site search: a box over the page that takes you anywhere by typing a few letters
+ * Site search: a box over the page that takes you anywhere, or to any player in your league,
+ * by typing a few letters
  * (Ctrl or Cmd with K, "/" or the menu's Search button; site/jump-open.ts loads this file
  * the first time). Arrow keys move, Enter goes, Escape closes. It leaves the way it came.
  */
@@ -7,7 +8,7 @@ import { render, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Icon } from "./Icon";
-import { find, type Place } from "./jump-list";
+import { listed, type Place } from "./jump-list";
 import { setChoice } from "./theme";
 import { leave } from "../ui/leave";
 
@@ -97,7 +98,7 @@ function Ask(props: {
         aria-controls="ot-jump-list"
         aria-activedescendant={props.marked}
         aria-label="Where to?"
-        placeholder="Where to?"
+        placeholder="A page or a player"
         autocomplete="off"
         spellcheck={false}
         enterkeyhint="go"
@@ -114,7 +115,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
-  const found = find(typed);
+  const found = listed(typed);
   const close = (): void => leave(box.current, props.onGone);
   const go = (place: Place | undefined): void => {
     if (place === undefined) return;
@@ -162,7 +163,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
       />
       {found.length === 0 ? (
         <p class="ot-jump-none" role="status">
-          Nothing by that name. Try a page, like Lineup or Board.
+          Nothing by that name. Try a page, like Lineup, or a player's name.
         </p>
       ) : (
         <ul id="ot-jump-list" class="ot-jump-list" role="listbox" aria-label="Places">
