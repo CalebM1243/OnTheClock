@@ -416,6 +416,12 @@ function checkAdvice(problems: string[], message: Json): void {
   need(problems, typeof draft.onTheClock === "boolean", "advice.onTheClock");
   need(problems, isNullOr(draft.pickNo, isCount), "advice.pickNo");
   need(problems, isNullOr(draft.followingPickNo, isCount), "advice.followingPickNo");
+  // Absent from an older server.
+  need(
+    problems,
+    draft.waitingPickNo === undefined || isNullOr(draft.waitingPickNo, isCount),
+    "advice.waitingPickNo",
+  );
   if (!need(problems, isObject(draft.advice), "advice.advice is not an object")) return;
   const advice = draft.advice as Json;
   need(problems, typeof advice.lookedAhead === "boolean", "advice.lookedAhead");

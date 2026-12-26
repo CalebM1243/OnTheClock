@@ -6,6 +6,7 @@ import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { autoRefreshMs, LeagueApp, trendWorth } from "../src/league/LeagueApp";
 import { COUNT_KEY } from "../src/league/league-count";
+import { DRAFTS_KEY } from "../src/league/draft-note";
 import { AdviceView } from "../src/league/Waivers";
 import {
   ageText,
@@ -611,6 +612,7 @@ describe("news windows", () => {
     saveChoice(store, { leagueId: LEAGUE, username: "me", name: "Test league" });
     store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
     store.setItem(COUNT_KEY, JSON.stringify({ n: 2, at: NOW })); // counted already
+    store.setItem(DRAFTS_KEY, JSON.stringify({ at: NOW, drafts: [] })); // and no draft near
     return store;
   }
 

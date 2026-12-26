@@ -1123,6 +1123,12 @@ export interface ReasonExtras {
   readonly rest?: readonly Option[];
   /** The badge above says the first two are a toss-up. */
   readonly tossUp?: boolean;
+  /** The pick on the clock is the first of two in a row, so the chance is about the pick
+   * after both. */
+  readonly pair?: boolean;
+  /** No pick can be named for the chance, only "your next turn" (an older server's
+   * answer at the first of two picks). */
+  readonly nextTurn?: boolean;
   /** Starting spots still open that the best pick does not fill, when it is worth
    * saying so (see `openSpots`); null or left out otherwise. */
   readonly open?: OpenSpots | null;
@@ -1209,26 +1215,28 @@ function nothingBetterAtRisk(runnerUp: Option | undefined, rest: readonly Option
 }
 
 /** The chance the best option is still there at the following pick, in words that fit
- * the number shown. */
+ * the number shown. Each sentence opens with a part that says the chance and the pick by
+ * itself, so a narrow card shows both on its first line. */
 function staysReason(
   stays: number,
   runnerUp: Option | undefined,
   followingLabel: string | null,
   extra: ReasonExtras,
 ): string {
-  const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
+  const next = followingLabel ?? (extra.nextTurn === true ? "your next turn" : "your next pick");
+  const pair = extra.pair === true ? ", after your two picks" : "";
   // The bands go by the percent shown, so the words always fit the number.
   const shown = Math.round(stays * 100);
-  if (shown <= 35) return `Only ${percent(stays)} to still be there at ${next}.`;
+  if (shown < 1) return `Almost sure to be gone by ${next}${pair}.`;
+  const likely = `${percent(stays)} likely to last to ${next}${pair}`;
+  if (shown <= 35) return `Only ${likely}.`;
   if (shown >= SURE_TO_LAST && nothingBetterAtRisk(runnerUp, extra.rest)) {
     // The pick most worth making now is hardly at risk, so nothing else is more
     // at risk either: which of the two picks gets whom barely matters.
-    return `${percent(stays)} to still be there at ${next}. Nothing better is at risk before then, so the order barely matters.`;
+    return `${likely}. The order barely matters.`;
   }
-  if (shown >= LIKELY_TO_LAST) {
-    return `${percent(stays)} to still be there at ${next}, but still the best value now.`;
-  }
-  return `${percent(stays)} to still be there at ${next}: about a coin flip.`;
+  if (shown >= LIKELY_TO_LAST) return `${likely}, but still the best value.`;
+  return `${likely}: about a coin flip.`;
 }
 
 /** Plain-word reasons for the best option, from the numbers behind its score. At
@@ -1514,11 +1522,12 @@ function oddsLabelFor(
   onTheClock: boolean,
   hasOdds: boolean,
   mine: string | null,
-  following: string | null,
+  waiting: Waiting,
 ): string | null {
   if (onTheClock) {
     if (!hasOdds) return null;
-    return following === null ? "There next pick" : `There at ${following}`;
+    if (waiting.label === null) return waiting.nextTurn ? "There next turn" : "There next pick";
+    return `There at ${waiting.label}`;
   }
   if (!hasOdds) return null;
   return mine === null ? "There at your pick" : `There at ${mine}`;
@@ -2325,7 +2334,7 @@ interface CardMoment {
   readonly fresh: boolean;
   readonly yourTurn: boolean;
   readonly hasOdds: boolean;
-  readonly following: string | null;
+  readonly waiting: Waiting;
   readonly mine: string | null;
   /** Open starting spots the best pick leaves open (see `openSpots`), or null. */
   readonly open: OpenSpots | null;
@@ -2347,6 +2356,32 @@ function openSpotsFor(
     0,
   );
   return openSpots(best, options, team.openSlots, size - team.entries.length, planned);
+}
+
+/** The pick that the chance to last is about, on the clock. */
+interface Waiting {
+  /** "3.12"; null when no pick can be named. */
+  readonly label: string | null;
+  /** The server says it is the pick after two in a row. */
+  readonly pair: boolean;
+  /** Two in a row, from a server that doesn't say which pick its chances are about. */
+  readonly nextTurn: boolean;
+}
+
+/** The following pick, except at the first of two back-to-back picks: the chances are
+ * then about the pick after both, which the server names. */
+function waitingFor(draft: ServedAdvice["advice"], teams: number): Waiting {
+  const following = draft.followingPickNo;
+  const named = following === null ? null : pickLabel(following, teams);
+  const plain = { label: named, pair: false, nextTurn: false };
+  // An older server has no such field at all.
+  const waiting = draft.waitingPickNo as number | null | undefined;
+  if (waiting === undefined) {
+    const next = draft.pickNo !== null && following === draft.pickNo + 1;
+    return next ? { label: null, pair: false, nextTurn: true } : plain;
+  }
+  if (waiting === null || following === null || waiting <= following) return plain;
+  return { label: pickLabel(waiting, teams), pair: true, nextTurn: false };
 }
 
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
@@ -2373,7 +2408,7 @@ function cardWords(
     first,
     options[1],
     onTheClock,
-    at.hasOdds ? at.following : null,
+    at.hasOdds ? at.waiting.label : null,
     at.mine,
     draft.advice.openSlots,
     planned,
@@ -2381,6 +2416,8 @@ function cardWords(
       rest: options.slice(1, 5),
       tossUp: tossUp !== null,
       open: at.open,
+      pair: at.waiting.pair,
+      nextTurn: at.waiting.nextTurn,
       unpredicted: served.noOddsBecause !== null,
       rookie,
     },
@@ -2519,7 +2556,7 @@ function snakeAdvice(
   const options = rebased(withoutTaken(draft.advice.options, fresh, takenPlayers(snapshot)));
   const onTheClock = draft.onTheClock;
   const mine = draft.pickNo === null ? null : pickLabel(draft.pickNo, teams);
-  const following = draft.followingPickNo === null ? null : pickLabel(draft.followingPickNo, teams);
+  const waiting = waitingFor(draft, teams);
   const hasOdds = oddsToShow(served, options);
   const notes = adviceNotes(served);
   const first = options[0];
@@ -2538,7 +2575,7 @@ function snakeAdvice(
     fresh,
     yourTurn,
     hasOdds,
-    following,
+    waiting,
     mine,
     // Nothing is said about slots in a rookie draft.
     open:
@@ -2582,7 +2619,7 @@ function snakeAdvice(
     pending,
     turn: moment.turn,
     landed: null,
-    oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
+    oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, waiting),
     notes,
     auction: null,
     dynasty: dynastyBanner(served.dynasty),
