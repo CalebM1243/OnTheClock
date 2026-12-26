@@ -366,8 +366,8 @@ the same words, titled "Waivers before the late games", "Waivers before tonight'
 On Monday, as on Sunday, moves that can be made now come first, so a claim that waits for
 the run can't hide the second move from the alert.
 
-What they are worth (docs/WAIVERS.md, "The late looks"): about +0.3 points a week on top of
-the Wednesday and Sunday-noon version. Pickups and the app's lineups together are **level
+What they are worth (docs/WAIVERS.md, "The late looks"): about +0.1 to +0.3 points a week on top
+of the Wednesday and Sunday-noon version (the first replay gave +0.3, a second one +0.1). Pickups and the app's lineups together are **level
 with competitive managers' own teams, not an edge**; on pickups alone the app is still about
 1 point a week behind them.
 
