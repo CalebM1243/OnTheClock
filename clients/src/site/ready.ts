@@ -9,8 +9,8 @@
  * or Sleeper for it. What can't be known is never ticked: the line says what to do.
  */
 import type { TextStore } from "../dashboard/remembered";
-import type { Reading } from "./draft-reading";
 import { daysBetween } from "../core/days";
+import type { Reading } from "./draft-reading";
 import { canPractice, type Shape } from "./can-practice";
 import {
   lineupOf,

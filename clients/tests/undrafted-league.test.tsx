@@ -110,7 +110,7 @@ describe("the first tab until the draft", () => {
   it("is Your draft, in the tab, the title and the browser, and leads to practice", async () => {
     const { fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
     open("week", sleeperStore(), fetch);
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
     screen.getByRole("heading", { level: 1, name: "Your draft" });
     screen.getByRole("button", { name: "Your draft" });
     expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
@@ -127,7 +127,7 @@ describe("the first tab until the draft", () => {
   it("says the draft is on while it is, with the follow link only", async () => {
     const { fetch } = server({ status: "drafting", draftId: "9002" });
     open("week", sleeperStore(), fetch);
-    await screen.findByText("Your draft is on now");
+    await screen.findByText("Draft on now");
     expect(screen.getByRole("link", { name: "Follow this league's draft" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Practice in this league" })).toBeNull();
   });
@@ -190,7 +190,7 @@ describe.each([
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
     expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Go to your draft" }));
-    await screen.findByRole("heading", { name: "Your draft hasn't happened yet" });
+    await screen.findByRole("heading", { name: "Not drafted yet" });
   });
 
   it("says the draft is on while it is", async () => {
@@ -290,7 +290,7 @@ describe("an ESPN league that hasn't drafted", () => {
   it("gets the card without a follow link, and no extension complaint", async () => {
     const { fetch } = espnServer(false);
     open("week", espnStore(), fetch);
-    await screen.findByText("Your draft hasn't happened yet");
+    await screen.findByText("Not drafted yet");
     expect(
       screen.getByText(/Open the draft room on your computer with the extension on/),
     ).toBeTruthy();
@@ -305,7 +305,7 @@ describe("an ESPN league that hasn't drafted", () => {
     const old = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
     const { fetch } = espnServer(false, old);
     open("week", espnStore(), fetch);
-    await screen.findByText("Your draft hadn't happened when ESPN was last read");
+    await screen.findByText("Not drafted yet");
     expect(screen.queryByText("Your draft hasn't happened yet")).toBeNull();
   });
 

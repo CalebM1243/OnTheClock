@@ -78,7 +78,22 @@ function daysLeft(day: Dated | null, now: number): number | null {
   return days < 0 ? null : days;
 }
 
+/** The card's big line: one line on a narrow phone, so 20 characters at most (#1633). */
 function headline(props: BeforeDraftProps, day: Dated | null): string {
+  if (props.state.kind === "drafting") return "Draft on now";
+  const days = daysLeft(day, props.now());
+  if (days === null) return "Not drafted yet";
+  return days === 0 ? "Draft today" : days === 1 ? "Draft tomorrow" : `Draft in ${days} days`;
+}
+
+/** A read kept for weeks before the draft: the draft may have happened since. */
+function oldReadAt(state: Waiting): string | null {
+  const readAt = state.kind === "pre-draft" ? (state.readAt ?? null) : null;
+  return oldReadText(readAt, Date.now()) === "" ? null : readAt;
+}
+
+/** The same, as a sentence, for the other tabs' one line. */
+function inWords(props: BeforeDraftProps, day: Dated | null): string {
   const { state } = props;
   if (state.kind === "drafting") return "Your draft is on now";
   const days = daysLeft(day, props.now());
@@ -94,6 +109,11 @@ function headline(props: BeforeDraftProps, day: Dated | null): string {
 function dateLine(props: BeforeDraftProps, day: Dated | null): string {
   if (props.state.kind === "drafting") return "Handcuff can help while it runs.";
   const site = props.platform === "espn" ? "ESPN" : "Sleeper";
+  const old = daysLeft(day, props.now()) === null ? oldReadAt(props.state) : null;
+  if (old !== null) {
+    const read = new Date(old).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    return `As ${site} stood on ${read}.`;
+  }
   if (day === null) return "Until week 1, Handcuff helps you draft.";
   const date = day.facts.dateMs;
   if (date === null) return `No date set on ${site} yet.`;
@@ -397,7 +417,7 @@ function When(props: BeforeDraftProps & { readonly day: Dated | null }): JSX.Ele
     if (daysLeft(day, props.now()) !== null) {
       return (
         <>
-          {headline(props, day)}
+          {inWords(props, day)}
           <br />
           {dateLine(props, day)}
         </>
@@ -407,7 +427,7 @@ function When(props: BeforeDraftProps & { readonly day: Dated | null }): JSX.Ele
     const none = day.facts.dateMs === null;
     return <>{none ? `Your draft has no date on ${site} yet.` : dateLine(props, day)}</>;
   }
-  return <>{headline(props, day)}.</>;
+  return <>{inWords(props, day)}.</>;
 }
 
 function keptDay(props: BeforeDraftProps): Dated | null {
