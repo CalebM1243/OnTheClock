@@ -538,7 +538,9 @@ describe("the page's cards", () => {
     expect(outer?.open).toBe(false);
     const inner = outer?.querySelector<HTMLDetailsElement>("details");
     expect(inner?.open).toBe(false);
-    expect(inner?.textContent).toContain("2 more kinds of things we could keep, and don't have from you");
+    expect(inner?.textContent).toContain(
+      "2 more kinds of things we could keep, and don't have from you",
+    );
     // Shown outside the inner fold: the count and the failed one.
     const shown = [...(outer?.querySelectorAll(":scope > dl dt") ?? [])].map((d) => d.textContent);
     expect(shown).toEqual(["Notes", "Failed"]);
