@@ -1832,6 +1832,16 @@ function blockPlayer(
   return { name: option.name, position: option.position, nflTeam };
 }
 
+/** What stands for the name of a player the sheet has no row for. */
+function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot): string {
+  const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
+  if (sent === null) {
+    return ratesDefender(snapshot) ? "A player not on our list" : "A player we don't rate";
+  }
+  // A row for somebody else is the last player's: this one's name is on its way.
+  return sent === undefined ? "A player not on our list" : "The next player";
+}
+
 /** The player up for bids, from what the draft page last said, against the sheet. */
 function onBlockView(
   news: BlockNews | null,
@@ -1861,10 +1871,7 @@ function onBlockView(
     bid: block.bid,
     bidLine: bidLine(block, snapshot, mySlot),
     secondsLeft: left === null ? null : Math.max(0, left),
-    stranger:
-      sheet.onBlock === null && !ratesDefender(snapshot)
-        ? "A player we don't rate"
-        : "A player not on our list",
+    stranger: strangerName(sheet, snapshot),
     likelyPrice: option?.price ?? null,
     ...verdict,
   };

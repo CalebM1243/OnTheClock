@@ -382,13 +382,18 @@ async def test_a_league_is_practiced_in_its_board_order_with_its_names(
     names = {m.slot: m.name for m in mates}
     assert names[9] == YOU
     assert [m.name for m in mates].count(YOU) == 1
-    assert names[6] == "Team 6"  # roster 12, nobody's: named by its board column
+    assert names[6] == teams["12"]  # nobody's
     assert names[1] == teams["9"]
+    # The advice and the report beside the page call every other team the same.
+    managers = {m.draft_slot: m.name for m in draft.context.managers}
+    assert {s: n for s, n in managers.items() if s != 9} == {
+        s: n for s, n in names.items() if s != 9
+    }
     assert all(r.team == names[r.pick_no] for r in view.recent)
     assert NO_STYLES in view.notes
 
 
-@pytest.mark.parametrize(("spot", "named"), [(2, None), (6, "Team 9")])
+@pytest.mark.parametrize(("spot", "named"), [(2, None), (6, "Team 12")])
 async def test_a_league_practice_from_another_spot_swaps_two_teams(
     fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, spot: int, named: str | None
 ) -> None:
@@ -403,8 +408,7 @@ async def test_a_league_practice_from_another_spot_swaps_two_teams(
     )
     view = await draft.view()
     after = {m.slot: m.name for m in view.leaguemates}
-    # The other team takes the person's old spot; a team with no name of its own is
-    # called by the spot it now has.
+    # The other team takes the person's old spot and keeps its name.
     other = named or before[spot]
     assert view.slot == spot
     assert view.picks_made == spot - 1

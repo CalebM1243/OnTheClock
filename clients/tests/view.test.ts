@@ -1292,6 +1292,7 @@ describe("buildView: the player on the block", () => {
       const other = auctionOption("yy", 7, 16);
       expect(card(other, false, {}, {})).toMatchObject({
         ...none,
+        stranger: "The next player",
         headline: "Working out his price…",
         detail: "",
       });
