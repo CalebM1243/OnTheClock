@@ -23,6 +23,9 @@ from ontheclock.waivers.replay import SeatSeason
 SHUFFLES = 10
 """Shuffles of the gap sizes whose mean multiplier is question 4's yardstick for knowing
 nothing: with the lineup change as the forecast they score 0.6 to 0.66, not 0.49."""
+VOID = "   VERDICT: VOID. The dummy passed, so this question's test is broken and decides nothing."
+"""In place of a verdict and what it calls for, as in question 7."""
+NO_DUMMY = "no dummy of its own; question 1's dummy uses the same second look"
 TWO_CONDITIONS = 0.95
 """Chance a range around the truth holds it, for the questions with a second condition."""
 
@@ -43,6 +46,11 @@ class Question:
     dummy: rg.Estimate | None = None
     dummy_passes: bool = False
     notes: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # A question whose dummy passes is void: it has not passed, whatever its range.
+        if self.dummy_passes:
+            object.__setattr__(self, "passed", False)
 
 
 # ------------------------------------------------------------------ waivers
@@ -145,6 +153,7 @@ def question_5(verdict: WaiverReport, page: WaiverReport) -> Question:
         else "the page doesn't ask for a second look; nothing else changes",
         "points a week, helper with the second look minus without",
         result.chance_above(0.0),
+        notes=(NO_DUMMY,),
     )
 
 
@@ -490,7 +499,9 @@ def _lines(q: Question, *, chance: bool) -> list[str]:
         f"   result (weights fitted on 2025): {q.result.text()}",
         f"   smallest effect seen four times in five: {q.result.smallest_effect:.2f}"
         + (f"; chance to pass on a season like this: {q.chance:.0%}" if chance else ""),
-        f"   VERDICT: {'PASS' if q.passed else 'NOT SHOWN'}. So {q.then}.",
+        VOID
+        if q.dummy_passes
+        else f"   VERDICT: {'PASS' if q.passed else 'NOT SHOWN'}. So {q.then}.",
         f"   page's own weights: {q.page.text()} ({'passes' if q.page_passes else 'misses'})",
     ]
     if q.passed and not q.page_passes:

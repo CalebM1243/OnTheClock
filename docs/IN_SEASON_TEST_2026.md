@@ -103,7 +103,10 @@ player on each side). News is `reports`. Seats are drawn with seed 0. Only a ran
 verdict. Where a mean is compared as well, it says so, and it can file an issue but change
 nothing on the page. A question whose range
 misses its line is "not shown", never "nearly". Each has about 1 chance in 40 of passing by
-luck, so about 1 in 6 (seven questions) that at least one does.
+luck, so about 1 in 6 (seven questions) that at least one does. A question whose dummy
+passes in the sealed run is void: it decides nothing, the page stays as it is, and the fault
+is fixed before the question is asked again on another season (added 26 December 2026, see
+"Changes before step 5").
 
 ### 1. Do the helper's moves beat making none?
 
@@ -164,6 +167,7 @@ luck, so about 1 in 6 (seven questions) that at least one does.
 - **Pass:** the range is above 0.
 - **Pass means:** the page asks you to look again after Friday's injury reports. **Fail:** it
   doesn't, and nothing else changes.
+- **Dummy:** none of its own; question 1's dummy uses the same second look.
 
 ### 6. Do player props set better lineups than Sleeper's number alone?
 
@@ -179,9 +183,12 @@ Added 23 December 2026, before any 2026 price file was opened (#715).
   16 to 18 have been compared price against price.
 - **Prices:** the free collections of 2026 found on 23 December (listed in the project's
   files), rows from The Odds API only. DraftKings, FanDuel, BetMGM and Caesars, as far as they
-  are there, and the six markets the weights use. A decision reads each game's last snapshot
-  taken at least 30 minutes before it and before that game's kickoff, median over books. A row
-  with no snapshot time is left out.
+  are there, and the six markets the weights use. A decision reads, for each game, book and
+  market, the last snapshot taken at least 30 minutes before it and before that game's kickoff
+  that holds that book's market for the game at all, median over books (per book and market
+  since 26 December 2026, see "Changes before step 5"; before, each game's last snapshot). A
+  player a book left out of its last copy of a market is unpriced by that book. A row with no
+  snapshot time is left out.
 - **A game with no price** by then keeps Sleeper's number for all its players. A player of a
   priced game with no price, including one whose name can't be matched, gets the frozen rule's
   correction for an unpriced player.
@@ -523,6 +530,49 @@ read from the JSON alone and its table rows are left out. Otherwise a later, thi
 would stand in for the fuller copy, since a decision reads only a game's last moment. The cost,
 accepted: a midweek JSON copy is read instead of a fresher Sunday table. The command that makes
 the quote file prints how many games that happens to.
+
+**26 December 2026, issue #1838: question 6 reads the last copy per game, book and market (no
+2026 price file had been opened, no 2026 league read).** Before, a decision read only each
+game's last copy. A last copy thinner than an earlier one (a collection cut short, or one that
+asked for fewer books or markets) then made every player it lacks "unpriced in a priced game",
+with the frozen rule's markdown, although an earlier copy priced him. Found by a planted case
+on 2025 tune leagues (300 leagues, 1,061 competitive seats, weeks 3 to 15, all quotes): one
+more copy holding pass yards only, two hours before each kickoff of weeks 4, 8 and 12, took
+props minus Sleeper from +0.66 [+0.12, +1.25] to +0.54 [-0.00, +1.16], so a pass became "not shown".
+With the change the planted file gives rows identical, byte for byte, to the file without
+the planted copies. What the change did to 2025's own
+number, known when it was made: 2025's copies are not all whole. In 23 of the 192 games of
+weeks 3 to 15 the last copy before kickoff lacks a book's markets that an earlier copy held
+(BetMGM in 21 of them; 11 of the games are in week 11), and those are now read from that
+book's earlier copy, at the median 6 hours older, at most 71. On the same 300 leagues that
+changed the rows of 158 leagues in the three arms that read prices (the Sleeper arms and the
+managers' own lineups are byte for byte the same) and moved props minus Sleeper from +0.66
+[+0.12, +1.25] to +0.65 [+0.09, +1.26]; the change itself is -0.01 [-0.06, +0.03], so it is
+not in the rule's favour. `backtest props-quotes` now prints, for each week, in how many games
+the last copy lacks a book's market that an earlier one held, and how many book and market
+pairs: counts only. The rule above for a game in both collections stays as it is.
+
+**26 December 2026, issue #1839: a passing dummy makes its question void (no 2026 league had
+been read).** Question 7 already said so; questions 1 to 4 and 6 printed "PASS" and what the
+pass calls for, with "this question's test is broken" only on the dummy's line, and the rules
+only covered a dummy that passes in the 2025 reference run. Now their verdict line is
+"VERDICT: VOID. The dummy passed, so this question's test is broken and decides nothing.",
+nothing it would call for is printed, and the rule stands under "Rules for all". Question 5 has
+no dummy of its own and says so under its lines; question 1's dummy uses the same second look.
+No saved row changes. Known then: on 2025 tune leagues every dummy fails.
+
+**26 December 2026, issue #1840: a plain "+1" passes question 6, and the code was left as it is
+(no 2026 price file had been opened, no 2026 league read).** A known answer the yardstick gets
+wrong, found by a planted arm on 2025 tune leagues (300 leagues, 1,061 competitive seats,
+weeks 3 to 15): Sleeper's number plus 1 point for every player scores +0.10 [+0.07, +0.15]
+against Sleeper's number, where a plain shift should score 0. The cause is the kept last
+number (question 6, "Sleeper's number"): the arms that correct numbers never correct a kept
+one, so an arm that lifts everybody else benches that player a little more often, and he
+mostly scores nothing. The frozen rule does not gain from this. Correcting the kept number
+like any other would move props minus Sleeper on those seats from +0.66 to +0.72 (+0.06
+[+0.02, +0.10]), and the "+1" arm to -0.01 [-0.06, +0.04]. Because that fix would raise the
+rule's own 2025 number days before the freeze, it was not made: the kept number stays
+uncorrected in the one run, which on 2025 leaned against the lead by that +0.06.
 
 **23 December 2026 (no 2026 league had been crawled): ranges of the waiver questions corrected.**
 
