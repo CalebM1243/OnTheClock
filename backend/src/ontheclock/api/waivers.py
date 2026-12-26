@@ -1672,7 +1672,7 @@ async def espn_leagues_kept(
     """The ESPN leagues the extension sent for this person, most recent first, then those
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
-    kept = [(k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)]
+    in_memory = {k.league_id: (k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)}
     # The leagues only on the file are looked at one at a time and let go of again: a list
     # needs a few fields, so only those are kept, never the unpacked league.
 
@@ -1680,18 +1680,24 @@ async def espn_leagues_kept(
         one = store.get(caller, league_id)
         return None if one is None else (one.at, EspnLeagueKept.of(one))
 
-    for at, seen in await restore_each(request, Kind.WAIVERS, look, exact=False):
-        if all(listed.league_id != seen.league_id for _, listed in kept):
-            kept.append((at, seen))
-    kept.sort(key=lambda pair: pair[0], reverse=True)
-    found = [one for _, one in kept]
+    on_file = await restore_each(request, Kind.WAIVERS, look, exact=False)
+    # Looked at again: a league that another page was opening meanwhile (the League page asks
+    # for both at once after a restart) is no longer only on the file, and came after the
+    # first look.
+    in_memory |= {k.league_id: (k.at, EspnLeagueKept.of(k)) for k in store.leagues(caller)}
+    kept = {seen.league_id: (at, seen) for at, seen in on_file} | in_memory
+    found = [one for _, one in sorted(kept.values(), key=lambda pair: pair[0], reverse=True)]
     # After a restart the finished leagues' history copies are still on disk, whether or not
     # a live league was found (the live ones' histories are not needed to list them).
     store_of_weeks = _power_store(request.app)
-    finished = [
-        (kept_weeks.read_at, league_id, kept_weeks.season)
-        for league_id, kept_weeks in store_of_weeks.finished(caller)
-    ]
+
+    def over() -> dict[str, tuple[datetime, str, int]]:
+        return {
+            league_id: (kept_weeks.read_at, league_id, kept_weeks.season)
+            for league_id, kept_weeks in store_of_weeks.finished(caller)
+        }
+
+    finished = over()
 
     def look_back(league_id: str) -> tuple[datetime, str, int] | None:
         kept_weeks = store_of_weeks.get(caller, league_id)
@@ -1699,12 +1705,14 @@ async def espn_leagues_kept(
             return None
         return kept_weeks.read_at, league_id, kept_weeks.season
 
-    finished += await restore_each(request, Kind.HISTORY_OVER, look_back)
+    old = await restore_each(request, Kind.HISTORY_OVER, look_back)
+    finished = {row[1]: row for row in old} | finished | over()
     listed = {k.league_id for k in found}
-    finished.sort(key=lambda row: row[0], reverse=True)
     found += [
         EspnLeagueKept(league_id=league_id, season=season, read_at=read_at, season_over=True)
-        for read_at, league_id, season in finished
+        for read_at, league_id, season in sorted(
+            finished.values(), key=lambda row: row[0], reverse=True
+        )
         if league_id not in listed
     ]
     if not found and store.any_refused(caller):

@@ -92,7 +92,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
         working-directory: clients
-        timeout-minutes: 3
+        timeout-minutes: 6
         run: ../.github/scripts/install-browser.sh chromium
       - name: Build the extension
         working-directory: clients

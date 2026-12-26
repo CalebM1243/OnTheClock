@@ -594,6 +594,7 @@ describe("the page of all leagues", () => {
     const at = server({ [id(80)]: change("One", SUNDAY), [id(2)]: change("Two", SUNDAY) });
     visit(at, false);
     await vi.advanceTimersByTimeAsync(10_000);
+    await vi.dynamicImportSettled(); // the list's own script, on its way since the page opened
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
     // The menu's choice and the page behind it are loaded when asked for.
     const all = await vi.waitFor(() => screen.getByRole("button", { name: /All your leagues/ }));
