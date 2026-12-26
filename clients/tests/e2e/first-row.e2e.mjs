@@ -14,6 +14,7 @@ import { chromium } from "playwright-core";
 
 import { WAIT, check, serve } from "./audit.mjs";
 import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
+import { consolationLineup, sawThisMorning } from "./phone-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
@@ -206,8 +207,84 @@ async function quiet(settings) {
     await page.close();
 }
 
+/** A consolation game under way with the chance down since the morning (#1607): the card is at
+ * its tallest for a week with one opponent, and the first job must still be readable when the
+ * page opens. The move, the count of players left and "See both lineups" keep off each other. */
+async function consolation(settings) {
+    const page = await browser.newPage({ ...settings, serviceWorkers: "block" });
+    page.setDefaultTimeout(WAIT);
+    await page.route(/sleepercdn|espncdn/, (route) => route.abort());
+    await page.route("**/api/v1/**", (route) => {
+        const path = new URL(route.request().url()).pathname;
+        const answer = path.endsWith("/lineup")
+            ? consolationLineup(0.16)
+            : path.endsWith("/waivers")
+              ? { ...waiverAdvice(), irReturns: [] }
+              : null;
+        return route.fulfill({
+            status: answer === null ? 503 : 200,
+            contentType: "application/json",
+            body: JSON.stringify(answer ?? { detail: "Not found" }),
+        });
+    });
+    await remember(page);
+    await sawThisMorning(page, "900000000000000001", 0.28);
+    await page.goto(`${base}/league/`);
+    await page.locator(".otl-moved").waitFor();
+    // The pickups are the only jobs, so they come without a heading of their own.
+    await page.locator(".otl-go").waitFor();
+    await page.waitForLoadState("networkidle");
+    await settle(page);
+    const { words, bar, go } = await places(page);
+    const card = await page.evaluate(() => {
+        const box = (at) => document.querySelector(`.otl-match ${at}`).getBoundingClientRect();
+        // The words of the line, not its box: the line keeps room at its right for the link.
+        const words = document.createRange();
+        words.selectNodeContents(document.querySelector(".otl-match .otl-left"));
+        const [moved, both, left] = [
+            box(".otl-moved"),
+            box(".otl-seeboth"),
+            words.getBoundingClientRect(),
+        ];
+        const apart = (a, b) =>
+            a.right <= b.left ||
+            b.right <= a.left ||
+            a.bottom <= b.top + 6 ||
+            b.bottom <= a.top + 6;
+        return {
+            head: document.querySelector(".otl-match-head").textContent,
+            moved: document.querySelector(".otl-match .otl-moved").textContent,
+            clear: apart(moved, both) && apart(left, both) && apart(moved, left),
+            inside: moved.left >= box(".otl-odds-line").left - 1,
+            wide: document.documentElement.scrollWidth - globalThis.innerWidth,
+        };
+    });
+    const { width } = settings.viewport;
+    check(
+        card.head.includes("Consolation game") &&
+            !card.head.includes("title run") &&
+            card.moved === "down from 28% at 11:20 AM",
+        `a consolation week at ${width} px: the heading names the game in two words and the move is said ("${card.head}", "${card.moved}")`,
+    );
+    check(
+        card.clear && card.inside && card.wide <= 0,
+        `a consolation week at ${width} px: the move, the players left and "See both lineups" keep off each other ${JSON.stringify(card)}`,
+    );
+    if (settings === PHONE) {
+        const hidden = words.filter(
+            (w) => w.bottom > bar || (w.bottom > go.top && w.top < go.bottom),
+        );
+        check(
+            words.length === 2 && hidden.length === 0,
+            `a consolation week with a moved chance: the first job's name and points show at once (${words.map((w) => w.text).join(", ")}) ${JSON.stringify(hidden)}`,
+        );
+    }
+    await page.close();
+}
+
 try {
     await Promise.all([PHONE, TINY, { viewport: { width: 1366, height: 768 } }].map(quiet));
+    await Promise.all([PHONE, TINY].map(consolation));
     for (const live of [false, true]) {
         const when = live ? "during games" : "before kickoff";
         for (const tab of ["This week", "Lineup", "Waivers"]) {
