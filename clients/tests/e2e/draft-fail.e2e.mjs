@@ -13,7 +13,7 @@ import { chromium } from "playwright-core";
 import { PHONE, WAIT, check, serve } from "./audit.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const BLOCK = "We couldn't load your draft.";
+const BLOCK = "We couldn't load your draft";
 const SIGNED_IN = { google: true, signedIn: true, email: "me@example.com" };
 const KEPT = {
     "ontheclock.front.signedin.v1": "1",
@@ -58,7 +58,7 @@ try {
         failing = "";
         await page.getByRole("button", { name: "Try again" }).click();
         await page
-            .getByRole("button", { name: "Follow Office League's draft" })
+            .getByRole("button", { name: "Open the draft" })
             .waitFor({ timeout: WAIT });
         check((await page.getByText(BLOCK).count()) === 0, `${down}: "Try again" reads again`);
         await context.close();
