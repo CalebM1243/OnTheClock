@@ -3,7 +3,7 @@
  * reload. A phone often keeps the whole page and nothing needs doing. When it has let go of
  * it, the page starts again, short, and the browser's own restoring lands at its bottom: the
  * answers then push the foot down and the browser holds on to the foot. So the place is noted
- * on the history entry as the page is left, and gone to once the page is tall enough.
+ * on the history entry while the page is read, and gone to once the page is tall enough.
  */
 
 /** How long a page may still be growing toward the wanted place. */
@@ -46,16 +46,19 @@ export function scrollWhenTall(y: number): () => void {
   return stop;
 }
 
-const PLACE = "ontheclock-place";
+/** Where a history entry holds it. */
+export const PLACE = "ontheclock-place";
 
-function noted(state: unknown): number {
-  const y: unknown = typeof state === "object" && state !== null ? Reflect.get(state, PLACE) : 0;
-  return typeof y === "number" && y > 0 ? y : 0;
+/** The place a history entry holds; `undefined` when none was ever noted on it. */
+export function placeIn(state: unknown): number | undefined {
+  if (typeof state !== "object" || state === null) return undefined;
+  const y: unknown = Reflect.get(state, PLACE);
+  return typeof y === "number" ? Math.max(0, y) : undefined;
 }
 
-/** What `history.replaceState` says as a page is reloaded is lost in Chrome (that the browser
- * should not scroll is not), so for a reload the place is in this tab's own storage too, with the page it belongs to: a page
- * that ends without a word (a crash) must not take the place of the one before it. */
+/** For a reload the place is in this tab's own storage too, to the last moment, with the page
+ * it belongs to: a page that ends without a word (a crash) must not take the place of the one
+ * before it. */
 const RELOAD = "ontheclock.place";
 
 function keepForReload(y: number): void {
@@ -85,11 +88,34 @@ function reloadedAt(): number | null {
 
 /** Where the page was when it was left. */
 export function placeBefore(): number {
-  return typeof history === "undefined" ? 0 : (reloadedAt() ?? noted(history.state));
+  return typeof history === "undefined" ? 0 : (reloadedAt() ?? placeIn(history.state) ?? 0);
 }
 
 /** Read as the page's code arrives: a page may write its own state over it as it starts. */
 const before = placeBefore();
+
+/** How long the page must have stood still before its place is noted. */
+const STILL_MS = 150;
+
+/** Notes the place on the history entry once a scroll has ended, and at each tap (it may be
+ * on a link). Never as the page is left: by then Safari's current entry can be the one being
+ * gone back to, whose own note, and the League tab it holds, would be written over. */
+function noteWhileRead(): void {
+  const note = (): void => {
+    const state: unknown = history.state;
+    if ((placeIn(state) ?? 0) === Math.max(0, scrollY)) return;
+    history.replaceState({ ...(typeof state === "object" ? state : null), [PLACE]: scrollY }, "");
+  };
+  let still: ReturnType<typeof setTimeout> | undefined;
+  const wait = (): void => {
+    clearTimeout(still);
+    still = setTimeout(note, STILL_MS);
+  };
+  addEventListener("scroll", wait, { passive: true });
+  addEventListener("click", note, true);
+  // A scroll that had not ended belongs to the entry just left.
+  for (const left of ["popstate", "pagehide"]) addEventListener(left, () => clearTimeout(still));
+}
 
 /** Goes to the place noted when this page was left (`from`), and notes it when it is left
  * again. Called once, as the page is put in (site/mount.ts). */
@@ -100,11 +126,10 @@ export function keepPlace(from: number = before): void {
     history.scrollRestoration = "manual";
     scrollWhenTall(from);
   }
+  noteWhileRead();
   addEventListener("pagehide", () => {
-    const state: unknown = history.state;
     usual = history.scrollRestoration;
     history.scrollRestoration = "manual";
-    history.replaceState({ ...(typeof state === "object" ? state : null), [PLACE]: scrollY }, "");
     keepForReload(scrollY);
   });
   addEventListener("pageshow", (event) => {

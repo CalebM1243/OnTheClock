@@ -178,6 +178,15 @@ describe("the place left, kept in the history", () => {
     expect(heard).toHaveBeenCalledWith(null, 90);
   });
 
+  it("knows the place noted while a tab was read, for one left with Back", () => {
+    const fake = fakePage();
+    const heard = vi.fn();
+    browserTabHistory(fake.page).listen(heard);
+    fake.history.pushState({ "ontheclock-league-tab": "waivers", "ontheclock-place": 640 });
+    fake.fire("popstate");
+    expect(heard).toHaveBeenCalledWith("waivers", 640);
+  });
+
   it("does the scrolling itself only while the page is open", () => {
     const fake = fakePage();
     const stop = browserTabHistory(fake.page).listen(() => undefined);

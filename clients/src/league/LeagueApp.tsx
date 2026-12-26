@@ -109,7 +109,7 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
   useEffect(() => {
     const stop = tabHistory?.listen((tab, y) => {
       const next = knownTab(tab);
-      if (next !== drawn.current) move(() => (y === undefined ? null : scrollWhenTall(y)));
+      if (next !== drawn.current) move(() => scrollWhenTall(y ?? 0));
       setPage(next);
     });
     return () => {

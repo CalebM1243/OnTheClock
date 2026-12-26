@@ -5,6 +5,7 @@
  * and a fresh visit opens the first tab. No browser globals here: the page passes `window`.
  */
 
+import { PLACE, placeIn } from "../site/place";
 import type { Over } from "../ui/back-closes";
 
 export interface TabHistory {
@@ -41,7 +42,6 @@ export interface HistoryPage {
 type PopListener = (event: { readonly state: unknown; stopImmediatePropagation?(): void }) => void;
 
 const MARK = "ontheclock-league-tab";
-const SCROLL = "ontheclock-league-scroll";
 /** How many entries of things opened over the page the current one stands on, itself
  * included. It is in the entry, so a reload with something open still knows. */
 const OVER = "ontheclock-over";
@@ -58,18 +58,13 @@ function tabOf(state: unknown): string | null {
   return typeof value[MARK] === "string" ? value[MARK] : null;
 }
 
-function scrollOf(state: unknown): number | undefined {
-  if (typeof state !== "object" || state === null) return undefined;
-  const value = (state as Record<string, unknown>)[SCROLL];
-  return typeof value === "number" ? value : undefined;
-}
-
-/** Note on the entry being left how far down it is. */
+/** Note on the entry being left how far down it is, where site/place.ts notes it while the
+ * page is read: one left with Back has only that. */
 function keepScroll(page: HistoryPage): void {
   if (page.scrollY === undefined) return;
   const state = page.history.state;
   const kept = typeof state === "object" ? state : null;
-  page.history.replaceState({ ...kept, [SCROLL]: page.scrollY }, "");
+  page.history.replaceState({ ...kept, [PLACE]: page.scrollY }, "");
 }
 
 /** The browser's own restoring runs before the tab is drawn, so it lands short. It is
@@ -151,7 +146,7 @@ export function browserTabHistory(page: HistoryPage): TabHistory {
     replace: (tab) => page.history.replaceState({ [MARK]: tab }, ""),
     listen: (onChange) => {
       const handler = (event: { readonly state: unknown }): void =>
-        onChange(tabOf(event.state), scrollOf(event.state));
+        onChange(tabOf(event.state), placeIn(event.state));
       page.addEventListener("popstate", handler);
       const restore = ownScrolling(page);
       return () => {

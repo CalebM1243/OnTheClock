@@ -229,6 +229,24 @@ try {
         await settled(page);
     }
     await context.close();
+
+    // The lists are down, so the last league has a card of its own: its reach ends with it.
+    const down = await browser.newContext(PHONE);
+    const lost = await down.newPage();
+    await answerAll(lost);
+    let broken = true;
+    await lost.route("**/api/v1/**", (route) =>
+        broken ? route.fulfill({ status: 503, body: "{}" }) : route.fallback(),
+    );
+    await remember(lost);
+    await lost.goto(url);
+    const again = lost.getByRole("button", { name: "Try again" });
+    await again.waitFor({ timeout: WAIT });
+    broken = false;
+    await again.click({ timeout: WAIT });
+    await settled(lost);
+    check(true, "lists that were down: Try again can be tapped, and reads them");
+    await down.close();
 } finally {
     await browser.close();
     server.close();

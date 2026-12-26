@@ -114,7 +114,7 @@ export function furthest(seats: MatchupOut["seats"]): {
 function Named({ lead, man }: { readonly lead: string; readonly man: Stood }): JSX.Element {
   return (
     <span class="otvs-stood-one">
-      {lead}: <span class="otvs-stood-who">{shortName(man.player.name, man.player.position)}</span>,{" "}
+      {lead}: <span class="otvs-stood-who">{shortName(man.player.name, man.player.position)},</span>{" "}
       <span class="otvs-off" data-up={man.off > 0 ? "true" : "false"}>
         {signed(man.off)}
       </span>{" "}
