@@ -1,8 +1,9 @@
 /** A knocked-out guillotine team is told how it ended, on every page (#1463). */
-import { cleanup, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Guillotine } from "../src/core/api.gen";
+import { takeAskedWeek } from "../src/league/asked-week";
 import { outOf, placeText } from "../src/league/guillotine-week";
 import { KnockedOut } from "../src/league/KnockedOut";
 
@@ -78,16 +79,22 @@ describe("the place", () => {
 describe("the card", () => {
   it("says the week, the place and who is left", () => {
     const out = league([gone(17, 12, true), ...earlier(11, 11)]);
-    render(<KnockedOut week={12} league={out} />);
+    const onOpen = vi.fn();
+    render(<KnockedOut week={12} league={out} onOpen={onOpen} />);
     expect(screen.getByRole("heading", { name: "Knocked out in week 12" })).toBeTruthy();
     expect(screen.getByText("6th of 17 teams")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Still in: 5 teams" })).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "See the week 12 recap" }));
+    expect(onOpen).toHaveBeenCalledWith("week-recap");
+    expect(takeAskedWeek()).toBe(12);
+    expect(takeAskedWeek()).toBeNull();
   });
 
   it("gives no week or place when the week wasn't said", () => {
-    render(<KnockedOut week={null} league={league([gone(17, null, true)])} />);
+    render(<KnockedOut week={null} league={league([gone(17, null, true)])} onOpen={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "Your team is out" })).toBeTruthy();
     expect(screen.queryByText(/of 17 teams/)).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
