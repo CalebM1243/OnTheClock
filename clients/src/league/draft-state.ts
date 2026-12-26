@@ -5,6 +5,7 @@
  * league is told from what the extension last sent. No browser globals here.
  */
 import type { EspnLeagueKept } from "../core/api.gen";
+import type { Shape } from "../site/can-practice";
 import { request, TOO_MANY, type LeagueFetch } from "./load";
 
 /** How long the tabs wait for the league's state: a slow or failing read must cost the
@@ -24,12 +25,39 @@ export type LeagueState =
   | { readonly kind: "drafted" }
   | { readonly kind: "over" };
 
+/** This year's draft of a league whose teams already have players. */
+export interface ComingDraft {
+  /** Null: Sleeper names no draft. */
+  readonly id: string | null;
+  /** When it is set to start (epoch ms); null: no date, or it is on now. */
+  readonly start: number | null;
+  readonly onNow: boolean;
+}
+
+/** How a draft still to come is run, and the asked user's seat in it. */
+export interface DraftOrder {
+  readonly type: "snake" | "linear" | "auction";
+  /** Null: the order isn't set, or the user has no seat in it. */
+  readonly slot: number | null;
+}
+
 export interface SleeperLeagueRead {
   readonly state: LeagueState;
   readonly name: string | null;
   /** The asked user's seat in the league's draft (only when `user` was given and the
    * order is set); `null` otherwise. */
   readonly draftSlot: number | null;
+  /** The finished draft of a league that has drafted, when Sleeper names one. */
+  readonly draftedId?: string;
+  /** "drafted" only because rosters carried over: this year's draft is still to come. */
+  readonly draftToCome?: boolean;
+  /** That draft. */
+  readonly coming?: ComingDraft;
+  /** The next four are read where the server says them. */
+  readonly order?: DraftOrder;
+  readonly teams?: number;
+  readonly leagueKind?: "redraft" | "keeper" | "dynasty";
+  readonly shape?: Shape;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -102,6 +130,9 @@ function seatOf(seat: unknown): number | null {
     : null;
 }
 
+const finished = (draftId: string | null): Pick<SleeperLeagueRead, "draftedId"> =>
+  draftId === null ? {} : { draftedId: draftId };
+
 export function readState(body: unknown): SleeperLeagueRead | null {
   if (typeof body !== "object" || body === null) return null;
   const value = body as Record<string, unknown>;
@@ -113,7 +144,10 @@ export function readState(body: unknown): SleeperLeagueRead | null {
     case "pre_draft":
     case "drafting": {
       // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
-      if (value.hasPlayers === true) return { state: { kind: "drafted" }, name, draftSlot: null };
+      if (value.hasPlayers === true) {
+        const coming = { id: draftId, start: null, onNow: value.status === "drafting" };
+        return { state: { kind: "drafted" }, name, draftSlot: null, draftToCome: true, coming };
+      }
       return {
         state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
         name,
@@ -121,9 +155,9 @@ export function readState(body: unknown): SleeperLeagueRead | null {
       };
     }
     case "in_season":
-      return { state: { kind: "drafted" }, name, draftSlot: null };
+      return { state: { kind: "drafted" }, name, draftSlot: null, ...finished(draftId) };
     case "complete":
-      return { state: { kind: "over" }, name, draftSlot: null };
+      return { state: { kind: "over" }, name, draftSlot: null, ...finished(draftId) };
     default:
       return null; // not sent or odd: don't guess
   }

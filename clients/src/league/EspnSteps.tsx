@@ -5,48 +5,11 @@
  * the person comes back to it. On a phone, the one step is sending the link to a computer.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import { EXTENSION_PAGE, isPhone, needsChrome, shareLink } from "../getext/load";
+import { EXTENSION_PAGE, shareLink } from "../getext/load";
 import { NeedsChrome } from "../getext/NeedsChrome";
-
-/** Coming back to the page asks again, but not more often than this. */
-const LOOK_EVERY_MS = 5_000;
-
-function onPhone(): boolean {
-  if (typeof navigator === "undefined" || typeof matchMedia !== "function") return false;
-  return isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
-}
-
-function inOtherBrowser(): boolean {
-  return typeof navigator !== "undefined" && needsChrome(navigator.userAgent, onPhone());
-}
-
-/** This browser's own way to copy a link, if it has one. */
-function copier(): ((text: string) => Promise<void>) | undefined {
-  return typeof navigator.clipboard?.writeText === "function"
-    ? (text: string) => navigator.clipboard.writeText(text)
-    : undefined;
-}
-
-function useLookOnReturn(onLook: () => void): void {
-  const look = useRef(onLook);
-  look.current = onLook;
-  useEffect(() => {
-    let last = Date.now();
-    const back = (): void => {
-      if (document.visibilityState !== "visible" || Date.now() - last < LOOK_EVERY_MS) return;
-      last = Date.now();
-      look.current();
-    };
-    document.addEventListener("visibilitychange", back);
-    window.addEventListener("focus", back);
-    return () => {
-      document.removeEventListener("visibilitychange", back);
-      window.removeEventListener("focus", back);
-    };
-  }, []);
-}
+import { inOtherBrowser, onPhone, sharing, useLookOnReturn } from "./to-computer";
 
 function Steps(props: {
   readonly phone: boolean;
@@ -82,24 +45,19 @@ function Steps(props: {
   );
 }
 
-function SendToComputer(): JSX.Element {
+/** Passes the extension page's link on, and says how that went. */
+export function SendLink(): JSX.Element {
   const [said, setSaid] = useState("");
-  const share =
-    typeof navigator.share === "function"
-      ? (data: { title: string; url: string }) => navigator.share(data)
-      : undefined;
-  const copy = copier();
   return (
     <>
-      <p class="otl-start-say">
-        <strong>ESPN needs a computer, once.</strong> After that your league is on this phone too.
-      </p>
       <button
         type="button"
         class="ot-btn"
         data-kind="primary"
         onClick={() => {
-          void shareLink({ url: `${location.origin}${EXTENSION_PAGE}`, share, copy }).then(setSaid);
+          void shareLink({ url: `${location.origin}${EXTENSION_PAGE}`, ...sharing() }).then(
+            setSaid,
+          );
         }}
       >
         Send the link to my computer
@@ -107,6 +65,17 @@ function SendToComputer(): JSX.Element {
       <p class="otl-start-said" role="status">
         {said}
       </p>
+    </>
+  );
+}
+
+function SendToComputer(): JSX.Element {
+  return (
+    <>
+      <p class="otl-start-say">
+        <strong>ESPN needs a computer, once.</strong> After that your league is on this phone too.
+      </p>
+      <SendLink />
     </>
   );
 }
@@ -129,7 +98,7 @@ export function EspnSteps(props: {
         <NeedsChrome
           class="otl-needs-chrome"
           url={`${location.origin}/app/league/#lineup/espn`}
-          copy={copier()}
+          copy={sharing().copy}
         />
       ) : null}
       <Steps phone={phone} other={other} />

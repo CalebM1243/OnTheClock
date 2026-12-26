@@ -7,7 +7,8 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
-import { useComeBack, type Readings } from "./draft-reading";
+import { useComeBack } from "./come-back";
+import type { Readings } from "./draft-reading";
 import { readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
 import { loadSetup } from "./league-setup";

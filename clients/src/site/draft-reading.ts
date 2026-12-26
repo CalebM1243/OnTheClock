@@ -4,8 +4,8 @@
  * out, a key with no account, no connection) is `undefined`: the list then says nothing
  * of it.
  */
-import { useEffect, useState } from "preact/hooks";
 
+import { useEffect, useState } from "preact/hooks";
 import { ask, unanswered, type AskInit } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
 

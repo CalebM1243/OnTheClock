@@ -15,7 +15,7 @@ import type { TextStore } from "./remembered";
 
 /** The league whose draft is next. */
 export interface NextLeague {
-  readonly platform: "sleeper" | "espn" | "yahoo";
+  readonly platform: "sleeper" | "espn";
   readonly leagueId: string;
   readonly name: string;
   /** The draft to open; null for ESPN's (it opens itself) or when Sleeper names none. */
@@ -125,9 +125,7 @@ async function readDetails(ask: DetailsAsk, league: NextLeague): Promise<LeagueD
   const about = leagueKey(setup.source);
   // ESPN's order and date come only this way, from what our server holds.
   if (kept !== undefined && about === key && league.platform === "sleeper") {
-    const { learnSpot } = await import("../site/last-read");
-    // The list under the card goes by the saved spot: it learns the one the card shows.
-    const known = league.slot ? learnSpot(ask.storage, setup, { slot: league.slot }) : setup;
+    const known = league.slot ? { ...setup, slot: league.slot } : setup;
     return withSetup(league, known, kept.dateMs);
   }
   // "Your league" on the prep pages may be another league, chosen there: that one stays.

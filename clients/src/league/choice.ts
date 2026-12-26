@@ -7,3 +7,6 @@ export function seenMark(token: string): string {
   }
   return hash.toString(36);
 }
+
+/** A league or team name is kept and shown no longer than this. */
+export const MAX_LEAGUE_NAME = 100;
