@@ -1,6 +1,6 @@
 /**
  * The guillotine survival calculator (#1379), a public page: four numbers, the chance of
- * not scoring lowest this week, and the same for everyone in a table. All of it is worked
+ * not scoring lowest this week, and a table of the same chance for other league sizes. All of it is worked
  * out here (`survive.ts`); nothing typed is sent anywhere. It is drawn into its HTML at
  * build time (`draw.tsx`), so it reads without scripts.
  */
@@ -99,7 +99,8 @@ function Result(props: { readonly answer: Answer; readonly final: boolean }): JS
 
 /** As on the other public pages (`site/NextStep.tsx`): amber only when there is something
  * to do now, here seeing your own league's odds where you are signed in or anyone may.
- * Otherwise a quiet link to the front page. Both are as high, so nothing moves. */
+ * Otherwise a quiet link to the front page, which says where it goes (#1457). Both are as
+ * high, so nothing moves. */
 function OwnOdds(): JSX.Element {
   const account = useAccountProbe();
   let href: string | null = null;
@@ -111,7 +112,7 @@ function OwnOdds(): JSX.Element {
     <p class="ot-next">
       {href === null ? (
         <a class="ot-next-how" href="../">
-          How it works
+          See what Handcuff does
         </a>
       ) : (
         <a class="ot-btn" data-kind="primary" href={href}>
@@ -131,11 +132,12 @@ const OTHERS = 110;
 /** "under 1%" wraps in a narrow cell: the table writes it as Playoff odds does. */
 const short = (text: string): string => text.replace("under ", "<").replace("over ", ">");
 
-/** Each cell is the chance of going out: `[row][column]`. */
+/** Each cell is the chance to survive, `[row][column]`: the answer's own sum, so one
+ * minus the unrounded chance of going out, then rounded (#1457). */
 export function tableRows(): readonly (readonly string[])[] {
   return TABLE_ABOVE.map((above) =>
     TABLE_TEAMS.map((teams) =>
-      short(percent(outChance(OTHERS + above, Array<number>(teams - 1).fill(OTHERS)))),
+      short(percent(1 - outChance(OTHERS + above, Array<number>(teams - 1).fill(OTHERS)))),
     ),
   );
 }
@@ -162,8 +164,10 @@ function EveryoneTable({ week }: { readonly week: Week | null }): JSX.Element {
   const yours = <span class="ot-sr"> (nearest to yours)</span>;
   return (
     <section class="ots-card">
-      <h2>Chance of going out</h2>
-      <p class="otgl-note">By your projection against the others, and teams left.</p>
+      <h2>Chance to survive</h2>
+      <p class="otgl-note">
+        If every other team had the same projection. Your answer above also counts the lowest team.
+      </p>
       <table class="otgl-table">
         <thead>
           <tr>
@@ -185,9 +189,7 @@ function EveryoneTable({ week }: { readonly week: Week | null }): JSX.Element {
                 {at?.row === row ? yours : null}
               </th>
               {cells.map((cell, column) => (
-                <td key={column} data-near={at?.row === row && at.column === column}>
-                  {cell}
-                </td>
+                <td key={column}>{cell}</td>
               ))}
             </tr>
           ))}
@@ -211,8 +213,9 @@ function Checked(): JSX.Element {
     <section class="ots-card">
       <h2>Were the chances right?</h2>
       <p class="otgl-note">
-        We checked them on 290 real Sleeper guillotine leagues from 2025, using the projections
-        Sleeper saved. A poor projection gives a poor answer.
+        How often teams went out, against the chance we gave. We checked them on 290 real Sleeper
+        guillotine leagues from 2025, using the projections Sleeper saved. A poor projection gives a
+        poor answer.
       </p>
       <table class="otgl-table">
         <thead>

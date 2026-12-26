@@ -47,6 +47,9 @@ TOO_OLD_FOR_WAIVERS = timedelta(hours=24)
 """Free players change too fast for an older read to name anyone."""
 OPEN_ESPN = "Open your league on ESPN to see Sunday's waiver moves."
 
+NAME_SECONDS = 5.0
+"""The longest wait for a league's name: the check before kickoff goes on without it."""
+
 KeptReader = Callable[[int, str], Awaitable[Kept | None]]
 """``(account, league id)``: the league as last read, restored after a restart."""
 PageReader = Callable[[int], Awaitable[list[tuple[KeptLeague, float]]]]
@@ -148,7 +151,8 @@ class EspnReader:
         if self._pages is None:
             return ""
         try:
-            pages = await self._pages(account)
+            async with asyncio.timeout(NAME_SECONDS):
+                pages = await self._pages(account)
         except Exception as exc:  # a name is never worth the check
             log.warning("phone alerts: an ESPN league's name wasn't read (%s)", type(exc).__name__)
             return ""

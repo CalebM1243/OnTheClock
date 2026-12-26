@@ -64,6 +64,9 @@ export const LEAGUE_CSS = `
 .otl-tabs[data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+/* The first grey card is as tall as the matchup card that takes its place. */
+.ots-frame[data-view="week"] .ots-skel-card, :root[data-tab="week"] .otc-first-known .ots-skel-card { min-height: 230px; }
+.ots-frame[data-view="lineup"] .ots-skel-card, :root[data-tab="lineup"] .otc-first-known .ots-skel-card { min-height: 285px; }
 .otl-bar { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-bar-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-bar-text { flex: 1 1 9em; display: flex; flex-direction: column; gap: var(--ot-space-1); min-width: 0; }
@@ -126,6 +129,9 @@ export const LEAGUE_CSS = `
 .otl-paste .otl-find { padding: var(--ot-space-1) 0 var(--ot-space-2); }
 .otl-leagues { list-style: none; margin: 0; padding: 0; }
 .otl-leagues > li + li { border-top: 1px solid var(--ot-line); }
+.otl-untaken { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 60px; padding: 10px 0; color: var(--ot-muted); }
+.otl-teampick { display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.ots-card .otl-teampick :is(h2, h3, p) { margin: 0; }
 .ots-frame .otl-leagues button { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .otl-every { margin-bottom: var(--ot-space-3); border-bottom: 1px solid var(--ot-line); }
 .ots-frame .otl-leagues button:hover .otl-league-name { text-decoration: underline; }

@@ -30,6 +30,7 @@ import {
   type Scoring,
 } from "./league-setup";
 import type { Fix } from "./ready";
+import { isSleeperId } from "./sleeper-id";
 
 /** A number box that keeps what is typed: the value is taken over once what stands in the
  * box is a whole (or decimal) number in range, so typing "12" goes through "1" without
@@ -238,7 +239,11 @@ function SleeperFill(props: PartProps & { readonly onKeyNote: (on: boolean) => v
       </label>
       <label>
         Your Sleeper username
-        <input value={user} onInput={(e) => setUser(e.currentTarget.value)} autoComplete="off" />
+        <input
+          value={isSleeperId(user) ? "" : user}
+          onInput={(e) => setUser(e.currentTarget.value)}
+          autoComplete="off"
+        />
       </label>
       <button type="submit" class="ot-btn" aria-disabled={busy}>
         {busy ? "Reading…" : "Fill in from Sleeper"}

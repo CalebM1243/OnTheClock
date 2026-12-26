@@ -55,6 +55,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     ),
     "saved-league": ("the server keeps the league you follow on the League page",),
     "trade-offers": ("Trade ideas you mark as offered",),
+    "week-recaps": ("AI-written week recaps", "a code in place of every team and player name"),
     "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),
     "usage-days": (
         "which parts of it your account used on which day",

@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import json
+import time
+from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.api import story as story_api
+from ontheclock.main import create_app
+from ontheclock.research.costs import LIST_PRICES
+from ontheclock.research.live import LiveBudget, LiveSettings
+from ontheclock.story.writer import StoryWriter
 from ontheclock.waivers.matchup import Game, WeekLines
+from tests.anthropic_fake import FakeApi, message
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_transactions import LEAGUE, _api, _history, league  # noqa: F401
+from tests.unit.test_features import ADMIN_EMAIL, FRIEND, ORIGIN, _as, _session, _settings
 
 ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/story"
 
@@ -317,3 +327,98 @@ def test_last_week_alone_says_a_guillotine_team_got_through(
         assert alone["gotThrough"] is not None
         assert alone["gotThrough"] == story["gotThrough"]
         assert api.get(url, params={"user": "nobody"}).json()["gotThrough"] is None
+
+
+OURS = {"Sec-Fetch-Site": "same-origin"}
+"""What a browser sends from one of the server's own pages."""
+
+
+def _with_writer(api: TestClient, folder: Path, answers: int) -> FakeApi:
+    def answer(body: dict[str, Any]) -> dict[str, Any]:
+        parts = {"headline": "A week", "games": [], "watch": "", "chat": "That was a week."}
+        return message(json.dumps(parts))
+
+    fake = FakeApi(*[answer] * answers)
+    model = "claude-haiku-5-5"
+    budget = LiveBudget(LiveSettings(model=model), spend_file=folder / "spend.json")
+    api.app.state.story_writer = StoryWriter(  # type: ignore[attr-defined]
+        fake.sdk(), budget, LIST_PRICES, folder, model=model
+    )
+    return fake
+
+
+def test_claudes_version_is_offered_only_when_on_and_written_when_asked(
+    league: FakeSleeperAPI,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    with _api() as api:
+        assert api.get(ROUTE).json()["written"] is None
+        assert api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"] is None
+        fake = _with_writer(api, tmp_path, 2)
+        assert api.get(ROUTE).json()["written"]["state"] == "none"
+        assert fake.sent == []  # reading the page starts nothing
+        first = api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"]
+        assert (first["state"], first["style"]) == ("writing", "roast")
+        for _ in range(200):
+            found = api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"]
+            if found["state"] != "writing":
+                break
+            time.sleep(0.01)
+        assert (found["state"], found["headline"]) == ("ready", "A week")
+        assert len(fake.sent) == 2  # the games were missing: asked once more
+        assert api.get(ROUTE, params={"style": "rude"}).status_code == 422
+
+
+def test_the_espn_story_writes_too(tmp_path: Path) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    with _api() as api:
+        api.post("/api/v1/espn/leagues/555/transactions", json=_history())
+        _with_writer(api, tmp_path, 1)
+        found = api.get(url, params={"style": "friendly"}, headers=OURS).json()["written"]
+        assert found["state"] == "writing"
+
+
+def test_a_link_on_another_site_starts_no_writing(tmp_path: Path) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    with _api() as api:
+        api.post("/api/v1/espn/leagues/555/transactions", json=_history())
+        fake = _with_writer(api, tmp_path, 1)
+        for headers in ({"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, {}):
+            found = api.get(url, params={"style": "roast"}, headers=headers).json()["written"]
+            assert found["state"] == "none"
+        assert fake.counts == []
+
+
+def test_claudes_version_is_the_owners_alone_until_opened(tmp_path: Path) -> None:
+    url = "/api/v1/espn/leagues/555/story"
+    with TestClient(create_app(_settings(tmp_path)), base_url=ORIGIN) as api:
+        _with_writer(api, tmp_path, 1)
+        seen = []
+        for subject, email in (("f", FRIEND), ("b", ADMIN_EMAIL)):
+            key = _as(_session(api, subject, email)[1])
+            api.post("/api/v1/espn/leagues/555/transactions", json=_history(), headers=key)
+            answer = api.get(url, params={"style": "roast"}, headers=key)
+            seen.append(answer.json()["written"])
+        assert seen[0] is None
+        assert seen[1]["state"] == "writing"
+
+
+def test_a_week_with_a_two_week_matchup_keeps_the_built_in_recap(
+    league: FakeSleeperAPI,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+    choose = story_api.choose
+
+    def two_weeks(*args: Any) -> Any:
+        facts = choose(*args)
+        assert facts.games
+        return replace(facts, games=tuple(replace(g, half=2) for g in facts.games))
+
+    monkeypatch.setattr(story_api, "choose", two_weeks)
+    with _api() as api:
+        fake = _with_writer(api, tmp_path, 1)
+        assert api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"] is None
+        assert fake.counts == []

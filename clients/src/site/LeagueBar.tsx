@@ -12,7 +12,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { RereadLater } from "./RereadLater";
 import type { TextStore } from "../dashboard/remembered";
 import { readLeague, type KeepersFetch } from "../keepers/load";
-import { BrowserFirst } from "../ui/BrowserFirst";
+import { GoogleButton } from "../ui/GoogleButton";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
 import { loadChoice, type LeagueFetch } from "../league/load";
@@ -106,22 +106,20 @@ function failureWords(
 /** What a fill or read says. When the server wants a key, Sign in with Google is offered
  * too (when the server has it on), as on the other pages. */
 export function Said(props: { readonly message: string }): JSX.Element | null {
+  const probe = useAccountProbe();
+  const onPractice = currentPath().startsWith("/app/practice/");
   // Practice's own Start button is its sign-in: one button to a page.
-  const google = useAccountProbe()?.google === true && !currentPath().startsWith("/app/practice/");
+  const google = probe?.google === true && !onPractice;
+  const atStart =
+    props.message === KEY_WORDS && probe?.google === true && !probe.signedIn && onPractice;
   if (props.message === "") return null;
   const href = googleStartHref(currentPath());
   return (
     <>
       <p class="ots-league-note" role="status">
-        {props.message}
+        {atStart ? "Press Sign in and start to read your league." : props.message}
       </p>
-      {props.message === KEY_WORDS && google ? (
-        <BrowserFirst href={href}>
-          <a class="otd-google" style={{ padding: "0 16px" }} href={href}>
-            Sign in with Google
-          </a>
-        </BrowserFirst>
-      ) : null}
+      {props.message === KEY_WORDS && google ? <GoogleButton href={href} /> : null}
     </>
   );
 }

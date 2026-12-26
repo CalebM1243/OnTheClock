@@ -11,6 +11,7 @@ import { listed, unratedWords } from "../core/idp";
 import { TeamDisc } from "../site/TeamDisc";
 import type { Go } from "./GoLink";
 import { More } from "./More";
+import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { Figure, type Tone } from "./TeamRow";
 import { signed, type LoadedTrade } from "./trade-load";
@@ -36,12 +37,11 @@ export function Result(props: {
     // The button that asked leaves with the answer: don't let focus fall to the page's top.
     if (document.activeElement === document.body) shown.current?.focus({ preventScroll: true });
   }, [result]);
+  if (result.kind === "needs-key") return <NeedsKey wrongKey={result.wrongKey} />;
   if (result.kind !== "ok") {
     return (
       <p class="otd-problem" role="alert">
-        {result.kind === "needs-key"
-          ? "Enter your access key on the Waivers tab first."
-          : result.message}
+        {result.message}
       </p>
     );
   }

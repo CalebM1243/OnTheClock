@@ -10,7 +10,7 @@ import { useState } from "preact/hooks";
 
 import { shareLink } from "../getext/load";
 import { Empty } from "../site/Empty";
-import { onPhone, sharing, useLookOnReturn } from "./EspnSteps";
+import { onPhone, sharing, useLookOnReturn } from "./to-computer";
 import { ESPN_EXPIRED, ESPN_REOPEN, EXPIRED_VISIT } from "./load";
 import { platformLink } from "./platform-link";
 

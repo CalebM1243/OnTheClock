@@ -9,7 +9,8 @@ import { AGAIN_CSS } from "./again.styles";
 import { loadPanel } from "./PanelLater";
 import { PracticeApp } from "./PracticeApp";
 import { PRACTICE_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -26,11 +27,11 @@ if (host !== null) {
     panel,
     styles(PLAYER_PIC_CSS + PRACTICE_CSS + AGAIN_CSS + FROM_TRY_CSS + TAP_CSS),
   );
-  render(
+  mountPage(
     <PicturesFrom platform="sleeper">
       <PracticeApp
         serverUrl={location.origin}
-        storage={localStorage}
+        storage={browserStore()}
         fetch={(url, init) => fetch(url, init)}
         leagueFromAddress={new URLSearchParams(location.search).get("league")}
         espnFromAddress={new URLSearchParams(location.search).get("espn")}

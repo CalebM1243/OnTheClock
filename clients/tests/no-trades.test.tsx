@@ -31,7 +31,7 @@ const move = (kind: CardMoveOut["kind"], player: string, swing: number): CardMov
 });
 const card = (moves: readonly CardMoveOut[], more: Partial<TransactionCard> = {}) => ({
   whatif: null,
-  luck: null,
+  luck: { teams: [], weeks: [1] },
   regret: null,
   readAt: null,
   profiles: [],

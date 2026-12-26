@@ -5,8 +5,7 @@
  * server says always wins over what is kept here. Cleared with the rest of the saved
  * league (saved-league.ts). Names are other people's text: shown as text only.
  */
-/** As long as a league name is shown anywhere (`MAX_LEAGUE_NAME` in league/load.ts). */
-const MAX_LEAGUE_NAME = 100;
+import { MAX_LEAGUE_NAME } from "../league/choice";
 
 export const ESPN_NAMES_KEY = "ontheclock.league.espn.names.v1";
 

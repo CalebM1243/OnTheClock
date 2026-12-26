@@ -4,11 +4,14 @@
  * It makes no claim about winning: the only result it may name is in the results wording.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
+import { Brand, BRAND_CSS } from "../../site/Brand";
 import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
 import { openedInApp } from "../../site/in-app";
-import { BrowserFirst } from "../../ui/BrowserFirst";
+import { GoogleButton } from "../../ui/GoogleButton";
+import { SiteFooter, SiteNav } from "../../ui/SiteNav";
+import { GOOGLE_CSS } from "../../ui/google-button.styles";
 import { Clip } from "./Clip";
 import { signInWords } from "./sign-in-words";
 
@@ -17,40 +20,6 @@ export { signInWords };
 /** A phone: a touch screen, where an ESPN league needs the extension on a computer first. */
 export function onPhone(): boolean {
   return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-}
-
-/** The approved mark: an H of two posts joined by a football. Its colours are the page's
- * tokens (the starter in the accent, the backup in the text colour), so it follows the look. */
-export function Mark(props: { readonly size: number }): JSX.Element {
-  return (
-    <svg
-      class="otf-mark"
-      viewBox="12 12 72 72"
-      width={props.size}
-      height={props.size}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <mask id="otf-mask-posts" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
-        <rect width="96" height="96" fill="white" />
-        <path d="M24 48Q48 21 72 48Q48 75 24 48Z" fill="black" />
-      </mask>
-      <g mask="url(#otf-mask-posts)">
-        <rect class="otf-post-a" x="17" y="16" width="17" height="64" rx="8.5" />
-        <rect class="otf-post-b" x="62" y="16" width="17" height="64" rx="8.5" />
-      </g>
-      <mask id="otf-mask-ball" maskUnits="userSpaceOnUse" x="0" y="0" width="96" height="96">
-        <path d="M29.5 48Q48 26 66.5 48Q48 70 29.5 48Z" fill="white" />
-        <path
-          d="M41 48H55M44 44v8M52 44v8"
-          stroke="black"
-          stroke-width="2.6"
-          stroke-linecap="round"
-        />
-      </mask>
-      <rect class="otf-post-a" x="24" y="30" width="48" height="36" mask="url(#otf-mask-ball)" />
-    </svg>
-  );
 }
 
 /** The page's first words. The build also puts these, the results and the cards in plain HTML
@@ -380,11 +349,7 @@ function SignIn(props: {
   return (
     <>
       {first}
-      <BrowserFirst href={signIn}>
-        <a class={props.tryDraft ? "otf-secondary" : "otf-primary"} href={signIn}>
-          {props.words.button}
-        </a>
-      </BrowserFirst>
+      <GoogleButton href={signIn} />
       {props.free === true ? (
         <p class="otf-free">
           {FREE}
@@ -394,59 +359,6 @@ function SignIn(props: {
         <p class="otf-note">{props.words.note}</p>
       )}
     </>
-  );
-}
-
-/** The site's menu, as on every other page: the menu's "Draft" leads here when nothing is saved,
- * so the way on has to be at the top. Its links are repeated here (a test compares them with
- * ui/SiteNav.tsx): sharing that module would add to the download of every other page. */
-export const MENU: readonly (readonly [href: string, label: string])[] = [
-  ["/app/league/", "League"],
-  ["/app/", "Draft"],
-  ["/app/board/", "Prep"],
-  ["/app/stats/", "Results"],
-  ["/app/guide/", "Guide"],
-  ["/app/account/", "Account"],
-];
-
-function Menu(): JSX.Element {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    // As on the other pages: Escape closes the list and puts focus back on the button.
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-  return (
-    <header class="otf-top">
-      <p class="otf-brand">
-        <Mark size={36} /> Handcuff
-      </p>
-      <nav class="otf-menu" aria-label="Handcuff pages">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="otf-menu-list"
-          ref={button}
-          onClick={() => setOpen(!open)}
-        >
-          Menu
-        </button>
-        <div id="otf-menu-list" class={open ? "is-open" : undefined}>
-          {MENU.map(([href, label]) => (
-            <a key={href} href={href} aria-current={href === "/app/" ? "page" : undefined}>
-              {label}
-            </a>
-          ))}
-        </div>
-      </nav>
-    </header>
   );
 }
 
@@ -464,7 +376,12 @@ export function FrontPage(props: {
   const tryDraft = account?.tryDraft === true;
   return (
     <div class="otf">
-      <Menu />
+      <header class="otf-top">
+        <p class="otf-brand">
+          <Brand at="front" />
+        </p>
+        <SiteNav current="panel" />
+      </header>
       <div class="otf-intro">
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
@@ -511,14 +428,8 @@ export function FrontPage(props: {
           <li>It only reads your league. It never picks for you.</li>
           <li>It isn't made by Sleeper, ESPN or the NFL.</li>
         </ul>
-        <nav class="otf-links" aria-label="More about Handcuff">
-          <a href="guide/">Guide</a>
-          <a href="privacy/">Privacy</a>
-          <a href="terms/">Terms</a>
-          <a href="privacy/#contact">Contact</a>
-          <a href="problem/?from=front">Report a problem</a>
-        </nav>
       </div>
+      <SiteFooter from="front" />
     </div>
   );
 }
@@ -555,27 +466,21 @@ export function Front(props: {
   );
 }
 
-export const FRONT_CSS = `
+export const FRONT_CSS = `${BRAND_CSS}
 .otf { width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 22px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
 .otf p, .otf ul { margin: 0; }
 .otf-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
-.otf-menu { display: contents; }
-.otf-menu button { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; }
-.otf-menu div { display: none; flex-basis: 100%; flex-direction: column; }
-.otf-menu div.is-open { display: flex; }
-.otf-menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; font-weight: 500; }
-.otf-menu a[aria-current="page"] { color: var(--ot-text); background: var(--ot-raised); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark); }
-@media (forced-colors: active) { .otf-menu a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
-@media (min-width: 721px) { .otf-menu { display: block; } .otf-menu button { display: none; } .otf-menu div { display: flex; flex-direction: row; gap: 2px; } }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
-.otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
+.otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; } .otf > .ot-sitefoot { order: 9; }
 /* Amber light from the top corner, the headline in the app's own type, the 69% the one big figure. */
 body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb, var(--ot-accent) 14%, transparent), transparent 70%) no-repeat, var(--ot-bg); }
-.otf-brand { display: flex; align-items: center; gap: 10px; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
-.otf-mark { flex: none; }
+.otf-brand { display: flex; }
+/* The mark's colors as rules too: a page drawn at build time keeps only the variables its rules read. */
+.otf-brand [fill*="starter"] { fill: var(--ot-mark-starter); } .otf-brand [fill*="backup"] { fill: var(--ot-mark-backup); }
 .otf h1 { margin: 0; font: 700 var(--ot-text-big)/0.95 var(--ot-font-head); text-wrap: balance; }
 .otf-lede { color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .otf-works { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+${GOOGLE_CSS}
 .otf-primary, .otf-secondary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 50px; border-radius: var(--ot-radius-md); font: inherit; font-weight: 700; text-decoration: none; text-align: center; box-sizing: border-box; padding: 6px 14px; cursor: pointer; }
 .otf-primary { background: var(--ot-accent); color: var(--ot-accent-ink); border: 0; }
 .otf-secondary { background: var(--ot-surface); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
@@ -583,7 +488,6 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-failed { margin: 0 0 12px; padding: 12px 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); }
 .otf-failed a { color: var(--ot-accent-text); font-weight: 700; display: inline-block; min-height: 32px; }
-.otf-post-a { fill: var(--ot-accent-mark); } .otf-post-b { fill: var(--ot-text); }
 .otf .otf-free { margin-top: -4px; min-height: calc(1.5 * (var(--ot-text-base) + var(--ot-text-sm))); } .otf-free { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otf-free small { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otf-shot { position: relative; width: 100%; max-width: 390px; align-self: center; margin-top: 6px; }
@@ -636,8 +540,6 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-problem { color: var(--ot-bad); font-size: var(--ot-text-sm); }
 .otf-foot { border-top: 1px solid var(--ot-line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .otf-facts { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otf-links { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.otf-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px 0 0; font-size: var(--ot-text-base); }
 /* An iPad, or a phone held sideways: the frame is as wide as on the other pages and the cards stand in two columns, the odd one out across the full width. */
 @media (min-width: 700px) and (max-width: 899px) {
   .otf { max-width: 1080px; padding: 32px 32px 48px; }
@@ -660,7 +562,7 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
   .otf-shot { grid-column: 2; grid-row: 2 / span 2; margin-top: 0; align-self: start; }
   .otf-actions { grid-column: 1; grid-row: 3; flex-direction: row; align-self: start; margin-top: -12px; }
   .otf-actions > a { flex: 1; }
-  .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot { grid-column: 1 / -1; }
+  .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot, .otf > .ot-sitefoot { grid-column: 1 / -1; }
   .otf-result { padding: 28px 32px 20px; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 72px; row-gap: 12px; align-items: center; }
   .otf-result-lead b { font-size: var(--ot-text-display); }
   .otf-result-playoffs { border-top: 0; padding-top: 0; border-left: 1px solid var(--ot-line); padding-left: 56px; }
@@ -673,7 +575,7 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
   .otf-covers .otf-more { display: grid; grid-template-columns: 1fr 1fr; column-gap: 48px; }
   .otf-more li:nth-child(2) { border-top: 0; }
   .otf-again { flex-direction: row; align-items: flex-start; justify-content: center; gap: 24px; }
-  .otf-again .otf-primary { min-width: 320px; padding: 0 24px; }
+  .otf-again .otd-google { min-width: 320px; padding: 0 24px; }
   .otf-again .otf-note { align-self: center; }
   .otf-again .otf-key summary { white-space: nowrap; }
 }

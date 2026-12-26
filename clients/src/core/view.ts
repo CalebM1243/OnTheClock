@@ -1283,6 +1283,16 @@ function staysReason(
   return `${likely}: about a coin flip.`;
 }
 
+/** The opening of a reason about lasting, which says the chance and the pick by itself
+ * ("Only 7% likely to last to 3.12"); null for any other reason. */
+export function leadPart(reason: string): string | null {
+  const found =
+    /^(?:Almost sure to be gone by|(?:Only )?[<>]?\d+% likely to last to) (?:\d+\.\d\d|your next (?:turn|pick))/.exec(
+      reason,
+    );
+  return found?.[0] ?? null;
+}
+
 /** Plain-word reasons for the best option, from the numbers behind its score. At
  * most three, the most decision-changing first. */
 export function reasonsFor(

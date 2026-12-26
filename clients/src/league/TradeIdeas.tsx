@@ -21,6 +21,7 @@ import {
   type NamedPlayer,
 } from "./trade-load";
 import { Loading } from "./Loading";
+import { NeedsKey } from "./NeedsKey";
 import { More } from "./More";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
@@ -132,12 +133,11 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
         </button>
       )}
       {loaded === null && <Loading onAgain={retry}>Looking through every team's roster…</Loading>}
-      {loaded !== null && loaded.kind !== "ok" && (
+      {loaded?.kind === "needs-key" && <NeedsKey wrongKey={loaded.wrongKey} />}
+      {loaded !== null && loaded.kind !== "ok" && loaded.kind !== "needs-key" && (
         <>
           <p class="otd-problem" role="alert">
-            {loaded.kind === "needs-key"
-              ? "Enter your access key on the Waivers tab first."
-              : plainProblem(loaded.message).sentence}
+            {plainProblem(loaded.message).sentence}
           </p>
           <button type="button" class="ot-btn" onClick={retry}>
             Look again

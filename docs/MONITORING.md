@@ -56,7 +56,9 @@ never at night. Only the health check counts: its requests name themselves
 alarm". An issue opens, and the next check closes it.
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
-`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull"]` (`placesFull`: a draft was refused in the
+`"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice", "placesFull", "pages"]` (`pages`:
+browsers reported five or more broken pages in the last hour, #1345; `/admin/usage` lists them.
+`placesFull`: a draft was refused in the
 last 15 minutes because the server follows as many as it allows, docs/CAPACITY.md). It never
 shows messages or draft ids (the planner's counts below are the only counts, and only
 for readers with the status token). The details are in the server's logs.

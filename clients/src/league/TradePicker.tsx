@@ -162,7 +162,9 @@ function TeamHead(props: TeamCardProps & { readonly id: string }): JSX.Element {
 }
 
 export function teamName(team: TradeTeamOut): string {
-  return `${team.label}${team.mine ? " (you)" : ""} · ${team.record}`;
+  // Before week 1, and in a league without matchups, a record says nothing.
+  const record = team.record === "0-0" ? "" : ` · ${team.record}`;
+  return `${team.label}${team.mine ? " (you)" : ""}${record}`;
 }
 
 function Chosen(

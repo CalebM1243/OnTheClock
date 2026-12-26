@@ -7,6 +7,7 @@ import type { LineupOut } from "../core/api.gen";
 import { Back } from "./Back";
 import { BOTH_LABEL, BothContext, hasBoth } from "./both";
 import type { LeagueFetch, Platform } from "./load";
+import type { LiveRead } from "./keep-current";
 import { Loading } from "./Loading";
 import type { VersusProps } from "./Versus";
 
@@ -19,6 +20,9 @@ export interface WithBothProps {
   readonly username: string | null;
   /** The tab's own answer; `null` until it is in. */
   readonly lineup: LineupOut | null;
+  /** The tab's read of it. While the answer is the last visit's (`kept`), the lineups wait
+   * for the new one, or say that it was lost: the tab's own word on that is hidden here. */
+  readonly read: Pick<LiveRead<unknown>, "kept" | "failed" | "checking" | "why" | "refresh">;
   /** The name of the tab, for the way back. */
   readonly tab: string;
   readonly onOpenTab?: ((id: string) => void) | undefined;

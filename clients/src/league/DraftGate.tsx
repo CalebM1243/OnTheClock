@@ -17,6 +17,7 @@ import {
   type LeagueState,
 } from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
+import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";
 import { Loading } from "./Loading";
@@ -66,6 +67,7 @@ async function readSleeper(
   if (sleeperId === null) return { league, state: null, name: null };
   const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
   if (read?.play !== undefined) rememberPlay(storage, league, read.play);
+  if (read?.inSeason === true) rememberDrafted(storage, sleeperId);
   if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
   return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
 }
@@ -181,7 +183,11 @@ export function DraftGate(
   const { children, tab: id, ...shared } = props;
   const known = useLeagueState(shared);
   // A league this browser chose is read beside its state (#1008), not after it.
-  const beside = shared.platform === "espn" && chosenEspnLeague(shared.storage) !== null;
+  // So is a Sleeper league this browser has seen in season: it never goes back (#1073).
+  const beside =
+    shared.platform === "espn"
+      ? chosenEspnLeague(shared.storage) !== null
+      : isRememberedDrafted(shared.storage, loadChoice(shared.storage)?.leagueId ?? null);
   const page = offPage(shared, id, known);
   const tab = (): JSX.Element => (
     <OffSeasonContext.Provider value={page}>{children()}</OffSeasonContext.Provider>

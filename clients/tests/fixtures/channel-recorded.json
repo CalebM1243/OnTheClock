@@ -5,7 +5,7 @@
   "feedError": null,
   "pauseEndMinute": null,
   "pauseStartMinute": null,
-  "sentAt": "2026-12-26T01:16:58.646+00:00",
+  "sentAt": "2026-12-26T01:54:17.668+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -1333,7 +1333,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T01:16:58.653210Z",
+   "readAt": "2026-12-26T01:54:17.672672Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -1360,7 +1360,7 @@
   "feedError": null,
   "pauseEndMinute": null,
   "pauseStartMinute": null,
-  "sentAt": "2026-12-26T01:16:58.673+00:00",
+  "sentAt": "2026-12-26T01:54:17.689+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -2648,7 +2648,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T01:16:58.653210Z",
+   "readAt": "2026-12-26T01:54:17.672672Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2675,7 +2675,7 @@
   "feedError": null,
   "pauseEndMinute": null,
   "pauseStartMinute": null,
-  "sentAt": "2026-12-26T01:16:58.689+00:00",
+  "sentAt": "2026-12-26T01:54:17.702+00:00",
   "snapshot": {
    "anomalies": [],
    "context": {
@@ -4010,7 +4010,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T01:16:58.653210Z",
+   "readAt": "2026-12-26T01:54:17.672672Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4042,14 +4042,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T01:16:58.700143Z",
+  "sentAt": "2026-12-26T01:54:17.711153Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T01:16:58.700316Z",
+  "sentAt": "2026-12-26T01:54:17.711759Z",
   "type": "block"
  },
  {
@@ -4057,7 +4057,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T01:16:58.706298Z",
+   "readAt": "2026-12-26T01:54:17.716879Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",

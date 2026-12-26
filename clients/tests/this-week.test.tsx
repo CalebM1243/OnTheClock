@@ -722,9 +722,9 @@ describe("the This week tab before and after the season's work", () => {
     const never = new Promise<void>(() => undefined);
     app(fake({ lineup: { status: 200, wait: never }, waivers: { status: 200, wait: never } }));
     await screen.findByText("Reading your lineup and waiver moves…");
-    const shapes = document.querySelectorAll(".otl-shapes");
-    expect(shapes.length).toBeGreaterThan(0);
-    for (const one of shapes) expect(one.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelectorAll(".ots-skel")).toHaveLength(1);
+    for (const one of document.querySelectorAll(".ots-skel-card > .ots-skel-bar, .ots-skel-row"))
+      expect(one.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("points to the recap once the league's season has ended", async () => {

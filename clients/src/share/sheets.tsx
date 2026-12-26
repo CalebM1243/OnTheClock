@@ -10,6 +10,7 @@ import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { ShareSheet } from "./ShareSheet";
+import { chopCard, chopData } from "./chop-card";
 import { titleCard, titleData, type TitleData } from "./title-card";
 import { weekCard, weekData } from "./week-card";
 
@@ -98,6 +99,18 @@ export function ChanceSheet(props: {
 }): JSX.Element | null {
   const data = titleData(props.odds, props.team);
   return data === null ? null : <Titled data={data} onClose={props.onClose} />;
+}
+
+/** A guillotine week is the league's news, not one team's: nothing to pick. */
+export function ChopSheet(props: {
+  readonly story: WeekStory;
+  readonly onClose: () => void;
+}): JSX.Element | null {
+  const card = useMemo(() => {
+    const data = chopData(props.story);
+    return data === null ? null : chopCard(data);
+  }, [props.story]);
+  return card === null ? null : <ShareSheet card={card} onClose={props.onClose} />;
 }
 
 export function WeekSheet(props: {

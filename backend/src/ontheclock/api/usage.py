@@ -46,7 +46,7 @@ def _store(app: Any) -> UsageStore | None:
     return store
 
 
-def _counted_account(app: Any, caller: object) -> Account | None:
+def counted_account(app: Any, caller: object) -> Account | None:
     """The account to count: not the shared token and not the operator."""
     if not isinstance(caller, Caller) or caller.account is None:
         return None
@@ -58,7 +58,7 @@ def note_use(app: Any, caller: object, features: Feature) -> None:
     """``caller`` used ``features``, if theirs is counted. Never raises."""
     try:
         store = _store(app)
-        account = _counted_account(app, caller)
+        account = counted_account(app, caller)
         if store is not None and account is not None:
             store.mark(account.id, features)
     except Exception as exc:  # an extra: the answer goes out all the same

@@ -10,7 +10,6 @@ import { practiceHref } from "../site/practice-link";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { BoardPlayer } from "../core/api.gen";
 import { ordinal } from "../core/format";
 import { Empty } from "../site/Empty";
 import { Icon, type IconName } from "../site/Icon";
@@ -18,7 +17,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
 import { ago, dateWords, daysBetween, leagueKey, loadReady, readyList } from "../site/ready";
 import { PlayerCell } from "../ui/PlayerPic";
-import { loadAroundPick, loadDraftDay, SHOWN, type DraftDay } from "./draft-day";
+import { loadAroundPick, loadDraftDay, SHOWN, type AroundList, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
 import type { TabProps } from "./types";
@@ -201,16 +200,17 @@ function practiced(props: BeforeDraftProps, day: DraftDay): number | undefined {
  * is set; the league's best in an auction). */
 function AroundPick(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.Element | null {
   const { day, fetch, serverUrl, token } = props;
-  const [players, setPlayers] = useState<readonly BoardPlayer[] | null>(null);
+  const [list, setList] = useState<AroundList | null>(null);
   useEffect(() => {
     let live = true;
     void loadAroundPick({ fetch, serverUrl, token }, day.setup).then((found) => {
-      if (live) setPlayers(found);
+      if (live) setList(found);
     });
     return () => {
       live = false;
     };
   }, [day, fetch, serverUrl, token]);
+  const players = list?.players ?? null;
   if (players !== null && players.length === 0) return null;
   const { auction, slot } = day.setup;
   return (
@@ -225,6 +225,7 @@ function AroundPick(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.E
         </h2>
         {auction ? null : <span aria-hidden="true">Usual pick</span>}
       </div>
+      {list?.standIn && <p class="otl-note">{list.standIn}</p>}
       {players === null ? (
         <span class="ots-skel" aria-hidden="true">
           {Array.from({ length: SHOWN }, (_, i) => (

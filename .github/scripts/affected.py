@@ -118,7 +118,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         # A listed page must be a page of the build: its folder's index.html.
         + r"clients/src/dashboard/[\w.-]+(?:/index\.html)?"
         + "|"
-        + re.escape("clients/src/site/tokens.ts"),
+        + re.escape("clients/src/site/tokens.ts")
+        + "|"
+        # The broken-page test holds the server's error types to the clients'.
+        + re.escape("clients/src/core/reports.ts"),
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (

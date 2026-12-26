@@ -459,6 +459,8 @@ describe("a link's tag (issue #1160)", () => {
   });
 
   it("goes on every page's sign-in link, and nothing is stored", () => {
+    localStorage.clear(); // earlier tests sign in and out
+    sessionStorage.clear();
     window.history.replaceState(null, "", "/app/?from=Reddit");
     try {
       expect(googleStartHref("/app/practice/")).toBe(

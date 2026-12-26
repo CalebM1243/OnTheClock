@@ -14,7 +14,7 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import { clockText } from "../core/clock";
+import { clockText, sinceText } from "../core/clock";
 import { SERVER_OFF } from "../core/host-answer";
 import { AgainButton } from "../site/AgainButton";
 import { siteWhy } from "../site/problem-words";
@@ -22,7 +22,7 @@ import { RISE, useMove } from "../ui/motion";
 import { announceReady } from "./announce";
 import { ageText } from "./load";
 
-export { clockText };
+export { clockText, sinceText };
 
 /** An answer this old (or older) is read again when the page wakes. */
 export const STALE_AFTER_MS = 2 * 60_000;
@@ -46,9 +46,24 @@ export interface Fresh {
   readonly failed: boolean;
   /** The last failed read met the host's own answer: the server is switched off. */
   readonly off?: boolean;
-  /** The site the last failed read couldn't reach, in words. */
-  readonly why?: string | undefined;
   readonly refresh: () => void;
+  /** What is shown is the last visit's, kept on this device; no new answer has come yet. */
+  readonly kept?: boolean;
+  /** The site the last failed read couldn't reach, in words. */
+  readonly site?: string | undefined;
+  /** Why the last read failed, where the loader knows. */
+  readonly why?: string | undefined;
+  /** The page opened on a kept answer, so the line about its age keeps its place after. */
+  readonly openedKept?: boolean | undefined;
+}
+
+/** The last good answer on this device: shown on opening while the new one is on its way. */
+export interface KeptAnswers<R> {
+  readonly find: (now: number) => { readonly answer: R; readonly savedAt: number } | null;
+  readonly keep: (answer: R, now: number) => void;
+  /** While the server hasn't said whose session it is nothing can be found or kept: settles
+   * once it has. `null`: known already. */
+  readonly known?: () => Promise<unknown> | null;
 }
 
 export interface LiveRead<R> extends Fresh {
@@ -70,13 +85,14 @@ export interface LiveReadOptions<R> {
   readonly pace?: (shown: R) => number | null;
   /** Whether a bad answer replaces a good one (a signed-out page does; a lost answer doesn't). */
   readonly replaces?: (answer: R) => boolean;
+  readonly kept?: KeptAnswers<R> | null;
 }
 
 type Mode = "first" | "quiet" | "loud" | "manual";
 
 /** Only a tap on Refresh speaks; the page's own re-reads are quiet. */
 function sayRefreshed(before: unknown, answer: { readonly kind: string }): void {
-  if (before === null || answer.kind !== "ok") return;
+  if (answer.kind !== "ok") return;
   announceReady(JSON.stringify(before) === JSON.stringify(answer) ? "Up to date" : "Updated", true);
 }
 
@@ -159,17 +175,33 @@ function useRereads<R extends { readonly kind: string }>(plan: {
   }, [loaded, failures, arrivedAt, rounds]);
 }
 
+const EMPTY = { loaded: null, arrivedAt: null, again: false, kept: false, openedKept: false };
+
 interface View<R> {
   readonly loaded: R | null;
   readonly arrivedAt: number | null;
   readonly again: boolean;
+  readonly kept: boolean;
+  readonly openedKept: boolean;
 }
 
-const EMPTY = { loaded: null, arrivedAt: null, again: false };
-const CLEAR: { failures: number; off: boolean; why?: string | undefined } = {
-  failures: 0,
-  off: false,
-};
+/** What to open on: the kept answer, or nothing. */
+function firstView<R>(options: LiveReadOptions<R>): View<R> {
+  const last = options.key === null ? null : (options.kept?.find(options.now()) ?? null);
+  if (last === null) return EMPTY;
+  // Seen a moment ago (a change of tab): as current as an open page's, which says nothing.
+  const kept = options.now() - last.savedAt >= STALE_AFTER_MS;
+  return { loaded: last.answer, arrivedAt: last.savedAt, again: false, kept, openedKept: kept };
+}
+
+interface Trouble {
+  readonly failures: number;
+  readonly off: boolean;
+  readonly site?: string | undefined;
+  readonly why?: string | undefined;
+}
+
+const CLEAR: Trouble = { failures: 0, off: false };
 
 /** What a tap does: ask again, or (`restart`) give up on the read under way and ask anew. */
 function useTaps(it: {
@@ -177,17 +209,17 @@ function useTaps(it: {
   readonly busy: { current: boolean };
   readonly shown: { current: { readonly kind: string } | null };
   readonly generation: { current: number };
-  readonly clear: () => void;
+  readonly setView: (view: typeof EMPTY) => void;
 }): { readonly refresh: () => void; readonly restart: () => void } {
-  const { ask, busy, shown, generation, clear } = it;
+  const { ask, busy, shown, generation, setView } = it;
   const refresh = useCallback((): void => {
     if (busy.current) return;
     if (shown.current !== null && shown.current.kind !== "ok") {
       shown.current = null;
-      clear();
+      setView(EMPTY);
     }
     void ask("manual");
-  }, [ask, busy, shown, clear]);
+  }, [ask, busy, shown, setView]);
   // The read under way is dropped: its late answer is ignored (the generation moved on).
   const restart = useCallback((): void => {
     generation.current += 1;
@@ -197,14 +229,54 @@ function useTaps(it: {
   return { refresh, restart };
 }
 
+/** Why a read was lost: the host's "server is off", and the words that say whose fault. */
+function lossOf(answer: unknown): Pick<Trouble, "off" | "site" | "why"> {
+  const { message, why } = answer as { message?: unknown; why?: string };
+  const site = siteWhy(message);
+  return { off: message === SERVER_OFF, site, why: why ?? site };
+}
+
+/** Where the page opened before the server said whose session it is: once it has, the kept
+ * answer is shown if the new one isn't here yet or was lost, and a new one that is here is
+ * kept. */
+function onceKnown<R extends { readonly kind: string }>(it: {
+  readonly opts: { readonly current: LiveReadOptions<R> };
+  readonly shown: { current: R | null };
+  readonly arrived: { current: number | null };
+  readonly generation: { readonly current: number };
+  readonly setView: (view: View<R>) => void;
+  readonly setChecking: (checking: boolean) => void;
+  readonly setTrouble: (trouble: Trouble) => void;
+}): void {
+  const { opts, shown, arrived, generation } = it;
+  const mine = generation.current;
+  void opts.current.kept?.known?.()?.then(() => {
+    const options = opts.current;
+    if (options.key === null || mine !== generation.current) return;
+    const problem = shown.current;
+    const lost = problem?.kind === "problem";
+    if (shown.current !== null && !lost) {
+      if (arrived.current !== null) options.kept?.keep(shown.current, arrived.current);
+      return;
+    }
+    const first = firstView(options);
+    if (first.loaded === null) return;
+    shown.current = first.loaded;
+    arrived.current = first.arrivedAt;
+    it.setView(first);
+    it.setChecking(first.kept && !lost);
+    if (lost) it.setTrouble({ failures: 1, ...lossOf(problem) }); // no new answer could be had
+  });
+}
+
 export function useLiveRead<R extends { readonly kind: string }>(
   options: LiveReadOptions<R>,
 ): LiveRead<R> {
-  const [view, setView] = useState<View<R>>(EMPTY);
+  const [view, setView] = useState<View<R>>(() => firstView(options));
   const { loaded, arrivedAt } = view;
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(view.kept);
   // Failed reads in a row, and whether the last one met the host's "server is off".
-  const [trouble, setTrouble] = useState(CLEAR);
+  const [trouble, setTrouble] = useState<Trouble>(CLEAR);
   const { failures } = trouble;
   const [, setBeat] = useState(0);
   const repaint = useCallback((): void => setBeat((n) => n + 1), []);
@@ -229,15 +301,15 @@ export function useLiveRead<R extends { readonly kind: string }>(
     setChecking(false);
     // A good answer on screen is replaced only by a real answer, never by a lost read.
     if (shown.current?.kind === "ok" && !(o.replaces ?? notFailure)(answer)) {
-      const { message } = answer as { message?: unknown };
-      const [off, why] = [message === SERVER_OFF, siteWhy(message)];
-      setTrouble((t) => ({ failures: t.failures + 1, off, why }));
+      setTrouble((t) => ({ failures: t.failures + 1, ...lossOf(answer) }));
       return "failed";
     }
     const before = shown.current;
     shown.current = answer;
     arrived.current = o.now();
-    setView({ loaded: answer, arrivedAt: arrived.current, again: before !== null });
+    const again = before !== null;
+    setView((was) => ({ ...was, loaded: answer, arrivedAt: arrived.current, again, kept: false }));
+    o.kept?.keep(answer, arrived.current);
     setTrouble(CLEAR);
     if (mode === "manual") sayRefreshed(before, answer);
     return "done";
@@ -247,12 +319,14 @@ export function useLiveRead<R extends { readonly kind: string }>(
   useEffect(() => {
     generation.current += 1;
     busy.current = false;
-    shown.current = null;
-    arrived.current = null;
-    setView(EMPTY);
+    const first = firstView(opts.current);
+    shown.current = first.loaded;
+    arrived.current = first.arrivedAt;
+    setView(first);
     setChecking(false);
     setTrouble(CLEAR);
-    if (key !== null) void ask("first");
+    if (key !== null) void ask(first.kept ? "loud" : first.loaded === null ? "first" : "quiet");
+    onceKnown({ opts, shown, arrived, generation, setView, setChecking, setTrouble });
     return () => {
       generation.current += 1;
     };
@@ -271,14 +345,14 @@ export function useLiveRead<R extends { readonly kind: string }>(
 
   useRereads({ loaded, failures, arrivedAt, pace: options.pace, ask: () => void ask("quiet") });
 
-  const clear = useCallback((): void => setView(EMPTY), []);
-  const { refresh, restart } = useTaps({ ask, busy, shown, generation, clear });
+  const { refresh, restart } = useTaps({ ask, busy, shown, generation, setView });
   const quiet = useCallback(() => ask("quiet"), [ask]);
   return {
     ...view,
     checking,
     failed: failures > 0 && loaded?.kind === "ok",
     off: failures > 0 && trouble.off,
+    site: trouble.site,
     why: trouble.why,
     refresh,
     ask: quiet,
@@ -316,7 +390,8 @@ function SinceChecked(props: {
   const { read, now } = props;
   const age = ageText(props.at, now);
   const just = read?.again === true && now - (read.arrivedAt ?? 0) < TICK_MS;
-  const news = read?.checking === true ? "checking for news" : just ? "checked just now" : null;
+  const news =
+    read?.checking && read.kept !== true ? "checking for news" : just ? "checked just now" : null;
   const words = useMove<HTMLSpanElement>(news, news === null ? null : RISE);
   if (news === null && age === "") return null;
   return (
@@ -328,29 +403,45 @@ function SinceChecked(props: {
   );
 }
 
-/** What to say about an answer that may be older than it looks: a failed read to everyone,
- * and that it is being read again to a screen reader (`Since` shows that). */
+/** A failed read over an answer from this visit: the site at fault where that is known. */
+function lostText(read: Fresh, what: string, from: string): string {
+  const said = read.off === true ? SERVER_OFF : (read.site ?? `Couldn't get ${what}.`);
+  return `${said} This one is from ${from}.`;
+}
+
+/** What to say about an answer that may be older than it looks: that it is being read again
+ * for a screen reader only (`Since` shows it; for
+ * everyone when the page opened on the last visit's answer), and a failed read to everyone. */
 export function Freshness(props: {
   readonly read: Fresh;
   /** What could not be had: "a newer lineup" or "newer moves". */
   readonly what: string;
+  /** The whole line for a failed read over a kept answer, in place of the usual one. */
+  readonly keptText?: (why: string | undefined, savedAt: number) => string;
 }): JSX.Element | null {
-  const { arrivedAt, checking, failed, refresh, off, why } = props.read;
-  if (arrivedAt === null || (!checking && !failed)) return null;
-  const from = clockText(arrivedAt);
+  const { arrivedAt, checking, failed, refresh, why } = props.read;
+  if (arrivedAt === null) return null;
+  if (!checking && !failed) {
+    // The page opened on the last visit's answer: the line stays, so nothing below it moves.
+    if (props.read.openedKept !== true) return null;
+    return <p class="otl-note otl-freshness">Up to date. Checked at {clockText(arrivedAt)}.</p>;
+  }
+  const from = props.read.kept === true ? sinceText(arrivedAt, Date.now()) : clockText(arrivedAt);
   if (checking) {
     return (
-      <p class="otl-sr otl-freshness" role="status" data-checking>
+      <p
+        class={props.read.openedKept === true ? "otl-note otl-freshness" : "otl-sr otl-freshness"}
+        role="status"
+        data-checking
+      >
         Checking for newer news. This is from {from}.
       </p>
     );
   }
+  const kept = props.read.kept === true ? props.keptText : undefined;
   return (
     <div class="otl-note otl-freshness" role="alert">
-      <p>
-        {off === true ? SERVER_OFF : (why ?? `Couldn't get ${props.what}.`)} This one is from {from}
-        .
-      </p>
+      <p>{kept === undefined ? lostText(props.read, props.what, from) : kept(why, arrivedAt)}</p>
       <AgainButton what={props.what} onClick={refresh} />
     </div>
   );

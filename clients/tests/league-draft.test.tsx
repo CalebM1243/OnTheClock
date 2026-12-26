@@ -205,7 +205,7 @@ describe("the draft page", () => {
     });
     type("Access key", "dashboard-token-0123456789");
     const button = await screen.findByRole("button", {
-      name: "Follow Office <b>League</b>'s draft",
+      name: "Open the draft",
     });
     fireEvent.click(button);
     await waitFor(() => expect(created).toEqual([{ draftId: "778" }]));

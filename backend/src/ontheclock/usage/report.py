@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from ontheclock.usage.features import COUNTED, PLATFORMS, Feature, name_of
@@ -75,6 +75,8 @@ class UsageNumbers:
     refused: dict[str, int]
     tries: dict[int, list[int]]
     """Days of a period -> the count of each of :data:`TRY_STEPS`."""
+    broke: list[tuple[str, str, str, str, str, int]] = field(default_factory=list)
+    """Pages that broke in the last 7 days: page, type, place, build, device, times."""
 
 
 def _tries(kept: Kept, today: date) -> dict[int, list[int]]:
@@ -148,6 +150,15 @@ def _buckets(today: date, days: int, first: date) -> list[list[date]]:
     return [bucket for bucket in found if bucket[-1] >= first] or [found[-1]]
 
 
+def _broke(kept: Kept, today: date) -> list[tuple[str, str, str, str, str, int]]:
+    first = (today - timedelta(days=6)).isoformat()
+    found: Counter[tuple[str, str, str, str, str]] = Counter()
+    for day, page, kind, place, build, device, times in kept.broke:
+        if day >= first:
+            found[(page, kind, place, build, device)] += times
+    return [(*key, times) for key, times in found.most_common()]
+
+
 def build(
     kept: Kept,
     created: Mapping[int, date],
@@ -208,6 +219,7 @@ def build(
     )
     return UsageNumbers(
         days=days,
+        broke=_broke(kept, today),
         new_7=Now(rows.new(today, 7), new_before),
         active_7=rows.window(7, ACTIVE_7),
         active_30=rows.window(30, ACTIVE_30),

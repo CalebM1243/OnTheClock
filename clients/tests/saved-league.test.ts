@@ -93,7 +93,13 @@ const KEPT = [
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
   "ontheclock.front.signedin.v1",
+  // When What's new was last opened: about the site, not a league (#1349).
+  "ontheclock.whatsnew.v1",
+  // How many times a person was forgotten here: other windows compare it.
+  "ontheclock.forgotten.v1",
 ];
+/** How many broken-page reports left this browser today (#1345): a date and a count. */
+KEPT.push("ontheclock.pageErrors.v1");
 
 /** A choice about share pictures on this device, not part of a league (#1179). */
 KEPT.push("ontheclock.share.leave-out.v1");
@@ -101,6 +107,8 @@ KEPT.push("ontheclock.share.leave-out.v1");
 KEPT.push("ontheclock.turnsignal.v1");
 /** "Not now" on the keep-it-on-your-phone card is about the phone, not the league (#1192). */
 KEPT.push("ontheclock.add-to-phone.v1");
+/** Which voice the week recap is read in: about the page, not a league (#1106). */
+KEPT.push("ontheclock.recap-voice");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

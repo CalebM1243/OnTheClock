@@ -1,6 +1,7 @@
 /** Both lineups of this week's matchup (`GET .../lineup/matchup`, docs/LINEUP.md). Read-only. */
 import type { MatchupOut } from "../core/api.gen";
-import { askLineups, lineupPath } from "./lineup-load";
+import { askLineups } from "./lineup-load";
+import { bothPath } from "./paths";
 import type { Failure, LeagueFetch, Platform } from "./load";
 
 export type LoadedBoth = { readonly kind: "ok"; readonly both: MatchupOut } | Failure;
@@ -14,7 +15,7 @@ export function loadBoth(
   leagueId: string,
   username: string | null,
 ): Promise<LoadedBoth> {
-  const path = lineupPath(platform, leagueId, username, "/matchup");
+  const path = bothPath(platform, leagueId, username);
   return askLineups<LoadedBoth>(fetchFn, baseUrl, token, platform, path, (body) =>
     looksLikeBoth(body) ? { kind: "ok", both: body } : null,
   );

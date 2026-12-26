@@ -10,9 +10,11 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { CHECK_INTERNET } from "../site/ask-again";
+import { PageTitle } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
+import { LEAGUES_LABEL } from "./league-count";
 import type { LeagueSheetProps } from "./LeagueSheet";
 import { MoreHome } from "./more-home";
 import type { MoreId } from "./more-meta";
@@ -85,7 +87,11 @@ function NotLoaded(props: {
 
 /** A part of the page in a script of its own: `load` brings it once, and `useIt` gives it to
  * the component that shows it, with what to show until it is here. */
-function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
+function part<T>(
+  bring: () => Promise<T>,
+  cssOf: (loaded: T) => string,
+  waiting: JSX.Element = <Loading>Opening this page…</Loading>,
+) {
   let here: T | null = null;
   let loading: Promise<T> | null = null;
   const load = (): Promise<T> => {
@@ -132,11 +138,7 @@ function part<T>(bring: () => Promise<T>, cssOf: (loaded: T) => string) {
     if (here !== null) return { here };
     const again = (): void => setAttempt((n) => n + 1);
     const wait =
-      trouble !== null ? (
-        <NotLoaded what={what} why={trouble} onAgain={again} />
-      ) : (
-        <Loading>Opening this page…</Loading>
-      );
+      trouble !== null ? <NotLoaded what={what} why={trouble} onAgain={again} /> : waiting;
     return { here: null, wait };
   };
   return { load, useIt, ifLoaded: (): T | null => here };
@@ -180,16 +182,24 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
 const allLeagues = part(
   () => import("./AllLeagues"),
   (module) => module.ALL_LEAGUES_CSS,
+  <Loading shape="rows">Finding your leagues…</Loading>,
 );
 export const loadAllLeagues = allLeagues.load;
 
 /** Read everything again. Where the page of all leagues never loaded, nothing is kept. */
 export const forgetAllLeagues = (): void => allLeagues.ifLoaded()?.forgetWeeks();
 
-/** The page of all leagues, for someone in two or more. */
+/** The page of all leagues, for someone in two or more. Its title stands from the start: the
+ * first screen already showed it. */
 export function AllLeaguesPage(props: AllLeaguesProps): JSX.Element {
   const it = allLeagues.useIt("your leagues");
-  return it.here !== null ? <it.here.AllLeagues {...props} /> : it.wait;
+  if (it.here !== null) return <it.here.AllLeagues {...props} />;
+  return (
+    <div class="ola">
+      <PageTitle>{LEAGUES_LABEL}</PageTitle>
+      {it.wait}
+    </div>
+  );
 }
 
 const sheet = part(

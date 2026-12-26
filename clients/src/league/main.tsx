@@ -1,4 +1,5 @@
 /** The waiver page: glue between the browser and `LeagueApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -6,7 +7,7 @@ import { LeagueApp } from "./LeagueApp";
 import { pageLinks } from "./deep-link";
 import { installOffer } from "./install";
 import { takeCarry } from "./iphone-carry";
-import { pageLeague } from "./page-league";
+import { tabLeague, wasReloaded } from "./page-league";
 import { pushBrowser } from "./phone-alerts";
 import { browserTabHistory } from "./tab-history";
 import { START_CSS } from "./start.styles";
@@ -14,7 +15,9 @@ import { AROUND_CSS } from "./AroundLeague";
 import { GAME_CSS } from "./GameRows";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
+import { takeReturn } from "../site/return-tab";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -27,15 +30,17 @@ if (host !== null) {
   const nav = document.createElement("style");
   nav.textContent = SITE_NAV_CSS;
   document.head.append(style, morePages, nav);
+  // Back from signing in: the tab that was open when the sign-in card came up.
+  takeReturn(window);
   const links = pageLinks(window, navigator.serviceWorker);
   const push = pushBrowser(window);
   // An iPhone's home-screen app starts with cookies but no storage: take up the league.
-  takeCarry(document, localStorage, (navigator as { standalone?: boolean }).standalone);
-  render(
+  takeCarry(document, browserStore(), (navigator as { standalone?: boolean }).standalone);
+  mountPage(
     <LeagueApp
       serverUrl={location.origin}
-      storage={pageLeague(localStorage)}
-      fetch={(url, init) => fetch(url, init)}
+      storage={tabLeague(window, browserStore(), wasReloaded)}
+      fetch={fetchEarly}
       now={() => Date.now()}
       links={links}
       startHash={location.hash}

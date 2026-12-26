@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { devices, type BrowserContext, type Page } from "playwright-core";
+import { devices, type BrowserContext, type Page, type Request } from "playwright-core";
 
 import { launchBrowser } from "../e2e/browser.mjs";
 import { checkFixed, checkKnown, faultsOnPage, FIXED, isFaultStatus, KNOWN } from "./checks.ts";
@@ -170,7 +170,9 @@ async function settle(page: Page): Promise<void> {
     /(Reading|Building|Ranking|Working|Loading|Looking|Checking|Opening|Grading|Simulating|Playing|Replaying)[^\n]*…|Working out/;
   await sleep(250);
   for (let i = 0; i < 200; i++) {
-    if (!busy.test(await page.locator("body").innerText())) return;
+    // The first screen the build drew, and grey shapes, stand for words still to come.
+    const drawn = await page.locator("#app [data-boot], .ots-skel").count();
+    if (drawn === 0 && !busy.test(await page.locator("body").innerText())) return;
     await sleep(100);
   }
 }
@@ -214,6 +216,9 @@ interface Run {
   readonly still: string[];
 }
 
+/** Requests with no answer yet: named when a page never gets past waiting. */
+const asked = new Set<Request>();
+
 async function watch(context: BrowserContext, moment: string, run: Run): Promise<void> {
   await context.route(
     (url) => url.hostname !== "127.0.0.1",
@@ -225,6 +230,9 @@ async function watch(context: BrowserContext, moment: string, run: Run): Promise
   context.on("page", (page) =>
     page.on("pageerror", (e) => run.faults.push(`${moment}: page error: ${e.message}`)),
   );
+  context.on("request", (request) => asked.add(request));
+  context.on("requestfinished", (request) => asked.delete(request));
+  context.on("requestfailed", (request) => asked.delete(request));
   context.on("response", (response) => {
     const url = response.url();
     if (url.startsWith(APP) && !url.includes("/auth/session") && isFaultStatus(response.status())) {
@@ -276,9 +284,18 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
   for (const known of KNOWN.filter((entry) => entry.moment === moment.name)) {
     await page.goto(APP + known.path);
     await settle(page);
-    const { still, fault } = checkKnown(known, await page.locator("body").innerText());
+    // The page can open with what it showed last (league/kept.ts): the fault, if it is still
+    // there, comes with the new answer.
+    const body = page.locator("body");
+    for (let i = 0; i < 80 && !known.pattern.test(await body.innerText()); i++) await sleep(100);
+    const { still, fault } = checkKnown(known, await body.innerText());
     if (still) run.still.push(still);
-    if (fault) run.faults.push(fault);
+    // What the page said instead, in the log: the check can't tell why the words are gone.
+    if (fault) {
+      const waiting = [...asked].map((request) => request.url().replace(APP, ""));
+      const says = await body.innerText();
+      run.faults.push(`${fault}; the page says: ${says}; still asked: ${waiting.join(", ")}`);
+    }
   }
   for (const fixed of FIXED.filter((entry) => entry.moment === moment.name)) {
     await page.goto(APP + fixed.path);

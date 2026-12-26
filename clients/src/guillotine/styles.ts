@@ -23,6 +23,5 @@ export const GUILLOTINE_CSS = `
 .ots-frame .otgl-table th:first-child { text-align: left; white-space: nowrap; }
 .ots-frame .otgl-table thead th { border-top: 0; color: var(--ot-muted); }
 .ots-frame .otgl-table th[data-near="true"] { color: var(--ot-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-.ots-frame .otgl-table td[data-near="true"] { background: var(--ot-raised); color: var(--ot-text); font-weight: 700; outline: 2px solid var(--ot-line-strong); outline-offset: -2px; }
-@media (forced-colors: active) { .otgl-bar i { forced-color-adjust: none; background: CanvasText; } .ots-frame .otgl-table td[data-near="true"] { outline: 2px solid Highlight; } }
+@media (forced-colors: active) { .otgl-bar i { forced-color-adjust: none; background: CanvasText; } }
 `;

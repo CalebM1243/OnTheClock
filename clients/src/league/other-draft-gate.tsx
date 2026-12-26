@@ -14,7 +14,12 @@ export function OtherDraft(props: Props): JSX.Element | null {
   const several = hasSeveral(props.storage);
   const [, setArrived] = useState(false);
   useEffect(() => {
-    if (!several || loaded !== null) return;
+    if (!several) return;
+    // It can arrive between the drawing and this: then this draws it.
+    if (loaded !== null) {
+      setArrived(true);
+      return;
+    }
     void import("./OtherDraft").then(
       (code) => {
         loaded = code;

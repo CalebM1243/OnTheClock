@@ -64,7 +64,7 @@ ADDRESS_MESSAGE = (
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
-def _one_of(allowed: tuple[str, ...]) -> Callable[[str], str]:
+def one_of(allowed: tuple[str, ...]) -> Callable[[str], str]:
     def check(value: str) -> str:
         if value not in allowed:
             raise ValueError("not a name this server knows")
@@ -91,22 +91,22 @@ class ProblemIn(DomainModel):
     """What the report page sends: the same object its list "Sent with your report"
     is drawn from."""
 
-    kind: Annotated[str, AfterValidator(_one_of(KINDS))]
+    kind: Annotated[str, AfterValidator(one_of(KINDS))]
     text: Annotated[
         str,
         StringConstraints(max_length=MAX_TEXT * 2),
         AfterValidator(_text),
         AfterValidator(_fits),
     ]
-    from_page: Annotated[str, AfterValidator(_one_of(PAGES))] = Field(alias="from")
+    from_page: Annotated[str, AfterValidator(one_of(PAGES))] = Field(alias="from")
     may_email: StrictBool
     version: Annotated[
         str, StringConstraints(min_length=1, max_length=16, pattern=r"^[0-9A-Za-z.]+$")
     ]
     extension: Short = ""
-    browser: Annotated[str, AfterValidator(_one_of(BROWSERS))]
+    browser: Annotated[str, AfterValidator(one_of(BROWSERS))]
     browser_version: Annotated[StrictInt, Field(ge=0, le=9999)]
-    system: Annotated[str, AfterValidator(_one_of(SYSTEMS))]
+    system: Annotated[str, AfterValidator(one_of(SYSTEMS))]
     width: Annotated[StrictInt, Field(ge=0, le=20000)]
     height: Annotated[StrictInt, Field(ge=0, le=20000)]
 
@@ -135,7 +135,7 @@ class MyReports(DomainModel):
     reports: list[MyReport]
 
 
-class _QuietRoute(APIRoute):
+class QuietRoute(APIRoute):
     """A refused body is answered without the input FastAPI would echo back (the text of
     a report is never put in a message)."""
 
@@ -155,7 +155,7 @@ class _QuietRoute(APIRoute):
         return handler
 
 
-router = APIRouter(prefix="/api/v1/problems", tags=["problems"], route_class=_QuietRoute)
+router = APIRouter(prefix="/api/v1/problems", tags=["problems"], route_class=QuietRoute)
 
 
 def _store(request: Request) -> ProblemStore | None:

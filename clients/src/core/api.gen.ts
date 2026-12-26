@@ -1462,6 +1462,14 @@ export interface OverRosterOut {
   readonly taxi: readonly OverPlayerOut[];
 }
 
+export interface PageErrorIn {
+  readonly device: "phone" | "computer";
+  readonly extension: string;
+  readonly page: string;
+  readonly places: readonly string[];
+  readonly type: string;
+}
+
 export interface PairOut {
   readonly pointsA: number;
   readonly pointsB: number;
@@ -2155,6 +2163,19 @@ export interface SleeperLeagueFormat {
   readonly status: string | null;
 }
 
+export interface SleeperLeagueTeams {
+  readonly name: string | null;
+  readonly teams: readonly SleeperTeamChoice[];
+}
+
+export interface SleeperTeamChoice {
+  readonly manager: string | null;
+  readonly name: string | null;
+  readonly roster: number;
+  readonly taken: boolean;
+  readonly user: string | null;
+}
+
 export interface SleeperTeamPictures {
   readonly pictures: Readonly<Partial<Record<string, string>>>;
 }
@@ -2741,6 +2762,7 @@ export interface WeekStory {
   readonly table: readonly StoryTeamLineOut[];
   readonly teamsLeft: number | null;
   readonly week: number;
+  readonly written: WrittenOut | null;
 }
 
 export interface WhatIfByeOut {
@@ -2806,4 +2828,23 @@ export interface WhatIfTradeOut {
   readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
+}
+
+export interface WrittenGameOut {
+  readonly game: number;
+  readonly headline: string;
+  readonly text: string;
+}
+
+/**
+ * Claude's version (docs/STORY.md). A part that is `None`, and a game not listed,
+ * is shown with the built-in sentences.
+ */
+export interface WrittenOut {
+  readonly chat: string | null;
+  readonly games: readonly WrittenGameOut[];
+  readonly headline: string | null;
+  readonly state: "none" | "writing" | "ready" | "failed" | "limit";
+  readonly style: "roast" | "friendly" | null;
+  readonly watch: string | null;
 }

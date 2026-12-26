@@ -59,7 +59,8 @@ Saved searches (bookmark them):
 2. **Work**: one draft PR per item (or several stacked PRs for an L or XL). Put
    `Closes #N` in the PR body so the merge closes the item. The usual PR rules apply
    (draft first, the reviewer thread reviews, review findings are fixed in the same PR,
-   the reviewer merges).
+   the reviewer merges). A change people will notice adds its line to
+   `clients/src/site/whats-new-list.ts` in the same PR.
 3. **Not worth it**: if the measurement says no gain, close the item with a comment
    giving the numbers (and remove any experiment flag, per the scope rule). A result
    that says "don't do this" is a finished item.

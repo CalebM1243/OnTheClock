@@ -1,4 +1,5 @@
 /** The practice page's first screen: the league to practice in. */
+import { browserStore } from "../site/browser-store";
 import { Loading } from "../league/Loading";
 import { Problem } from "../site/Problem";
 import type { ComponentChildren, JSX } from "preact";
@@ -797,11 +798,7 @@ export interface SetupFormProps {
 
 /** Whether this browser has been told the league is a dynasty one. */
 function knownDynasty(key: string): boolean {
-  try {
-    return isDynasty(globalThis.localStorage, key);
-  } catch {
-    return false;
-  }
+  return isDynasty(browserStore(), key);
 }
 
 /** Why the chosen league can't be copied, or null (#1566). */

@@ -14,7 +14,8 @@ export const REGRET_CSS = `
 .otb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ot-text-sm); font-weight: 600; line-height: 1.3; }
 .otb-points { color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otb-faces > .otb-nobody { justify-content: center; min-height: 48px; color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otb-scroll { position: relative; overflow-x: auto; border-radius: var(--ot-radius-sm); }
+/* Room at the edge for the ring round your own team's circle. */
+.otb-scroll { position: relative; overflow-x: auto; margin: 0 -4px; padding: 0 4px; border-radius: var(--ot-radius-sm); }
 .otb-scroll:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 .ots-frame .otb-grid { display: table; width: 100%; border-collapse: separate; border-spacing: 2px; font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .ots-frame .otb-grid th { font-weight: 600; color: var(--ot-muted); padding: 0; text-align: center; white-space: nowrap; border: 0; text-transform: none; letter-spacing: 0; }

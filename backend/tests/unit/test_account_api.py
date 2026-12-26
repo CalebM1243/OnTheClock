@@ -109,6 +109,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "saved-league",
         "trade-offers",
         "usage-days",
+        "week-recaps",
         "yahoo-live-drafts",
     )
 
@@ -167,6 +168,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "what": "Days you used the app in the last 35 days, and which parts",
             "count": 0,
         },
+        {"what": "Written week recaps of ESPN leagues", "count": 0},
         {"what": "Yahoo drafts being followed live (server memory only)", "count": 0},
     ]
     assert answer.headers["Cache-Control"] == "no-store"

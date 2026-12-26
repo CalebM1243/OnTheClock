@@ -1,8 +1,7 @@
 /** The try-a-draft page's own layout; colours and pieces come from the shared look. */
 export const TRY_CSS = `
 .try-frame { max-width: 560px; }
-.try-brand { display: inline-flex; align-items: center; gap: 8px; min-height: var(--ot-control); font-weight: 700; font-size: var(--ot-text-lg); color: var(--ot-text); text-decoration: none; }
-.try-brand svg { color: var(--ot-accent-text); }
+.try-brand { display: inline-flex; align-items: center; min-height: var(--ot-control); text-decoration: none; }
 .try-clock h2 { margin: 2px 0 0; font-size: var(--ot-text-lg); }
 .try-clock p, .try-line { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .try-ours .op-cell { display: flex; }

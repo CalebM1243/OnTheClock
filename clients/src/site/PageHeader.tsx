@@ -7,10 +7,12 @@
  * separate, each at its own address.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useState, useEffect } from "preact/hooks";
 
 import { Brand } from "./Brand";
 import { PageTitle } from "./PageTitle";
+import { browserStore, storageBlocked } from "./browser-store";
+import { watchLeaving } from "./left-elsewhere";
 import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
 import { keepersLast } from "./league-kind";
 
@@ -33,7 +35,7 @@ function useLinks(
   hide: readonly SitePage[] = [],
 ) {
   // Decided once: a link never moves while it is looked at.
-  const [atEnd] = useState(() => keepersLast({ getItem: (key) => localStorage.getItem(key) }));
+  const [atEnd] = useState(() => keepersLast(browserStore()));
   const shown = section?.pages.filter((p) => p.page === page || !hide.includes(p.page));
   return section?.label === "Prep" && atEnd ? keepersMoved(shown ?? []) : shown;
 }
@@ -72,6 +74,12 @@ function TopLine(props: { readonly page: SitePage | null; readonly extra: string
   );
 }
 
+export const BLOCKED_STORAGE =
+  "Your browser blocks saved data, so we'll forget your league when you close this page.";
+
+/** The pages where forgetting matters. */
+const REMEMBERS: readonly (SitePage | null)[] = ["league", "panel", "practice"];
+
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
   readonly page: SitePage | null;
@@ -88,6 +96,8 @@ export function PageHeader(props: {
   /** Extra classes (the cheat sheet hides the header when printing). */
   readonly class?: string;
 }): JSX.Element {
+  // Every page with a league has this header: signing out in another window loads it again.
+  useEffect(() => watchLeaving(window, browserStore(), () => location.reload()), []);
   const section = sectionOf(props.page);
   const grouped = section !== null && section.pages.length > 1;
   const links = useLinks(section, props.page, props.hide);
@@ -97,6 +107,9 @@ export function PageHeader(props: {
   return (
     <>
       <TopLine page={props.page} extra={extra} />
+      {storageBlocked() && REMEMBERS.includes(props.page) && (
+        <p class={`ots-blocked${extra}`}>{BLOCKED_STORAGE}</p>
+      )}
       {grouped && links !== undefined && (
         <nav class={`ots-pages${extra}`} aria-label={`${section.label} pages`}>
           {links.map((p) => (

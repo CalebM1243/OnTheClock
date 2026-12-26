@@ -8002,6 +8002,51 @@
     "title": "OverRosterOut",
     "type": "object"
    },
+   "PageErrorIn": {
+    "additionalProperties": false,
+    "properties": {
+     "device": {
+      "enum": [
+       "phone",
+       "computer"
+      ],
+      "title": "Device",
+      "type": "string"
+     },
+     "extension": {
+      "default": "",
+      "maxLength": 16,
+      "pattern": "^[0-9.]*$",
+      "title": "Extension",
+      "type": "string"
+     },
+     "page": {
+      "title": "Page",
+      "type": "string"
+     },
+     "places": {
+      "items": {
+       "pattern": "^[A-Za-z0-9._-]{1,80}\\.js:\\d{1,7}:\\d{1,7}$",
+       "type": "string"
+      },
+      "maxItems": 2,
+      "title": "Places",
+      "type": "array"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "page",
+     "type",
+     "places",
+     "device"
+    ],
+    "title": "PageErrorIn",
+    "type": "object"
+   },
    "PairOut": {
     "additionalProperties": false,
     "properties": {
@@ -11579,6 +11624,83 @@
     "title": "SleeperLeagueFormat",
     "type": "object"
    },
+   "SleeperLeagueTeams": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/SleeperTeamChoice"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "title": "SleeperLeagueTeams",
+    "type": "object"
+   },
+   "SleeperTeamChoice": {
+    "additionalProperties": false,
+    "properties": {
+     "manager": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Manager"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "roster": {
+      "title": "Roster",
+      "type": "integer"
+     },
+     "taken": {
+      "default": false,
+      "title": "Taken",
+      "type": "boolean"
+     },
+     "user": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User"
+     }
+    },
+    "required": [
+     "roster"
+    ],
+    "title": "SleeperTeamChoice",
+    "type": "object"
+   },
    "SleeperTeamPictures": {
     "additionalProperties": false,
     "properties": {
@@ -14982,6 +15104,16 @@
      "week": {
       "title": "Week",
       "type": "integer"
+     },
+     "written": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WrittenOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -15270,6 +15402,108 @@
      "sides"
     ],
     "title": "WhatIfTradeOut",
+    "type": "object"
+   },
+   "WrittenGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "game": {
+      "title": "Game",
+      "type": "integer"
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "game",
+     "headline",
+     "text"
+    ],
+    "title": "WrittenGameOut",
+    "type": "object"
+   },
+   "WrittenOut": {
+    "additionalProperties": false,
+    "description": "Claude's version (docs/STORY.md). A part that is ``None``, and a game not listed,\nis shown with the built-in sentences.",
+    "properties": {
+     "chat": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chat"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/WrittenGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "headline": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Headline"
+     },
+     "state": {
+      "enum": [
+       "none",
+       "writing",
+       "ready",
+       "failed",
+       "limit"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "style": {
+      "anyOf": [
+       {
+        "enum": [
+         "roast",
+         "friendly"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Style"
+     },
+     "watch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Watch"
+     }
+    },
+    "required": [
+     "state",
+     "style"
+    ],
+    "title": "WrittenOut",
     "type": "object"
    }
   }
@@ -17125,6 +17359,28 @@
        ],
        "title": "Week"
       }
+     },
+     {
+      "description": "Ask for Claude's version in this style",
+      "in": "query",
+      "name": "style",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "roast",
+          "friendly"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Ask for Claude's version in this style",
+       "title": "Style"
+      }
      }
     ],
     "responses": {
@@ -17717,6 +17973,40 @@
     "summary": "Read Sleeper League",
     "tags": [
      "keepers"
+    ]
+   }
+  },
+  "/api/v1/page-errors": {
+   "post": {
+    "operationId": "page_error_api_v1_page_errors_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PageErrorIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Page Error",
+    "tags": [
+     "counts"
     ]
    }
   },
@@ -19931,6 +20221,28 @@
        "description": "Sleeper username, to find your team",
        "title": "User"
       }
+     },
+     {
+      "description": "Ask for Claude's version in this style",
+      "in": "query",
+      "name": "style",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "roast",
+          "friendly"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Ask for Claude's version in this style",
+       "title": "Style"
+      }
      }
     ],
     "responses": {
@@ -19958,6 +20270,70 @@
     "summary": "Sleeper Story",
     "tags": [
      "week story"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/teams": {
+   "get": {
+    "description": "The league's teams, for someone with its link who doesn't know their username. With\n``roster``, that team also carries the name to open the league with: finding it may take\none more call to Sleeper, so it is made for the chosen team only.",
+    "operationId": "sleeper_league_teams_api_v1_sleeper_leagues__league_id__teams_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The team chosen: also find its `user`",
+      "in": "query",
+      "name": "roster",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 64,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The team chosen: also find its `user`",
+       "title": "Roster"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperLeagueTeams"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Teams",
+    "tags": [
+     "waivers"
     ]
    }
   },

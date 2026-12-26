@@ -13,7 +13,12 @@ export function OffSeasonLater(props: OffSeasonProps): JSX.Element {
   const [code, setCode] = useState<Page | null>(kept);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (kept !== null) return undefined;
+    // It can arrive after the waiting line is drawn and before this runs: draw again, for
+    // nothing else may.
+    if (kept !== null) {
+      setCode(kept);
+      return undefined;
+    }
     let live = true;
     import("./OffSeason").then(
       (page) => {

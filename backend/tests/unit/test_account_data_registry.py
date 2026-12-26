@@ -60,6 +60,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.trades.offers.OfferStore": "trade-offers",
     "ontheclock.trades.store.TradeLeagueStore": "espn-trades",
     "ontheclock.usage.store.UsageStore": "usage-days",
+    "ontheclock.story.writer.StoryWriter": "week-recaps",
     "ontheclock.transactions.store.CardStore": "espn-transactions",
     "ontheclock.waivers.espn_numbers.EspnNumbers": "espn-season-numbers",
     "ontheclock.waivers.espn_store.EspnWaiverStore": "espn-waivers",

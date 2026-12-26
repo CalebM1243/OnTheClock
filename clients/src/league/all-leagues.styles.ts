@@ -1,6 +1,5 @@
 /** The page of all your leagues: one short card a league, so three or four fit a phone. */
 export const ALL_LEAGUES_CSS = `
-.ola { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .ots-frame .ola-sum { margin: 0; text-wrap: balance; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; font-weight: 700; color: var(--ot-text); }
 .ola-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 @media (min-width: 900px) { .ola-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); } }
@@ -39,8 +38,8 @@ export const ALL_LEAGUES_CSS = `
 .ola-chance { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; }
 .ola-chance strong { font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .ola-bar { position: relative; display: flex; height: 6px; border-radius: var(--ot-radius-pill); background: var(--ot-raised); overflow: hidden; }
-.ola-bar i { display: block; height: 100%; background: var(--ot-accent); }
-.ola-bar i[data-gain] { background: var(--ot-good); }
+.ola-bar i { display: block; height: 100%; background: var(--ot-meter); }
+.ola-bar i[data-gain] { background: var(--ot-good); box-shadow: inset 2px 0 0 var(--ot-meter-gap); }
 .ola-bar[data-half="true"]::after { content: ""; position: absolute; inset: 0 auto 0 calc(50% - 1px); width: 2px; background: var(--ot-surface); }
 @media (forced-colors: active) { .ola-bar { border: 1px solid CanvasText; } .ola-bar i { forced-color-adjust: none; } }
 .ola-worth { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }

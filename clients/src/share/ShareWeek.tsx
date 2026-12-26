@@ -15,17 +15,27 @@ export function ShareWeek(props: {
   readonly leagueId: string;
 }): JSX.Element | null {
   const { story } = props;
+  if (story.guillotine) return <ShareChop story={story} />;
   const mine = story.mine;
   const nothing =
-    mine === null
-      ? story.guillotine || story.games.every((g) => g.winner === null)
-      : weekResult(story, mine) === null;
+    mine === null ? story.games.every((g) => g.winner === null) : weekResult(story, mine) === null;
   if (nothing) return null;
   return (
     <ShareButton
       label="Share my result"
       load={() => import("./sheets").then((m) => m.WeekSheet)}
       sheet={{ ...props }}
+    />
+  );
+}
+
+function ShareChop({ story }: { readonly story: WeekStory }): JSX.Element | null {
+  if (!story.recap.lead) return null;
+  return (
+    <ShareButton
+      label="Share this week"
+      load={() => import("./sheets").then((m) => m.ChopSheet)}
+      sheet={{ story }}
     />
   );
 }

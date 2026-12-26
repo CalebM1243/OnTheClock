@@ -4,7 +4,7 @@ import { STATS_CSS } from "../stats/styles";
 import { GetExtensionApp } from "./GetExtensionApp";
 import { isPhone, needsChrome } from "./load";
 import { GETEXT_CSS } from "./styles";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -20,7 +20,7 @@ if (host !== null) {
       ? (text: string) => navigator.clipboard.writeText(text)
       : undefined;
   const phone = isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
-  render(
+  mountPage(
     <GetExtensionApp
       origin={location.origin}
       phone={phone}
