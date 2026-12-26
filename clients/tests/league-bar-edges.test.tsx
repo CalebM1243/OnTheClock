@@ -468,6 +468,30 @@ describe("a league named on the League page", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Done" }));
   });
 
+  it("is read again by itself once the lost connection is back", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    const { fetch, count } = server();
+    let lost = true;
+    const memory = new Memory();
+    memory.setItem(USER_KEY, "someone");
+    const { now } = bar(
+      ((url: string) =>
+        lost
+          ? Promise.reject(new TypeError("lost"))
+          : (fetch as (url: string) => unknown)(url)) as never,
+      named,
+      memory,
+    );
+    await waitFor(() => expect(said()).toContain("We can't connect."));
+    lost = false;
+    await settle();
+    expect(count("/keepers/sleeper/")).toBe(0);
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(said()).not.toContain("We can't connect.");
+    vi.restoreAllMocks();
+  });
+
   it("asks for the username by opening the form at the right place", async () => {
     const { fetch } = server();
     bar(fetch, named);
