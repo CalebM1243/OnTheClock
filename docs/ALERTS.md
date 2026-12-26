@@ -156,10 +156,6 @@ Where 8 PM Eastern is between 10 PM and 8 AM on the person's phone (Europe, say)
 message goes at 9 PM their time before it instead, and so does the evening waiver message
 below. An unknown zone is Eastern, and the kickoff message is never held back (issue #1649).
 
-Where 8 PM Eastern is between 10 PM and 8 AM on the person's phone (Europe, say), the
-message goes at 9 PM their time before it instead, and so does the evening waiver message
-below. An unknown zone is Eastern, and the kickoff message is never held back (issue #1649).
-
 An ESPN Questionable starter at 0 whom Sleeper projects (issues #924, #932) counts 0.63
 (and the rain share) of Sleeper's number, like the Lineup tab: he is an ordinary starter,
 and a cover is named by the usual swap rule ("Start Player B over Player A (+1.6).").
