@@ -15,9 +15,14 @@ export const KeyContext = createContext<(key: string) => void>(() => undefined);
 /** Set by the page: draws the sign-in gate instead of everything (none outside it). */
 export const LockContext = createContext<((wrongKey: boolean) => void) | null>(null);
 
-/** The form, for a tab whose own answer was "needs a key" (`wrongKey`: it was sent one). */
-export function NeedsKey(props: { readonly wrongKey?: boolean }): JSX.Element {
-  const onKey = useContext(KeyContext);
+/** The form, for a tab whose own answer was "needs a key" (`wrongKey`: it was sent one).
+ * `onKey`: for a part that is handed what to do with the key. */
+export function NeedsKey(props: {
+  readonly wrongKey?: boolean;
+  readonly onKey?: (key: string) => void;
+}): JSX.Element {
+  const pageKey = useContext(KeyContext);
+  const onKey = props.onKey ?? pageKey;
   const onLock = useContext(LockContext);
   if (onLock !== null) return <Locked wrongKey={props.wrongKey === true} onLock={onLock} />;
   return <KeyForm wrongKey={props.wrongKey === true} onKey={onKey} />;

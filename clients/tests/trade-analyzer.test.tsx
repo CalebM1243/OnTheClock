@@ -1185,6 +1185,63 @@ describe("remembering offers", () => {
     await waitFor(() => expect(calls.some((c) => c.includes('"status":"accepted"'))).toBe(true));
   });
 
+  /** As a keyboard does it: the button has the focus when it is pressed. */
+  function press(button: HTMLElement): void {
+    button.focus();
+    fireEvent.click(button);
+  }
+
+  it("keeps the keyboard's place when a marked idea leaves the list", async () => {
+    show(keeping(true).fetch);
+    await findView();
+    press(await screen.findByRole("button", { name: /Not interested: Wide One/ }));
+    await screen.findByText(/You weren't interested\./);
+    expect(document.activeElement?.textContent).toBe("Trades worth offering");
+  });
+
+  it("keeps the keyboard's place in the list of offers, and on the page once the list goes", async () => {
+    show(keeping(true).fetch);
+    await findView();
+    press(await screen.findByRole("button", { name: /I offered this: Wide One/ }));
+    press(await screen.findByRole("button", { name: "They accepted" }));
+    await screen.findByText(/They accepted\./);
+    expect(document.activeElement?.textContent).toBe("Your offers");
+    // The last offer taken back: the list goes, heading and all.
+    press(screen.getByRole("button", { name: "Undo" }));
+    await screen.findByRole("button", { name: /I offered this: Wide One/ });
+    expect(document.activeElement?.isConnected).toBe(true);
+    expect(document.activeElement?.textContent).toBe("Trades worth offering");
+  });
+
+  it("keeps the keyboard's place when a checked trade is marked offered", async () => {
+    const { fetch, calls } = keeping(true);
+    show(fetch);
+    await findView();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Check this trade: Wide One for Other Back" }),
+    );
+    await screen.findByText("What this trade changes");
+    press(screen.getByRole("button", { name: /I offered this: Star Back for Other Back/ }));
+    await waitFor(() => expect(calls.some((c) => c.startsWith("PUT"))).toBe(true));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Next"));
+  });
+
+  it("leaves the keyboard on the button when the mark can't be saved, and a tap alone", async () => {
+    show(keeping(true, 403).fetch);
+    await findView();
+    const button = await screen.findByRole("button", { name: /I offered this: Wide One/ });
+    press(button);
+    await screen.findByText("Offers are kept for signed-in accounts only.");
+    expect(document.activeElement).toBe(button);
+    cleanup();
+    show(keeping(true).fetch);
+    await findView();
+    // A tap in Safari focuses nothing: no ring may appear on the heading.
+    fireEvent.click(await screen.findByRole("button", { name: /Not interested: Wide One/ }));
+    await screen.findByText(/You weren't interested\./);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("offers 'I offered this' once for a trade analyzed here", async () => {
     const { fetch, calls } = keeping(true);
     show(fetch);

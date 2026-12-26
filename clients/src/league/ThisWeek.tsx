@@ -533,6 +533,7 @@ function goneCard(props: {
       <KnockedOut
         week={league === null ? (mine?.week ?? null) : league.outWeek}
         league={league}
+        onOpen={props.onOpen}
         missing={<Missing name="league" loaded={advice} onAgain={props.onAgain} />}
       />
     </div>

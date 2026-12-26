@@ -60,6 +60,19 @@ describe("the panel in a league that starts defenders", () => {
     expect(late.notes[0]).toBe(IDP_PANEL_NOTE);
   });
 
+  it("leads with that card while every open starting spot is a defender's", () => {
+    const late = view(league({ slots: IDP_SLOTS, open: defenders, starters: 7, left: 7 }));
+    expect(late.defendersLead).toBe(true);
+    expect(late.title).toBe("If you'd rather take someone else");
+  });
+
+  it("lets the best pick lead while another spot is open too", () => {
+    const open = { ...defenders, WR: 1 };
+    const mixed = view(league({ slots: IDP_SLOTS, open, starters: 8, left: 8 }));
+    expect(mixed.defendersLead).toBeUndefined();
+    expect(mixed.title).not.toBe("If you'd rather take someone else");
+  });
+
   it("does not say it one pick earlier, with 8 picks left", () => {
     const earlier = view(league({ slots: IDP_SLOTS, open: defenders, starters: 7, left: 8 }));
     expect(earlier.fillDefenders).toBeNull();

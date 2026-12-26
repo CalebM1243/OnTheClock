@@ -429,14 +429,19 @@ describe("what is new since the last visit", () => {
     const { container } = render(
       <AdviceView advice={advice({ played: ["1"] })} now={0} onRefresh={() => {}} />,
     );
-    expect(container.textContent?.match(/played or playing/g)).toHaveLength(1);
+    expect(container.textContent?.match(/his game has started/g)).toHaveLength(1);
+    // Started is all the answer knows: he may be mid-game, so never "Played" (#1433).
+    expect([...container.querySelectorAll(".otl-tag")].map((t) => t.textContent)).toContain(
+      "Lockedhis game has started",
+    );
+    expect(container.textContent).not.toContain("Played");
     cleanup();
     const { played: _sent, ...older } = advice();
     const again = render(
       <AdviceView advice={older as WaiverAdvice} now={0} onRefresh={() => {}} />,
     );
     expect(again.container.textContent).toContain("Your roster, projected points this week");
-    expect(again.container.textContent).not.toContain("played or playing");
+    expect(again.container.textContent).not.toContain("his game has started");
   });
 
   it("keeps statuses per league, drops junk, and forgets the oldest leagues", () => {

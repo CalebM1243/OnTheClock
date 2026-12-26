@@ -10,6 +10,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { GameTextOut, StoryAwardEntryOut, WeekStory } from "../core/api.gen";
+import { takeAskedWeek } from "./asked-week";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
 import { More } from "./More";
@@ -46,7 +47,7 @@ export interface StoryProps {
 
 export function Story(props: StoryProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
-  const [week, setWeek] = useState<number | null>(null);
+  const [week, setWeek] = useState<number | null>(takeAskedWeek);
   const [loaded, setLoaded] = useState<LoadedStory | null>(null);
   const [attempt, setAttempt] = useState(0);
   // The weeks the league has told so far and the one shown last: the picker stays on the

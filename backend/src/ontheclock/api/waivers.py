@@ -76,6 +76,7 @@ from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.team_pictures import espn_picture, sleeper_pictures
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.transactions.made import Made, moves_made
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.addable import Add, add_now_first, espn_claim_runs, look_again
 from ontheclock.waivers.counted import CountedMove
@@ -975,6 +976,20 @@ class SleeperLeagueFormat(DomainModel):
     """A best ball league with pickups off, and no trades to make either (a one-season league,
     or trades switched off): no message before kickoff, on pickups or on the trade deadline is
     ever sent for it."""
+    trades_off: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The commissioner has trades switched off (``disable_trades``)."""
+    adds_off: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """The commissioner has pickups switched off (``disable_adds``)."""
+    trades_made: bool | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Only with :attr:`trades_off`, once the league plays: whether any trade was completed
+    this season (the switch may have come mid-season). ``None``: not asked, or Sleeper
+    couldn't say, so no page about trades may be hidden."""
+    adds_made: bool | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The same for pickups, with :attr:`adds_off`."""
     name: str | None = None
     """Other people's text: cut to :data:`MAX_LEAGUE_NAME` characters, never logged."""
     status: str | None = None
@@ -1054,9 +1069,21 @@ async def sleeper_league_format(
         if draft_id is not None and (dated or user is not None)
         else None
     )
+    trades_off = rules.get("disable_trades") == 1
+    adds_off = rules.get("disable_adds") == 1
+    # Never read for a league with neither switch off, nor before there is a season to read.
+    made = (
+        await moves_made(service.client, league_id)
+        if (trades_off or adds_off) and status in ("in_season", "complete")
+        else Made(None, None)
+    )
     return SleeperLeagueFormat(
         guillotine=guillotine,
         best_ball=best_ball,
+        trades_off=trades_off,
+        adds_off=adds_off,
+        trades_made=made.trades if trades_off else None,
+        adds_made=made.pickups if adds_off else None,
         nothing_to_decide=best_ball
         and rules.get("disable_adds") == 1
         and (rules.get("type", 0) == 0 or rules.get("disable_trades") == 1),

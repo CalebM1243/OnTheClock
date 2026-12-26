@@ -1289,7 +1289,7 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   to be on the bench who would not start healthy; one in the set lineup is told "He's in your
   lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
   started, and once any has, "Your roster this week" is ordered by the number shown and marks
-  them "played or playing".
+  them "Locked" (the answer knows a game has started, not that it is over).
 * *Rising*: a trending free player whose move clears the helper's claim floor. His
   stake is what adding him (best drop) brings over the same weeks, so both kinds rank
   on one scale.

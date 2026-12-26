@@ -266,10 +266,23 @@ async function comeBack(browser, base) {
     const page = await open(browser, base, 390, "dark", 400);
     await tab(page, "Waivers");
     await settled(page);
-    for (const how of ["Back from another page", "a reload"]) {
+    for (const how of ["Back from another page", "Back after a tapped link", "a reload"]) {
         await page.evaluate(() => globalThis.scrollTo(0, 900));
+        await page.waitForFunction(() => history.state["ontheclock-place"] === scrollY);
         if (how === "a reload") await page.reload();
-        else {
+        else if (how === "Back after a tapped link") {
+            // Not the same as an address opened: in Safari the page gone back from can then
+            // write over the entry gone back to.
+            await page.evaluate(() => {
+                const link = document.createElement("a");
+                link.href = "/guide/";
+                document.body.append(link);
+                link.click();
+            });
+            await page.waitForURL("**/guide/");
+            await page.waitForFunction(() => document.querySelector("#app [data-boot]") === null);
+            await page.goBack();
+        } else {
             await page.goto(`${base}/privacy/`);
             await page.goBack();
         }

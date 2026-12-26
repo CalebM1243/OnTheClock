@@ -39,6 +39,8 @@ export interface TabProps extends LeagueAppProps {
   readonly onBeforeDraft?: (waiting: boolean) => void;
   /** What the first tab is called now, for a button that leads there. */
   readonly firstTab?: string;
+  /** Another league was chosen from inside a tab: read what is saved now. */
+  readonly onLeagueChanged?: () => void;
 }
 
 /** One tab of /app/league/: its button and its panel. Add a tab by writing it in its own

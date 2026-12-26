@@ -77,7 +77,7 @@ import {
   useSortedAlerts,
   type SeenStore,
 } from "./NewsAlerts";
-import { KeyForm } from "../site/KeyForm";
+import { NeedsKey } from "./NeedsKey";
 import type { LeagueTab, TabProps } from "./types";
 import { keptAdvice, keptLineup } from "./kept";
 import { Loading } from "./Loading";
@@ -369,7 +369,7 @@ function Body(props: {
       />,
     );
   if (loaded.kind === "needs-key")
-    return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
+    return <NeedsKey wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "stale")
     return (
       <Stale
@@ -852,7 +852,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
                   ifHePlays(player),
                   sinceRead(player),
                   advice.played?.includes(player.playerId) && (
-                    <Tag short="Played" full="played or playing" />
+                    <Tag short="Locked" full="his game has started" />
                   ),
                 ]}
               />

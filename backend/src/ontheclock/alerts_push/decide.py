@@ -198,6 +198,12 @@ class _Week:
             and len(self.kickoffs) >= 2 * MIN_GAMES
         )
 
+    def no_team(self, player_id: str) -> bool:
+        """The lineup's own answer has him on no NFL team (released), whatever the
+        schedule says."""
+        known = self.week.players.get(player_id)
+        return known is not None and known.team is None
+
     def trouble(self, hole: Hole) -> str:
         if hole.player is None:
             return f"Your {hole.slot.replace('_', ' ')} spot is empty."
@@ -244,11 +250,11 @@ def _first_kickoff(kickoffs: Mapping[str, datetime]) -> datetime | None:
 
 def _no_game_here(look: _Week, hole: Hole, kickoff: datetime) -> bool:
     """A spot with nobody on the bench to fill it that is empty in the set lineup, or whose
-    starter is on a bye, has no kickoff of its own: it is told at the first Sunday kickoff
-    (issue #969), so once and early."""
+    starter is on a bye or has no NFL team, has no kickoff of its own: it is told at the
+    first Sunday kickoff (issues #969, #1646), so once and early."""
     if hole.fix is not None or kickoff != _first_kickoff(look.kickoffs):
         return False
-    return hole.player is None or look.on_bye(hole.player)
+    return hole.player is None or look.on_bye(hole.player) or look.no_team(hole.player)
 
 
 def stuck_alert_due(

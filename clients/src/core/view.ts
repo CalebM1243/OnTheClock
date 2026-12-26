@@ -363,6 +363,9 @@ export interface AdviceView {
   /** In a league that starts defenders, once the picks left are no more than the open
    * starting spots: "Fill your defenders now: 7 spots open, 7 picks left"; else null. */
   readonly fillDefenders: string | null;
+  /** Every open starting spot is a defender's: that card leads, and the players below
+   * are only for someone who would rather take another. */
+  readonly defendersLead?: true;
 }
 
 export interface PlanView {
@@ -871,7 +874,8 @@ export function estimateSecondsLeft(
   // A keeper league's board already holds the keepers' picks, later rounds included,
   // and theirs are not the picks the clock runs from.
   const upTo = snapshot.onTheClock?.pickNo ?? Number.POSITIVE_INFINITY;
-  const last = snapshot.picks.findLast((pick) => !pick.isKeeper && pick.pickNo < upTo);
+  // Not `findLast`: older iPhones lack it, and the build doesn't translate methods (#1223).
+  const last = snapshot.picks.filter((pick) => !pick.isKeeper && pick.pickNo < upTo).at(-1);
   const startText =
     last === undefined ? snapshot.context.startTime : (last.pickedAt ?? last.observedAt);
   if (startText === null || startText === undefined) return null;
@@ -2290,6 +2294,16 @@ function momentOf(clock: ClockView | null, nowMs: number): AdviceMoment {
   return { nowMs, myTurn: true, turn: clock.turn ?? null, secondsLeft: clock.secondsLeft };
 }
 
+const RATHER = "If you'd rather take someone else";
+
+/** Every open starting spot is a defender's: that card leads. With a spot open for anyone
+ * else, or at an auction, the best pick leads as ever. */
+function defendersFirst(view: AdviceView): AdviceView {
+  if (view.auction !== null) return view;
+  const title = view.pending || view.connectionLost ? view.title : RATHER;
+  return { ...view, title, defendersLead: true };
+}
+
 /** What a league that starts defenders adds to the advice: the one line that we don't
  * rate them and, late in the draft, the card that says to fill those spots. A league that
  * starts none gets its view back untouched. */
@@ -2317,7 +2331,8 @@ function withDefenders(
       : picksLeft === 1
         ? "1 pick left"
         : `${picksLeft} picks left`;
-  return { ...view, notes, fillDefenders: `Fill your defenders now: ${spots}, ${left}` };
+  const filled = { ...view, notes, fillDefenders: `Fill your defenders now: ${spots}, ${left}` };
+  return open < team.openStarters ? filled : defendersFirst(filled);
 }
 
 function adviceView(

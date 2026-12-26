@@ -5,7 +5,7 @@ import type { IconName } from "../site/Icon";
 import { lineupTab, tradeTab, waiversTab } from "./later-tabs";
 import { MORE, type MoreId } from "./more-meta";
 import { MorePage } from "./more-loader";
-import type { Play } from "./play";
+import { SOME_MOVES, type NoMoves, type Play } from "./play";
 import { thisWeekTab } from "./ThisWeek";
 import type { LeagueTab } from "./types";
 
@@ -84,11 +84,13 @@ const withoutRegret = (group: MoreGroup): MoreGroup => ({
   items: group.items.filter((item) => item.tab.id !== "regret"),
 });
 
+const BEST_BALL_MANAGERS = "Each manager's trades and pickups.";
+
 /** The rows of a best ball league: nobody sets a lineup, so none is judged. */
 const withoutLineups = (group: MoreGroup): MoreGroup => ({
   ...group,
   items: withoutRegret(group).items.map((item) =>
-    item.tab.id === "managers" ? { ...item, about: "Each manager's trades and pickups." } : item,
+    item.tab.id === "managers" ? { ...item, about: BEST_BALL_MANAGERS } : item,
   ),
 });
 
@@ -118,10 +120,53 @@ const DYNASTY_ROSTER: MoreGroup["items"][number] = {
   icon: "clock",
 };
 
+type Row = MoreGroup["items"][number];
+
+/** A row as it reads in a league whose season can hold no trade, no pickup or neither;
+ * `null`: the page could never hold anything, so the row goes (issue #1743). The tab ids
+ * stay in {@link TABS}, so an old link still opens the page. */
+function withoutMoves(item: Row, no: NoMoves): Row | null {
+  const neither = no.trades && no.pickups;
+  switch (item.page) {
+    case "whatif":
+      return no.trades ? null : item;
+    case "moves":
+      if (neither) return null;
+      if (no.trades) return { ...item, about: "Every pickup, graded." };
+      return no.pickups ? { ...item, about: "Every trade, graded." } : item;
+    case "managers":
+      if (!neither) return item;
+      // Best ball's row is about trades and pickups only: with neither it says nothing.
+      return item.about === BEST_BALL_MANAGERS
+        ? null
+        : { ...item, about: "Each manager's lineup skill." };
+    case "recap":
+      if (neither) return { ...item, about: "Awards: champion, luckiest team, draft steal." };
+      if (no.trades) return { ...item, about: "Awards: best pickup, most active manager." };
+      return no.pickups ? { ...item, about: "Awards: best trade, most active manager." } : item;
+    default:
+      return item;
+  }
+}
+
 /** {@link moreGroups} with a dynasty league's roster first: the pages under it count one
- * season, and it keeps its players for years. */
-export function moreRows(play: Play | null, dynasty: boolean): readonly MoreGroup[] {
-  const kept = moreGroups(play);
+ * season, and it keeps its players for years. `no`: what the league's season can never
+ * hold; a page about nothing else is left out. */
+export function moreRows(
+  play: Play | null,
+  dynasty: boolean,
+  no: NoMoves = SOME_MOVES,
+): readonly MoreGroup[] {
+  const all = moreGroups(play);
+  const kept =
+    no.trades || no.pickups
+      ? all
+          .map((group) => ({
+            ...group,
+            items: group.items.flatMap((item) => withoutMoves(item, no) ?? []),
+          }))
+          .filter((group) => group.items.length > 0)
+      : all;
   // Nothing is added while the league's kind isn't known: the rows would jump.
   if (!dynasty || play === null) return kept;
   return [{ title: "Your players", items: [DYNASTY_ROSTER] }, ...kept];

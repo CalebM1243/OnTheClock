@@ -14,3 +14,27 @@ export function playIn(body: unknown): Play {
   if (said.bestBall !== true) return "usual";
   return said.nothingToDecide === true ? "settled" : "best";
 }
+
+/** What can never be in a league's season: the commissioner has it switched off, and none was
+ * made before the switch (issue #1743). A page about it has nothing to hold. */
+export interface NoMoves {
+  readonly trades: boolean;
+  readonly pickups: boolean;
+}
+
+export const SOME_MOVES: NoMoves = { trades: false, pickups: false };
+
+/** That, in a league's format answer. Off alone is not enough: a switch thrown in midseason
+ * leaves real history, and an answer that can't say whether any was made hides nothing. */
+export function noMovesIn(body: unknown): NoMoves {
+  const said = (body ?? {}) as {
+    readonly tradesOff?: unknown;
+    readonly tradesMade?: unknown;
+    readonly addsOff?: unknown;
+    readonly addsMade?: unknown;
+  };
+  return {
+    trades: said.tradesOff === true && said.tradesMade === false,
+    pickups: said.addsOff === true && said.addsMade === false,
+  };
+}

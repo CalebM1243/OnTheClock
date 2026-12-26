@@ -586,3 +586,14 @@ def test_a_name_that_ends_with_a_full_stop_gets_no_second_one(store: PushStore) 
     world = lonely(store, _answer([_mv("Tyrone Tracy Jr.")]))
     world.run_to(EARLY)
     assert world.bodies == [f"{STUCK}. Add free agent Tyrone Tracy Jr."]
+
+
+def test_a_starter_without_a_team_nobody_covers_is_told_once(store: PushStore) -> None:
+    games = slate(BUF=EARLY, MIA=LATE, **WHOLE_WEEK)
+    world = Sunday(store, games, EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([replace(player("A", "KC", 0.0), team=None)], ["A"])))
+    world.waivers["1"] = _answer([_mv("Now", team="MIA")])
+    world.run_to(LATE)
+    assert world.bodies == [
+        "Player A has no game this week. No one on your bench can fill in. Add free agent Now."
+    ]
