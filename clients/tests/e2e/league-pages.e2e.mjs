@@ -1242,7 +1242,9 @@ async function wakeReadsAgain(browser, base) {
                 });
                 document.dispatchEvent(new Event("visibilitychange"));
             }, state);
-        // The page opened on This week, which read the lineup too; count from here.
+        // The page opened on This week, which read the lineup too; count from here, once
+        // nothing asked for so far is still on its way.
+        await page.waitForLoadState("networkidle");
         const before = reads;
         await setVisibility("hidden");
         ruledOut = true;
