@@ -141,6 +141,7 @@ REPO = Path(__file__).resolve().parents[2]
 ESPN = hc.DAILY[0]
 CAPTURES = hc.DAILY[1]
 AUDIT = hc.DAILY[2]
+MONTHLY = hc.DAILY[-1]
 
 
 def started(workflow_event: str, created: datetime, branch: str = "main") -> dict[str, Any]:
@@ -301,7 +302,8 @@ class Overdue(unittest.TestCase):
             text = (REPO / ".github" / "workflows" / job.workflow).read_text()
             crons = re.findall(r'cron: "([^"]+)"', text)
             self.assertEqual(len(crons), 1, job.workflow)
-            minute, hour, _, month, weekday = crons[0].split()
+            minute, hour, day, month, weekday = crons[0].split()
+            self.assertEqual(day, "*" if job.day is None else str(job.day), job.workflow)
             self.assertEqual((int(minute), int(hour)), (job.minute, job.hour), job.workflow)
             if job.weekday is None:
                 self.assertEqual(weekday, "*", job.workflow)
@@ -329,6 +331,26 @@ class Overdue(unittest.TestCase):
             hc.last_due(CAPTURES, datetime(2027, 1, 1, 20, 0, tzinfo=UTC)),
             datetime(2027, 1, 1, 14, 23, tzinfo=UTC),
         )
+
+    def test_the_monthly_build_is_due_once_a_month_however_late(self) -> None:
+        march = datetime(2027, 3, 3, 11, 41, tzinfo=UTC)
+        due = {
+            march + timedelta(minutes=44): datetime(2027, 2, 3, 11, 41, tzinfo=UTC),
+            march + hc.LATE: march,
+            datetime(2027, 4, 3, 11, 41, tzinfo=UTC): march,
+        }
+        for now, expected in due.items():
+            self.assertEqual(hc.last_due(MONTHLY, now), expected)
+        late = datetime(2027, 3, 25, tzinfo=UTC)
+        february = started("schedule", datetime(2027, 2, 3, 12, tzinfo=UTC))
+        by_hand = started("workflow_dispatch", datetime(2027, 3, 9, tzinfo=UTC))
+        self.assertTrue(hc.is_overdue(MONTHLY, [february], late))
+        self.assertFalse(hc.is_overdue(MONTHLY, [by_hand, february], late))
+
+    def test_every_workflow_with_a_time_is_in_the_table(self) -> None:
+        # deploy.yml's night run is not: its own time check lets only 4 AM through.
+        listed = {job.workflow for job in hc.DAILY} | {hc.WORKFLOW, "deploy.yml"}
+        self.assertEqual(listed, set(hc.scheduled_workflows()))
 
     def test_missed_run_is_overdue(self) -> None:
         now = datetime(2026, 12, 16, 10, 10, tzinfo=UTC)
@@ -359,6 +381,7 @@ class Overdue(unittest.TestCase):
             "reminders.yml": [started("schedule", datetime(2026, 12, 16, 15, 15, tzinfo=UTC))],
             "sleeper-mock.yml": [started("schedule", datetime(2026, 12, 16, 9, 50, tzinfo=UTC))],
             "sleeper-leagues.yml": [started("schedule", datetime(2026, 12, 15, 16, 30, tzinfo=UTC))],
+            "monthly-build.yml": [started("schedule", datetime(2026, 12, 3, 11, 50, tzinfo=UTC))],
         }
         calls: list[tuple[str, str]] = []
 

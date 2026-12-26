@@ -6,7 +6,8 @@ emails the repository's watchers and shows it in its phone app; nothing is paid 
     server_alert.py reminders        # .github/workflows/reminders.yml, daily (#1666)
     server_alert.py test RUN_URL     # server-health.yml, run by hand with "test alarm"
     server_alert.py job NAME failed|ok RUN_URL
-                                     # captures-health, sleeper-leagues and audit (#1665)
+                                     # captures-health, sleeper-leagues, audit and
+                                     # monthly-build (#1665, #1667)
     server_alert.py deploy failed RUN_URL   # .github/workflows/deploy.yml, on failure
     server_alert.py deploy ok RUN_URL       # .github/workflows/deploy.yml, after a deploy
     server_alert.py espn-mock failed|ok|skipped RUN_URL [PROBLEMS_FILE]
@@ -132,6 +133,13 @@ JOBS = {
         "Nobody notices yet. A package the app uses has a known security hole, or the "
         "check could not run.",
         "Start a Claude thread with this issue's link this week.",
+    ),
+    "monthly-build": trouble(
+        "Monthly build",
+        "Nobody notices: the live server is not affected. But the app can't be built any "
+        "more, so no change or repair can go out until this is fixed.",
+        "Start a Claude thread with this issue's link this week, and in any case before the "
+        "next change.",
     ),
 }
 ESPN_UNTESTED = trouble(

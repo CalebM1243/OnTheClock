@@ -30,6 +30,7 @@ notifications.
 | **Daily captures** | `captures-health.yml` failed ([CAPTURES.md](CAPTURES.md)) | the workflow's last job |
 | **Sleeper league pages** | `sleeper-leagues.yml` failed two runs in a row | same |
 | **Package audit** | `audit.yml` failed on main | same |
+| **Monthly build** | `monthly-build.yml` failed. On the 3rd of each month it makes everything a change needs to go out from nothing (no cache, newest base images): the server's image, both test suites, the extension's zip and the deploy tools. GitHub's machines and the base images change also when nobody merges. The live server is not affected, but no change can go out until it is repaired. It deploys nothing | same |
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
 **The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
@@ -131,7 +132,7 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 `deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
 server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft,
 `sleeper-mock-alert` for the nightly Sleeper check (both open only after a second failure
-in a row) and `check-alert`, one for each daily or weekly check. Each is assigned to the
+in a row) and `check-alert`, one for each daily, weekly or monthly check. Each is assigned to the
 repository's owner, and starts with what people notice, then what to do.
 
 - **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
@@ -203,7 +204,7 @@ How it is kept safe:
 - **The other scheduled checks ride along.** Cron skipped those too (on 12-16 the
   nightly ESPN mock's first night never started, and the captures check ran 17 hours
   late). Each link of the chain starts the nightly mock drafts, the daily captures and
-  League pages checks or the weekly dependency audit once if its time passed 45 minutes ago with no run
+  League pages checks, the weekly dependency audit or the monthly build once if its time passed 45 minutes ago with no run
   since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
   equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
 - **Quiet months.** GitHub switches a public repository's scheduled workflows off after
@@ -215,7 +216,7 @@ How it is kept safe:
   on restarts its 60-day count, nor that the chain's own self-started runs keep going
   once the schedule is off. So on **1 August 2027** check by hand (also a step in issue
   #244): in the Actions tab no scheduled workflow says it is disabled, and each has a
-  run in the last two days (the weekly audit: eight days; captures health runs April to
+  run in the last two days (the weekly audit: eight days; the monthly build: a month; captures health runs April to
   January).
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).

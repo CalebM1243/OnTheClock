@@ -67,7 +67,8 @@ a time and memory stays under 0.5 GB.
 ### 1. Install Node.js and the Railway CLI
 
 The deploy script needs [Node.js](https://nodejs.org) 22.6 or newer (Railway's CLI uses
-it to read `.railway/railway.ts`) and the Railway CLI 5.80.5 or newer:
+it to read `.railway/railway.ts`; take 24, as support for 22 ends in April 2027) and the
+Railway CLI 5.80.5 or newer:
 
 ```powershell
 node --version
@@ -346,7 +347,7 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
    12-16 each run left it to the next, and production sat on one commit for over an
    hour). The run's summary says which commit it deployed and why. Only the checks the
    push itself started count: a scheduled check (the Sleeper league pages, the mock
-   drafts, captures health, the weekly audit) attaches to whatever commit is newest on
+   drafts, captures health, the weekly audit, the monthly build) attaches to whatever commit is newest on
    main, and a Sleeper or ESPN that misbehaves must not hold back a finished fix; each
    of those reports its own failure (#981). The server health check's own checks
    (`monitor:`) aren't waited for either, nor are the dependency audit and the store
