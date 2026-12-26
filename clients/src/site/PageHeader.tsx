@@ -49,11 +49,13 @@ export function hereOf(page: SitePage | null): string | null {
   return page === "guide" ? null : (sectionOf(page)?.label ?? null);
 }
 
-/** Whether an upright phone's header, or the group's row of links, already says this title. */
+/** Whether an upright phone's header, or the group's row of links, already says this title.
+ * The row may say it by its last word: "Sheet", marked there, for "Cheat sheet". */
 export function saidAbove(page: SitePage | null, title: string): boolean {
   const pages = sectionOf(page)?.pages ?? [];
   const link = pages.length > 1 ? pages.find((p) => p.page === page)?.label : undefined;
-  return title === hereOf(page) || title === link;
+  if (title === hereOf(page) || title === link) return true;
+  return link !== undefined && title.toLowerCase().endsWith(` ${link.toLowerCase()}`);
 }
 
 /** The mark with our name, or with the section's on an upright phone, and the menu. */

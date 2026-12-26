@@ -1,6 +1,8 @@
 /** The report page's own styles, over the shared site look and the stats page's. */
 export const PROBLEM_CSS = `
-.ots-frame { max-width: 680px; }
+/* The frame is as wide as every other page's (#1308), so the header and the footer stay
+   where they are on the way here; the form keeps a readable width. */
+.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 680px; }
 .otp-form { display: flex; flex-direction: column; gap: var(--ot-space-4); padding: 0; margin: 0; max-width: none; }
 .otp-form label { display: flex; flex-direction: column; gap: var(--ot-space-1); font-weight: 600; }
 .otp-kind { display: flex; flex-direction: column; gap: var(--ot-space-2); border: 0; padding: 0; margin: 0; min-width: 0; }

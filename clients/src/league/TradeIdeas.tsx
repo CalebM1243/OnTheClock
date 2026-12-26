@@ -92,6 +92,13 @@ function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void]
   return [loaded, () => setAttempt((n) => n + 1)];
 }
 
+/** Said before a reason that doesn't say what it is the reason for ("The regular season is
+ * nearly over."). One that names the ideas ("Trade ideas start in week 3") stands alone. */
+export const NO_IDEAS = "No trade ideas right now.";
+export function whyNoIdeas(why: string): string {
+  return /trade ideas/i.test(why) ? why : `${NO_IDEAS} ${why}`;
+}
+
 /** No ideas here (after the deadline, the last weeks, dynasty). They were asked for, so why
  * there are none is said, and the person's open offers still need their answers. */
 function NoIdeas(props: {
@@ -108,7 +115,7 @@ function NoIdeas(props: {
     <div aria-live="polite">
       {typeof why === "string" && (
         <p ref={reason} tabIndex={-1} class="otl-note">
-          {why}
+          {whyNoIdeas(why)}
         </p>
       )}
       {hasOffers(offers) && <OffersPanel state={offers} />}

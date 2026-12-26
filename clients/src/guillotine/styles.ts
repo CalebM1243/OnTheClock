@@ -16,8 +16,6 @@ export const GUILLOTINE_CSS = `
 .otgl-answer .otgl-note { margin: 0; }
 .otgl-guide { display: inline-flex; align-items: center; min-height: 44px; }
 .ot-next .ot-btn { min-height: 44px; }
-/* The same mark as the quiet folds ("About these numbers"), before the words. */
-.ot-next .ot-next-how::before { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin: 0 10px 2px 3px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 .ots-frame .otgl-table { width: 100%; border-collapse: collapse; font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .ots-frame .otgl-table th, .ots-frame .otgl-table td { padding: var(--ot-space-2) 2px; border-top: 1px solid var(--ot-line); text-align: right; letter-spacing: 0; text-transform: none; }
 .ots-frame .otgl-table th:first-child { text-align: left; white-space: nowrap; }
