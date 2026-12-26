@@ -179,7 +179,9 @@ try {
     await own.page.evaluate(async () => {
         const submit = globalThis.document.querySelector("button[type=submit]");
         void globalThis.getComputedStyle(submit).backgroundColor; // starts the fade, if due
-        await Promise.all(submit.getAnimations().map((fade) => fade.finished));
+        // A hidden button's fade may never end: a fade is over well within a second.
+        const faded = Promise.all(submit.getAnimations().map((fade) => fade.finished));
+        await Promise.race([faded, new Promise((done) => setTimeout(done, 1000))]);
     });
     const amber = await background(own.page, ".otd-follow-league");
     const plain = await background(own.page, "button[type=submit]");
