@@ -301,7 +301,7 @@ describe("the page", () => {
     store.setItem("ontheclock.rewind.user.v1", "caleb");
     const fetch = answering({ "/api/v1/rewind/sleeper/drafts": { status: 401, body: {} } });
     render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
-    await screen.findByText(/open to invited users/);
+    await screen.findByText(/Enter your access key to use this page/);
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "k-123" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await waitFor(() => expect(store.getItem("ontheclock.dashboard.v1")).toContain("k-123"));

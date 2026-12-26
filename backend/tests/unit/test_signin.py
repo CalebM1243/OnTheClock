@@ -1071,3 +1071,29 @@ def test_page_text_is_escaped(api: TestClient, google: FakeGoogle) -> None:
     page = api.get("/admin", params={"note": "<script>alert(1)</script>"})
     assert "<script>" not in page.text
     assert re.search(r"&lt;script&gt;", page.text)
+
+
+def test_a_cancelled_sign_in_offers_one_way_back_to_where_it_was_going(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    start = api.get("/auth/google/start", params={"next": "/app/league/"})
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+    done = api.get("/auth/google/callback", params={"state": state, "error": "access_denied"})
+    assert done.text.count('class="button primary"') == 1
+    assert 'href="/auth/google/start?next=%2Fapp%2Fleague%2F">Try again</a>' in done.text
+
+
+def test_a_blocked_cookie_says_what_to_allow_and_leaves_iphones_out_of_it_elsewhere(
+    api: TestClient, google: FakeGoogle
+) -> None:
+    for agent, iphone_line in (("Mozilla/5.0 (Windows NT 10.0)", False), ("iPhone", True)):
+        start = api.get("/auth/google/start")
+        state, code = google.authorize(start.headers["location"])
+        api.cookies.clear()
+        refused = api.get(
+            "/auth/google/callback",
+            params={"state": state, "code": code},
+            headers={"user-agent": agent},
+        )
+        assert "Allow cookies for this site, then try again." in refused.text
+        assert ("On an iPhone" in refused.text) is iphone_line
