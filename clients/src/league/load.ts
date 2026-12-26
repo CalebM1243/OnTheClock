@@ -58,7 +58,7 @@ export const LOAD_TIMEOUT_MS = 30_000;
 export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens then.";
 
 /** What a page says of a league whose season Sleeper's state has moved past. */
-export const SEASON_OVER_TEXT = "This season is over. The look-back pages under More still work.";
+export const SEASON_OVER_TEXT = "This season is over. The pages under More still work.";
 
 /** The start of what the server says of a drafted league before week 1 when it knows the
  * day of the first game ("Your season starts with week 1. The first game is Thursday,

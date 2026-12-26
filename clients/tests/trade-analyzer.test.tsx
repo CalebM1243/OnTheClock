@@ -346,7 +346,7 @@ describe("trade analyzer page", () => {
     );
     await sidesReady();
     // What PlayerPoints.window() counts: the playoffs only once the regular season is over.
-    expect(screen.getByText(/the playoffs,\s+once it\s+is over/)).toBeTruthy();
+    expect(screen.getByText(/in the playoffs\s+once they start/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));

@@ -494,7 +494,7 @@ describe("the alerts card", () => {
         seen={{ storage, key: "espn:1" }}
       />,
     );
-    expect(screen.getByRole("heading", { name: /News alerts/ }).textContent).toContain(
+    expect(screen.getByRole("heading", { name: /Player news/ }).textContent).toContain(
       "3 new since your last visit",
     );
     expect(screen.getByText("−24.6 pts")).toBeTruthy();

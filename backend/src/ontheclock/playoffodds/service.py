@@ -297,7 +297,9 @@ class OddsService:
                 self._client.get_raw(f"/league/{league_id}/winners_bracket"), BRACKET_SECONDS
             )
         except (PlatformUnavailableError, NotFoundError, UnexpectedPayloadError, TimeoutError):
-            note = "The league's own bracket could not be read: it is rebuilt from the seeds."
+            note = (
+                "We couldn't read the league's own bracket, so this one is rebuilt from the seeds."
+            )
         try:
             games, done, ids = games_of(league_season, divisions)
             if through is not None:
@@ -347,7 +349,7 @@ class OddsService:
             )
         except Exception as exc:
             log.info("no lineups for the title odds of league %s: %s", league_id, exc)
-            return {}, "The lineups could not be read: the chances use points so far."
+            return {}, "We couldn't read the lineups, so the chances use points so far."
         if read_week_number != week:
             return {}, "The lineups were read for another week: the chances use points so far."
         return lines, read_note

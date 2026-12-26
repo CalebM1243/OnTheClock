@@ -339,7 +339,7 @@ describe("the recap button", () => {
 });
 
 describe("what a 409 says", () => {
-  const SEASON_OVER = "This league's season ended after week 14. The look-back tabs still work.";
+  const SEASON_OVER = "This league's season ended after week 14. The pages under More still work.";
   const REOPEN =
     "The NFL week has moved on since this league was read: open it on ESPN again (with the extension) to see this week.";
   const BEFORE = "Your season starts with week 1. This page opens then.";

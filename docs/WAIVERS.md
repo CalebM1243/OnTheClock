@@ -1263,7 +1263,7 @@ range is a little wider):
 | Next week only (live Sleeper before) | -0.51 [-0.70, -0.31] |
 | None after this week (live ESPN before) | -0.37 [-0.60, -0.13] |
 
-**News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
+**Player news** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
 page; Sleeper and ESPN alike). Free data only: the injury status in this week's
 projections (or ESPN's snapshot) and Sleeper's trending adds.
 
@@ -1687,7 +1687,7 @@ same thing about weeks nobody has played (#1037).
 ## After the league's last week (issue #813)
 
 Once the league's last week is behind us the waiver and lineup tabs say so in one
-plain sentence ("This league's season ended after week N. The look-back tabs still work.",
+plain sentence ("This league's season ended after week N. The pages under More still work.",
 a 409) instead of advising on week 18, and the phone alerts stay silent. ESPN leagues
 are judged from the schedule (the last week in it) or, when the extension hasn't sent
 one, from ESPN's own week passing the end; Sleeper leagues from `playoff_week_start`

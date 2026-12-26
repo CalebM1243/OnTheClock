@@ -844,6 +844,8 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
                 now={props.now}
                 allOld={pageOld || allOld}
                 suggested={suggested.has(trend.player.playerId)}
+                // A trending player's points count the weeks the moves count.
+                weeks={advice.lastWeek === true ? 1 : advice.moves[0]?.weeks}
               />
             ))}
           </ol>
@@ -859,13 +861,14 @@ function TrendingSource(props: { readonly advice: WaiverAdvice; readonly now: nu
   const age = ageText(trendingAt, props.now);
   return (
     <p>
-      A fast-rising add count is often the first sign of news (an injury ahead of him, a new role).
-      Trending data from Sleeper{age === "" ? "" : `, ${age}`}.
+      When many people add a player at once, it is often the first sign of news: an injury to the
+      man ahead of him, or a new role. The counts are Sleeper's, for the last 24 hours
+      {age === "" ? "" : `, ${age}`}.
     </p>
   );
 }
 
-export function trendWorth(trend: WaiverTrend): string {
+export function trendWorth(trend: WaiverTrend, weeks?: number): string {
   const drop =
     trend.drop !== null
       ? `, dropping ${trend.drop.name}`
@@ -874,7 +877,15 @@ export function trendWorth(trend: WaiverTrend): string {
         : "";
   if (trend.gain <= 0) return "";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
-  return trend.worthClaim ? points : `${points}: not worth a claim yet`;
+  if (trend.worthClaim) return points;
+  const span =
+    weeks === undefined
+      ? "the next weeks"
+      : weeks <= 1
+        ? null
+        : `the next ${weeks.toString()} weeks`;
+  const over = span === null ? "this week" : `over ${span}`;
+  return `+${trend.gain.toFixed(1)} pts for you ${over}${drop}. Not worth a claim yet`;
 }
 
 function TrendItem(props: {
@@ -884,6 +895,8 @@ function TrendItem(props: {
   readonly allOld: boolean;
   /** Already suggested in a move or a defense card above. */
   readonly suggested: boolean;
+  /** How many weeks its points count; unknown without a move. */
+  readonly weeks?: number | undefined;
 }): JSX.Element {
   const { trend } = props;
   return (
@@ -904,9 +917,9 @@ function TrendItem(props: {
           ...limitTags(trend.overLimit, trend.player),
           ...(props.allOld ? [] : oldTags(trend.player, props.now)),
         ]}
-        by={[props.suggested ? "" : trendWorth(trend)]}
+        by={[props.suggested ? "" : trendWorth(trend, props.weeks)]}
         points={trend.adds.toLocaleString("en-US")}
-        span="adds"
+        span="adds today"
       />
     </li>
   );
