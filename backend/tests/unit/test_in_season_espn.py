@@ -521,29 +521,37 @@ def test_the_kicker_and_defense_rows_leave_out_other_leagues(
     assert "(8 seats in 1 leagues)" in text
 
 
-def test_nothing_in_the_row_changes_questions_5_and_7_or_the_props_row(season: lg.Season) -> None:
-    def digest(x: Any) -> str:
-        def norm(v: Any) -> Any:
-            if isinstance(v, float):
-                return round(v, 6)
-            if isinstance(v, dict):
-                return {k: norm(w) for k, w in sorted(v.items())}
-            if isinstance(v, list | tuple):
-                return [norm(w) for w in v]
-            return v
+def _digest(x: Any) -> str:
+    def norm(v: Any) -> Any:
+        if isinstance(v, float):
+            return round(v, 6)
+        if isinstance(v, dict):
+            return {k: norm(w) for k, w in sorted(v.items())}
+        if isinstance(v, list | tuple):
+            return [norm(w) for w in v]
+        return v
 
-        return hashlib.sha256(json.dumps(norm(x), sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(norm(x), sort_keys=True).encode()).hexdigest()
 
+
+# Two tests, not one: each replays a whole league and together they ran into the 30 s
+# limit on a busy runner (26 December). Question 7's half is honest work, 9 s alone with
+# coverage measured, so it also gets more than the usual limit.
+@pytest.mark.timeout(90)
+def test_nothing_in_the_row_changes_questions_5_and_7(season: lg.Season) -> None:
     seven = lg.league_rows(made.league(), season, lg.Scorings(season))
     # the reported-only arm of issue #1845 only adds keys: without them the row is the old one
     for seat in seven["seats"]:
         for saved in ("arms", "starts", "moves"):
             del seat[saved][lg.NO_FORECAST]
-    assert digest(seven) == GOLDEN_QUESTION_7
+    assert _digest(seven) == GOLDEN_QUESTION_7
+
+
+def test_nothing_in_the_row_changes_the_props_row(season: lg.Season) -> None:
     row_731 = sunday_props.league_rows(
         made.league(), season, lg.Scorings(season), _priced(season, STAR, 3.0)
     )
-    assert digest(row_731) == GOLDEN_731
+    assert _digest(row_731) == GOLDEN_731
 
 
 # ------------------------------------------------------------------ the run

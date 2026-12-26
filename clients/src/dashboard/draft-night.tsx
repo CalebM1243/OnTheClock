@@ -12,6 +12,7 @@ import { wasRead, type SleeperLeagueRead } from "../league/draft-state";
 import {
   canTryAgain,
   ESPN_CHOICE_KEY,
+  chosenLeague,
   loadChoice,
   loadPlatform,
   SLEEPER_DOWN,
@@ -30,6 +31,7 @@ import { NO_CONNECTION, OUR_SIDE } from "../site/problem-words";
 import { draftedSinceRead, loadDraftRecord, type DraftRecord } from "./draft-record-store";
 import { DraftRecordCard } from "./DraftRecordCard";
 import { LEAGUE_UNREAD, type ReadLeague } from "./league-draft";
+import type { LoadYahoo, YahooNight } from "./yahoo-night";
 import { LeadCard, OtherDrafts } from "./Lobby";
 import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
@@ -71,6 +73,8 @@ export interface DraftNightProps {
   readonly loadReadings?: ((token: string) => Promise<Readings | undefined>) | undefined;
   /** Reads a league's draft date, spot and settings, and keeps them. */
   readonly loadDay?: LoadDay | undefined;
+  /** Makes the card about the chosen Yahoo league. */
+  readonly loadYahoo?: LoadYahoo | undefined;
   /** The person's ESPN draft that is live now, to follow. */
   readonly live?: JSX.Element | null;
   /** Whether one is live isn't known yet: the card waits, so nothing on it moves for it. */
@@ -240,6 +244,8 @@ function finishedOf(
 ): Finished | null | undefined {
   const platform = loadPlatform(props.storage);
   if (platform === "espn") return espn ? espnFinished(props, espn) : espn;
+  // A Yahoo league's own card says how far it has got (yahoo-night.tsx).
+  if (platform === "yahoo") return null;
   if (chosen === undefined) return undefined;
   const kind = chosen?.state.kind;
   if (props.leagueId === null || (kind !== "drafted" && kind !== "over")) return null;
@@ -520,7 +526,7 @@ export interface DraftNight {
   /** "over": the league's season has ended, so the next draft is what there is to do. */
   readonly stage?: "before" | "after" | "over" | undefined;
   /** Whose league the page is about, for the ESPN sentence. */
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   /** A live ESPN draft is shown inside the card, not above it. */
   readonly holdsLive?: boolean;
   readonly top: JSX.Element | null;
@@ -638,18 +644,20 @@ function readFailure(
     readonly list: Answer<unknown>;
     readonly chosen: Answer<unknown>;
     readonly espn: Answer<unknown>;
+    readonly yahoo: Answer<unknown>;
   },
 ): string | null {
   if (props.unreached === true && !props.ready) {
     return navigator.onLine ? OUR_SIDE : NO_CONNECTION;
   }
   if (platform === "espn") return answers.espn.failed;
+  if (platform === "yahoo") return answers.yahoo.failed;
   return props.leagueId === null ? answers.list.failed : answers.chosen.failed;
 }
 
 /** The saved league's name, as far as this device knows it. */
 function savedName(storage: TextStore, platform: DraftNight["platform"]): string | null {
-  if (platform !== "espn") return loadChoice(storage)?.name ?? null;
+  if (platform !== "espn") return chosenLeague(storage, platform)?.name ?? null;
   const id = chosenEspnLeague(storage);
   return id === null ? null : (keptEspnLeague(storage, id)?.name ?? null);
 }
@@ -741,8 +749,34 @@ function aboutChosen(
 
 /** Whose league the page is about. */
 function siteOf(storage: DraftNightProps["storage"]): DraftNight["platform"] {
-  const kept = loadPlatform(storage);
-  return kept === "yahoo" ? "sleeper" : kept; // no draft night for a Yahoo league yet
+  return loadPlatform(storage);
+}
+
+/** The chosen Yahoo league's card: `undefined` while it is being read, `null` when there is
+ * none (no Yahoo league chosen, or Yahoo leagues are not offered). */
+function useYahoo(props: DraftNightProps, look: number): Answer<YahooNight> {
+  const { storage, loadYahoo, token, ready } = props;
+  const league = chosenLeague(storage, "yahoo");
+  const chosen = loadPlatform(storage) === "yahoo" && league !== null;
+  const read =
+    chosen && loadYahoo !== undefined && ready
+      ? () => loadYahoo(league.leagueId, league.name, token)
+      : null;
+  return useAnswer(read, [league?.leagueId, loadYahoo, token, ready], look);
+}
+
+/** The page about the chosen Yahoo league; `null` when the page isn't about one. */
+function yahooPage(
+  props: DraftNightProps,
+  found: YahooNight | null | undefined,
+): DraftNight | null {
+  if (loadPlatform(props.storage) !== "yahoo") return null;
+  if (found === undefined || (!props.ready && props.expecting === true)) {
+    return whileReading(props, "yahoo");
+  }
+  if (found === null) return null;
+  const { stage, top } = found;
+  return { kind: "lobby", platform: "yahoo", stage, top };
 }
 
 /** The chosen league's own card: before its draft, or after it (or after its season). */
@@ -770,6 +804,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     list: useLeagueList(props, look),
     chosen: useChosen(props, look),
     espn: useEspnLeague(props, look),
+    yahoo: useYahoo(props, look),
   };
   const list = answers.list.value;
   const chosen = answers.chosen.value;
@@ -802,7 +837,8 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
   }
   const pending = [waits ? undefined : null, list, finished].includes(undefined);
   const elsewhere = mayNameAnother(props, list, first);
-  const about = stillReading(props, platform, pending, elsewhere);
+  const about =
+    yahooPage(props, answers.yahoo.value) ?? stillReading(props, platform, pending, elsewhere);
   if (about !== null) return about;
   const top = aboutChosen(
     props,

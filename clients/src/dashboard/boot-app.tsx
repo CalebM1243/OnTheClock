@@ -21,6 +21,7 @@ import { DASHBOARD_CSS } from "./styles";
 import { mountPage } from "../site/Guard";
 import { watchedFetch } from "./watched-fetch";
 import { browserStore } from "../site/browser-store";
+import type { LoadYahoo } from "./yahoo-night";
 
 /** Who is signed in. The session is an HttpOnly cookie: this page never sees it. */
 async function loadAccount(): Promise<Account> {
@@ -53,6 +54,21 @@ function addStyles(): void {
   last.textContent = SITE_NAV_CSS + TAP_CSS;
   document.head.append(style, panel, last);
 }
+
+const loadYahoo: LoadYahoo = (leagueId, name, token) =>
+  import("./yahoo-night").then(({ readYahooNight }) =>
+    readYahooNight(
+      {
+        fetch: (url, init) => fetch(url, init),
+        serverUrl: location.origin,
+        token,
+        storage: browserStore(),
+        now: Date.now,
+      },
+      leagueId,
+      name,
+    ),
+  );
 
 /** A draft reminder tapped for an ESPN league names it after the `#`. */
 const followTap = (): Promise<void> =>
@@ -115,6 +131,7 @@ function openApp(host: HTMLElement): void {
             }),
           )
         }
+        loadYahoo={loadYahoo}
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>

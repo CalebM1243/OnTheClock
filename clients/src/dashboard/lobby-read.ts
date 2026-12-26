@@ -15,7 +15,7 @@ import type { TextStore } from "./remembered";
 
 /** The league whose draft is next. */
 export interface NextLeague {
-  readonly platform: "sleeper" | "espn";
+  readonly platform: "sleeper" | "espn" | "yahoo";
   readonly leagueId: string;
   readonly name: string;
   /** The draft to open; null for ESPN's (it opens itself) or when Sleeper names none. */
