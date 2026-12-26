@@ -382,13 +382,18 @@ async def test_a_league_is_practiced_in_its_board_order_with_its_names(
     names = {m.slot: m.name for m in mates}
     assert names[9] == YOU
     assert [m.name for m in mates].count(YOU) == 1
-    assert names[6] == "Team 6"  # roster 12, nobody's: named by its board column
-    assert names[1] == teams["9"]
+    assert names[6] == teams["12"]  # nobody's
+    assert names[1] == draft.context.manager("9").name
+    # The advice and the report beside the page call every other team the same.
+    managers = {m.draft_slot: m.name for m in draft.context.managers}
+    assert {s: n for s, n in managers.items() if s != 9} == {
+        s: n for s, n in names.items() if s != 9
+    }
     assert all(r.team == names[r.pick_no] for r in view.recent)
     assert NO_STYLES in view.notes
 
 
-@pytest.mark.parametrize(("spot", "named"), [(2, None), (6, "Team 9")])
+@pytest.mark.parametrize(("spot", "named"), [(2, None), (6, "Team 12")])
 async def test_a_league_practice_from_another_spot_swaps_two_teams(
     fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, spot: int, named: str | None
 ) -> None:
@@ -403,8 +408,7 @@ async def test_a_league_practice_from_another_spot_swaps_two_teams(
     )
     view = await draft.view()
     after = {m.slot: m.name for m in view.leaguemates}
-    # The other team takes the person's old spot; a team with no name of its own is
-    # called by the spot it now has.
+    # The other team takes the person's old spot and keeps its name.
     other = named or before[spot]
     assert view.slot == spot
     assert view.picks_made == spot - 1
@@ -715,3 +719,26 @@ async def test_a_draft_longer_than_the_player_list_is_refused_at_the_start(draft
     with pytest.raises(PracticeError, match="enough players"):
         await held.create(long, owner="me", client="me")
     assert held.get(before.draft_id) is before
+
+
+async def test_a_team_is_called_the_same_by_the_page_and_the_advice(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    held = drafts(sleeper=sleeper_client)
+    draft = await held.create(
+        PracticeSettings(sleeper_league=LEAGUE, team="5"), owner=None, client="c"
+    )
+    context = draft.context
+    # The list to choose your team from goes by username: the page finds yours by it.
+    users = {
+        u["user_id"]: u["display_name"] for u in fake_sleeper.responses[f"/league/{LEAGUE}/users"]
+    }
+    teams = dict(await held.peek_league(LEAGUE))
+    for m in context.managers:
+        if m.user_id is not None:
+            assert teams[m.platform_id] == users[m.user_id]
+    shown = {mate.slot: mate.name for mate in (await draft.view()).leaguemates}
+    others = [m for m in context.managers if m.platform_id != "5"]
+    assert [shown[m.draft_slot or 0] for m in others] == [m.name for m in others]
+    assert any(m.team_name and teams[m.platform_id] != m.team_name for m in others)

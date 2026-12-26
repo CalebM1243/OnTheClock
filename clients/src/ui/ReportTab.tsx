@@ -304,7 +304,7 @@ function TeamLine({ row, counts }: { readonly row: ReportTeamRow; readonly count
         <Grade row={row} />
         <span class="otc-report-name">
           {row.name}
-          {row.mine ? <span class="otc-badge">You</span> : null}
+          {row.mine && row.name !== "You" ? <span class="otc-badge">You</span> : null}
         </span>
         <span class="otc-report-stat num">
           <span class="otc-sr">

@@ -44,6 +44,7 @@ import { useHeadingAfter } from "./place";
 import { useSender } from "./sender";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { askAccountAgain } from "../site/account-probe";
+import type { LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
@@ -542,6 +543,18 @@ function ResumeTrouble(props: {
   );
 }
 
+/** A link named a league that "Your league" is not: nothing on this page knows its spot. */
+function isAnother(
+  named: { readonly league: string | null; readonly espn: string | null },
+  { source }: LeagueSetup,
+): boolean {
+  const own = "id" in source ? source.id : null;
+  const id = named.league ?? named.espn;
+  return (
+    id !== null && (own !== id || source.kind !== (named.league === null ? "espn" : "sleeper"))
+  );
+}
+
 /** The first screen: the league to practice in (and, after a lost by-hand draft, the offer
  * to start it again). */
 function SetupScreen(props: {
@@ -608,7 +621,9 @@ function SetupScreen(props: {
           </>
         )}
         {props.keyForm}
-        {props.hideForm === true ? null : <SpotBoard setup={setup} offer={spot} />}
+        {props.hideForm === true || (spot === null && isAnother(props, setup)) ? null : (
+          <SpotBoard setup={setup} offer={spot} />
+        )}
       </div>
       <SiteFooter />
     </div>

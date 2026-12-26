@@ -323,7 +323,12 @@ async def read_sleeper_league(
             "draft_id": draft_id,
             "season": season,
             "status": DraftStatus.DRAFTING,
-            "league_kind": LeagueKind.REDRAFT,
+            # Nobody is timed here: the league's own clock would run out with nothing behind it.
+            "settings": read.settings.model_copy(update={"pick_timer_seconds": None}),
+            # A guillotine league has no playoffs: its report must not show any odds.
+            "league_kind": LeagueKind.GUILLOTINE
+            if read.league_kind is LeagueKind.GUILLOTINE
+            else LeagueKind.REDRAFT,
             "keepers": (),
             "traded_picks": (),
             "start_time": None,

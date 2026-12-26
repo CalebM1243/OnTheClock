@@ -245,6 +245,23 @@ async def test_a_dynasty_league_cant_be_practiced(
         await read(sleeper_client)
 
 
+async def test_a_league_s_own_pick_clock_is_left_out(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    assert league_draft(fake_sleeper)["settings"]["pick_timer"] == 90
+    assert (await read(sleeper_client)).settings.pick_timer_seconds is None
+
+
+async def test_a_guillotine_league_keeps_its_kind_so_no_playoff_odds_are_shown(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    assert (await read(sleeper_client)).league_kind is LeagueKind.REDRAFT
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 3
+    assert (await read(sleeper_client)).league_kind is LeagueKind.GUILLOTINE
+
+
 async def test_a_league_whose_settings_cant_be_read_is_refused(
     fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
 ) -> None:
