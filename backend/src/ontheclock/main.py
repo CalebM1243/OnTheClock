@@ -585,6 +585,14 @@ def create_app(
     practice.add_coded_errors(app)
     handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
+    _add_pages(app, settings, listing)
+    _add_healthz(app, settings)
+
+    return app
+
+
+def _add_pages(app: FastAPI, settings: Settings, listing: SearchListing) -> None:
+    """The dashboard's files, where this server has them."""
     if settings.dashboard_dir is not None:
         web.mount_dashboard(
             app,
@@ -595,10 +603,6 @@ def create_app(
             settings.earlier_assets_dir,
             forget_after_days=settings.forget_after_days,
         )
-
-    _add_healthz(app, settings)
-
-    return app
 
 
 def _warn_if_closed(settings: Settings) -> None:

@@ -193,6 +193,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /espn/leagues/{league_id}/share",
         "GET /practice/espn-leagues",
         "GET /sleeper/leagues/{league_id}/last-week",
+        "GET /sleeper/leagues/{league_id}/pictures",
     ),
     **_not(
         "the account and its settings",
