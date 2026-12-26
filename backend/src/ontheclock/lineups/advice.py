@@ -1060,7 +1060,12 @@ def _scoreboard(
         return None
 
     def left(lineup: Sequence[str]) -> tuple[str, ...]:
-        return tuple(p for p in lineup if full.left(p).mean > 0.0 and p not in live.finished)
+        return tuple(
+            p
+            for p in lineup
+            if p not in live.finished
+            and (full.left(p).mean > 0.0 or (p in live.pending and p not in full.week.players))
+        )
 
     mine_left = left(mine)
     theirs_left = () if theirs is None else left(theirs)
