@@ -32,4 +32,15 @@ export const REGRET_CSS = `
 }
 .otb-empty { background: var(--ot-inset); border-radius: var(--ot-radius-sm); }
 .otb-lost { outline: 2px solid var(--ot-text); outline-offset: -2px; }
+/* One column: a costly week's players beside their words, not over them. */
+@media (max-width: 899.98px) {
+  .otb-swap { margin-top: var(--ot-space-1); }
+  .otb-arrow { margin-top: 32px; }
+  .otb-faces { grid-template-columns: 1fr; gap: 0; margin: 0; }
+  .otb-faces > li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--ot-space-2); padding: 2px 0; }
+  .otb-faces > li > :first-child { grid-row: 1 / span 2; align-self: center; }
+  .otb-faces .op-lead { margin: 0; }
+  .otb-name { align-self: end; }
+  .otb-faces > .otb-nobody { display: flex; }
+}
 `;
