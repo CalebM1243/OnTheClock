@@ -50,6 +50,8 @@ export const ALL_LEAGUES_CSS = `
 .ots-card .ola-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ola-again { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-base); }
 .ola-wait { display: flex; flex-direction: row; align-items: flex-start; gap: var(--ot-space-3); min-height: 100px; }
+/* Held at the height the card had on the last visit: a low card's shapes are cut, not the card made taller. */
+.ola-card[data-held] > .ola-wait { min-height: 0; overflow: hidden; }
 .ola-check { align-self: flex-start; }
 .ola-other { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); }
 .ola-other > .ots-card { width: 100%; box-sizing: border-box; }

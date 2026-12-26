@@ -155,7 +155,7 @@ function renewed(league: MyLeague, active: readonly MyLeague[]): boolean {
 
 function OpenCards(
   props: Server &
-    Pick<AllLeaguesProps, "now" | "onOpen"> & {
+    Pick<AllLeaguesProps, "now" | "onOpen" | "storage"> & {
       readonly leagues: readonly MyLeague[];
       /** No other league to look at: a line above says so. */
       readonly alone: boolean;
@@ -169,7 +169,8 @@ function OpenCards(
   const { finishOf, waiting } = useFinishes(props, byName);
   const titles = byName.filter((league) => wonIt(finishOf(league)));
   const best = [...titles, ...byName.filter((league) => !titles.includes(league))];
-  const shown = useOrder(byName, best, !byName.some(waiting));
+  const settled = !byName.some(waiting);
+  const { shown } = useOrder(byName, best, settled, props.storage, "finished");
   return (
     <>
       {props.alone && <p class="ola-sum">{aloneText(shown)}</p>}
