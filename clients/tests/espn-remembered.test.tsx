@@ -196,7 +196,7 @@ describe("after the read is dropped", () => {
     const store = new Store();
     listed(store, league());
     chooser(store);
-    await waitFor(() => screen.getByText(/The last ESPN read has expired: open your league/));
+    await waitFor(() => screen.getByText(/What we read from ESPN has expired: open your league/));
     expect(screen.queryByText(/No ESPN league yet/)).toBeNull();
   });
 

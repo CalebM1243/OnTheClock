@@ -21,10 +21,8 @@ page) shares one look, defined in `clients/src/site/`:
   is 48 px high on a phone held sideways. The League page shows the league's name at the top
   right, which opens the league choice.
 - `SiteFooter` (in `SiteNav.tsx`, list `SITE_FOOTER`): Dynasty trades, Account, Privacy, Terms,
-  last in every page's frame; hidden when printing. The guide, privacy and terms pages have no
-  script (their security policy allows none), so they carry the same menu, bar and footer as
-  plain HTML.
-  `tests/static-menu.test.ts` compares those links with `SITE_PAGES` and `SITE_FOOTER`, and
+  last in every page's frame; hidden when printing. The guide, privacy and terms pages get
+  the same menu, bar and footer from the build (below), and
   `tests/e2e/site-frame.e2e.mjs` opens every page and checks menu, footer and header height.
 
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
@@ -32,9 +30,12 @@ extension puts it in a shadow root; the values match the tokens.
 
 ## Guide, Privacy and Terms
 
-These three pages are plain HTML with no script, so they carry their own copy of the site header
-and footer. `tests/static-menu.test.ts` compares their menu, logo and name with the app's; the
-build (`scripts/static-pages-plugin.mjs`) removes their comments and indentation.
+These three pages are plain HTML that reads without script. The build draws the app's own header
+and footer into them (`scripts/site-chrome-plugin.mjs`, from `src/site/chrome.tsx`), and one small
+script (`src/site/chrome-main.tsx`) draws them again for the light and dark switch and the Account
+dot. `tests/plain-pages.test.ts` checks them; the build (`scripts/static-pages-plugin.mjs`) also
+removes their comments and indentation. Words follow [WORDS.md](WORDS.md), which
+`tests/one-voice.test.ts` checks on every page.
 
 ## Page top
 

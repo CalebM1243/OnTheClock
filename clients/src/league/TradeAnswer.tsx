@@ -107,9 +107,9 @@ function Trust(props: {
         Estimate, not a promise, and not advice on whether to accept. Each team's number is the
         change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
         {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
-        often as their projections say and fills open spots from the waiver wire, so a player who
-        would not start for a team adds nothing to it. Playoff odds are not shown. The points shown
-        are scaled to what the lineup gap really brought on past trades.
+        often as their projections say and fills open spots with pickups, so a player who would not
+        start for a team adds nothing to it. Playoff odds are not shown. The points shown are scaled
+        to what the lineup gap really brought on past trades.
         {analysis.byesKnown && " Byes are in the numbers (from the season's schedule)."}
       </p>
       {judged && (

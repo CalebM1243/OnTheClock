@@ -1,8 +1,8 @@
 /** The mark and the name together, in the headline font, with the name's capitals about as
  * tall as the mark (#1511). The name has a fixed width (3.3em is "Handcuff" in Barlow
  * Condensed 700, and the stand-in face is a little narrower), so nothing moves when the
- * headline font arrives. The guide, privacy and terms pages run no script and copy it by
- * hand. */
+ * headline font arrives. The guide, privacy and terms pages get it from here
+ * too (site/chrome.tsx). */
 import type { JSX } from "preact";
 
 import { Logo } from "../ui/common";

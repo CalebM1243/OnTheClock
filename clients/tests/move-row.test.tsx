@@ -241,7 +241,7 @@ describe("a player's injury status", () => {
     expect(grey).toContain("RB KC Questionable 4.6 pts, 7.2 if he plays");
     cleanup();
     const roster = [...waivers().querySelectorAll(".otl-rows .op-meta")].map(text);
-    expect(roster[0]).toBe("WR KC Questionable 7.2 if he plays new since your ESPN read");
+    expect(roster[0]).toBe("WR KC Questionable 7.2 if he plays new since we read ESPN");
   });
 });
 

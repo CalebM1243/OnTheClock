@@ -116,7 +116,7 @@ describe("the form", () => {
     expect(screen.getByText("0 / 2,000")).toBeTruthy();
     write("héllo");
     expect(screen.getByText("5 / 2,000")).toBeTruthy();
-    expect(screen.getByText("Please leave out other people's names.")).toBeTruthy();
+    expect(screen.getByText("Leave out other people's names.")).toBeTruthy();
   });
 
   it("can't be sent empty", async () => {
@@ -326,7 +326,7 @@ describe("when it goes wrong", () => {
   it.each([
     [
       { status: 422, body: { detail: [{ loc: ["text"], msg: "x", type: "y" }] } },
-      /check what you wrote/,
+      /Check what you wrote/,
     ],
     [{ status: 413, body: null }, /too big/],
     [

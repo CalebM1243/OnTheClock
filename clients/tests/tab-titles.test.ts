@@ -20,7 +20,7 @@ const FRONT_PAGE = join(SRC, "dashboard", "index.html");
 
 describe("tab titles", () => {
   it("builds 'Page · Handcuff', and names both when one page sits inside another", () => {
-    expect(pageTitle("Prep board")).toBe("Prep board · Handcuff");
+    expect(pageTitle("Board")).toBe("Board · Handcuff");
     expect(pageTitle("Lineup", "League")).toBe("Lineup · League · Handcuff");
     expect(PRODUCT_NAME).toBe("Handcuff");
   });

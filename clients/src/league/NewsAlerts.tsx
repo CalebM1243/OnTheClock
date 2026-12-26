@@ -98,7 +98,7 @@ export function AlertsSection(props: {
   return (
     <section class="ots-card otl-alerts" aria-labelledby="otl-alerts-title">
       <h2 id="otl-alerts-title">
-        News alerts{" "}
+        Player news{" "}
         {fresh > 0 && <span class="otl-new-count">{fresh} new since your last visit</span>}
       </h2>
       <ul class="otl-jobs otl-alert-list">

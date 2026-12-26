@@ -1538,8 +1538,10 @@ function OddsTable(props: {
       >
         <div class="otc-row-head otc-label" role="row">
           <span role="columnheader">Player</span>
-          <span role="columnheader" class="otc-right">
-            ADP
+          <span role="columnheader" class="otc-right" aria-label="Avg pick">
+            Avg
+            <br />
+            pick
           </span>
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>

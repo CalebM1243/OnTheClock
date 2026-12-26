@@ -358,7 +358,7 @@ describe("what stands where", () => {
   it("puts player news above the moves only when there is some", () => {
     const newsIn = (alerts: WaiverAdvice["alerts"]): string[] => {
       waiversPage({ alerts });
-      return [...columnOf("Also checked"), ...columnOf("News alerts")];
+      return [...columnOf("Also checked"), ...columnOf("Player news")];
     };
     expect(newsIn([])).toEqual(["otl-wv-right"]);
     const alert: WaiverAdvice["alerts"][number] = {

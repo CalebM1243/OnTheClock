@@ -297,7 +297,7 @@ describe("a seat found by the page is looked for again when the draft is opened"
     expect(saved(store).looked).toEqual([DRAFT]);
     await waitFor(() => expect(clients).toHaveLength(2));
     expect(last().options.hello).toMatchObject({ slot: 9 });
-    expect(await screen.findByText("Your seat changed from 7 to 9 in Sleeper.")).toBeTruthy();
+    expect(await screen.findByText("Your draft spot changed from 7 to 9 in Sleeper.")).toBeTruthy();
     expect(screen.queryByText("Finding your team…")).toBeNull();
     expect(readLeague).toHaveBeenCalledTimes(1);
   });
@@ -365,7 +365,7 @@ describe("a seat found by the page is looked for again when the draft is opened"
   const moved = async (store: Store) => {
     const shown = show(() => Promise.resolve(read(9)), { store });
     shown.last().feed();
-    await screen.findByText("Your seat changed from 7 to 9 in Sleeper.");
+    await screen.findByText("Your draft spot changed from 7 to 9 in Sleeper.");
     return shown;
   };
 

@@ -1,7 +1,7 @@
 // Every page of the built site has the same one-line header with the menu, and the same
 // footer, on a phone and on a desktop. Pages with a script build both with the shared
-// `PageHeader`/`SiteFooter`; the guide, privacy and terms pages have none (their security
-// policy allows no script) and carry the same links as plain HTML.
+// `PageHeader`/`SiteFooter`; the build draws the same two into the guide, privacy
+// and terms pages, which read without script.
 //
 //   npm run build:dashboard && node tests/e2e/site-frame.e2e.mjs
 //

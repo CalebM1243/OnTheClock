@@ -35,7 +35,7 @@ describe("which trouble passes by itself", () => {
     ["Sleeper isn't answering right now. Try again in a minute.", true],
     ["Something went wrong on our side. Try again in a minute. (500)", false],
     [OUR_SIDE, false],
-    ["Too many requests. Wait a minute.", false],
+    ["Too many tries. Wait a minute, then try again.", false],
   ])("%s: %s", (message, yes) => {
     expect(passes(message)).toBe(yes);
   });

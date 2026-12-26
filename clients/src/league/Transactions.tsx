@@ -269,7 +269,7 @@ function TradesSection(props: {
           what they really scored that week. A bench player's one huge week doesn't count for a
           lineup nobody would have set, and the roster without the trade is cut to the real roster's
           size. Three bad players for one star still favors the star's team. Open spots count as a
-          replacement-level pickup.
+          free pickup.
         </p>
       </More>
     </section>
