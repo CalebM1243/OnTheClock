@@ -98,7 +98,7 @@ try {
         .click();
     await bar(second).getByText("Two League").first().waitFor();
 
-    asked.length = 0;
+    // The tab may have its moves already (Lineup reads them too), so earlier reads count.
     await first.bringToFront();
     await first.getByText("Waivers", { exact: true }).first().click();
     await first.getByRole("heading", { name: /waiver moves/ }).waitFor();

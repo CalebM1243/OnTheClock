@@ -69,11 +69,14 @@ describe("the pictures", () => {
       expect(file(`icons/icon-${size}.png`).equals(appIconPng(size)), String(size)).toBe(true);
     expect(file("icons/icon-maskable-512.png").equals(maskableIconPng())).toBe(true);
     expect(file("icons/badge-96.png").equals(badgePng())).toBe(true);
-    for (const screen of SCREENS)
-      for (const mode of SPLASH_MODES) {
-        const name = splashName(screen, mode);
-        expect(file(name).equals(splashPng(screen, mode)), name).toBe(true);
-      }
+  });
+
+  // One test a picture: drawing them all takes longer than one test may on a busy machine.
+  const splashes = SCREENS.flatMap((screen) =>
+    SPLASH_MODES.map((mode) => ({ screen, mode, name: splashName(screen, mode) })),
+  );
+  it.each(splashes)("opens on $name as the code draws it", ({ screen, mode, name }) => {
+    expect(file(name).equals(splashPng(screen, mode))).toBe(true);
   });
 
   it("fill the whole square: a phone would paint a see-through corner black", () => {
