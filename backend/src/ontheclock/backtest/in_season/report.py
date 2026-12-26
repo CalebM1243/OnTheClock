@@ -173,9 +173,14 @@ def _ideas(
     return leagues, players, mine
 
 
-def _gain(rows: Sequence[Mapping[str, Any]], weights: str, key: str) -> rg.Estimate:
+def _gain(
+    rows: Sequence[Mapping[str, Any]], weights: str, key: str, *, weigh: str = rg.MEAN
+) -> rg.Estimate:
+    """The mean gain of one kind of trade. An idea is about one a league and its pair of
+    players nearly always its own, so a row is weighed by the mean of its two players'
+    draws (issue #1867); ``weigh=rg.PRODUCT`` is the range printed before, kept beside it."""
     leagues, players, mine = _ideas(rows, weights, key)
-    return rg.resampled(leagues, players, rg.mean(np.array(mine)))
+    return rg.resampled(leagues, players, rg.mean(np.array(mine)), weigh=weigh)
 
 
 def _over_random(rows: Sequence[Mapping[str, Any]]) -> rg.Estimate:
@@ -191,7 +196,7 @@ def _over_random(rows: Sequence[Mapping[str, Any]]) -> rg.Estimate:
             return math.nan
         return float(a @ values / a.sum() - b @ values / b.sum())
 
-    return rg.resampled(ideas[0] + others[0], ideas[1] + others[1], statistic)
+    return rg.resampled(ideas[0] + others[0], ideas[1] + others[1], statistic, weigh=rg.MEAN)
 
 
 def question_2(rows: Sequence[Mapping[str, Any]]) -> Question:
@@ -203,6 +208,11 @@ def question_2(rows: Sequence[Mapping[str, Any]]) -> Question:
     offered = len(_ideas(rows, VERDICT, "idea")[0])
     notes = [
         f"team-weeks {looked}, with a suggestion {offered}",
+        "the range as printed before 26 December 2026 (a row weighed by the product of its "
+        "two players' draws, about twice too wide), deciding nothing: "
+        f"{_gain(rows, VERDICT, 'idea', weigh=rg.PRODUCT).text()}",
+        "the dummy's range that old way, deciding nothing: "
+        f"{_gain(rows, VERDICT, 'dummy', weigh=rg.PRODUCT).text()}",
         f"mean only, your gain over a random trade that looks as real: {over.text()}",
     ]
     if over.value < 0:

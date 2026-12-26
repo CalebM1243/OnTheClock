@@ -732,6 +732,117 @@ def test_question_2_passes_on_its_own_gain_and_only_names_the_random_trade() -> 
     assert not empty.passed
 
 
+# ------------------------------------------------- question 2's range (issue #1867)
+
+
+def _own_rows(count: int = 400) -> tuple[list[str], list[tuple[str, str]], np.ndarray]:
+    """Rows that share no league and no player."""
+    values = np.random.default_rng(3).normal(1.0, 5.0, count)
+    return (
+        [f"l{n}" for n in range(count)],
+        [(f"g{n}", f"t{n}") for n in range(count)],
+        values,
+    )
+
+
+def test_the_mean_of_two_players_gives_rows_of_their_own_about_their_plain_error() -> None:
+    leagues, players, values = _own_rows()
+    plain = float(values.std(ddof=1) / math.sqrt(len(values)))
+    mean = rg.resampled(leagues, players, rg.mean(values), weigh=rg.MEAN)
+    product = rg.resampled(leagues, players, rg.mean(values))
+    # A row's weight is its league's draw (variance 1) times the mean of two players' draws
+    # (variance 1/2): the weight's variance is 2 * 1.5 - 1 = 2, so root 2 times the plain
+    # error. The product's is 2 * 2 * 2 - 1 = 7: root 7, the same luck three times over.
+    assert 0.85 < mean.spread / (plain * math.sqrt(2)) < 1.15
+    assert 0.85 < product.spread / (plain * math.sqrt(7)) < 1.15
+    assert mean.value == product.value == pytest.approx(float(values.mean()))
+    assert mean.low < mean.value < mean.high
+
+
+def test_rows_that_share_one_player_keep_a_wide_range_under_the_mean() -> None:
+    leagues, players, values = _own_rows()
+    own = rg.resampled(leagues, players, rg.mean(values), weigh=rg.MEAN)
+    # two stars decide half of the rows each, with gains of their own
+    shared = [("star", f"t{n}") if n % 2 else ("other", f"t{n}") for n in range(len(leagues))]
+    lifted = values + np.where(np.arange(len(values)) % 2, 6.0, -6.0)
+    star = rg.resampled(leagues, shared, rg.mean(lifted), weigh=rg.MEAN)
+    assert star.spread > 3 * own.spread
+
+
+def test_the_default_weights_are_the_same_draw_for_draw(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    leagues, players, values = _own_rows(60)
+
+    def before(statistic: Any) -> rg.Estimate:
+        """`resampled` as it was before issue #1867, line for line."""
+        _, league = np.unique(np.array(leagues), return_inverse=True)
+        names, flat = np.unique(np.array([p for row in players for p in row]), return_inverse=True)
+        columns = flat.reshape(len(leagues), -1)
+        count = int(league.max()) + 1
+        rng = np.random.default_rng(rg.SEED)
+        draws = np.empty(rg.DRAWS)
+        for i in range(rg.DRAWS):
+            weight = rng.multinomial(count, np.full(count, 1.0 / count))[league].astype(float)
+            player = rng.exponential(size=len(names))
+            weight *= player[columns].prod(axis=1)
+            draws[i] = statistic(weight)
+        return rg.estimate(statistic(np.ones(len(leagues))), draws[np.isfinite(draws)])
+
+    monkeypatch.setattr(rg, "DRAWS", 300)
+    assert rg.resampled(leagues, players, rg.mean(values)) == before(rg.mean(values))
+    assert rg.resampled(leagues, players, rg.mean(values), weigh=rg.PRODUCT) == before(
+        rg.mean(values)
+    )
+    assert rg.resampled(leagues, players, rg.mean(values), weigh=rg.MEAN) != before(rg.mean(values))
+    with pytest.raises(ValueError, match="weigh"):
+        rg.resampled(leagues, players, rg.mean(values), weigh="sum")
+    assert rg.resampled([], [], rg.mean(values), weigh=rg.MEAN) is rg.NOTHING
+
+
+def test_question_2_decides_by_the_corrected_range_and_prints_the_old_one_beside_it() -> None:
+    rng = np.random.default_rng(5)
+    found = _idea_rows(0.0, 0.0)
+    for row in found:  # a gain whose old range reaches 0 and whose corrected one doesn't
+        row[VERDICT][0]["idea"]["mine"] = float(rng.normal(1.0, 1.4))
+    two = report.question_2(found)
+    old = report._gain(found, VERDICT, "idea", weigh=rg.PRODUCT)
+    assert two.result == report._gain(found, VERDICT, "idea", weigh=rg.MEAN)
+    assert two.result.value == pytest.approx(old.value)
+    assert two.result.spread < 0.75 * old.spread
+    assert old.low < 0 < two.result.low  # the fixture is one the change decides
+    assert two.passed
+    lines = report._lines(two, chance=True)
+    assert lines[2] == f"   result (weights fitted on 2025): {two.result.text()}"
+    assert lines[4] == "   VERDICT: PASS. So the list stays."
+    [beside] = [x for x in lines if "as printed before 26 December 2026" in x]
+    assert beside.endswith(f"deciding nothing: {old.text()}")
+    [dummy] = [x for x in lines if "the dummy's range that old way" in x]
+    assert dummy.endswith(report._gain(found, VERDICT, "dummy", weigh=rg.PRODUCT).text())
+    # the dummy and the page's weights are judged by the corrected range too
+    assert two.dummy == report._gain(found, VERDICT, "dummy", weigh=rg.MEAN)
+
+
+def test_questions_3_and_4_keep_the_product(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+    resampled = rg.resampled
+
+    def spy(*args: Any, weigh: str = rg.PRODUCT, **more: Any) -> rg.Estimate:
+        seen.append(weigh)
+        return resampled(*args, weigh=weigh, **more)
+
+    monkeypatch.setattr(rg, "resampled", spy)
+    monkeypatch.setattr(rg, "DRAWS", 50)
+    report.question_3(_scaled(SHOWN_SCALE, count=60))
+    report.question_4(_scaled(SHOWN_SCALE, count=60))
+    assert seen
+    assert set(seen) == {rg.PRODUCT}
+    seen.clear()
+    report.question_2(_idea_rows(2.0, 5.0))
+    assert seen.count(rg.PRODUCT) == 2  # the two lines beside it, deciding nothing
+    assert seen.count(rg.MEAN) == 4  # the idea, the page's, the dummy, against a random trade
+
+
 def test_an_estimate_with_no_spread_passes_or_not_by_its_value() -> None:
     sure = rg.estimate(2.0, None)
     assert sure.chance_above(0.0) == 1.0

@@ -15,13 +15,18 @@ from ontheclock.waivers.replay import SeatSeason
 KEEP_ABOVE = 1.6
 """A miss whose range tops out below this, half of what the version showed before, takes
 those leagues back to the floor of 6, 2 moves and no forecast."""
-FIRST_STEP_ABOVE = 0.3
-"""The first step passes only if its range is above this many points a week: the most the
-replay's small lean toward our side was worth to it (issue #834). It was 0."""
-SECOND_STEP_ABOVE = 0.1
-"""The second step passes only above this (the lean was worth about 0.05 to it). It was 0."""
-REAL_MANAGER_ABOVE = 0.3
-"""An issue about the real manager is filed only if that range is above this. It was 0."""
+FIRST_STEP_ABOVE = 0.5
+"""The first step passes only if its range is above this many points a week: the replay
+leaves players the real manager added between Wednesday and Sunday open to our side (issue
+#834). Measured on this replay (issue #1868), that lean was worth 0.30 [0.10, 0.53] to the
+first step on 2025 and 0.16 on average over 2022 to 2025. It was 0.3 until 26 December 2026,
+and 0 before #834."""
+SECOND_STEP_ABOVE = 0.2
+"""The second step passes only above this: the lean was worth 0.12 [-0.06, 0.30] to it on
+2025, 0.06 on average over four seasons. It was 0.1, and 0 before #834."""
+REAL_MANAGER_ABOVE = 0.5
+"""An issue about the real manager is filed only if that range is above this: that row
+carries the first step's lean. It was 0.3, and 0 before #834."""
 DUMMY_ABOVE = 0.0
 """The dummy keeps its line at 0, which is stricter for us."""
 
