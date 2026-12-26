@@ -24,6 +24,7 @@ import type { DraftContext, Presence, SleeperUserLeague } from "../core/api.gen"
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
+import { accountWords } from "./front/account-words";
 import { checkServerUrl } from "../core/server-url";
 import { closeAllOver } from "../league/tab-history";
 import { checkSeat } from "../core/seat-follow";
@@ -176,6 +177,7 @@ function sendPresence(
     token: where.token,
     setTimeout: (callback: () => void, ms: number): unknown => setTimeout(callback, ms),
     clearTimeout: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    askForKey: accountWords(null).askForKey,
   } satisfies Parameters<typeof sayPresence>[0];
   void sayPresence(deps, where.draftId, slot, presence).then((result) => {
     if (!where.current()) return;

@@ -2092,6 +2092,11 @@ export interface SessionOut {
   readonly kind: string;
 }
 
+export interface SharedIn {
+  readonly card: string;
+  readonly how: "share" | "copy" | "save";
+}
+
 export interface Sheet {
   readonly advice: ServedAdvice;
   readonly availability: AvailabilityReport | null;

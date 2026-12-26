@@ -11176,6 +11176,30 @@
     "title": "SessionOut",
     "type": "object"
    },
+   "SharedIn": {
+    "additionalProperties": false,
+    "properties": {
+     "card": {
+      "title": "Card",
+      "type": "string"
+     },
+     "how": {
+      "enum": [
+       "share",
+       "copy",
+       "save"
+      ],
+      "title": "How",
+      "type": "string"
+     }
+    },
+    "required": [
+     "card",
+     "how"
+    ],
+    "title": "SharedIn",
+    "type": "object"
+   },
    "Sheet": {
     "additionalProperties": false,
     "properties": {
@@ -20793,6 +20817,40 @@
     "summary": "Answer",
     "tags": [
      "try"
+    ]
+   }
+  },
+  "/api/v1/usage/shared": {
+   "post": {
+    "operationId": "shared_api_v1_usage_shared_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SharedIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Shared",
+    "tags": [
+     "counts"
     ]
    }
   },

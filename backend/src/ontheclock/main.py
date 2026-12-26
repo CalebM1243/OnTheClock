@@ -706,6 +706,7 @@ def _start_without_accounts(app: FastAPI, settings: Settings) -> None:
     app.state.gate = Gate(settings, None)
     app.state.features = app.state.gate.features
     app.state.page_error_limit = AddressLimit(counts.PER_ADDRESS_HOUR, most=counts.MOST_ADDRESSES)
+    app.state.share_allowance = counts.DayAllowance()
 
 
 def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:

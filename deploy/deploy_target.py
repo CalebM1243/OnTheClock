@@ -21,11 +21,11 @@ A commit is
   its image is an older commit's, so it is passed over).
 
 Only checks the push started count (12-23, #981). A scheduled run (the daily Sleeper
-league pages, the mock drafts, captures health, the weekly audit) attaches to whatever
-commit is newest on main; a Sleeper or ESPN that misbehaves must not stop a finished fix
-from going live, and each of those reports its own failure. So a GitHub Actions check
-counts only when its check suite belongs to one of the commit's push runs
-(``event=push``); a check from another app counts as before. A workflow that runs on
+league pages, the mock drafts, captures health, the weekly audit, the monthly build)
+attaches to whatever commit is newest on main; a Sleeper or ESPN that misbehaves must not
+stop a finished fix from going live, and each of those reports its own failure. So a
+GitHub Actions check counts only when its check suite belongs to one of the commit's push
+runs (``event=push``); a check from another app counts as before. A workflow that runs on
 both events (the dependency audit) counts by its push run alone.
 
 The push runs of this workflow and of the server health check, and check runs named

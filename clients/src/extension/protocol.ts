@@ -6,7 +6,14 @@
  * passes on only what the panel shows. Nothing the content script handles holds the
  * token.
  */
-import { readPageError, type PageError } from "../core/reports";
+import {
+  SHARE_CARDS,
+  SHARE_HOWS,
+  readPageError,
+  type PageError,
+  type ShareCard,
+  type ShareHow,
+} from "../core/reports";
 import type { AuctionOption, Presence } from "../core/api.gen";
 import type { ChannelStatus } from "../core/channel";
 import type { WorkerFacts } from "../core/diagnostics";
@@ -29,6 +36,8 @@ export type ToWorker =
   | { readonly kind: "openPractice"; readonly draftId: string; readonly slot: number }
   /** The panel broke (#1345): the worker tells the server, adding the extension's version. */
   | { readonly kind: "pageError"; readonly report: PageError }
+  /** A share card was shared, copied or saved (#1182): the worker counts it. */
+  | { readonly kind: "shared"; readonly card: ShareCard; readonly how: ShareHow }
   /** Keeps the worker awake while a draft page is open; needs no answer. */
   | { readonly kind: "ping" }
   /** The page has just heard a pick: the server may read the picks now. */
@@ -88,6 +97,7 @@ export function readToWorker(value: unknown): ToWorker | null {
     case "presence":
       return readPresence(message);
     case "pageError":
+    case "shared":
       return readReport(message);
     case "find":
       return readFind(message);
@@ -97,8 +107,13 @@ export function readToWorker(value: unknown): ToWorker | null {
 }
 
 function readReport(message: Record<string, unknown>): ToWorker | null {
-  const report = readPageError(message.report);
-  return report === null ? null : { kind: "pageError", report };
+  if (message.kind === "pageError") {
+    const report = readPageError(message.report);
+    return report === null ? null : { kind: "pageError", report };
+  }
+  const card = SHARE_CARDS.find((name) => name === message.card);
+  const how = SHARE_HOWS.find((name) => name === message.how);
+  return card && how ? { kind: "shared", card, how } : null;
 }
 
 function isSlot(value: unknown): value is number {

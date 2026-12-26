@@ -41,6 +41,7 @@ export function webOutbox(storage: TextStore = browserStore()): Outbox {
   return {
     base: `${location.origin}/app/`,
     page: () => fromForPath(location.pathname),
+    shared: (card, how) => post("/api/v1/usage/shared", { card, how }, token()),
     pageError: (report) => {
       if (underDayLimit(storage, new Date().toDateString())) {
         post("/api/v1/page-errors", report, token());

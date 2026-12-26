@@ -3,7 +3,7 @@
 cron starts it (issue #355: GitHub started 1 of ~78 scheduled runs on 2026-12-15/16).
 
     health_chain.py next     # .github/workflows/server-health.yml, job "next"
-    health_chain.py overdue  # the same job: start daily/weekly checks cron skipped
+    health_chain.py overdue  # the same job: start the checks cron skipped
     health_chain.py keep-on  # the same job: keep the scheduled workflows switched on
 
 Each run of server-health.yml ends with a job that waits in the ``health-timer``
@@ -68,6 +68,7 @@ class Scheduled:
     hour: int
     minute: int
     weekday: int | None = None  # Monday 0; None: every day
+    day: int | None = None  # of the month, 1 to 28; None: every day
     months: frozenset[int] | None = None  # None: all year
 
 
@@ -78,6 +79,7 @@ DAILY = (
     Scheduled("reminders.yml", 15, 11),
     Scheduled("sleeper-mock.yml", 9, 47),
     Scheduled("sleeper-leagues.yml", 16, 23, months=frozenset({9, 10, 11, 12, 1})),
+    Scheduled("monthly-build.yml", 11, 41, day=3),
 )
 LATE = timedelta(minutes=45)
 """How late a run may start before it is started by hand (cron is often a few minutes
@@ -89,14 +91,17 @@ KEPT_ON = frozenset({"active", "disabled_inactivity"})
 
 
 def last_due(job: Scheduled, now: datetime) -> datetime | None:
-    """The latest time ``job`` was due at or before ``now - LATE`` (eight days back)."""
+    """The latest time ``job`` was due at or before ``now - LATE`` (eight days back, a
+    month for a monthly one)."""
     latest = now - LATE
-    for back in range(9):
+    for back in range(9 if job.day is None else 32):
         day = (latest - timedelta(days=back)).date()
         due = datetime(day.year, day.month, day.day, job.hour, job.minute, tzinfo=UTC)
         if due > latest:
             continue
         if job.weekday is not None and due.weekday() != job.weekday:
+            continue
+        if job.day is not None and due.day != job.day:
             continue
         if job.months is not None and due.month not in job.months:
             continue

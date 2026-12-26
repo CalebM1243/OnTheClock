@@ -231,6 +231,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         # Reading your own reports is not using a fantasy feature.
         "GET /problems/mine",
         "POST /page-errors",
+        "POST /usage/shared",
     ),
 }
 

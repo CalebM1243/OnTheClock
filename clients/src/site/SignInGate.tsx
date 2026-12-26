@@ -5,6 +5,7 @@ import { browserStore } from "./browser-store";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
+import { accountWords } from "../dashboard/front/account-words";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
 import { EndedWords, KeyForm } from "./KeyForm";
@@ -94,12 +95,11 @@ function Offer(props: {
   readonly sentence: string;
   readonly signup: Signup | undefined;
 }): JSX.Element {
+  const { gate } = accountWords(props.signup);
   return (
     <>
       {props.sentence !== "" && <p>{props.sentence}</p>}
-      {props.signup !== undefined && props.signup !== "open" && (
-        <p>Handcuff is invite only for now.</p>
-      )}
+      {gate !== null && <p>{gate}</p>}
     </>
   );
 }

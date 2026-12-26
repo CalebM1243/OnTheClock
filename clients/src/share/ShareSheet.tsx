@@ -6,6 +6,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { noteShared, type ShareHow } from "../core/reports";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { showDialog, useOverPage, useSlide } from "../site/over-page";
 import { HEIGHT, loadFonts, WIDTH, type Card } from "./canvas";
@@ -65,18 +66,25 @@ function usePicture(card: Card | null): Picture | null | false {
 }
 
 function Buttons(props: { readonly made: Picture }): JSX.Element {
-  const { file } = props.made;
+  const { file, card } = props.made;
+  // Counted only once it has worked, and not when the phone's sheet was closed (#1182).
+  const count = (how: ShareHow): void => {
+    if (card.kind !== undefined) noteShared(card.kind, how);
+  };
   const [said, setSaid] = useState("");
   const shares = canShareFile(file);
-  const tried = (work: Promise<unknown>, done: string): void => {
+  const tried = (work: Promise<unknown>, how: ShareHow, done: string): void => {
     work.then(
-      () => setSaid(done),
+      (outcome) => {
+        setSaid(done);
+        if (outcome !== "closed") count(how);
+      },
       () => setSaid(FAILED),
     );
   };
   const copy = (): void => {
     const item = new ClipboardItem({ "image/png": Promise.resolve<Blob>(file) });
-    tried(navigator.clipboard.write([item]), "Copied.");
+    tried(navigator.clipboard.write([item]), "copy", "Copied.");
   };
   return (
     <>
@@ -86,7 +94,7 @@ function Buttons(props: { readonly made: Picture }): JSX.Element {
             type="button"
             class="ot-btn ots-cardshare-lead"
             data-kind="primary"
-            onClick={() => tried(shareFile(file), "")}
+            onClick={() => tried(shareFile(file), "share", "")}
           >
             Share
           </button>
@@ -107,6 +115,7 @@ function Buttons(props: { readonly made: Picture }): JSX.Element {
           onClick={() => {
             downloadFile(file);
             setSaid("Saved.");
+            count("save");
           }}
         >
           Save picture
