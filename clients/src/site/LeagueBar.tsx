@@ -471,6 +471,23 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 
 type Open = "todo" | "form" | null;
 
+/** What the page, and a league that starts defenders, has to say under the row. */
+function Notes(props: {
+  readonly note: LeagueBarProps["note"];
+  readonly defenders: number;
+}): JSX.Element {
+  return (
+    <>
+      {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
+      {props.defenders > 0 ? (
+        <p class="ots-league-note" role="note">
+          {IDP_NOTICE}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 export function LeagueBar(props: LeagueBarProps): JSX.Element {
   const { setup } = props;
   const [open, setOpen] = useState<Open>(null);
@@ -524,12 +541,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         </button>
       </div>
       <Said message={said} />
-      {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
-      {setup.defenders > 0 ? (
-        <p class="ots-league-note" role="note">
-          {IDP_NOTICE}
-        </p>
-      ) : null}
+      <Notes note={props.note} defenders={setup.defenders} />
       {tag ? (
         <Todo
           todo={todo}
