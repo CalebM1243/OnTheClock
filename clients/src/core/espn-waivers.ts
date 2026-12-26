@@ -368,7 +368,7 @@ export function seasonShape(settings: Json): {
   regularWeeks: number | null;
   playoffTeams: number | null;
 } {
-  const schedule = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const schedule = isRecord(settings.scheduleSettings) ? settings.scheduleSettings : {};
   const weeks = int(schedule.matchupPeriodCount);
   const teams = int(schedule.playoffTeamCount);
   return {
@@ -445,7 +445,7 @@ function statusWeek(league: Json, key: string): number | null {
 }
 
 function scoringType(settings: Json): string | null {
-  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  const scoring = isRecord(settings.scoringSettings) ? settings.scoringSettings : {};
   return typeof scoring.scoringType === "string" ? scoring.scoringType.slice(0, 40) : null;
 }
 
@@ -478,7 +478,7 @@ function isPoints(value: unknown): value is number {
 }
 
 function leagueType(league: Json): number | null {
-  const status = isObject(league.status) ? league.status : {};
+  const status = isRecord(league.status) ? league.status : {};
   const type = int(status.createdAsLeagueType);
   return type !== null && type >= 0 && type <= 100 ? type : null;
 }
