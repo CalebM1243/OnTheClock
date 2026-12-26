@@ -95,6 +95,11 @@ def reading_fresh() -> Iterator[None]:
         _FRESH.reset(token)
 
 
+def wants_fresh() -> bool:
+    """Whether this is work for a person's Refresh (:func:`reading_fresh`)."""
+    return _FRESH.get()
+
+
 def seconds_for(rule: Rule, value: Any) -> float:
     """How long this answer is kept: a league that is playing has settled."""
     if rule.kind == "league" and isinstance(value, dict) and value.get("status") == "in_season":

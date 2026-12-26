@@ -18,12 +18,13 @@ import asyncio
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.adapters.sleeper.history import load_league_history
+from ontheclock.adapters.sleeper.schemas import SleeperRoster, SleeperUser
 from ontheclock.adapters.sleeper.source import SleeperDraftSource
 from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.models import DraftContext
@@ -47,6 +48,8 @@ log = logging.getLogger(__name__)
 EARLY_ROUNDS = 2
 KEEP_SECONDS = 30 * 60
 MAX_KEPT = 64
+MAX_OWN = 10
+"""Reports kept for one person's own reader."""
 EARLY_SECONDS = 30.0
 """Longest the round 1-2 simulation may take; past it the report goes out without."""
 LIST_SECONDS = 10.0
@@ -60,6 +63,11 @@ UNREADABLE = (
 ESPN_EARLY = (
     "Predicted picks for ESPN leagues are shown in the draft room's panel, "
     "once the draft order is set."
+)
+
+YAHOO_NOTES = (
+    "Predicted picks aren't made for Yahoo leagues yet.",
+    "Yahoo doesn't say which players were kept: in a keeper league they count as picks.",
 )
 
 Loaded = Callable[[], tuple[PickModel, AdpBook, int | None]]
@@ -77,6 +85,22 @@ def leaguemates(context: DraftContext, *, order_set: bool = True) -> list[League
     return [
         Leaguemate(m.platform_id, m.user_id, m.team_name, m.draft_slot if order_set else None)
         for m in context.managers
+    ]
+
+
+def own_mates(
+    rosters: Sequence[SleeperRoster], users: Sequence[SleeperUser], seats: Mapping[str, int]
+) -> list[Leaguemate]:
+    """A league's teams without a draft room to name them."""
+    names = {u.user_id: u.metadata.team_name for u in users if u.metadata is not None}
+    return [
+        Leaguemate(
+            str(r.roster_id),
+            r.owner_id,
+            names.get(r.owner_id or "") or f"Team {r.roster_id}",
+            seats.get(r.owner_id or ""),
+        )
+        for r in rosters
     ]
 
 
@@ -148,6 +172,18 @@ class ScoutingService:
     async def sleeper(self, league_id: str) -> ScoutingReport:
         """The report for a Sleeper league (raises the adapter's errors when the league
         or Sleeper can't be read)."""
+        return await self._once(league_id, lambda: self._make(league_id))
+
+    def for_client(self, client: SleeperClient) -> ScoutingService:
+        """The same service on one person's own reader (Yahoo): what it keeps is theirs."""
+        return ScoutingService(
+            client, self._history, self._models, keep_seconds=self._keep, max_kept=MAX_OWN
+        )
+
+    async def _once(
+        self, league_id: str, make: Callable[[], Awaitable[ScoutingReport]]
+    ) -> ScoutingReport:
+        """The kept report, else the one being made, else ``make``'s."""
         kept = self._kept.get(league_id)
         if kept is not None and self._clock() - kept[0] < self._keep:
             return kept[1]
@@ -157,7 +193,7 @@ class ScoutingService:
         future: asyncio.Future[ScoutingReport] = asyncio.get_running_loop().create_future()
         self._making[league_id] = future
         try:
-            report = await self._make(league_id)
+            report = await make()
         except BaseException as exc:
             future.set_exception(exc)
             future.exception()  # read here: nobody else may be waiting
@@ -236,6 +272,41 @@ class ScoutingService:
         book = await self._book(notes)
         return await asyncio.to_thread(
             build_report, "espn", mates, drafts, book, excluded=excluded, notes=notes
+        )
+
+    async def yahoo(
+        self, league_id: str, left_out: Callable[[], Collection[str]]
+    ) -> ScoutingReport:
+        """The report for a Yahoo league, on the reader that shows it in Sleeper's shape
+        (:meth:`for_client`). Its managers are marks with nothing of their account in them,
+        so the reader says who asked not to be profiled (``left_out``, asked once the
+        drafts are read). An error of the reader is raised, not noted: no half report is
+        kept."""
+        return await self._once(league_id, lambda: self._make_yahoo(league_id, left_out))
+
+    async def _make_yahoo(
+        self, league_id: str, left_out: Callable[[], Collection[str]]
+    ) -> ScoutingReport:
+        with redacting_logs():
+            league = await self._client.get_league(league_id)
+            users = await self._client.get_league_users(league_id)
+            rosters = await self._client.get_league_rosters(league_id)
+            if self._history is None:
+                mates = own_mates(rosters, users, {})
+                return build_report("yahoo", mates, (), None, notes=(OFF,))
+            history = await load_league_history(
+                self._client, league_id, max_seasons=self._history.seasons, include_own=True
+            )
+        drafts = history.drafts
+        last = next((d for d in drafts if d.season == league.season), None)
+        seats = {} if last is None else {a: s for s, a in last.team_managers.items() if a}
+        mates = own_mates(rosters, users, seats)
+        if await self._excluded(self._history, (), ()) is None:
+            return build_report("yahoo", (), (), None, notes=(UNREADABLE,))
+        notes = [*history.notes, *YAHOO_NOTES]
+        book = await self._book(notes)
+        return await asyncio.to_thread(
+            build_report, "yahoo", mates, drafts, book, excluded=frozenset(left_out()), notes=notes
         )
 
     async def _book(self, notes: list[str]) -> AdpBook | None:

@@ -16,23 +16,24 @@ from ontheclock.domain.models import DomainModel
 
 SLEEPER_LEAGUE = r"^[0-9]{6,25}$"
 ESPN_LEAGUE = r"^[0-9]{1,20}$"
+YAHOO_LEAGUE = r"^[0-9]{10,13}$"
 USERNAME = r"^[A-Za-z0-9_]{1,40}$"
 """The League page's own checks (``clients/src/league/load.ts``)."""
 
 
 class LeagueChoice(DomainModel):
-    platform: Literal["sleeper", "espn"]
+    platform: Literal["sleeper", "espn", "yahoo"]
     league_id: str = Field(max_length=25)
     username: str | None = Field(default=None, max_length=40)
 
     @model_validator(mode="after")
     def _as_the_page_checks_it(self) -> LeagueChoice:
         sleeper = self.platform == "sleeper"
-        number = SLEEPER_LEAGUE if sleeper else ESPN_LEAGUE
-        if not re.fullmatch(number, self.league_id):
+        number = {"sleeper": SLEEPER_LEAGUE, "espn": ESPN_LEAGUE, "yahoo": YAHOO_LEAGUE}
+        if not re.fullmatch(number[self.platform], self.league_id):
             raise ValueError("not a league number")
         if sleeper != (self.username is not None):
-            raise ValueError("a Sleeper league has a username, an ESPN league none")
+            raise ValueError("a Sleeper league has a username, the others none")
         if self.username is not None and not re.fullmatch(USERNAME, self.username):
             raise ValueError("not a Sleeper username")
         return self
@@ -55,6 +56,12 @@ class SavedLeagues:
 
     def save(self, account_id: int, choice: LeagueChoice) -> None:
         self._accounts.save_league(account_id, choice.model_dump_json(by_alias=True))
+
+    def forget_platform(self, account_id: int, platform: str) -> None:
+        """Forget the kept league if it is one of ``platform``'s."""
+        choice = self.get(account_id)
+        if choice is not None and choice.platform == platform:
+            self.forget(account_id)
 
     def count(self, account_id: int) -> int:
         return 0 if self._accounts.saved_league(account_id) is None else 1

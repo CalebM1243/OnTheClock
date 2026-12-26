@@ -42,6 +42,8 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/favicon.ico"): "the app's own icon, a public file (#1166)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
+    ("GET", "/auth/yahoo/callback"): "Yahoo sends the person back here; needs the one-use "
+    "state and the cookie of the browser that left",
     ("POST", "/auth/extension/token"): "trades a one-time sign-in code for a key",
     ("GET", "/auth/me"): "says whether this browser is signed in (no data otherwise)",
     ("POST", "/auth/signout"): "ends this browser's own session",
@@ -161,6 +163,7 @@ SAMPLES = (
     "someone",
     "sleeper",
     "sleeper:4046",
+    "471000006288",
     "2025",
     "0" * 64,
 )

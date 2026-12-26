@@ -60,6 +60,7 @@ EXPERT_MIX: Final = "expert_mix"
 GAME_CLOCK: Final = "game_clock"
 TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
+YAHOO_LEAGUES: Final = "yahoo_leagues"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -100,6 +101,13 @@ FEATURES: Final[dict[str, Feature]] = {
             "ONTHECLOCK_STORY_AI).",
             widest="all",
             default="owner",
+        ),
+        Feature(
+            YAHOO_LEAGUES,
+            "League pages for a Yahoo league, read through Yahoo's API with the person's own "
+            "Yahoo sign-in. Off until Yahoo has approved the app (#1139).",
+            widest="all",
+            default="off",
         ),
     )
 }

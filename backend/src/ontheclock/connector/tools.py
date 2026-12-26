@@ -397,7 +397,11 @@ async def _league_rosters(ctx: Context, picked: Picked, team: Any) -> dict[str, 
             }
             for t in rows
         ]
-        data = {"teams": teams, "trade_deadline_week": d.get("deadlineWeek")}
+        data = {
+            "teams": teams,
+            "trade_deadline_week": d.get("deadlineWeek"),
+            "trades_close_at": d.get("deadlineAt"),  # ESPN and Yahoo give a day, not a week
+        }
         result = package(picked, d.get("week"), data)
         if team or shown <= 1 or len(json.dumps(result, ensure_ascii=False)) <= MAX_TEXT:
             break

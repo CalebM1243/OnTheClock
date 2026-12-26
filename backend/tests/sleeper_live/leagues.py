@@ -391,7 +391,7 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
     """``(name, method, path, takes a user)`` for every Sleeper League route."""
     routes = []
     for path, operations in openapi["paths"].items():
-        if "{league_id}" not in path or "/espn" in path:
+        if "{league_id}" not in path or "/espn" in path or "/yahoo/" in path:
             continue
         if path.endswith("/trade-offers") or "/trade-offers/" in path:
             continue  # kept per signed-in account (issue #780), not a read of the league

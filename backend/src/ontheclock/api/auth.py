@@ -74,6 +74,8 @@ from ontheclock.signin import (
     SignInError,
 )
 from ontheclock.usage.tags import link_tag
+from ontheclock.yahoo_accounts import FLOW_COOKIE as YAHOO_FLOW_COOKIE
+from ontheclock.yahoo_accounts import YahooAccounts
 
 log = logging.getLogger(__name__)
 
@@ -461,11 +463,30 @@ def me(request: Request) -> Me:
 def signout(request: Request) -> Response:
     store = _store(request)
     token = bearer(request) or cookie_session(request)
+    account = _session_account(request, token)
+    ours = same_origin(request)  # the cookie of a sign-in under way is not another site's to end
+    _stop_connecting_yahoo(
+        request,
+        None if account is None else account.id,
+        request.cookies.get(YAHOO_FLOW_COOKIE) if ours else None,
+    )
     if store is not None and token:
         store.end_session(token)
     response = Response(status_code=204)
     _clear_cookie(response, SESSION_COOKIE)
+    if ours:
+        _clear_cookie(response, YAHOO_FLOW_COOKIE)
     return response
+
+
+def _stop_connecting_yahoo(
+    request: Request, account_id: int | None, binding: str | None = None
+) -> None:
+    """End a Yahoo sign-in that is under way: whoever comes back from Yahoo's page may be
+    someone else. A Yahoo account already connected stays connected."""
+    accounts: YahooAccounts | None = getattr(request.app.state, "yahoo_accounts", None)
+    if accounts is not None:
+        accounts.stop_connecting(account_id, binding)
 
 
 class SignedOutElsewhere(DomainModel):
@@ -484,6 +505,7 @@ async def signout_others(request: Request) -> SignedOutElsewhere:
     account = _session_account(request, token)
     if store is None or token is None or account is None:
         raise HTTPException(status_code=401, detail="sign in first")
+    _stop_connecting_yahoo(request, account.id)
     ended = await asyncio.to_thread(store.end_other_sessions, account.id, token)
     removed = await asyncio.to_thread(_remove_phones, request, account.id)
     return SignedOutElsewhere(sessions_ended=ended, phones_removed=removed)
@@ -747,6 +769,7 @@ async def admin_signout(request: Request) -> Response:
         ended = await asyncio.to_thread(store.end_sessions, name)
         account_id = await asyncio.to_thread(store.id_named, name)
         if account_id is not None:
+            _stop_connecting_yahoo(request, account_id)
             await asyncio.to_thread(_remove_phones, request, account_id)
     except AccountError as exc:
         return _back(str(exc), fields)

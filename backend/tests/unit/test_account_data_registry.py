@@ -64,6 +64,8 @@ HOLDERS: dict[str, str] = {
     "ontheclock.transactions.store.CardStore": "espn-transactions",
     "ontheclock.waivers.espn_numbers.EspnNumbers": "espn-season-numbers",
     "ontheclock.waivers.espn_store.EspnWaiverStore": "espn-waivers",
+    "ontheclock.yahoo_accounts.YahooAccounts": "yahoo-sign-in",
+    "ontheclock.yahoo_accounts.YahooStore": "yahoo-sign-in",
 }
 
 # class -> why it is not a store of someone's data.
