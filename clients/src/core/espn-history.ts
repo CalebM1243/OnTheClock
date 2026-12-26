@@ -13,7 +13,14 @@
  * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
-import { finalPeriod, leagueName, READS, teamNames, type LeaguePage } from "./espn-waivers";
+import {
+  finalPeriod,
+  keeperCount,
+  leagueName,
+  READS,
+  teamNames,
+  type LeaguePage,
+} from "./espn-waivers";
 import { intOrNull, recordOf } from "./guards";
 
 export { teamNames };
@@ -54,6 +61,8 @@ export interface HistorySnapshot {
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser; the server keeps them a week at most, sealed if on disk). */
   readonly teams: { id: number; name: string }[];
+  /** ESPN's `draftSettings.keeperCount`: how many players a team keeps. */
+  readonly keeperCount?: number;
   /** The league's own name and the person's own team (never a manager's name or account):
    * after the season this read is all the server keeps of the league. */
   readonly leagueName?: string;
@@ -672,6 +681,7 @@ export function historySnapshot(
       ...schedulePart(pairings, bracket, finished, split.regularWeeks),
       ...split,
       ...lastWeekPart(recordOf(league)),
+      ...keeperCount(recordOf(recordOf(league).settings)),
       teams: teamNames(league),
       ...ownPart(league, ownTeamId),
       ...(draft !== undefined && draft.picks.length > 0

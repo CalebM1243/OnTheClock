@@ -49,6 +49,7 @@ describe("the settings line", () => {
       season: 2026,
       seasonOver: false,
       pictures: {},
+      leagueKind: null,
       slots: {},
       teams: 18,
     };

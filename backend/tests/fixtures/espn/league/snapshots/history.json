@@ -15841,6 +15841,7 @@
  "regularWeeks": 14,
  "playoffTeams": 6,
  "finalScoringPeriod": 17,
+ "keeperCount": 0,
  "teams": [
   {
    "id": 1,

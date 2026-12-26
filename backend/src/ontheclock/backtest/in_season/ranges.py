@@ -63,13 +63,27 @@ def estimate(value: float, draws: Floats | None) -> Estimate:
     return Estimate(value, float(low), float(high), float(np.std(draws)))
 
 
+PRODUCT, MEAN = "product", "mean"
+"""How a row's players weigh it in a draw: each player's weight multiplied in, or the mean
+of them. The product is right where the same players come up again and again (real trades,
+about four a league). Where nearly every row has its own league and its own pair of players
+(question 2: one idea a league), it counts the same one-off luck three times over and prints
+a spread about twice the real one (issue #1867); the mean prints about 1.05 times it."""
+
+
 def resampled(
     leagues: Sequence[str],
     players: Sequence[tuple[str, ...]],
     statistic: Callable[[Floats], float],
+    *,
+    weigh: str = PRODUCT,
 ) -> Estimate:
     """``statistic`` of rows weighted by 1, and over draws that weigh each row by how
-    often its league came up times a random weight of each of its ``players``."""
+    often its league came up times a random weight of each of its ``players``
+    (``weigh``: :data:`PRODUCT`, or :data:`MEAN` for the mean of the players' weights).
+    Both read the same random numbers, so the default is as it was, draw for draw."""
+    if weigh not in (PRODUCT, MEAN):
+        raise ValueError(f"weigh: {weigh!r}")
     if not leagues:
         return NOTHING
     _, league = np.unique(np.array(leagues), return_inverse=True)
@@ -81,7 +95,8 @@ def resampled(
     for i in range(DRAWS):
         weight = rng.multinomial(count, np.full(count, 1.0 / count))[league].astype(float)
         player = rng.exponential(size=len(names))
-        weight *= player[columns].prod(axis=1)
+        of_row = player[columns]
+        weight *= of_row.prod(axis=1) if weigh == PRODUCT else of_row.mean(axis=1)
         draws[i] = statistic(weight)
     return estimate(statistic(np.ones(len(leagues))), draws[np.isfinite(draws)])
 

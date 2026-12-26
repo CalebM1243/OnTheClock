@@ -148,6 +148,17 @@ class EspnNews:
             return None
         return News(False, {row.player_id: row for row in rows}, read_at, players)
 
+    async def player_index(self) -> SleeperIndex | None:
+        """Sleeper's players, to match ESPN's with; ``None``: they can't be had now.
+        Never raises."""
+        if self._players is None:
+            return None
+        try:
+            return await asyncio.wait_for(self._players.index(), self._read_seconds)
+        except Exception as exc:  # an extra: it must never fail the page
+            _log.warning("Sleeper's player list could not be read (%s)", type(exc).__name__)
+            return None
+
     async def defenders(self, season: int, week: int) -> Mapping[str, Defender]:
         """Sleeper's defensive players this week, by its ids: the copy the Sleeper leagues
         use. A read that takes long gets the last good copy (the read serves the next ask);

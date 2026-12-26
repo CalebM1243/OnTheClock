@@ -136,6 +136,8 @@ class EspnHistorySnapshot(ExtensionModel):
     )
     """The league's draft (empty when ESPN gave none or it is not finished)."""
     draft_auction: bool = False
+    keeper_count: Annotated[int, Field(ge=0, le=100)] | None = None
+    """How many players each team keeps (absent from older extensions)."""
     games: Annotated[list[HistoryGame], Field(max_length=MAX_WEEKS * MAX_TEAMS // 2)] = Field(
         default_factory=list
     )

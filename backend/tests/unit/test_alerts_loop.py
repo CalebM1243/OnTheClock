@@ -788,23 +788,35 @@ def test_an_alert_that_reaches_a_phone_counts_as_use(
     assert sorted(set(told)) == noted
 
 
+HANGING = 12
+"""Accounts in the two tests below: every one hangs but the last. A check begins four
+(``AT_ONCE``), so the last is begun by the third check however slow the machine is. These
+tests used to count on real time (40 accounts, reads of 0.05 s, a run of 0.2 s): on a busy
+runner fewer reads fitted in a run and the last account was never reached."""
+
+
 def test_leagues_that_hang_do_not_keep_the_others_from_their_alert(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.2)
+    # The run's length only sets how long each check waits for the reads that hang.
+    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.3)
     world = World(store, both_sunday(), SUNDAY - timedelta(minutes=40))
+    begun: list[int] = []
 
     async def read(account: int, league: League, _: Slate) -> Read:
-        if account == 40:
+        begun.append(account)
+        if account == HANGING:
             return Read(week(a_out(), ["A"]))
-        await asyncio.sleep(0.05)
-        return Read(failed=True)
+        await asyncio.Event().wait()  # never answers: only the run's end stops it
+        raise AssertionError
 
     world.loop.readers["sleeper"] = read
-    for n in range(1, 41):
+    for n in range(1, HANGING + 1):
         store.add(n, device(f"p{n}"))
         store.watch(n, League("sleeper", f"{n}00", "u"))
-    world.run_to(SUNDAY - timedelta(minutes=20))
+    world.run_to(SUNDAY - timedelta(minutes=30))
+    # Four a check, on from where the last stopped; the one that answers frees a place.
+    assert begun[:HANGING] == list(range(1, HANGING + 1))
     assert [body for body in world.bodies if "Player A is out" in body]
 
 
@@ -817,13 +829,14 @@ def test_waiver_reads_that_hang_do_not_keep_the_others_from_their_alert(
 
     async def waivers(account: int, slate: Slate) -> None:
         reached.append(account)
-        await asyncio.sleep(0.05 if account < 40 else 0)
+        if account < HANGING:
+            await asyncio.Event().wait()  # never answers: only the run's end stops it
 
-    for n in range(1, 41):
+    for n in range(1, HANGING + 1):
         store.add(n, device(f"p{n}"))
         store.watch(n, League("sleeper", f"{n}00", "u"))
     monkeypatch.setattr(world.loop, "_waivers", waivers)
     waited = asyncio.timeout
-    monkeypatch.setattr(asyncio, "timeout", lambda s: waited(0.2 if s and s > 60 else s))
-    world.run_to(SUNDAY - timedelta(minutes=20))
-    assert 40 in reached
+    monkeypatch.setattr(asyncio, "timeout", lambda s: waited(0.3 if s and s > 60 else s))
+    world.run_to(SUNDAY - timedelta(minutes=30))
+    assert HANGING in reached

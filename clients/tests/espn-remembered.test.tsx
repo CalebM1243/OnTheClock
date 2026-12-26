@@ -43,6 +43,7 @@ const league = (extra: Partial<EspnLeagueKept> = {}): EspnLeagueKept => ({
   guillotine: false,
   slots: {},
   pictures: {},
+  leagueKind: null,
   ...extra,
 });
 

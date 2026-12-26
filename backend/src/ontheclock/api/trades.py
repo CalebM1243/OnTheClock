@@ -1052,7 +1052,10 @@ async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueO
     out = await asyncio.to_thread(league_out, league)
     read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
     notes = [] if read is None else espn_notes(request.app, _caller_key(request), read)
-    return out.model_copy(update={"notes": _for_a_trade(notes)}) if notes else out
+    update: dict[str, Any] = {"notes": _for_a_trade(notes)} if notes else {}
+    if read is not None and read.shape is not None and read.shape.keepers:
+        update["keeps_players"] = True
+    return out.model_copy(update=update) if update else out
 
 
 @router.post(

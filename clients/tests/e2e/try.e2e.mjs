@@ -108,12 +108,22 @@ async function visit(browser, base, name, device, problems) {
     await context.close();
 }
 
+/** Waits until the element holds the keyboard focus; fails with the usual wait if it never does. */
+async function focused(page, locator) {
+    const handle = await locator.elementHandle();
+    await page.waitForFunction((el) => el === document.activeElement, handle, { polling: 10 });
+}
+
 /** The whole visit with Tab and Enter only. */
 async function byKeyboard(browser, base) {
     const { context, page } = await open(browser, DESKTOP);
     await page.goto(`${base}/app/try/`);
     for (let turn = 1; turn <= 4; turn += 1) {
         await round(page, turn).waitFor();
+        // After a pick the page moves the focus to the new turn's heading, a moment after
+        // the heading shows. Tabbing before that let the move land between reaching the
+        // button and Enter, so Enter fell on the heading and nothing was drafted.
+        if (turn > 1) await focused(page, round(page, turn));
         const ours = page.getByRole("button", { name: /^Draft / });
         for (let i = 0; i < 20 && !(await ours.evaluate((b) => b === document.activeElement)); i++)
             await page.keyboard.press("Tab");
