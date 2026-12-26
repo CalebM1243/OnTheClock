@@ -13,6 +13,7 @@ export const WAIVERS_CSS = `${ALERTS_CSS}
 .otl-row[data-lead] .otl-job-pts { font-size: var(--ot-text-title); line-height: 1; }
 .otl-row[data-lead] .otl-half-out { order: 2; }
 .otl-row[data-lead] > :is(.otl-job-tags, .otl-job-bys) { order: 3; padding-left: 0; }
+.otl-row[data-lead] > .otl-donebar { order: 4; }
 .otl-row[data-lead] .otl-job-detail { padding-right: 0; }
 @container (min-width: 480px) {
   .otl-row[data-lead] .otl-half:not(.otl-half-out) { flex: 1 1 0; }

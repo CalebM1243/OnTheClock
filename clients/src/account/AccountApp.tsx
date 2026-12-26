@@ -362,8 +362,6 @@ function OnYourDevices(props: {
       </dl>
       <p class="ota-more">
         <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
-      </p>
-      <p class="ota-more">
         <a href="/app/guide/#add-to-phone">Put it on your phone</a>
       </p>
       {props.onOthers !== null && (

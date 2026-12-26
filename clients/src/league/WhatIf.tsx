@@ -35,7 +35,12 @@ function swing(value: number): string {
 }
 
 /** The page opens on the season without any trade: what they changed is the question. */
-export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Names }): JSX.Element {
+export function WhatIf(props: {
+  readonly whatif: WhatIfOut;
+  readonly names?: Names;
+  /** The person's own team, where the league says which it is. */
+  readonly mine?: number | null | undefined;
+}): JSX.Element {
   const { whatif, names } = props;
   const all = useMemo(() => new Set(whatif.trades.map((_, i) => i)), [whatif]);
   const [undone, setUndone] = useState<ReadonlySet<number>>(all);
@@ -46,7 +51,7 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
     if (!next.delete(index)) next.add(index);
     setUndone(next);
   };
-  const told = finding({ whatif, undone, now, real, names });
+  const told = finding({ whatif, undone, now, real, names, mine: props.mine });
   return (
     <div class="otl-page" data-cols="">
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otl-whatif-title">
@@ -54,7 +59,8 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
           What if the trades never happened?
         </h2>
         <div role="status">
-          <p class="otw-finding">{told}</p>
+          <p class="otw-finding">{told.league}</p>
+          {told.you !== null && <p class="otw-you">{told.you}</p>}
         </div>
       </section>
       <section class="ots-card" aria-labelledby="otl-whatif-table-title">

@@ -103,7 +103,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (props.as === "whatif") {
     const whatif = loaded.card.whatif ?? null;
     if (whatif === null) return <NoWhatIf card={loaded.card} platform={platform} />;
-    return <WhatIf whatif={whatif} names={loaded.card.teamNames} />;
+    return <WhatIf whatif={whatif} names={loaded.card.teamNames} mine={loaded.card.mine} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={loaded.card} />;
   return <CardView card={loaded.card} />;

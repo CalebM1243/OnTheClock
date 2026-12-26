@@ -386,6 +386,16 @@ function rememberedUser(storage: TextStore): {
   };
 }
 
+/** The ways to the page of all leagues. The line above the tabs is there only where it was
+ * known when the page opened, or once that page has been open: found out later, it would
+ * push the tabs down under a finger (#1689). "Switch league" has the way at once. */
+function useWaysToAll(several: boolean, view: string, openPage: (id: string) => void) {
+  const line = useRef(several);
+  if (view === LEAGUES_ID) line.current = several;
+  const onAll = several ? () => openPage(LEAGUES_ID) : undefined;
+  return { onAll, onBack: line.current ? onAll : undefined };
+}
+
 /** The league this browser last showed is saved, on the site it last used. */
 function hasSavedLeague(storage: TextStore): boolean {
   if (loadPlatform(storage) === "espn") return storage.getItem(ESPN_CHOICE_KEY) !== null;
@@ -588,7 +598,7 @@ function TheLeague(props: {
     readonly epoch: number;
     readonly tabHistory: LeagueAppProps["tabHistory"];
   };
-  readonly onAll: (() => void) | undefined;
+  readonly toAll: ReturnType<typeof useWaysToAll>;
   readonly view: string;
   readonly first: string;
   readonly onPick: (id: string) => void;
@@ -597,7 +607,7 @@ function TheLeague(props: {
   const { view, first } = props;
   return (
     <BothContext.Provider value={props.both}>
-      <LeagueBar {...props.chooser} {...props.bar} onAll={props.onAll}>
+      <LeagueBar {...props.chooser} {...props.bar} {...props.toAll}>
         <ViewTitle view={view} first={first} />
       </LeagueBar>
       <Tabs view={view} first={first} onPick={props.onPick} />
@@ -663,6 +673,7 @@ function LeaguePage(
   };
   const needsLeague = useNeedsLeague(props, token, platform, choice, starting);
   const { several, onListed } = useSeveral(props, token, needsLeague, view, openPage);
+  const toAll = useWaysToAll(several, view, openPage);
   const platformFocus = useKeepPlatformFocus(platform, frame);
   const at = { platform, token, storage, serverUrl, fetch: watch.fetch, onKey: useKey };
   const ways = { view, onOpen: openPage, onReplace: show, ...page.says };
@@ -699,7 +710,7 @@ function LeaguePage(
             <TheLeague
               {...{ chooser, both, view, first }}
               bar={{ open: switching, onOpen: setSwitching, epoch, tabHistory: props.tabHistory }}
-              onAll={several ? () => openPage(LEAGUES_ID) : undefined}
+              toAll={toAll}
               onPick={(id) => pick(id, frame.current)}
             >
               <Gone gone={watch.gone} storage={storage} reload={changed}>

@@ -10,12 +10,15 @@ export const ACCOUNT_CSS = `
   /* The frame is as wide as every other page's (#1308); reading text stays narrow. In one
      column (a tablet held upright) the cards are as wide as the page. */
   .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
-  .ots-frame > .ots-cards2.ots-cards2 { display: flow-root; max-width: 1180px; }
+  .ots-frame > .ots-cards2.ots-cards2 { display: flow-root; max-width: none; }
   .ots-cards2 > * { margin-bottom: var(--ot-space-4); }
   .ots-cards2 > :not(.ota-slot ~ *) { float: left; clear: left; width: calc(50% - var(--ot-space-2)); }
   .ots-cards2 > .ota-slot ~ * { margin-left: calc(50% + var(--ot-space-2)); }
 }
 .ots-card p { color: var(--ot-text-2); }
+/* The first grey card is as tall as "Your account", which takes its place. */
+.ots-skel-card { min-height: 250px; }
+@media (max-width: 520px) { .ots-skel-card { min-height: 355px; } }
 .ota-facts { display: grid; grid-template-columns: minmax(120px, 16em) minmax(9em, 1fr); gap: var(--ot-space-2) var(--ot-space-4); margin: 0 0 var(--ot-space-3); }
 /* A phone has no room for two columns: each value goes under its name. */
 @media (max-width: 520px) { .ota-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .ota-facts dd + dt { margin-top: var(--ot-space-3); } }
