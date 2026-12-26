@@ -23,7 +23,6 @@ export function tappedDynasty(
         },
         { name: "Dynasty value", value: player.value.toFixed(0) },
       ],
-      ways: [{ label: "See the tier list", href: "/app/board/" }],
     },
   };
 }

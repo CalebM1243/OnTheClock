@@ -7,6 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { rememberKind } from "../site/league-kind";
 import { DraftSoon } from "./DraftSoon";
 import {
   espnState,
@@ -55,17 +56,19 @@ function remember(fetchFn: LeagueFetch, key: string, now: number, known: Known):
   kept.set(fetchFn, map);
 }
 
-/** Asks once where the league is in its year. */
+/** Asks once where the league is in its year. A kind is kept only while the page is `open`. */
 async function readKnown(
   props: TabProps,
   league: string,
   sleeperId: string | null,
+  open: () => boolean,
 ): Promise<Known> {
   const { serverUrl, storage, fetch, token, platform } = props;
   if (platform === "sleeper") {
     if (sleeperId === null) return { league, state: null, name: null };
     const read = await loadSleeperState(fetch, serverUrl, token, sleeperId);
     if (read?.play !== undefined) rememberPlay(storage, league, read.play);
+    if (open() && read?.leagueKind !== undefined) rememberKind(storage, sleeperId, read.leagueKind);
     return { league, state: read?.state ?? null, name: read?.name ?? null, coming: read?.coming };
   }
   // The read the bar shares; the gate itself waits no longer than its own limit.
@@ -104,7 +107,7 @@ function useLeagueState(props: TabProps): Known | null {
       return undefined;
     }
     setKnown(null);
-    void readKnown(props, league, sleeperId).then((next) => {
+    void readKnown(props, league, sleeperId, () => live).then((next) => {
       remember(fetch, key, now(), next);
       if (live) setKnown(next);
     });
@@ -119,7 +122,7 @@ function useLeagueState(props: TabProps): Known | null {
     let live = true;
     const look = (): void => {
       if (document.visibilityState !== "visible" || recall(fetch, key, now()) !== null) return;
-      void readKnown(props, league, sleeperId).then((next) => {
+      void readKnown(props, league, sleeperId, () => live).then((next) => {
         // A read that failed says nothing new: the draft card stays.
         if (!live || (next.state === null && (next.espnId ?? null) === null)) return;
         remember(fetch, key, now(), next);

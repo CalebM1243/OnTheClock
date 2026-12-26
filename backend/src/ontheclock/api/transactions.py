@@ -632,11 +632,6 @@ def _mine(request: Request, league_id: str, card: TransactionCard) -> Transactio
     return _closed(request, league_id, mine)
 
 
-def _for_me(request: Request, league_id: str, card: TransactionCard) -> TransactionCard:
-    """The card as this person's waivers read completes it."""
-    return _closed(request, league_id, _mine(request, league_id, card))
-
-
 @router.post(
     "/espn/leagues/{league_id}/transactions",
     response_model=TransactionCard,
@@ -676,15 +671,15 @@ async def espn_transactions_from_history(
     newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
     if newer is not None and newer.season > graded.season:
         # Last season's page changes nothing once this season's history is here (#1267).
-        return _for_me(request, league_id, TransactionCard.of(newer.card, newer.read_at))
+        return _mine(request, league_id, TransactionCard.of(newer.card, newer.read_at))
     if _shorter_than_kept(request.app, _caller_key(request), league_id, graded):
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
-        return _for_me(request, league_id, TransactionCard.of(graded.card, read_at))
+        return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return _for_me(request, league_id, TransactionCard.of(graded.card, read_at))
+    return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -864,4 +859,4 @@ def espn_transactions_kept(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",
         )
-    return _for_me(request, league_id, TransactionCard.of(kept.card, kept.read_at))
+    return _mine(request, league_id, TransactionCard.of(kept.card, kept.read_at))

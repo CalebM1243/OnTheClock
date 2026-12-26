@@ -17,22 +17,26 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import {
   TOO_MANY,
   loadBoard,
+  loadKeeping,
   loadNotes,
   saveNote,
   type BoardFetch,
   type Format,
   type Result,
 } from "./load";
+import { rookieBoard } from "./model";
 import { NotesView } from "./NotesView";
 import {
   AuctionContext,
   GapsView,
+  KeptContext,
   MoversView,
   RookiesContext,
   TiersView,
   type Auction,
   type NoteActions,
 } from "./views";
+import { KEEPERS_UNSET, type Keeping } from "../league/keeping";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
@@ -44,6 +48,7 @@ import {
   sheetSettings,
   type LeagueSetup,
 } from "../site/league-setup";
+import { rememberKind, sourceIsDynasty } from "../site/league-kind";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
 import { SiteFooter } from "../ui/SiteNav";
@@ -84,6 +89,21 @@ function useAwaiting(setup: LeagueSetup, storage: TextStore): [boolean, () => vo
   return [waiting, () => setSettled(true)];
 }
 
+/** The board as it is shown: before a rookie draft, numbered for the rookies alone. */
+function useListed(
+  board: Result<BoardOut> | null,
+  rookies: boolean,
+  slots: LeagueSetup["slots"],
+): Result<BoardOut> | null {
+  return useMemo(
+    () =>
+      rookies && board?.kind === "ok"
+        ? { ...board, value: rookieBoard(board.value, slots) }
+        : board,
+    [board, rookies, slots],
+  );
+}
+
 /** What the board is made from. */
 function useFormat(setup: LeagueSetup, rookies: boolean): Format {
   const wanted: Format = { ...boardFormat(setup), ...(rookies ? { pool: "rookies" } : {}) };
@@ -100,6 +120,31 @@ function useFormat(setup: LeagueSetup, rookies: boolean): Format {
       wanted.pool,
     ],
   );
+}
+
+/** What to say over the list while a league's keepers aren't set. */
+function KeptNotes({ keeping }: { readonly keeping: Keeping | null }): JSX.Element | null {
+  return keeping?.unset === true ? <p class="otb-empty">{KEEPERS_UNSET}</p> : null;
+}
+
+/** Who a chosen Sleeper keeper league has kept, before its draft. A failed read marks nobody. */
+function useKeeping(props: BoardAppProps, token: string, setup: LeagueSetup): Keeping | null {
+  const { serverUrl, fetch, storage } = props;
+  const id = setup.source.kind === "sleeper" ? setup.source.id : null;
+  const [found, setFound] = useState<{ id: string; keeping: Keeping | null } | null>(null);
+  useEffect(() => {
+    if (id === null) return undefined;
+    let live = true;
+    void loadKeeping(fetch, serverUrl, token, id).then((got) => {
+      if (!live || got.kind !== "ok") return;
+      if (got.value.kind !== null) rememberKind(storage, id, got.value.kind);
+      setFound({ id, keeping: got.value.keeping });
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, id, storage]);
+  return found !== null && found.id === id ? found.keeping : null;
 }
 
 /** The cheat sheet's prices for an auction "Your league" (#1541); `null` otherwise. The list
@@ -160,6 +205,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
   const notes = useNotes(props, token, attempt);
+  const keeping = useKeeping(props, token, setup);
+  const kept = useMemo(() => new Set(keeping?.kept), [keeping]);
   const auction = useAuction(props, token, setup);
   // Bargains compare the two prices: without them there is no such tab.
   // Nor before a rookie draft: the average picks come from full drafts.
@@ -184,6 +231,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setSetup(loadSetupWithLeague(storage));
     setToken(key);
   };
+  const listed = useListed(board, rookies, setup.slots);
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
   if (signedOut) {
     const wrong = board?.kind === "needs-key" && board.wrongKey;
@@ -206,19 +254,23 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         {setup.rookie !== undefined && (
           <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
         )}
+        <KeptNotes keeping={keeping} />
         {auction !== null && shown !== "tiers" && <PriceLine words={auction.words} />}
         <AuctionContext.Provider value={auction}>
-          <RookiesContext.Provider value={rookies}>
-            <Body
-              board={board}
-              view={shown}
-              twoQb={lineupOf(setup.slots) === "2qb"}
-              notes={notes}
-              onKey={useKey}
-              onSeeNotes={() => setView("notes")}
-              onRetry={() => setAttempt((n) => n + 1)}
-            />
-          </RookiesContext.Provider>
+          <KeptContext.Provider value={kept}>
+            <RookiesContext.Provider value={rookies}>
+              <Body
+                board={listed}
+                view={shown}
+                twoQb={lineupOf(setup.slots) === "2qb"}
+                dynasty={sourceIsDynasty(storage, setup.source)}
+                notes={notes}
+                onKey={useKey}
+                onSeeNotes={() => setView("notes")}
+                onRetry={() => setAttempt((n) => n + 1)}
+              />
+            </RookiesContext.Provider>
+          </KeptContext.Provider>
         </AuctionContext.Provider>
         <SiteFooter />
       </PlayerOpener>
@@ -346,6 +398,8 @@ function Body(props: {
   readonly view: View;
   /** The league starts two quarterbacks: the superflex list stands in. */
   readonly twoQb: boolean;
+  /** The league keeps its players for years: the tiers say they rate one season. */
+  readonly dynasty: boolean;
   readonly notes: NotesState;
   readonly onKey: (key: string) => void;
   readonly onSeeNotes: () => void;
@@ -368,6 +422,7 @@ function Body(props: {
         board={board.value}
         view={props.view}
         twoQb={props.twoQb}
+        dynasty={props.dynasty}
         notes={notes}
         onSeeNotes={props.onSeeNotes}
       />
@@ -380,6 +435,7 @@ function Chosen(props: {
   readonly board: BoardOut;
   readonly view: View;
   readonly twoQb: boolean;
+  readonly dynasty: boolean;
   readonly notes: NoteActions;
   readonly onSeeNotes: () => void;
 }): JSX.Element {
@@ -391,7 +447,13 @@ function Chosen(props: {
   switch (view) {
     case "tiers":
       return (
-        <TiersView board={board} twoQb={props.twoQb} notes={notes} onSeeNotes={props.onSeeNotes} />
+        <TiersView
+          board={board}
+          twoQb={props.twoQb}
+          dynasty={props.dynasty}
+          notes={notes}
+          onSeeNotes={props.onSeeNotes}
+        />
       );
     case "gaps":
       return <GapsView board={board} notes={notes} />;

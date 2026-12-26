@@ -5,7 +5,7 @@
  * own `fetch`. Neither ever throws, and each gives up after a timeout.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
+import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
 import type { TradeFormat, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 
 export type DynastyFetch = (
@@ -95,7 +95,7 @@ export function failure(status: number, token: string): Failure {
     case 422:
       return { kind: "problem", message: "We couldn't read that trade." };
     case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
+      return { kind: "problem", message: TOO_MANY };
     case 503:
       return {
         kind: "problem",

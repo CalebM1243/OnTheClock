@@ -2,7 +2,7 @@
  * Which leagues a practice draft can copy, so a page says so before the tap (#1566):
  * never a dynasty league, and only 8 to 16 teams. What isn't known counts as yes.
  */
-type Kind = "redraft" | "keeper" | "dynasty" | "guillotine";
+import type { Kind } from "./league-kind";
 
 /** What is known of a league's size (its real one, not the pages' 4 to 16) and kind. */
 export interface Shape {

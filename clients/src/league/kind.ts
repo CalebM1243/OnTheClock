@@ -3,8 +3,9 @@
  * answer is kept on the device, so the menu opens with the rows it had and does not jump. */
 import { useEffect, useState } from "preact/hooks";
 
-import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, loadSleeperPlay } from "./load";
+import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, loadSleeperKind } from "./load";
 import type { Play } from "./play";
+import { isDynasty, rememberKind as rememberKeeps } from "../site/league-kind";
 import type { TabProps } from "./types";
 
 export const KIND_KEY = "ontheclock.league.guillotine.v1";
@@ -83,7 +84,10 @@ export function usePlay(
     };
     if (platform === "sleeper") {
       if (id === null) return undefined;
-      void loadSleeperPlay(fetch, serverUrl, token, id).then(say);
+      void loadSleeperKind(fetch, serverUrl, token, id).then((found) => {
+        if (live && found?.kind) rememberKeeps(storage, id, found.kind);
+        say(found === null ? null : found.play);
+      });
     } else {
       void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
         if (result.kind !== "ok") return void say(null);
@@ -102,4 +106,11 @@ export function usePlay(
 export function useGuillotine(...asked: Parameters<typeof usePlay>): boolean | null {
   const play = usePlay(...asked);
   return play === null ? null : play === "guillotine";
+}
+
+/** True once the Sleeper league on screen is known to be a dynasty one. The page's own reads
+ * say so (the gate before a tab, and {@link useGuillotine}), so nothing more is asked for. */
+export function dynastyLeague(props: Pick<TabProps, "storage" | "platform">): boolean {
+  const { storage, platform } = props;
+  return platform === "sleeper" && isDynasty(storage, loadChoice(storage)?.leagueId);
 }

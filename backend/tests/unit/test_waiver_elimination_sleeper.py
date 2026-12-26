@@ -561,6 +561,7 @@ def test_the_format_says_the_leagues_state_and_draft(
         "guillotine": False, "name": name, "status": status, "draftId": draft_id,
         "hasPlayers": True if status in ("pre_draft", "drafting") else None,
         "draftSlot": None, "draftStart": None, "draftStatus": None,
+        "leagueKind": "redraft", "kept": None, "keepersUnset": False,
     }  # fmt: skip
 
 

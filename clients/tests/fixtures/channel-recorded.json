@@ -1315,6 +1315,7 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 200.0,
     "RB": 300.0,
@@ -1329,7 +1330,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.638499Z",
+   "readAt": "2026-12-26T00:57:27.362671Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2626,6 +2627,7 @@
     "WR": 295.0
    },
    "rosterWithoutProjection": [],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 215.0,
     "RB": 300.0,
@@ -2640,7 +2642,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.638499Z",
+   "readAt": "2026-12-26T00:57:27.362671Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -3984,6 +3986,7 @@
    "rosterWithoutProjection": [
     "Player p2"
    ],
+   "waitingPickNo": 6,
    "waiver": {
     "QB": 230.0,
     "RB": 300.0,
@@ -3998,7 +4001,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.638499Z",
+   "readAt": "2026-12-26T00:57:27.362671Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4030,14 +4033,14 @@
    "playerKey": "sleeper:4034"
   },
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T00:06:23.674702Z",
+  "sentAt": "2026-12-26T00:57:27.406755Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
   "nominatingSlot": null,
-  "sentAt": "2026-12-26T00:06:23.674840Z",
+  "sentAt": "2026-12-26T00:57:27.406937Z",
   "type": "block"
  },
  {
@@ -4045,7 +4048,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-26T00:06:23.680087Z",
+   "readAt": "2026-12-26T00:57:27.412236Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",

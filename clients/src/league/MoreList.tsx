@@ -6,9 +6,9 @@ import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
-import { usePlay } from "./kind";
+import { dynastyLeague, usePlay } from "./kind";
 import { splitLine, useLinesNow } from "./more-facts";
-import { moreGroups } from "./tabs";
+import { moreRows } from "./tabs";
 import type { TabProps } from "./types";
 
 export const MORE_ID = "more";
@@ -21,13 +21,14 @@ export function MoreList(
 ): JSX.Element {
   const lines = useLinesNow(props);
   const play = usePlay(props);
+  const dynasty = dynastyLeague(props);
   // Fetched while the person reads the list; a failure is said when a page is opened.
   useEffect(() => {
     loadMorePages().catch(() => undefined);
   }, []);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
-      {moreGroups(play).map((group) => (
+      {moreRows(play, dynasty).map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>

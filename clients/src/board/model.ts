@@ -3,7 +3,8 @@
  * search filters, the sleepers and overvalued lists, the ADP movers. Plain functions,
  * no browser: the page only draws what these return.
  */
-import type { BoardPlayer, NoteOut } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, NoteOut, RosterRequirements } from "../core/api.gen";
+import { drafted } from "../core/drafted";
 import { bareId } from "../core/player-id";
 import { roundPick } from "../core/round-pick";
 
@@ -29,6 +30,35 @@ export function visible(
         p.name.toLowerCase().includes(needle) ||
         (p.team ?? "").toLowerCase() === needle),
   );
+}
+
+/** The server numbers a rookie list's tiers as in the list of every player: here from 1. */
+function fromOne(players: readonly BoardPlayer[], of: (p: BoardPlayer) => number) {
+  const used = [...new Set(players.map(of))].filter((n) => n > 0).sort((a, b) => a - b);
+  return (p: BoardPlayer): number => (of(p) > 0 ? used.indexOf(of(p)) + 1 : of(p));
+}
+
+/** The board of a rookie draft: only positions the league has a spot for, tiers from 1. */
+export function rookieBoard(board: BoardOut, slots: RosterRequirements["slots"]): BoardOut {
+  const players = board.players.filter((p) => drafted(slots, p.position));
+  const overall = fromOne(players, (p) => p.overallTier);
+  const own = new Map(
+    POSITIONS.map((position) => [
+      position as string,
+      fromOne(
+        players.filter((p) => p.position === position),
+        (p) => p.positionTier,
+      ),
+    ]),
+  );
+  return {
+    ...board,
+    players: players.map((p) => ({
+      ...p,
+      overallTier: overall(p),
+      positionTier: own.get(p.position ?? "")?.(p) ?? p.positionTier,
+    })),
+  };
 }
 
 /** The rows in tiers: overall tiers when every position shows, a position's own tiers

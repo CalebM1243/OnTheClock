@@ -3,6 +3,7 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
+import { kindIn, type Kind } from "../site/league-kind";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { HostCheckable } from "../core/host-answer";
 import { siteDown } from "../site/problem-words";
@@ -406,27 +407,35 @@ export async function loadEspnNames(
   return names;
 }
 
-/** How a Sleeper league is played; `null` when the server can't say, so a page is never
- * hidden on a failed read. Never throws. */
-export async function loadSleeperPlay(
+/** What a Sleeper league says of itself: how it is played, and whether it keeps
+ * players. */
+export interface SleeperKind {
+  readonly play: Play;
+  readonly kind: Kind | null;
+}
+
+/** A Sleeper league's kind; `null` when the server can't say, so a page is never hidden on a
+ * failed read. Never throws. */
+export async function loadSleeperKind(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<Play | null> {
-  const result = await request<{ kind: "ok"; play: Play | null }>(
+): Promise<SleeperKind | null> {
+  const result = await request<{ kind: "ok"; found: SleeperKind | null }>(
     fetchFn,
     baseUrl,
     token,
     `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
     async (answer) => {
       const body: unknown = await answer.json();
-      return { kind: "ok", play: answer.status === 200 ? playIn(body) : null };
+      if (answer.status !== 200) return { kind: "ok", found: null };
+      return { kind: "ok", found: { play: playIn(body), kind: kindIn(body) } };
     },
     timeoutMs,
   );
-  return result.kind === "ok" ? result.play : null;
+  return result.kind === "ok" ? result.found : null;
 }
 
 function looksLikeKept(value: unknown): value is EspnLeagueKept {

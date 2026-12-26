@@ -379,6 +379,7 @@ export interface DraftAdvice {
   readonly pickNo: number | null;
   readonly replacement: Readonly<Partial<Record<Position, number>>>;
   readonly rosterWithoutProjection: readonly string[];
+  readonly waitingPickNo: number | null;
   readonly waiver: Readonly<Partial<Record<Position, number>>>;
 }
 
@@ -517,6 +518,23 @@ export interface DynastyPlayer {
   readonly age: number | null;
   readonly playerId: string;
   readonly seasons: readonly number[];
+}
+
+export interface DynastyRosterOut {
+  readonly format: TradeFormat;
+  readonly players: readonly DynastyRosterPlayer[];
+  readonly rank: number;
+  readonly teams: number;
+  readonly total: number;
+}
+
+export interface DynastyRosterPlayer {
+  readonly age: number | null;
+  readonly name: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+  readonly value: number | null;
 }
 
 export interface DynastyTradeIn {
@@ -2097,6 +2115,9 @@ export interface SleeperLeagueFormat {
   readonly draftStatus: string | null;
   readonly guillotine: boolean;
   readonly hasPlayers: boolean | null;
+  readonly keepersUnset: boolean;
+  readonly kept: readonly string[] | null;
+  readonly leagueKind: LeagueKind | null;
   readonly name: string | null;
   readonly nothingToDecide?: boolean;
   readonly status: string | null;
@@ -2108,6 +2129,7 @@ export interface SleeperTeamPictures {
 
 export interface SleeperUserLeague {
   readonly draftId: string | null;
+  readonly draftStart: number | null;
   readonly formatName: string;
   readonly guillotine: boolean;
   readonly lastSeason: boolean;

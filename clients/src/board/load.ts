@@ -3,6 +3,8 @@
  * globals: the page passes its own `fetch`. Every call is bounded by a timeout and never
  * throws; an access key goes only to a server the dashboard would send it to.
  */
+import { keepingOf, type Keeping } from "../league/keeping";
+import { kindIn, type Kind } from "../site/league-kind";
 import type { Slots } from "../cheatsheet/settings";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
@@ -144,6 +146,36 @@ export function loadBoard(
     boardPath(format),
     {},
     (b) => (looksLikeBoard(b) ? b : undefined),
+    timeoutMs,
+  );
+}
+
+/** What a Sleeper league says of the players its teams keep. */
+export interface LeagueKeeps {
+  readonly kind: Kind | null;
+  /** Who is kept, before a keeper league's draft; `null` for any other league. */
+  readonly keeping: Keeping | null;
+}
+
+const keepsOf = (body: unknown): LeagueKeeps => ({
+  kind: kindIn(body),
+  keeping: keepingOf(body),
+});
+
+export function loadKeeping(
+  fetchFn: BoardFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Result<LeagueKeeps>> {
+  return call(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    {},
+    keepsOf,
     timeoutMs,
   );
 }

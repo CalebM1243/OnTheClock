@@ -2151,6 +2151,17 @@
       "title": "Rosterwithoutprojection",
       "type": "array"
      },
+     "waitingPickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waitingpickno"
+     },
      "waiver": {
       "additionalProperties": {
        "type": "number"
@@ -2869,6 +2880,116 @@
      "seasons"
     ],
     "title": "DynastyPlayer",
+    "type": "object"
+   },
+   "DynastyRosterOut": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyRosterPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "format",
+     "players",
+     "total",
+     "rank",
+     "teams"
+    ],
+    "title": "DynastyRosterOut",
+    "type": "object"
+   },
+   "DynastyRosterPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "age",
+     "value"
+    ],
+    "title": "DynastyRosterPlayer",
     "type": "object"
    },
    "DynastyTradeIn": {
@@ -11214,6 +11335,35 @@
       ],
       "title": "Hasplayers"
      },
+     "keepersUnset": {
+      "default": false,
+      "title": "Keepersunset",
+      "type": "boolean"
+     },
+     "kept": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kept"
+     },
+     "leagueKind": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LeagueKind"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "name": {
       "anyOf": [
        {
@@ -11276,6 +11426,17 @@
        }
       ],
       "title": "Draftid"
+     },
+     "draftStart": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftstart"
      },
      "formatName": {
       "default": "",
@@ -18723,6 +18884,61 @@
     "summary": "Sleeper Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/dynasty-roster": {
+   "get": {
+    "operationId": "dynasty_roster_api_v1_sleeper_leagues__league_id__dynasty_roster_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DynastyRosterOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Dynasty Roster",
+    "tags": [
+     "dynasty"
     ]
    }
   },
