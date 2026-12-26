@@ -169,9 +169,7 @@ export const TITLE_CSS =
     "@media(max-width:520px){:root:not([data-tab=leagues],[data-several]) .otc-first-league{margin-bottom:calc(-1*var(--ot-space-3) - var(--ot-space-1))}}";
 
 /** The league's line before its words (site/first-screen.tsx). */
-const LINE_CSS =
-    ".otc-first-line .ots-skel-bar{flex:none;width:46%}" +
-    ".otp-setup-wrap>.otc-first-line{margin-bottom:var(--ot-space-4)}";
+const LINE_CSS = ".otc-first-line .ots-skel-bar{flex:none;width:46%}";
 
 /** What only the first screen needs: no inset of the holder's own, shapes shown at once (the
  * app's own shapes too, while it takes over), and the words later, under the shapes. */

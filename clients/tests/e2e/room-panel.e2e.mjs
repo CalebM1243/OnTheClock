@@ -82,7 +82,13 @@ function measure() {
     // Words cut with "…" are meant to be, and those for a screen reader are 1 px wide.
     const out = [...panel.querySelectorAll("*")].filter((element) => {
         const box = element.getBoundingClientRect();
-        const seen = element.closest("thead.otc-sr") === null;
+        // A reason with no room left is kept back for "Why", in a column the list cuts off.
+        const list = element.closest(".otc-reasons");
+        const back =
+            list !== null &&
+            globalThis.getComputedStyle(list).overflowX === "hidden" &&
+            box.left >= list.getBoundingClientRect().right - 1;
+        const seen = !back && element.closest("thead.otc-sr") === null;
         return seen && box.width > 1 && box.height > 1 && box.right > edge + 1;
     });
     return {

@@ -15,6 +15,7 @@ import { Front, FRONT_CSS } from "../dashboard/front/FrontPage";
 import { ACCOUNT_CSS } from "../account/styles";
 import { VIEWS as BOARD_VIEWS } from "../board/BoardApp";
 import { BOARD_CSS } from "../board/styles";
+import { LOBBY_CSS } from "../dashboard/lobby.styles";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { VIEWS as DYNASTY_VIEWS } from "../dynasty/views";
 import { MAIN_TAB_LABELS } from "../league/tab-labels";
@@ -50,13 +51,12 @@ function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX
 type Shape = "card" | "rows" | "both";
 
 /** The place of "Your league" (site/LeagueBar.tsx). */
-function LeagueLine(props: { readonly note?: string }): JSX.Element {
+function LeagueLine(): JSX.Element {
   return (
     <section class="ots-league otc-first-line" aria-hidden="true">
       <div class="ots-league-line">
         <span class="ots-skel-bar" />
       </div>
-      {props.note !== undefined && <p class="ots-league-note">{props.note}</p>}
     </section>
   );
 }
@@ -192,8 +192,14 @@ function titled(
 function PracticeForm(): JSX.Element {
   return (
     <div class="otp-setup-wrap">
-      <LeagueLine note="Leave the draft spot empty to be drawn one at random." />
-      <Shapes shape="card" />
+      <LeagueLine />
+      <div class="otd-setup otp-setup">
+        <div class="ots-card otp-go">
+          <h2>{"\u00a0"}</h2>
+          <p>{"\u00a0"}</p>
+          <Shapes shape="card" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -229,7 +235,7 @@ const HOME: FirstScreen = {
       <div class="otc-first-known">
         <Frame page="panel">
           <PageHeader page="panel" heading="Draft" />
-          <div class="otd-setup">
+          <div class="otd-setup otd-lobby">
             <p>Follow a draft from this device: who to take, and who will still be there.</p>
             <Skeleton shape="card" />
           </div>
@@ -237,7 +243,7 @@ const HOME: FirstScreen = {
       </div>
     </>
   ),
-  css: DASHBOARD_CSS + FRONT_CSS,
+  css: DASHBOARD_CSS + LOBBY_CSS + FRONT_CSS,
 };
 
 /** By the page's place in the built folder. A page left out opens with the plain words. */
@@ -264,14 +270,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
   "/practice/index.html": {
-    ...titled(
-      "practice",
-      "Practice",
-      "A whole draft against computer teams, with the same help as on draft night.",
-      {
-        body: <PracticeForm />,
-      },
-    ),
+    ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
+      body: <PracticeForm />,
+    }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
   "/keepers/index.html": plain(

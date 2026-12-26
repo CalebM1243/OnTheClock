@@ -87,6 +87,9 @@ const SEVERAL = ["/league/", "/league/#lineup"];
 async function open(browser, base, path, settings, held, several) {
     const page = await browser.newPage(settings);
     page.setDefaultTimeout(WAIT / 3);
+    // A summer's day: while a season is on, the prep pages add a line about this week
+    // (DraftsOnly.tsx) that a page drawn at the build can't know of.
+    await page.clock.setFixedTime(new Date("2027-07-20T12:00:00Z"));
     const wrong = [];
     page.on("pageerror", (error) => wrong.push(`page error: ${error.message}`));
     page.on("console", (line) => {
@@ -102,7 +105,7 @@ async function open(browser, base, path, settings, held, several) {
             if (count > 1)
                 globalThis.localStorage.setItem(
                     "ontheclock.league.count.v1",
-                    JSON.stringify({ n: count, at: Date.now() }),
+                    JSON.stringify({ n: count, at: Date.parse("2027-07-20T11:00:00Z") }),
                 );
         },
         [LEAGUE, SETUP, READY, several ? 3 : 1],

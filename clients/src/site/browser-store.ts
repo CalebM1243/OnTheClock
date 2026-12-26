@@ -83,7 +83,8 @@ export function browserStore(): BrowserStore {
   return opened.store;
 }
 
-/** Whether `browserStore()` found the browser not saving (false before it is asked). */
+/** Whether `browserStore()` found the browser not saving (false before it is asked, and while
+ * the build draws the first screens, where there is no browser). */
 export function storageBlocked(): boolean {
-  return opened?.blocked === true;
+  return typeof window !== "undefined" && opened?.blocked === true;
 }
