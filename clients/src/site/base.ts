@@ -252,6 +252,8 @@ const LEAGUE_BAR = `
 .ots-drafts-only strong { color: var(--ot-text); }
 .ots-drafts-only a { display: inline-block; padding: 5px 0; margin: -5px 0; color: var(--ot-link); text-decoration: underline; }
 @media (pointer: coarse) { .ots-drafts-only a { padding: 13px 0; margin: -8px 0; } }
+/* On a phone the links stay in one line of their own. */
+@media (max-width: 520px) { .ots-drafts-only strong { display: block; } .ots-drafts-only a { margin: -14px -2px; padding: 14px 2px; } }
 @media (max-width: 520px) { .ots-card .ots-drafts-only { margin-left: 0; margin-right: 0; } }
 @media print { .ots-drafts-only { display: none; } }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }

@@ -3,6 +3,7 @@ import { WIDE_FROM } from "../site/wide";
 /** The What if tab's own styles (after the league page's shared ones). */
 export const WHATIF_CSS = `
 .ots-card .otw-finding { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; color: var(--ot-text); text-wrap: pretty; overflow-wrap: anywhere; }
+.ots-card .otw-you { margin: var(--ot-space-2) 0 0; color: var(--ot-text-2); }
 .ots-frame .otw-table { display: table; width: 100%; margin: 0; border-collapse: collapse; }
 .ots-frame .otw-table :is(th, td) { padding: 6px 0; border: 0; background: none; text-align: left; vertical-align: middle; font-size: var(--ot-text-md); font-weight: 400; text-transform: none; letter-spacing: 0; white-space: normal; }
 .ots-frame .otw-table thead th { padding-top: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }

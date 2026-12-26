@@ -954,6 +954,8 @@ export function LeagueBar(
     readonly epoch: number;
     /** Opens the page of all leagues; absent for someone in one. */
     readonly onAll?: (() => void) | undefined;
+    /** The same, for the line above the tabs: only where it can't push them down. */
+    readonly onBack?: (() => void) | undefined;
     /** Lets the phone's Back button close the list. */
     readonly tabHistory?: TabHistory | undefined;
     /** The page's name. */
@@ -974,7 +976,7 @@ export function LeagueBar(
         : [props.choice?.name ?? "Your league", siteName(platform)];
   return (
     <section class="otl-bar" aria-label="League">
-      {props.onAll !== undefined && <Back to="All leagues" onBack={props.onAll} />}
+      {props.onBack !== undefined && <Back to="All leagues" onBack={props.onBack} />}
       {/* On a phone: the league's name in the header, in place of the row below. */}
       <button
         ref={headpick}
