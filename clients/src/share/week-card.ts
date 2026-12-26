@@ -132,6 +132,7 @@ export function weekCard(data: WeekData): Card {
   return {
     alt: `${APP_NAME} result card. ${data.week}. ${data.headline.join(" ")}. ${score}${star}`,
     fileName: "handcuff-week.png",
+    kind: data.won ? "week-win" : "week-loss",
     draw: (x) => drawWeek(x, data),
   };
 }

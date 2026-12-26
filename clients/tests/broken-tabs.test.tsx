@@ -25,6 +25,7 @@ beforeEach(() => {
   setOutbox({
     base: "https://app.test/app/",
     page: () => "panel",
+    shared: () => undefined,
     pageError: (report) => sent.push(report),
   });
   vi.spyOn(console, "error").mockImplementation(() => undefined);

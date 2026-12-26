@@ -214,6 +214,34 @@ def _broken(rows: list[tuple[str, str, str, str, str, int]]) -> str:
     return f"<h2>Pages that broke, last 7 days</h2>{table}"
 
 
+CARD_WORDS = {
+    "draft-grade": "Draft grade",
+    "practice-grade": "Practice grade",
+    "week-win": "Week won",
+    "week-loss": "Week lost",
+    "rivalry": "Rivalry",
+    "playoff-chance": "Playoff chance",
+    "title-chance": "Title chance",
+    "champion": "Champion",
+}
+
+
+def _shares(rows: list[tuple[str, int, int, int]]) -> str:
+    body = "".join(
+        f"<tr><td>{html.escape(CARD_WORDS.get(card, card))}</td>"
+        f'<td class="n">{shared}</td><td class="n">{copied}</td><td class="n">{saved}</td></tr>'
+        for card, shared, copied, saved in rows
+    )
+    table = (
+        '<table><thead><tr><th>Picture</th><th class="n">Shared</th><th class="n">Copied</th>'
+        f'<th class="n">Saved</th></tr></thead><tbody>{body}</tbody></table>'
+        "<p>A copy isn't proof that it was posted.</p>"
+        if body
+        else "<p>None in this time.</p>"
+    )
+    return f"<h2>Pictures shared, last 30 days</h2>{table}"
+
+
 def switch(on: bool, phones: int | None, csrf: str, note: str | None) -> str:
     """The sign-up message's switch and state in words. ``phones``: the operator's phones
     turned on; ``None``: phone alerts are off on this server."""
@@ -266,6 +294,7 @@ def render(numbers: UsageNumbers, *, places: str, phones: str, extra: str = "") 
         + f"<p>{places}</p><p>{phones}</p>"
         + extra
         + _parts(numbers.parts)
+        + _shares(numbers.shared)
         + _broken(numbers.broke)
         + f"<p>{platforms}</p>"
         + _pairs(

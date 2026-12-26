@@ -200,6 +200,7 @@ export class Overlay {
       base: reports.base,
       page: () => `panel-${reports.site}`,
       pageError: (report) => this.tell({ kind: "pageError", report }),
+      shared: (card, how) => this.tell({ kind: "shared", card, how }),
     });
     if (view !== null) this.stopFaults = watchStrays(view);
   }

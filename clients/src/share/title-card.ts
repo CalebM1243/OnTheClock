@@ -196,6 +196,12 @@ export function titleCard(data: TitleData): Card {
   return {
     alt: altOf(data),
     fileName: data.kind === "champion" ? "handcuff-champions.png" : "handcuff-chance.png",
+    kind:
+      data.kind === "champion"
+        ? "champion"
+        : data.goal === "to win the title"
+          ? "title-chance"
+          : "playoff-chance",
     draw: (x) => (data.kind === "champion" ? drawChampion(x, data) : drawChance(x, data)),
   };
 }

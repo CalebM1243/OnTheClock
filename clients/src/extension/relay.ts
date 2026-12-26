@@ -38,8 +38,8 @@ export interface RelayDeps {
   readonly openSettings: () => void;
   /** Opens the Practice page in a new tab, going on by hand from a followed draft. */
   readonly openPractice?: (draftId: string, slot: number) => void;
-  /** Sends a fault of the panel on to the server. */
-  readonly tell?: (message: Extract<ToWorker, { kind: "pageError" }>) => void;
+  /** Sends a fault of the panel, or a shared picture, on to the server. */
+  readonly tell?: (message: Extract<ToWorker, { kind: "pageError" | "shared" }>) => void;
   readonly createClient?: (options: ChannelOptions) => ClientLike;
   readonly log?: (text: string) => void;
   /** A page's draft ended (true), or goes on after all. */
@@ -171,9 +171,9 @@ export class DraftRelay {
     }
   }
 
-  /** A fault of the panel: on to the server. True if it was one. */
+  /** A fault of the panel, or a shared picture: on to the server. True if it was one. */
   private told(message: ToWorker): boolean {
-    if (message.kind !== "pageError") return false;
+    if (message.kind !== "pageError" && message.kind !== "shared") return false;
     this.deps.tell?.(message);
     return true;
   }
