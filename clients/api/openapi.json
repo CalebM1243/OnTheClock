@@ -15606,6 +15606,11 @@
       "type": "boolean",
       "x-omitted": true
      },
+     "defenders": {
+      "default": 0,
+      "title": "Defenders",
+      "type": "integer"
+     },
      "draftId": {
       "anyOf": [
        {

@@ -2870,6 +2870,7 @@ export interface YahooConnect {
 
 export interface YahooLeagueFormat {
   readonly bestBall?: boolean;
+  readonly defenders: number;
   readonly draftId: string | null;
   readonly draftSlot: number | null;
   readonly draftStart: number | null;
