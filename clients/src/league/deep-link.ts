@@ -15,10 +15,35 @@ import {
   saveYahooChoice,
   YAHOO_LEAGUE,
 } from "./choice";
+import { MORE } from "./more-meta";
+
+/** The tabs an address may name: the four that stay on screen, "Your leagues", and the
+ * pages under More that every league has (site search opens those, site/jump-list.ts). */
+const MORE_LINKED = [
+  "odds",
+  "power",
+  "luck",
+  "rivalries",
+  "story",
+  "moves",
+  "whatif",
+  "regret",
+  "recap",
+  "managers",
+  "draft",
+] as const;
+const LINKED_TABS: ReadonlySet<string> = new Set([
+  "week",
+  "lineup",
+  "waivers",
+  "trade",
+  "leagues",
+  ...MORE_LINKED.map((page) => MORE[page].id),
+]);
 
 export interface DeepLink {
   /** "leagues" is "Your leagues" (LEAGUES_ID): an alert about several of them. */
-  readonly tab: "lineup" | "waivers" | "trade" | "leagues" | "week-recap";
+  readonly tab: string;
   readonly platform: "sleeper" | "espn" | "yahoo" | null;
   readonly leagueId: string | null;
   readonly username: string | null;
@@ -29,13 +54,7 @@ const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
 export function parseDeepLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
-  const known =
-    tab === "lineup" ||
-    tab === "waivers" ||
-    tab === "trade" ||
-    tab === "leagues" ||
-    tab === "week-recap";
-  if (!known) return null;
+  if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;

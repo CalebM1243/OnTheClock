@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
+import { openJump, watchJumpKeys } from "../site/jump-open";
 import { wasSignedIn } from "../site/signed-in-note";
 import { hasNews } from "../site/whats-new";
 import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
@@ -142,6 +143,11 @@ export const SITE_NAV_CSS = `
 .ot-sitenav a.ot-sitenav-account::before { content: ""; position: absolute; left: -6px; top: 10px; bottom: 10px; width: 1px; background: var(--ot-line-strong); }
 .ot-sitenav a:hover { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); }
 .ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark, #ffb224); }
+.ot-jump-open { display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 4px 0 4px 10px; padding: 0 10px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-pill, 999px); background: transparent; color: var(--ot-muted); font: inherit; cursor: pointer; }
+.ot-jump-open:hover { color: var(--ot-text); border-color: var(--ot-line-strong); background: var(--ot-raised); }
+.ot-jump-open:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: 2px; }
+@media (max-width: 1100px) { .ot-jump-open { width: 40px; height: 40px; margin: 0 0 0 4px; padding: 0; justify-content: center; border-color: transparent; color: var(--ot-text-2); } .ot-jump-open span { display: none; } }
+@media print { .ot-jump-open { display: none; } }
 .ot-sitenav a:focus-visible, .ot-bar a:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
 .ot-bar, .ot-sitefoot-more, .ots-here { display: none; }
 .ot-newdot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--ot-accent-mark); }
@@ -361,6 +367,7 @@ export function SiteFooter({
 export function SiteNav({ current }: { readonly current: SitePage | null }): JSX.Element {
   const section = sectionOf(current);
   const news = useNews();
+  useEffect(() => watchJumpKeys(), []);
   return (
     <nav class="ot-sitenav" aria-label="Handcuff pages">
       <div class="ot-sitenav-list">
@@ -378,6 +385,16 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
           {news && <NewsDot />}
         </a>
       </div>
+      <button
+        type="button"
+        class="ot-jump-open"
+        aria-label="Search"
+        title="Search (Ctrl or ⌘ K)"
+        onClick={openJump}
+      >
+        <Icon name="search" size={18} />
+        <span>Search</span>
+      </button>
       <ThemeToggle />
     </nav>
   );
