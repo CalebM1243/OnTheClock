@@ -46,12 +46,14 @@ defaults:
 jobs:
   # The tests in four parts side by side (tests/heavy_first.py), each on its own runner:
   # two halves still ended last in 65 of 66 main runs, up to 542 of their 600 s (12-23).
+  # By 26 December one part of four reached 600 s too: the list was measured again and
+  # the test step has 15 minutes, the job 19.
   # The first part also formats, lints and type-checks. Coverage is judged on all parts
   # together, in the "coverage" job. The deploy waits for the whole run, so for every part.
   check:
     name: lint, type-check, test (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 19
     strategy:
       fail-fast: false
       matrix:
@@ -108,9 +110,10 @@ jobs:
           key: mypy-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}-${{ github.sha }}
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        # Each part is about 140 to 330 s of testing, by the runner (12-23). A hung test
-        # is still stopped by its own 30 s limit.
-        timeout-minutes: 10
+        # Each part is about 260 to 600 s of testing, by the runner (12-26: the suite has
+        # grown from 1,500 to 5,100 s of tests, and one part reached the old 10 minutes).
+        # A hung test is still stopped by its own 30 s limit.
+        timeout-minutes: 15
         # On every core; a test file stays on one worker (what its tests share is built once),
         # slowest files first (tests/heavy_first.py). The real-draft replay has its own job
         # below. Coverage (lines and branches) is 98%; the floor is 95, checked in the
