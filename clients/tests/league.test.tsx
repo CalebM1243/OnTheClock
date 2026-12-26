@@ -201,6 +201,9 @@ describe("league inputs", () => {
     const base = { player: player("1", "Ann"), ...rest };
     expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe("");
     expect(trendWorth({ ...base, gain: 2, worthClaim: true })).toBe("+2.0 pts for you");
+    expect(trendWorth({ ...base, gain: 2, worthClaim: true }, true)).toBe(
+      "+2.0 pts for you, needs one more open spot",
+    );
     // The server says whether it clears the floor; a rounded 2.0 may not.
     expect(trendWorth({ ...base, gain: 2, worthClaim: false })).toBe(
       "+2.0 pts for you: not worth a claim yet",
