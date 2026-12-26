@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { BeforeDraft, BeforeDraftTab } from "../src/league/BeforeDraft";
-import { aroundPick, loadDraftDay, SHOWN } from "../src/league/draft-day";
+import { aroundPick, standInWords, loadDraftDay, SHOWN } from "../src/league/draft-day";
 import { EspnSteps } from "../src/league/EspnSteps";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadChoice, saveChoice, type LeagueFetch } from "../src/league/load";
@@ -349,5 +349,18 @@ describe("finding the team", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByLabelText("Your Sleeper username")).toBe(box);
     expect(store.getItem("ontheclock.league.espn.v1")).toBeNull();
+  });
+});
+
+describe("whose numbers the usual picks are", () => {
+  it.each([
+    [{ season: "2027", standsInFor: null }, null],
+    [{ season: "2026", standsInFor: "2027" }, "By 2026 projections, until 2027's are out."],
+    [
+      { season: "2026", standsInFor: "2027", unread: true },
+      "By 2026 projections, because 2027's couldn't be read.",
+    ],
+  ])("says so only when another season's stand in: %o", (more, words) => {
+    expect(standInWords({ ...BOARD, ...more })).toBe(words);
   });
 });
