@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
+from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.rivalry.compute import Game, Rivalries, rivalries
 from ontheclock.rivalry.sleeper import read_games
 
@@ -84,6 +85,8 @@ class RivalryService:
 
     async def _read(self, league_id: str) -> LeagueRivalries:
         found = await read_games(self._client, league_id, monotonic=self._monotonic)
+        if found.unpaired:
+            raise RivalriesNotReadyError(f"{NO_MATCHUPS}, so there are no rivalries.")
         if not found.games:
             raise RivalriesNotReadyError("no game of this league has been played yet")
         return LeagueRivalries(

@@ -2,7 +2,12 @@
  * Sleeper: read by the server. ESPN: worked out from the extension's last read. */
 import { BAD_ANSWER } from "../core/words";
 import type { PlayoffOdds } from "../core/api.gen";
-import { beforeWeekOne, noPlayoffsSentence, twoWeekOddsSentence } from "./season-over";
+import {
+  beforeWeekOne,
+  noMatchupsSentence,
+  noPlayoffsSentence,
+  twoWeekOddsSentence,
+} from "./season-over";
 import {
   failure,
   LOAD_TIMEOUT_MS,
@@ -59,7 +64,7 @@ export function loadPlayoffOdds(
     async (answer, sent) => {
       if (answer.status === 409) {
         const said: unknown = await answer.json().catch(() => null);
-        const none = noPlayoffsSentence(said);
+        const none = noPlayoffsSentence(said) ?? noMatchupsSentence(said);
         if (none !== null) return { kind: "stale", message: none };
         const never = twoWeekOddsSentence(said);
         if (never !== null) return { kind: "stale", message: never };

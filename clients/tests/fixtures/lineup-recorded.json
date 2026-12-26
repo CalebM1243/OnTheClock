@@ -399,12 +399,12 @@
      "position": "WR"
     },
     {
-     "name": "Player 5",
-     "position": "WR"
-    },
-    {
      "name": "Player 3",
      "position": "RB"
+    },
+    {
+     "name": "Player 5",
+     "position": "WR"
     }
    ],
    "opponentLeft": 1,

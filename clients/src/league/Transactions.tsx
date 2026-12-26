@@ -4,6 +4,7 @@
  */
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
+import { NO_MATCHUPS_START } from "./season-over";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -113,6 +114,9 @@ function NoWhatIf(props: {
   readonly card: TransactionCard;
   readonly platform: Platform;
 }): JSX.Element {
+  // As on Luck: this page waits for week 1 elsewhere, so such a league has no matchups.
+  if (props.platform === "sleeper" && !props.card.luck)
+    return <Stale message={`${NO_MATCHUPS_START}, so there are no games to replay.`} />;
   // Only a swap between two teams can be undone, so a trade of three has nothing to wait for.
   if (props.card.moves.some((move) => move.kind === "trade" && move.sides.length === 2)) {
     return (

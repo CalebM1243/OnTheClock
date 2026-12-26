@@ -47,6 +47,9 @@ export interface SleeperLeagueRead {
   readonly play?: Play;
   /** Whether its teams keep players, when the server says. */
   readonly leagueKind?: Kind;
+  /** Sleeper says the league is in season: it has drafted for good (not a dynasty league that
+   * only has players before its rookie draft). */
+  readonly inSeason?: true;
 }
 
 /** Why a league could not be read, when the reason is something the person can act on:
@@ -167,7 +170,7 @@ function stateOf(body: unknown): SleeperLeagueRead | null {
       };
     }
     case "in_season":
-      return { state: { kind: "drafted" }, name, draftSlot: null, play };
+      return { state: { kind: "drafted" }, name, draftSlot: null, play, inSeason: true };
     case "complete":
       return { state: { kind: "over" }, name, draftSlot: null, play };
     default:
