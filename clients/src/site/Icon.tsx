@@ -5,6 +5,7 @@
 import type { JSX } from "preact";
 
 const DRAWINGS: Record<string, readonly Part[]> = {
+  search: ["m21 21-4.34-4.34", { tag: "circle", cx: "11", cy: "11", r: "8" }],
   "trending-up": ["M16 7h6v6", "m22 7-8.5 8.5-5-5L2 17"],
   "list-ordered": [
     "M11 5h10",
@@ -83,6 +84,7 @@ const DRAWINGS: Record<string, readonly Part[]> = {
 type Part = string | { readonly [attribute: string]: string };
 
 export type IconName =
+  | "search"
   | "trending-up"
   | "share"
   | "list-ordered"

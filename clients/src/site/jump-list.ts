@@ -1,0 +1,147 @@
+/**
+ * Everywhere site search can take you (site/Jump.tsx): every page, every League tab and page
+ * under More, and the few things done from anywhere. Typing narrows the list: each word typed
+ * must start a word of a place's name or of the other words people use for it ("standings"
+ * finds Power rankings). No browser globals here.
+ */
+import type { IconName } from "./Icon";
+import { MORE } from "../league/more-meta";
+import { ALL_PAGES, PROBLEM_HREF } from "../ui/SiteNav";
+
+export interface Place {
+  readonly label: string;
+  /** Where it is, said after the name: "League", "Prep". */
+  readonly where: string;
+  readonly icon: IconName;
+  /** An address, or something done here and now. */
+  readonly href?: string;
+  readonly act?: "light" | "dark";
+  /** Other words for it, never shown. */
+  readonly words?: string;
+}
+
+const LEAGUE = "/app/league/";
+const tab = (id: string, label: string, icon: IconName, words: string): Place => ({
+  label,
+  where: "League",
+  icon,
+  href: `${LEAGUE}#${id}`,
+  words,
+});
+const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
+  tab(MORE[page].id, MORE[page].label, icon, words);
+
+const LEAGUE_PLACES: readonly Place[] = [
+  tab("week", "This week", "swords", "matchup score opponent home"),
+  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap"),
+  tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
+  tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
+  tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  more("odds", "trending-up", "playoffs chances title championship"),
+  more("power", "list-ordered", "standings rank strongest teams"),
+  more("luck", "clover", "schedule lucky robbed"),
+  more("rivalries", "swords", "head to head record against"),
+  more("story", "book-open", "last week results awards group chat"),
+  more("moves", "arrow-left-right", "transactions graded report card"),
+  more("whatif", "undo-2", "without trades"),
+  more("regret", "armchair", "bench points left"),
+  more("recap", "award", "awards year"),
+  more("managers", "users", "leaguemates habits"),
+  more("draft", "clipboard-list", "grades picks steals busts"),
+];
+
+const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: string }> = {
+  panel: { icon: "list-ordered", words: "draft live room picks" },
+  board: { icon: "clipboard-list", words: "tiers rankings players prep" },
+  practice: { icon: "timer", words: "mock draft" },
+  keepers: { icon: "check", words: "keep" },
+  scouting: { icon: "users", words: "leaguemates report tendencies" },
+  cheatsheet: { icon: "printer", words: "cheat sheet print" },
+  stats: { icon: "trending-up", words: "results proof accuracy" },
+  strategies: { icon: "trending-up", words: "zero rb hero" },
+  rewind: { icon: "undo-2", words: "replay rewind" },
+  guide: { icon: "book-open", words: "help how to" },
+  dynasty: { icon: "arrow-left-right", words: "trade chart values" },
+  account: { icon: "users", words: "settings sign out alerts profile" },
+};
+
+const SECTION: Record<string, string> = {
+  board: "Prep",
+  practice: "Prep",
+  keepers: "Prep",
+  scouting: "Prep",
+  cheatsheet: "Prep",
+  strategies: "How it did",
+  rewind: "How it did",
+};
+
+const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
+  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
+  where: SECTION[p.page] ?? "Page",
+  icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
+  href: p.href,
+  words: PAGE_EXTRA[p.page]?.words ?? "",
+}));
+
+const OTHER_PLACES: readonly Place[] = [
+  {
+    label: "What's new",
+    where: "Page",
+    icon: "clock",
+    href: "/app/new/",
+    words: "changes updates",
+  },
+  {
+    label: "Report a problem",
+    where: "Page",
+    icon: "triangle-alert",
+    href: PROBLEM_HREF,
+    words: "bug broken wrong feedback contact",
+  },
+  {
+    label: "Light colors",
+    where: "Do it now",
+    icon: "circle",
+    act: "light",
+    words: "theme mode day",
+  },
+  {
+    label: "Dark colors",
+    where: "Do it now",
+    icon: "circle",
+    act: "dark",
+    words: "theme mode night",
+  },
+];
+
+/** Every place, in the order shown before anything is typed. */
+export const PLACES: readonly Place[] = [...LEAGUE_PLACES, ...PAGE_PLACES, ...OTHER_PLACES];
+
+const wordsOf = (text: string): readonly string[] =>
+  text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== "");
+
+/** How well one typed word fits a place: 3 starts a word of its name, 2 is inside its name,
+ * 1 starts one of its other words, 0 not at all. */
+function fit(typed: string, place: Place): number {
+  if (wordsOf(place.label).some((word) => word.startsWith(typed))) return 3;
+  if (place.label.toLowerCase().includes(typed)) return 2;
+  if (wordsOf(`${place.words ?? ""} ${place.where}`).some((word) => word.startsWith(typed)))
+    return 1;
+  return 0;
+}
+
+/** The places that fit what was typed, best first; all of them for nothing typed. Every
+ * typed word has to fit. Equal fits keep the list's order. */
+export function find(typed: string, places: readonly Place[] = PLACES): readonly Place[] {
+  const asked = wordsOf(typed);
+  if (asked.length === 0) return places;
+  const scored: { readonly place: Place; readonly score: number; readonly at: number }[] = [];
+  places.forEach((place, at) => {
+    const fits = asked.map((word) => fit(word, place));
+    if (fits.every((n) => n > 0)) scored.push({ place, score: fits.reduce((a, b) => a + b), at });
+  });
+  return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.place);
+}
