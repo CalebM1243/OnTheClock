@@ -651,6 +651,14 @@ class WaiverService:
         saved = await stand_in.kept_season_rows(season)
         return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
 
+    def kept_defenders(self, season: str, week: int) -> Mapping[str, Defender]:
+        """The last good copy of :meth:`defenders`, however long a new read takes; empty
+        when there is none or it is too old to stand in."""
+        kept = self._defenders.get((season, week))
+        if kept is None or self._monotonic() - kept[0] >= STALE_FALLBACK_SECONDS:
+            return {}
+        return kept[1]
+
     async def defenders(self, season: str, week: int) -> Mapping[str, Defender]:
         """This week's defensive players by id, one copy for everybody, read again as often
         as the projections are. Empty when it can't be read: the pages are then as they

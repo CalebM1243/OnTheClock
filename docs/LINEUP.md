@@ -187,6 +187,10 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   anyone on either roster still has to play. There are no lineup alerts, not even
   "couldn't check".
 * Before the first kickoff nothing above applies.
+* ESPN leagues that start defenders: their statuses are Sleeper's when it has news since the
+  ESPN read, as for everyone else (issue #1692), on the pages and in alerts. A defender is
+  found by his ESPN id, else by the same name at the same club when exactly one man fits;
+  otherwise he stays as ESPN said. Only the status is used, never a number of Sleeper's.
 - Sleeper leagues that start defenders: Sleeper's defensive players are read on their own
   (name, club, position, injury status; their numbers are dropped, and the advice never sees
   them). Their rows say when they play, then their points; one the team starts who is Out, on
