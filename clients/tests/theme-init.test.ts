@@ -170,8 +170,32 @@ describe("theme-init.js", () => {
     expect(page.match(/<script>/g)?.length).toBe(1);
   });
 
+  it("calls the fade between pages off for a draft, and never counts that as a fault (#1503)", () => {
+    const into = (search: string, pathname: string, practice: string | null) => {
+      const calls: string[] = [];
+      const place = { search, pathname, hash: "" };
+      const kept = { getItem: (k: string) => (k === "ontheclock.practice.v1" ? practice : null) };
+      new Function("localStorage", "document", "location", "history", script)(
+        kept,
+        { documentElement: { setAttribute: () => undefined } },
+        place,
+        {},
+      );
+      const page = globalThis as { onpagereveal?: (event: unknown) => void };
+      const ready = { catch: () => calls.push("quiet") };
+      page.onpagereveal?.({ viewTransition: { ready, skipTransition: () => calls.push("off") } });
+      page.onpagereveal?.({ viewTransition: null });
+      delete page.onpagereveal;
+      return calls;
+    };
+    expect(into("?draft=12", "/app/", null)).toEqual(["quiet", "off"]);
+    expect(into("", "/app/practice/", "{}")).toEqual(["quiet", "off"]);
+    expect(into("", "/app/practice/", null)).toEqual(["quiet"]);
+    expect(into("", "/app/league/", "{}")).toEqual(["quiet"]);
+  });
+
   it("is small", () => {
     // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
-    expect(script.length).toBeLessThan(1020);
+    expect(script.length).toBeLessThan(1040);
   });
 });
