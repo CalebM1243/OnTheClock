@@ -278,7 +278,11 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
   for (const known of KNOWN.filter((entry) => entry.moment === moment.name)) {
     await page.goto(APP + known.path);
     await settle(page);
-    const { still, fault } = checkKnown(known, await page.locator("body").innerText());
+    // The page can open with what it showed last (league/kept.ts): the fault, if it is still
+    // there, comes with the new answer.
+    const body = page.locator("body");
+    for (let i = 0; i < 80 && !known.pattern.test(await body.innerText()); i++) await sleep(100);
+    const { still, fault } = checkKnown(known, await body.innerText());
     if (still) run.still.push(still);
     if (fault) run.faults.push(fault);
   }
