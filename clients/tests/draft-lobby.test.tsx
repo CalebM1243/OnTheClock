@@ -36,21 +36,20 @@ class Store implements TextStore {
 
 const league = (
   extra: Partial<SleeperUserLeague> & { draftStart?: number | null; formatName?: string } = {},
-): SleeperUserLeague =>
-  ({
-    leagueId: MINE,
-    name: "Sunday Lights",
-    teams: 12,
-    guillotine: false,
-    formatName: "",
-    status: "pre_draft",
-    draftId: "900001",
-    draftStart: null,
-    season: "2027",
-    previousLeagueId: null,
-    lastSeason: false,
-    ...extra,
-  });
+): SleeperUserLeague => ({
+  leagueId: MINE,
+  name: "Sunday Lights",
+  teams: 12,
+  guillotine: false,
+  formatName: "",
+  status: "pre_draft",
+  draftId: "900001",
+  draftStart: null,
+  season: "2027",
+  previousLeagueId: null,
+  lastSeason: false,
+  ...extra,
+});
 
 /** The setup a prep page kept for the league, with its spot. */
 function keptSetup(store: Store, slot: number, more: Partial<typeof DEFAULT_SETUP> = {}): void {

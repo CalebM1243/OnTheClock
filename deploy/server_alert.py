@@ -84,7 +84,7 @@ ALERTS = {
     "pages": trouble(
         "Pages that broke",
         "Some people see a page that broke, with a Reload button: five or more in the last hour.",
-        "The usage page (/admin/usage) says which. If it keeps happening, " + THREAD[0].lower() + THREAD[1:],
+        "The usage page (/admin/usage) says which. " + THREAD,
     ),
 }
 
