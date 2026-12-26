@@ -7,6 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { Tap } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
 import type { GameTextOut, StoryAwardEntryOut, WeekStory } from "../core/api.gen";
@@ -22,7 +23,7 @@ import { movementText } from "./PowerRankings";
 import { gamePts, pts } from "./pts";
 import { GameRows } from "./GameRows";
 import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
-import { Pic, PicturesFrom } from "./pics";
+import { PicturesFrom } from "./pics";
 import { YOU } from "./names";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { ShareWeek } from "../share/ShareWeek";
@@ -418,7 +419,7 @@ function AwardRow(props: {
       {player === null ? (
         <TeamDisc team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
       ) : (
-        <Pic player={pictured({ ...entry, name: player })} />
+        <Tap player={pictured({ ...entry, name: player })} alone />
       )}
       <span class="otl-team-words">
         <span class="otl-kicker">{title}</span>{" "}

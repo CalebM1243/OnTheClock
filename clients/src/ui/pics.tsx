@@ -10,7 +10,7 @@ const Source = createContext<PicSource>("none");
 
 /** Tells every picture inside which site the player ids are from. Without it (the browser
  * extension, a page that never asked) nobody is asked for a picture: letters only. */
-function sourceOf(platform: string): PicSource {
+export function sourceOf(platform: string): PicSource {
   return platform === "espn" || platform === "sleeper" ? platform : "none";
 }
 

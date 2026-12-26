@@ -2031,6 +2031,18 @@ code gave before the split.
   Waivers and Lineup tabs), and his expected points for this week and each later week the
   page counts. `thisWeekSource` and `laterWeeksSource` say where each number comes from; in
   a Sleeper league the later weeks come from Sleeper alone.
+- `GET .../leagues/{id}/players/{playerId}?user=` (Sleeper) and `.../players/{playerId}` (ESPN):
+  what the player view shows (`api/player.py`). `ahead` is the answer above, `restPoints` its weeks
+  after this one, and `games` and `season` are this season's weeks so far in the league's scoring
+  (`waivers/player_games.py`). Out of season it is still a 200: `ahead` is `null`, `closed` says why
+  and the games stay. It reads nothing the Waivers and Lineup pages do not read, and gives no
+  advice. Once his game has started, `matchup.scored` is what he has in it: Sleeper's own matchups
+  for a player somebody has, ESPN's number at the last visit (`scoredAt` says when, if his game
+  was still on then). It is `null`, never 0, when nobody has told us.
+- The player view asks `swap` for a free player and says in a line whether he helps
+  (`clients/src/player/WouldHelp.tsx`). A move the Waivers page or This week last showed is said in
+  its row's own words instead, because a row's gain counts the moves above it. Nothing is said in a
+  Yahoo or best ball league, where pickups are switched off, or for a team that is out.
 - A player is an id or a name. A name that fits two players is a **422** with both in
   `detail.choices`; one that fits nobody is a **404**. Team names are the names the managers
   gave their teams ("Team N" when they gave none), never a username.

@@ -5,6 +5,7 @@
  * `import()` by WithBoth.tsx.
  */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
@@ -200,8 +201,8 @@ function Man(props: {
   // A slot that names his position needs no tag for it.
   const position = player.position === slot ? null : player.position;
   return (
-    <span class="otvs-man" data-lower={isLower(player, props.other)}>
-      <Pic player={player} />
+    <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
+      <Tap player={player} />
       <strong class="otvs-name">
         <span class="otvs-short" aria-hidden="true">
           {shortName(player.name, player.position)}

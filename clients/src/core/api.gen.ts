@@ -1513,6 +1513,12 @@ export interface PlayerAnswer {
   readonly weeks: readonly WeekPoints[];
 }
 
+export interface PlayerGame {
+  readonly bye: boolean;
+  readonly points: number | null;
+  readonly week: number;
+}
+
 /**
  * His club's real game, to show: no number in the advice reads it.
  */
@@ -1523,6 +1529,20 @@ export interface PlayerGameOut {
   readonly points: number;
   readonly state: "on" | "over";
   readonly time: string | null;
+}
+
+/**
+ * His team's game this week.
+ */
+export interface PlayerMatchup {
+  readonly game?: PlayerGameOut;
+  readonly home: boolean;
+  readonly kickoff: string;
+  readonly opponent: string | null;
+  readonly over: boolean;
+  readonly scored: number | null;
+  readonly scoredAt: string | null;
+  readonly started: boolean;
 }
 
 export interface PlayerOdds {
@@ -1551,6 +1571,39 @@ export interface PlayerRef {
   readonly platformId: string;
   readonly playerKey: string;
   readonly position: Position | null;
+}
+
+export interface PlayerSeason {
+  readonly games: number;
+  readonly perGame: number;
+  readonly points: number;
+  readonly rank: number;
+  readonly ranked: number;
+}
+
+/**
+ * A player on a roster whom our numbers leave out, as Sleeper's player list has him.
+ */
+export interface PlayerUnrated {
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface PlayerView {
+  readonly ahead: PlayerAnswer | null;
+  readonly bodyPart: string | null;
+  readonly byeWeek: number | null;
+  readonly closed: string | null;
+  readonly games: readonly PlayerGame[];
+  readonly matchup: PlayerMatchup | null;
+  readonly opponents: Readonly<Partial<Record<string, string>>>;
+  readonly owner: string | null;
+  readonly playerId: string;
+  readonly restPoints: number | null;
+  readonly restWeeks: number;
+  readonly season: PlayerSeason | null;
+  readonly status: "yours" | "free" | "taken" | null;
+  readonly unrated?: PlayerUnrated;
 }
 
 export interface PlayoffOdds {

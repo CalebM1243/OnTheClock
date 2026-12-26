@@ -1100,3 +1100,119 @@ export function usualPicks() {
     }));
     return { historyDays: 3, players, replacement: {}, season: "2027", teams: 12, ppr: 1 };
 }
+
+/** One player as his view shows him: a bye, a missed week and two weeks ahead. */
+export function playerView() {
+    const player = {
+        playerId: "1",
+        name: PLAYERS[0][0],
+        position: PLAYERS[0][1],
+        team: "KC",
+        injury: "Questionable",
+        updatedAt: null,
+        perGame: 14.2,
+        projected: 13.8,
+        counted: null,
+        averaged: false,
+        statusChanged: false,
+    };
+    const points = [
+        18.4,
+        7.2,
+        null,
+        22.9,
+        15.1,
+        null,
+        11.6,
+        30.3,
+        9.8,
+        16.4,
+        12.2,
+        19.9,
+        0,
+        21,
+        14,
+    ];
+    return {
+        playerId: "1",
+        status: "yours",
+        owner: "Your Team",
+        closed: null,
+        bodyPart: "Ankle",
+        byeWeek: 6,
+        restPoints: 14.1,
+        restWeeks: 1,
+        matchup: {
+            opponent: "DEN",
+            home: true,
+            kickoff: "2026-12-25T21:30:00Z",
+            started: false,
+            over: false,
+            scored: null,
+            scoredAt: null,
+        },
+        games: points.map((p, i) => ({ week: i + 1, points: p, bye: i === 5 })),
+        season: { games: 13, points: 198.8, perGame: 15.3, rank: 11, ranked: 92 },
+        opponents: Object.fromEntries(
+            "LAC @PHI @NYG BAL @JAX . LV DET @BUF WAS @DEN IND @DAL @HOU LAR DEN @LV"
+                .split(" ")
+                .map((team, i) => [i + 1, team[0] === "@" ? `@ ${team.slice(1)}` : `vs ${team}`])
+                .filter(([week]) => week !== 6),
+        ),
+        ahead: {
+            week: 16,
+            player,
+            status: "yours",
+            inReserve: false,
+            owner: "Your Team",
+            addable: null,
+            weeks: [
+                { week: 16, points: 13.8 },
+                { week: 17, points: 14.1 },
+            ],
+            thisWeekSource: "Sleeper's projection for this week",
+            laterWeeksSource: "Sleeper's season projection per game",
+            notes: [],
+            projectionsAt: null,
+        },
+    };
+}
+
+/** The same player when nobody has him, and what adding him is worth (`/swap`). */
+export function freePlayer() {
+    const view = playerView();
+    const { player } = view.ahead;
+    return {
+        view: {
+            ...view,
+            status: "free",
+            owner: null,
+            ahead: { ...view.ahead, status: "free", owner: null, addable: "claim" },
+        },
+        swap: {
+            week: 16,
+            weeks: 2,
+            basis: "helper",
+            allowed: true,
+            reasons: [],
+            notes: [],
+            add: player,
+            drop: { ...player, playerId: "2", name: PLAYERS[1][0], injury: null },
+            dropChosen: true,
+            free: true,
+            owner: null,
+            addable: "claim",
+            gain: 1.2,
+            gainThisWeek: 0.4,
+            floor: 6,
+            clearsFloor: false,
+            bestDrop: null,
+            bestDropGain: null,
+            toIr: null,
+            overLimit: null,
+            thisWeekSource: "Sleeper's projection for this week",
+            laterWeeksSource: "Sleeper's season projection per game",
+            projectionsAt: null,
+        },
+    };
+}

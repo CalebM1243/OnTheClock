@@ -4,6 +4,7 @@
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
 import { LeaguePictures } from "./team-pictures";
+import { PlayerOpener } from "../player/Tap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -322,7 +323,7 @@ function OpenPage(
     );
   }
   return (
-    <>
+    <PlayerOpener {...shared} view={view} onOpenTab={onOpen}>
       {isMoreTab(view) && <Back to="More" title={tabLabel(view)} onBack={() => onOpen(MORE_ID)} />}
       <Guard key={view} from={from} what={tabLabel(view)}>
         <OpponentsGate
@@ -332,7 +333,7 @@ function OpenPage(
           tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
         />
       </Guard>
-    </>
+    </PlayerOpener>
   );
 }
 

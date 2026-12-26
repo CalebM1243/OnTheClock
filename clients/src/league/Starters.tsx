@@ -4,6 +4,7 @@
  * the Lineup tab's; this card opens it. Nothing here is new advice.
  */
 import type { JSX } from "preact";
+import { Tap, useOpens } from "../player/Tap";
 
 import type { LineupOut, LineupPlayerOut } from "../core/api.gen";
 import { statusWords } from "../core/injury-status";
@@ -13,7 +14,6 @@ import { StatusTag } from "../ui/StatusTag";
 import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
 import { clockLine } from "./clock-line";
-import { Pic } from "./pics";
 import { onHisBye, ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
@@ -193,6 +193,7 @@ function Face(props: {
 }): JSX.Element {
   const { score } = props;
   const { player, change } = props.starter;
+  const opens = useOpens(player?.playerId ?? "");
   if (player === null)
     return (
       <li data-change={change}>
@@ -200,10 +201,17 @@ function Face(props: {
         <span class="ot-sr">Empty slot</span>
       </li>
     );
+  // A button's label already says his name: only what to do with him is added then.
+  const said = [
+    opens ? "" : player.name,
+    change ? `${opens ? `${player.name} ` : ""}to change` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   return (
     <li data-change={change}>
-      <Pic player={player} />
-      <span class="ot-sr">{change ? `${player.name}, to change` : player.name}</span>
+      <Tap player={player} alone />
+      {said !== "" && <span class="ot-sr">{said}</span>}
       {score !== null && <Score score={score} />}
     </li>
   );
@@ -235,7 +243,8 @@ export function Starters(props: {
       data-scores={gameDay}
       aria-labelledby="otl-starters-title"
     >
-      {/* The whole card opens Lineup: the button is stretched over it. */}
+      {/* The whole card opens Lineup and each face its player: buttons side by side, the
+          card's own stretched under the others. */}
       <button
         type="button"
         class="otl-starters-go"

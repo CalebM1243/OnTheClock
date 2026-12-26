@@ -27,6 +27,8 @@ from ontheclock.waivers.replay import SeatView
 from ontheclock.waivers.rules import droppable, over_limit
 
 MAX_CHOICES = 8
+MIN_PART = 3
+"""How long one word of part of a name must be before it is looked for."""
 """The most players listed when a name fits several."""
 MAX_QUERY = 80
 GUILLOTINE_WEEKS = 4
@@ -81,6 +83,8 @@ class Context:
     """Players worth keeping for later seasons: the page never drops them."""
     read_at: datetime | None = None
     """When the projections behind the numbers were read."""
+    season: int | None = None
+    """A Sleeper league's season, for the numbers its pages print."""
 
     @property
     def basis(self) -> Basis:
@@ -140,10 +144,16 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text.casefold()).split())
 
 
+def _begins(name: str, words: set[str]) -> bool:
+    parts = _norm(name).split()
+    return all(any(part.startswith(word) for part in parts) for word in words)
+
+
 def find(players: Mapping[str, LivePlayer], query: str) -> LivePlayer:
     """The player an id or name means. A name fits when it is the whole of his name, else
-    when every word of it is in his name; several fits are :class:`PlayerAmbiguousError` with
-    the likeliest first."""
+    when every word of it is in his name, else when every word starts one in his name
+    ("gainw"; one of them three letters or more); several fits are
+    :class:`PlayerAmbiguousError` with the likeliest first."""
     text = query.strip()
     if not text or len(text) > MAX_QUERY:
         raise PlayerNotFoundError(query)
@@ -155,6 +165,8 @@ def find(players: Mapping[str, LivePlayer], query: str) -> LivePlayer:
     exact = [p for p in players.values() if _norm(p.name) == wanted]
     words = set(wanted.split())
     found = exact or [p for p in players.values() if words <= set(_norm(p.name).split())]
+    if not found and any(len(word) >= MIN_PART for word in words):
+        found = [p for p in players.values() if _begins(p.name, words)]
     if not found:
         raise PlayerNotFoundError(query)
     if len(found) > 1:

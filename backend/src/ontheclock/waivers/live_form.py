@@ -55,6 +55,7 @@ from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers.form import THIS_WEEK_SHARE, chance_to_play
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.shown import shown_stats
 from ontheclock.waivers.stats import SeasonStats
 
 MAX_WEEK = 18
@@ -256,8 +257,10 @@ def form_stats_of(
     season: Sequence[SleeperStatRow],
     scoring: ScoringSettings,
 ) -> SeasonStats:
-    """:func:`form_stats` from weeks as :meth:`WeeklyStatsStore.held` gives them."""
-    return form_stats(week, _unpack_weeks(held), season, scoring)
+    """:func:`form_stats` from weeks as :meth:`WeeklyStatsStore.held` gives them, with
+    the points a page shows for them."""
+    weekly = _unpack_weeks(held)
+    return shown_stats(form_stats(week, weekly, season, scoring), weekly, scoring)
 
 
 def _unpack_weeks(held: Sequence[Sequence[_Row]]) -> list[list[SleeperStatRow]]:

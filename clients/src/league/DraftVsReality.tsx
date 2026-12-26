@@ -4,6 +4,7 @@
  * draft slot returned across the league, and a hindsight grade per team.
  */
 import { Problem } from "../site/Problem";
+import { Tap } from "../player/Tap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -392,7 +393,7 @@ function PickRow(props: {
           {pick.round}
         </span>
       )}
-      <Pic player={player} />
+      <Tap player={player} />
       <span class="otl-team-words">
         <strong class="otl-team-name">{pick.name}</strong>{" "}
         <span class="otl-team-sub otv-by">

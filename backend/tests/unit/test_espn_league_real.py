@@ -325,6 +325,7 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     assert LEAGUE_ROUTES + "transactions" in routes
     assert LEAGUE_ROUTES + "waivers" in routes
     waivers, _ = _post_both(api)
+    example = {**EXAMPLE_PARAMS, "player_id": waivers["roster"][0]["playerId"]}
     # A question about named players is asked about players of the real league.
     asked = {
         "swap": {
@@ -336,11 +337,11 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     broken = {}
     for route in routes:
         params = re.findall(r"{(\w+)(?::[^}]*)?}", route)
-        unknown = [p for p in params if p not in EXAMPLE_PARAMS]
+        unknown = [p for p in params if p not in example]
         if unknown:
             broken[route] = f"add a real value for {unknown} to EXAMPLE_PARAMS"
             continue
-        url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: EXAMPLE_PARAMS[m.group(1)], route)
+        url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: example[m.group(1)], route)
         response = api.get(url, params=asked.get(route.rsplit("/", 1)[-1]))
         if response.status_code != 200 or not _finite(response.json()):
             broken[route] = f"{response.status_code} {response.text[:300]}"

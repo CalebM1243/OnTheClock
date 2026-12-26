@@ -138,7 +138,16 @@ function measure({ scope, gap }) {
         for (let j = i + 1; j < taps.length; j += 1) {
             const [a, b] = [taps[i], taps[j]];
             if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+            // A row of This week opens its tab, and its players' pictures lie on top of it.
+            if (a.e.matches(".otl-job-go, .ot-tap") && b.e.matches(".otl-job-go, .ot-tap")) {
+                if (a.e.matches(".otl-job-go") !== b.e.matches(".otl-job-go")) continue;
+                // The unseen edge around two pictures under each other may meet by a few pixels.
+                if (down(a.box, b.box) <= 6) continue;
+            }
             if (a.layer !== b.layer || a.scroller !== b.scroller) continue;
+            // A player's picture opens him from anywhere in his row, over the row's own button,
+            // and its finger-high edge lies under the next row's: a press there opens the next.
+            if (a.e.matches(".ot-tap") || b.e.matches(".ot-tap")) continue;
             if (a.inline || b.inline) continue; // links in a sentence
             // A row that opens a tab is one button stretched under the others in it.
             const go = a.e.matches(".otl-job-go") ? a : b.e.matches(".otl-job-go") ? b : null;
@@ -181,6 +190,7 @@ function measure({ scope, gap }) {
 
     // ---- icons: a lone picture in a control sits in its middle; beside words, at their height
     for (const { e, box } of taps) {
+        if (e.matches(".ot-tap")) continue; // a picture with its team's logo in the corner
         const icons = [...e.querySelectorAll("svg, img")].filter(shown);
         if (icons.length !== 1) continue;
         const i = icons[0].getBoundingClientRect();

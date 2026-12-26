@@ -80,7 +80,7 @@ export function chanceChange(value: number, goal: Goal = "win"): string {
   return `${goal} chance ${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(digits)}%`;
 }
 
-const signed = (value: number): string =>
+export const signed = (value: number): string =>
   `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 
 /** One player in a move, and what to do with him. */
@@ -109,13 +109,14 @@ export interface Move {
   readonly notes: readonly string[];
 }
 
-/** A move as a row. */
-export function MoveRow(props: { readonly move: Move }): JSX.Element {
+/** A move as a row. `alone`: the row opens a tab, so only the pictures open their players. */
+export function MoveRow(props: { readonly move: Move; readonly alone?: boolean }): JSX.Element {
   const { first, second, points, span, tags, before, notes } = props.move;
+  const alone = props.alone === true;
   return (
     <PlayerRow
-      first={<Half {...first} />}
-      second={second === null ? null : <Half {...second} out />}
+      first={<Half {...first} alone={alone} />}
+      second={second === null ? null : <Half {...second} alone={alone} out />}
       points={points}
       span={span}
       tags={tags}

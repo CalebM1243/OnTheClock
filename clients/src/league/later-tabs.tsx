@@ -4,6 +4,7 @@
  * the drawn first screen stands. What This week shares with them is in lineup-words.tsx and
  * waiver-words.tsx: an import of the tab itself would bring it back into the first load. */
 import type { JSX } from "preact";
+import { FIND_CSS } from "./find.styles";
 
 import { part } from "../site/later";
 import { ANALYZER_CSS } from "./analyzer.styles";
@@ -34,7 +35,7 @@ const LATER = {
     () => import("./Lineup").then((module) => module.lineupPage),
   ),
   waivers: laterTab(
-    { id: "waivers", label: "Waivers", css: `${MARKED_CSS}${WAIVERS_CSS}` },
+    { id: "waivers", label: "Waivers", css: `${MARKED_CSS}${WAIVERS_CSS}${FIND_CSS}` },
     "your waivers",
     () => import("./Waivers").then((module) => module.waiversPage),
   ),

@@ -14,7 +14,7 @@ export const BOTH_CSS = `
 .ots-card .otvs-table tr.otvs-group th { width: auto; padding: var(--ot-space-3) 0 var(--ot-space-1); text-align: left; font-size: var(--ot-text-sm); font-weight: 700; color: var(--ot-text-2); text-transform: none; letter-spacing: 0; border-bottom: 1px solid var(--ot-line); }
 .otvs-table .otvs-slot { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; text-align: center; }
 .otvs-man { box-sizing: border-box; min-height: 64px; white-space: normal; padding: var(--ot-space-2) 4px var(--ot-space-2) 0; display: grid; grid-template-columns: var(--pic) minmax(0, 1fr); column-gap: var(--ot-space-2); align-content: center; align-items: center; }
-.otvs-man > .op-lead { grid-row: 1 / 3; margin: 0; }
+.otvs-man > :is(.op-lead, .ot-tap) { grid-row: 1 / 3; margin: 0; }
 .otvs-name { min-width: 0; font-size: var(--ot-text-sm); font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .otvs-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
 .otvs-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -30,8 +30,8 @@ export const BOTH_CSS = `
 .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
 .otvs-man[data-empty] .otvs-name { color: var(--ot-muted); }
 td:last-child > .otvs-man { grid-template-columns: minmax(0, 1fr) var(--pic); }
-td:last-child > .otvs-man > .op-lead { grid-column: 2; }
-td:last-child > .otvs-man > :not(.op-lead) { grid-column: 1; }
+td:last-child > .otvs-man > :is(.op-lead, .ot-tap) { grid-column: 2; }
+td:last-child > .otvs-man > :not(.op-lead, .ot-tap) { grid-column: 1; }
 td:last-child > .otvs-man > .otvs-name { grid-row: 1; }
 td:last-child > .otvs-man > .otvs-line { grid-row: 2; flex-direction: row-reverse; }
 td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
@@ -43,8 +43,8 @@ td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
 /* Large text: the picture stands over the name. */
 @container (max-width: 14em) {
   .otvs-man:not([data-empty]), td:last-child > .otvs-man:not([data-empty]) { grid-template-columns: minmax(0, 1fr); }
-  .otvs-man > .op-lead, td:last-child > .otvs-man > .op-lead { grid-area: 1 / 1; }
-  td:last-child > .otvs-man > .op-lead { justify-self: end; }
+  .otvs-man > :is(.op-lead, .ot-tap), td:last-child > .otvs-man > :is(.op-lead, .ot-tap) { grid-area: 1 / 1; }
+  td:last-child > .otvs-man > :is(.op-lead, .ot-tap) { justify-self: end; }
   .otvs-man > .otvs-name, td:last-child > .otvs-man > .otvs-name { grid-row: 2; }
   .otvs-man > .otvs-line, td:last-child > .otvs-man > .otvs-line { grid-row: 3; }
   .otvs-name .op-injury { padding-inline: 2px; font-size: min(var(--ot-text-xs), 5cqi); }
@@ -65,7 +65,7 @@ td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
   .otvs-pts { font-size: var(--ot-text-title); }
   .otvs-meta { grid-column: 2; grid-row: 2; font-size: var(--ot-text-sm); }
   td:last-child > .otvs-man:not([data-empty]) { grid-template-columns: auto minmax(0, 1fr) var(--pic); }
-  td:last-child > .otvs-man > .op-lead { grid-column: 3; }
+  td:last-child > .otvs-man > :is(.op-lead, .ot-tap) { grid-column: 3; }
   td:last-child > .otvs-man:not([data-empty]) > .otvs-name { grid-column: 2; }
   td:last-child .otvs-score { grid-column: 1; align-items: flex-start; }
 }

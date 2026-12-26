@@ -162,6 +162,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-half { display: flex; align-items: center; min-width: 0; }
 .otl-half-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .otl-half .op-lead { flex: none; }
+/* A finger opens the player from his whole half, so neither half is too thin to hit. */
+@media (pointer: coarse) { .otl-half.ot-taps { min-height: 40px; } }
 .otl-nobody { display: block; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--ot-line-strong); }
 .otl-job-title { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 /* The other half of the move ("Sit Colt Reyes"): read with the title, lighter than it. */
@@ -211,6 +213,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-faces .op-pic, .otl-faces .otl-nobody { --d: 32px; }
 .otl-faces .op-logo { right: -3px; bottom: -2px; width: 14px; height: 14px; }
 .otl-faces .otl-nobody { width: var(--d); height: var(--d); }
+.ots-frame .otl-faces .ot-tap { margin: 0; padding: 6px 2px; }
 .otl-faces li[data-change="true"] .op-pic { border-radius: 50%; outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
 .otl-faces li[data-change="true"] .otl-nobody { border-color: var(--ot-accent-mark); }
 .ots-card .otl-starters-line { font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -249,6 +252,7 @@ export const WEEK_CSS = `${MARKED_CSS}
   .otl-faces li { width: 64px; height: 68px; }
   .otl-faces .op-pic, .otl-faces .otl-nobody { --d: 52px; }
   .otl-faces .op-logo { right: -5px; bottom: -3px; width: 23px; height: 23px; }
+  .ots-frame .otl-faces .ot-tap { padding: 8px 6px; }
   .otl-starters[data-scores="true"] .otl-faces { margin-bottom: auto; }
   .otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 52px; }
   .otl-starters[data-scores="true"] .otl-starters-line { margin-bottom: 0; }

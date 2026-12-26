@@ -12,6 +12,8 @@ export const KIND_KEY = "ontheclock.league.guillotine.v1";
 
 /** Kept as `true` (guillotine) and `false` before best ball leagues were told apart. */
 type Kinds = Record<string, boolean | "best" | "settled">;
+/** Reading what is kept needs no more than this. */
+type Kept = Pick<TabProps["storage"], "getItem">;
 
 const asPlay = (kept: Kinds[string] | undefined): Play | null => {
   if (kept === undefined) return null;
@@ -21,7 +23,7 @@ const asPlay = (kept: Kinds[string] | undefined): Play | null => {
 const asKept = (play: Play): Kinds[string] =>
   play === "best" || play === "settled" ? play : play === "guillotine";
 
-function kinds(storage: TabProps["storage"]): Kinds {
+function kinds(storage: Kept): Kinds {
   try {
     const kept: unknown = JSON.parse(storage.getItem(KIND_KEY) ?? "{}");
     return typeof kept === "object" && kept !== null ? (kept as Kinds) : {};
@@ -31,7 +33,7 @@ function kinds(storage: TabProps["storage"]): Kinds {
 }
 
 /** Which league is on screen, as its kind is kept under. */
-function leagueKind(storage: TabProps["storage"], platform: TabProps["platform"]): string {
+function leagueKind(storage: Kept, platform: TabProps["platform"]): string {
   const id =
     platform === "espn"
       ? storage.getItem(ESPN_CHOICE_KEY)
@@ -95,7 +97,10 @@ export function knownNoMoves(props: Pick<TabProps, "storage" | "platform">): NoM
 }
 
 /** How the league on screen is played, as this device was last told; `null`: it wasn't. */
-export function knownPlay(props: Pick<TabProps, "storage" | "platform">): Play | null {
+export function knownPlay(props: {
+  readonly storage: Kept;
+  readonly platform: TabProps["platform"];
+}): Play | null {
   return asPlay(kinds(props.storage)[leagueKind(props.storage, props.platform)]);
 }
 

@@ -3,6 +3,7 @@
  * table and button rules here. */
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
 import { SIDEWAYS, UPRIGHT } from "../ui/SiteNav";
+import { TAP_CSS } from "../player/Tap";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
@@ -253,7 +254,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-missing { display: flex; flex-direction: column; gap: var(--ot-space-2); align-items: flex-start; }
 ${NEWS_CSS}
 ${TEAM_CSS}
-${PLAYER_PIC_CSS}.otl-yahoo { margin: var(--ot-space-6) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
+${PLAYER_PIC_CSS}
+${TAP_CSS}.otl-yahoo { margin: var(--ot-space-6) 0 0; color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ot-sitefoot-lead { flex: 0 0 100%; grid-column: 1 / -1; margin: 0; text-align: center; }
 .ot-sitefoot .otl-yahoo-from:is(:hover, :focus-visible) { text-decoration: underline; }
 `;

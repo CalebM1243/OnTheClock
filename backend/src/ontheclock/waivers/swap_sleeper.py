@@ -72,7 +72,9 @@ def sleeper_context(read: AdviceInputs, users: object) -> Context:
         notes.append("Moves are valued with our Wednesday forecast (QB, RB, WR, TE).")
     if read.helper is not None:
         notes.append("The small-moves floor is in use: a move of 2 points clears it.")
+    season = str(read.league.get("season"))
     return Context(
+        season=int(season) if season.isdecimal() else None,
         view=prep.view,
         players=prep.players,
         mine=frozenset(roster_players(team)),

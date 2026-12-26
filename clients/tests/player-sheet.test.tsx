@@ -1,0 +1,551 @@
+/** The player view: a row's picture opens it, on every League tab the same way. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { PlayerView } from "../src/core/api.gen";
+import type { LeagueFetch, Platform } from "../src/league/load";
+import { Half } from "../src/league/PlayerRow";
+import { browserTabHistory, type TabHistory } from "../src/league/tab-history";
+import { PlayerOpener, Tap } from "../src/player/Tap";
+import { takeTradeWish } from "../src/player/trade-wish";
+import { weeksOf } from "../src/player/WeekBars";
+
+const HIM = { playerId: "77", name: "Ann Runner", position: "RB", team: "DET", injury: null };
+const OPEN = { name: "Ann Runner, player details" };
+
+const VIEW: PlayerView = {
+  opponents: {},
+  playerId: "77",
+  status: "yours",
+  owner: "My Team",
+  closed: null,
+  restPoints: 24.6,
+  restWeeks: 2,
+  bodyPart: "Knee",
+  byeWeek: 3,
+  matchup: {
+    opponent: "GB",
+    home: false,
+    kickoff: "2026-10-04T17:00:00Z",
+    started: false,
+    over: false,
+    scored: null,
+    scoredAt: null,
+  },
+  games: [
+    { week: 1, points: 21.4, bye: false },
+    { week: 2, points: null, bye: false },
+    { week: 3, points: null, bye: true },
+    { week: 4, points: null, bye: false },
+  ],
+  season: { games: 1, points: 21.4, perGame: 21.4, rank: 4, ranked: 80 },
+  ahead: {
+    week: 4,
+    player: {
+      ...HIM,
+      injury: "Questionable",
+      projected: 13.2,
+      perGame: 13,
+      counted: null,
+      averaged: false,
+      statusChanged: false,
+      updatedAt: null,
+    },
+    status: "yours",
+    inReserve: false,
+    owner: "My Team",
+    addable: null,
+    weeks: [
+      { week: 4, points: 13.2 },
+      { week: 5, points: 12.1 },
+      { week: 6, points: 12.5 },
+    ],
+    thisWeekSource: "Sleeper's projection for this week",
+    laterWeeksSource: "Sleeper's season projection per game (from Sleeper alone)",
+    notes: [],
+    projectionsAt: null,
+  },
+};
+const FREE: PlayerView = {
+  ...VIEW,
+  status: "free",
+  owner: null,
+  ahead: { ...VIEW.ahead!, status: "free", owner: null, addable: "now" },
+};
+const TAKEN: PlayerView = { ...VIEW, status: "taken", owner: "Punt Intended" };
+
+function answers(...replies: readonly unknown[]) {
+  let n = 0;
+  return vi.fn<LeagueFetch>(() => {
+    const reply = replies[Math.min(n++, replies.length - 1)];
+    return Promise.resolve(
+      typeof reply === "number"
+        ? { status: reply, json: () => Promise.resolve({}) }
+        : { status: 200, json: () => Promise.resolve(reply) },
+    );
+  });
+}
+
+const store = (data: Record<string, string>) => ({ getItem: (key: string) => data[key] ?? null });
+const SLEEPER = store({
+  "ontheclock.league.v1": JSON.stringify({ leagueId: "1190000000000000500", username: "me" }),
+});
+
+interface Options {
+  readonly fetch?: LeagueFetch;
+  readonly platform?: Platform;
+  readonly view?: string;
+  readonly storage?: { getItem(key: string): string | null };
+  readonly tabHistory?: TabHistory;
+}
+
+async function open(options: Options = {}) {
+  const onOpenTab = vi.fn();
+  render(
+    <PlayerOpener
+      serverUrl="https://x.test"
+      storage={options.storage ?? SLEEPER}
+      fetch={options.fetch ?? answers(VIEW)}
+      token="k"
+      platform={options.platform ?? "sleeper"}
+      view={options.view ?? "week"}
+      tabHistory={options.tabHistory}
+      onOpenTab={onOpenTab}
+    >
+      <Tap player={HIM} />
+    </PlayerOpener>,
+  );
+  const button = screen.getByRole("button", OPEN);
+  button.focus();
+  fireEvent.click(button);
+  const sheet = await screen.findByRole("dialog", { name: "Ann Runner" });
+  return { button, sheet, onOpenTab };
+}
+
+afterEach(cleanup);
+
+describe("a rostered player we have no numbers for", () => {
+  it("says who he is, and that defenders aren't rated (issue #1599)", async () => {
+    const view: PlayerView = {
+      ...TAKEN,
+      ahead: null,
+      season: null,
+      games: [],
+      restPoints: null,
+      restWeeks: 0,
+      bodyPart: null,
+      unrated: { position: "LB", team: "DEN" },
+    };
+    const { sheet } = await open({ fetch: answers(view) });
+    await within(sheet).findByText("Handcuff doesn't rate defenders.");
+    within(sheet).getByText("LB");
+    within(sheet).getByText("DEN");
+    within(sheet).getByText("On Punt Intended");
+  });
+});
+
+describe("the picture that opens him", () => {
+  it("is only a picture where nothing opens him, or his id is not known", () => {
+    render(<Tap player={HIM} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("stands in a row's half, and never asks the server before it is tapped", () => {
+    const fetch = answers(VIEW);
+    render(
+      <PlayerOpener
+        serverUrl=""
+        storage={SLEEPER}
+        fetch={fetch}
+        token=""
+        platform="sleeper"
+        view="lineup"
+        onOpenTab={vi.fn()}
+      >
+        <Half player={HIM} text="Start Ann Runner" />
+        <Half player={{ ...HIM, playerId: "" }} text="Sit nobody" out />
+      </PlayerOpener>,
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("the player view", () => {
+  it("shows what the row knows while it waits, then the numbers", async () => {
+    let send: (body: unknown) => void = () => undefined;
+    const body = new Promise((resolve) => (send = resolve));
+    const { sheet } = await open({
+      fetch: () => Promise.resolve({ status: 200, json: () => body }),
+    });
+    expect(sheet.textContent).toContain("DET");
+    expect(within(sheet).getByText("Reading his numbers…")).toBeTruthy();
+    send(VIEW);
+    await within(sheet).findByText("On your team");
+    expect(sheet.textContent).toContain("Questionable · Knee");
+    const tiles = [...sheet.querySelectorAll(".otv-tile")].map((t) =>
+      t.textContent.replace(/\s+/g, " ").trim(),
+    );
+    expect(tiles[0]).toMatch(/^This week13\.2 at GB \w{3} \d/);
+    expect(tiles[1]).toBe("Weeks 5–624.6 expected");
+    expect(tiles[2]).toBe("This seasonRB4 21.4 a game");
+    expect(sheet.textContent).toContain(
+      "This week: Sleeper's projection. Later weeks: Sleeper's season projection per game.",
+    );
+  });
+
+  it("asks for him in the league that is open", async () => {
+    const fetch = answers(VIEW);
+    await open({ fetch });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(fetch.mock.calls[0]![0]).toBe(
+      "https://x.test/api/v1/sleeper/leagues/1190000000000000500/players/77?user=me",
+    );
+  });
+
+  it("uses the first ESPN league when none was chosen here", async () => {
+    const league = { leagueId: "123", season: 2026, readAt: "2026-10-01T00:00:00Z" };
+    const fetch = answers([league], VIEW);
+    const { sheet } = await open({ fetch, platform: "espn", storage: store({}) });
+    await within(sheet).findByText("On your team");
+    expect(fetch.mock.calls[1]![0]).toBe("https://x.test/api/v1/espn/leagues/123/players/77");
+  });
+
+  it("asks for him in a Yahoo league without a name", async () => {
+    const fetch = answers(VIEW);
+    const leagueId = "461000006288";
+    const storage = store({ "ontheclock.league.yahoo.v1": JSON.stringify({ leagueId }) });
+    const { sheet } = await open({ fetch, platform: "yahoo", storage });
+    await within(sheet).findByText("On your team");
+    expect(fetch.mock.calls[0]![0]).toBe(
+      `https://x.test/api/v1/yahoo/leagues/${leagueId}/players/77`,
+    );
+  });
+
+  it("closes with its button, Escape and the shade, and gives focus back", async () => {
+    const { button, sheet } = await open();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    for (const close of [
+      (el: HTMLElement) => fireEvent(el, new Event("cancel", { cancelable: true })),
+      (el: HTMLElement) => fireEvent.click(el),
+    ]) {
+      fireEvent.click(button);
+      close(await screen.findByRole("dialog"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+  });
+
+  it("moves away first where the device animates, and then does what was asked, once", async () => {
+    let over: () => void = () => undefined;
+    const finished = new Promise<void>((done) => (over = done));
+    const running = vi.fn(() => [{ finished }] as unknown as Animation[]);
+    Element.prototype.getAnimations = running;
+    try {
+      const { sheet, onOpenTab } = await open();
+      fireEvent.click(await within(sheet).findByRole("button", { name: "See your lineup" }));
+      expect(sheet.hasAttribute("data-leaving")).toBe(true);
+      fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+      fireEvent(sheet, new Event("cancel", { cancelable: true }));
+      expect(screen.queryByRole("dialog")).toBe(sheet);
+      expect(onOpenTab).not.toHaveBeenCalled();
+      over();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(onOpenTab.mock.calls).toEqual([["lineup"]]);
+      expect(running).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "getAnimations");
+    }
+  });
+
+  it("is closed by the phone's Back button, which leaves the tab alone", async () => {
+    const page = new EventTarget() as unknown as Window & EventTarget;
+    const entries: unknown[] = [{ "ontheclock-league-tab": "lineup" }];
+    const history = {
+      get state() {
+        return entries.at(-1);
+      },
+      pushState: (state: unknown) => void entries.push(state),
+      replaceState: () => undefined,
+      back: () => {
+        entries.pop();
+        page.dispatchEvent(Object.assign(new Event("popstate"), { state: entries.at(-1) }));
+      },
+    };
+    const tabHistory = browserTabHistory(Object.assign(page, { history }));
+    const tabs: unknown[] = [];
+    tabHistory.listen((tab) => tabs.push(tab));
+    const { sheet, button, onOpenTab } = await open({ tabHistory });
+    expect(entries).toHaveLength(2);
+    history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Closed by its own button, the entry goes too; a tab is opened only after that.
+    fireEvent.click(button);
+    const again = await screen.findByRole("dialog");
+    fireEvent.click(await within(again).findByRole("button", { name: "See your lineup" }));
+    await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("lineup"));
+    expect(entries).toHaveLength(1);
+    expect(tabs).toEqual(["lineup", "lineup"]);
+    expect(sheet.isConnected).toBe(false);
+  });
+
+  it("offers the ways on that fit who has him and where you are", async () => {
+    const buttons = async (view: PlayerView, tab: string): Promise<string[]> => {
+      const { sheet } = await open({ fetch: answers(view), view: tab });
+      await within(sheet).findByText("Points each week", { selector: "h3" });
+      const found = [...sheet.querySelectorAll(".otv-actions > *")].map((b) => b.textContent);
+      cleanup();
+      return found;
+    };
+    expect(await buttons(VIEW, "week")).toEqual(["See your lineup", "Find a trade for him"]);
+    expect(await buttons(VIEW, "lineup")).toEqual(["Find a trade for him"]);
+    expect(await buttons(TAKEN, "trade")).toEqual([]);
+    expect(await buttons(FREE, "week")).toEqual([
+      "Open your team on Sleeper",
+      "See him on Waivers",
+    ]);
+    const locked = { ...FREE, ahead: { ...FREE.ahead!, addable: "no" as const } };
+    expect(await buttons(locked, "waivers")).toEqual([]);
+  });
+
+  it("hands him to the Trades tab, once", async () => {
+    const { sheet, onOpenTab } = await open({ fetch: answers(TAKEN) });
+    await within(sheet).findByText("On Punt Intended");
+    fireEvent.click(within(sheet).getByRole("button", { name: "Find a trade for him" }));
+    expect(onOpenTab).toHaveBeenCalledWith("trade");
+    expect(takeTradeWish()).toEqual({ kind: "get", playerId: "77", name: "Ann Runner" });
+    expect(takeTradeWish()).toBeNull();
+  });
+
+  it("shows a player who is out as out, with why, and never a 0", async () => {
+    const out: PlayerView = {
+      ...VIEW,
+      ahead: {
+        ...VIEW.ahead!,
+        player: { ...VIEW.ahead!.player, injury: "Out" },
+        weeks: [{ week: 4, points: 0 }, ...VIEW.ahead!.weeks.slice(1)],
+      },
+    };
+    const { sheet } = await open({ fetch: answers(out) });
+    await within(sheet).findByText("On your team");
+    expect(sheet.querySelector(".otv-tile")!.textContent.trim()).toBe("This weekOut Knee");
+  });
+
+  it("goes to his row on Waivers once that page has drawn it", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const { sheet, onOpenTab } = await open({ fetch: answers(FREE) });
+    fireEvent.click(await within(sheet).findByRole("button", { name: "See him on Waivers" }));
+    expect(onOpenTab).toHaveBeenCalledWith("waivers");
+    const row = document.createElement("button");
+    row.className = "ot-tap";
+    row.dataset.player = "77";
+    document.body.replaceChildren(row);
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: "center" }));
+    row.remove();
+  });
+
+  it("slides away when its head is pulled down far enough on a phone", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    const { sheet } = await open();
+    const head = sheet.querySelector(".otv-head")!;
+    const pull = (to: number): void => {
+      fireEvent.pointerDown(head, { pointerType: "touch", clientY: 100 });
+      fireEvent.pointerMove(head, { pointerType: "touch", clientY: to });
+      fireEvent.pointerUp(head, { pointerType: "touch", clientY: to });
+    };
+    pull(140);
+    expect(sheet.style.transform).toBe("");
+    pull(200);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("tries again after a failure, and says calmly when a league has no numbers", async () => {
+    const { sheet } = await open({ fetch: answers(500, VIEW) });
+    fireEvent.click(await within(sheet).findByRole("button", { name: "Try again" }));
+    await within(sheet).findByText("On your team");
+    cleanup();
+    const none = await open({ fetch: answers(404) });
+    await within(none.sheet).findByText("This league's numbers don't have him.");
+    expect(within(none.sheet).queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("keeps his games when the season is over, with nothing to do", async () => {
+    const over: PlayerView = {
+      ...VIEW,
+      status: null,
+      owner: null,
+      ahead: null,
+      matchup: null,
+      restPoints: null,
+      restWeeks: 0,
+      closed: "this league's season is over",
+    };
+    const { sheet } = await open({ fetch: answers(over) });
+    await within(sheet).findByText(/^This season is over\./);
+    expect(sheet.querySelectorAll(".otv-tile")).toHaveLength(1);
+    expect(sheet.querySelectorAll(".otv-col")).toHaveLength(4);
+    expect(sheet.querySelector(".otv-actions")).toBeNull();
+  });
+});
+
+describe("the weeks", () => {
+  it("come once each: played, then ahead", () => {
+    expect(weeksOf(VIEW).map((w) => [w.week, w.points, w.ahead])).toEqual([
+      [1, 21.4, false],
+      [2, null, false],
+      [3, null, false],
+      [4, 13.2, true],
+      [5, 12.1, true],
+      [6, 12.5, true],
+    ]);
+    const played = VIEW.games.map((g) => (g.week === 4 ? { ...g, points: 9 } : g));
+    expect(weeksOf({ ...VIEW, games: played })[3]).toMatchObject({ points: 9, ahead: false });
+  });
+
+  it("are read with the arrow keys, and stand in a list", async () => {
+    const { sheet } = await open();
+    const bars = await within(sheet).findByRole("group", { name: "Points each week" });
+    const read = (): string => sheet.querySelector(".otv-read")!.textContent;
+    expect(read()).toBe("Best: 21.4 in week 1");
+    const said = ["Home", "ArrowRight", "ArrowRight", "ArrowRight"].map((key) => {
+      fireEvent.keyDown(bars, { key });
+      return read();
+    });
+    expect(said).toEqual([
+      "Week 1: 21.4 points",
+      "Week 2: didn't play",
+      "Week 3: bye week",
+      "Week 4: 13.2 expected",
+    ]);
+    expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
+  });
+});
+
+describe("who he played, week by week (issue #1504)", () => {
+  const AGAINST = { 1: "vs LV", 2: "@ KC", 4: "@ GB", 5: "vs DEN" };
+  const cols = (sheet: HTMLElement): string[] =>
+    [...sheet.querySelectorAll(".otv-col")].map((col) =>
+      [".otv-pts", ".otv-wk", ".otv-vs"]
+        .map((part) => col.querySelector(part)?.textContent ?? "-")
+        .join(" "),
+    );
+
+  it("stands under each bar, his points over it, and in the words read out", async () => {
+    const { sheet } = await open({ fetch: answers({ ...VIEW, opponents: AGAINST }) });
+    await within(sheet).findByRole("group", { name: "Points each week" });
+    expect(cols(sheet)).toEqual([
+      "21.4 1 LV",
+      "- 2 @KC", // he didn't play, his team did
+      "- 3 bye",
+      "13.2 4 @GB",
+      "12.1 5 DEN",
+      "12.5 6 ", // not known: left out, never guessed
+    ]);
+    expect(
+      within(sheet)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "Week 1: 21.4 points vs LV",
+      "Week 2: didn't play at KC",
+      "Week 3: bye week",
+      "Week 4: 13.2 expected at GB",
+      "Week 5: 12.1 expected vs DEN",
+      "Week 6: 12.5 expected",
+    ]);
+  });
+
+  it("is left out whole when the server doesn't say", async () => {
+    const { opponents: _, ...older } = VIEW;
+    const { sheet } = await open({ fetch: answers(older) });
+    await within(sheet).findByRole("group", { name: "Points each week" });
+    expect(cols(sheet)[0]).toBe("21.4 1 ");
+  });
+
+  it("scrolls from nine weeks on, not before", async () => {
+    const long = (weeks: number): PlayerView => ({
+      ...VIEW,
+      ahead: null,
+      games: Array.from({ length: weeks }, (_, i) => ({ week: i + 1, points: 10, bye: false })),
+    });
+    for (const [weeks, scrolls] of [
+      [1, "false"],
+      [8, "false"],
+      [9, "true"],
+      [17, "true"],
+    ] as const) {
+      const { sheet } = await open({ fetch: answers(long(weeks)) });
+      const bars = await within(sheet).findByRole("group", { name: "Points each week" });
+      expect(bars.dataset.long, String(weeks)).toBe(scrolls);
+      expect(sheet.querySelectorAll(".otv-col")).toHaveLength(weeks);
+      cleanup();
+    }
+  });
+});
+
+describe("once his game has started (issue #1440)", () => {
+  type Game = NonNullable<PlayerView["matchup"]>;
+  const during = (game: Partial<Game>, view: Partial<PlayerView> = {}): PlayerView => ({
+    ...VIEW,
+    ...view,
+    matchup: { ...VIEW.matchup!, started: true, ...game },
+    ahead: {
+      ...VIEW.ahead!,
+      weeks: [{ week: 4, points: 0 }, ...VIEW.ahead!.weeks.slice(1)],
+      ...view.ahead,
+    },
+  });
+  const show = async (view: PlayerView) => {
+    const { sheet } = await open({ fetch: answers(view) });
+    const tile = (await within(sheet).findByText("This week")).parentElement!;
+    return { sheet, tile: tile.querySelector("dd")!.textContent.trim() };
+  };
+
+  it("shows the points he has, how far the game is and when ESPN was read", async () => {
+    expect((await show(during({ scored: 17.4 }))).tile).toBe("17.4 so far, at GB");
+    cleanup();
+    expect((await show(during({ scored: 0 }))).tile).toBe("0.0 so far, at GB");
+    cleanup();
+    expect((await show(during({ scored: 17.4, over: true }))).tile).toBe("17.4 final, at GB");
+    cleanup();
+    const read = during({ scored: 17.4, over: true, scoredAt: "2026-10-04T18:40:00Z" });
+    expect((await show(read)).tile).toMatch(/^17\.4 so far, at GB read \d+:40 [AP]M$/);
+  });
+
+  it("never says 0 for points nobody has told us", async () => {
+    expect((await show(during({}))).tile).toBe("Playing at GB");
+    cleanup();
+    expect((await show(during({ over: true }))).tile).toBe("Played at GB");
+    cleanup();
+    const after = { games: [...VIEW.games.slice(0, 3), { week: 4, points: 8, bye: false }] };
+    expect((await show(during({ over: true }, after))).tile).toBe("8.0 final, at GB");
+  });
+
+  it("keeps the words for a player ruled out before kickoff", async () => {
+    const player = { ...VIEW.ahead!.player, injury: "Out", projected: 0 };
+    const view = during({ scored: 0 }, { ahead: { ...VIEW.ahead!, player } });
+    expect((await show(view)).tile).toBe("Out Knee");
+    expect(weeksOf(during({ scored: 6 }, { ahead: { ...VIEW.ahead!, player } }))[3]).toMatchObject({
+      points: 6,
+      live: true,
+    });
+  });
+
+  it("draws the week as scored, apart until it is final, and never as his best", async () => {
+    const { sheet } = await show(during({ scored: 30 }));
+    expect(sheet.querySelectorAll('.otv-col[data-live="true"] .otv-bar')).toHaveLength(1);
+    expect(sheet.textContent).toContain("Best: 21.4 in week 1");
+    expect(sheet.textContent).toContain("Week 4: 30.0 so far");
+    expect(sheet.textContent).toContain("Points as your league scores them. Later weeks:");
+    expect(sheet.textContent).not.toContain("This week: Sleeper");
+    expect(weeksOf(during({ scored: 30, over: true }))[3]).toMatchObject({
+      points: 30,
+      ahead: false,
+      live: false,
+    });
+    expect(weeksOf(during({}))[3]).toMatchObject({ points: null, live: true });
+  });
+});
