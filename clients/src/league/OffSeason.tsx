@@ -15,6 +15,7 @@ import { toKickoff } from "./kickoff";
 import { Loading } from "./Loading";
 import { loadChoice, loadTransactions } from "./load";
 import { MORE, type MoreId } from "./more-meta";
+import { goToLeague, NewSeason } from "./NewSeason";
 import { loadPlayoffOdds } from "./oddsLoad";
 import { loadStory } from "./story-load";
 import { SEASON_OVER, useOffSeason } from "./off-season";
@@ -30,6 +31,7 @@ import {
   type MySeason,
 } from "./off-season-facts";
 import { OFF_SEASON_CSS } from "./off-season.styles";
+import { checkRenewal, type Renewal } from "./renewal";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import type { TabProps } from "./types";
 
@@ -154,6 +156,46 @@ function Mine(props: { readonly mine: MySeason }): JSX.Element {
   );
 }
 
+/** This year's league, when the Sleeper one that ended has been renewed (#1313). */
+function useRenewal(props: OffSeasonProps): Renewal | null {
+  const { serverUrl, fetch, token, platform, leagueId, storage } = props;
+  const [found, setFound] = useState<Renewal | null>(null);
+  useEffect(() => {
+    setFound(null);
+    const choice = platform === "sleeper" ? loadChoice(storage) : null;
+    if (choice === null || choice.leagueId !== leagueId) return undefined;
+    let live = true;
+    void checkRenewal({
+      fetch,
+      serverUrl,
+      token,
+      username: choice.username,
+      old: { leagueId: choice.leagueId, name: choice.name ?? null, teams: null },
+      over: true,
+    }).then((got) => {
+      if (live) setFound(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverUrl, fetch, token, platform, leagueId]);
+  return found;
+}
+
+/** The way on to this year's league; it saves the choice only on a tap. */
+function ThisYears(props: OffSeasonProps & { readonly found: Renewal }): JSX.Element {
+  const choice = loadChoice(props.storage);
+  return (
+    <NewSeason
+      found={props.found}
+      name={choice?.name ?? null}
+      onGo={(league) =>
+        goToLeague(props.storage, choice?.username ?? "", league, () => props.onLeagueChanged?.())
+      }
+    />
+  );
+}
+
 function OverTitle(): JSX.Element {
   return (
     <h2 id="otl-draft-title" data-page-heading>
@@ -186,6 +228,7 @@ function Ended(
   props: OffSeasonProps & { readonly answers: Answers; readonly chop: ChopEnd | null },
 ): JSX.Element {
   const { answers, chop, onOpenTab } = props;
+  const found = useRenewal(props);
   if (answers.reading) {
     return (
       <section class="ots-card otl-leadcard otl-off-lead otl-off-wait">
@@ -196,6 +239,8 @@ function Ended(
   }
   const mine = withChop(mySeason(answers.odds, answers.card, answers.noPlayoffs), chop);
   const champion = chop?.champion ?? championOf(answers.odds);
+  // A league found for sure is the next thing to do; the recap steps back.
+  const onward = found?.kind === "found";
   return (
     <section class="ots-card otl-leadcard otl-off-lead" aria-labelledby="otl-draft-title">
       <OverTitle />
@@ -206,8 +251,14 @@ function Ended(
           {props.message === SEASON_OVER ? "All its games are played." : props.message}
         </p>
       )}
+      {found !== null && <ThisYears {...props} found={found} />}
       {onOpenTab !== undefined && (
-        <button type="button" class="ot-btn" data-kind="primary" onClick={() => onOpenTab("recap")}>
+        <button
+          type="button"
+          class="ot-btn"
+          data-kind={onward ? undefined : "primary"}
+          onClick={() => onOpenTab("recap")}
+        >
           See the season recap
         </button>
       )}

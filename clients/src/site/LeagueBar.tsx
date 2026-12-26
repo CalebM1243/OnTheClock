@@ -5,6 +5,7 @@
  * league can be filled in from Sleeper (its link and your username) or from an ESPN league the extension read; ESPN's scoring isn't read, so it stays "check this"
  * until the person has looked at it.
  */
+import { NewSeasonLater } from "./NewSeasonLater";
 import { AgainButton } from "./AgainButton";
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -553,6 +554,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         />
       ) : null}
       <UnreadFill {...part} open={open === "form"} onForm={() => fix("fill")} />
+      <NewSeasonLater {...part} />
       <SleeperRefresh {...part} />
       <RereadLater {...part} />
       {open === "form" ? <Change {...part} form={form} /> : null}
