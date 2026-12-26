@@ -852,7 +852,7 @@ function RosterSection(props: { readonly advice: WaiverAdvice }): JSX.Element {
                   ifHePlays(player),
                   sinceRead(player),
                   advice.played?.includes(player.playerId) && (
-                    <Tag short="Played" full="played or playing" />
+                    <Tag short="Locked" full="his game has started" />
                   ),
                 ]}
               />
