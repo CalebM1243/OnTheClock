@@ -32,12 +32,14 @@ export function LuckPanel(props: {
   readonly label: (team: number) => string;
   /** Which platform's league this is; without it the ESPN wording is used. */
   readonly platform?: "sleeper" | "espn";
+  /** Your team, where the answer knows it: its line is amber. */
+  readonly mine?: number | null | undefined;
 }): JSX.Element {
   const { luck } = props;
   if (luck === null || luck === undefined || luck.teams.length === 0) {
     return <Stale message={props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK} />;
   }
-  return <LuckView luck={luck} label={props.label} />;
+  return <LuckView luck={luck} label={props.label} mine={props.mine ?? null} />;
 }
 
 type Label = (team: number) => string;
@@ -64,7 +66,11 @@ export function luckSentence(team: LuckTeamOut): string {
     : `${real}: ${(-team.luck).toFixed(1)} wins fewer than its scores earned (${expected} expected)`;
 }
 
-function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX.Element {
+function LuckView(props: {
+  readonly luck: LuckOut;
+  readonly label: Label;
+  readonly mine: number | null;
+}): JSX.Element {
   const { luck, label: teamLabel } = props;
   const first = luck.teams[0] as LuckTeamOut;
   const last = luck.teams[luck.teams.length - 1] as LuckTeamOut;
@@ -93,7 +99,7 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
       {differ ? null : (
         <section class="ots-card" aria-labelledby="otl-luckweeks-title">
           <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
-          <LuckLines luck={luck} label={teamLabel} />
+          <LuckLines luck={luck} label={teamLabel} mine={props.mine} />
         </section>
       )}
       <LuckTable luck={luck} label={teamLabel} />

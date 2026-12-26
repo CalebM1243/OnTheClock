@@ -5,6 +5,7 @@ export const LUCK_CSS = `${BARS_CSS}
 .otl-line-other { stroke: var(--ot-other); stroke-width: 1.5; opacity: .45; }
 .otl-luckline { --line: var(--ot-gain); }
 .otl-luck-unlucky { --line: var(--ot-loss); }
+.otl-luck-mine { --line: var(--ot-accent-mark); }
 .otl-luck-picked { --line: var(--ot-series-2); }
 .otl-luckline path { stroke: var(--line); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .otl-luck-picked path { stroke-dasharray: 8 4; }

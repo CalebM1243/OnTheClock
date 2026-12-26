@@ -29,7 +29,7 @@ export function RecapPanel(props: {
     leagueId,
     username: username ?? "",
   });
-  return <Recap input={recapInput(card, draft, finish)} you={finish?.mine?.team} />;
+  return <Recap input={recapInput(card, draft, finish)} you={card.mine ?? finish?.mine?.team} />;
 }
 
 function recapInput(
