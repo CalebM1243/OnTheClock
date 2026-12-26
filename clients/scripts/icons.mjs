@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { SCREENS, splashName } from "./app-head-plugin.mjs";
+import { SCREENS, SPLASH_MODES, splashName } from "./app-head-plugin.mjs";
 import { encodePng } from "./png.mjs";
 
 export const ICON_SIZES = [16, 32, 48, 128];
@@ -26,6 +26,10 @@ export const CREAM = [0xf6, 0xf1, 0xe6];
 export const DARK = [0x1a, 0x12, 0x10];
 /** The app's page color in dark mode (site/tokens.ts): what shows while the app opens. */
 export const PAGE = [0x1a, 0x12, 0x10];
+/** The same in light mode, and the mark's two posts there (cream would vanish). */
+export const LIGHT_PAGE = [0xf5, 0xef, 0xe3];
+export const LIGHT_STARTER = [0xd9, 0x8a, 0x00];
+export const LIGHT_BACKUP = [0x2a, 0x19, 0x11];
 export const MASKABLE_SIZE = 512;
 export const BADGE_SIZE = 96;
 
@@ -51,7 +55,7 @@ function inLens(x, y, x0, x1, bulge) {
 }
 
 /** The colour of the mark at a point of its 96-unit drawing, or null where it is empty. */
-function markAt(x, y, laces) {
+function markAt(x, y, laces, starter = AMBER, backup = CREAM) {
     if (inLens(x, y, 29.5, 66.5, 22)) {
         if (
             laces &&
@@ -60,11 +64,11 @@ function markAt(x, y, laces) {
                 segmentDistance(x, y, 52, 44, 52, 52) <= 1.3)
         )
             return null;
-        return AMBER;
+        return starter;
     }
     if (inLens(x, y, 24, 72, 27)) return null;
-    if (segmentDistance(x, y, 25.5, 24.5, 25.5, 71.5) <= 8.5) return AMBER;
-    if (segmentDistance(x, y, 70.5, 24.5, 70.5, 71.5) <= 8.5) return CREAM;
+    if (segmentDistance(x, y, 25.5, 24.5, 25.5, 71.5) <= 8.5) return starter;
+    if (segmentDistance(x, y, 70.5, 24.5, 70.5, 71.5) <= 8.5) return backup;
     return null;
 }
 
@@ -123,7 +127,7 @@ export function iconPng(size) {
 }
 
 /** The mark alone (no tile) at `size`, transparent around it. */
-function drawMark(size) {
+function drawMark(size, ...posts) {
     const samples = 8;
     const laces = size > 32;
     const pixels = Buffer.alloc(size * size * 4);
@@ -138,7 +142,7 @@ function drawMark(size) {
                     // The logo's viewBox: 72 units from (12, 12).
                     const x = 12 + ((px + (sx + 0.5) / samples) * 72) / size;
                     const y = 12 + ((py + (sy + 0.5) / samples) * 72) / size;
-                    const colour = markAt(x, y, laces);
+                    const colour = markAt(x, y, laces, ...posts);
                     if (colour === null) continue;
                     red += colour[0];
                     green += colour[1];
@@ -198,12 +202,15 @@ export function badgePng() {
 const marks = new Map();
 
 /** The picture an iPhone shows while the app opens: the mark, 96 points wide, in the
- * middle of the page color. No words. */
-export function splashPng([width, height, ratio]) {
+ * middle of the page color of the phone's setting. No words. */
+export function splashPng([width, height, ratio], mode = "dark") {
     const art = 96 * ratio;
-    if (!marks.has(art)) marks.set(art, drawMark(art));
+    const light = mode === "light";
+    const key = `${art} ${mode}`;
+    if (!marks.has(key))
+        marks.set(key, light ? drawMark(art, LIGHT_STARTER, LIGHT_BACKUP) : drawMark(art));
     const [w, h] = [width * ratio, height * ratio];
-    return encodePng(w, h, onField(w, h, PAGE, marks.get(art), art));
+    return encodePng(w, h, onField(w, h, light ? LIGHT_PAGE : PAGE, marks.get(key), art));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -223,6 +230,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(join(app, `badge-${BADGE_SIZE}.png`), badgePng());
     const site = fileURLToPath(new URL("../src/dashboard/public/", import.meta.url));
     mkdirSync(join(site, "splash"), { recursive: true });
-    for (const screen of SCREENS) writeFileSync(join(site, splashName(screen)), splashPng(screen));
-    console.log(`wrote the maskable icon, the badge and ${SCREENS.length} opening pictures`);
+    for (const screen of SCREENS)
+        for (const mode of SPLASH_MODES)
+            writeFileSync(join(site, splashName(screen, mode)), splashPng(screen, mode));
+    const pictures = SCREENS.length * SPLASH_MODES.length;
+    console.log(`wrote the maskable icon, the badge and ${pictures} opening pictures`);
 }

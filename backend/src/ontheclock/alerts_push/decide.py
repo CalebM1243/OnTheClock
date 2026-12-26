@@ -27,7 +27,15 @@ from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
 from ontheclock.alerts_push.words import NOBODY_TO_FILL, PICKUP, THEN_START
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove
-from ontheclock.lineups.advice import Advice, Hole, Swap
+from ontheclock.lineups.advice import (
+    BENCH_DEFENDERS_NAMED,
+    DEFENDER_SEATS,
+    Advice,
+    Hole,
+    Swap,
+    defender_gaps,
+    doesnt_rate_defenders,
+)
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.addable import SUNDAY
 from ontheclock.waivers.matchup import EASTERN, MIN_GAMES, REGULAR_WEEKS
@@ -136,6 +144,40 @@ class _Week:
         kickoff = self.kickoffs.get(move.add.team or "")
         return kickoff is not None and kickoff > self.now
 
+    def unrated_seat(self, hole: Hole) -> bool:
+        """A defender seat :meth:`defenders` speaks for, not the advice's holes."""
+        return hole.slot in DEFENDER_SEATS and doesnt_rate_defenders(self.week)
+
+    def defenders(self, site: str) -> list[tuple[str, datetime | None, str]]:
+        """``(key, kickoff, line)`` for each defender the team starts who can't play and
+        each empty defender seat (issue #1688). No kickoff: told at the first Sunday one.
+        Nobody is called better than another: we don't rate them."""
+        found: dict[str, tuple[str, datetime | None, str]] = {}
+        for slot, player_id, why, bench in defender_gaps(self.week):
+            who = self.week.defenders.get(player_id)
+            own = None if who is None else self.kickoffs.get(who.team or "")
+            if own is not None and self.now is not None and own <= self.now:
+                continue
+            if who is None:
+                line = f"Your {slot.replace('_', ' ')} spot is empty."
+            elif why == "on a bye":
+                line = f"{who.name} is on a bye."
+            else:
+                line = f"{who.name} is {_INJURY.get(why.lower(), why)}."
+            names = [
+                f"{d.name} ({d.position})"
+                for d in (self.week.defenders[p] for p in bench)
+                if (k := self.kickoffs.get(d.team or "")) is not None
+                and (self.now is None or k > self.now)
+            ][:BENCH_DEFENDERS_NAMED]
+            if names:
+                line += f" On your bench: {', '.join(names)}."
+            elif self.week.defenders:  # none read: nothing is known of the bench
+                line += f" Pick up a defender on {site}."
+            key = player_id or f"empty:{slot}"
+            found[key] = (key, own, line)
+        return list(found.values())
+
     def name(self, player_id: str) -> str:
         known = self.week.players.get(player_id)
         return A_PLAYER if known is None else player_name(known)
@@ -224,6 +266,7 @@ def stuck_alert_due(
     look = _Week(week, kickoffs)
     return any(
         hole.fix is None
+        and not look.unrated_seat(hole)
         and (told.count < MAX_ALERTS or hole.reason.strip().lower() in RULED_OUT)
         and (look.kickoff(hole.player) == kickoff or _no_game_here(look, hole, kickoff))
         and (hole.player or f"empty:{hole.slot}") not in told.out
@@ -241,18 +284,23 @@ def alert_for(
     sent: frozenset[str] = frozenset(),
     remind: bool = False,
     pickups: WaiverAdvice | None = None,
+    site: str = "Sleeper",
 ) -> Alert | None:
     """The alert due now for ``kickoff``, ``minutes`` away, or ``None``. ``week`` is the
     one ``advice`` came from; ``kickoffs`` this week's, by team. ``sent``: swaps already
     sent for any other kickoff (:func:`told_keys`), which are not sent again. ``remind``:
     the reminder may be due (a lineup read as of now: Sleeper, or an ESPN read newer than
     the last message). ``pickups``: the league's Waivers answer, read only when a spot has
-    nobody on the bench to fill it: its free player for the spot is named."""
+    nobody on the bench to fill it: its free player for the spot is named. ``site``: where
+    the league is, for a defender seat nobody on the bench can fill."""
     if week.out or no_game(week):
         return None
     can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs, pickups, kickoff - timedelta(minutes=minutes))
     out, hole_of, fixable, later = _hole_lines(look, advice, kickoff)
+    for key, own, line in look.defenders(site):
+        if own == kickoff or (own is None and kickoff == _first_kickoff(kickoffs)):
+            out[key], hole_of[key] = line, None
     late = _ruled_out_late(advice, out, fixable, told)
     locks = [
         s
@@ -331,6 +379,8 @@ def _hole_lines(
     fixable: dict[str, Swap] = {}
     later: list[Swap] = []
     for hole in advice.holes:
+        if look.unrated_seat(hole):
+            continue
         start = None if hole.fix is None else hole.fix.start
         fix_now = look.kickoff(start) == kickoff
         own = look.kickoff(hole.player)
@@ -384,6 +434,7 @@ def saturday_lines(
     said: Collection[str] = (),
     pickups: WaiverAdvice | None = None,
     now: datetime | None = None,
+    site: str = "Sleeper",
 ) -> list[str]:
     """Every open change on the Lineup tab, whatever its kickoff (players whose game has
     started are already locked in ``advice``). ``said``: lines a kickoff alert just told
@@ -397,6 +448,8 @@ def saturday_lines(
     done: list[str] = []
     stuck: list[str] = []
     for hole in advice.holes:
+        if look.unrated_seat(hole):
+            continue
         line = look.trouble(hole)
         start = None if hole.fix is None else hole.fix.start
         if hole.fix is None or start is None:
@@ -405,6 +458,7 @@ def saturday_lines(
         else:
             done.append(f"{line}{THEN_START}{look.name(start)} (+{hole.fix.points:.1f}).")
     done += [look.swap(s) for s in advice.changes]
+    done += [line for _, _, line in look.defenders(site)]
     done = [x for x in done if x not in said]
     stuck = [x for x in stuck if x not in said]
     return [*done, *stuck] if done else []

@@ -7,6 +7,7 @@ import {
   box,
   cleanName,
   COLOR,
+  fit,
   fitted,
   foot,
   MARGIN,
@@ -22,22 +23,42 @@ const WIDE = WIDTH - 2 * MARGIN;
 const BASE = 1050;
 const FULL = 230;
 const LEAST = 58;
+const GAP = 14;
+/** As wide as ten columns are: with fewer, they keep this width and leave room. */
+const WIDEST = (WIDE - 9 * GAP) / 10;
+
+/** One size for a whole row of words: the largest at which every one fits its column. */
+function rowSize(x: Ctx, words: readonly string[], width: number, weight: 600 | 700): number {
+  return Math.min(...words.map((word) => fit(x, word, 42, 22, width, weight)[1]));
+}
 
 /** One column a lineup spot: the taller, the better that spot ranks in the league. */
 function columns(x: Ctx, data: GradeCardData): void {
   const n = data.spots.length;
-  const gap = 14;
-  const width = (WIDE - gap * (n - 1)) / n;
+  const width = Math.min((WIDE - GAP * (n - 1)) / n, WIDEST);
+  const room = width - 4;
+  const ranks = rowSize(
+    x,
+    data.spots.map((s) => ordinal(s.rank)),
+    room,
+    700,
+  );
+  const names = rowSize(
+    x,
+    data.spots.map((s) => s.label),
+    width + GAP - 4,
+    600,
+  );
   data.spots.forEach((spot, i) => {
     const share = (data.teams - spot.rank) / Math.max(data.teams - 1, 1);
     const height = LEAST + (FULL - LEAST) * share;
-    const left = MARGIN + i * (width + gap);
+    const left = MARGIN + i * (width + GAP);
     const top = spot.rank <= 3;
     box(x, [left, BASE - height, width, height], 14, top ? COLOR.amber : COLOR.raised);
-    const middle = { align: "center", max: 42, min: 24, width: width - 4 } as const;
     const at = left + width / 2;
-    fitted(x, ordinal(spot.rank), at, BASE - height + 42, top ? COLOR.ink : COLOR.soft, middle);
-    fitted(x, spot.label, at, BASE + 50, COLOR.muted, { ...middle, weight: 600 });
+    const ink = top ? COLOR.ink : COLOR.soft;
+    put(x, ordinal(spot.rank), ranks, at, BASE - height + 42, ink, { align: "center" });
+    put(x, spot.label, names, at, BASE + 50, COLOR.muted, { align: "center", weight: 600 });
   });
 }
 

@@ -69,7 +69,7 @@ describe("the draft grade card's words", () => {
     ];
     const data = gradeCardData(own({ lineup }));
     expect(data.spots).toHaveLength(Math.min(count, MOST_SPOTS));
-    expect(data.spots.at(-1)?.label).toBe("BN");
+    expect(data.spots.at(-1)?.label).toBe("Bench");
     words(data);
   });
 
@@ -80,9 +80,9 @@ describe("the draft grade card's words", () => {
       gradeCardData(own({ lineup: kept })).spots.map((one) => one.label);
     expect(labels(lineup.slice(1))).toContain("K");
     expect(labels(lineup.slice(1))).not.toContain("DEF");
-    expect(labels(lineup)).toEqual([...starters.map((one) => one.label), "BN"]);
+    expect(labels(lineup)).toEqual([...starters.map((one) => one.label), "Bench"]);
     const flex = [spot("FLEX", "FLEX2"), spot("SUPER_FLEX", "SUPER_FLEX")];
-    expect(labels(flex)).toEqual(["FLX2", "SFLX"]);
+    expect(labels(flex)).toEqual(["FLEX2", "SFLEX"]);
   });
 
   it("carries no other team's or manager's name, and no player's", () => {

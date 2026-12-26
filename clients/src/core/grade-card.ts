@@ -32,8 +32,8 @@ export interface OwnGrade {
 export const MOST_SPOTS = 10;
 
 const SHORT: Readonly<Record<string, string>> = {
-  FLEX: "FLX",
-  SUPER_FLEX: "SFLX",
+  SUPER_FLEX: "SFLEX",
+  BN: "Bench",
   WRRB_FLEX: "W/R",
   REC_FLEX: "W/T",
   IDP_FLEX: "IDP",

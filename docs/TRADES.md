@@ -344,9 +344,9 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
 for your own team (ESPN: [below](#trade-ideas-on-espn-leagues)). One tap on an idea fills in both sides and checks
 them. The analyzer shows points a week, with the total over the weeks left under it, the same
-unit as an idea. Under the answer to a trade your own team gives in, "Send it" has a link to
-your team page on the site ("Open Sleeper"), the offer as one sentence to copy, and
-"I offered this". Nothing is ever sent.
+unit as an idea. Under the answer to a trade your own team gives in, "Next" says where an offer
+you were sent is answered, and has a link to your team page on the site ("Open Sleeper"), the
+offer as one sentence to copy, and "I offered this". Nothing is ever sent.
 
 **Method** (`trades/finder.py`). Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks,
 running backs, receivers and tight ends between your team and each other team:
