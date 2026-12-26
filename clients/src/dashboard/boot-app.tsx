@@ -4,7 +4,7 @@
 import { TAP_CSS } from "../player/Tap";
 import { fetchTags } from "../core/tags";
 import { loadSleeperLeague } from "../league/draft-state";
-import { loadChoice } from "../league/load";
+import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
 import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
@@ -13,6 +13,7 @@ import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { browserFeed } from "./page-feed";
 import { DraftLink, strangersDraft } from "./draft-link";
+import { DRAFT_NIGHT_CSS } from "./draft-night";
 import { noteSignedIn } from "./front/stranger";
 import { DASHBOARD_CSS } from "./styles";
 import { render } from "../site/mount";
@@ -43,7 +44,7 @@ export function bootApp(host: HTMLElement): void {
   // The page head names the front page's product; this page keeps the name it has always had.
   document.title = "Handcuff";
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PAGE_PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
+  style.textContent = DASHBOARD_CSS + DRAFT_NIGHT_CSS + PAGE_PANEL_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   const choice = loadChoice(localStorage);
   const page = (
@@ -67,6 +68,24 @@ export function bootApp(host: HTMLElement): void {
           )
         }
         loadReadings={loadReadings}
+        loadLeagues={(username, token) =>
+          loadUserLeagues((url, init) => fetch(url, init), location.origin, token, username)
+        }
+        loadEspn={(token) =>
+          loadEspnLeagues((url, init) => fetch(url, init), location.origin, token)
+        }
+        loadDay={(league, token) =>
+          import("../league/draft-day").then(({ loadDraftDay }) =>
+            loadDraftDay({
+              fetch: (url, init) => fetch(url, init),
+              serverUrl: location.origin,
+              token,
+              storage: localStorage,
+              now: Date.now,
+              league,
+            }),
+          )
+        }
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>

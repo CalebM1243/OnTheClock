@@ -161,7 +161,7 @@ function useChosen(props: DraftNightProps, look: number): Answer<SleeperLeagueRe
           (leagueUser === null
             ? readLeague(leagueId, token)
             : readLeague(leagueId, token, leagueUser)
-          ).then(async (got) => {
+          ).then((got) => {
             // Kept for the to-do list and the Board's, which have no read of their own.
             return chosenAnswer(got);
           })
