@@ -61,6 +61,38 @@ export const LEAGUE_CSS = `
   /* The tabs are already in that room: focus on one must not scroll the page to clear it. */
   .otl-stick:not([data-loose]) button { scroll-margin-top: calc(-1 * (var(--otl-stick-h, 48px) + var(--ot-space-2) + env(safe-area-inset-top, 0px))); }
 }
+/* Under a thumb (swipe-tabs.ts, pull-refresh.ts). A sideways drag is ours and a downward one
+   the page's, decided by the browser as the finger starts; two fingers still zoom. What is
+   carried aside is cut at the page's edge, so the page never scrolls sideways. */
+.ots-frame:has(> .otl-stick) { overflow-x: clip; }
+@media (pointer: coarse) {
+  .ots-frame > .otl-stick ~ :not(footer, .ot-bar), .ots-frame > .otl-under > * { touch-action: pan-y pinch-zoom; }
+  /* The browser's own pull-to-reload and swipe-to-go-back would answer the same drags. */
+  html:has(.otl-stick) { overscroll-behavior: contain none; }
+}
+.ots-frame[data-dragging] { user-select: none; -webkit-user-select: none; }
+.otl-leaving { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.otl-pull { position: fixed; z-index: 30; left: 50%; top: calc(env(safe-area-inset-top, 0px) - 44px); width: 40px; height: 40px; margin-left: -20px; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--ot-line-strong); background: var(--ot-raised); box-shadow: 0 6px 20px rgb(0 0 0 / 35%); color: var(--ot-accent-mark); opacity: 0; pointer-events: none; }
+.otl-pull-ring, .otl-pull-tick { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.otl-pull-ring { transform-box: fill-box; transform-origin: center; }
+.otl-pull-tick { stroke: var(--ot-good); opacity: 0; }
+.otl-pull[data-state="armed"] { background: var(--ot-accent); border-color: var(--ot-accent-edge); color: var(--ot-accent-ink); }
+@keyframes otl-turn { to { rotate: 360deg; } }
+.otl-pull[data-state="reading"] .otl-pull-ring { animation: otl-turn 0.8s linear infinite; }
+.otl-pull[data-state="done"] .otl-pull-ring { opacity: 0; }
+.otl-pull[data-state="done"] .otl-pull-tick { opacity: 1; }
+@media (forced-colors: active) { .otl-pull { border-color: CanvasText; } }
+@media print { .otl-pull, .otl-leaving { display: none; } }
+/* The stuck tab row is glass: the page shows through it, blurred, as it passes under. Solid
+   where the browser can't blur or the person asks for less see-through. */
+@media ${PHONE} {
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .otl-stick[data-stuck], .otl-stick[data-stuck]::before { background: color-mix(in srgb, var(--ot-bg) 72%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .ots-frame .otl-stick[data-stuck], .ots-frame .otl-stick[data-stuck]::before { background: var(--ot-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 .otl-tabs[data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
 .otl-tabs[data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }

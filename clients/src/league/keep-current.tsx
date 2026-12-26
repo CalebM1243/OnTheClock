@@ -21,6 +21,7 @@ import { siteWhy } from "../site/problem-words";
 import { RISE, useMove } from "../ui/motion";
 import { announceReady } from "./announce";
 import { ageText } from "./load";
+import { onPull } from "./pull-bus";
 
 export { clockText, sinceText };
 
@@ -212,6 +213,8 @@ function useTaps(it: {
   readonly setView: (view: typeof EMPTY) => void;
 }): { readonly refresh: () => void; readonly restart: () => void } {
   const { ask, busy, shown, generation, setView } = it;
+  // A pull down on the page reads this answer again, like a tap on its own button.
+  useEffect(() => onPull(() => ask("manual")), [ask]);
   const refresh = useCallback((): void => {
     if (busy.current) return;
     if (shown.current !== null && shown.current.kind !== "ok") {

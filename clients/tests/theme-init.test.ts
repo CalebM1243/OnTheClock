@@ -178,13 +178,16 @@ describe("theme-init.js", () => {
       // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the repo's own file
       new Function("localStorage", "document", "location", "history", script)(
         kept,
-        { documentElement: { setAttribute: () => undefined } },
+        { documentElement: { setAttribute: () => undefined, removeAttribute: () => undefined } },
         place,
         {},
       );
       const page = globalThis as { onpagereveal?: (event: unknown) => void };
       const ready = { catch: () => calls.push("quiet") };
-      page.onpagereveal?.({ viewTransition: { ready, skipTransition: () => calls.push("off") } });
+      const finished = Promise.resolve();
+      page.onpagereveal?.({
+        viewTransition: { ready, finished, skipTransition: () => calls.push("off") },
+      });
       page.onpagereveal?.({ viewTransition: null });
       delete page.onpagereveal;
       return calls;
@@ -195,8 +198,41 @@ describe("theme-init.js", () => {
     expect(into("", "/app/league/", "{}")).toEqual(["quiet"]);
   });
 
+  it("names the bottom bar only while a page fade runs, so it can be glass at rest", async () => {
+    const marks: string[] = [];
+    const root = {
+      setAttribute: (name: string) => name === "data-fading" && marks.push("on"),
+      removeAttribute: (name: string) => name === "data-fading" && marks.push("off"),
+    };
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the repo's own file
+    new Function("localStorage", "document", "location", "history", script)(
+      { getItem: () => null, length: 0 },
+      { documentElement: root },
+      { search: "", pathname: "/app/league/", hash: "" },
+      {},
+    );
+    const page = globalThis as {
+      onpagereveal?: (event: unknown) => void;
+      onpageswap?: (event: unknown) => void;
+    };
+    const fade = { ready: Promise.resolve(), finished: Promise.resolve() };
+    page.onpageswap?.({ viewTransition: null });
+    expect(marks).toEqual([]);
+    page.onpageswap?.({ viewTransition: fade });
+    expect(marks).toEqual(["on"]);
+    // Back from the browser's page store without a fade: the mark left on leaving goes.
+    page.onpagereveal?.({ viewTransition: null });
+    expect(marks).toEqual(["on", "off"]);
+    page.onpagereveal?.({ viewTransition: fade });
+    await fade.finished;
+    expect(marks).toEqual(["on", "off", "on", "off"]);
+    delete page.onpagereveal;
+    delete page.onpageswap;
+  });
+
   it("is small", () => {
     // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
-    expect(script.length).toBeLessThan(1040);
+    // And for naming the bottom bar only during that fade, so it blurs what is behind it.
+    expect(script.length).toBeLessThan(1300);
   });
 });
