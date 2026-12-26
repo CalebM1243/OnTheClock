@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ontheclock.story.facts import (
     Award,
@@ -631,8 +631,17 @@ def ai_copy(facts: WeekFacts) -> str:
     return f"{AI_INTRO}\n\n--- league facts ---\n" + "\n".join(rows) + "\n--- end of facts ---"
 
 
+def _tidy(text: str) -> str:
+    """What a filled-in name can leave behind: a second period after "Sr." or "Jr.", and
+    an "'s" after a name that ends in s."""
+    return re.sub(r"(?<=[sS])'s\b", "'", re.sub(r"\b(Jr|Sr)\.\.(?!\.)", r"\1.", text))
+
+
 def recap_of(facts: WeekFacts) -> Recap:
-    games = game_texts(facts, PAGE_NAME_LIMIT)
+    games = tuple(
+        replace(g, headline=_tidy(g.headline), text=_tidy(g.text))
+        for g in game_texts(facts, PAGE_NAME_LIMIT)
+    )
     awards = award_lines(facts, PAGE_NAME_LIMIT)
     lead = lead_line(facts)
     headline = games[0].headline if games else (awards[0] if awards else f"Week {facts.week}")
@@ -640,8 +649,8 @@ def recap_of(facts: WeekFacts) -> Recap:
         headline,
         games,
         awards,
-        watch_line(facts),
-        chat_copy(facts, game_texts(facts), award_lines(facts)),
-        ai_copy(facts),
+        None if (watch := watch_line(facts)) is None else _tidy(watch),
+        _tidy(chat_copy(facts, game_texts(facts), award_lines(facts))),
+        _tidy(ai_copy(facts)),
         lead,
     )

@@ -26,6 +26,9 @@ two fields, read from that week alone (a few calls, not the whole season's). An 
 story is at hand and costs no call. An ESPN league with two-week matchups has no story, so it
 is never told a half result.
 
+"Share my result" on Week recap makes a picture on the person's device: after a win, or a loss
+with the 2nd or 3rd best score of eight teams or more. A guillotine league has no card.
+
 ## What a finished week is
 
 * **Sleeper:** (`finished_week`) the NFL state's current week is still being played, so the last finished

@@ -17,6 +17,7 @@ from ontheclock.story.builtin import (
     ORDER,
     WORDINGS,
     Recap,
+    _tidy,
     recap_of,
     situation_of,
 )
@@ -241,3 +242,18 @@ def test_an_empty_recap_never_happens(  # a week with games always has a headlin
     recap: Recap = recap_of(book(lg).weeks[1])
     assert recap.headline
     assert recap.games[0].headline == recap.headline
+
+
+@pytest.mark.parametrize(
+    ("said", "shown"),
+    [
+        ("45.6 from Kyle Pitts Sr..", "45.6 from Kyle Pitts Sr."),
+        ("Marvin Harrison Jr.. Next", "Marvin Harrison Jr. Next"),
+        ("and then...", "and then..."),
+        ("Kyle Pitts Sr. scored.", "Kyle Pitts Sr. scored."),
+        ("Pigskin Prophets's best lineup", "Pigskin Prophets' best lineup"),
+        ("Mild Salsa's run", "Mild Salsa's run"),
+    ],
+)
+def test_a_filled_in_name_leaves_no_double_mark(said: str, shown: str) -> None:
+    assert _tidy(said) == shown

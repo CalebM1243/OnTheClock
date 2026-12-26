@@ -284,6 +284,11 @@ describe("the Week recap page", () => {
     render(<Story {...props(() => Promise.resolve(answer(200, none)))} />);
     expect(await screen.findByText(/no head-to-head games/)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "The other games" })).toBeNull();
+    cleanup();
+    const without = { ...none, playoff: true };
+    render(<Story {...props(() => Promise.resolve(answer(200, without)))} />);
+    expect(await screen.findByRole("button", { name: /Copy for the chat/ })).toBeTruthy();
+    expect(screen.queryByText(/Playoff week|no head-to-head games/)).toBeNull();
   });
 
   it("handles a server error with a way to try again, a missing key, and odd data", async () => {

@@ -24,6 +24,8 @@ import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
 import { Pic, PicturesFrom } from "./pics";
 import { YOU } from "./names";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { ShareWeek } from "../share/ShareWeek";
+import type { TextStore } from "../dashboard/remembered";
 import { loadStory, type LoadedStory } from "./story-load";
 import { useShort } from "./two-columns";
 
@@ -35,6 +37,8 @@ export interface StoryProps {
   readonly leagueId: string;
   /** Sleeper username ("" for ESPN), so the answer can say which team is the asker's. */
   readonly username?: string | undefined;
+  /** Where the share card remembers a team and a choice; without it there is no card. */
+  readonly storage?: TextStore | undefined;
 }
 
 export function Story(props: StoryProps): JSX.Element {
@@ -72,12 +76,24 @@ export function Story(props: StoryProps): JSX.Element {
           {weeks.length > 1 && <WeekPicker weeks={weeks} value={at} onWeek={setWeek} />}
         </div>
       )}
-      <StoryBody loaded={loaded} platform={platform} onRetry={() => setAttempt((n) => n + 1)} />
+      <StoryBody
+        loaded={loaded}
+        platform={platform}
+        keep={props.storage && { storage: props.storage, leagueId }}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
     </div>
   );
 }
 
+/** Where a team picked for the share card is remembered. */
+interface Keep {
+  readonly storage: TextStore;
+  readonly leagueId: string;
+}
+
 function StoryBody(props: {
+  readonly keep: Keep | undefined;
   readonly loaded: LoadedStory | null;
   readonly platform: Platform;
   readonly onRetry: () => void;
@@ -92,7 +108,7 @@ function StoryBody(props: {
   }
   return (
     <PicturesFrom platform={props.platform}>
-      <StoryView story={loaded.story} />
+      <StoryView story={loaded.story} keep={props.keep} />
     </PicturesFrom>
   );
 }
@@ -135,17 +151,26 @@ const shownAs = (story: WeekStory, team: number): string | undefined =>
 const listedAs = (story: WeekStory, team: { team: number; name: string }): string =>
   team.team === story.mine ? `${team.name}${YOU}` : team.name;
 
-function StoryView({ story }: { readonly story: WeekStory }): JSX.Element {
+function StoryView({
+  story,
+  keep,
+}: {
+  readonly story: WeekStory;
+  readonly keep: Keep | undefined;
+}): JSX.Element {
   const [lead, ...rest] = ownFirst(story);
   const ranked = story.table.some((t) => t.rank !== null);
   // Two columns where there is room: the games, then what they add up to; under both, what
   // comes next and the copies. Down the page in one column the order is the same.
+  // A playoff week with no games is a league that has no playoffs: ESPN's guillotine
+  // leagues are read this way from week 15.
+  const gameless = story.playoff && story.games.length === 0;
   return (
     <>
       <Pair two={ranked || story.recap.awards.length > 0}>
         <div class="otw-col">
           <section class="ots-card otw-lead" aria-labelledby="otw-title">
-            {story.playoff && (
+            {story.playoff && !gameless && (
               <p>
                 <span class="otl-tag">Playoff week</span>
               </p>
@@ -155,18 +180,19 @@ function StoryView({ story }: { readonly story: WeekStory }): JSX.Element {
             ) : (
               <LeadGame story={story} text={lead} />
             )}
-            {story.games.length === 0 && !story.guillotine && (
+            {story.games.length === 0 && !story.guillotine && !gameless && (
               <p class="otl-note">
                 There are no head-to-head games for this week, so this is scores and awards only.
               </p>
             )}
-            {story.playoff && (
+            {story.playoff && !gameless && (
               <p class="otl-note">
                 Playoff week: records, luck and head-to-head stay as the regular season left them.
               </p>
             )}
             <div class="otw-copy">
               <CopyChat story={story} />
+              {keep && <ShareWeek story={story} {...keep} />}
             </div>
           </section>
           {rest.length > 0 && (

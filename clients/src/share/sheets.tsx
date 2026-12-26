@@ -2,13 +2,16 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { PlayoffOdds, RivalriesOut } from "../core/api.gen";
+import type { PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
+import { loadPicked, savePicked } from "../league/PlayoffOdds";
+import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { ShareSheet } from "./ShareSheet";
 import { titleCard, titleData, type TitleData } from "./title-card";
+import { weekCard, weekData } from "./week-card";
 
 export const LEAVE_OUT_KEY = "ontheclock.share.leave-out.v1";
 
@@ -95,4 +98,55 @@ export function ChanceSheet(props: {
 }): JSX.Element | null {
   const data = titleData(props.odds, props.team);
   return data === null ? null : <Titled data={data} onClose={props.onClose} />;
+}
+
+export function WeekSheet(props: {
+  readonly story: WeekStory;
+  readonly storage: TextStore;
+  readonly leagueId: string;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { story, storage, leagueId, onClose } = props;
+  const [picked, setPicked] = useState(() => story.mine ?? loadPicked(storage, leagueId));
+  const [leaveOut, setLeaveOut] = useLeaveOut(storage);
+  const result = picked === null ? null : weekResult(story, picked);
+  const card = useMemo(
+    () => (result === null ? null : weekCard(weekData(story, result, leaveOut))),
+    [story, picked, leaveOut],
+  );
+  const pick = (team: number): void => {
+    savePicked(storage, leagueId, team);
+    setPicked(team);
+  };
+  return (
+    <ShareSheet
+      card={card}
+      nothing={
+        picked === null ? "Pick your team first." : "Nothing to post for that team this week."
+      }
+      onClose={onClose}
+    >
+      {story.mine === null && (
+        <label>
+          Which team is yours?
+          <select
+            value={String(picked ?? "")}
+            onChange={(e) => pick(Number(e.currentTarget.value))}
+          >
+            {picked === null && (
+              <option value="" disabled>
+                Pick your team
+              </option>
+            )}
+            {story.table.map((line) => (
+              <option key={line.team} value={String(line.team)}>
+                {line.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {card !== null && <LeaveOutSwitch on={leaveOut} onChange={setLeaveOut} />}
+    </ShareSheet>
+  );
 }

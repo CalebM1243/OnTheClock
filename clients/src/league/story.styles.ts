@@ -36,6 +36,7 @@ export const STORY_CSS = `${LEAD_CSS}
 .otw-lead .otw-copy { margin-top: var(--ot-space-4); }
 .otl-more + .otw-copy { margin-top: var(--ot-space-3); }
 .otw-copy .otl-refresh { min-height: 44px; }
+.otw-copy .ots-cardshare-open { margin: 0; }
 .otw-copy { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
 .otw-chat { white-space: pre-wrap; background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: var(--ot-space-3) 0; overflow-wrap: anywhere; }
 /* Next week's games are two names each: beside each other where there is one column. */
