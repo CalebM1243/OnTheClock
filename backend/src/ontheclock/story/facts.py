@@ -23,6 +23,7 @@ from ontheclock.luck.compute import LuckInputError, TeamLuck, luck_table
 from ontheclock.powerrank.rank import rank_through
 from ontheclock.rivalry.compute import EPS
 from ontheclock.rivalry.compute import Game as HistoryGame
+from ontheclock.transactions.defenders import seated_as
 from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.regret import NOT_REGRET, RegretCard, WeekRegret, lineup_regret
 from ontheclock.transactions.whatif import Game, Schedule
@@ -264,8 +265,7 @@ def best_swap(
     that leaves a legal lineup; ``None`` when no change gains anything or the starters'
     positions are not all known."""
     seats = data.seats
-    pos = data.positions
-    base = [pos.get(p) for p, _ in starters]
+    base = [seated_as(data, p) for p, _ in starters]
     if not _fits(base, seats):
         return None
     moves = sorted(
@@ -279,7 +279,7 @@ def best_swap(
     )
     ids = [p for p, _ in starters]
     for gain, out, into in moves:
-        lineup = [pos.get(into if p == out else p) for p in ids]
+        lineup = [seated_as(data, into if p == out else p) for p in ids]
         if _fits(lineup, seats):
             return out, into, gain
     return None

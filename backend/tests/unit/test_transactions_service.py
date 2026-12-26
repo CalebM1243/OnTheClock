@@ -429,6 +429,24 @@ def test_a_cornerback_who_also_plays_receiver_counts_as_a_receiver() -> None:
     assert any(effect != 0 for cell in card.whatif.cells for effect in cell.effects)
 
 
+def test_a_defender_the_player_list_knows_counts_in_the_best_lineup() -> None:
+    """Week 1: the linebacker who sat scored 3 more than the one who started."""
+    known = {p: SleeperPlayer(p, f"Line {p}", Position.LB, "KC") for p in ("bad2", "other")}
+
+    class Without(_Client):
+        async def get_season_projections(self, season: str) -> list[_Row]:
+            return [_Row(p) for p in POINTS if p not in known]
+
+    answers = _league()
+    answers[f"/league/{LEAGUE}"]["roster_positions"] = ["RB", "IDP_FLEX", "BN"]
+    answers[f"/league/{LEAGUE}/matchups/1"][0]["starters"] = ["bad1", "bad2"]
+    service = TransactionService(Without(answers), listed=lambda: known)  # type: ignore[arg-type]
+    card = asyncio.run(service.report(LEAGUE))
+    assert card.regret is not None
+    weeks = next(t.weeks for t in card.regret.teams if t.team == 1)
+    assert weeks[0].regret == 3.0
+
+
 def test_a_defender_only_the_player_list_knows_is_not_rated() -> None:
     """The season's projections hold no defender; a player nobody lists still counts."""
 

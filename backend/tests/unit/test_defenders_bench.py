@@ -3,6 +3,8 @@
 from dataclasses import replace
 
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.story.facts import best_swap
+from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.regret import lineup_regret
 
@@ -69,3 +71,37 @@ def test_a_win_lost_on_the_bench_is_found() -> None:
     )
     card = lineup_regret(both, {}, {1: {1: 2, 2: 1}})
     assert next(t for t in card.teams if t.team == 1).wins_lost == 1
+
+
+def _with_defenders(
+    seats: tuple[RosterSlot, ...],
+    started: set[str],
+    points: dict[str, float],
+    **defenders: Position,
+) -> SeasonData:
+    return with_defenders(_season(seats, started, points), defenders)
+
+
+def test_a_better_defender_on_the_bench_is_points_left_there() -> None:
+    seats = (RosterSlot.RB, RosterSlot.IDP_FLEX)
+    points = {"a": 5.0, "d": 2.0, "e": 9.0}
+    data = _with_defenders(seats, {"a", "d"}, points, d=Position.LB, e=Position.DL)
+    assert _regret(data) == (7.0, 14.0, 7.0)
+    (blunder,) = lineup_regret(data, {"e": "Aidan Hutchinson"}).blunders
+    assert blunder.benched == ("Aidan Hutchinson 9.0",)
+    assert best_swap([("a", 5.0), ("d", 2.0)], [("e", 9.0)], data) == ("d", "e", 7.0)
+
+
+def test_a_benched_defender_needs_a_seat_of_his_own_kind() -> None:
+    points = {"a": 5.0, "d": 2.0, "e": 9.0}
+    kinds = {"d": Position.LB, "e": Position.DL}
+    for seats in ((RosterSlot.RB, RosterSlot.LB), (RosterSlot.RB, RosterSlot.FLEX)):
+        assert _regret(_with_defenders(seats, {"a", "d"}, points, **kinds)) == (7.0, 7.0, 0.0)
+
+
+def test_a_defender_started_in_another_kind_of_seat_keeps_it() -> None:
+    """Sleeper lists some at two positions, and we hold one of them."""
+    seats = (RosterSlot.RB, RosterSlot.DL)
+    points = {"a": 5.0, "b": 15.0, "d": 8.0}
+    data = _with_defenders(seats, {"a", "d"}, points, d=Position.LB)
+    assert _regret(data) == (13.0, 23.0, 10.0)

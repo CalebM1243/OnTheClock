@@ -25,6 +25,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.story.facts import story_of
+from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
@@ -161,14 +162,14 @@ class TransactionService:
         except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
             return None, None  # the report card still works without the draft
 
-    def _defenders(self) -> frozenset[str]:
-        """The players the player list gives a position we don't rate: the season's
+    def _defenders(self) -> dict[str, Position]:
+        """The players the player list gives a position we don't rate, with it: the season's
         projections, where the other positions come from, leave them out."""
-        return frozenset(
-            p
+        return {
+            p: x.position
             for p, x in self._listed().items()
             if x.position is not None and x.position not in VALUED
-        )
+        }
 
     async def _grade(
         self,
@@ -177,6 +178,7 @@ class TransactionService:
         season: LeagueSeason,
         names: Mapping[str, str],
         teams: Mapping[str, str],
+        defenders: Mapping[str, Position],
     ) -> tuple[Report, DraftCard | None]:
         """The season's moves and its draft, graded. One league at a time (the reads are
         not held)."""
@@ -192,7 +194,7 @@ class TransactionService:
                 names,
                 auction=draft.type == "auction",
                 out=_knocked_out(season),
-                others=self._defenders(),
+                others=defenders,
             )
         if graded is None:
             return report, None
@@ -253,7 +255,9 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         if not data.rosters:
             raise TransactionsNotReadyError("no week has been played yet")
-        report, graded = await self._grade(data, moves_in, league_season, names, teams)
+        defenders = self._defenders()
+        data = with_defenders(data, defenders)
+        report, graded = await self._grade(data, moves_in, league_season, names, teams, defenders)
 
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)
