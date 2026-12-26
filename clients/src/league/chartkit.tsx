@@ -1,4 +1,5 @@
 /** Shared pieces of the League page's line charts. */
+import { SCRUB_CSS } from "./chart-scrub";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -133,7 +134,7 @@ export function LineLegend(props: { readonly items: readonly LegendItem[] }): JS
   );
 }
 
-export const CHARTKIT_CSS = `
+export const CHARTKIT_CSS = `${SCRUB_CSS}
 .otc-chartbox { width: 100%; }
 .otc-chartbox svg { display: block; max-width: 100%; height: auto; }
 .otc-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
