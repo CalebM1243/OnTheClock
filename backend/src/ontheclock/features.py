@@ -59,6 +59,7 @@ STAND_IN: Final = "stand_in"
 EXPERT_MIX: Final = "expert_mix"
 GAME_CLOCK: Final = "game_clock"
 TRY_DRAFT: Final = "try_draft"
+RECAP_AI: Final = "recap_ai"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -92,6 +93,13 @@ FEATURES: Final[dict[str, Feature]] = {
             widest="all",
             default="off",
             strangers=True,
+        ),
+        Feature(
+            RECAP_AI,
+            "Week recaps written by a model, in two voices (costs money; also needs "
+            "ONTHECLOCK_STORY_AI).",
+            widest="all",
+            default="owner",
         ),
     )
 }

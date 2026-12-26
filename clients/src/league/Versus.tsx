@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { LineupOut, LineupPlayerOut, MatchupOut, MatchupSideOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
 import { pageTitle } from "../site/name";
-import { Problem } from "../site/Problem";
+import { NO_CONNECTION, Problem } from "../site/Problem";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
 import { BOTH_LABEL } from "./both";
@@ -390,10 +390,12 @@ function Lineups(props: {
  * the card over them are of one moment. The last good answer stays until then. */
 function useBoth(props: VersusProps) {
   const { serverUrl, fetch, token, platform, leagueId, username, lineup } = props;
+  const kept = props.read.kept === true;
   const [good, setGood] = useState<MatchupOut | null>(null);
   const [failed, setFailed] = useState<Exclude<LoadedBoth, { readonly kind: "ok" }> | null>(null);
   const [tries, setTries] = useState(0);
   useEffect(() => {
+    if (kept) return undefined;
     let live = true;
     void loadBoth(fetch, serverUrl, token, platform, leagueId, username).then((answer) => {
       if (!live) return;
@@ -403,7 +405,7 @@ function useBoth(props: VersusProps) {
     return () => {
       live = false;
     };
-  }, [serverUrl, fetch, token, platform, leagueId, username, lineup, tries]);
+  }, [serverUrl, fetch, token, platform, leagueId, username, lineup, kept, tries]);
   return {
     good,
     failed,
@@ -416,11 +418,15 @@ function useBoth(props: VersusProps) {
 
 function Body(props: VersusProps): JSX.Element {
   const { good, failed, again } = useBoth(props);
-  const { onOpenTab, lineup } = props;
+  const { onOpenTab, lineup, read } = props;
   if (failed?.kind === "needs-key") return <NeedsKey wrongKey={failed.wrongKey} />;
   if (good === null) {
     if (failed !== null)
       return <Problem what="both lineups" message={failed.message} onRetry={again} />;
+    if (read.kept === true && read.failed && !read.checking)
+      return (
+        <Problem what="both lineups" message={read.why ?? NO_CONNECTION} onRetry={read.refresh} />
+      );
     return <Loading>Reading both lineups…</Loading>;
   }
   return (
@@ -457,7 +463,7 @@ export function Versus(props: VersusProps): JSX.Element {
     <div ref={top} class="otvs-page" role="group" aria-label={BOTH_LABEL}>
       <style>{BOTH_CSS}</style>
       <Back to={props.tab} title={BOTH_LABEL} onBack={props.onBack} />
-      <MatchupCard lineup={lineup} changes={changes} />
+      <MatchupCard lineup={lineup} changes={changes} kept={props.read.kept === true} />
       <Body {...props} />
     </div>
   );

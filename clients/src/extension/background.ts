@@ -42,6 +42,7 @@ import {
 import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
 import { leaguePageFromUrl } from "../core/espn-waivers";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
+import { tellServer } from "./tell-server";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
@@ -79,6 +80,13 @@ const relay = new DraftRelay({
       }
     }),
   log: (text) => console.warn(`Handcuff: ${text}`),
+  tell: (message) =>
+    void tellServer(message, {
+      storage: chrome.storage.local,
+      server: serverNow,
+      version: chrome.runtime.getManifest().version,
+      fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    }),
   over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),

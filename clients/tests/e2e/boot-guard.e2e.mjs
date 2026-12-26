@@ -67,7 +67,7 @@ const opened = (page) =>
     );
 
 const started = (page) =>
-    page.waitForFunction(() => document.querySelector("[data-boot]") === null, null, {
+    page.waitForFunction(() => document.querySelector("#app > :not([data-boot])") !== null, null, {
         timeout: 20_000,
     });
 

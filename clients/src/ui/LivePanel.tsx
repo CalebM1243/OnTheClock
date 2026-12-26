@@ -23,6 +23,7 @@ import {
   type PanelTheme,
   type SayPresence,
   type TabId,
+  type OtherDraftLine,
 } from "./Panel";
 import { SpokenLine } from "./spoken";
 import { TagsContext } from "./tags";
@@ -30,6 +31,8 @@ import { TagsContext } from "./tags";
 const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 
 export interface LivePanelProps {
+  /** Another of the person's drafts to mention at this time, with the way there. */
+  readonly otherDraft?: (now: number) => OtherDraftLine | null;
   readonly store: DraftStore;
   readonly slot: number | null;
   /** Said above the board, with the board's own notices. */
@@ -183,7 +186,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
             {...(fold ? { onCollapse: fold } : {})}
             {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
             clockExtra={tellMe}
-            {...ownPageProps(props, league)}
+            {...ownPageProps(props, league, time)}
             {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
             {...boardProps(props, state)}
             {...(props.initialTab ? { initialTab: props.initialTab } : {})}
@@ -204,10 +207,13 @@ function namedLeague(ownPage: boolean | undefined, view: PanelView): string | nu
 
 /** What only the website's live draft puts on the panel. */
 function ownPageProps(
-  props: Pick<LivePanelProps, "ownPage">,
+  props: Pick<LivePanelProps, "ownPage" | "otherDraft">,
   league: string | null,
-): { ownPage?: boolean; leagueName?: string } {
+  time: number,
+): { ownPage?: boolean; leagueName?: string; other?: OtherDraftLine } {
+  const other = props.otherDraft?.(time) ?? null;
   return {
+    ...(other === null ? {} : { other }),
     ...(props.ownPage ? { ownPage: true } : {}),
     ...(league === null ? {} : { leagueName: league }),
   };

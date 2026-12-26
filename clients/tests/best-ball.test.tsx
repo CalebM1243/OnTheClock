@@ -139,7 +139,7 @@ describe("This week", () => {
     const lineup = { ...LINEUP, best: [{ slot: "RB", player: seat }] } as unknown as LineupOut;
     expect(line({ ...lineup, bestBall: false })).toBe("All set: 90.0 points");
     expect(line(lineup)).toBe("Best lineup 90.0");
-    render(<Starters lineup={lineup} onOpen={() => undefined} />);
+    render(<Starters lineup={lineup} kept={false} onOpen={() => undefined} />);
     expect(screen.getByRole("heading", { name: "What counts this week" })).toBeTruthy();
   });
 });

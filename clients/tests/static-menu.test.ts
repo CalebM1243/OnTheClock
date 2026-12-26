@@ -37,16 +37,14 @@ describe.each(["guide", "privacy", "terms"])("the %s page", (name) => {
     expect(doc.querySelectorAll(".site-tabs svg")).toHaveLength(5);
   });
   it("has the footer as SITE_FOOTER, the report link naming this page", () => {
-    // Guide first, on a phone only: it has no place in the bar.
-    expect(doc.querySelector("footer .site-phone")?.getAttribute("href")).toBe("/app/guide/");
-    const links = "footer.site-foot a:not(.site-phone)";
-    // One link is "Report a problem", which says which page it was pressed on.
+    // The last link is "Report a problem", which says which page it was pressed on.
     const found = hrefs(doc.querySelector("footer.site-foot")).map((h) =>
       h === `${PROBLEM_HREF}?from=${name}` ? PROBLEM_HREF : h,
     );
-    expect(found.slice(1)).toEqual(SITE_FOOTER.map((f) => f.href));
-    const labels = [...doc.querySelectorAll(links)].map((a) => a.textContent);
+    expect(found).toEqual(SITE_FOOTER.map((f) => f.href));
+    const labels = [...doc.querySelectorAll("footer.site-foot a")].map((a) => a.textContent);
     expect(labels).toEqual(SITE_FOOTER.map((f) => f.label));
+    expect(doc.querySelector("footer.site-foot .site-mark")?.textContent?.trim()).toBe("Handcuff");
   });
 });
 

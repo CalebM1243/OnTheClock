@@ -9,7 +9,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
@@ -56,6 +56,10 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* A time in the tag is longer than its other words: with large text it takes two lines. */
 .otl-stage[data-read] { flex: 0 1 auto; min-width: 0; white-space: normal; }
 .ots-card .otl-round-note { flex: 0 0 100%; max-width: none; margin: 0; color: var(--ot-text-2); }
+/* Nothing to see in it, or only the line for screen readers: it takes no gap. */
+.otl-weeknotice:not(:has(> :not(.otl-sr))) { position: absolute; }
+.otl-weeknotice p { margin: 0; }
+.otl-stage[data-held] { visibility: hidden; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"] { background: var(--ot-raised); color: var(--ot-text); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
@@ -100,7 +104,7 @@ export const WEEK_CSS = `${MARKED_CSS}
   .otl-weeknotice:not(:has(> div)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 379px) { .otl-match .otl-vs { display: none; } }
-/* The smallest phones in a wide system font, two jobs still show whole. */
+/* On the smallest phones, and with a wide system font, two jobs still show whole. */
 @media (max-width: 520px) { .ots-card.otl-match .otl-note { margin: 0; } .ots-frame .otl-weekmain .otl-job { padding: var(--ot-space-1) 0; } }
 @media (max-width: 379px) { .otl-mside-pts { font-size: var(--ot-text-display); } .ots-card .otl-odds-line strong { font-size: var(--ot-text-xl); } .otl-odds-line .otl-odds-more { font-size: var(--ot-text-xs); } }
 @media (max-width: 379px) { .ots-frame .otl-weekmain .otl-job { column-gap: var(--ot-space-2); } .otl-weekmain .otl-job-right { min-width: 0; max-width: 92px; } .otl-weekmain .otl-job-by { font-size: var(--ot-text-xs); } }
@@ -111,8 +115,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-chance { position: relative; display: flex; height: 16px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); overflow: hidden; }
 .otl-chance::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-surface) calc(50% - 1px), var(--ot-surface) calc(50% + 1px), transparent calc(50% + 1px)), repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) calc(10% - 1px), color-mix(in srgb, var(--ot-surface) 55%, transparent) 10%); }
 .otl-chance > span { transition: width var(--ot-slow) ease-out, left var(--ot-slow) ease-out; }
-.otl-chance-now { display: block; height: 100%; background: var(--ot-accent); }
-.otl-chance-gain { display: block; height: 100%; background: var(--ot-good); }
+.otl-chance-now { display: block; height: 100%; background: var(--ot-meter); }
+.otl-chance-gain { display: block; height: 100%; background: var(--ot-good); box-shadow: inset 2px 0 0 var(--ot-meter-gap); }
 /* How far it has moved today, flat, parted from the rest by a gap for eyes that can't tell the colors. */
 .otl-chance-moved { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-inline: 2px solid var(--ot-surface); background: var(--ot-bad); }
 .otl-chance-moved[data-up="true"] { background: var(--ot-good); }
@@ -125,6 +129,10 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-scorer > [data-up="true"] { color: var(--ot-good); }
 .otl-moved { margin-left: auto; color: var(--ot-bad); font-size: var(--ot-text-sm); white-space: nowrap; }
 .otl-moved[data-up="true"] { color: var(--ot-good); }
+.otl-scorer[data-held="true"], .otl-moved[data-held="true"] { visibility: hidden; }
+/* The odds of the last visit, until the new ones are in. */
+.otl-match[data-old] .otl-chance { filter: grayscale(1); opacity: 0.55; }
+.ots-card.otl-match[data-old] .otl-odds-line strong, .otl-lineup[data-old] .otl-job-span { color: var(--ot-muted); }
 @media (forced-colors: active) { .otl-chance { border: 1px solid CanvasText; } .otl-chance-now, .otl-chance-gain, .otl-chance-moved { forced-color-adjust: none; } .otl-crest { border-color: CanvasText; } }
 /* On the matchup the bar is flat, with a mark at even odds. */
 .otl-match .otl-chance { height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); box-shadow: inset 0 0 0 1px var(--ot-line); overflow: visible; }
@@ -298,6 +306,8 @@ export const WEEK_CSS = `${MARKED_CSS}
   .otl-match > .otl-chance { grid-area: 3 / 1; }
   .otl-match > .otl-odds-line { grid-area: 2 / 2; line-height: 1.4; }
   .otl-match > .otl-left { grid-area: 3 / 2; }
+  /* No opponent, so no bar: the line belongs under your score. */
+  .otl-match:not(:has([data-you="false"])) > .otl-left { grid-area: 3 / 1; }
   .otl-mside-pts { font-size: min(var(--ot-text-giant), max(96px, 8.5vw)); }
   .otl-crest { width: 44px; height: 44px; font-size: var(--ot-text-md); }
   .otl-mside-name { font-size: var(--ot-text-md); }

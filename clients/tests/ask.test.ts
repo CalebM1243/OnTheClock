@@ -109,6 +109,8 @@ const OWN_RULES = new Set([
   "dashboard/espn-drafts.tsx",
   "dashboard/espn-refind.ts",
   "problem/load.ts",
+  // Fire and forget: no answer is read, so none of ask's timeouts or words (#1345).
+  "core/web-outbox.ts",
 ]);
 
 describe("the access key", () => {

@@ -4,8 +4,10 @@
 import type { JSX } from "preact";
 import { useContext } from "preact/hooks";
 
+import { Empty } from "../site/Empty";
 import { EspnAgain, espnOldOf } from "./EspnAgain";
 import { OffSeasonContext } from "./off-season";
+import { NO_MATCHUPS_START, NO_PLAYOFFS_START } from "./season-over";
 
 export function Stale(props: {
   readonly message: string;
@@ -26,6 +28,10 @@ export function Stale(props: {
       />
     );
   }
+  if (props.message.startsWith(NO_MATCHUPS_START))
+    return <Empty heading="No weekly matchups">{props.message}</Empty>;
+  if (props.message.startsWith(NO_PLAYOFFS_START))
+    return <Empty heading="No playoffs">{props.message}</Empty>;
   return (
     <div class="ots-status otl-stale">
       <p>{props.message}</p>

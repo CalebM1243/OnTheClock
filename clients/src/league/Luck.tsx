@@ -5,6 +5,8 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
+import { NO_MATCHUPS_START } from "./season-over";
+import { Stale } from "./Stale";
 import { TeamDisc } from "../site/TeamDisc";
 import { DivergingBars } from "./DivergingBars";
 import { LuckLines } from "./LuckLines";
@@ -20,8 +22,9 @@ export const NO_LUCK =
   "No finished games to compare yet. For ESPN, open your league on ESPN with an extension " +
   "from after 16 Dec 2026 once a week has been played.";
 
-/** The same for a Sleeper league, which has no extension to be too old. */
-export const NO_LUCK_SLEEPER = "No finished games to compare yet.";
+/** The same for a Sleeper league: this page waits for week 1 elsewhere, so a league with no
+ * luck here has no matchups. */
+export const NO_LUCK_SLEEPER = `${NO_MATCHUPS_START}, so the schedule can't help or hurt them.`;
 
 /** The Luck tab's body, from the graded card's `luck` (null: no schedule known). */
 export function LuckPanel(props: {
@@ -32,7 +35,7 @@ export function LuckPanel(props: {
 }): JSX.Element {
   const { luck } = props;
   if (luck === null || luck === undefined || luck.teams.length === 0) {
-    return <p class="ots-status">{props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK}</p>;
+    return <Stale message={props.platform === "sleeper" ? NO_LUCK_SLEEPER : NO_LUCK} />;
   }
   return <LuckView luck={luck} label={props.label} />;
 }

@@ -22,6 +22,7 @@ const PAGES = [
     "/guide/",
     "/privacy/",
     "/terms/",
+    "/new/",
 ];
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [

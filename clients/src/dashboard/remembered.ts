@@ -31,7 +31,6 @@ export interface Remembered {
 }
 
 export const REMEMBERED_KEY = "ontheclock.dashboard.v1";
-const KEY = REMEMBERED_KEY;
 const MAX_DRAFTS = 50;
 
 /** Read what was remembered. Anything that is not what we wrote is dropped: local
@@ -40,7 +39,7 @@ export function loadRemembered(store: TextStore): Remembered {
   const empty: Remembered = { token: "", draftId: null, slots: {} };
   let raw: unknown;
   try {
-    raw = JSON.parse(store.getItem(KEY) ?? "null");
+    raw = JSON.parse(store.getItem(REMEMBERED_KEY) ?? "null");
   } catch {
     return empty;
   }
@@ -161,7 +160,7 @@ export function saveRemembered(
   const { looked: _all, managers: _managers, ...rest } = remembered;
   try {
     store.setItem(
-      KEY,
+      REMEMBERED_KEY,
       JSON.stringify({
         ...rest,
         slots,

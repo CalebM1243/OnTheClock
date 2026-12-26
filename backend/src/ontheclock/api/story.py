@@ -28,9 +28,10 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api import playoff_odds, rivalries, transactions, waivers
 from ontheclock.api.league_names import own_team
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import bearer, limit_client, require_token, same_origin
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import RECAP_AI, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.playoffodds.service import OddsService
 from ontheclock.rivalry.compute import Game
@@ -46,6 +47,7 @@ from ontheclock.story.last_week import (
     told,
 )
 from ontheclock.story.last_week_read import last_result
+from ontheclock.story.writer import Ask, State, StoryWriter, Style
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
@@ -239,6 +241,25 @@ class LastWeekAnswer(DomainModel):
     got_through: StoryGotThroughOut | None = None
 
 
+class WrittenGameOut(DomainModel):
+    game: int
+    """Index into ``games`` of the story."""
+    headline: str
+    text: str
+
+
+class WrittenOut(DomainModel):
+    """Claude's version (docs/STORY.md). A part that is ``None``, and a game not listed,
+    is shown with the built-in sentences."""
+
+    state: State
+    style: Style | None
+    headline: str | None = None
+    games: list[WrittenGameOut] = Field(default_factory=list)
+    watch: str | None = None
+    chat: str | None = None
+
+
 class WeekStory(DomainModel):
     season: int
     week: int
@@ -270,6 +291,8 @@ class WeekStory(DomainModel):
     """``None``: not the newest week, not certain, or no game of the asking person's."""
     got_through: StoryGotThroughOut | None = None
     """Guillotine leagues, in place of ``last_week``: only once someone else is marked out."""
+    written: WrittenOut | None = None
+    """``None``: the server writes no recaps (the switch is off)."""
 
     @classmethod
     def of(
@@ -334,10 +357,49 @@ def _story(
     history: list[Game],
     read_at: datetime | None,
     mine: int | None,
-) -> WeekStory:
+) -> tuple[WeekStory, WeekFacts]:
     facts = choose(card, week)
     assert card.story is not None  # choose() raised otherwise  # noqa: S101
-    return WeekStory.of(with_history(facts, history), card.story, read_at, mine)
+    told = with_history(facts, history)
+    return WeekStory.of(told, card.story, read_at, mine), told
+
+
+StyleQuery = Annotated[Style | None, Query(description="Ask for Claude's version in this style")]
+
+
+def _written(
+    request: Request,
+    story: WeekStory,
+    facts: WeekFacts,
+    platform: Literal["sleeper", "espn"],
+    league_id: str,
+    style: Style | None,
+) -> WeekStory:
+    """The story with Claude's version beside it. Asking for a style starts its writing
+    when nobody has: only from our own pages or with a key, so a link on another site
+    can't spend in a signed-in person's name."""
+    writer: StoryWriter | None = getattr(request.app.state, "story_writer", None)
+    if writer is None or not writer.on or not feature_on(request, RECAP_AI):
+        return story
+    # A two-week matchup is won over both weeks, which the facts sheet doesn't carry:
+    # such a week keeps the built-in recap.
+    if any(game.half is not None for game in facts.games):
+        return story
+    if style is None:
+        out = WrittenOut(state="none", style=None)
+    else:
+        ask = Ask(platform, league_id, facts, style, _caller_key(request))
+        ours = bearer(request) is not None or same_origin(request)
+        found = writer.write(ask) if ours else writer.read(ask)
+        out = WrittenOut(
+            state=found.state,
+            style=style,
+            headline=found.headline,
+            games=[WrittenGameOut(game=i, headline=h, text=t) for i, h, t in found.games],
+            watch=found.watch,
+            chat=found.chat,
+        )
+    return story.model_copy(update={"written": out})
 
 
 async def _with_last_week(
@@ -404,6 +466,7 @@ async def sleeper_story(
         str | None,
         Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username, to find your team"),
     ] = None,
+    style: StyleQuery = None,
 ) -> WeekStory:
     with sleeper_words():
         card = await service.report(league_id)
@@ -420,8 +483,9 @@ async def sleeper_story(
             ):
                 history = []  # no head-to-head lines: the rest is still true
         mine = await _sleeper_team(odds, card, user)
-        story = _story(card, week, history, datetime.now(UTC), mine)
-        return await _with_last_week(request, story, card, mine, None)
+        story, facts = _story(card, week, history, datetime.now(UTC), mine)
+        story = await _with_last_week(request, story, card, mine, None)
+        return _written(request, story, facts, "sleeper", league_id, style)
 
 
 @router.get(
@@ -468,6 +532,7 @@ async def espn_story(
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],
     store: Annotated[CardStore, Depends(transactions.get_card_store)],
     week: Annotated[int | None, Query(ge=1, le=22)] = None,
+    style: StyleQuery = None,
 ) -> WeekStory:
     caller = _caller_key(request)
     kept = store.get(caller, league_id)
@@ -479,5 +544,6 @@ async def espn_story(
     seen = rivalries.get_rivalry_store_of(request.app).get(caller, league_id)
     history = list(seen.value.games) if seen is not None else []
     mine = own_team(request.app, caller, league_id)
-    story = await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
-    return await _with_last_week(request, story, kept.card, mine, kept.read_at)
+    story, facts = await asyncio.to_thread(_story, kept.card, week, history, kept.read_at, mine)
+    story = await _with_last_week(request, story, kept.card, mine, kept.read_at)
+    return _written(request, story, facts, "espn", league_id, style)

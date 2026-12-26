@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { SITE_CSS } from "../src/site/base";
-import { CHART, COLOR, TOKENS_CSS } from "../src/site/tokens";
+import { CHART, COLOR, LIGHT, TOKENS_CSS } from "../src/site/tokens";
 
 /** WCAG relative luminance of a #rrggbb colour. */
 function luminance(hex: string): number {
@@ -50,6 +50,14 @@ describe("design tokens", () => {
     expect(contrast(COLOR.bg, COLOR.text)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(COLOR.good, COLOR.goodBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(COLOR.bad, COLOR.badBg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ["dark", COLOR],
+    ["light", LIGHT.color],
+  ])("the end of a bar shows in %s mode", (_, color) => {
+    for (const bg of [color.surface, color.raised, color.inset])
+      expect(contrast(color.meter, bg)).toBeGreaterThanOrEqual(3);
   });
 
   it("chart marks stand out from the card and the page", () => {

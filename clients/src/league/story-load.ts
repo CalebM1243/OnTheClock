@@ -34,10 +34,13 @@ export function loadStory(
   week: number | null,
   username = "",
   timeoutMs = LOAD_TIMEOUT_MS,
+  /** Ask for Claude's version too: its writing starts when nobody has yet. */
+  style: "friendly" | "roast" | null = null,
 ): Promise<LoadedStory> {
   const asked = new URLSearchParams();
   if (week !== null) asked.set("week", String(week));
   if (platform === "sleeper" && username !== "") asked.set("user", username);
+  if (style !== null) asked.set("style", style);
   const query = asked.size === 0 ? "" : `?${asked.toString()}`;
   const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/story${query}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;

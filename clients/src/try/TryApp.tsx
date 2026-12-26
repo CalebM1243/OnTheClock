@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { AccountProbe } from "../site/account-probe";
-import { Logo } from "../ui/common";
+import { Brand } from "../site/Brand";
 import { SiteFooter } from "../ui/SiteNav";
 import { Between } from "./Between";
 import type { TryFetch } from "./data";
@@ -90,7 +90,7 @@ export function TryApp(props: TryProps): JSX.Element {
       <header class="ots-header">
         <h1>
           <a class="try-brand" href="/app/">
-            <Logo size={24} /> Handcuff
+            <Brand />
           </a>
         </h1>
       </header>

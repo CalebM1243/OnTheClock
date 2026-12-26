@@ -5,31 +5,13 @@
  * the person comes back to it. On a phone, the one step is sending the link to a computer.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import { EXTENSION_PAGE, isPhone, needsChrome, shareLink, type ShareDeps } from "../getext/load";
+import { EXTENSION_PAGE, shareLink } from "../getext/load";
 import { NeedsChrome } from "../getext/NeedsChrome";
 import { isBetweenSeasons } from "./kickoff";
 import { platformLink } from "./platform-link";
-
-/** Coming back to the page asks again, but not more often than this. */
-const LOOK_EVERY_MS = 5_000;
-
-export function onPhone(): boolean {
-  if (typeof navigator === "undefined" || typeof matchMedia !== "function") return false;
-  return isPhone(navigator.userAgent, matchMedia("(pointer: coarse)").matches);
-}
-
-function inOtherBrowser(): boolean {
-  return typeof navigator !== "undefined" && needsChrome(navigator.userAgent, onPhone());
-}
-
-/** This browser's own way to copy a link, if it has one. */
-function copier(): ((text: string) => Promise<void>) | undefined {
-  return typeof navigator.clipboard?.writeText === "function"
-    ? (text: string) => navigator.clipboard.writeText(text)
-    : undefined;
-}
+import { inOtherBrowser, onPhone, sharing, useLookOnReturn } from "./to-computer";
 
 /** February to September. */
 const renewalMonth = (day: Date): boolean => day.getMonth() >= 1 && day.getMonth() <= 8;
@@ -70,26 +52,6 @@ export function NotRenewed(props: {
       )}
     </p>
   );
-}
-
-/** Asks again when the person comes back to the page. */
-export function useLookOnReturn(onLook: () => void): void {
-  const look = useRef(onLook);
-  look.current = onLook;
-  useEffect(() => {
-    let last = Date.now();
-    const back = (): void => {
-      if (document.visibilityState !== "visible" || Date.now() - last < LOOK_EVERY_MS) return;
-      last = Date.now();
-      look.current();
-    };
-    document.addEventListener("visibilitychange", back);
-    window.addEventListener("focus", back);
-    return () => {
-      document.removeEventListener("visibilitychange", back);
-      window.removeEventListener("focus", back);
-    };
-  }, []);
 }
 
 /** The one step left for someone whose league came from the extension before. */
@@ -149,22 +111,8 @@ function Returning(props: { readonly phone: boolean; readonly other: boolean }):
   );
 }
 
-/** This browser's own ways to pass a link on. */
-export function sharing(): Pick<ShareDeps, "share" | "copy"> {
-  return {
-    share:
-      typeof navigator.share === "function"
-        ? (data: { title: string; url: string }) => navigator.share(data)
-        : undefined,
-    copy:
-      typeof navigator.clipboard?.writeText === "function"
-        ? (text: string) => navigator.clipboard.writeText(text)
-        : undefined,
-  };
-}
-
 /** Passes the extension page's link on, and says how that went. */
-function SendLink(): JSX.Element {
+export function SendLink(): JSX.Element {
   const [said, setSaid] = useState("");
   return (
     <>
@@ -233,7 +181,7 @@ export function EspnSteps(props: {
         <NeedsChrome
           class="otl-needs-chrome"
           url={`${location.origin}/app/league/#lineup/espn`}
-          copy={copier()}
+          copy={sharing().copy}
         />
       ) : null}
       {returning ? (

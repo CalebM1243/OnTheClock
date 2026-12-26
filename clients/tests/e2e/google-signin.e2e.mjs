@@ -142,7 +142,7 @@ async function flashes(browser, base, path) {
             ".ots-frame > :not(header, footer) :is(input, select, button), .ots-frame .ots-card";
         new globalThis.MutationObserver(() => {
             for (const found of document.querySelectorAll(inside))
-                if (found.closest(".ots-gate") === null)
+                if (found.closest(".ots-gate") === null && found.getClientRects().length > 0)
                     globalThis.sawPage ??= `${found.tagName} ${found.className}`;
         }).observe(document, { childList: true, subtree: true });
     });

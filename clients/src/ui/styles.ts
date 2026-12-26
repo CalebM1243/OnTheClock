@@ -47,7 +47,10 @@ export const PANEL_CSS = `
 .otc-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: calc(20 * var(--otc-u)); line-height: 1.2; }
 .otc-brand svg { color: var(--accent-text); flex-shrink: 0; }
 .otc-brand[data-league] { flex: 1 1 0; min-width: 72px; }
-.otc-league { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.otc-league, .otc-other-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.otc-other { flex: 1 0 100%; display: flex; align-items: center; gap: 4px; margin: 0; min-width: 0; font-size: calc(13 * var(--otc-u)); line-height: 1.3; }
+.otc-other-when { white-space: nowrap; }
+.otc-other .otc-linkbtn { flex-shrink: 0; margin-left: auto; color: var(--text); font-weight: 650; }
 .otc-head-right { display: flex; align-items: center; gap: 12px; }
 .otc-status { display: flex; align-items: center; gap: 6px; font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
@@ -140,8 +143,28 @@ export const PANEL_CSS = `
 .otc-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 12px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); display: flex; flex-direction: column; gap: 12px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .otc-fade { display: flex; flex-direction: column; gap: 16px; }
 .otc-empty { margin: auto; max-width: 320px; text-align: center; color: var(--soft); font-size: calc(15 * var(--otc-u)); line-height: 1.45; display: flex; flex-direction: column; gap: 16px; align-items: center; padding: 24px 0; overflow-wrap: anywhere; }
+.otc-wait { display: flex; flex-direction: column; gap: 12px; color: var(--soft); font-size: calc(15 * var(--otc-u)); line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
+.otc-wait[data-whole="true"] { margin-top: -12px; }
+.otc-shapes, .otc-shape-card, .otc-shape-lines { display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: no-preference) { .otc-shapes { animation: otc-shapes 1.6s ease-in-out infinite alternate; } }
+.otc-shape { display: block; height: 12px; border-radius: 6px; background: var(--line); }
+.otc-shape[data-is="clock"] { height: 76px; border-radius: 14px; background: var(--raised); }
+.otc-shape-tabs { display: flex; justify-content: space-around; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.otc-shape-tabs .otc-shape { width: 56px; }
+.otc-shape-card { min-height: 232px; box-sizing: border-box; padding: 16px; border-radius: 14px; background: var(--raised); box-shadow: var(--card-shadow, none); }
+.otc-shape-pick { display: flex; align-items: center; gap: 12px; }
+.otc-shape-lines { flex: 1 1 auto; min-width: 0; }
+.otc-shape[data-is="disc"] { width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; }
+.otc-shape[data-is="name"] { height: 24px; width: 80%; }
+.otc-shape[data-is="value"] { width: 64px; height: 32px; flex-shrink: 0; }
+.otc-shape[data-is="short"] { width: 40%; }
+.otc-shape[data-is="long"] { width: 70%; }
+@keyframes otc-shapes { from { opacity: 1; } to { opacity: 0.6; } }
 .otc-empty-mark { width: 56px; height: 56px; border-radius: 14px; background: var(--raised); color: var(--muted); display: flex; align-items: center; justify-content: center; }
 .otc-empty-text::first-letter { text-transform: uppercase; }
+.otc-broken { margin: 12px; padding: 24px 16px; border-radius: 14px; background: var(--raised); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-broken p { margin: 0; }
+.otc-broken-title { font-size: calc(15 * var(--otc-u)); font-weight: 700; color: var(--text); }
 .otc-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .otc-updating { position: sticky; top: 0; z-index: 3; align-self: center; height: 32px; margin: -4px 0 -40px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px var(--shadow); display: flex; align-items: center; gap: 8px; font-size: calc(13 * var(--otc-u)); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .otc-body:not([data-scrolled="true"]) > .otc-updating[data-quiet="true"] { visibility: hidden; }
@@ -206,7 +229,8 @@ export const PANEL_CSS = `
 .otc-head-short, .otc-notice-short, .otc-tight { display: none; }
 /* A phone on the person's own turn: the second choice stays in the first screen. */
 @media (max-width: 600px) {
-  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; flex-wrap: wrap; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul > li { width: 100%; }
   .otc-card-lead[data-turn="true"][data-was="true"] .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
   .otc-card-lead[data-turn="true"] .otc-was { margin-top: -8px; line-height: 20px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] ~ .otc-why { display: none; }
@@ -232,6 +256,9 @@ export const PANEL_CSS = `
 @media (max-width: 360px) { .otc-best { flex-wrap: wrap; row-gap: 8px; } .otc-best-main { flex: 1 1 calc(400 * var(--otc-u) - 280px); } .otc-best-value { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; } .otc-best-name { font-size: min(var(--otc-name, calc(24 * var(--otc-u))), calc(28 * var(--otc-u))); } }
 .otc-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: calc(15 * var(--otc-u)); line-height: 1.35; color: var(--text); }
 .otc-reasons li { display: flex; gap: 10px; overflow-wrap: anywhere; }
+.otc-reason-stop, .otc-reasons li[data-lead] .otc-reason-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.otc-reasons li + li[data-lead] { order: 1; min-height: 3em; }
+.otc-reasons li[data-lead] .otc-reason-stop { position: static; width: auto; height: auto; clip-path: none; }
 .otc-reasons li::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--accent-mark); }
 
 .otc-plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

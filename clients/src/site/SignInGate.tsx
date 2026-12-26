@@ -1,27 +1,34 @@
 /** The one screen a page shows someone who isn't signed in (#1304): its title, then one
  * card that says what signing in gets them, with the sign-in button (or the access key
  * field where the server has no Google sign-in). Nothing else of the page is drawn. */
-import type { JSX } from "preact";
+import { browserStore } from "./browser-store";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { SiteFooter } from "../ui/SiteNav";
-import { useProbeState } from "./account-probe";
-import { KeyForm } from "./KeyForm";
+import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
+import { keepReturn, returnTab } from "./return-tab";
+import { wasSignedIn } from "./signed-in-note";
 import { Skeleton } from "./Skeleton";
 
 /** Whether to draw `SignInPage` in place of the page: the server asked for a key, Google
  * sign-in is offered and this browser has neither a session nor a key, or (with no key)
- * the server hasn't said yet, so that the page never shows and then vanishes. A page that
- * already has the person's league (`known`) doesn't wait for that answer: on a weak signal
- * it takes seconds, and this browser is nearly always signed in. */
+ * the server hasn't said yet, so that the page never shows and then vanishes. A browser
+ * that was signed in last time, or has the person's league (`known`), doesn't wait for
+ * that answer: on a weak signal it takes seconds, and it is nearly always still signed in. */
 export function useSignedOut(token: string, asked: boolean, known = false): boolean {
   const probe = useProbeState();
   if (asked) return true;
   if (token !== "") return false;
-  if (probe === undefined) return !known;
+  if (probe === undefined) return !known && !signedInBefore();
   return probe?.google === true && !probe.signedIn;
+}
+
+function signedInBefore(): boolean {
+  return wasSignedIn(browserStore());
 }
 
 /** Drawn where a part of a page learns the server wants a key: tells the page, which then
@@ -68,6 +75,9 @@ const WORDS = {
 
 export type GatedPage = keyof typeof WORDS;
 
+/** The title over the sign-in card. */
+export const gateTitle = (page: GatedPage): string => WORDS[page][0];
+
 /** A closed door with its handle: ours, drawn in the text color. */
 function Door(): JSX.Element {
   return (
@@ -79,6 +89,21 @@ function Door(): JSX.Element {
   );
 }
 
+/** What signing in gets, and who can: not said to someone whose sign-in just ran out. */
+function Offer(props: {
+  readonly sentence: string;
+  readonly signup: Signup | undefined;
+}): JSX.Element {
+  return (
+    <>
+      {props.sentence !== "" && <p>{props.sentence}</p>}
+      {props.signup !== undefined && props.signup !== "open" && (
+        <p>Handcuff is invite only for now.</p>
+      )}
+    </>
+  );
+}
+
 export function SignInPage(props: {
   readonly page: GatedPage;
   readonly wrongKey: boolean;
@@ -87,10 +112,23 @@ export function SignInPage(props: {
   readonly current?: string;
   /** What just happened, said above the card ("You're signed out."). */
   readonly note?: string;
+  /** What this browser keeps and can show signed out, under the card. */
+  readonly children?: ComponentChildren;
 }): JSX.Element {
   const [title, heading, sentence] = WORDS[props.page];
   const probe = useProbeState();
-  const signup = probe?.signup;
+  // This card shows only to someone just turned away: where the server last said signed in,
+  // the sign-in may have run out since.
+  useEffect(() => {
+    if (probe?.signedIn) void askAccountAgain();
+  }, [probe?.signedIn]);
+  // Said in place of what signing in gets: this person knows already.
+  const ended = props.note === undefined && probe?.signedIn === false && signInEnded();
+  // Google's way there and back loses the open League tab unless it is noted.
+  useEffect(() => {
+    if (props.page === "league") keepReturn(window);
+  }, [props.page]);
+  const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
       <PageHeader page={props.page} heading={null} />
@@ -111,11 +149,15 @@ export function SignInPage(props: {
         <section class="ots-card ots-gate" aria-labelledby="ots-gate-title">
           <Door />
           <h2 id="ots-gate-title">{heading}</h2>
-          {sentence !== "" && <p>{sentence}</p>}
-          {signup !== undefined && signup !== "open" && <p>Handcuff is invite only for now.</p>}
+          {ended ? (
+            <EndedWords more={trade ? " Players picked for a trade need picking again." : ""} />
+          ) : (
+            <Offer sentence={sentence} signup={probe?.signup} />
+          )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
         </section>
       )}
+      {props.children}
       <SiteFooter {...(props.current === undefined ? {} : { current: props.current })} />
     </div>
   );

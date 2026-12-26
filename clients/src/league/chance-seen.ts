@@ -136,6 +136,7 @@ export function movedSince(
   lineup: LineupOut,
   chance: number,
   now = Date.now(),
+  fresh = true,
 ): Moved | null {
   if (whose === null) return null;
   const { storage, platform, leagueId, username } = whose;
@@ -144,7 +145,7 @@ export function movedSince(
   const all = seenToday(storage, day);
   const first = all[id];
   if (first === undefined || first.week !== lineup.week) {
-    if (gameDay(lineup, day)) {
+    if (fresh && gameDay(lineup, day)) {
       const points = pointsOf(lineup);
       // Before the first game nobody has a point; once games are on, their score may be unknown.
       const theirs = lineup.live ? lineup.live.opponentPoints : 0;

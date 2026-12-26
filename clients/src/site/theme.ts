@@ -103,8 +103,10 @@ export function onChoice(listener: Listener): () => void {
   return () => listeners.delete(listener);
 }
 
-/** What the page currently shows, for a component's first draw ("device" while a page
- * is drawn at build time, where there is no document). */
-export function currentChoice(doc: Document | undefined = globalThis.document): ThemeChoice {
-  return parseChoice(doc?.documentElement.getAttribute("data-theme") ?? null);
+/** What the page currently shows, for a component's first draw. The build draws the first
+ * screen where there is no page (first-screen.tsx): the device's own colors. */
+export function currentChoice(
+  doc: Document | undefined = typeof document === "undefined" ? undefined : document,
+): ThemeChoice {
+  return parseChoice(doc?.documentElement.getAttribute("data-theme"));
 }

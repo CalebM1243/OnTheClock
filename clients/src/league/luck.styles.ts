@@ -16,7 +16,8 @@ export const LUCK_CSS = `${BARS_CSS}
 .ots-frame .otl-luckpick button[aria-pressed="true"] { background: var(--ot-raised); box-shadow: inset 0 -3px 0 var(--ot-series-2); }
 .otl-lucktable td.num, .otl-lucktable th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .otl-lucktable td.num { white-space: nowrap; }
-.otc-scroll { overflow-x: auto; max-width: 100%; }
+/* Room at the edge for the ring round your own team's circle. */
+.otc-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
 .otl-lucktable th, .otl-lucktable td { overflow-wrap: normal; }
 .otl-lucktable th:first-child, .otl-lucktable td:first-child { min-width: 9em; }
 .otl-lucktable th { white-space: nowrap; }

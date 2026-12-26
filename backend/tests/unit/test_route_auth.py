@@ -64,6 +64,8 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/admin/problems/handled"): "redirects to sign-in; needs an operator session",
     ("POST", "/admin/problems/reopen"): "redirects to sign-in; needs an operator session",
     ("POST", "/admin/problems/delete"): "redirects to sign-in; needs an operator session",
+    ("POST", "/api/v1/page-errors"): "a page that broke, maybe for someone signed out: same "
+    "origin or a right key, 1 kB, fixed lists only, limits per address and day (#1345)",
     ("GET", "/api/v1/problems/about"): "the server's version and whether reports are on, "
     "for the report page (nothing else)",
     ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "

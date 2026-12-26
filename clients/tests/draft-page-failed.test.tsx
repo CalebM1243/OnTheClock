@@ -40,22 +40,21 @@ function open(props: Partial<AppProps>, storage = signedInBefore()) {
   );
 }
 
-const block = () => screen.queryByText("We couldn't load your draft.", { exact: false });
+const block = () => screen.queryByText("We couldn't load your draft", { exact: false });
 const retry = () => fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 const offline = () => Promise.reject(new Error("offline"));
 
 describe("the Draft page that can't read", () => {
-  it("says so for the league's read, and reloads at 'Try again'", async () => {
-    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
-    open({
-      readLeague: (_id, _token, _user, onFail) => {
-        onFail?.();
-        return Promise.resolve(null);
-      },
+  it("says so for the league's read, and reads again at 'Try again'", async () => {
+    const readLeague = vi.fn((_id: string, _token: string, _user?: string, onFail?: () => void) => {
+      onFail?.();
+      return Promise.resolve(null);
     });
+    open({ readLeague });
     await waitFor(() => expect(block()).not.toBeNull());
+    const before = readLeague.mock.calls.length;
     retry();
-    expect(reload).toHaveBeenCalledOnce();
+    await waitFor(() => expect(readLeague.mock.calls.length).toBeGreaterThan(before));
   });
 
   it("says so for the sign-in check, with no key box", async () => {

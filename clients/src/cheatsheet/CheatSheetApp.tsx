@@ -44,7 +44,7 @@ import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { PageHeader } from "../site/PageHeader";
-import { KeyForm } from "../site/KeyForm";
+import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
@@ -431,7 +431,14 @@ function Progress(props: StepProps): JSX.Element | null {
   if (step.kind === "problem") {
     return <Problem what="the cheat sheet" message={step.message} />;
   }
-  if (step.kind === "needs-key") return <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />;
+  if (step.kind === "needs-key") {
+    return (
+      <>
+        <SignInRanOut />
+        <KeyForm wrongKey={step.wrongKey} onKey={props.onKey} />
+      </>
+    );
+  }
   if (step.kind === "teams") {
     return (
       <TeamPicker

@@ -61,6 +61,7 @@ from ontheclock.league_copies import (
     restore_kinds,
     restored,
 )
+from ontheclock.league_teams import MAX_LISTED_TEAMS, list_teams, username_of
 from ontheclock.lineups.around import EspnWeekUpload
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
@@ -1111,6 +1112,76 @@ async def _read_draft(
             return await service.client.get_draft(draft_id)
     except (TooManyWaiting, NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
         return None
+
+
+class SleeperTeamChoice(DomainModel):
+    roster: int
+    """The team's number in its league."""
+    name: str | None = None
+    """The name its manager gave it."""
+    manager: str | None = None
+    """The manager's display name on Sleeper."""
+    taken: bool = False
+    """Somebody runs the team (a manager or a co-manager), so it can be chosen."""
+    user: str | None = None
+    """Only for the team asked for with ``roster``: the name to send as ``user``."""
+
+
+class SleeperLeagueTeams(DomainModel):
+    name: str | None = None
+    teams: list[SleeperTeamChoice] = Field(default_factory=list)
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/teams",
+    response_model=SleeperLeagueTeams,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_league_teams(
+    request: Request,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    roster: Annotated[
+        int | None,
+        Query(ge=1, le=MAX_LISTED_TEAMS, description="The team chosen: also find its `user`"),
+    ] = None,
+) -> SleeperLeagueTeams:
+    """The league's teams, for someone with its link who doesn't know their username. With
+    ``roster``, that team also carries the name to open the league with: finding it may take
+    one more call to Sleeper, so it is made for the chosen team only."""
+    try:
+        league = obj(await service.client.get_raw(f"/league/{league_id}"))
+        rosters = await service.client.get_raw(f"/league/{league_id}/rosters")
+        users = await service.client.get_raw(f"/league/{league_id}/users")
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(
+            status_code=502, detail="Sleeper sent something we can't read. Try again in a minute."
+        ) from exc
+    except PlatformUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail="Sleeper isn't answering right now. Try again in a minute."
+        ) from exc
+    teams = []
+    for number, name, manager, owner in list_teams(rosters, users):
+        user = None
+        if number == roster and owner is not None:
+            user = await username_of(service.client, users, owner)
+        teams.append(
+            SleeperTeamChoice(
+                roster=number,
+                name=name,
+                manager=manager,
+                taken=owner is not None,
+                user=user,
+            )
+        )
+    name = league.get("name")
+    return SleeperLeagueTeams(
+        name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
+        teams=teams,
+    )
 
 
 async def _draft_slot(

@@ -1,0 +1,95 @@
+/** The Draft page after the draft, on the device that followed it (issue #1446): the grade,
+ * the first five picks and, in place, every pick. */
+import type { JSX } from "preact";
+
+import { ordinal } from "../core/ordinal";
+import { RUNS_HIGH } from "../core/report-view";
+import { PlayerCell, PlayerPic, type PicSource } from "../ui/PlayerPic";
+import type { DraftRecord, RecordPick } from "./draft-record-store";
+
+const FIRST = 5;
+
+const picture = (pick: RecordPick) => ({
+  playerId: pick.id,
+  name: pick.name,
+  position: pick.pos,
+  team: pick.team,
+});
+
+/** The last name, or the whole of a one-word one (a defense). */
+function short(name: string): string {
+  const parts = name.split(" ").filter((part) => !/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(part));
+  return parts.length > 1 ? parts.slice(1).join(" ") : name;
+}
+
+export function DraftRecordCard(props: {
+  readonly record: DraftRecord;
+  readonly name: string | null;
+  readonly over: boolean;
+}): JSX.Element {
+  const { record, over } = props;
+  const source: PicSource = record.league.startsWith("espn:") ? "espn" : "sleeper";
+  const place = `${ordinal(record.place)} of ${record.teams}`;
+  return (
+    <section class="ots-card otl-topcard otd-done otd-wide otd-record">
+      <h2>{props.name ?? "Your league"}</h2>
+      {record.grade === "" ? (
+        <p>{over ? "This season is over" : "Your rookie draft is done"}</p>
+      ) : (
+        <div class="otd-record-top">
+          <span
+            class="otd-grade"
+            role="img"
+            aria-label={`Draft grade ${record.grade}`}
+            data-tone={record.tone}
+          >
+            {record.grade}
+          </span>
+          <div class="otd-record-words">
+            <p>{over ? "This season is over" : "Your draft is done"}</p>
+            <p class="otd-done-says">{place}</p>
+            <p>in the power ranking</p>
+          </div>
+        </div>
+      )}
+      {record.picks.length === 0 ? null : (
+        <ol class="otd-faces" aria-label="Your first picks">
+          {record.picks.slice(0, FIRST).map((pick, i) => (
+            <li key={i}>
+              <PlayerPic player={picture(pick)} source={source} />
+              <b>{pick.at}</b>
+              <span>{short(pick.name)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {record.notes.map((note) => (
+        <p class="otd-record-note" key={note}>
+          {note}
+        </p>
+      ))}
+      <a class="ot-btn" data-kind="primary" href={over ? "/app/league/#recap" : "/app/league/"}>
+        {over ? "See the season recap" : "See your week"}
+      </a>
+      {record.picks.length === 0 ? null : (
+        <details class="otd-every">
+          <summary>See every pick</summary>
+          <ol>
+            {record.picks.map((pick, i) => (
+              <li key={i}>
+                <PlayerCell player={picture(pick)} source={source} />
+                <b>{pick.at}</b>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {record.grade === "" ? null : (
+        <details>
+          <summary>How the grades work</summary>
+          <p class="otd-record-note">{RUNS_HIGH}</p>
+        </details>
+      )}
+    </section>
+  );
+}

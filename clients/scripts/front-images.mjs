@@ -37,14 +37,18 @@ const FONT = `Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
 
 const MARK = readFileSync(join(out, "handcuff-mark.svg"), "utf8");
 
+/** The app's headline font, as on the front page and beside every logo. */
+const HEAD = readFileSync(join(root, "src/dashboard/public/fonts/barlow-condensed-700-v1.woff2"));
+
 export function sharePage(panel) {
     return `<!doctype html><html><head><style>
+      @font-face { font-family: Head; font-weight: 700; src: url(data:font/woff2;base64,${HEAD.toString("base64")}) format("woff2"); }
       html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
       body { background: radial-gradient(circle at 15% 25%, #33240f 0%, #1a1210 62%); color: #f6f1e6; font-family: ${FONT}; display: flex; align-items: center; }
       .text { width: 640px; padding-left: 72px; box-sizing: border-box; }
-      .brand { display: flex; align-items: center; gap: 14px; font-size: 32px; font-weight: 800; color: #ffb224; margin-bottom: 28px; }
+      .brand { display: flex; align-items: center; gap: 14px; font-family: Head; font-size: 64px; line-height: 1; font-weight: 700; margin-bottom: 28px; }
       .brand svg { width: 48px; height: 48px; }
-      h1 { font-size: 58px; line-height: 1.08; margin: 0 0 24px; font-weight: 800; letter-spacing: -0.02em; }
+      h1 { font-family: Head; font-size: 80px; line-height: 1.02; margin: 0 0 24px; font-weight: 700; }
       p { font-size: 26px; line-height: 1.4; color: #d6c7b6; margin: 0; }
       .panel { margin-left: auto; margin-right: 72px; height: 520px; border-radius: 18px; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
     </style></head><body>

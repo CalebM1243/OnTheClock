@@ -30,10 +30,15 @@ const PAGES = [
     "/guide/",
     "/privacy/",
     "/terms/",
+    "/new/",
 ];
 const HEADER_MAX = 60;
 /** An Android phone with its text at 130% is about this narrow in CSS pixels. */
 const NARROW_PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true };
+/** The page itself is up, in place of the first screen the build drew. */
+const running = (page) =>
+    page.waitForFunction(() => document.querySelector("#app [data-boot]") === null);
+
 /** The links in the row of pages under the header (Prep: 5, Results: 3), by page. */
 const ROWS = {
     "/board/": 5,
@@ -75,6 +80,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
     const lines = [];
     try {
         await page.goto(`${base}${path}`);
+        await running(page);
         const phone = settings.viewport.width <= 720;
         const menu = page
             .locator(phone ? ".ot-bar a, .site-tabs a" : ".ot-sitenav-list a, .site-row a")
@@ -173,6 +179,7 @@ async function jumps(browser, base) {
     const places = new Map();
     for (const path of [...PAGES.filter((p) => p !== "/"), "/extension/"]) {
         await page.goto(`${base}${path}`);
+        await running(page);
         await page.locator(".ots-header, .site-bar").first().waitFor();
         const at = await page.evaluate(() => {
             const header = document.querySelector(".ots-header, .site-bar");
@@ -207,6 +214,7 @@ async function tops(browser, base) {
     const heights = new Set();
     for (const path of [...PAGES, "/extension/"]) {
         await page.goto(`${base}${path}`);
+        await running(page);
         await page.locator("h1").first().waitFor({ state: "attached" });
         const found = await page.evaluate(() => {
             const titles = [...document.querySelectorAll("h1")];

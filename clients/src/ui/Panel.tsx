@@ -45,6 +45,7 @@ import {
   NIGHT_WORDS,
   agoWords,
   pastRow,
+  leadPart,
 } from "../core/view";
 import type {
   AdviceView,
@@ -69,7 +70,7 @@ import type {
   PanelView,
   UpcomingView,
 } from "../core/view";
-import { Empty, Logo, Notes } from "./common";
+import { Empty, Logo, Notes, Waiting } from "./common";
 import { LikelyChips, Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
@@ -78,6 +79,7 @@ import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
 import { ReportTab } from "./ReportTab";
+import { PanelGuard } from "./PanelGuard";
 import { BEAT, RISE, SETTLE, useArrive, useMove } from "./motion";
 
 export { Logo };
@@ -97,6 +99,13 @@ export type PanelTheme = "light" | "dark";
 
 /** The person's word on who makes the picks of the team in `slot`. */
 export type SayPresence = (slot: number, presence: Presence) => void;
+
+export interface OtherDraftLine {
+  readonly name: string;
+  /** "is on now.", "starts in 12 min." */
+  readonly when: string;
+  readonly onSwitch: () => void;
+}
 
 export interface PanelProps {
   readonly view: PanelView;
@@ -135,6 +144,9 @@ export interface PanelProps {
   readonly ownPage?: boolean;
   /** Stands where "Handcuff" does, beside the logo. */
   readonly leagueName?: string;
+  /** Another draft that is on or about to be: one line under the clock, hidden on the
+   * person's own turn. */
+  readonly other?: OtherDraftLine;
 }
 
 /** How many rows a list shows before "Show more". */
@@ -334,6 +346,7 @@ function Clock(props: {
   readonly extra?: ComponentChildren;
   /** Stands over the headline and last sale, which keep their room under it. */
   readonly now?: JSX.Element | null;
+  readonly other?: OtherDraftLine | undefined;
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
@@ -376,7 +389,24 @@ function Clock(props: {
       )}
       <ClockMoney money={clock.money} />
       {props.extra}
+      <OtherDraft line={mine ? undefined : props.other} />
     </section>
+  );
+}
+
+/** "Two QB Tuesdays starts in 12 min. Switch" */
+function OtherDraft({ line }: { readonly line: OtherDraftLine | undefined }) {
+  if (line === undefined) return null;
+  return (
+    <p class="otc-other">
+      <span class="otc-other-name" dir="auto" title={line.name}>
+        {line.name}
+      </span>
+      <span class="otc-other-when">{line.when}</span>
+      <button type="button" class="otc-linkbtn" onClick={line.onSwitch}>
+        Switch
+      </button>
+    </p>
   );
 }
 
@@ -1044,6 +1074,36 @@ const shownNow = (best: BestPick) => ({ id: best.playerId, name: best.name });
 /** Whether the person has opened the longer reasons: kept for as long as the panel is. */
 const ReasonsOpen = createContext<readonly [boolean, () => void]>([false, () => {}]);
 
+/** A reason; one about lasting can be cut back to its opening (see `fitReasons`). */
+function Reason({ text }: { readonly text: string }): JSX.Element {
+  const lead = leadPart(text);
+  if (lead === null) return <span>{text}</span>;
+  return (
+    <span>
+      {lead}
+      <span class="otc-reason-rest">{text.slice(lead.length)}</span>
+      <span class="otc-reason-stop" aria-hidden="true">
+        .
+      </span>
+    </span>
+  );
+}
+
+/** Where the reasons keep to two lines (the closed card on the person's turn), shows none
+ * of them in part: one that would wrap is marked, and the styles show the first one's
+ * opening alone and keep a later one back for "Why". True when any was. */
+function fitReasons(list: HTMLUListElement): boolean {
+  // The closed card's styles are the ones that let a reason move to a second, unseen column.
+  const closed = getComputedStyle(list).flexWrap === "wrap";
+  for (const item of list.children) {
+    item.removeAttribute("data-lead");
+    if (closed && item.scrollHeight > 1.5 * parseFloat(getComputedStyle(item).lineHeight)) {
+      item.setAttribute("data-lead", "");
+    }
+  }
+  return list.querySelector("[data-lead]") !== null;
+}
+
 /** The card's reasons. On a phone, on the person's turn, they keep to two lines and the
  * research is put away (see the styles); "Why" opens the rest. `more`: there is research. */
 function Reasons(props: {
@@ -1055,10 +1115,15 @@ function Reasons(props: {
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
     const element = list.current;
-    if (element === null || open) return;
+    if (element === null) return;
+    const short = fitReasons(element);
+    if (open) return;
     const research = element.closest(".otc-card")?.querySelector(".otc-why");
     setCut(
-      element.scrollHeight > element.clientHeight + 1 ||
+      short ||
+        element.scrollHeight > element.clientHeight + 1 ||
+        // A reason that doesn't fit whole stands in a second column, out of sight.
+        element.scrollWidth > element.clientWidth + 1 ||
         (!!research && getComputedStyle(research).display === "none"),
     );
   });
@@ -1072,7 +1137,7 @@ function Reasons(props: {
       <ul class="otc-reasons" ref={list} tabIndex={-1}>
         {props.reasons.map((reason) => (
           <li key={reason}>
-            <span>{reason}</span>
+            <Reason text={reason} />
           </li>
         ))}
       </ul>
@@ -1258,6 +1323,11 @@ function AdviceTab(props: Parameters<typeof AdviceList>[0]) {
   );
 }
 
+function NoAdvice(props: { readonly advice: AdviceView }): JSX.Element {
+  const { status, reason } = props.advice;
+  return status === "pending" ? <Waiting>{reason}</Waiting> : <Empty>{reason}</Empty>;
+}
+
 /** The options after the card or the plan. */
 function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
   const plan = advice.plan;
@@ -1313,7 +1383,7 @@ function AdviceList(props: {
   if (advice.status !== "ready" || advice.best === null) {
     return (
       <>
-        <Empty busy={advice.status === "pending"}>{advice.reason}</Empty>
+        <NoAdvice advice={advice} />
         <Notes notes={advice.notes} />
       </>
     );
@@ -1838,6 +1908,21 @@ function TeamSide(props: {
   return <TeamRail me={me} picker={picker} />;
 }
 
+/** The draft clock, once there is one. */
+function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Element | null }) {
+  const { view, clockExtra, other } = props.panel;
+  if (!view.clock) return null;
+  return (
+    <Clock
+      clock={view.clock}
+      behind={view.connection.tone === "problem"}
+      extra={clockExtra}
+      now={props.now}
+      other={other}
+    />
+  );
+}
+
 export function Panel(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
@@ -1881,14 +1966,7 @@ export function Panel(props: PanelProps): JSX.Element {
             leagueName={props.leagueName}
           />
 
-          {view.clock ? (
-            <Clock
-              clock={view.clock}
-              behind={view.connection.tone === "problem"}
-              extra={props.clockExtra}
-              now={now.line}
-            />
-          ) : null}
+          <PanelClock panel={props} now={now.line} />
           <div class="otc-main">
             <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
             <Notices
@@ -1989,7 +2067,7 @@ function Body(props: {
 }): JSX.Element {
   const { panel, parts, ids, finder } = props;
   const { view } = panel;
-  const { tab, needsTeam, hasTabs, stale } = parts;
+  const { tabs, tab, needsTeam, hasTabs, stale } = parts;
   // In an auction the player on the block, or the list to put up from on your turn, leads
   // the advice: the line about a sale goes under it, not over the time left.
   const under =
@@ -2009,14 +2087,18 @@ function Body(props: {
         <YourTeam me={view.me} line={view.yourTeam.line} picker={props.picker} />
       ) : view.hasBoard ? (
         <UnderCard.Provider value={under}>
-          {bodyFor(
-            view,
-            tab,
-            needsTeam,
-            panel,
-            finder,
-            view.report === null ? null : props.onReport,
-          )}
+          {/* A tab that breaks leaves the tabs, the clock and the picks working, and
+              another tab starts afresh. */}
+          <PanelGuard key={tab} words={`${tabWords(tabs, tab)} stopped working`}>
+            <TabBody
+              view={view}
+              tab={tab}
+              needsTeam={needsTeam}
+              panel={panel}
+              finder={finder}
+              onReport={view.report === null ? null : props.onReport}
+            />
+          </PanelGuard>
         </UnderCard.Provider>
       ) : (
         <Start
@@ -2049,9 +2131,24 @@ function bodyRole(ids: string, tab: TabId | null): HTMLAttributes<HTMLDivElement
       };
 }
 
-/** What the panel's body shows once there is a board: the team picker, or a tab.
- * (A plain call, not a component: the tab's own component is the body's first child,
- * so switching tabs starts the new one afresh, as it always has.) */
+/** The tab's own name, as its button says it. */
+function tabWords(tabs: readonly { id: TabId; label: string }[], tab: TabId): string {
+  return tabs.find((item) => item.id === tab)?.label ?? "This tab";
+}
+
+/** The tab as a component, so that the guard around it catches what drawing it throws. */
+function TabBody(props: {
+  readonly view: PanelView;
+  readonly tab: TabId;
+  readonly needsTeam: boolean;
+  readonly panel: PanelProps;
+  readonly finder: FinderCtx;
+  readonly onReport: (() => void) | null;
+}): JSX.Element {
+  return bodyFor(props.view, props.tab, props.needsTeam, props.panel, props.finder, props.onReport);
+}
+
+/** What the panel's body shows once there is a board: the team picker, or a tab. */
 function bodyFor(
   view: PanelView,
   tab: TabId,
@@ -2351,6 +2448,12 @@ export function tabKey(key: string, at: number, count: number): number | null {
   return null;
 }
 
+function Connecting(props: { readonly connection: ConnectionView }): JSX.Element {
+  const { detail, label } = props.connection;
+  const trying = label === "Reconnecting" ? label : "Connecting";
+  return <Waiting whole>{detail ?? `${trying} to the draft…`}</Waiting>;
+}
+
 /** Before the first board: the wait for it, or what went wrong, with the buttons
  * (try again, the settings) that can help right under it. */
 function Start(props: {
@@ -2361,7 +2464,7 @@ function Start(props: {
 }) {
   const { connection } = props;
   if (connection.tone !== "problem" && connection.tone !== "ended") {
-    return <Empty busy>Connecting to the draft…</Empty>;
+    return <Connecting connection={connection} />;
   }
   const settings = connection.needsSettings && props.onOpenSettings;
   const actions =

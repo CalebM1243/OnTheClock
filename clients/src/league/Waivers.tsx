@@ -78,6 +78,7 @@ import {
 } from "./NewsAlerts";
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
+import { keptAdvice } from "./kept";
 import { Loading } from "./Loading";
 import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
 import { WAIVERS_CSS } from "./waivers.styles";
@@ -109,6 +110,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     now,
     // In a news window the server says how soon its news may have moved on.
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
+    kept: choice === null ? null : keptAdvice({ storage, token, platform: "sleeper", ...choice }),
   });
   const retry = read.refresh;
   const news = useNews(
@@ -208,6 +210,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         ? Promise.resolve<Loaded>({ kind: "problem", message: "" })
         : loadEspnAdvice(fetch, serverUrl, token, leagueId),
     now,
+    kept:
+      leagueId === null
+        ? null
+        : keptAdvice({ storage, token, platform: "espn", leagueId, username: null }),
   });
   const { loaded } = read;
   const news = useNews(
@@ -981,6 +987,7 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
                 now={props.now}
                 allOld={pageOld || allOld}
                 suggested={suggested.has(trend.player.playerId)}
+                over={advice.overRoster !== undefined}
               />
             ))}
           </ol>
@@ -1002,13 +1009,16 @@ function TrendingSource(props: { readonly advice: WaiverAdvice; readonly now: nu
   );
 }
 
-export function trendWorth(trend: WaiverTrend): string {
+/** `over`: the team holds more players than the league allows. */
+export function trendWorth(trend: WaiverTrend, over = false): string {
   const drop =
     trend.drop !== null
       ? `, dropping ${trend.drop.name}`
       : trend.toIr
         ? `, moving ${trend.toIr.name} to IR`
-        : "";
+        : over
+          ? ", needs one more open spot"
+          : "";
   if (trend.gain <= 0) return "";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
@@ -1021,6 +1031,7 @@ function TrendItem(props: {
   readonly allOld: boolean;
   /** Already suggested in a move or a defense card above. */
   readonly suggested: boolean;
+  readonly over: boolean;
 }): JSX.Element {
   const { trend } = props;
   return (
@@ -1041,7 +1052,7 @@ function TrendItem(props: {
           ...limitTags(trend.overLimit, trend.player),
           ...(props.allOld ? [] : oldTags(trend.player, props.now)),
         ]}
-        by={[props.suggested ? "" : trendWorth(trend)]}
+        by={[props.suggested ? "" : trendWorth(trend, props.over)]}
         points={trend.adds.toLocaleString("en-US")}
         span="adds"
       />

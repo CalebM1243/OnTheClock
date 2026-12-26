@@ -6,7 +6,8 @@ import { KeepersApp } from "./KeepersApp";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { KEEPERS_CSS } from "./styles";
 import { TAP_CSS } from "../player/Tap";
-import { render } from "../site/mount";
+import { mountPage } from "../site/Guard";
+import { browserStore } from "../site/browser-store";
 
 const host = document.getElementById("app");
 if (host !== null) {
@@ -14,10 +15,10 @@ if (host !== null) {
   style.textContent =
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + KEEPERS_CSS + TAP_CSS;
   document.head.append(style);
-  render(
+  mountPage(
     <KeepersApp
       serverUrl={location.origin}
-      storage={localStorage}
+      storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       search={location.search}
       hash={location.hash}

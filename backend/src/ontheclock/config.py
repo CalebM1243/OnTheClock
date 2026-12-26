@@ -191,6 +191,20 @@ class Settings(BaseSettings):
     """Dollars all checks on one day (UTC) may cost at most."""
     live_news_month_cap: Decimal = Field(default=Decimal("20"), ge=0, le=500)
     """Dollars all checks in one month (UTC) may cost at most."""
+    story_ai: bool = False
+    """Claude's version of the weekly recap (docs/STORY.md). **When on, this costs
+    money**, on the Anthropic account of ``ANTHROPIC_API_KEY``. Off by default; it stays
+    off without ``story_dir``, a key and a price list under 45 days old."""
+    story_dir: Path | None = None
+    """Where the written recaps and their spend (``spend.json``) are kept."""
+    story_model: str = "claude-haiku-5-5"
+    """``ontheclock story try`` writes the same weeks with each model to choose by."""
+    story_week_cap: Decimal = Field(default=Decimal("0.50"), ge=0, le=5)
+    """Dollars one league's week may cost, both styles together. A request is only
+    sent when its ceiling fits, so a dearer model needs a higher cap."""
+    story_account_day_cap: Decimal = Field(default=Decimal("1"), ge=0, le=50)
+    story_day_cap: Decimal = Field(default=Decimal("3"), ge=0, le=50)
+    story_month_cap: Decimal = Field(default=Decimal("20"), ge=0, le=500)
     channel_connections: int = Field(default=300, ge=1, le=10_000)
     """Live channels (websockets) open at once, all clients together."""
     channel_connections_per_client: int = Field(default=20, ge=1, le=1000)

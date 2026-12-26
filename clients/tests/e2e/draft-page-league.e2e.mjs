@@ -189,7 +189,7 @@ try {
         "saved key: sign-in at the foot",
     );
     const footTop = await top(own.page, ".otd-who-foot");
-    const submitTop = await top(own.page, "button[type=submit]");
+    const submitTop = await top(own.page, ".otd-other");
     check(footTop > submitTop, "saved key: the sign-in is below the Follow button");
     check(
         (await layoutProblems(own.page, ".otd-setup", PHONE.viewport.width)).length === 0,

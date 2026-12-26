@@ -6,7 +6,13 @@
  * with Account in Guide's place (Guide moves to the footer).
  */
 import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+
+import { browserStore } from "../site/browser-store";
+import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
+import { wasSignedIn } from "../site/signed-in-note";
+import { hasNews } from "../site/whats-new";
 import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
 import type { ProblemFrom } from "../site/problem-from";
 
@@ -92,9 +98,12 @@ export const PROBLEM_HREF = "/app/problem/";
  * beside `SITE_PAGES`; the plain-HTML pages (guide, privacy, terms) repeat it and a test
  * compares them. */
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
+  { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
+  { href: "/app/privacy/#contact", label: "Contact" },
+  { href: "/app/new/", label: "What's new" },
   { href: PROBLEM_HREF, label: "Report a problem" },
 ];
 
@@ -116,7 +125,7 @@ export const SIDEWAYS = "(min-width: 641px) and (max-height: 450px)";
 /** A phone held upright: what the header and the tabs say isn't drawn again as a title. */
 export const UPRIGHT = "(max-width: 640px), (max-width: 720px) and (min-height: 451px)";
 /** A phone: narrow, or a touch screen on its side. */
-const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+export const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
 /** A narrow page with little height and a mouse: a computer zoomed far in. */
 const ZOOMED = "(max-width: 720px) and (max-height: 400px) and (pointer: fine)";
 /** A touch screen on its side, wide enough for a word beside each picture. An iPhone page
@@ -134,7 +143,11 @@ export const SITE_NAV_CSS = `
 .ot-sitenav a:hover { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); }
 .ot-sitenav a[aria-current="page"] { color: var(--ot-text, #f8f1e6); background: var(--ot-raised, #33251f); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark, #ffb224); }
 .ot-sitenav a:focus-visible, .ot-bar a:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
-.ot-bar, .ot-sitefoot a.ot-sitefoot-phone, .ots-here { display: none; }
+.ot-bar, .ot-sitefoot-more, .ots-here { display: none; }
+.ot-newdot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--ot-accent-mark); }
+.ot-sitenav .ot-newdot { margin-left: 5px; align-self: center; position: relative; top: -6px; }
+.ot-bar .ot-newdot { position: absolute; top: 9px; left: calc(50% + 12px); }
+@media (forced-colors: active) { .ot-newdot { background: CanvasText; forced-color-adjust: none; } }
 /* An upright phone, someone who already uses the app (data-known, theme-init.js): the header
    says where you are beside the mark, not our name, and the page doesn't say it again. */
 @media ${UPRIGHT} {
@@ -145,10 +158,17 @@ export const SITE_NAV_CSS = `
 @media ${PHONE} {
   .ot-sitenav { display: none; }
   footer.ot-sitefoot { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); justify-content: center; gap: 0 var(--ot-space-3, 12px); }
-  .ot-sitefoot a, .ot-sitefoot a.ot-sitefoot-phone { display: inline-flex; justify-content: center; text-align: center; }
-  .ot-sitefoot .ot-theme-foot { grid-column: 1 / -1; }
+  .ot-sitefoot a { justify-content: center; text-align: center; }
+  .ot-sitefoot a:last-of-type:nth-of-type(odd), .ot-sitefoot-mark, .ot-theme-foot { grid-column: 1 / -1; }
+  /* Signed in, the color switch is a card on the account page. */
+  .ot-sitefoot-fold:not(.ot-sitefoot-account) .ot-theme-foot, .ots-frame:has(.ota-colors) .ot-theme-foot { display: none; }
+  /* Signed in, the foot is one row until "More links" opens the rest in place. */
+  .ot-sitefoot-more { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--ot-space-1, 4px); border: 0; background: none; color: var(--ot-muted); font: inherit; cursor: pointer; }
+  footer.ot-sitefoot-fold:not([data-open]) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--ot-space-3, 12px); }
+  .ot-sitefoot-fold:not([data-open]) :is(.ot-sitefoot-mark, a[data-folds]) { display: none; }
+  .ot-sitefoot-fold[data-open] .ot-sitefoot-more { grid-column: 1 / -1; }
   .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
-  .ot-bar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
+  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
   .ot-bar a[aria-current="page"] { color: var(--ot-text); font-weight: 700; border-top-color: var(--ot-accent-mark); }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
@@ -174,6 +194,10 @@ export const SITE_NAV_CSS = `
 /* A contrast theme drops the fill, the shadow and the shade that mark the page you are on. */
 @media (forced-colors: active) { :is(.ot-sitenav, .ot-bar, .ot-sitefoot) a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .ot-sitefoot { display: flex; flex-wrap: wrap; gap: 2px 4px; justify-content: center; margin-top: var(--ot-space-4, 16px); padding-top: var(--ot-space-3, 12px); border-top: 1px solid var(--ot-line, #2a323c); font-size: var(--ot-text-sm); }
+.ot-sitefoot-mark { display: flex; justify-content: center; width: 100%; margin: 0 0 var(--ot-space-1, 4px); }
+/* While the page waits for its first answer its foot isn't drawn: under the grey shapes it would
+ * jump away when the answer comes. */
+.ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */
 @media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }
@@ -197,11 +221,29 @@ export const BAR_PAGES: readonly (SiteLink | SiteSection)[] = [
   SITE_ACCOUNT,
 ];
 
-/** The bar at the bottom of a phone, marking where this address is. */
-export function SiteBar(): JSX.Element {
+/** Whether to put the dot beside Account: something big went in and What's new has not
+ * been opened since (never on that page itself). */
+function useNews(): boolean {
+  const [news] = useState(() => {
+    const store = typeof location === "undefined" ? null : browserStore();
+    if (store === null || location.pathname.startsWith("/app/new")) return false;
+    return hasNews(store, new Date());
+  });
+  return news;
+}
+
+export function NewsDot(): JSX.Element {
+  return <span class="ot-newdot" role="img" aria-label="Something new" />;
+}
+
+/** The bar at the bottom of a phone, marking where this address is, or `page`, which the
+ * first screen names: at the build there is no address. */
+export function SiteBar({ page }: { readonly page?: SitePage | null }): JSX.Element {
   const path = typeof location === "undefined" ? "" : location.pathname;
-  const here = ALL_PAGES.find((p) => p.href === path || p.href === `${path}/`)?.page ?? null;
+  const here =
+    page ?? ALL_PAGES.find((p) => p.href === path || p.href === `${path}/`)?.page ?? null;
   const section = sectionOf(here);
+  const news = useNews();
   return (
     <nav class="ot-bar" aria-label="Handcuff places">
       {BAR_PAGES.map((item) => {
@@ -211,6 +253,7 @@ export function SiteBar(): JSX.Element {
           <a key={item.href} href={item.href} aria-current={current ? "page" : undefined}>
             <Icon name={BAR_ICONS[first ?? "account"] ?? "users"} size={23} />
             {item.label}
+            {news && item === SITE_ACCOUNT && <NewsDot />}
           </a>
         );
       })}
@@ -224,7 +267,25 @@ export function SiteBar(): JSX.Element {
  * here (not `fromForPath`) to keep the footer's few bytes on every page to a minimum. */
 const folder = (path: string): string => /^\/app\/([a-z]+)/.exec(path)?.[1] ?? "panel";
 
-/** The small footer on every page: the links that are not in the menu. `current` is the
+/** What a signed-in person's phone keeps in sight; the rest is behind "More links". */
+const IN_SIGHT: ReadonlySet<string> = new Set(["/app/guide/", PROBLEM_HREF]);
+
+/** Whether the phone's foot folds, and whether it is opened. Opening moves focus to the
+ * first link that appears, which lies above the button that was pressed. */
+function useFold() {
+  const [folds] = useState(() => {
+    const store = typeof location === "undefined" ? null : browserStore();
+    return store !== null && wasSignedIn(store);
+  });
+  const [open, setOpen] = useState(false);
+  const foot = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) foot.current?.querySelector<HTMLElement>("a[data-folds]")?.focus();
+  }, [open]);
+  return { folds, open, foot, toggle: () => setOpen(!open) };
+}
+
+/** The one footer of every page: the name, then where to read more and get help. `current` is the
  * footer page you are on, if it is one of them. */
 export function SiteFooter({
   current,
@@ -235,16 +296,25 @@ export function SiteFooter({
    * out, it comes from the page's folder (never its address after the folder). */
   readonly from?: ProblemFrom;
 }): JSX.Element {
+  const fold = useFold();
+  const names = ["ot-sitefoot"];
+  if (current === SITE_ACCOUNT.href) names.push("ot-sitefoot-account");
+  if (fold.folds) names.push("ot-sitefoot-fold");
   return (
     <>
       <SiteBar />
-      <footer class="ot-sitefoot" aria-label="More Handcuff pages">
+      <footer
+        ref={fold.foot}
+        class={names.join(" ")}
+        data-open={fold.open || undefined}
+        aria-label="More Handcuff pages"
+      >
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>
-        <a class="ot-sitefoot-phone" href="/app/guide/">
-          Guide
-        </a>
+        <p class="ot-sitefoot-mark">
+          <Brand at="foot" />
+        </p>
         {SITE_FOOTER.map((item) => (
           <a
             key={item.href}
@@ -254,10 +324,21 @@ export function SiteFooter({
                 : item.href
             }
             aria-current={item.href === current ? "page" : undefined}
+            data-folds={IN_SIGHT.has(item.href) ? undefined : true}
           >
             {item.label}
           </a>
         ))}
+        {fold.folds && (
+          <button
+            type="button"
+            class="ot-sitefoot-more"
+            aria-expanded={fold.open}
+            onClick={fold.toggle}
+          >
+            More links
+          </button>
+        )}
       </footer>
     </>
   );
@@ -267,6 +348,7 @@ export function SiteFooter({
  * that is not in it, such as the account page. */
 export function SiteNav({ current }: { readonly current: SitePage | null }): JSX.Element {
   const section = sectionOf(current);
+  const news = useNews();
   return (
     <nav class="ot-sitenav" aria-label="Handcuff pages">
       <div class="ot-sitenav-list">
@@ -281,6 +363,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
           aria-current={current === "account" ? "page" : undefined}
         >
           {SITE_ACCOUNT.label}
+          {news && <NewsDot />}
         </a>
       </div>
       <ThemeToggle />

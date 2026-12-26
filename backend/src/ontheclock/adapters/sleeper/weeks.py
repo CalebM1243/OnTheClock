@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -58,6 +58,26 @@ def with_set_scores(rows: list[Any]) -> list[Any]:
             row = {**row, "points": score}
         out.append(row)
     return out
+
+
+NO_MATCHUPS = "Teams in this league don't play each other"
+"""How the odds and rivalries routes begin when :func:`without_matchups` holds. Also in
+``clients/src/league/season-over.ts``."""
+
+
+def without_matchups(weeks: Iterable[Any]) -> bool:
+    """Whether teams have scored in ``weeks`` (each a week's ``matchups``) and no two of them
+    ever shared a matchup: a guillotine league, or one played for total points."""
+    scored = False
+    for rows in weeks:
+        for row in rows if isinstance(rows, list) else ():
+            if not isinstance(row, Mapping):
+                continue
+            if row.get("matchup_id") is not None:
+                return False
+            points = row.get("points")
+            scored = scored or (isinstance(points, int | float) and points > 0)
+    return scored
 
 
 async def read_week(

@@ -140,7 +140,8 @@ describe("signing out", () => {
     store.setItem(REMEMBERED_KEY, JSON.stringify({ token: "otc_secret" }));
     store.setItem("somebody.else", "kept");
     forgetOnDevice(store);
-    expect([...store.data.keys()]).toEqual(["somebody.else"]);
+    // The count of forgettings stays: it says nothing about anyone.
+    expect([...store.data.keys()]).toEqual(["somebody.else", "ontheclock.forgotten.v1"]);
     expect(SAVED_LEAGUE_KEYS).toContain("ontheclock.practice.v1");
     expect(SAVED_LEAGUE_KEYS).toContain("ontheclock.practice.hand.v1");
   });
@@ -148,13 +149,22 @@ describe("signing out", () => {
 
 /** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
 const HARMLESS: readonly string[] = [
+  // How many broken-page reports were sent today (#1345): a date and a number.
+  "ontheclock.pageErrors.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
   "ontheclock.practice.before-sign-in.v1",
   // The colour choice says nothing about who used the browser.
   "ontheclock.theme.v1",
+  // The open League tab's name over a sign-in (session storage), and the storage probe.
+  "ontheclock.league.return",
+  "ontheclock.probe",
+  // How many times a person was forgotten here: other windows compare it.
+  "ontheclock.forgotten.v1",
   // Whether this device buzzes or sounds on a turn (#1346), and a choice about share
   // pictures on it (#1179): about the device, not a league.
   "ontheclock.turnsignal.v1",
+  // The voice the week recap is read in (#1106): plain, dry or warm.
+  "ontheclock.recap-voice",
   "ontheclock.share.leave-out.v1",
   // "Not now" on the keep-it-on-your-phone card (#1192): about the phone.
   "ontheclock.add-to-phone.v1",
@@ -167,6 +177,8 @@ const HARMLESS: readonly string[] = [
   // How this device likes it: a name left off shared pictures, and the sound for a turn.
   "ontheclock.share.leave-out.v1",
   "ontheclock.turnsignal.v1",
+  // The day What's new was last opened on this device (#1349): about the page, not a league.
+  "ontheclock.whatsnew.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

@@ -66,6 +66,7 @@ export interface BoardAppProps {
 const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
+/** The page's views, in the order of their buttons. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
   { id: "gaps", label: "Bargains & overpriced" },
