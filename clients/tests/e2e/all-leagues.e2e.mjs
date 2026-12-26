@@ -1,7 +1,8 @@
 // The page of all leagues (issue #1348): two Sleeper and two ESPN leagues, one of them a
 // guillotine league and one with nothing to do. Every league's first job here is the first
 // job on that league's own This week, and the page is clean on phones and a laptop in dark
-// and in light.
+// and in light. Two Yahoo leagues are listed with them only where the server says Yahoo is
+// switched on for the person (issue #1466); otherwise Yahoo is not even asked.
 //
 //   npm run build:dashboard && node tests/e2e/all-leagues.e2e.mjs
 //
@@ -44,7 +45,12 @@ const LEAGUES = {
     },
     424242: { site: "espn", name: LONG, lineup: behind(lineupAdvice(true)) },
     434343: { site: "espn", name: "Family League", lineup: behind(fine), waivers: calm },
+    471000006288: { site: "yahoo", name: LONG.replace("Old", "New"), lineup: lineupAdvice(true) },
+    471000090210: { site: "yahoo", name: "Work League", lineup: lineupAdvice() },
 };
+
+/** Every address under /yahoo/ that a page asked for. */
+const askedYahoo = [];
 
 const of = (site) => Object.entries(LEAGUES).filter(([, league]) => league.site === site);
 
@@ -54,6 +60,18 @@ async function answerAll(page) {
     await page.route(/sleepercdn\.com|espncdn\.com/, (route) => route.abort());
     await page.route("**/api/v1/**", (route) => {
         const { pathname } = new URL(route.request().url());
+        if (pathname.includes("/yahoo/")) askedYahoo.push(pathname);
+        if (pathname.endsWith("/yahoo/leagues"))
+            return json(
+                route,
+                of("yahoo").map(([leagueId, { name }]) => ({
+                    leagueId,
+                    name,
+                    teams: 12,
+                    season: "2026",
+                    status: "in_season",
+                })),
+            );
         const one = /\/leagues\/(\d+)\/(lineup|waivers)$/.exec(pathname);
         if (one !== null) {
             const league = LEAGUES[one[1]];
@@ -247,6 +265,72 @@ try {
     await settled(lost);
     check(true, "lists that were down: Try again can be tapped, and reads them");
     await down.close();
+    check(askedYahoo.length === 0, "Yahoo switched off: nothing was asked about Yahoo");
+
+    // Yahoo switched on for this person (issue #1466): its leagues are listed with the rest.
+    const six = (page) =>
+        page.getByText("5 of 6 leagues need something").waitFor({ timeout: WAIT });
+    for (const colorScheme of ["dark", "light"])
+        for (const [name, device] of [
+            ["390 px", PHONE],
+            ["320 px", SMALL_PHONE],
+            ["1366 px", LAPTOP],
+        ]) {
+            const context = await browser.newContext({ ...device, colorScheme });
+            const page = await context.newPage();
+            await answerAll(page);
+            await page.route("**/auth/me", (route) =>
+                route.fulfill({
+                    status: 200,
+                    contentType: "application/json",
+                    body: JSON.stringify({
+                        google: true,
+                        signedIn: true,
+                        features: ["yahoo_leagues"],
+                    }),
+                }),
+            );
+            await remember(page);
+            await page.goto(url);
+            await six(page);
+            check(
+                (await page.locator(".ola-card").count()) === 6,
+                `with Yahoo, ${name}, ${colorScheme}: six cards`,
+            );
+            check(
+                (await page.getByText("Fantasy data provided by Yahoo Fantasy").count()) === 1,
+                `with Yahoo, ${name}, ${colorScheme}: Yahoo is credited once`,
+            );
+            if (process.env.SHOTS)
+                await page.screenshot({
+                    path: `${process.env.SHOTS}/yahoo-${name.replace(" ", "")}-${colorScheme}.png`,
+                    fullPage: true,
+                });
+            const found = await pageProblems(page, ".ots-frame", device);
+            if (found.length > 0) console.log(found);
+            check(
+                found.length === 0,
+                `with Yahoo, ${name}, ${colorScheme}: no layout or a11y problem`,
+            );
+            if (name === "390 px" && colorScheme === "dark") {
+                await page.getByRole("button", { name: "Work League", exact: true }).click();
+                await page
+                    .getByRole("heading", { level: 1, name: "This week" })
+                    .waitFor({ timeout: WAIT });
+                const kept = await page.evaluate(() =>
+                    globalThis.localStorage.getItem("ontheclock.league.yahoo.v1"),
+                );
+                check(
+                    (kept ?? "").includes("471000090210"),
+                    "with Yahoo: a tap opens the Yahoo league's own This week",
+                );
+            }
+            await context.close();
+        }
+    check(
+        askedYahoo.filter((path) => path.endsWith("/yahoo/leagues")).length >= 6,
+        "with Yahoo: its list was asked for",
+    );
 } finally {
     await browser.close();
     server.close();

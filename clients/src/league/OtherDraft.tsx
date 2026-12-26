@@ -189,7 +189,8 @@ function useFreshList(props: Props): void {
       const who = myUsername(storage);
       void loadAllLeagues()
         .then(async (code) => {
-          const mine = await code.loadMyLeagues({ fetch, serverUrl, token }, who);
+          const yahoo = code.yahooAsk(storage);
+          const mine = await code.loadMyLeagues({ fetch, serverUrl, token }, who, yahoo);
           if (!live) return;
           rememberCount(storage, mine, now());
           code.keepDrafts(storage, mine, now());

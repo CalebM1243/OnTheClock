@@ -345,7 +345,9 @@ function useSeveral(
     const timer = setTimeout(() => {
       void loadAllLeagues()
         .then(async (code) => {
-          const mine = await code.loadMyLeagues({ fetch, serverUrl, token }, myUsername(storage));
+          const yahoo = code.yahooAsk(storage);
+          const who = myUsername(storage);
+          const mine = await code.loadMyLeagues({ fetch, serverUrl, token }, who, yahoo);
           if (!live) return; // asked again: the key or the league changed
           counted.current = true;
           rememberCount(storage, mine, now());
@@ -520,6 +522,8 @@ function NoLeagueYet(props: {
 function EveryLeague(props: {
   readonly chooser: ChooserProps;
   readonly storage: TextStore;
+  /** A Yahoo league is listed: the footer names Yahoo as the source. */
+  readonly onFromYahoo: (leagueId: string | null) => void;
 }): JSX.Element {
   const { chooser, storage } = props;
   const onSleeper = (next: LeagueChoice): void => {
@@ -546,6 +550,7 @@ function EveryLeague(props: {
       now={chooser.now ?? Date.now}
       chooser={{ ...chooser, onSleeper, onEspn, onYahoo }}
       onOpen={openLeague}
+      onFromYahoo={props.onFromYahoo}
     />
   );
 }
@@ -773,6 +778,8 @@ function LeaguePage(
     ...rememberedUser(storage),
   };
   const yahooId = platform === "yahoo" ? (choice?.leagueId ?? null) : null;
+  // On the page of all leagues the footer credits Yahoo for a Yahoo league listed there.
+  const [listed, setListed] = useState<string | null>(null);
   const pictured = { token, platform, epoch, leagueId: choice?.leagueId ?? null };
   return (
     <KeyContext.Provider value={useKey}>
@@ -781,7 +788,7 @@ function LeaguePage(
           <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
           <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
           {view === LEAGUES_ID ? (
-            <EveryLeague key={epoch} chooser={chooser} storage={storage} />
+            <EveryLeague key={epoch} chooser={chooser} storage={storage} onFromYahoo={setListed} />
           ) : needsLeague && watch.gone === null ? (
             <NoLeagueYet waiting={account.waiting} chooser={chooser} />
           ) : (
@@ -797,7 +804,7 @@ function LeaguePage(
               </WithYahoo>
             </TheLeague>
           )}
-          <Foot view={view} yahooId={yahooId} />
+          <Foot view={view} yahooId={view === LEAGUES_ID ? listed : yahooId} />
         </div>
       </LeaguePictures>
     </KeyContext.Provider>

@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Icon } from "../site/Icon";
 import { TeamDisc } from "../site/TeamDisc";
 import type { AllLeaguesProps } from "./AllLeagues";
-import { leagueKey, MAX_READ, type MyLeague } from "./all-leagues";
+import { leagueKey, MAX_READ, renewedIn, type MyLeague } from "./all-leagues";
 import { useOrder } from "./card-order";
 import { finishOf as endOf, type Finish } from "./finish";
 import { loadPlayoffOdds } from "./oddsLoad";
@@ -213,7 +213,10 @@ export function Finished(
   const { ended, active, playing, onOpen } = props;
   // Last season's gives its place to this season's leagues (issue #1617).
   const folded = (league: MyLeague): boolean =>
-    renewed(league, active) || (league.lastSeason === true && active.length > 0);
+    renewed(league, active) ||
+    // Yahoo gives every season's league a new number: an older one of the same name folds.
+    (league.platform === "yahoo" && renewedIn(league, ended)) ||
+    (league.lastSeason === true && active.length > 0);
   const open = playing ? [] : ended.filter((league) => !folded(league));
   return (
     <>
