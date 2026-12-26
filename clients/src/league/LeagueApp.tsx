@@ -59,6 +59,7 @@ import { OtherDraft } from "./other-draft-gate";
 import type { Props as OtherDraftProps } from "./OtherDraft";
 import { BOTH_LABEL, BothContext, bothOver, splitBoth } from "./both";
 import { TabBar } from "./TabBar";
+import { useThumb } from "./thumb";
 import { scrollWhenTall, toTabTop } from "./tab-scroll";
 import type { TabProps } from "./types";
 import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader";
@@ -184,7 +185,16 @@ function useTabTitle(view: string, first: string): void {
 
 /** The page's title and focus: the frame to put a ref on, and how a page opens from inside
  * the page (More, "‹ More", a jump), which takes focus; the tab buttons keep it. */
-function usePageBehaviour(view: string, open: (id: string) => void, league: string) {
+function usePageBehaviour(
+  view: string,
+  open: (id: string) => void,
+  league: string,
+  thumb: {
+    readonly both: { readonly shown: boolean };
+    readonly pick: (id: string, frame: HTMLElement | null) => void;
+    readonly setEpoch: (next: (n: number) => number) => void;
+  },
+) {
   // The league (as opened) whose tabs said its season is over: it stays so on every page,
   // until another league is opened.
   const [offLeague, setOff] = useState<string | null>(null);
@@ -194,6 +204,7 @@ function usePageBehaviour(view: string, open: (id: string) => void, league: stri
     draftLeague === league ? YOUR_DRAFT : offLeague === league ? OFF_SEASON : FIRST_TAB.label;
   const frame = useRef<HTMLDivElement>(null);
   const arm = usePageFocus(view, frame);
+  useThumb(frame, view, thumb.both.shown, thumb.pick, () => thumb.setEpoch((n) => n + 1));
   useTabTitle(view, first);
   const openPage = (id: string): void => {
     if (id !== view) arm(id);
@@ -740,7 +751,7 @@ function LeaguePage(
   const [starting, setStarting] = useState(platform !== "espn" && choice === null);
   const { view, open, show, pick, both } = useOpenTab(props, startLink?.tab ?? null);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
-  const page = usePageBehaviour(view, open, `${platform}|${epoch}`);
+  const page = usePageBehaviour(view, open, `${platform}|${epoch}`, { both, pick, setEpoch });
   const { frame, openPage, readAgain, first } = page;
   const changed = (): void => {
     reload(); // what is saved now: a different key may have cleared the league
