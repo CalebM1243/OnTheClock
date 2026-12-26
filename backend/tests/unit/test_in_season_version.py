@@ -369,7 +369,11 @@ def test_the_second_step_is_judged_only_after_a_pass() -> None:
     text = report.text(passed, own_numbers=False, sealed=True)
     assert "VERDICT: PASS. So the docs may say" in text
     assert "second step, the version minus the plain Sunday look" in text
-    assert "lower floor and the forecast held too" in text
+    assert (
+        "VERDICT: PASS: the lower floor and the forecast together held (the forecast alone is not"
+        " judged)"
+    ) in text
+    assert "held too" not in text
     assert "file an issue" in text
     assert "sealed leagues" in text
     assert "dummy: " in text
@@ -387,6 +391,60 @@ def test_the_second_step_is_judged_only_after_a_pass() -> None:
     assert "the version stays on until 2027's check" in report.text(
         wide, own_numbers=False, sealed=False
     )
+
+
+def test_what_the_forecast_adds_is_printed_whatever_the_verdict() -> None:
+    """Issue #1845: reported only; the steps and the dummy read the arms they read before."""
+    line = "   the version minus the same without the forecast: "
+    for gains in (
+        {lg.VERSION: 3.0, lg.SUN: 2.0, lg.NO_FORECAST: 2.5},  # passes
+        {lg.VERSION: 0.0, lg.SUN: 2.0, lg.NO_FORECAST: -0.5, lg.DUMMY: -4.0},  # misses
+        {lg.VERSION: 3.0, lg.DUMMY: 3.0, lg.NO_FORECAST: 2.5},  # void
+    ):
+        for own in (False, True):
+            text = report.text(_made_rows(gains, noise=0.0), own_numbers=own, sealed=True)
+            assert text.splitlines()[-1].startswith(line + "+0.50 ")
+            assert text.count("without the forecast") == 1
+    # the arm decides nothing: the verdict is the same whatever it scores
+    base = {lg.VERSION: 3.0, lg.SUN: 2.0}
+    texts = [
+        report.text(
+            _made_rows(base | {lg.NO_FORECAST: g}, noise=0.0), own_numbers=False, sealed=True
+        )
+        for g in (-50.0, 50.0)
+    ]
+    assert texts[0].splitlines()[:-1] == texts[1].splitlines()[:-1]
+    found = [
+        report.judge(report.seats(_made_rows(base | {lg.NO_FORECAST: g})), own_numbers=False)
+        for g in (-50.0, 50.0)
+    ]
+    for step in ("first", "second", "dummy"):
+        one, other = getattr(found[0], step), getattr(found[1], step)
+        assert (one.value, one.low, one.high) == pytest.approx((other.value, other.low, other.high))
+    assert found[0].passed is found[1].passed
+    # rows saved before the arm existed still make a report
+    old = _made_rows(base, 3)
+    for row in old:
+        for saved in ("arms", "starts", "moves"):
+            del row["seats"][0][saved][lg.NO_FORECAST]
+    assert (line + "not given") in report.text(old, own_numbers=False, sealed=False)
+
+
+def test_the_no_forecast_arm_is_the_version_on_wednesdays_plain_numbers(
+    season: lg.Season, rows: dict[str, Any]
+) -> None:
+    found = lg.Scorings(season)(made.league())
+    by_name = {v.name: v for v in lg.versions(found, season)}
+    names = [v.name for v in lg.versions(found, season)]
+    assert names[-1] == lg.NO_FORECAST  # last, so the arms before it are replayed as before
+    assert lg.ARMS[-1] == lg.NO_FORECAST
+    arm, version, plain = by_name[lg.NO_FORECAST], by_name[lg.VERSION], by_name[lg.SUN]
+    assert arm.helper == version.helper == lg.NEW
+    assert arm.wed is plain.wed is found.wed  # no forecast
+    assert arm.sun is version.sun is found.sun
+    for seat in rows["seats"]:
+        assert lg.NO_FORECAST in seat["arms"]
+        assert lg.NO_FORECAST in seat["moves"]
 
 
 def test_a_failed_leak_check_judges_the_version_without_sleepers_number() -> None:
@@ -454,9 +512,9 @@ def _estimate(low: float = 1.0, high: float = 2.0) -> rg.Estimate:
         ({"first": (0.31, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
         ({"first": (-1.0, 1.6)}, "the version stays on", "below +1.6"),
         ({"first": (-1.0, 1.59)}, "below +1.6", "the version stays on"),
-        ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "forecast held too"),
-        ({"second": (0.1, 3.0)}, "not shown, and nothing changes", "forecast held too"),
-        ({"second": (0.11, 3.0)}, "forecast held too", "nothing changes"),
+        ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "together held"),
+        ({"second": (0.1, 3.0)}, "not shown, and nothing changes", "together held"),
+        ({"second": (0.11, 3.0)}, "forecast together held", "nothing changes"),
         ({"real": (0.0, 3.0)}, "minus the real manager", "file an issue"),
         ({"real": (0.3, 3.0)}, "minus the real manager", "file an issue"),
         ({"real": (0.31, 3.0)}, "above +0.3: file an issue", "VOID"),

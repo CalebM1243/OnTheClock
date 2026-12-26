@@ -142,7 +142,10 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
     )
     out.append(f"   dummy: {found.dummy.text()}: {dealt}")
     if found.second_judged:
-        verdict = "PASS: the lower floor and the forecast held too"
+        verdict = (
+            "PASS: the lower floor and the forecast together held (the forecast alone is not"
+            " judged)"
+        )
         if not second.low > SECOND_STEP_ABOVE:
             verdict = "not shown, and nothing changes"
         out.append(f"   second step, the version minus the plain Sunday look: {second.text()}")
@@ -174,5 +177,11 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
         f"   live forecast (page's weights), minus Wednesday only: {live.text()}"
         if live is not rg.NOTHING
         else "   live forecast (page's weights): not given"
+    )
+    alone = difference(report, lg.VERSION, lg.NO_FORECAST)
+    out.append(
+        f"   the version minus the same without the forecast: {alone.text()}"
+        if alone is not rg.NOTHING
+        else "   the version minus the same without the forecast: not given"
     )
     return "\n".join(out) + "\n"
