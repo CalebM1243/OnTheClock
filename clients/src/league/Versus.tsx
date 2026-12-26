@@ -23,7 +23,7 @@ import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
 import { SlotName } from "./slot-name";
-import { notRated, onHisBye, seatStage, seatWhen, type SeatStage } from "./seat-game";
+import { notRated, onHisBye, rowWhen, seatStage, type SeatStage } from "./seat-game";
 import { useShort } from "./two-columns";
 import type { WithBothProps } from "./WithBoth";
 
@@ -196,7 +196,7 @@ function Man(props: {
     );
   }
   const stage = seatStage(player);
-  const when = seatWhen(player, props.current);
+  const when = rowWhen(player, props.current);
   // A slot that names his position needs no tag for it.
   const position = player.position === slot ? null : player.position;
   return (

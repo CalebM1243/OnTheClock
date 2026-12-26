@@ -266,6 +266,18 @@ describe("both lineups on the League page", () => {
     expect(second?.[0]).toMatch(/5\.0.*proj 18\.4/);
   });
 
+  it("says a starter ruled out before he scored didn't play, not that he is final", async () => {
+    const none = { scored: 0, projected: 0, low: 0, high: 0 };
+    const hurt = man("Cy Hurt", { ...none, injury: "Out" });
+    const quiet = man("Di Quiet", none);
+    await open({ both: { seats: [{ slot: "WR", mine: hurt, theirs: quiet }] } });
+    await see();
+    const [row] = cells();
+    expect(row?.[0]).toContain("didn't play");
+    expect(row?.[0]).not.toContain("final");
+    expect(row?.[2]).toContain("final");
+  });
+
   it("a defender we don't rate shows his points and no projection", async () => {
     const defender = man("Defender", { position: null, team: null, projected: 0, low: 0, high: 0 });
     const scored = { ...defender, scored: 6.5, projected: 6.5, low: 6.5, high: 6.5 };
