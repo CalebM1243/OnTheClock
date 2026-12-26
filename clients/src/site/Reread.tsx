@@ -1,12 +1,13 @@
-/** Keeps a saved Sleeper league up to date (#1508). Loaded by RereadLater. */
+/** Keeps a saved Sleeper or Yahoo league up to date (#1508). Loaded by RereadLater. */
 import { useEffect, useRef } from "preact/hooks";
 
 import type { LeagueFormat } from "../core/api.gen";
 import { readLeague, type KeepersFetch } from "../keepers/load";
+import { loadYahooSetup } from "../league/load";
 import type { TextStore } from "../dashboard/remembered";
 import { newsOf, readKey, rememberRead, wantsRead, words } from "./last-read";
 import { knownUser, USERNAME, type LeagueBarProps, type PartProps } from "./LeagueBar";
-import { setupFromSleeper, type LeagueSetup } from "./league-setup";
+import { setupFromSleeper, setupFromYahoo, type LeagueSetup } from "./league-setup";
 import { loadReady, rememberFacts } from "./ready";
 
 /** The leagues already read again since the page was opened, per browser store. */
@@ -17,7 +18,8 @@ function dueRead({ setup, storage }: LeagueBarProps): { key: string; user: strin
   const key = readKey(setup.source);
   if (key === null || readAgain.get(storage)?.has(key) === true) return null;
   if (!wantsRead(storage, setup, loadReady(storage).facts[key])) return null;
-  if (setup.source.kind !== "sleeper") return null;
+  // Yahoo knows who is asking: no name is needed.
+  if (setup.source.kind !== "sleeper") return { key, user: "" };
   const user = knownUser(storage, setup.source.id);
   // A Sleeper setup without its lineup is read by SleeperRefresh instead.
   return setup.formatRead && USERNAME.test(user) ? { key, user } : null;
@@ -49,10 +51,11 @@ function takeNews(props: PartProps, patch: Partial<LeagueSetup>, league: LeagueF
   const said = Object.keys(news).length > 0;
   if (moved || said) props.set({ ...news, ...more });
   if (!said) return;
+  const site = props.setup.source.kind === "yahoo" ? "Yahoo" : "Sleeper";
   props.say(
     news.slot === undefined || news.slot === 0
-      ? "Your settings were updated from your Sleeper league."
-      : `Sleeper has your draft spot: pick ${news.slot}.`,
+      ? `Your settings were updated from your ${site} league.`
+      : `${site} has your draft spot: pick ${news.slot}.`,
   );
 }
 
@@ -64,7 +67,7 @@ export function Reread(props: PartProps): null {
   useEffect(() => {
     const due = dueRead(latest.current);
     if (due === null) return;
-    const { storage, fetch, serverUrl, token } = latest.current;
+    const { setup, storage, fetch, serverUrl, token } = latest.current;
     readAgain.set(storage, (readAgain.get(storage) ?? new Set<string>()).add(due.key));
     const id = due.key.slice(due.key.indexOf(":") + 1);
     let live = true;
@@ -73,10 +76,16 @@ export function Reread(props: PartProps): null {
         takeNews(latest.current, patch, league);
       }
     };
-    void readLeague(fetch as KeepersFetch, serverUrl, token, id, due.user, 0).then((got) => {
-      if (got.kind !== "ok") return;
-      take(setupFromSleeper(got.value.league, id, got.value.leagueName), got.value.league);
-    });
+    if (setup.source.kind === "yahoo") {
+      void loadYahooSetup(fetch, serverUrl, token, id).then((got) => {
+        if (got.kind === "ok") take(setupFromYahoo(got.setup, id), got.setup.league);
+      });
+    } else {
+      void readLeague(fetch as KeepersFetch, serverUrl, token, id, due.user, 0).then((got) => {
+        if (got.kind !== "ok") return;
+        take(setupFromSleeper(got.value.league, id, got.value.leagueName), got.value.league);
+      });
+    }
     return () => {
       live = false;
     };

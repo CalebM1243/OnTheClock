@@ -1,6 +1,6 @@
 /**
- * The pre-draft scouting report: for the league chosen in "Your league" (a Sleeper league,
- * or an ESPN league the extension sent from its league page), see each leaguemate's draft habits from the
+ * The pre-draft scouting report: for the league chosen in "Your league" (a Sleeper or Yahoo
+ * league, or an ESPN league the extension sent from its league page), see each leaguemate's draft habits from the
  * league's past drafts (only the ones that repeat year to year) and, for Sleeper, who
  * the model expects them to take in rounds 1-2. Read-only.
  */
@@ -59,7 +59,11 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
         <PageHeader
           page="scouting"
           heading="Scouting"
-          line="How the people in your league draft, and who they may take first."
+          line={
+            source.kind === "yahoo"
+              ? "How the people in your league draft."
+              : "How the people in your league draft, and who they may take first."
+          }
         />
         <LeagueBar
           setup={setup}
@@ -148,11 +152,11 @@ function Scout(
     <Body
       scouted={scouted}
       waiting={
-        props.platform === "sleeper"
+        props.platform !== "espn"
           ? "Reading past drafts, up to half a minute…"
           : "Loading the report…"
       }
-      timed={props.platform === "sleeper"}
+      timed={props.platform !== "espn"}
       onLock={props.onLock}
       onRetry={() => setAttempt((n) => n + 1)}
       now={props.now}
@@ -270,7 +274,7 @@ function NoPast(props: {
         heading={title}
         headingId="osc-empty-title"
         action={{
-          label: "Practice against this league",
+          label: props.platform === "yahoo" ? "Practice draft" : "Practice against this league",
           href: practiceHref(props.platform, props.leagueId),
         }}
         link={{ label: "Choose another league", onClick: props.onChoose }}

@@ -24,6 +24,7 @@ type Fields = Record<string, unknown>;
 
 const SETUP_KEY = "ontheclock.setup.v1";
 const READY_KEY = "ontheclock.ready.v1";
+const LAST_READ_KEY = "ontheclock.read.v1";
 
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null;
 const isYahoo = (key: unknown): boolean => typeof key === "string" && key.startsWith("yahoo:");
@@ -92,6 +93,14 @@ function forgetLines(store: Store): void {
   keep("ontheclock.league.done.v1", () => true);
 }
 
+/** What the last read of a Yahoo league gave the draft prep pages (site/last-read.ts). */
+function forgetReads(store: Store): void {
+  const reads = fieldsIn(store, LAST_READ_KEY);
+  if (reads === null) return;
+  const left = Object.entries(reads).filter(([league]) => !isYahoo(league));
+  store.setItem(LAST_READ_KEY, JSON.stringify(Object.fromEntries(left)));
+}
+
 /** The League page's site: the other league saved here, or none chosen yet. */
 function leaveYahoo(store: Store): void {
   if (loadPlatform(store) !== "yahoo") return;
@@ -112,6 +121,7 @@ export function forgetYahoo(
     countWithout(here, "yahoo");
     forgetSetup(here);
     forgetReady(here);
+    forgetReads(here);
     forgetDrafts(here);
     forgetKinds(here);
     forgetLines(here);

@@ -1,5 +1,5 @@
 /**
- * What the last read of a Sleeper league gave, so a later read can keep it up to
+ * What the last read of a Sleeper or Yahoo league gave, so a later read can keep it up to
  * date (a draft order set since, above all) without writing over what the person typed: a
  * field is updated only while it still holds what the read before gave (#1508).
  */
@@ -34,7 +34,9 @@ interface LastRead {
 
 /** The league's key here, or null for one this can't keep up to date. */
 export function readKey(source: LeagueSetup["source"]): string | null {
-  return source.kind === "sleeper" ? `sleeper:${source.id}` : null;
+  return source.kind === "sleeper" || source.kind === "yahoo"
+    ? `${source.kind}:${source.id}`
+    : null;
 }
 
 function all(store: TextStore): Record<string, LastRead> {

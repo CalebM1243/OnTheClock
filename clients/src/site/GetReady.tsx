@@ -66,7 +66,8 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
 
 /** The last room read for the league's platform. */
 function roomOf({ setup, readings }: GetReadyProps) {
-  if (readings === undefined) return {};
+  // We can't read a Yahoo draft room, so none is asked for.
+  if (readings === undefined || setup.source.kind === "yahoo") return {};
   return { room: readings[setup.source.kind === "sleeper" ? "sleeper" : "espn"] };
 }
 
@@ -113,7 +114,7 @@ export function ReadyTag(props: {
 
 /** The list itself: the draft date, each thing done or to do, and what draft night takes. */
 export function ReadyItems(props: {
-  readonly platform: "espn" | "sleeper";
+  readonly platform: "espn" | "sleeper" | "yahoo";
   /** The draft date line; null after the draft, when only the settings are left. */
   readonly date: string | null;
   readonly items: readonly Item[];
@@ -132,7 +133,7 @@ export function ReadyItems(props: {
           <Row key={item.text} item={item} onFix={props.onFix} />
         ))}
       </ul>
-      {date === null ? null : (
+      {date === null || props.platform === "yahoo" ? null : (
         <p class="ots-league-note">
           {props.platform === "espn"
             ? "On draft night, open the ESPN draft room on your computer. The panel appears by itself."

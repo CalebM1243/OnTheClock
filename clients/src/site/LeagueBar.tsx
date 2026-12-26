@@ -20,7 +20,8 @@ import { GoogleButton } from "../ui/GoogleButton";
 import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
-import { loadChoice, type LeagueFetch } from "../league/load";
+import { loadChoice, loadYahooSetup, type LeagueFetch } from "../league/load";
+import { platformLink } from "../league/platform-link";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
 import { namedLeague } from "./named-league";
@@ -38,6 +39,8 @@ import {
 } from "./espn-known";
 import {
   setupFromSleeper,
+  setupFromYahoo,
+  yahooFillNote,
   sleeperFillNote,
   sleeperFormat,
   sizeNote,
@@ -176,6 +179,46 @@ export async function readSleeperInto(
   });
   props.onFacts();
   return `${sizeNote(answer.value.league.leagueTeams ?? answer.value.league.teams)}${sleeperFillNote(answer.value.league)}`;
+}
+
+/** Read a Yahoo league into the setup; the words to show afterwards. */
+export async function readYahooInto(
+  props: LeagueBarProps & Pick<Shared, "onFacts">,
+  set: SetupSetter,
+  id: string,
+  /** An automatic read only lands if this still holds when the answer arrives. */
+  stillWanted: () => boolean = () => true,
+): Promise<string> {
+  const got = await loadYahooSetup(props.fetch, props.serverUrl, props.token, id);
+  if (!stillWanted()) return "";
+  if (got.kind !== "ok") return "message" in got ? got.message : KEY_WORDS;
+  const league = got.setup.league;
+  const patch = setupFromYahoo(got.setup, id);
+  set(patch);
+  rememberRead(props.storage, patch, league.drafted);
+  rememberFacts(props.storage, `yahoo:${id}`, {
+    teams: league.leagueTeams ?? league.teams,
+    dateMs: league.draftDate,
+    readAt: Date.now(),
+    drafted: league.drafted,
+  });
+  props.onFacts();
+  return `${sizeNote(league.leagueTeams ?? league.teams)}${yahooFillNote(got.setup)}`;
+}
+
+/** Yahoo asks for this line wherever its data shows. */
+function FromYahoo({ id }: { readonly id: string }): JSX.Element {
+  return (
+    <p class="ots-league-note">
+      <a
+        href={platformLink("yahoo", id) ?? "https://football.fantasysports.yahoo.com/"}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Fantasy data provided by Yahoo Fantasy
+      </a>
+    </p>
+  );
 }
 
 export const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -354,6 +397,14 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
         props.say('Type your Sleeper username below and press "Fill in from Sleeper".');
         props.onForm();
       }
+    } else if (source.kind === "yahoo") {
+      const same = (): boolean => {
+        const now = loadSetupWithLeague(props.storage);
+        return now.source.kind === "yahoo" && now.source.id === source.id && !now.settingsRead;
+      };
+      const words = await readYahooInto(props, set, source.id, auto ? same : undefined);
+      setLost(passes(words));
+      props.say(words);
     } else {
       const got = await loadKnownEspn(props.fetch, props.serverUrl, props.token);
       const league = got.find((l) => l.leagueId === source.id);
@@ -367,11 +418,15 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
     setBusy(false);
   };
   const { source } = setup;
-  const named = source.kind === "sleeper" && !setup.settingsRead ? source.id : null;
+  const named =
+    (source.kind === "sleeper" || source.kind === "yahoo") && !setup.settingsRead
+      ? source.id
+      : null;
   // A league named on the League page is read by itself once, when the name is known.
   useEffect(() => {
     if (named === null) return;
-    if (USERNAME.test(knownUser(props.storage, named))) {
+    // Yahoo knows who is asking, so it needs no name.
+    if (source.kind === "yahoo" || USERNAME.test(knownUser(props.storage, named))) {
       void fill(true).finally(() => props.onSettled?.());
     } else props.onSettled?.();
   }, [named]);
@@ -435,7 +490,7 @@ function useTodo(props: LeagueBarProps, offer: Offer | null, looked: number) {
 
 function Todo(props: {
   readonly todo: ReturnType<typeof useTodo>;
-  readonly platform: "espn" | "sleeper";
+  readonly platform: "espn" | "sleeper" | "yahoo";
   readonly offer: Offer | null;
   readonly open: boolean;
   readonly onFix: (at: Fix) => void;
@@ -458,7 +513,10 @@ function Todo(props: {
         items={todo.items}
         onFix={props.onFix}
       />
-      {props.open && todo.list !== null ? <DraftReminderLater {...props.remind} /> : null}
+      {/* The reminders know the drafts of Sleeper and ESPN leagues only. */}
+      {props.open && todo.list !== null && props.platform !== "yahoo" ? (
+        <DraftReminderLater {...props.remind} />
+      ) : null}
     </div>
   );
 }
@@ -478,10 +536,12 @@ function Change(props: PartProps & { readonly form: ReturnType<typeof useLeagueF
 
 type Open = "todo" | "form" | null;
 
-/** What the page, and a league that starts defenders, has to say under the row. */
+/** What the page, and a league that starts defenders, has to say under the row, and where a
+ * Yahoo league's data is from. */
 function Notes(props: {
   readonly note: LeagueBarProps["note"];
   readonly defenders: number;
+  readonly source: LeagueSetup["source"];
 }): JSX.Element {
   return (
     <>
@@ -491,6 +551,7 @@ function Notes(props: {
           {IDP_NOTICE}
         </p>
       ) : null}
+      {props.source.kind === "yahoo" ? <FromYahoo id={props.source.id} /> : null}
     </>
   );
 }
@@ -548,7 +609,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         </button>
       </div>
       <Said message={said} />
-      <Notes note={props.note} defenders={setup.defenders} />
+      <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
       {tag ? (
         <Todo
           todo={todo}

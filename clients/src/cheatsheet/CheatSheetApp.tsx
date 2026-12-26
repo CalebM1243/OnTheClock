@@ -354,7 +354,11 @@ function StepView(props: StepProps): JSX.Element {
 function SheetSource(props: StepProps): JSX.Element {
   const { setup, mode } = props;
   const chosen = setup.source.kind !== "typed" && setup.settingsRead;
-  const modes = <ModeSwitch mode={mode} onMode={props.onMode} />;
+  // A Yahoo league's sheet is made from its settings: no Sleeper draft is offered.
+  const modes =
+    setup.source.kind === "yahoo" && mode === "settings" ? null : (
+      <ModeSwitch mode={mode} onMode={props.onMode} />
+    );
   const bar = (
     <LeagueBar setup={setup} onChange={props.onSetup} storage={props.storage} {...props.bar} />
   );
@@ -368,7 +372,7 @@ function SheetSource(props: StepProps): JSX.Element {
           setup={setup}
           onSetup={props.onSetup}
           onMake={props.onSettings}
-          {...(chosen ? { folded: modes } : {})}
+          {...(chosen && modes !== null ? { folded: modes } : {})}
         />
       </>
     );

@@ -85,7 +85,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isTime = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 1.5e12 && v < 4.1e12;
 const timeOrNull = (v: unknown): number | null => (isTime(v) ? v : null);
-const KEY_FORM = /^(espn|sleeper):\d{1,25}$/;
+const KEY_FORM = /^(espn|sleeper|yahoo):\d{1,25}$/;
 
 function factsOf(v: unknown): Facts | null {
   return isRecord(v)
@@ -352,7 +352,7 @@ export function dayWords(ms: number): string {
 }
 
 const platformName = (setup: LeagueSetup): string =>
-  setup.source.kind === "sleeper" ? "Sleeper" : "ESPN";
+  setup.source.kind === "sleeper" ? "Sleeper" : setup.source.kind === "yahoo" ? "Yahoo" : "ESPN";
 
 function dateLine(input: ReadyInput): string {
   const { setup, facts, now, timeZone } = input;

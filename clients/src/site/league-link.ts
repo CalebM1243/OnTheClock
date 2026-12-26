@@ -60,6 +60,12 @@ export function leagueOnLeaguePage(store: Store): Source {
     const { leagueId: id, name } = choice;
     return name === undefined ? { kind: "sleeper", id } : { kind: "sleeper", id, name };
   }
+  if (platform === "yahoo") {
+    const choice = loadYahooChoice(store);
+    if (choice === null) return { kind: "typed" };
+    const { leagueId: id, name } = choice;
+    return name === undefined ? { kind: "yahoo", id } : { kind: "yahoo", id, name };
+  }
   const id = store.getItem(ESPN_CHOICE_KEY);
   return id !== null && /^\d{1,20}$/.test(id) ? { kind: "espn", id } : { kind: "typed" };
 }
@@ -110,6 +116,14 @@ export function loadSetupWithLeague(store: Store): LeagueSetup {
   return source.kind === "typed" ? setup : namingLeague(setup, source);
 }
 
+/** A Yahoo league for the League page. The one already chosen there keeps its name. */
+function sendYahoo(store: Store, leagueId: string, named: string | undefined): void {
+  const known = loadYahooChoice(store);
+  const name = named ?? (known?.leagueId === leagueId ? known.name : undefined) ?? "";
+  saveYahooChoice(store, { leagueId, name });
+  savePlatform(store, "yahoo");
+}
+
 /** After a league was filled in on a prep page: it is the League page's league too. */
 export function sendLeagueToLeaguePage(store: Store): void {
   attempt(() => {
@@ -117,6 +131,8 @@ export function sendLeagueToLeaguePage(store: Store): void {
     if (source.kind === "espn") {
       savePlatform(store, "espn");
       store.setItem(ESPN_CHOICE_KEY, source.id);
+    } else if (source.kind === "yahoo") {
+      sendYahoo(store, source.id, source.name);
     } else if (source.kind === "sleeper") {
       const known = loadChoice(store);
       // A league other than the known one was just filled in with the name typed then.
@@ -132,17 +148,25 @@ export function sendLeagueToLeaguePage(store: Store): void {
   });
 }
 
-/** Yahoo's name for the chosen league, for one kept by number alone. */
+/** Yahoo's name for the chosen league, which a second device is not told by the account: kept
+ * in this browser only, and in "Your league" where that names the same league. */
 export function nameYahoo(store: Store, leagueId: string, name: string): void {
-  const known = loadYahooChoice(store);
-  if (known?.leagueId !== leagueId || known.name === name) return;
-  saveYahooChoice(store, { leagueId, name });
+  attempt(() => {
+    const known = loadYahooChoice(store);
+    if (known?.leagueId !== leagueId || known.name === name) return;
+    saveYahooChoice(store, { leagueId, name });
+    const setup = loadSetup(store);
+    const { source } = setup;
+    if (source.kind === "yahoo" && source.id === leagueId)
+      saveSetup(store, { ...setup, source: { ...source, name } });
+  });
 }
 
-/** A Yahoo league chosen on the League page. The draft prep pages don't read Yahoo yet. */
+/** A Yahoo league chosen on the League page: kept there and in "Your league". */
 export function rememberYahoo(
   store: Store,
   league: { readonly leagueId: string; readonly name: string },
 ): void {
   saveYahooChoice(store, league);
+  writeLeagueToSetup(store);
 }
