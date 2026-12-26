@@ -166,6 +166,20 @@ export function useProbeState(): AccountProbe | null | undefined {
   return found;
 }
 
+/** The answer the server has given by now, `null` without one. Asks nothing. */
+export const knownProbe = (): AccountProbe | null => last ?? null;
+
+/** The same for a drawn part, which is drawn again when some other part's ask is answered. */
+export function useKnownProbe(): AccountProbe | null {
+  const [found, setFound] = useState<AccountProbe | null | undefined>(last);
+  useEffect(() => {
+    setFound(last);
+    drawn.add(setFound);
+    return () => void drawn.delete(setFound);
+  }, []);
+  return found ?? null;
+}
+
 /** The server's answer once it arrives; `null` until then, and for good if it never does. */
 export function useAccountProbe(): AccountProbe | null {
   return useProbeState() ?? null;

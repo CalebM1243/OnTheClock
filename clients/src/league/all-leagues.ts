@@ -4,6 +4,7 @@
  * own This week page asks, and its jobs come from the same functions (this-week.ts), so a
  * card here never says something else than the league's own page. No browser globals here.
  */
+import { YAHOO_AGAIN, YAHOO_FIRST } from "../site/problem-words";
 import type { LastWeek } from "./last-week";
 import { askLastWeek } from "./news-day";
 import { outOf } from "./guillotine-week";
@@ -13,6 +14,9 @@ import {
   loadEspnAdvice,
   loadEspnLeagues,
   loadUserLeagues,
+  loadYahooAdvice,
+  loadYahooLeagues,
+  YAHOO_DOWN,
   LOAD_TIMEOUT_MS,
   request,
   TOO_MANY,
@@ -57,6 +61,22 @@ export interface MyLeague {
   readonly ended?: number | undefined;
 }
 
+/** Yahoo numbers its leagues season by season: the last nine digits are the league's own. */
+const yahooGame = (leagueId: string): number => Number(leagueId.slice(0, -9));
+
+/** The league of a later season that `league` was renewed as is among `all`. Sleeper says
+ * which league one was renewed from; Yahoo doesn't, so there the same name in a later season
+ * counts. An ESPN league keeps its number. */
+export const renewedIn = (
+  league: Pick<MyLeague, "platform" | "leagueId" | "name">,
+  all: readonly MyLeague[],
+): boolean =>
+  all.some((other) => {
+    if (other.platform !== league.platform) return false;
+    if (league.platform !== "yahoo") return other.renewedFrom === league.leagueId;
+    return other.name === league.name && yahooGame(other.leagueId) > yahooGame(league.leagueId);
+  });
+
 export const leagueKey = (league: MyLeague): string => `${league.platform}:${league.leagueId}`;
 
 export interface MyLeagues {
@@ -64,7 +84,14 @@ export interface MyLeagues {
   /** The sites whose list couldn't be read. */
   readonly failed: readonly Platform[];
   readonly needsKey: Extract<Failure, { kind: "needs-key" }> | null;
+  /** Yahoo ended the permission it gave: its leagues can't be listed until connected again. */
+  readonly yahooEnded?: boolean;
 }
+
+/** Whether Yahoo is asked for its leagues. "off": the server has Yahoo switched off for this
+ * person, as far as this browser knows, so nothing is asked. "on": the server says they may
+ * use it. "used": this browser has had a Yahoo league, so a list that fails is said. */
+export type YahooAsk = "off" | "on" | "used";
 
 interface Server {
   readonly fetch: LeagueFetch;
@@ -155,13 +182,59 @@ async function sleeperLeagues(at: Server, username: string | null): Promise<MyLe
   return { leagues, failed: [], needsKey: null };
 }
 
-/** Both sites' lists. One that fails leaves the other's leagues in place. Never throws. */
-export async function loadMyLeagues(at: Server, username: string | null): Promise<MyLeagues> {
-  const [sleeper, espn] = await Promise.all([sleeperLeagues(at, username), espnLeagues(at)]);
+interface YahooList {
+  readonly leagues: readonly MyLeague[];
+  readonly failed: readonly Platform[];
+  readonly ended: boolean;
+}
+
+/** The connected Yahoo account's leagues. Most people have none: a person who never
+ * connected gets an empty list and no word of Yahoo. A failure is said only when Yahoo
+ * itself didn't answer, or this browser has used Yahoo. */
+async function yahooLeagues(at: Server, ask: YahooAsk): Promise<YahooList> {
+  const none: YahooList = { leagues: [], failed: [], ended: false };
+  if (ask === "off") return none;
+  const found = await loadYahooLeagues(at.fetch, at.serverUrl, at.token);
+  if (found.kind !== "ok") {
+    const message = found.kind === "problem" ? found.message : "";
+    if (message === YAHOO_AGAIN) return { ...none, ended: true };
+    const lost = message === YAHOO_DOWN || (ask === "used" && message !== YAHOO_FIRST);
+    return lost && found.kind === "problem" ? { ...none, failed: ["yahoo"] } : none;
+  }
+  const leagues = found.leagues.map((l) => ({
+    platform: "yahoo" as const,
+    leagueId: l.leagueId,
+    name: l.name,
+    teams: l.teams,
+    season: l.season ?? null,
+    username: null,
+    undrafted: l.status === "pre_draft" || l.status === "drafting",
+    draftAt: null,
+    onNow: l.status === "drafting",
+    over: l.status === "complete",
+    readAt: null,
+  }));
+  return { ...none, leagues };
+}
+
+/** Every site's list. One that fails leaves the others' leagues in place. Yahoo is asked
+ * only where `yahoo` says so (see `YahooAsk`). Never throws. */
+export async function loadMyLeagues(
+  at: Server,
+  username: string | null,
+  yahoo: YahooAsk = "off",
+): Promise<MyLeagues> {
+  const [sleeper, espn, theirs] = await Promise.all([
+    sleeperLeagues(at, username),
+    espnLeagues(at),
+    yahooLeagues(at, yahoo),
+  ]);
   return {
-    leagues: [...sleeper.leagues, ...espn.leagues],
-    failed: [...sleeper.failed, ...espn.failed],
+    leagues: [...sleeper.leagues, ...espn.leagues, ...theirs.leagues],
+    failed: [...sleeper.failed, ...espn.failed, ...theirs.failed],
     needsKey: sleeper.needsKey ?? espn.needsKey,
+    // Left out where Yahoo isn't asked: the list is what it was before Yahoo.
+    ...(theirs.ended ? { yahooEnded: true } : {}),
   };
 }
 
@@ -197,6 +270,10 @@ const isBusy = (one: LoadedLineup | Loaded): boolean =>
 export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform): LeagueWeek {
   if (isBusy(lineup) || isBusy(advice)) return { kind: "busy" };
   for (const one of [lineup, advice]) {
+    // Not connected to Yahoo any more: trying again changes nothing.
+    if (one.kind === "problem" && (one.message === YAHOO_AGAIN || one.message === YAHOO_FIRST)) {
+      return { kind: "quiet", message: one.message };
+    }
     if (one.kind === "needs-key") return one;
     if (one.kind === "stale") {
       return one.over === true ? { kind: "over" } : { kind: "quiet", message: one.message };
@@ -214,11 +291,15 @@ export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform):
 export async function loadWeek(at: Server, league: MyLeague): Promise<LeagueWeek> {
   const { fetch, serverUrl, token } = at;
   const { platform, leagueId, username } = league;
+  const advise = (): Promise<Loaded> => {
+    if (platform === "yahoo") return loadYahooAdvice(fetch, serverUrl, token, leagueId);
+    return platform === "espn" || username === null
+      ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
+      : loadAdvice(fetch, serverUrl, token, leagueId, username);
+  };
   const [lineup, advice] = await Promise.all([
     loadLineup(fetch, serverUrl, token, platform, leagueId, username),
-    platform === "espn" || username === null
-      ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
-      : loadAdvice(fetch, serverUrl, token, leagueId, username),
+    advise(),
   ]);
   return weekFrom(lineup, advice, platform);
 }
