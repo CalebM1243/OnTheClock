@@ -34,6 +34,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { GoogleOrKey, SignInRanOut } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
+import { practiceHref } from "../site/practice-link";
 import type { Readings } from "../site/draft-reading";
 import { startHref } from "../site/account-probe";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
@@ -268,14 +269,33 @@ export function saysWho(account: Account | null | undefined): boolean {
   return !(account?.signedIn === true && account.google) || account.stillIn === true;
 }
 
+/** Where a practice draft opens from this page, or null when the page doesn't offer one. Someone
+ * with no league, and someone whose league's season is over, has the next draft to think about
+ * (issue #1494); before a draft the card above offers it, and in season the week comes first. */
+export function practiceFrom(
+  night: Pick<DraftNight, "kind" | "stage">,
+  setup: { readonly leagueId: string | null; readonly storage: TextStore },
+): string | null {
+  if (night.stage === "over") {
+    // The finished league's size and scoring: a new made-up draft, never the old one.
+    const platform = loadPlatform(setup.storage);
+    return practiceHref(
+      platform,
+      platform === "espn" ? chosenEspnLeague(setup.storage) : setup.leagueId,
+    );
+  }
+  return night.kind === "form" && !espnChosen(setup.storage) ? practiceHref("sleeper", null) : null;
+}
+
 /** Where to go from here, under the form: the rest of the site is in the menu and footer. */
-function PageLinks(): JSX.Element {
+function PageLinks(props: { readonly practice: string | null }): JSX.Element {
   // Before a draft and after a season there is no week to speak of (issue #1618).
   const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
   return (
     <p class="otd-privacy">
       <a href="/app/league/">{league}</a>
       <a href="/app/board/">Get ready for a draft</a>
+      {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
     </p>
   );
 }
@@ -503,7 +523,7 @@ function Setup(props: SetupProps): JSX.Element {
         <Place at="foot" away={placed} quiet>
           {who}
         </Place>
-        <PageLinks />
+        <PageLinks practice={practiceFrom(night, props)} />
       </form>
       <SiteFooter />
     </div>
