@@ -23,9 +23,12 @@ export const notRated = (player: LineupPlayerOut): boolean =>
 /** The statuses of a player who sits a game out, as ESPN and Sleeper name them. */
 const SITS = new Set(["Out", "IR", "PUP", "Sus"]);
 
-/** Whether he sat his finished game out. One ruled out only after he scored did play. */
-export const satOut = (player: LineupPlayerOut): boolean =>
-  player.scored === 0 && player.injury !== null && SITS.has(player.injury);
+/** Done, with no points and ruled out: he sat it out. One ruled out only after he scored did
+ * play, and so did a healthy one who never touched the ball. */
+export function satOut(player: LineupPlayerOut): boolean {
+  const none = seatStage(player) === "done" && player.scored === 0;
+  return none && player.injury !== null && SITS.has(player.injury);
+}
 
 /** What stands after his opponent: "Sun 3:05 PM", then "playing" and "final" (or that a
  * defender didn't play); "" when the

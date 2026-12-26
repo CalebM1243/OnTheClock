@@ -58,6 +58,8 @@ export function needsChrome(agent: string, phone: boolean): boolean {
 
 export interface ShareDeps {
   readonly url: string;
+  /** What is shared, for the share sheet (default: the extension). */
+  readonly title?: string;
   readonly share?: ((data: { title: string; url: string }) => Promise<void>) | undefined;
   readonly copy?: ((text: string) => Promise<void>) | undefined;
   /** Where the link is to be opened, in words (default: "on your computer"). */
@@ -69,7 +71,7 @@ export interface ShareDeps {
 export async function shareLink(deps: ShareDeps): Promise<string> {
   if (deps.share !== undefined) {
     try {
-      await deps.share({ title: "Handcuff for Chrome", url: deps.url });
+      await deps.share({ title: deps.title ?? "Handcuff for Chrome", url: deps.url });
       return "Link shared.";
     } catch (error) {
       // Closing the share sheet is not a failure; anything else falls back to copying.

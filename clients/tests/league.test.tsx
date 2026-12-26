@@ -788,7 +788,7 @@ describe("ESPN leagues", () => {
     expect(screen.queryByText(/open the league on ESPN on your computer/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
-    expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "It's been over a week" })).toBeNull();
   });
 
   it("explains how to send a league when there is none", async () => {
@@ -806,7 +806,7 @@ describe("ESPN leagues", () => {
     markSeen(store, TOKEN);
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
-    await waitFor(() => screen.getByText("The last ESPN read has expired"));
+    await waitFor(() => screen.getByRole("heading", { name: "It's been over a week" }));
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
   });
 
@@ -824,7 +824,7 @@ describe("ESPN leagues", () => {
     const { fetch } = espnServer([]);
     espnApp(store, fetch);
     await screen.findByText("Open your league on ESPN");
-    expect(screen.queryByText("The last ESPN read has expired")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "It's been over a week" })).toBeNull();
   });
 
   it("asks for the key, and refuses a list of the wrong shape", async () => {
@@ -974,16 +974,17 @@ describe("an ESPN waiver read a week behind", () => {
 
   it("is plain text with a quiet Look again button, not an alert", async () => {
     const { container } = espn(409);
-    await waitFor(() => screen.getByText(/This is last week's read of your league\./));
+    await waitFor(() => screen.getByRole("heading", { name: "A new week has started" }));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(container.querySelector(".otd-problem")).toBeNull();
-    expect(container.textContent).toContain("no more moves to show");
+    const open = screen.getByRole("link", { name: "Open my league on ESPN" });
+    expect(open.getAttribute("href")).toContain("leagueId=1249989");
     expect(screen.getByRole("button", { name: "Look again" })).toBeTruthy();
   });
 
   it("a server error is still an alert", async () => {
     espn(500);
     await waitFor(() => screen.getByRole("alert"));
-    expect(screen.queryByText(/last week's read/)).toBeNull();
+    expect(screen.queryByText("A new week has started")).toBeNull();
   });
 });

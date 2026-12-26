@@ -22,7 +22,7 @@ import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
-import { RAIN_RETRY_MS, ReadAt } from "./Lineup";
+import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./Lineup";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { Freshness, Since, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
@@ -248,6 +248,7 @@ function blocked(
   lineup: LoadedLineup | null,
   advice: Loaded | null,
   onAgain: () => void,
+  leagueId: string | undefined,
 ): JSX.Element | null {
   if (lineup === null && advice === null) return <FirstLoad onAgain={onAgain} />;
   const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
@@ -258,6 +259,7 @@ function blocked(
     return (
       <Stale
         message={stale.message}
+        leagueId={leagueId}
         over={stale.over}
         onAgain={stale.over === true || stale.waiting === true ? undefined : onAgain}
       />
@@ -475,7 +477,12 @@ function AboutWeek(props: Parameters<typeof Foot>[0]): JSX.Element {
   return (
     <About
       state={
-        <Since read={props.read} at={(mine ?? theirs)?.projectionsAt ?? null} now={props.now} />
+        <Since
+          read={props.read}
+          at={(mine ?? theirs)?.projectionsAt ?? null}
+          now={props.now}
+          visit={props.platform === "espn" ? (mine ?? theirs)?.projectionsAt : null}
+        />
       }
     >
       <ScoresNote lineup={mine} />
@@ -497,8 +504,9 @@ const adviceIn = (loaded: Loaded | null): WaiverAdvice | null =>
   loaded?.kind === "ok" ? loaded.advice : null;
 
 /** What stands in the whole tab's place, if anything. */
-function insteadOfWeek(props: Parameters<typeof goneCard>[0]) {
-  return blocked(props.lineup, props.advice, props.onAgain) ?? goneCard(props);
+function insteadOfWeek(props: Parameters<typeof goneCard>[0] & { readonly leagueId?: string }) {
+  const stale = blocked(props.lineup, props.advice, props.onAgain, props.leagueId);
+  return stale ?? goneCard(props);
 }
 
 /** A knocked-out team's whole tab: one card, under any notice about the answers' age. */
@@ -720,6 +728,7 @@ export function ThisWeekView(props: {
       : { platform: props.platform, leagueId: props.leagueId };
   const wide = useTwoColumns(WIDE_FROM);
   const marks = useContext(MarksContext);
+  const short = useShort();
   const instead = insteadOfWeek(props);
   if (instead !== null) return instead;
   const all = workOut(lineup, advice, props.platform);
@@ -740,6 +749,7 @@ export function ThisWeekView(props: {
           lineup={w.mine}
           changes={w.changes}
           pickup={coverTexts(w.mine.holes, w.theirs).some((text) => text !== "")}
+          scope={short ? "" : scoresMissing(w.mine.live)}
           aside={
             isOld(w.mine.projectionsAt, props.now) ? (
               <span class="otl-note">Projections {ageText(w.mine.projectionsAt, props.now)}</span>

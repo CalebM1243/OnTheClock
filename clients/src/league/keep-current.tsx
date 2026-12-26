@@ -286,9 +286,28 @@ export function useLiveRead<R extends { readonly kind: string }>(
   };
 }
 
+/** The age of an ESPN league's numbers: "from ESPN 4 h ago"; "" for any other league. */
+function visitAge(visit: string | null | undefined, now: number): string {
+  const age = ageText(visit ?? null, now);
+  return age === "" ? "" : `from ESPN ${age.replace(" old", " ago")}`;
+}
+
 /** Beside "About these numbers": that the page is reading again, for a minute that it has,
  * else how old the numbers are. It takes no room of its own, so nothing on the page moves. */
-export function Since(props: {
+export function Since(
+  props: Parameters<typeof SinceChecked>[0] & {
+    /** An ESPN league: when it was last read there. Asking us again doesn't make it newer, so
+     * that time is said and never "checked just now". */
+    readonly visit?: string | null | undefined;
+  },
+): JSX.Element | null {
+  const { visit, ...rest } = props;
+  const from = visitAge(visit, props.now);
+  if (from === "" || props.read?.checking === true) return <SinceChecked {...rest} />;
+  return <span class="otl-since"> · {from}</span>;
+}
+
+function SinceChecked(props: {
   readonly read: Fresh | undefined;
   /** When the projections were read. */
   readonly at: string | null;

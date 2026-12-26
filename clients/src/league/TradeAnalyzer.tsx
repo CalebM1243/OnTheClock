@@ -9,6 +9,8 @@ import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { PicturesFrom } from "./pics";
+import { dayAndTime } from "./move-row";
+import { isOld } from "./age";
 import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
@@ -16,6 +18,7 @@ import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
+import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { More } from "./More";
 import { Result } from "./TradeAnswer";
@@ -61,13 +64,20 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
     );
   }
   if (loaded.kind !== "ok") {
-    return <TradeProblem problem={loaded} onRetry={() => setAttempt((n) => n + 1)} />;
+    return (
+      <TradeProblem
+        problem={loaded}
+        leagueId={props.leagueId}
+        onRetry={() => setAttempt((n) => n + 1)}
+      />
+    );
   }
   return <TradeBuilder {...props} league={loaded.league} />;
 }
 
 function TradeProblem(props: {
   readonly problem: Exclude<LoadedTradeLeague, { kind: "ok" }>;
+  readonly leagueId: string;
   readonly onRetry: () => void;
 }): JSX.Element {
   if (props.problem.kind === "over") {
@@ -79,6 +89,9 @@ function TradeProblem(props: {
       : props.problem.message;
   if (props.problem.kind === "problem" && props.problem.waiting === true) {
     return <Stale message={message} />;
+  }
+  if (espnOldOf(message) !== null) {
+    return <Stale message={message} leagueId={props.leagueId} onAgain={props.onRetry} />;
   }
   return <Problem page what="your league's teams" message={message} onRetry={props.onRetry} />;
 }
@@ -293,7 +306,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   return (
     <>
       {canFind && <Switch view={view} onPick={find.setView} />}
-      <Notes league={league} />
+      <Notes league={league} platform={props.platform} />
       {find.opened && (
         <div hidden={view === "check" && canFind}>
           <Suggestions
@@ -359,12 +372,25 @@ function useWide(): boolean {
   return wide;
 }
 
+/** An ESPN league's teams are as they were at the last visit, a week old or not: said once
+ * that is a day back; "" otherwise. */
+export function espnTradeVisit(league: TradeLeagueOut, platform: Platform, now: number): string {
+  const at = league.projectionsAt;
+  if (platform !== "espn" || at === null || !isOld(at, now, 24)) return "";
+  return `Teams and records are from your last visit to ESPN (${dayAndTime(at)}).`;
+}
+
 /** Above the sides: where the numbers come from, and the trade deadline when it is near. */
-function Notes(props: { readonly league: TradeLeagueOut }): JSX.Element {
+function Notes(props: {
+  readonly league: TradeLeagueOut;
+  readonly platform: Platform;
+}): JSX.Element {
   const deadline = deadlineNotice(props.league, Date.now());
   const sourceLine = weeklySourceText(props.league.weeklySource);
+  const visit = espnTradeVisit(props.league, props.platform, Date.now());
   return (
     <div class="otl-trade-notes">
+      {visit !== "" && <p>{visit}</p>}
       {(props.league.notes ?? []).map((note) => (
         <p key={note}>{note}</p>
       ))}

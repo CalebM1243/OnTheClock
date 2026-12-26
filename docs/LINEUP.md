@@ -514,7 +514,8 @@ A "How sure" line leads the Lineup tab (`clients/src/league/HowSure.tsx`). Sleep
 kickoff" (lineups-proven numbers). ESPN league: the same method gained about 0.9 on Sleeper
 leagues, not tested on ESPN. A guillotine league, or a week whose numbers are the stand-in
 (`weeklySource` `own` or `form`): "estimates only", no tested claim. An ESPN lineup a week
-behind (409) is plain text with a quiet "Look again" button, not an error.
+behind (409) or no longer kept (410) shows `EspnAgain.tsx`: open the league on ESPN on a
+computer, or send the link there from a phone. Never an error.
 
 ## Alerts before kickoff
 

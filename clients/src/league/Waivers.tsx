@@ -56,6 +56,7 @@ import {
   loadChoice,
   loadEspnAdvice,
   espnLeagueWasKnown,
+  EXPIRED_VISIT,
   dropEspnListRead,
   loadEspnLeagues,
   rememberEspnLeagues,
@@ -78,7 +79,7 @@ import {
 import { KeyForm } from "../site/KeyForm";
 import type { LeagueTab, TabProps } from "./types";
 import { Loading } from "./Loading";
-import { chosenEspnLeague } from "./espn-choice";
+import { chosenEspnLeague, keepOpenedEspnLeague } from "./espn-choice";
 import { WhatChanged, useNews, waiverItemHolds, whatChangedWaivers } from "./what-changed";
 import { Freshness, Since, useLiveRead, type Fresh } from "./keep-current";
 import { isOld } from "./age";
@@ -142,34 +143,32 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
 
 export { ESPN_CHOICE_KEY } from "./load";
 
-const EXPIRED_VISIT_TITLE = "The last ESPN read has expired";
-
 function NoEspnLeague(props: {
   readonly onRetry: () => void;
   readonly storage: { getItem(key: string): string | null };
   readonly token: string;
 }): JSX.Element {
+  const { storage, token, onRetry } = props;
+  if (espnLeagueWasKnown(storage, token)) {
+    return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
+  }
   return (
     <section class="ots-card" aria-labelledby="otl-espn-title">
       <h2 id="otl-espn-title" data-page-heading>
-        {espnLeagueWasKnown(props.storage, props.token)
-          ? EXPIRED_VISIT_TITLE
-          : "No ESPN league yet"}
+        No ESPN league yet
       </h2>
       <p>
-        ESPN leagues come from the Handcuff extension: open your league on ESPN (your team, the
-        league home or the free agents page) in a browser where the extension is signed in. It reads
-        the league with your ESPN login and sends it here. Opening the league on ESPN always
-        refreshes it; the extension also tries to keep it current in the background while Chrome
-        runs (not yet seen working with real ESPN). If it ever needs something from you, the
-        extension's toolbar button shows a "!" and its settings page says what to do.
+        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
+        seconds later.
         <GetExtension />
       </p>
-      <p>
-        Sign in with your own account on both the extension and this page: with a shared access key,
-        a phone only sees leagues sent from the same network.
-      </p>
-      <button type="button" class="otl-refresh" onClick={props.onRetry}>
+      {token !== "" && (
+        <p>
+          Sign in with your own account on both the extension and this page: with a shared access
+          key, a phone only sees leagues sent from the same network.
+        </p>
+      )}
+      <button type="button" class="otl-refresh" onClick={onRetry}>
         Look again
       </button>
     </section>
@@ -189,6 +188,8 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
+      const first = result.kind === "ok" ? result.leagues[0] : undefined;
+      if (first !== undefined) keepOpenedEspnLeague(storage, first.leagueId);
       setLeagues(result);
     });
     return () => {
@@ -239,6 +240,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       seen={{ storage, key: `espn:${league.leagueId}` }}
       marks={{ storage, token, platform: "espn", leagueId: league.leagueId }}
       sources={espnSources(loaded, league.readAt, now())}
+      visit={league.readAt}
     />
   );
 }
@@ -326,6 +328,8 @@ function Body(props: {
   readonly sources?: readonly string[];
   /** Whose jobs can be marked done. */
   readonly marks?: Marked;
+  /** When an ESPN league was last read there. */
+  readonly visit?: string | undefined;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
@@ -343,6 +347,7 @@ function Body(props: {
         news={props.news}
         onOpenTab={props.onOpenTab}
         {...(props.sources ? { sources: props.sources } : {})}
+        visit={props.visit}
         {...(props.go ? { go: props.go } : {})}
       />,
     );
@@ -352,6 +357,7 @@ function Body(props: {
     return (
       <Stale
         message={loaded.message}
+        leagueId={props.go?.leagueId}
         over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : props.onRetry}
       />
@@ -475,6 +481,7 @@ function AboutWaivers(props: {
   readonly readFailed: boolean;
   readonly fresh?: Fresh | undefined;
   readonly sources: readonly string[];
+  readonly visit: string | undefined;
   readonly platform: Go["platform"] | undefined;
 }): JSX.Element {
   const { advice, now, out } = props;
@@ -494,7 +501,9 @@ function AboutWaivers(props: {
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
   ].filter((line) => line !== "");
   return (
-    <About state={<Since read={props.fresh} at={advice.projectionsAt} now={now} />}>
+    <About
+      state={<Since read={props.fresh} at={advice.projectionsAt} now={now} visit={props.visit} />}
+    >
       <p>
         <button
           type="button"
@@ -601,6 +610,8 @@ function AboutFor(props: {
   readonly onRefresh: () => void;
   readonly fresh?: Fresh | undefined;
   readonly sources?: readonly string[];
+  /** When an ESPN league was last read there. */
+  readonly visit?: string | undefined;
   readonly go?: Go | undefined;
 }): JSX.Element {
   return (
@@ -613,6 +624,7 @@ function AboutFor(props: {
       readFailed={props.fresh?.failed === true}
       fresh={props.fresh}
       sources={props.sources ?? []}
+      visit={props.visit}
       platform={props.go?.platform}
     />
   );
@@ -659,6 +671,8 @@ function PlayingView(props: {
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
+  /** When an ESPN league was last read there. */
+  readonly visit?: string | undefined;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.

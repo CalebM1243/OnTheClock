@@ -79,7 +79,7 @@ function SeatWho(props: {
     );
   // An injury tag is about a choice that has passed once his game is on.
   const started = seatStage(player) !== "before";
-  const when = seatWhen(player, props.current);
+  const when = satOut(player) ? "didn't play" : seatWhen(player, props.current);
   const clock = satOut(player)
     ? null
     : clockLine(player.team, player.game, seatStage(player), props.current);

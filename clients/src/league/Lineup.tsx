@@ -257,6 +257,7 @@ export function Lineup(props: LineupProps): JSX.Element {
     return (
       <Stale
         message={loaded.message}
+        leagueId={leagueId}
         over={loaded.over}
         onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
       />
@@ -401,31 +402,20 @@ export function standingText(live: LineupLiveOut): string | null {
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
 
-/** What the odds leave out when the ESPN read is older than some games. */
-function oddsScope(live: LineupLiveOut | null | undefined): string {
-  if (!live) return "";
-  if (live.unscored) return "The odds leave out games that began after ESPN was read.";
-  return live.ended ? "The odds are as of ESPN's last read (some games have ended since)." : "";
+/** When an ESPN league was last read there; `null` for any other league. */
+export function espnVisit(lineup: LineupOut, platform: Platform | undefined): string | null {
+  return platform === "espn" ? lineup.projectionsAt : null;
 }
 
-function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
-  const { live } = props;
+/** What the scores and the odds leave out when some games are newer than the last look at
+ * the league on ESPN, and what to do about it; "" when nothing is missing. */
+export function scoresMissing(live: LineupLiveOut | null | undefined): string {
+  if (!live || (!live.unscored && !live.ended)) return "";
   const read = live.asOf === null ? "" : dayAndTime(live.asOf);
   return (
-    <>
-      {live.ended && !live.unscored && (
-        <p class="otl-note">
-          Games have ended since ESPN was read{read === "" ? "" : ` (${read})`}, so their final
-          scores aren't counted. Open the league on ESPN on your computer to see them.
-        </p>
-      )}
-      {live.unscored && (
-        <p class="otl-note">
-          Games have started since ESPN was read{read === "" ? "" : ` (${read})`}, so their scores
-          aren't counted. Open the league on ESPN on your computer to see them.
-        </p>
-      )}
-    </>
+    `Games have ${live.unscored ? "started" : "ended"} since your league was last read on ESPN` +
+    `${read === "" ? "" : ` (${read})`}, so ${live.unscored ? "their" : "their final"} scores ` +
+    "aren't in these numbers. Open the league on ESPN on your computer to see them."
   );
 }
 
@@ -487,11 +477,10 @@ function Matchup(props: {
       title={`Week ${lineup.week} lineup`}
       aside={props.aside}
       small={short}
-      scope={short && oldScores(lineup) !== null ? "" : oddsScope(lineup.live)}
+      scope={short && oldScores(lineup) !== null ? "" : scoresMissing(lineup.live)}
       site={props.platform}
     >
       <MatchupNotes lineup={lineup} />
-      {!short && lineup.live && <Scoreboard live={lineup.live} />}
       {isOld(lineup.projectionsAt, now) && (
         <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
       )}
@@ -533,7 +522,16 @@ function AboutLineup(props: {
   const { lineup } = props;
   const source = weeklySourceText(lineup.weeklySource);
   return (
-    <About state={<Since read={props.read} at={lineup.projectionsAt} now={props.now} />}>
+    <About
+      state={
+        <Since
+          read={props.read}
+          at={lineup.projectionsAt}
+          now={props.now}
+          visit={espnVisit(lineup, props.platform)}
+        />
+      }
+    >
       <ScoresNote lineup={lineup} />
       <p>
         <button
