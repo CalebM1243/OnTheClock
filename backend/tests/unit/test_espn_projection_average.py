@@ -422,7 +422,7 @@ def test_trade_ideas_read_the_same_numbers_as_the_trades_tab(
         assert any(p["averaged"] for p in roster) is averaged
         answer = client.post(f"{LEAGUE}/trade-ideas", json={"team": str(SCORED["teamId"])})
         assert answer.status_code == 200, answer.text
-    (kept,) = get_trade_store_of(client.app)._by_caller.values()  # type: ignore[arg-type]
+    (kept,) = get_trade_store_of(client.app)._by_caller.values()  # type: ignore[arg-type, unused-ignore]
     [(trades_tab, _)] = kept.values()
     [ideas] = seen
     assert ideas.players == trades_tab.players
