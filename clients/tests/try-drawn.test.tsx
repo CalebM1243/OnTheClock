@@ -1,10 +1,11 @@
 /** The try-a-draft page as the build draws it: fixed words for a reader without scripts,
  * and the script taking it over. */
 import { cleanup, screen } from "@testing-library/preact";
+import { readFileSync } from "node:fs";
 import { render } from "preact";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { drawing, withDrawing } from "../scripts/drawn-page-plugin.mjs";
+import { DRAWN, drawing, withDrawing } from "../scripts/drawn-page-plugin.mjs";
 import { DESCRIPTIONS } from "../scripts/search-head-plugin.mjs";
 import { start, type Drawing } from "../src/site/drawn";
 import { TryApp } from "../src/try/TryApp";
@@ -24,6 +25,15 @@ afterEach(() => {
 });
 
 const parsed = (): Document => new DOMParser().parseFromString(built, "text/html");
+
+describe("every page the build draws", () => {
+  // `mountPage` takes away the first element marked `data-boot`: here that is the app itself.
+  it.each(Object.values(DRAWN))("starts with `start`, which keeps what is drawn: %s", (draw) => {
+    const main = readFileSync(`src/${draw.replace("draw.tsx", "main.tsx")}`, "utf8");
+    expect(main).toMatch(/\bstart\(/);
+    expect(main).not.toContain("mountPage");
+  });
+});
 
 describe("the built page", () => {
   it("says what it is and links to the guide, with no player in it", () => {
