@@ -257,8 +257,9 @@ The same holds for a starter with no NFL team (released): "Player A has no game 
 
 ## The Sunday waiver alert
 
-A switch of its own, **Waivers and trade deadline** (the evening before claims run, Sunday
-and Monday night, and before the trade deadline), off at first. Looking
+A switch of its own, **Waivers and trade deadline** (the evening before claims run,
+Thursday to Saturday evening when a new pickup turns up, Sunday and Monday night, and
+before the trade deadline), off at first. Looking
 again on Sunday was worth about +2 points a week over moving only on Wednesday
 (docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
 replay lowers it); it is not proven to beat competitive
@@ -345,6 +346,35 @@ Tuesday evening.
   line alone until midnight Eastern). Its record is apart from the kickoff, Sunday and
   late-look ones, saved before sending; a push that failed for every phone doesn't count
   as sent.
+
+### New since Wednesday (Thursday, Friday and Saturday evening, issue #1882)
+
+News between Wednesday's claims and Sunday (practice reports, Friday's game statuses, a
+starter ruled out) is where competitive managers' pickups gain most on the app's: they add
+the fill-in as the news breaks. The Waivers tab shows the move whenever it is opened, but
+until this message nothing said so between the evening before claims and Sunday.
+
+| | |
+|---|---|
+| When | Thursday, Friday and Saturday, in the evening waiver message's own window: the first check from 8:00 to 8:30 PM Eastern, or the half hour from 9 PM for a person whose zone is asleep then. Each league is looked at once a day |
+| Sent only if | the Waivers tab's first move is for a player who **can be added now** (not one on waivers, not one whose state can't be told), helps from this week, and was **in no waiver message for that league this week**: neither in the answer behind the evening-before message (its named claims and what stood under "More on your Waivers tab") nor in an earlier look's. The threshold is the Sunday alert's: the tab's own floor |
+| Words | the Sunday alert's, up to 2 moves, no defense swap (the evening and Sunday messages carry it): "Waivers: new since Wednesday" over "Add Player A, drop Player B (+7.4 over the next 4 weeks)." A second move already told this week is left out. A tap opens that league's Waivers tab, or "Your leagues" for several |
+| At most | one a league a day, three a week. All leagues with news share one notification, which lives 18 hours |
+| Silent | nothing new; a week whose games have all started; a Sleeper league with pickups switched off; a guillotine team that is out; a knocked-out team in its league's last week; the switch off or the league muted |
+| Can't be read | tried again at each check until the window ends, then left for the next evening. It never says it couldn't look and never holds up another league. An ESPN league with no read of this week is silent too: "Open your league on ESPN" belongs to the evening and Sunday messages |
+
+A message that reached no phone is due again at the next check, and a restart inside the
+window sends nothing twice (each evening has its own mark, apart from the evening-before
+message's). "This week" is since Monday evening, so a player told of last week and never
+added is news again.
+
+**What it is worth: not known.** In the replay of competitive teams, 2022 to 2025, news of
+Wednesday to Sunday was worth about +0.7 points a week to pickups when the Wednesday look was
+given the kickoff number, which is more than any Thursday to Saturday look can know. An
+earlier test of Thursday and Saturday looks without any site number found +0.15 a week. With
+Sleeper's midweek number it can't be tested on past seasons: nobody saved those numbers
+before 14 December 2026. The 2027 season is the first that can show it (issue #1883). It
+costs up to three messages a week.
 
 ### The late looks (Sleeper leagues only)
 
@@ -447,6 +477,7 @@ nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: 
 | The card | `clients/src/league/PhoneAlerts.tsx`, `phone-alerts.ts`; the link a tap opens in `deep-link.ts` |
 | Whether to alert, and the words | `backend/src/ontheclock/alerts_push/decide.py` |
 | The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
+| The Thursday to Saturday waiver message's time and what counts as news | `backend/src/ontheclock/alerts_push/midweek.py` |
 | The five-minute loop and the Sleeper read | `backend/src/ontheclock/alerts_push/loop.py` |
 | The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
 | Rain: the rule and the forecast read | `backend/src/ontheclock/lineups/rain.py`, `adapters/hrrr.py`, `adapters/grib2.py` |
