@@ -105,7 +105,7 @@ export const SHOWS: readonly {
     title: "Your week at a glance",
     text: "Your chance to win this week, and the changes worth making.",
     alt: "The week card: both teams' projected points, your chance to win this week, and the chance once you make the suggested lineup changes.",
-    height: 239,
+    height: 242,
   },
   {
     id: "lineup",
