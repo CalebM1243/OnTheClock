@@ -177,6 +177,14 @@ export const SITE_NAV_CSS = `
   /* With the keyboard up the bar would float over the field being typed in. */
   body:has(input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]):focus, textarea:focus) .ot-bar { display: none; }
 }
+/* The bar is glass: the page shows through it, blurred, as it passes under. Solid where the
+   browser can't blur or the person asks for less see-through. */
+@media ${PHONE} {
+  @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .ot-bar { background: color-mix(in srgb, var(--ot-surface) 74%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) { .ot-bar { background: var(--ot-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media ${TURNED} {
   .ot-bar { height: calc(48px + ${SAFE}); }
   .ot-bar a { flex-direction: row; gap: 6px; }
