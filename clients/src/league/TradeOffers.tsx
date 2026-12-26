@@ -192,9 +192,14 @@ function Offer(props: { readonly offer: OfferOut; readonly state: OffersState })
           team={teamNumber(o.teamId)}
           name={o.label}
           right={
-            <Figure tone={toneOf(o.yourWeekly)} under="a week planned">
-              {signed(o.yourWeekly)}
-            </Figure>
+            // The number kept with an offer that wasn't judged left a player out.
+            [...o.gives, ...o.gets].some((p) => p.unrated === true) ? (
+              <span class="otl-team-sub">Not judged</span>
+            ) : (
+              <Figure tone={toneOf(o.yourWeekly)} under="a week planned">
+                {signed(o.yourWeekly)}
+              </Figure>
+            )
           }
         >
           <span class="otl-team-sub">

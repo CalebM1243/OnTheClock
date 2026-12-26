@@ -23,7 +23,7 @@ ${RESET_CSS}
 .ots-header .ots-logoline { margin: 0; display: flex; align-items: center; }
 ${BRAND_CSS}@media (max-width: 720px) {
   .ots-header .ots-logoline { flex: 1 1 0; min-width: 0; flex-wrap: wrap; row-gap: 0; }
-  .ots-header { padding-bottom: var(--ot-space-2); }
+  .ots-header { padding-bottom: var(--ot-space-2); min-height: 53px; box-sizing: border-box; }
 }
 /* A phone on its side: the page's head takes as little height as fingers allow. */
 @media ${SIDEWAYS} {
@@ -49,7 +49,7 @@ ${BRAND_CSS}@media (max-width: 720px) {
    contrast themes, where fills are dropped. A page never restyles this; it picks a
    variant below (tests/shared-pieces.test.ts). */
 .ots-card { background: var(--ot-surface); border: 1px solid transparent; border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); min-width: 0; box-sizing: border-box; }
-.ots-card, .ots-league, .ots-ready { box-shadow: var(--ot-card-shadow); }
+.ots-card, .ots-league { box-shadow: var(--ot-card-shadow); }
 .ots-card:is(.otl-leadcard, .otl-topcard, .otl-match) { box-shadow: var(--ot-lead-shadow); }
 .ots-card.otl-leadcard { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
 .ots-card.otl-topcard { background: linear-gradient(170deg, var(--ot-accent-bg), var(--ot-surface) 180px); }
@@ -227,13 +227,21 @@ button[data-busy="true"]::after { content: ""; position: absolute; inset: auto 0
 
 /** The "Your league" bar the draft prep pages share (see LeagueBar.tsx). */
 const LEAGUE_BAR = `
-.ots-league { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-2) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-3); }
-.ots-league-line { display: flex; align-items: center; gap: var(--ot-space-3); min-height: var(--ot-control); }
-.ots-league-line > div { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); }
-.ots-league-line strong { font-size: var(--ot-text-sm); color: var(--ot-muted); font-weight: 600; }
-.ots-league-line span { font-size: var(--ot-text-sm); color: var(--ot-text); min-width: 0; overflow-wrap: anywhere; }
+.ots-league { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-1) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.ots-league-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
+.ots-league-line > div { flex: 1 1 calc(110 * var(--ot-u)); min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-3); position: relative; }
+.ots-league-line strong { max-width: 100%; font-size: var(--ot-text-base); line-height: 1.35; font-weight: 700; color: var(--ot-text); overflow-wrap: anywhere; }
+.ots-league-set { min-width: 0; font-size: var(--ot-text-sm); line-height: 1.35; color: var(--ot-text-2); overflow-wrap: anywhere; }
+.ots-league-short { display: none; }
 .ots-league-line button { flex: none; }
-@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ots-league-line > div { position: relative; } .ots-league-line button { border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); } }
+.ots-todo { min-height: var(--ot-control); padding: 0; border: 0; background: none; color: var(--ot-text); font: 600 var(--ot-text-sm)/1 var(--ot-font); cursor: pointer; }
+.ots-todo span { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); white-space: nowrap; }
+.ots-todo[data-left="true"] span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ot-accent-mark); }
+.ots-todo:hover span, .ots-todo[aria-expanded="true"] span { background: var(--ot-line); }
+@media (forced-colors: active) { .ots-todo span { border: 1px solid; } .ots-todo[data-left="true"] span::before { forced-color-adjust: none; background: CanvasText; } }
+@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line { gap: 2px; } .ots-league-line > div { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } .ots-league-line .ot-btn { padding: 0 10px; border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); } .ots-league-set[data-short="true"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-league-short { display: block; } .ots-league > :not(.ots-league-line) { margin-right: var(--ot-space-2); } .ots-league-fill:last-child { margin-bottom: var(--ot-space-1); } .ots-card .ots-league { padding-left: 0; padding-right: 0; border: 0; background: none; } .ots-card .ots-league > :not(.ots-league-line) { margin-right: 0; } }
+.ots-league-form label[data-check="true"] select { border-color: var(--ot-accent-mark); }
+.ots-league-form label[data-check="true"]::after { content: "Check this"; font-size: var(--ot-text-xs); color: var(--ot-accent-text); }
 .ots-league-note { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
 .ots-league-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-weight: 600; }
@@ -243,11 +251,12 @@ const LEAGUE_BAR = `
 .ots-league-fill label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .ots-league-fill > .ot-btn { align-self: flex-start; max-width: 100%; }
 .ots-league-espn { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
-.ots-ready { border: 1px solid transparent; border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: 0 var(--ot-space-3); }
-.ots-ready summary { display: list-item; list-style-position: inside; min-height: var(--ot-control); padding: var(--ot-space-2) 0; cursor: pointer; font-size: var(--ot-text-sm); }
-.ots-ready-head { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); vertical-align: top; max-width: calc(100% - 1.6em); }
-.ots-ready summary strong { color: var(--ot-muted); font-weight: 600; }
-.ots-ready-head span { min-width: 0; overflow-wrap: anywhere; }
+.ots-ready { border-top: 1px solid var(--ot-line); padding: var(--ot-space-3) 0 var(--ot-space-1); font-size: var(--ot-text-sm); }
+.ots-ready p { margin: 0 0 var(--ot-space-2); }
+.ots-ready-date strong { margin-right: 6px; } .ots-ready-date span { color: var(--ot-text-2); }
+.ots-ready-fix { min-height: 24px; padding: 0 4px; margin: 0 -4px; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.ots-ready-text a, .ots-ready-fix { display: inline-block; padding-top: 4px; padding-bottom: 4px; margin-top: -4px; margin-bottom: -4px; min-height: 24px; box-sizing: border-box; }
+@media (pointer: coarse) { .ots-ready-text a, .ots-ready-fix { min-height: 44px; min-width: 44px; padding-top: 12px; padding-bottom: 12px; margin-top: -12px; margin-bottom: -12px; } .ots-ready li + li { margin-top: var(--ot-space-3); } }
 .ots-ready ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-ready li { display: flex; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
 .ots-ready-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 1.5em; color: var(--ot-muted); }
@@ -255,7 +264,6 @@ const LEAGUE_BAR = `
 .ots-ready-warn .ots-ready-mark { color: var(--ot-warn); }
 .ots-ready-text { min-width: 0; overflow-wrap: anywhere; }
 .ots-ready-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ots-ready > .ots-league-note { margin-bottom: var(--ot-space-2); }
 `;
 
 /** The tokens and the shared look, for the top of every dashboard page's styles. */

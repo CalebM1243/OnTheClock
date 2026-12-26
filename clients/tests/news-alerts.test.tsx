@@ -134,8 +134,8 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
 
 describe("alert wording", () => {
   it("says what the news costs or brings over the rest of the season", () => {
-    expect(stakeText(OUT_ALERT)).toBe("−24.6 pts over 6 weeks");
-    expect(stakeText(RISING)).toBe("+11.0 pts over 6 weeks");
+    expect(stakeText(OUT_ALERT)).toBe("−24.6 pts next 6 weeks");
+    expect(stakeText(RISING)).toBe("+11.0 pts next 6 weeks");
     expect(stakeText({ ...OUT_ALERT, weeks: 1 })).toBe("−24.6 pts this week");
     expect(stakeText({ ...OUT_ALERT, pointsAtStake: 0 })).toBe("No effect on your lineup");
   });
@@ -162,14 +162,12 @@ describe("alert wording", () => {
       "He's already on your bench. No free agent is worth a claim right now.",
     );
     expect(actionText({ ...OUT_ALERT, action: "watch" })).toMatch(/inactives/);
-    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false })).toMatch(/no change/);
+    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false })).toBe("");
     // He'd start if healthy, but the lineup shown benches him while he is in doubt.
     expect(actionText({ ...OUT_ALERT, action: "watch" }, true)).toMatch(
       /left out of your best lineup/,
     );
-    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, true)).toMatch(
-      /no change/,
-    );
+    expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, true)).toBe("");
     // Once the inactive list is out and he is still projected to play (issue #893): no "check".
     const settled = { ...OUT_ALERT, action: "watch" as const, inactivesOut: true };
     expect(actionText(settled)).toBe(
@@ -191,11 +189,11 @@ describe("alert wording", () => {
     expect(actionText({ ...bench, inSetLineup: true })).toBe(
       "He's in your lineup. See the Lineup tab.",
     );
-    expect(actionText({ ...bench, inSetLineup: false })).toMatch(/no change/);
+    expect(actionText({ ...bench, inSetLineup: false })).toBe("");
     expect(actionText({ ...bench, inSetLineup: null })).toBe("See the Lineup tab.");
     // An answer from a server that doesn't send it reads as before.
     const { inSetLineup: _sent, ...old } = bench;
-    expect(actionText(old as WaiverAlert)).toMatch(/no change/);
+    expect(actionText(old as WaiverAlert)).toBe("");
     expect(actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true })).toBe(
       "His game has started, so only the weeks after this one count.",
     );
@@ -241,7 +239,7 @@ describe("a rising player who adds nothing this week (issue #1196)", () => {
     );
   });
   it("never says 'this week' or 'later weeks' where it isn't true", () => {
-    expect(stakeText(rising({ weeks: 6 }))).toBe("Under 0.1 pts over 6 weeks");
+    expect(stakeText(rising({ weeks: 6 }))).toBe("Under 0.1 pts, next 6 weeks");
     expect(actionText(rising({ weeks: 6 }))).not.toContain("later weeks");
     expect(stakeText(rising({ pointsAtStake: 3, weeks: 1 }))).toBe("+3.0 pts this week");
   });

@@ -17,6 +17,8 @@ export const ALL_LEAGUES_CSS = `
 .ola-site { flex: none; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .ola-by { flex: none; display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; }
 .ola-by[data-set] { color: var(--ot-good); font-weight: 700; }
+/* The longer note wraps before the league's name is cut. */
+.ots-card .ola-head [data-behind="true"] { flex: 0 99999 auto; min-width: 9.5em; text-wrap: balance; }
 .ola-site b { color: var(--ot-good); font-weight: 700; }
 /* How a finished league ended: its room is kept while it is read. */
 .ola-end { min-height: 40px; }
@@ -32,6 +34,7 @@ export const ALL_LEAGUES_CSS = `
 .ola-line > span, .ola-detail { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.3; }
 .ola-line > span:first-child { white-space: normal; }
 .ola-detail b { color: var(--ot-bad); font-weight: 600; }
+.ola-who { white-space: normal; overflow-wrap: anywhere; }
 .ola-score { white-space: nowrap; color: var(--ot-text-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ola-chance { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; color: var(--ot-muted); font-size: var(--ot-text-xs); line-height: 1.2; }
 .ola-chance strong { font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-text); font-variant-numeric: tabular-nums; }
@@ -42,6 +45,8 @@ export const ALL_LEAGUES_CSS = `
 @media (forced-colors: active) { .ola-bar { border: 1px solid CanvasText; } .ola-bar i { forced-color-adjust: none; } }
 .ola-worth { flex: none; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ola-worth small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 600; }
+.ots-card .ola-news { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-card .ola-news[data-wait] > span { color: transparent; border-radius: var(--ot-radius-sm); background: var(--ot-waiting); }
 .ots-card .ola-quiet { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ola-again { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .ola-wait { display: flex; flex-direction: row; align-items: flex-start; gap: var(--ot-space-3); min-height: 100px; }

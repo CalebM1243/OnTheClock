@@ -7,7 +7,7 @@ import { useEffect } from "preact/hooks";
 import { SiteFooter } from "../ui/SiteNav";
 import { useProbeState } from "./account-probe";
 import { KeyForm } from "./KeyForm";
-import { PageHeader } from "./PageHeader";
+import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
 import { Skeleton } from "./Skeleton";
 
@@ -36,11 +36,7 @@ export function Locked(props: {
 
 const WORDS = {
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
-  board: [
-    "Tier list",
-    "Sign in to see your tiers",
-    "Every player ranked for your league's scoring.",
-  ],
+  board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
   rewind: [
     "Past draft",
@@ -52,6 +48,11 @@ const WORDS = {
     "How it did",
     "Sign in to see how it did",
     "What the advice would have done in past drafts.",
+  ],
+  strategies: [
+    "Draft strategies",
+    "Sign in to see which strategies work",
+    "Well-known plans, tested against the advice.",
   ],
   account: [
     "Account",
@@ -88,7 +89,7 @@ export function SignInPage(props: {
   return (
     <div class="ots-frame">
       <PageHeader page={props.page} heading={null} />
-      <PageTitle>{title}</PageTitle>
+      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}

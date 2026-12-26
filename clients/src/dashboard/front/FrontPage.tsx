@@ -4,10 +4,12 @@
  * It makes no claim about winning: the only result it may name is in the results wording.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Brand, BRAND_CSS } from "../../site/Brand";
 import { googleStartHref, probeAccount, type AccountProbe } from "../../site/account-probe";
+import { openedInApp } from "../../site/in-app";
+import { BrowserFirst } from "../../ui/BrowserFirst";
 import { Clip } from "./Clip";
 import { signInWords } from "./sign-in-words";
 
@@ -332,9 +334,11 @@ function SignIn(props: {
   }
   return (
     <>
-      <a class="otf-primary" href={googleStartHref("/app/")}>
-        {props.words.button}
-      </a>
+      <BrowserFirst href={googleStartHref("/app/")}>
+        <a class="otf-primary" href={googleStartHref("/app/")}>
+          {props.words.button}
+        </a>
+      </BrowserFirst>
       {props.free === true ? (
         <p class="otf-free">
           {FREE}
@@ -344,6 +348,59 @@ function SignIn(props: {
         <p class="otf-note">{props.words.note}</p>
       )}
     </>
+  );
+}
+
+/** The site's menu, as on every other page: the menu's "Draft" leads here when nothing is saved,
+ * so the way on has to be at the top. Its links are repeated here (a test compares them with
+ * ui/SiteNav.tsx): sharing that module would add to the download of every other page. */
+export const MENU: readonly (readonly [href: string, label: string])[] = [
+  ["/app/league/", "League"],
+  ["/app/", "Draft"],
+  ["/app/board/", "Prep"],
+  ["/app/stats/", "Results"],
+  ["/app/guide/", "Guide"],
+  ["/app/account/", "Account"],
+];
+
+function Menu(): JSX.Element {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    // As on the other pages: Escape closes the list and puts focus back on the button.
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <header class="otf-top">
+      <p class="otf-brand">
+        <Brand at="front" />
+      </p>
+      <nav class="otf-menu" aria-label="Handcuff pages">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="otf-menu-list"
+          ref={button}
+          onClick={() => setOpen(!open)}
+        >
+          Menu
+        </button>
+        <div id="otf-menu-list" class={open ? "is-open" : undefined}>
+          {MENU.map(([href, label]) => (
+            <a key={href} href={href} aria-current={href === "/app/" ? "page" : undefined}>
+              {label}
+            </a>
+          ))}
+        </div>
+      </nav>
+    </header>
   );
 }
 
@@ -360,10 +417,8 @@ export function FrontPage(props: {
   const words = signInWords(account === null ? null : account.signup);
   return (
     <div class="otf">
+      <Menu />
       <div class="otf-intro">
-        <p class="otf-brand">
-          <Brand at="front" />
-        </p>
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
@@ -383,7 +438,10 @@ export function FrontPage(props: {
         )}
         <a
           class="otf-secondary"
-          href={googleOffered ? googleStartHref("/app/practice/") : "practice/"}
+          href={
+            // Inside another app Google's page is a dead end: Practice says so itself.
+            googleOffered && !openedInApp() ? googleStartHref("/app/practice/") : "practice/"
+          }
         >
           Try a practice draft
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
@@ -411,6 +469,7 @@ export function FrontPage(props: {
           <a href="privacy/">Privacy</a>
           <a href="terms/">Terms</a>
           <a href="privacy/#contact">Contact</a>
+          <a href="problem/?from=front">Report a problem</a>
         </nav>
       </div>
     </div>
@@ -452,6 +511,15 @@ export function Front(props: {
 export const FRONT_CSS = `${BRAND_CSS}
 .otf { width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 22px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
 .otf p, .otf ul { margin: 0; }
+.otf-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
+.otf-menu { display: contents; }
+.otf-menu button { min-width: 44px; min-height: 44px; padding: 0 14px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; }
+.otf-menu div { display: none; flex-basis: 100%; flex-direction: column; }
+.otf-menu div.is-open { display: flex; }
+.otf-menu a { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; font-weight: 500; }
+.otf-menu a[aria-current="page"] { color: var(--ot-text); background: var(--ot-raised); font-weight: 650; box-shadow: inset 0 -2px 0 var(--ot-accent-mark); }
+@media (forced-colors: active) { .otf-menu a[aria-current="page"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+@media (min-width: 721px) { .otf-menu { display: block; } .otf-menu button { display: none; } .otf-menu div { display: flex; flex-direction: row; gap: 2px; } }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
 .otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; }
 /* Amber light from the top corner, the headline in the app's own type, the 69% the one big figure. */
@@ -535,14 +603,15 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
   .otf-more li:last-child { grid-column: 1 / -1; }
 }
 @media (min-width: 900px) {
-  .otf { max-width: 1120px; display: grid; grid-template-columns: 1fr 390px; column-gap: 72px; row-gap: 28px; grid-template-rows: auto 1fr; align-content: start; align-self: flex-start; padding: 64px 32px 56px; }
+  .otf { max-width: 1120px; display: grid; grid-template-columns: 1fr 390px; column-gap: 72px; row-gap: 28px; grid-template-rows: auto auto 1fr; align-content: start; align-self: flex-start; padding: 64px 32px 56px; }
   .otf > * { order: 0; }
-  .otf-intro { grid-column: 1; grid-row: 1; }
+  .otf-top { grid-column: 1 / -1; grid-row: 1; }
+  .otf-intro { grid-column: 1; grid-row: 2; }
   .otf h1 { font-size: var(--ot-text-giant); }
   .otf-lede { font-size: var(--ot-text-lg); max-width: 520px; }
   .otf-intro { gap: 16px; }
-  .otf-shot { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; align-self: start; }
-  .otf-actions { grid-column: 1; grid-row: 2; flex-direction: row; align-self: start; margin-top: -12px; }
+  .otf-shot { grid-column: 2; grid-row: 2 / span 2; margin-top: 0; align-self: start; }
+  .otf-actions { grid-column: 1; grid-row: 3; flex-direction: row; align-self: start; margin-top: -12px; }
   .otf-actions > a { flex: 1; }
   .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot { grid-column: 1 / -1; }
   .otf-result { padding: 28px 32px 20px; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 72px; row-gap: 12px; align-items: center; }

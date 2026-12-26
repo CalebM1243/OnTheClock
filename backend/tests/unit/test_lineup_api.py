@@ -16,6 +16,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.api.lineup import lineup_out
+from ontheclock.api.listed import with_names
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -375,6 +376,23 @@ def test_the_lineup_route_says_so_after_the_last_week(league: FakeSleeperAPI) ->
 
 
 @pytest.mark.parametrize("tab", ["lineup", "trade-league"])
+@pytest.mark.parametrize(("chopped", "over"), [(15, True), (17, False)])
+def test_a_decided_guillotine_league_is_over_for_its_winner(
+    league: FakeSleeperAPI, tab: str, chopped: int, over: bool
+) -> None:
+    """The only other team went out in week 15 (or hasn't: Sleeper's stamp is ahead)."""
+    body = league.responses[f"/league/{LEAGUE}"]
+    body["settings"] = {**body["settings"], "type": 3, "playoff_week_start": 0}
+    for roster in league.responses[f"/league/{LEAGUE}/rosters"]:
+        if roster["roster_id"] != 1:
+            roster["settings"] = {**roster.get("settings", {}), "eliminated": chopped}
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 16}
+    with _api() as api:
+        answer = api.get(f"{ROUTE}/{tab}", params={"user": "me_user"})
+    assert ("season ended after week 15" in answer.text) is over
+
+
+@pytest.mark.parametrize("tab", ["lineup", "trade-league"])
 @pytest.mark.parametrize(
     ("change", "over"),
     [
@@ -393,3 +411,18 @@ def test_the_lineup_and_trade_tabs_call_a_finished_sleeper_league_over(
     with _api() as api:
         answer = api.get(f"{ROUTE}/{tab}", params={"user": "me_user"})
     assert ("season ended after week 15" in answer.text) is over
+
+
+def test_espn_answers_are_not_named_from_sleepers_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``with_names`` matches Sleeper's ids, which ESPN's overlap."""
+
+    def by_nobody(answer: object, listed: object) -> object:
+        assert not listed, "an ESPN answer was named by Sleeper's ids"
+        return with_names(answer, {})
+
+    monkeypatch.setattr("ontheclock.api.lineup.with_names", by_nobody)
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.post(f"{route}/waivers", content=json.dumps(_espn())).status_code == 200
+        assert api.get(f"{route}/lineup").status_code == 200
+        assert api.get(f"{route}/lineup/matchup").status_code == 200
