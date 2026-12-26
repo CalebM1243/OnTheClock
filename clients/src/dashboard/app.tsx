@@ -261,6 +261,13 @@ function Who(props: {
   return <TokenField token={props.token} onInput={props.onToken} />;
 }
 
+/** Whether the page has something to say about who is here. Someone signed in with Google is
+ * named on Account, which has the way out too (#1832): here only when a sign-out didn't reach
+ * the server. A key in use, a session without Google, and the ways to sign in always show. */
+export function saysWho(account: Account | null | undefined): boolean {
+  return !(account?.signedIn === true && account.google) || account.stillIn === true;
+}
+
 /** Where to go from here, under the form: the rest of the site is in the menu and footer. */
 function PageLinks(): JSX.Element {
   // Before a draft and after a season there is no week to speak of (issue #1618).
@@ -296,9 +303,9 @@ function Place(props: {
   readonly at: "top" | "foot";
   readonly away: boolean;
   readonly quiet?: boolean;
-  readonly children: JSX.Element;
+  readonly children: JSX.Element | null;
 }): JSX.Element | null {
-  if ((props.at === "foot") !== props.away) return null;
+  if ((props.at === "foot") !== props.away || props.children === null) return null;
   return props.quiet === true ? <div class="otd-who-foot">{props.children}</div> : props.children;
 }
 
@@ -312,6 +319,8 @@ function EspnDraftsFor(props: {
   readonly token: string;
   readonly signedIn: boolean;
   readonly league: LeagueKind;
+  /** A Sleeper league is the chosen one. */
+  readonly quiet: boolean;
 }): JSX.Element {
   const { setup, signedIn } = props;
   const typed = props.token.trim();
@@ -323,6 +332,7 @@ function EspnDraftsFor(props: {
       read={setup.readFeeds}
       onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
       league={props.league}
+      quiet={props.quiet}
     />
   );
 }
@@ -437,11 +447,19 @@ function Setup(props: SetupProps): JSX.Element {
   const league = useLeagueKind(props.storage);
   const night = useNight(props, { sent, signedIn, setDraft });
   const sleeper = isSleeper(league, props);
-  const espn = <EspnDraftsFor setup={props} token={token} signedIn={signedIn} league={league} />;
+  const espn = (
+    <EspnDraftsFor
+      setup={props}
+      token={token}
+      signedIn={signedIn}
+      league={league}
+      quiet={sleeper}
+    />
+  );
   // A device with a way in has the sign-in at the foot; a key turned away brings it back up.
   const known = signedIn || props.remembered.token.trim() !== "";
   const placed = known && problem?.message !== SIGN_IN_FIRST_TO_FOLLOW.message;
-  const who = (
+  const who = !saysWho(props.account) ? null : (
     <Who
       account={props.account}
       storage={props.storage}
@@ -517,7 +535,7 @@ function Lead(props: {
   readonly night: DraftNight;
   readonly setup: SetupProps;
   readonly espn: JSX.Element;
-  readonly who: JSX.Element;
+  readonly who: JSX.Element | null;
   readonly placed: boolean;
   /** Something in the link box has to be seen. */
   readonly show: boolean;

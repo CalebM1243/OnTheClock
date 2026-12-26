@@ -25,7 +25,7 @@ from ontheclock.alerts_push.cover import cover_for
 from ontheclock.alerts_push.names import A_PLAYER, player_name
 from ontheclock.alerts_push.store import Told
 from ontheclock.alerts_push.sunday import EARLIEST_KICKOFF
-from ontheclock.alerts_push.words import NOBODY_TO_FILL, PICKUP, THEN_START
+from ontheclock.alerts_push.words import NOBODY_TO_FILL, PICKUP, THEN_START, stop
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove
 from ontheclock.lineups.advice import (
     BENCH_DEFENDERS_NAMED,
@@ -133,7 +133,7 @@ class _Week:
         if move is None:
             return f"{line}.", False
         self._named.add(move.add.player_id)
-        text = f"{line}{PICKUP}{player_name(move.add)}."
+        text = stop(f"{line}{PICKUP}{player_name(move.add)}")
         self.adds[text] = move.add.player_id
         return text, True
 

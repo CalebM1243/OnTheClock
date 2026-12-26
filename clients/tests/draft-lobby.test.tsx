@@ -163,7 +163,7 @@ describe("the card about the next draft", () => {
     const { followed } = open([league({ draftStart: start })], 3);
     const button = await main();
     expect(screen.getByRole("heading", { name: "Sunday Lights" })).toBeTruthy();
-    expect(figure()).toBe("14 days");
+    expect(figure()).toBe("Draft in 14 days");
     expect(screen.getByText(/^Starts Wed, Sep 8, 12:00 PM/)).toBeTruthy();
     expect(document.querySelector(".otd-spot")?.textContent).toBe("You pick 3rd of 12");
     fireEvent.click(button);
@@ -173,7 +173,7 @@ describe("the card about the next draft", () => {
   it("says today for a draft later today", async () => {
     open([league({ draftStart: NOW + 3 * HOUR })], 3);
     await main();
-    expect(figure()).toBe("3 h 0 min");
+    expect(figure()).toBe("Draft in 3 h 0 min");
     expect(screen.getByText(/^Starts today, 3:00 PM/)).toBeTruthy();
   });
 
@@ -240,7 +240,7 @@ describe("the card about the next draft", () => {
     const loadDay = vi.fn(day);
     open([], 7, { storage: store, loadDay });
     await main();
-    expect(figure()).toBe("2 days");
+    expect(figure()).toBe("Draft in 2 days");
     expect(loadDay).toHaveBeenCalledTimes(1);
     cleanup();
     loadDay.mockClear();

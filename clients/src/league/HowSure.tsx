@@ -26,7 +26,7 @@ export function howSureText(what: Sureness): string {
     return "How sure: estimates only.";
   }
   if (what.platform === "espn" || what.platform === "yahoo") {
-    return `How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ${siteName(what.platform)} leagues.`;
+    return `How sure: the same method gained about 0.7 points a week on Sleeper leagues. Not tested on ${siteName(what.platform)} leagues.`;
   }
-  return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
+  return "How sure: tested. About +0.7 points a week against competitive managers, if you check before every kickoff.";
 }

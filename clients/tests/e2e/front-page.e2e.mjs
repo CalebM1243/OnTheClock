@@ -403,7 +403,8 @@ async function main() {
             signedIn,
         );
         await run.page.getByRole("button", { name: "Follow the draft" }).waitFor();
-        await run.page.getByText("Signed in as").waitFor();
+        // The page names nobody when signed in with Google (Account does, #1832).
+        await run.page.getByRole("link", { name: "Get ready for a draft" }).waitFor();
         check(
             (await run.page.title()) === "Handcuff" &&
                 (await run.page

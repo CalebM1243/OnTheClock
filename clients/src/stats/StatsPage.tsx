@@ -787,9 +787,9 @@ function HowWeTested(props: { readonly board: Scoreboard }): JSX.Element {
           </li>
         )}
         <li>
-          Lineups: on past Sleeper leagues, checking before every kickoff gained about 0.9 points a
-          week over managers who check often; about half that with ESPN's lineup spots. It needs you
-          to act on the messages.
+          Lineups: on past Sleeper leagues, checking before every kickoff gained about 0.7 points a
+          week over managers who check often; about 0.5 with ESPN's lineup spots. It needs you to
+          act on the messages.
         </li>
         <li>
           Waivers and trades are suggestions. They are not shown to beat active managers. Nothing
