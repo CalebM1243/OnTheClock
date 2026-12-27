@@ -28,6 +28,8 @@ import type { TextStore } from "../dashboard/remembered";
 import { cloneElement, type ComponentChildren, type JSX } from "preact";
 import { Tap } from "../player/Tap";
 import { FindPlayer } from "./FindPlayer";
+import { DropChoices, DropsLeague } from "./DropChoices";
+import type { Asking } from "./find-player";
 import { FreePlayers } from "./FreePlayers";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
@@ -507,6 +509,7 @@ function MovesSection(props: {
                   mark={moveJob(move).mark}
                   what={pickupMove(move, advice, props.now).first.text}
                 />
+                {i === 0 && <OtherDrops move={move} advice={advice} />}
               </li>
             ))}
           </ol>
@@ -519,6 +522,27 @@ function MovesSection(props: {
       {props.children}
     </section>
   );
+}
+
+/** The league the free players card was given, or null where it isn't that card. */
+function leagueOf(card: JSX.Element | undefined): Asking | null {
+  const given = card?.props as Partial<Asking> | undefined;
+  return typeof given?.fetch === "function" && typeof given.leagueId === "string"
+    ? (given as Asking)
+    : null;
+}
+
+/** "Drop someone else" under the first move, whose number is the one the list starts from
+ * (a later move is priced after the moves before it, which the list doesn't know). Not
+ * while the team is over its roster limit, where the page's drops come first. */
+function OtherDrops(props: {
+  readonly move: WaiverMove;
+  readonly advice: WaiverAdvice;
+}): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  const { move, advice } = props;
+  if (league === null || move.drop === null || advice.overRoster) return null;
+  return <DropChoices {...league} add={move.add} brief />;
 }
 
 /** The moves card's title; a league with pickups switched off is told so (issue #1565). */
@@ -704,10 +728,13 @@ export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Elemen
   const league = outOf(props.advice.guillotine);
   if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
   return (
-    <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
-      {/* The card over the limit has the button to the site already. */}
-      <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
-    </AfterDrop>
+    // The free players card knows the league: the first move asks about its drops with it.
+    <DropsLeague.Provider value={leagueOf(props.free)}>
+      <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
+        {/* The card over the limit has the button to the site already. */}
+        <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
+      </AfterDrop>
+    </DropsLeague.Provider>
   );
 }
 

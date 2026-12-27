@@ -3,7 +3,8 @@
  * position or the best of one, each with his points this week and what adding him would do
  * for the person's team (the Waivers page's own gain and drop, from `/free`). It is read
  * with the page, so the page's height is settled once its answers are in, and again for
- * each position asked for.
+ * each position asked for. Under a player someone would have to go for, "Drop someone
+ * else" prices every other drop.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -11,8 +12,9 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
 import { ProblemRow } from "../site/Problem";
 import { about, asShown, shownPoints } from "./counted";
+import { DropChoices } from "./DropChoices";
 import type { Asking } from "./find-player";
-import { loadFree, type FreePosition, type FreeRead } from "./free-load";
+import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { howToAdd } from "./move-row";
 import { Half, PlayerRow, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
@@ -66,9 +68,12 @@ function Row(props: {
   readonly row: FreePlayerOut;
   readonly weeks: number;
   readonly suggested: boolean;
+  readonly asking: Asking;
 }): JSX.Element {
   const { row } = props;
   const player = asShown(row.player);
+  // Someone has to go and the pickup helps: the person may rather drop another player.
+  const choose = row.drop !== null && row.gain !== null && row.gain >= HELPS;
   return (
     <li class="otl-advice otl-row">
       <PlayerRow
@@ -78,6 +83,7 @@ function Row(props: {
         points={shownPoints(player).toFixed(1)}
         span="pts this week"
       />
+      {choose && <DropChoices {...props.asking} add={row.player} />}
     </li>
   );
 }
@@ -92,7 +98,7 @@ function useFree(asking: Asking, position: FreePosition | null) {
     if (asked.current.has(key)) return;
     asked.current.add(key);
     let live = true;
-    void loadFree(asking, position).then((read) => {
+    void loadFreeKept(asking, position).then((read) => {
       if (live) setReads((before) => new Map(before).set(key, read));
       else asked.current.delete(key);
     });
@@ -110,7 +116,12 @@ function useFree(asking: Asking, position: FreePosition | null) {
     });
     setAttempt((n) => n + 1);
   };
-  return { read: reads.get(key) ?? null, first: reads.get(ALL) ?? null, again };
+  // Until this card's own read is back, the list as it was read earlier on this visit.
+  return {
+    read: reads.get(key) ?? keptFree(asking, position),
+    first: reads.get(ALL) ?? keptFree(asking, null),
+    again,
+  };
 }
 
 /** The positions to offer: all six until the first answer says which have anyone free. */
@@ -168,6 +179,7 @@ export function FreePlayers(
                         key={row.player.playerId}
                         row={row}
                         weeks={read.answer.weeks}
+                        asking={props}
                         suggested={props.suggested?.has(row.player.playerId) === true}
                       />
                     ))}

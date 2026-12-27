@@ -9,12 +9,13 @@ import type {
   WaiverPlayer,
 } from "../src/core/api.gen";
 import { freeLead, FreePlayers, freeWorth } from "../src/league/FreePlayers";
-import { freePath, loadFree } from "../src/league/free-load";
+import { forgetFree, freePath, keptFree, loadFree, loadFreeKept } from "../src/league/free-load";
 import type { LeagueFetch } from "../src/league/load";
 import { AdviceView } from "../src/league/Waivers";
 
 afterEach(() => {
   cleanup();
+  forgetFree();
   vi.unstubAllGlobals();
 });
 
@@ -364,6 +365,74 @@ describe("the card", () => {
     expect(live.getAttribute("aria-busy")).toBe("true");
     await settled();
     expect(live.getAttribute("aria-busy")).toBe("false");
+  });
+});
+
+describe("leaving the tab and coming back", () => {
+  const address = "/free?user=Me_1";
+
+  it("shows the list at once, as it was read, and reads it again", async () => {
+    const before = card({ [address]: reply(200, answer()) });
+    await settled();
+    before.unmount();
+    const newer = answer({ players: [row("Kenny Gainwell"), row("Tank Bigsby")] });
+    const back = card({ [address]: reply(200, newer) });
+    // No empty card that grows under the reader: the rows are there before the answer.
+    expect(back.queryByText("Reading the free players…")).toBeNull();
+    expect(back.rows().join()).toContain("Kenny Gainwell");
+    expect(back.asked).toHaveLength(1);
+    await settled();
+    expect(back.rows().join()).toContain("Tank Bigsby");
+  });
+
+  it("keeps the list it had when the second read is lost", async () => {
+    const before = card({ [address]: reply(200, answer()) });
+    await settled();
+    before.unmount();
+    const back = card({ [address]: reply(503, null) });
+    await settled();
+    expect(back.rows().join()).toContain("Kenny Gainwell");
+    expect(back.queryByText(/The free players didn't load/)).toBeNull();
+  });
+
+  it("keeps each position's list apart, and each league's", async () => {
+    const backs = answer({ position: "RB", players: [row("Tank Bigsby")] });
+    const before = card({ [address]: reply(200, answer()), "position=RB": reply(200, backs) });
+    await settled();
+    fireEvent.click(before.tab("RB"));
+    await settled();
+    before.unmount();
+    const back = card({});
+    expect(back.rows().join()).toContain("Kenny Gainwell");
+    expect(back.rows().join()).not.toContain("Tank Bigsby");
+    fireEvent.click(back.tab("RB"));
+    expect(back.rows().join()).toContain("Tank Bigsby");
+    back.unmount();
+    // ESPN's league 12 is another league: nothing kept for it.
+    const other = card({}, "espn");
+    expect(other.getByText("Reading the free players…")).toBeTruthy();
+  });
+
+  it("a lost first read is not kept, and forgetting empties the memory", async () => {
+    const asking = {
+      fetch: (() => Promise.resolve(reply(503, null))) as unknown as LeagueFetch,
+      serverUrl: "https://s",
+      token: "",
+      leagueId: "12",
+      platform: "sleeper" as const,
+      username: "Me_1",
+    };
+    expect((await loadFreeKept(asking, null)).kind).toBe("failed");
+    expect(keptFree(asking, null)).toBeNull();
+    const good = {
+      ...asking,
+      fetch: (() => Promise.resolve(reply(200, answer()))) as unknown as LeagueFetch,
+    };
+    expect((await loadFreeKept(good, null)).kind).toBe("ok");
+    expect(keptFree(asking, null)?.kind).toBe("ok");
+    expect(keptFree(asking, "RB")).toBeNull();
+    forgetFree();
+    expect(keptFree(asking, null)).toBeNull();
   });
 });
 

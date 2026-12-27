@@ -46,3 +46,29 @@ export async function loadFree(asking: Asking, position: FreePosition | null): P
   if (got.kind === "ok" || got.kind === "failed") return got;
   return { kind: "failed", message: got.kind === "needs-key" ? undefined : got.message };
 }
+
+/** The lists already read on this visit, by address: going to another tab and back shows
+ * the list at once instead of an empty card that grows under the reader's thumb. */
+const kept = new Map<string, FreeRead>();
+const keptKey = (asking: Asking, position: FreePosition | null): string =>
+  `${asking.serverUrl}${freePath(asking, position)}`;
+
+/** The list as last read on this visit, or null. */
+export function keptFree(asking: Asking, position: FreePosition | null): FreeRead | null {
+  return kept.get(keptKey(asking, position)) ?? null;
+}
+
+/** Reads the list and keeps a good answer; a lost read never replaces a kept one. */
+export async function loadFreeKept(
+  asking: Asking,
+  position: FreePosition | null,
+): Promise<FreeRead> {
+  const read = await loadFree(asking, position);
+  if (read.kind === "ok") kept.set(keptKey(asking, position), read);
+  return read.kind === "ok" ? read : (keptFree(asking, position) ?? read);
+}
+
+/** Forgets every kept list (tests start clean). */
+export function forgetFree(): void {
+  kept.clear();
+}

@@ -2883,6 +2883,100 @@
     "title": "DraftsOut",
     "type": "object"
    },
+   "DropChoiceOut": {
+    "additionalProperties": false,
+    "properties": {
+     "gain": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gain"
+     },
+     "pages": {
+      "title": "Pages",
+      "type": "boolean"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "player",
+     "gain",
+     "reason",
+     "pages"
+    ],
+    "title": "DropChoiceOut",
+    "type": "object"
+   },
+   "DropChoicesAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "choices": {
+      "items": {
+       "$ref": "#/components/schemas/DropChoiceOut"
+      },
+      "title": "Choices",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "reasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Reasons",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "add",
+     "week",
+     "weeks",
+     "reasons",
+     "choices",
+     "projectionsAt"
+    ],
+    "title": "DropChoicesAnswer",
+    "type": "object"
+   },
    "DropRegretOut": {
     "additionalProperties": false,
     "properties": {
@@ -18286,6 +18380,61 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/drops": {
+   "get": {
+    "description": "As :func:`sleeper_drops`, for a league the extension read on ESPN.",
+    "operationId": "espn_drops_api_v1_espn_leagues__league_id__drops_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DropChoicesAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Drops",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/free": {
    "get": {
     "description": "As :func:`sleeper_free`, for a league the extension read on ESPN.",
@@ -21349,6 +21498,73 @@
     "summary": "Sleeper Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/drops": {
+   "get": {
+    "description": "What adding ``add`` is worth to this team with each player of its roster dropped in\nturn, priced as the Waivers page prices a move; those who can't be dropped say why.",
+    "operationId": "sleeper_drops_api_v1_sleeper_leagues__league_id__drops_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "add",
+      "required": true,
+      "schema": {
+       "maxLength": 80,
+       "minLength": 1,
+       "title": "Add",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DropChoicesAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Drops",
+    "tags": [
+     "waivers"
     ]
    }
   },

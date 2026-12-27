@@ -18,6 +18,22 @@ export const FIND_CSS = `
 .otl-free-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .otl-free-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-free [aria-busy="true"] { min-height: 120px; }
+/* A lost read stands as tall as the wait for it did: the page under it doesn't move. */
+.otl-free [aria-busy="true"], .otl-free > [aria-live]:has(> .ots-problem-row) { display: flow-root; min-height: 120px; }
+.otl-free .otl-drops-box [aria-busy="true"] { min-height: 44px; }
+.otl-drops-box { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: stretch; }
+.otl-drops-open { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.otl-drops-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.otl-drops-lead { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-drops { list-style: none; margin: 0; padding: 0; }
+.otl-drop { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 44px; padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); }
+.otl-drop-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.25; }
+.otl-drop-who strong { font-weight: 650; overflow-wrap: anywhere; }
+.otl-drop[data-cant] strong { color: var(--ot-muted); }
+.otl-drop-ours { color: var(--ot-text); font-weight: 600; }
+.otl-drop-gain { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-drop-gain[data-tone="up"] { color: var(--ot-gain); }
+.otl-drop-gain[data-tone="down"] { color: var(--ot-loss); }
+.otl-drop-unit { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
 .otl-find-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;

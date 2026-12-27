@@ -520,6 +520,22 @@ export interface DraftsOut {
   readonly draftReminders: boolean;
 }
 
+export interface DropChoiceOut {
+  readonly gain: number | null;
+  readonly pages: boolean;
+  readonly player: WaiverPlayer;
+  readonly reason: string | null;
+}
+
+export interface DropChoicesAnswer {
+  readonly add: WaiverPlayer;
+  readonly choices: readonly DropChoiceOut[];
+  readonly projectionsAt: string | null;
+  readonly reasons: readonly string[];
+  readonly week: number;
+  readonly weeks: number;
+}
+
 export interface DropRegretOut {
   readonly player: string;
   readonly points: number;
