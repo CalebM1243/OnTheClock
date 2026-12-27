@@ -1458,6 +1458,28 @@ export interface MyReports {
   readonly reports: readonly MyReport[];
 }
 
+export interface NflGameOut {
+  readonly away: string;
+  readonly awayRecord: string | null;
+  readonly awayScore: number | null;
+  readonly ball: string | null;
+  readonly channel: string | null;
+  readonly home: string;
+  readonly homeRecord: string | null;
+  readonly homeScore: number | null;
+  readonly kickoff: string | null;
+  readonly redZone: boolean;
+  readonly state: "before" | "on" | "over" | "postponed" | "canceled";
+  readonly time: string | null;
+}
+
+export interface NflGamesOut {
+  readonly asOf: string | null;
+  readonly games: readonly NflGameOut[];
+  readonly scores: boolean;
+  readonly week: number | null;
+}
+
 export interface NoteIn {
   readonly note: string;
   readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;

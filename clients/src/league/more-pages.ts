@@ -4,6 +4,7 @@ import { draftTab } from "./draft-tab";
 import { historyTab } from "./LeagueHistory";
 import { luckTab } from "./LuckTab";
 import type { MoreId } from "./more-meta";
+import { nflTab } from "./NflGames";
 import { managersTab, movesTab, recapTab } from "./MovesPanel";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
@@ -17,6 +18,7 @@ import { whatifTab } from "./WhatIfTab";
 import { whosLeftTab } from "./WhosLeft";
 
 export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
+  nfl: nflTab,
   who: whosLeftTab,
   standings: standingsTab,
   odds: oddsTab,

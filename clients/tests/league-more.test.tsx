@@ -51,6 +51,7 @@ describe("the League page's buttons and the More list", () => {
         "luck",
         "managers",
         "moves",
+        "nfl-games",
         "odds",
         "power",
         "recap",
@@ -78,7 +79,7 @@ describe("the League page's buttons and the More list", () => {
     for (const gone of ["odds", "power", "luck", "rivalries", "whatif"]) {
       expect(guillotine).not.toContain(gone);
     }
-    expect(moreGroups(null).map((g) => g.title)).toEqual(["Looking back"]);
+    expect(moreGroups(null).map((g) => g.title)).toEqual(["This week", "Looking back"]);
     expect(moreGroups("usual")).toBe(MORE_GROUPS);
     expect(
       [...MAIN_TABS.map((t) => t.id), ...underMore, "whos-left", "dynasty-roster"].sort(),
@@ -87,8 +88,8 @@ describe("the League page's buttons and the More list", () => {
     for (const tab of MAIN_TABS) expect(isMoreTab(tab.id)).toBe(false);
   });
 
-  it("gives every page under More a one-line description, in two named groups", () => {
-    expect(MORE_GROUPS.map((g) => g.title)).toEqual(["The race", "Looking back"]);
+  it("gives every page under More a one-line description, in three named groups", () => {
+    expect(MORE_GROUPS.map((g) => g.title)).toEqual(["This week", "The race", "Looking back"]);
     for (const { items } of MORE_GROUPS) {
       for (const { about } of items) {
         expect(about.length).toBeGreaterThan(15);
@@ -113,7 +114,7 @@ describe("the League page's buttons and the More list", () => {
     const list = screen.getByRole("region", { name: "More" });
     expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
     expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
-    expect(within(list).getAllByRole("button")).toHaveLength(13);
+    expect(within(list).getAllByRole("button")).toHaveLength(14);
     const luck = within(list).getByRole("button", { name: "Luck" });
     expect(luck.textContent).toContain("Wins that luck gave or took");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");

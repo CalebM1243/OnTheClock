@@ -1,0 +1,195 @@
+/**
+ * "NFL games" (issue #2035): every game of the week with its score and channel, and my
+ * starters and my opponent's in each. Under More. The scores have no league in them; the
+ * players are those of the lineup answers This week already reads.
+ */
+import type { JSX } from "preact";
+
+import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
+import { shortName } from "../core/short-name";
+import { Tap } from "../player/Tap";
+import { ProblemRow } from "../site/Problem";
+import { logoUrl } from "../ui/PlayerPic";
+import { loadBoth, type LoadedBoth } from "./both-load";
+import { Freshness, useLiveRead } from "./keep-current";
+import { Loading } from "./Loading";
+import { chosenLeague } from "./load";
+import { MORE } from "./more-meta";
+import { NeedsKey } from "./NeedsKey";
+import { useChosenLeague } from "./Moves";
+import { loadNflGames, type LoadedNfl } from "./nfl-load";
+import { inGame, NOBODY, sidesOf, type Sides } from "./nfl-mine";
+import { askAgainIn, grouped, stateWords, winnerOf } from "./nfl-words";
+import { NFL_CSS } from "./nfl.styles";
+import { PicturesFrom } from "./pics";
+import type { LeagueTab, TabProps } from "./types";
+import { useWeekLineup } from "./use-week-lineup";
+
+/** Whose players are where. Nothing while no league is chosen or its answers aren't here:
+ * the games stand without them. */
+function useSides(props: TabProps, week: number | null): Sides {
+  const chosen = useChosenLeague(props);
+  const leagueId = typeof chosen === "string" ? chosen : "";
+  const { fetch, serverUrl, token, platform, storage, now } = props;
+  const username = chosenLeague(storage, platform)?.username ?? undefined;
+  const asking = { fetch, serverUrl, token, platform, leagueId, username, onKey: props.onKey };
+  const read = useWeekLineup(asking, props, leagueId !== "");
+  const lineup = read.loaded?.kind === "ok" ? read.loaded.lineup : null;
+  const paired = lineup !== null && lineup.opponent !== null && !lineup.survive;
+  const both = useLiveRead<LoadedBoth>({
+    key: paired ? [serverUrl, token, platform, leagueId, "both"].join("\u0000") : null,
+    read: () => loadBoth(fetch, serverUrl, token, platform, leagueId, username ?? null),
+    now,
+    pull: false,
+  });
+  // Another week's players belong to other games.
+  if (lineup === null || lineup.week !== week) return NOBODY;
+  return sidesOf(both.loaded?.kind === "ok" ? both.loaded.both : null, lineup);
+}
+
+function Club(props: { readonly game: NflGameOut; readonly side: "away" | "home" }): JSX.Element {
+  const { game, side } = props;
+  const team = game[side];
+  const score = side === "away" ? game.awayScore : game.homeScore;
+  const record = side === "away" ? game.awayRecord : game.homeRecord;
+  const winner = winnerOf(game);
+  const logo = logoUrl(team);
+  return (
+    <div class="otl-nfl-club" data-behind={winner !== null && winner !== team}>
+      {logo === "" ? (
+        <span class="otl-nfl-nologo" aria-hidden="true" />
+      ) : (
+        <img alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" src={logo} />
+      )}
+      <span class="otl-nfl-name">
+        {team} {record !== null && <small>{record}</small>}{" "}
+        {side === "home" && <small>at home</small>}{" "}
+        {game.ball === team && (
+          <span>
+            <span aria-hidden="true">● </span>
+            <small>has the ball</small>
+          </span>
+        )}
+      </span>{" "}
+      {score !== null && <span class="otl-nfl-score">{score}</span>}
+    </div>
+  );
+}
+
+function Men(props: {
+  readonly whose: string;
+  readonly players: readonly LineupPlayerOut[];
+}): JSX.Element | null {
+  if (props.players.length === 0) return null;
+  return (
+    <ul class="otl-nfl-men" aria-label={`${props.whose}, starting in this game`}>
+      <li class="otl-nfl-whose" aria-hidden="true">
+        {props.whose}
+      </li>
+      {props.players.map((player) => (
+        <li key={player.playerId} class="ot-taps">
+          <Tap player={player} />
+          <span>{shortName(player.name, player.position)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Game(props: {
+  readonly game: NflGameOut;
+  readonly scores: boolean;
+  readonly sides: Sides;
+}): JSX.Element {
+  const { game } = props;
+  const here = inGame(props.sides, game.away, game.home);
+  const counts = [
+    here.mine.length > 0 ? `${here.mine.length} yours` : "",
+    here.theirs.length > 0 ? `${here.theirs.length} theirs` : "",
+  ].filter((part) => part !== "");
+  const state = stateWords(game, props.scores);
+  return (
+    <li class="ots-card" data-nfl={game.home}>
+      <Club game={game} side="away" />
+      <Club game={game} side="home" />
+      <p class="otl-nfl-state">
+        {state}
+        {game.redZone && (
+          <>
+            {state !== "" && " · "}
+            <b>In the red zone</b>
+          </>
+        )}
+      </p>
+      {counts.length > 0 && <p class="otl-nfl-count">{counts.join(", ")}</p>}
+      <Men whose="Yours" players={here.mine} />
+      <Men whose="Theirs" players={here.theirs} />
+      {here.bench.length > 0 && (
+        <p class="otl-nfl-bench">
+          On your bench:{" "}
+          {here.bench.map((player) => shortName(player.name, player.position)).join(", ")}
+        </p>
+      )}
+    </li>
+  );
+}
+
+export function NflWeek(props: {
+  readonly games: NflGamesOut;
+  readonly sides: Sides;
+}): JSX.Element {
+  const { games, sides } = props;
+  if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
+  return (
+    <section class="otl-nfl" aria-labelledby="otl-nfl-title">
+      <h2 id="otl-nfl-title" data-page-heading>
+        Week {games.week}
+      </h2>
+      {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
+      {grouped(games.games).map((group) => (
+        <div key={group.head}>
+          <h3 class="otl-group">{group.head}</h3>
+          <ul class="otl-nfl-list">
+            {group.games.map((game) => (
+              <Game key={game.home} game={game} scores={games.scores} sides={sides} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function Panel(props: TabProps): JSX.Element {
+  const { fetch, serverUrl, token, now } = props;
+  const read = useLiveRead<LoadedNfl>({
+    key: [serverUrl, token].join("\u0000"),
+    read: () => loadNflGames(fetch, serverUrl, token),
+    now,
+    pace: (shown) => (shown.kind === "ok" ? askAgainIn(shown.games.games, now()) : null),
+  });
+  const answer = read.loaded;
+  const sides = useSides(props, answer?.kind === "ok" ? answer.games.week : null);
+  if (answer === null) return <Loading>Reading this week's games…</Loading>;
+  if (answer.kind === "needs-key") return <NeedsKey wrongKey={answer.wrongKey} />;
+  if (answer.kind !== "ok") {
+    const message = "message" in answer ? answer.message : undefined;
+    return <ProblemRow part="NFL games" message={message} onRetry={read.refresh} />;
+  }
+  return (
+    <>
+      <Freshness read={read} what="newer scores" />
+      <NflWeek games={answer.games} sides={sides} />
+    </>
+  );
+}
+
+export const nflTab: LeagueTab = {
+  ...MORE.nfl,
+  css: NFL_CSS,
+  panel: (props) => (
+    <PicturesFrom platform={props.platform}>
+      <Panel {...props} />
+    </PicturesFrom>
+  ),
+};

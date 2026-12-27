@@ -1,6 +1,7 @@
 /** What the League page needs to know about each page under More before that page's code
  * has loaded (more-pages.ts). Ids never change, so alert links keep working. */
 export const MORE = {
+  nfl: { id: "nfl-games", label: "NFL games" },
   who: { id: "whos-left", label: "Who's left" },
   standings: { id: "standings", label: "Standings", needsOpponents: true },
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
