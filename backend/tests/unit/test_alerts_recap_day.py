@@ -215,6 +215,7 @@ async def test_a_reads_calls_take_the_accounts_own_turn(store: PushStore) -> Non
     assert fakes.reads == [(1, "alert:1")]
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_reads_that_hang_lose_no_message_and_nobody_behind_them(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -226,8 +227,11 @@ async def test_reads_that_hang_lose_no_message_and_nobody_behind_them(
     fakes = Fakes(store)
     fakes.hangs = {1}
     alerts = fakes.alerts()
+    clock = asyncio.get_running_loop()
+    began = clock.time()
     await alerts.tick(at(zone, 14, 9))
     await alerts.tick(at(zone, 14, 9, 1))
+    assert clock.time() - began < 1  # the run's end stops the read, not only its own limit
     assert len(fakes.sent) == 1
 
 

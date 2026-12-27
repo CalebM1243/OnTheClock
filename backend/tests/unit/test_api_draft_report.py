@@ -51,7 +51,9 @@ def test_a_sleeper_draft_is_graded_against_the_season(league: FakeSleeperAPI) ->
         assert api.get(ROUTE).status_code == 200
         assert len(league.calls) == calls  # shares the kept season read
         # The report card still works from the same read.
-        assert api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/transactions").status_code == 200
+        card = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/transactions")
+        assert card.status_code == 200
+        assert card.json()["season"] == 2026  # the season card's year
 
 
 def test_a_league_without_a_finished_draft_has_nothing_to_grade(

@@ -32,6 +32,12 @@ export const WHATS_NEW: readonly WhatsNew[] = [
   },
   {
     date: "2026-12-27",
+    title: "Share your season",
+    text: "Season recap makes a picture of your finish, record and awards.",
+    href: "/app/league/#recap",
+  },
+  {
+    date: "2026-12-27",
     title: "Team logos for past weeks",
     text: "ESPN leagues now show each player's team on the pages about past weeks.",
     href: "/app/league/#moves",

@@ -70,7 +70,6 @@ function Picture(props: { readonly src: string }): JSX.Element | null {
   if (state === "failed") return null;
   return (
     <img
-      src={props.src}
       alt=""
       loading="lazy"
       decoding="async"
@@ -78,6 +77,7 @@ function Picture(props: { readonly src: string }): JSX.Element | null {
       data-shown={state === "shown" ? "" : undefined}
       onLoad={() => setState("shown")}
       onError={() => setState("failed")}
+      src={props.src}
     />
   );
 }
