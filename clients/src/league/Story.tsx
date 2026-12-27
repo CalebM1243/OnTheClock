@@ -7,7 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Tap, withNames } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
 import type { GameTextOut, StoryAwardEntryOut, WeekStory } from "../core/api.gen";
@@ -279,6 +279,9 @@ function chopTag(story: WeekStory, team: number): JSX.Element | null {
 
 type Game = WeekStory["games"][number];
 
+/** A built-in sentence, its players' names opening them. */
+const said = (text: GameTextOut) => withNames(text.text, text.players ?? []);
+
 /** A game's two figures. Once a two-week matchup is decided, they are the ones that
  * decided it. */
 function figuresOf(game: Game): readonly [string, string] {
@@ -305,7 +308,7 @@ function LeadGame(props: { readonly story: WeekStory; readonly text: GameTextOut
       <h3>{text.headline}</h3>
       {game !== undefined && <LeadScore sides={sides} winner={game.winner} mine={story.mine} />}
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
-      <p>{text.text}</p>
+      <p>{said(text)}</p>
       <BestStarters sides={sides} />
     </div>
   );
@@ -330,7 +333,7 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
         />
       )}
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
-      <p>{text.text}</p>
+      <p>{said(text)}</p>
     </div>
   );
 }
@@ -381,7 +384,10 @@ function Awards({ story }: { readonly story: WeekStory }): JSX.Element | null {
       <ul class="otl-teams otw-awards">
         {story.awards.flatMap((award) =>
           award.entries.map((entry) => (
-            <li key={`${award.kind} ${entry.team} ${entry.playerId ?? entry.player ?? ""}`}>
+            <li
+              key={`${award.kind} ${entry.team} ${entry.playerId ?? entry.player ?? ""}`}
+              class="ot-taps"
+            >
               <AwardRow
                 story={story}
                 entry={entry}
@@ -419,7 +425,7 @@ function AwardRow(props: {
       {player === null ? (
         <TeamDisc team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
       ) : (
-        <Tap player={pictured({ ...entry, name: player })} alone />
+        <Tap player={pictured({ ...entry, name: player })} />
       )}
       <span class="otl-team-words">
         <span class="otl-kicker">{title}</span>{" "}

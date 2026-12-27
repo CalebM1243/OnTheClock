@@ -779,6 +779,7 @@ export interface GameOut {
 export interface GameTextOut {
   readonly game: number;
   readonly headline: string;
+  readonly players: readonly StoryMentionOut[];
   readonly situation: string;
   readonly text: string;
 }
@@ -2445,6 +2446,11 @@ export interface StoryLastWeekOut {
   readonly points: number;
   readonly until: string;
   readonly won: boolean | null;
+}
+
+export interface StoryMentionOut {
+  readonly name: string;
+  readonly playerId: string;
 }
 
 export interface StoryNextGameOut {

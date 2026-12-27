@@ -3,6 +3,8 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { TapName } from "../player/Tap";
+
 import type { LineupSwapOut } from "../core/api.gen";
 import { compare, type CompareOptions, type CompareRow, type Comparison } from "./compare";
 
@@ -44,7 +46,7 @@ export function CompareTable(props: { readonly of: Comparison }): JSX.Element {
             <td />
             {players.map((p) => (
               <th key={p.playerId} scope="col">
-                {p.name}
+                <TapName player={p} />
               </th>
             ))}
           </tr>
