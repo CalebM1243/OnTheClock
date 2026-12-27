@@ -8,13 +8,14 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from ontheclock.adapters.espn.mapping import POSITIONS
+from ontheclock.adapters.espn.mapping import POSITIONS, defense_team
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import MAX_DIVISION_ID, ExtensionModel
 from ontheclock.trades.tendency import Event
@@ -254,14 +255,39 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     return season_is_over(snapshot, read_at)
 
 
-def espn_about(snapshot: EspnHistorySnapshot) -> Callable[[str], tuple[str | None, str | None]]:
-    """Each player's position for the card. ESPN's history has no NFL team."""
+def espn_teams(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dict[str, str]:
+    """Each rostered or drafted player's NFL team today, by ESPN id. ESPN's history names
+    none: a defense's comes from its number, anyone else's from Sleeper's player list.
+    No sure match, or no list (``index`` is ``None``): no entry."""
+    if index is None:
+        return {}
+    listed = {p.id: p for p in snapshot.players}
+    teams: dict[str, str] = {}
+    for espn_id in listed.keys() | {p.player for p in snapshot.draft}:
+        team = defense_team(espn_id)
+        if team is None:
+            found = index.by_espn_id(espn_id)
+            # As the waiver pages fall back: a name only one player of his position has.
+            player = listed.get(espn_id)
+            position = None if player is None else POSITIONS.get(player.default_position_id)
+            if found is None and player is not None and position is not None:
+                found = index.by_name(player.full_name, position, None)
+            team = None if found is None else found.team
+        if team is not None:
+            teams[str(espn_id)] = team
+    return teams
+
+
+def espn_about(
+    snapshot: EspnHistorySnapshot, teams: Mapping[str, str]
+) -> Callable[[str], tuple[str | None, str | None]]:
+    """Each player's position and NFL team for the card (``teams``: :func:`espn_teams`)."""
     positions = {
         str(p.id): POSITIONS[p.default_position_id]
         for p in snapshot.players
         if p.default_position_id in POSITIONS
     }
-    return lambda player: (positions.get(player), None)
+    return lambda player: (positions.get(player), teams.get(player))
 
 
 def espn_finished_through(snapshot: EspnHistorySnapshot) -> int:

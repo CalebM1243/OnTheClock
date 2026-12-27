@@ -50,7 +50,9 @@ def _snapshot(
 
 
 async def test_lineup_regret_covers_the_whole_regular_season() -> None:
-    graded = await _grade(_snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC))
+    graded = await _grade(
+        _snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC), None
+    )
     assert graded.card.regret is not None
     assert graded.card.regret.weeks == 4
     one = next(t for t in graded.card.regret.teams if t.team == 1)
@@ -58,7 +60,9 @@ async def test_lineup_regret_covers_the_whole_regular_season() -> None:
 
 
 async def test_there_is_no_week_recap_and_the_answer_says_why() -> None:
-    graded = await _grade(_snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC))
+    graded = await _grade(
+        _snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC), None
+    )
     assert graded.card.story is None
     with pytest.raises(HTTPException) as said:
         choose(graded.card, None)
@@ -87,7 +91,7 @@ async def test_a_bench_costs_a_matchup_once_and_only_over_all_its_weeks() -> Non
         )
         for week in snapshot.weeks
     ]
-    graded = await _grade(snapshot.model_copy(update={"weeks": weeks}), datetime.now(UTC))
+    graded = await _grade(snapshot.model_copy(update={"weeks": weeks}), datetime.now(UTC), None)
     assert graded.card.regret is not None
     one = next(t for t in graded.card.regret.teams if t.team == 1)
     assert [w.week for w in one.weeks if w.lost_win] == [1]
@@ -114,7 +118,7 @@ async def test_a_trade_moves_the_matchup_that_holds_its_weeks() -> None:
         {"kind": "trade", "week": 3, "sides": [{"team": 1, "gets": [21], "gives": [11]},
                                                {"team": 2, "gets": [11], "gives": [21]}]}
     ]  # fmt: skip
-    graded = await _grade(EspnHistorySnapshot.model_validate(history), datetime.now(UTC))
+    graded = await _grade(EspnHistorySnapshot.model_validate(history), datetime.now(UTC), None)
     what = graded.card.whatif
     assert what is not None
     cells = {(c.team, c.week): c.effects for c in what.cells}
@@ -129,7 +133,9 @@ def test_a_matchup_half_played_is_not_a_result() -> None:
 
 
 async def test_power_rankings_mark_week_five_onward_as_playoffs() -> None:
-    graded = await _grade(_snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC))
+    graded = await _grade(
+        _snapshot({w: WEEK for w in (1, 2, 3, 4)}, GAMES), datetime.now(UTC), None
+    )
     assert graded.weeks.regular_weeks == 4
 
 
@@ -203,14 +209,14 @@ def _bench_wins(missing: int | None = None) -> EspnHistorySnapshot:
 
 
 async def test_the_top_blunders_call_a_matchup_lost_only_once() -> None:
-    graded = await _grade(_bench_wins(), datetime.now(UTC))
+    graded = await _grade(_bench_wins(), datetime.now(UTC), None)
     assert graded.card.regret is not None
     lost = [b.week for b in graded.card.regret.blunders if b.team == 1 and b.lost_win]
     assert lost == [1]
 
 
 async def test_a_matchup_with_a_week_missing_is_not_judged() -> None:
-    graded = await _grade(_bench_wins(missing=2), datetime.now(UTC))
+    graded = await _grade(_bench_wins(missing=2), datetime.now(UTC), None)
     assert graded.card.regret is not None
     one = next(t for t in graded.card.regret.teams if t.team == 1)
     assert not any(w.lost_win for w in one.weeks if w.week in (1, 2))
@@ -236,7 +242,7 @@ async def test_a_trade_is_not_undone_in_a_week_before_it_was_made() -> None:
         {"kind": "trade", "week": 4, "sides": [{"team": 1, "gets": [41], "gives": [31]},
                                                {"team": 4, "gets": [31], "gives": [41]}]},
     ]  # fmt: skip
-    graded = await _grade(EspnHistorySnapshot.model_validate(history), datetime.now(UTC))
+    graded = await _grade(EspnHistorySnapshot.model_validate(history), datetime.now(UTC), None)
     what = graded.card.whatif
     assert what is not None
     cell = next(c for c in what.cells if (c.team, c.week) == (1, 2))

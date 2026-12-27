@@ -5,3 +5,4 @@ package-lock.json
 api/openapi.json
 tests/fixtures/
 src/site/theme-init.js
+tests/e2e/espn-league.json

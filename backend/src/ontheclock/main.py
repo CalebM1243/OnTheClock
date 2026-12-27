@@ -701,7 +701,13 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                     app.state.data_health.off.add("phone alerts")
                 else:
                     app.state.alerts = alerts.Alerts(
-                        store, Sender(signing, _push_subject(settings), client=client)
+                        store,
+                        Sender(
+                            signing,
+                            _push_subject(settings),
+                            client=client,
+                            origin=settings.public_origin,
+                        ),
                     )
             try:
                 yield

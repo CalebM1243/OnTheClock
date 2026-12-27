@@ -211,6 +211,25 @@ describe("draft vs reality page", () => {
     expect(container.querySelectorAll("[data-page-heading]")).toHaveLength(1);
   });
 
+  it("draws each of your own picks with his club's logo (issue #1930)", () => {
+    const draft = REPORT.teamDrafts[1]!;
+    const best = pick({ pickNo: 3, playerId: "101", club: "KC" });
+    const worst = pick({ pickNo: 4, playerId: "102" });
+    render(
+      <PicturesFrom platform="espn">
+        <ReportView
+          report={{ ...REPORT, myTeam: 2, teamDrafts: [{ ...draft, best, worst }] }}
+          names={undefined}
+        />
+      </PicturesFrom>,
+    );
+    const rows = [...document.querySelectorAll(".otv-yours li")];
+    const logos = rows.map((li) =>
+      [...li.querySelectorAll("img")].some((img) => img.src.includes("teamlogos/nfl/500/kc")),
+    );
+    expect(logos).toEqual([true, false]);
+  });
+
   it("says one pick once, and leads with the list when your team is unknown or ungraded", () => {
     const { container, rerender } = render(
       <ReportView report={{ ...REPORT, myTeam: 2 }} names={undefined} />,
