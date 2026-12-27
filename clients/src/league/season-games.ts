@@ -2,7 +2,7 @@
  * A team's games so far, from the season card's lineup figures: each week's own score,
  * who it played and what that team scored the same week. It reads nothing new.
  */
-import type { RegretOut } from "../core/api.gen";
+import type { RegretOut, WeekStory } from "../core/api.gen";
 
 export type Result = "W" | "L" | "T";
 
@@ -52,4 +52,21 @@ const WORD: Record<Result, string> = { W: "won", L: "lost", T: "tied" };
 export function formWords(games: readonly SeasonGame[]): string {
   const count = games.length;
   return `Last ${count === 1 ? "game" : `${count} games`}: ${games.map((game) => WORD[game.result]).join(", ")}`;
+}
+
+export interface NextGame {
+  readonly week: number;
+  readonly opponent: number;
+}
+
+/** Who each team plays in the week after the newest recap, by team number. */
+export function nextGames(story: WeekStory | null | undefined): Map<number, NextGame> {
+  const next = new Map<number, NextGame>();
+  if (story === null || story === undefined) return next;
+  const week = story.week + 1;
+  for (const game of story.nextGames) {
+    next.set(game.first, { week, opponent: game.second });
+    next.set(game.second, { week, opponent: game.first });
+  }
+  return next;
 }

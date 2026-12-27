@@ -200,7 +200,8 @@ describe("a team's players, under its row", () => {
     // A second team reads the same answer; closing takes the players away.
     fireEvent.click(screen.getByRole("button", { name: /Team 2/ }));
     expect(await screen.findByText("No players to show for Team 2.")).toBeTruthy();
-    expect(ask.fetch).toHaveBeenCalledTimes(1);
+    const asked = ask.fetch.mock.calls.map(([url]) => url);
+    expect(asked.filter((url) => url.includes("/trade-league"))).toHaveLength(1);
     fireEvent.click(row);
     expect(screen.queryByRole("list", { name: "Team 3's players" })).toBeNull();
   });

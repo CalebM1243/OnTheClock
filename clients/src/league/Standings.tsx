@@ -9,7 +9,8 @@ import { useState } from "preact/hooks";
 import type { LuckOut, LuckTeamOut, RegretOut } from "../core/api.gen";
 import { NO_LUCK, NO_LUCK_SLEEPER, record } from "./Luck";
 import { ordinal } from "../core/ordinal";
-import { formWords, type SeasonGame, seasonGames } from "./season-games";
+import { formWords, type NextGame, type SeasonGame, seasonGames } from "./season-games";
+import { useNextGames } from "./use-next-games";
 import { Icon } from "../site/Icon";
 import { Stale } from "./Stale";
 import { type RosterAsking, type Rosters, TeamRoster, useRosters } from "./TeamRoster";
@@ -66,6 +67,7 @@ export function StandingsPanel(props: {
   const most = Math.max(...teams.map((team) => team.pointsFor), 1);
   const rosters = useRosters(props.asking);
   const games = seasonGames(props.regret);
+  const next = useNextGames(props.asking);
   return (
     <div class="otl-page">
       {own !== -1 && (
@@ -93,6 +95,8 @@ export function StandingsPanel(props: {
               cut={cut !== null && at === cut - 1 && at < teams.length - 1}
               rosters={props.asking === undefined ? undefined : rosters}
               games={games.get(team.team) ?? NO_GAMES}
+              next={next.games.get(team.team)}
+              onOpen={next.ask}
               label={label}
             />
           ))}
@@ -134,10 +138,12 @@ const VERB = { W: "Beat", L: "Lost to", T: "Tied" } as const;
 /** Every game so far: the week, who it was against and the score. */
 function Games(props: {
   readonly games: readonly SeasonGame[];
+  readonly next: NextGame | undefined;
   readonly name: string;
   readonly label: Label;
 }): JSX.Element | null {
-  if (props.games.length === 0) return null;
+  const { next } = props;
+  if (props.games.length === 0 && next === undefined) return null;
   return (
     <ul class="otl-stand-games" aria-label={`${props.name}'s games`}>
       {props.games.map((game) => (
@@ -154,6 +160,13 @@ function Games(props: {
           </span>
         </li>
       ))}
+      {next !== undefined && (
+        <li data-next>
+          <span class="otl-stand-week">Week {next.week}</span>
+          <span class="otl-stand-who2">Plays {props.label(next.opponent)}</span>
+          <span class="otl-stand-score">next</span>
+        </li>
+      )}
     </ul>
   );
 }
@@ -170,6 +183,9 @@ function Row(props: {
   readonly cut: boolean;
   readonly rosters: Rosters | undefined;
   readonly games: readonly SeasonGame[];
+  readonly next: NextGame | undefined;
+  /** Called when the row is opened, to read what only an opened row shows. */
+  readonly onOpen: () => void;
   readonly label: Label;
 }): JSX.Element {
   const { team, name, rosters } = props;
@@ -209,7 +225,10 @@ function Row(props: {
   );
   if (rosters === undefined) return <li data-cut={props.cut}>{line}</li>;
   const toggle = (): void => {
-    if (!open) rosters.ask();
+    if (!open) {
+      rosters.ask();
+      props.onOpen();
+    }
     setOpen(!open);
   };
   return (
@@ -220,7 +239,7 @@ function Row(props: {
       </button>
       {open && (
         <div class="otl-stand-roster">
-          <Games games={props.games} name={name} label={props.label} />
+          <Games games={props.games} next={props.next} name={name} label={props.label} />
           <TeamRoster team={team.team} name={name} rosters={rosters} />
         </div>
       )}
