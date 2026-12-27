@@ -376,4 +376,20 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match[data-small="true"][data-stage="before"] .otl-mside-under { display: none; }
 :is(.otl-match[data-small="true"], .otl-match[data-title]) .otl-vs { display: none; }
 .ots-card.otl-match[data-small="true"] .otl-odds-line strong { font-size: var(--ot-text-lg); }
+/* Around the league on a phone: score cards in a row, two in view and a part of the third. */
+.otl-otherscores { min-width: 0; }
+.otl-scoresbar { margin-bottom: var(--ot-space-1); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--ot-space-3); }
+.otl-scoresbar > h2 { margin: 0; }
+.ots-frame .otl-allscores { min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ots-card .otl-strip { list-style: none; display: flex; gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-4)); padding: var(--ot-space-1) var(--ot-space-4); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--ot-space-4); overscroll-behavior-x: contain; }
+.otl-strip > li { display: flex; flex: 0 0 min(calc(176 * var(--ot-u)), max(calc(144 * var(--ot-u)), 50% - 20px), 100% - 24px); min-width: 0; scroll-snap-align: start; }
+.ots-frame .otl-tile { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; gap: var(--ot-space-1); padding: var(--ot-space-2); border: 0; border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.otl-tile-side { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.otl-tile .ots-team { --d: 22px; }
+.otl-tile-place { flex: none; min-width: 1.2em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.otl-tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-size: var(--ot-text-sm); line-height: 1.2; }
+.otl-tile-pts { flex: none; font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-tile-side[data-behind="true"] :is(.otl-tile-name, .otl-tile-pts) { color: var(--ot-muted); }
+.otl-tile-side[data-won="true"] .otl-tile-name { font-weight: 600; }
+.otl-tile-under { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;

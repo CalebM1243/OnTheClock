@@ -309,6 +309,97 @@ async function laptop(browser, base, scheme) {
     await page.context().close();
 }
 
+/** One touch event on what lies at the point, as a finger sends it. */
+const touch = (page, type, x, y) =>
+    page.evaluate(
+        ([kind, atX, atY]) => {
+            const target = document.elementFromPoint(atX, atY) ?? document.body;
+            const at = { identifier: 1, clientX: atX, clientY: atY, target };
+            const event = new Event(kind, { bubbles: true, cancelable: true });
+            const down = kind === "touchend" ? [] : [at];
+            Object.defineProperty(event, "touches", { value: down });
+            target.dispatchEvent(event);
+        },
+        [type, x, y],
+    );
+
+/** A sideways drag from the middle of `at` to the left. */
+async function drag(page, at) {
+    const box = await at.boundingBox();
+    const y = box.y + box.height / 2;
+    const x = box.x + box.width / 2 + 60;
+    await touch(page, "touchstart", x, y);
+    for (let i = 1; i <= 8; i++) await touch(page, "touchmove", x - 25 * i, y + 1);
+    await touch(page, "touchend", x - 200, y);
+}
+
+/** A 12-team league on a Sunday: the other scores as a row of cards after the starters
+ * (issue #1962), which a finger scrolls without leaving the tab. */
+async function scores(browser, base) {
+    const side = (id, points) => ({
+        teamId: String(id),
+        name: id === 1 ? "Your team" : `Gridiron Gurus ${id}`,
+        points,
+        left: 3,
+    });
+    const advice = lineupAdvice(false);
+    advice.around = {
+        games: [1, 3, 5, 7, 9, 11].map((id) => ({
+            first: side(id, 80 + id),
+            second: side(id + 1, 70 + id),
+        })),
+        ranked: [],
+        idle: [],
+        asOf: null,
+        before: false,
+    };
+    advice.live = {
+        points: 41.2,
+        opponentPoints: 38.9,
+        left: 5,
+        opponentLeft: 4,
+        rough: false,
+        unscored: false,
+        ended: false,
+        known: true,
+        asOf: null,
+    };
+    const page = await open(browser, base, 390, "dark");
+    await page.route("**/lineup*", (route) => json(route, advice));
+    await page.reload();
+    const strip = page.locator(".otl-strip");
+    await strip.waitFor();
+    await settled(page);
+    // Scrolled to just past the starters.
+    await page.evaluate(() => {
+        const row = document.querySelector(".otl-strip").getBoundingClientRect();
+        globalThis.scrollBy(0, row.bottom - globalThis.innerHeight + 80);
+    });
+    const seen = await page.evaluate(
+        () =>
+            [...document.querySelectorAll(".otl-strip > li")].filter((card) =>
+                [...card.querySelectorAll(".otl-tile-pts")].every((score) => {
+                    const box = score.getBoundingClientRect();
+                    return (
+                        box.right <= globalThis.innerWidth &&
+                        box.top >= 0 &&
+                        box.bottom <= globalThis.innerHeight
+                    );
+                }),
+            ).length,
+    );
+    check(seen >= 2, `two other games' scores show without a tap (${seen})`);
+    await shot(page, "phone-scores");
+    await drag(page, strip);
+    await page.waitForTimeout(400);
+    check((await head(page)).title === "This week", "a drag on the score cards keeps the tab");
+    await page.evaluate(() => globalThis.scrollTo(0, 0));
+    await drag(page, page.locator(".otl-match"));
+    await page.getByRole("heading", { level: 1, name: "Lineup" }).waitFor();
+    check(true, "the same drag over the score card opens the tab beside");
+    await page.context().close();
+}
+
 const server = await serve(join(root, "dist/dashboard"));
 const browser = await launchBrowser();
 try {
@@ -318,6 +409,7 @@ try {
         await phone(browser, base, scheme);
         await laptop(browser, base, scheme);
     }
+    await scores(browser, base);
     await comeBack(browser, base);
     for (const anchoring of [true, false]) await slowAnswers(browser, base, anchoring);
 } finally {

@@ -20,6 +20,12 @@ export interface WhatsNew {
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
     date: "2026-12-27",
+    title: "Other scores without a tap",
+    text: "This week shows your league's other games as small score cards, open on a computer.",
+    href: "/app/league/#week",
+  },
+  {
+    date: "2026-12-27",
     title: "Team logos for past weeks",
     text: "ESPN leagues now show each player's team on the pages about past weeks.",
     href: "/app/league/#moves",

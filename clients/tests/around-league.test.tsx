@@ -1,12 +1,17 @@
 // "Around the league" on This week: the league's other scores (issue #1428).
-import { cleanup, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AroundOut, LineupOut, TeamScoreOut } from "../src/core/api.gen";
-import { AroundLeague, callOf, winnerOf } from "../src/league/AroundLeague";
+import { AroundLeague } from "../src/league/AroundLeague";
+import { callOf, winnerOf } from "../src/league/around-words";
+import { tilesOf, underOf } from "../src/league/ScoreStrip";
 import { ThisWeekView } from "../src/league/ThisWeek";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const NOW = Date.parse("2026-12-27T21:00:00Z");
 const side = (
@@ -35,10 +40,10 @@ const around = (change: Partial<AroundOut> = {}, mine: string | undefined = "1")
     .container as HTMLElement;
 
 describe("around the league", () => {
-  it("is closed, and lists a game a row with mine first and marked", () => {
+  it("stands open on a computer, a game a row with mine first and marked", () => {
     const page = around();
-    expect(page.querySelector("details")?.open).toBe(false);
-    expect(words(page.querySelector("summary"))).toBe("Around the league");
+    expect(page.querySelector("details, button, .otl-strip")).toBeNull();
+    expect(words(page.querySelector("h2"))).toBe("Around the league");
     const rows = [...page.querySelectorAll(".otl-games > li")];
     expect(rows.map((row) => [...row.querySelectorAll(".otl-gameside")].map(words))).toEqual([
       ["Gravy Boat 4 left 88.4", "Sunday Scaries 5 left 74.9"],
@@ -166,6 +171,110 @@ describe("around the league", () => {
   });
 });
 
+describe("the row of score cards on a phone", () => {
+  const strip = (change: Partial<AroundOut> = {}, mine = "1") =>
+    render(<AroundLeague around={{ ...AROUND, ...change }} mine={mine} now={NOW} short />)
+      .container as HTMLElement;
+  const tiles = (page: HTMLElement): string[][] =>
+    [...page.querySelectorAll(".otl-tile")].map((tile) => [...tile.children].map(words));
+  const press = (name: string | RegExp): void => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+  const focused = (): string | undefined => (document.activeElement as HTMLElement).dataset.game;
+  const OPEN = game(side(5, "Extra", 40, 2), side(6, "Spare", 51.5, 1));
+
+  it("leaves out your own game, mutes the side behind, and says who is left", () => {
+    const page = strip({ games: [...AROUND.games, OPEN] });
+    expect(tiles(page)).toEqual([
+      ["Fourth and Long 101.3", "Waiver Wolves 99.0", "Final"],
+      ["Extra 40.0", "Spare 51.5", "2 and 1 left"],
+    ]);
+    expect([...page.querySelectorAll('[data-behind="true"]')].map(words)).toEqual([
+      "Waiver Wolves 99.0",
+      "Extra 40.0",
+    ]);
+    expect([...page.querySelectorAll('[data-won="true"]')].map(words)).toEqual([
+      "Fourth and Long 101.3",
+    ]);
+    expect(page.querySelector(".otl-games")).toBeNull();
+  });
+
+  it("opens the full list from All scores, and closes it with Fewer", () => {
+    const page = strip();
+    const all = screen.getByRole("button", { name: "All scores" });
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(all);
+    expect(all.getAttribute("aria-expanded")).toBe("true");
+    expect(words(all)).toBe("Fewer");
+    expect(page.querySelectorAll(".otl-games > li")).toHaveLength(2);
+    expect(page.querySelector(".otl-strip")).toBeNull();
+    expect(document.activeElement?.hasAttribute("data-game")).toBe(false);
+    press("Fewer");
+    expect(tiles(page)).toHaveLength(1);
+  });
+
+  it("opens the list at the game of the card tapped", () => {
+    strip({ games: [...AROUND.games, OPEN] });
+    press(/^Extra/);
+    expect(focused()).toBe("5");
+    expect(screen.getByRole("button", { name: "Fewer" })).toBeTruthy();
+    press("Fewer");
+    press(/^Fourth/);
+    expect(focused()).toBe("3");
+  });
+
+  it("stays open, or as it was, when the scores are read again", () => {
+    const view = render(<AroundLeague around={AROUND} mine="1" now={NOW} short />);
+    const row = view.container.querySelector(".otl-strip");
+    view.rerender(<AroundLeague around={{ ...AROUND }} mine="1" now={NOW + 30_000} short />);
+    expect(view.container.querySelector(".otl-strip")).toBe(row);
+    press("All scores");
+    view.rerender(<AroundLeague around={{ ...AROUND }} mine="1" now={NOW + 60_000} short />);
+    expect(screen.getByRole("button", { name: "Fewer" })).toBeTruthy();
+  });
+
+  it("shows one card a team in order where no pairs are known, and focuses a tapped one", () => {
+    const ranked = [side(2, "Top", 90, 0), side(1, "Me", 80.5, 2), side(3, "Low", null, null)];
+    const page = strip({ games: [], ranked, asOf: "2026-12-27T19:00:00Z" });
+    expect(tiles(page)).toEqual([["1 Top 90.0"], ["2 Me 80.5"], ["3 Low –"]]);
+    expect(page.querySelector('[data-behind="true"]')).toBeNull();
+    expect(words(page.querySelector(".otl-note"))).toContain("As of 2 h ago");
+    press(/Low/);
+    expect(focused()).toBe("3");
+    // Beside games, a team with no known opponent has a card and no place.
+    cleanup();
+    expect(tiles(strip({ ranked: [side(5, "Extra", 12, 1)] }))[1]).toEqual(["Extra 12.0"]);
+  });
+
+  it("gives the forecast before the first kickoff, and no scores", () => {
+    const open = game(
+      side(3, "Fourth and Long", null, null, 131.2, 0.38),
+      side(4, "Waiver Wolves", null, null, 140, 0.62),
+    );
+    const page = strip({ games: [open], before: true });
+    expect(tiles(page)).toEqual([["Fourth and Long", "Waiver Wolves", "62% for Waiver Wolves"]]);
+    const even = game({ ...open.first, chance: 0.5 }, { ...open.second, chance: 0.5 });
+    expect(underOf(even, true)).toBe("Even odds");
+    expect(underOf(game(side(1, "A", null, null), side(2, "B", null, null)), true)).toBeNull();
+  });
+
+  it("says nothing under a game whose players left aren't known, and mutes neither of a tie", () => {
+    expect(underOf(game(side(1, "A", 3, null), side(2, "B", 3, 1)), false)).toBeNull();
+    const page = strip({ games: [game(side(3, "A", 7, 0), side(4, "B", 7, 0))] });
+    expect(page.querySelector('[data-behind="true"], [data-won="true"]')).toBeNull();
+  });
+
+  it("is the closed card it was where there is no other game", () => {
+    for (const games of [[], AROUND.games.slice(0, 1)]) {
+      const page = strip({ games, idle: ["Bye One"] });
+      expect(page.querySelector("details")?.open).toBe(false);
+      expect(page.querySelector(".otl-strip, button")).toBeNull();
+      cleanup();
+    }
+    expect(tilesOf({ ...AROUND, games: AROUND.games.slice(0, 1) }, 2)).toEqual([]);
+  });
+});
+
 describe("on This week", () => {
   const LINEUP = {
     week: 16, team: "Gravy Boat", teamId: "1", opponent: "Sunday Scaries", noOdds: null,
@@ -193,5 +302,59 @@ describe("on This week", () => {
     cleanup();
     week({ ...LINEUP, around: AROUND });
     expect(screen.getByText("Around the league")).toBeTruthy();
+  });
+
+  const columns = (two: boolean): void => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: two,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  };
+  const BEST = [{ slot: "QB", player: null }];
+  const order = (): string[] =>
+    [...document.querySelectorAll(".otl-match, .otl-week, .otl-starters, .otl-otherscores")].map(
+      (card) =>
+        ["otl-match", "otl-starters", "otl-otherscores", "otl-week"].find((name) =>
+          card.classList.contains(name),
+        ) as string,
+    );
+  const change = {
+    start: { playerId: "a", name: "A", position: "WR", team: "KC", injury: null, projected: 9 },
+    sit: { playerId: "b", name: "B", position: "WR", team: "KC", injury: null, projected: 5 },
+    pointsChange: 4,
+    oddsChange: 0.03,
+    moves: [],
+  };
+  const withBest = { ...LINEUP, around: AROUND, best: BEST } as unknown as LineupOut;
+  const toDo = { ...withBest, fine: false, changes: [change] } as unknown as LineupOut;
+  const before = { ...AROUND, before: true };
+  const live = {
+    points: 40, opponentPoints: 30, left: 5, opponentLeft: 4,
+    rough: false, unscored: false, ended: false, known: true, asOf: null,
+  }; // prettier-ignore
+
+  it("stands after the starters in one column, after the jobs while they are held back", () => {
+    columns(false);
+    week(withBest);
+    expect(order()).toEqual(["otl-match", "otl-week", "otl-starters", "otl-otherscores"]);
+    expect(document.querySelector(".otl-strip")).not.toBeNull();
+    cleanup();
+    week({ ...toDo, live });
+    expect(order()).toEqual(["otl-match", "otl-week", "otl-starters", "otl-otherscores"]);
+    cleanup();
+    week({ ...toDo, around: before });
+    expect(order()).toEqual(["otl-match", "otl-week", "otl-otherscores"]);
+  });
+
+  it("stands open under the jobs in two columns", () => {
+    columns(true);
+    for (const lineup of [withBest, toDo, { ...toDo, around: before }]) {
+      week(lineup);
+      // In the jobs' column, right under them; the pickups and starters are in the other.
+      expect(order().slice(0, 3)).toEqual(["otl-match", "otl-week", "otl-otherscores"]);
+      expect(document.querySelector(".otl-strip, .otl-allscores")).toBeNull();
+      cleanup();
+    }
   });
 });
