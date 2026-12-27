@@ -22,7 +22,7 @@ export const WHATS_NEW: readonly WhatsNew[] = [
     date: "2026-12-27",
     title: "Rosters first on Opponents",
     text: "The live draft's Opponents tab shows each team's players by position, with the autopick switch behind a tap.",
-    href: "/app/draft/",
+    href: "/app/",
   },
   {
     date: "2026-12-27",
