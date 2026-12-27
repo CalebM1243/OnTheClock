@@ -127,6 +127,17 @@ async function tour(browser, base, device, settings, scheme) {
             problems.push(`the weeks in view when it opens: ${seen.join(", ")}`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `player-${device}-${scheme}.png`) });
+        // The game log opens in place, newest week first, and is no wider than the sheet.
+        await sheet.locator(".otv-log summary").click();
+        const firstLogged = await sheet.locator(".otv-log li").first().innerText();
+        if (!firstLogged.startsWith("Week 15")) problems.push(`the log starts at: ${firstLogged}`);
+        await sheet.locator(".otv-log li").nth(3).scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+        if (wide > 1) problems.push(`the game log is ${wide}px wider than the sheet`);
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `log-${device}-${scheme}.png`) });
         await page.goBack();
         await sheet.waitFor({ state: "detached" });
         if ((await page.locator(".otl-job").count()) === 0) problems.push("Back left the page");

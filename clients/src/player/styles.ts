@@ -80,6 +80,16 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-key i[data-ahead="true"] { margin-left: var(--ot-space-2); background: none; border: 1.5px solid var(--ot-other); }
 .otv-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .otv-actions .ot-btn { flex: 1 1 150px; }
+.otv-log { border-top: 1px solid var(--ot-line); }
+.otv-log summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; cursor: pointer; }
+.otv-log summary small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 400; }
+.otv .otv-log summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv-log ol { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.otv-log li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0 var(--ot-space-2); align-items: baseline; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
+.otv-log-wk { color: var(--ot-text-2); }
+.otv-log li strong { font-family: var(--ot-font-head); font-size: var(--ot-text-base); text-align: right; }
+.otv-log li[data-none="true"] strong { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 400; }
+.otv-log-did { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .otv .otv-note { color: var(--ot-text-2); }
 .otv .otv-source { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-wait i { display: block; height: 94px; border-radius: var(--ot-radius-md); background: var(--ot-raised); }
