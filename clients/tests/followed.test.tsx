@@ -61,8 +61,9 @@ interface Call {
   readonly url: string;
 }
 
-/** A server that keeps a list; `save` is what a PUT or DELETE is answered with. */
-function server(players: FollowedPlayer[], save = 204, view?: PlayerView) {
+/** A server that keeps a list; `save` is what a PUT or DELETE is answered with. With `lost`,
+ * the list can't be read again once something is saved. */
+function server(players: FollowedPlayer[], save = 204, view?: PlayerView, lost = false) {
   const calls: Call[] = [];
   let kept = players;
   const fetch: LeagueFetch = (url, init) => {
@@ -71,7 +72,8 @@ function server(players: FollowedPlayer[], save = 204, view?: PlayerView) {
     const said = (status: number, body: unknown) =>
       Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
     if (!url.includes("/followed")) return said(view === undefined ? 404 : 200, view ?? {});
-    if (method === "GET") return said(200, list(...kept));
+    const saved = lost && calls.some((call) => call.method !== "GET");
+    if (method === "GET") return saved ? said(503, {}) : said(200, list(...kept));
     if (save !== 204) return said(save, { detail: "At most 30 players in a league." });
     if (method === "PUT") kept = [...kept, row("Ann Runner")];
     else kept = kept.filter((one) => !url.includes(encodeURIComponent(one.player.playerId)));
@@ -204,6 +206,20 @@ describe("the star in his view", () => {
     const on = await screen.findByRole("button", { name: "Following" });
     expect(on.getAttribute("aria-pressed")).toBe("true");
     expect(calls.filter((call) => call.method === "PUT")).toHaveLength(1);
+    fireEvent.click(on);
+    await screen.findByRole("button", { name: "Follow" });
+    expect(calls.at(-1)?.method).toBe("DELETE");
+  });
+
+  it("keeps him followed when the save lands and the list can't be read again", async () => {
+    const { calls, fetch } = server([], 204, VIEW, true);
+    await sheet(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Follow" }));
+    await waitFor(() => expect(calls.at(-1)?.method).toBe("GET"));
+    const on = await screen.findByRole("button", { name: "Following" });
+    await waitFor(() => expect(on.getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // And the next press takes him off.
     fireEvent.click(on);
     await screen.findByRole("button", { name: "Follow" });
     expect(calls.at(-1)?.method).toBe("DELETE");

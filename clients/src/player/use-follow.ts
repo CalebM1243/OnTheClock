@@ -2,7 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import type { Asking } from "../league/find-player";
-import { keptFollowed, loadFollowed, onFollowed, setFollowed } from "../league/followed-load";
+import { isFollowed, loadFollowed, onFollowed, setFollowed } from "../league/followed-load";
 import { knownPlay } from "../league/kind";
 import { chosenLeague } from "../league/load";
 import type { LoadedPlayer, PlayerPlace } from "./load";
@@ -59,9 +59,8 @@ export function useFollow(
     void loadFollowed(asking);
     return stop;
   }, [league]);
-  const list = asking === null ? null : keptFollowed(asking);
-  if (asking === null || list === null) return null;
-  const saved = list.players.some((row) => row.player.playerId === playerId);
+  const saved = asking === null ? null : isFollowed(asking, playerId);
+  if (asking === null || saved === null) return null;
   const saving = pressed !== null;
   const on = pressed ?? saved;
   const toggle = (): void => {

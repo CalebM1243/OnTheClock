@@ -9436,6 +9436,81 @@
     "title": "PlayerUnrated",
     "type": "object"
    },
+   "PlayerUsage": {
+    "additionalProperties": false,
+    "description": "How he was used in one game he got into. A number the stats don't have is left out.",
+    "properties": {
+     "carries": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carries",
+      "x-omitted": true
+     },
+     "nearGoal": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Neargoal",
+      "x-omitted": true
+     },
+     "passes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passes",
+      "x-omitted": true
+     },
+     "snaps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snaps",
+      "x-omitted": true
+     },
+     "targets": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targets",
+      "x-omitted": true
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week"
+    ],
+    "title": "PlayerUsage",
+    "type": "object"
+   },
    "PlayerView": {
     "additionalProperties": false,
     "properties": {
@@ -9582,6 +9657,21 @@
         "type": "null"
        }
       ],
+      "x-omitted": true
+     },
+     "usage": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/PlayerUsage"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Usage",
       "x-omitted": true
      }
     },

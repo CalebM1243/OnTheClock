@@ -25,6 +25,8 @@ function path(asking: Asking, playerId?: string): string {
 const keptKey = (asking: Asking): string => `${asking.token}\n${asking.serverUrl}${path(asking)}`;
 const kept = new Map<string, FollowedAnswer>();
 const heard = new Set<() => void>();
+/** Followed and saved, with no list read since: he is followed, whatever the kept list says. */
+const unread = new Map<string, Set<string>>();
 
 function keep(asking: Asking, answer: FollowedAnswer): void {
   kept.set(keptKey(asking), answer);
@@ -40,6 +42,14 @@ export function onFollowed(tell: () => void): () => void {
 /** The list as last read on this visit, or null. */
 export function keptFollowed(asking: Asking): FollowedAnswer | null {
   return kept.get(keptKey(asking)) ?? null;
+}
+
+/** Whether he is followed, or null where no list has been read on this visit. */
+export function isFollowed(asking: Asking, playerId: string): boolean | null {
+  const list = keptFollowed(asking);
+  if (list === null) return null;
+  if (unread.get(keptKey(asking))?.has(playerId) === true) return true;
+  return list.players.some((row) => row.player.playerId === playerId);
 }
 
 function isAnswer(body: unknown): body is FollowedAnswer {
@@ -61,6 +71,7 @@ export async function loadFollowed(asking: Asking): Promise<FollowedRead> {
     LOAD_TIMEOUT_MS,
   );
   if (got.kind !== "ok") return { kind: "failed" };
+  unread.delete(keptKey(asking));
   keep(asking, got.answer);
   return got;
 }
@@ -89,17 +100,28 @@ export async function setFollowed(
   );
   if (unanswered(got)) return NOT_SAVED;
   if (got !== null) return got;
-  const before = keptFollowed(asking);
-  if (!follow && before !== null) {
-    const players = before.players.filter((row) => row.player.playerId !== playerId);
-    keep(asking, { ...before, players });
+  if (follow) {
+    const key = keptKey(asking);
+    unread.set(key, (unread.get(key) ?? new Set()).add(playerId));
+    // His row's numbers come with the next read.
+    await loadFollowed(asking);
+  } else {
+    forgetOne(asking, playerId);
   }
-  // His row's numbers come with the next read; a removed one is already gone.
-  if (follow) await loadFollowed(asking);
   return null;
+}
+
+/** A removed one is gone from the list at once. */
+function forgetOne(asking: Asking, playerId: string): void {
+  unread.get(keptKey(asking))?.delete(playerId);
+  const before = keptFollowed(asking);
+  if (before === null) return;
+  const players = before.players.filter((row) => row.player.playerId !== playerId);
+  keep(asking, { ...before, players });
 }
 
 /** Forgets every kept list (tests start clean). */
 export function forgetFollowed(): void {
   kept.clear();
+  unread.clear();
 }

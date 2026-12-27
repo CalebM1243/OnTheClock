@@ -1291,6 +1291,20 @@ export function playerView() {
                       line: `${12 + (i % 9)} car, ${Math.round(p * 4)} yds${p > 15 ? ", 1 TD" : ""} \u00b7 ${1 + (i % 4)} rec (${3 + (i % 4)} tgt), ${Math.round(p * 1.5)} yds \u00b7 ${58 + i}% snaps`,
                   }),
         })),
+        // A back who has had more of the work in his last games.
+        usage: points.flatMap((p, i) =>
+            p === null
+                ? []
+                : [
+                      {
+                          week: i + 1,
+                          snaps: (i > 11 ? 74 : 50) + (i % 4),
+                          targets: 3 + (i % 4),
+                          carries: 12 + (i % 9),
+                          nearGoal: i % 4,
+                      },
+                  ],
+        ),
         season: { games: 13, points: 198.8, perGame: 15.3, rank: 11, ranked: 92 },
         // What is new about him: all three facts, the longest the line gets.
         latest: {
