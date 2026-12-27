@@ -1,6 +1,7 @@
 /** The pages under More, loaded as one extra script when one is wanted (more-loader.tsx),
  * so the four tabs open without them (issue #1072). Import this only with `import()`. */
 import { draftTab } from "./draft-tab";
+import { historyTab } from "./LeagueHistory";
 import { luckTab } from "./LuckTab";
 import type { MoreId } from "./more-meta";
 import { managersTab, movesTab, recapTab } from "./MovesPanel";
@@ -24,6 +25,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   power: powerTab,
   luck: luckTab,
   rivalries: rivalriesTab,
+  history: historyTab,
   story: storyTab,
   moves: movesTab,
   whatif: whatifTab,

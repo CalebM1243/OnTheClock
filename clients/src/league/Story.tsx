@@ -338,8 +338,9 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
 /** Under a game that is one week of a two-week matchup: which week, or once it is decided
  * this week's own points (the figures above are both weeks'). */
 function TwoWeeks({ game }: { readonly game: WeekStory["games"][number] }): JSX.Element {
-  const { half, totalFirst, totalSecond, first, second } = game;
-  const both = typeof totalFirst === "number" && typeof totalSecond === "number";
+  const { half, totalFirst, totalSecond, first, second, unsure } = game;
+  // `unsure`: ESPN's total isn't the two weeks added up, so no week is shown by itself.
+  const both = unsure !== true && typeof totalFirst === "number" && typeof totalSecond === "number";
   const week = gamePts(first.points, second.points).join(" to ");
   const soFar = both ? gamePts(totalFirst, totalSecond).join(" to ") : "";
   return (

@@ -781,6 +781,37 @@ export function rivalries(extremes = false) {
     };
 }
 
+/** Champions, all-time records and the best and worst of them, with the same names. */
+export function history(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const record = (team, wins, losses, season = null) => ({
+        team,
+        wins,
+        losses,
+        ties: team === 4 ? 1 : 0,
+        pointsPerGame: 90 + wins / 2,
+        seasons: season === null ? 6 : 1,
+        season,
+    });
+    return {
+        champions: [
+            { season: 2025, team: 4, former: false },
+            { season: 2024, team: 1, former: false },
+            { season: 2023, team: null, former: true },
+            { season: 2022, team: null, former: false },
+        ],
+        records: Array.from({ length: TEAMS }, (_, i) => record(i + 1, 52 - i * 3, 28 + i * 3)),
+        best: record(1, 13, 1, 2024),
+        worst: record(TEAMS, 2, 12, 2023),
+        winningRun: { team: 1, season: 2024, games: 9 },
+        losingRun: { team: TEAMS, season: 2023, games: 8 },
+        firstSeason: 2021,
+        lastSeason: 2026,
+        myTeam: 4,
+        teamNames: names,
+    };
+}
+
 /** Every team's players for the trade analyzer, and one trade's analysis. */
 export function tradeLeague() {
     const p = (team, k) => {

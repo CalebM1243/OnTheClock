@@ -17,7 +17,9 @@ at 6.2 s from the saved copy of its projections.
    coming season yet; then it says so (or says Ready with an OLD copy, naming its date),
    and trying it that early is only a rehearsal.
 2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
-   happens to any server.
+   happens to any server. No printer: on your phone, make the sheet, press **Keep on this
+   phone**, and on draft day open it once to check; with no signal, open Handcuff and tap
+   **Open your cheat sheet**.
 3. Save your notes: on the Prep page, My notes, press **Save my notes to a file** and keep
    the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
    thing on the server that can't be made again if its disk is lost. After a loss, make a new

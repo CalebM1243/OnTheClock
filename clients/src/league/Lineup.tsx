@@ -44,6 +44,7 @@ import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
 import { TeamDisc } from "../site/TeamDisc";
+import { ShareLineup } from "../share/ShareLineup";
 import { Sure } from "./Sure";
 import { PicturesFrom } from "./pics";
 import { RainNote } from "./counted";
@@ -1156,6 +1157,7 @@ function BestLineup(props: {
         {props.lineup.bestBall === true ? "What counts this week" : "Best lineup"}
       </h2>
       <BestLineupTable lineup={props.lineup} />
+      <ShareLineup lineup={props.lineup} />
       {props.children}
     </section>
   );

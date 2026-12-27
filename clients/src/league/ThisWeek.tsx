@@ -76,6 +76,7 @@ import { useShort, useTwoColumns } from "./two-columns";
 import type { LeagueTab, TabProps } from "./types";
 import { useSlide } from "../ui/motion";
 import { WIDE_FROM } from "../site/wide";
+import { CalmMark } from "./calm";
 import { WEEK_CSS } from "./week.styles";
 import { autoRefreshMs, lookAgainText, LockNote } from "./waiver-words";
 
@@ -229,22 +230,6 @@ function Missing(props: {
 /** A knocked-out team has no seats: its own line says why, not an empty list. */
 function outLine(lineup: LineupOut): string {
   return lineup.noOdds ?? lineup.notes[0] ?? "Your team has no lineup to set this week.";
-}
-
-/** The small drawing over a page with nothing to do. */
-function CalmMark(): JSX.Element {
-  return (
-    <span class="otl-calm-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor">
-        <path
-          d="M5 12.5l4.5 4.5L19 7.5"
-          stroke-width="2.4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </span>
-  );
 }
 
 /** Whether the waiver moves, here before the lineup, wait for it. Drawn alone they stand
@@ -741,6 +726,19 @@ function whereToGo(props: {
     : { platform: props.platform, leagueId: props.leagueId };
 }
 
+/** One line over the jobs when a message of today reached no phone. It comes with the
+ * lineup's answer, so nothing moves when it shows. */
+function MissedAlert(props: { readonly lineup: LineupOut | null; readonly now: number }) {
+  const at = props.lineup?.missedAlertAt;
+  if (typeof at !== "number") return null;
+  if (new Date(at * 1000).toDateString() !== new Date(props.now).toDateString()) return null;
+  return (
+    <p class="otl-note otl-missed">
+      An alert didn't reach your phone. <a href="/app/account/#alert-messages">Read it.</a>
+    </p>
+  );
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -799,6 +797,7 @@ export function ThisWeekView(props: {
           site={props.platform}
         />
       )}
+      <MissedAlert lineup={w.mine} now={props.now} />
       <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
       <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}

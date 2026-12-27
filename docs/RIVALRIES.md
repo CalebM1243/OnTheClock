@@ -43,12 +43,27 @@ waivers upload (`api/league_names.py`), and shows "Team N" when neither is there
 that account's own reads are used, and only ESPN's team names, never a manager's. A restart
 restores the history and waivers copies on the first ask.
 
+## League history
+
+**League history** (under More) is made from the same games (issue #1410): champions,
+everyone's all-time record, and the best season, the worst one and the longest runs.
+
+* `GET /api/v1/{sleeper|espn}/leagues/{id}/history` uses the Rivalries read and its kept
+  answer, so it asks Sleeper and ESPN for nothing more. No Yahoo route.
+* Champions come from Sleeper's `metadata.latest_league_winner_roster_id` of each
+  finished season and follow the manager, not the roster number. One who has left shows
+  as "a former manager". ESPN doesn't say who won, so ESPN leagues list none.
+* Records count regular seasons, at most 6, of managers still in the league. A season
+  counts for best and worst only with at least half the games of the fullest one.
+* With one season the page says it needs a second, and More leaves it out once it knows.
+
 ## Code
 
 * `backend/src/ontheclock/rivalry/compute.py`: pure adding up (records, points,
   streaks, closest and blowout lists).
 * `backend/src/ontheclock/rivalry/sleeper.py`, `espn.py`, `store.py`, `service.py`, `api/rivalries.py`.
 * `clients/src/league/rivalry.ts` (one team's view, nemesis/victim), `Rivalries.tsx`.
+* `backend/src/ontheclock/rivalry/history.py`, `clients/src/league/LeagueHistory.tsx`.
 
 ## Real-league check
 

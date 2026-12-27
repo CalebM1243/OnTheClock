@@ -6,6 +6,8 @@ export interface Drawn {
   readonly text: string;
   readonly left: number;
   readonly right: number;
+  /** The baseline: texts at one height must not run into each other. */
+  readonly base: number;
 }
 
 export function fakeContext(): { readonly context: Ctx; readonly drawn: Drawn[] } {
@@ -18,10 +20,10 @@ export function fakeContext(): { readonly context: Ctx; readonly drawn: Drawn[] 
       if (key in target) return target[key];
       if (key === "measureText") return (text: string) => ({ width: width(text) });
       if (key === "fillText") {
-        return (text: string, x: number) => {
+        return (text: string, x: number, y: number) => {
           const w = width(text);
           const back = state.textAlign === "right" ? w : state.textAlign === "center" ? w / 2 : 0;
-          drawn.push({ text, left: x - back, right: x - back + w });
+          drawn.push({ text, left: x - back, right: x - back + w, base: y });
         };
       }
       // Gradients take their stops and show nothing.

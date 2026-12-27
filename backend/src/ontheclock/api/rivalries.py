@@ -3,6 +3,8 @@
 * ``POST /api/v1/espn/leagues/{league_id}/rivalries``: an ESPN league's games as the
   extension read them with the person's login; the result is kept (in memory) so the
   League page can show it (``GET`` the same path).
+* ``GET /api/v1/{sleeper|espn}/leagues/{league_id}/history``: champions, all-time records
+  and the best and worst season, from the same games.
 * ``GET /api/v1/sleeper/leagues/{league_id}/rivalries``: regular-season records of every
   pair of teams over this season and the seasons before it, plus the closest games and
   biggest blowouts. Teams are this season's team numbers; the only names are the ones
@@ -11,6 +13,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
@@ -35,8 +39,9 @@ from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.rivalry.compute import Game, Pair
 from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
+from ontheclock.rivalry.history import Champion, History, Record, Run, history
 from ontheclock.rivalry.service import LeagueRivalries, RivalriesNotReadyError, RivalryService
-from ontheclock.rivalry.store import KEEP_SECONDS, RivalryStore
+from ontheclock.rivalry.store import KEEP_SECONDS, KeptRivalries, RivalryStore
 
 router = APIRouter(
     prefix="/api/v1",
@@ -116,6 +121,79 @@ class RivalriesOut(DomainModel):
         )
 
 
+class RecordOut(DomainModel):
+    team: int
+    wins: int
+    losses: int
+    ties: int
+    points_per_game: float
+    seasons: int
+    season: int | None = None
+    """Set for a one-season record."""
+
+    @classmethod
+    def of(cls, record: Record | None) -> RecordOut | None:
+        if record is None:
+            return None
+        return cls(
+            team=record.team, wins=record.wins, losses=record.losses, ties=record.ties,
+            points_per_game=record.points_per_game, seasons=record.seasons,
+            season=record.season,
+        )  # fmt: skip
+
+
+class RunOut(DomainModel):
+    team: int
+    season: int
+    games: int
+
+    @classmethod
+    def of(cls, run: Run | None) -> RunOut | None:
+        return None if run is None else cls(team=run.team, season=run.season, games=run.games)
+
+
+class ChampionOut(DomainModel):
+    season: int
+    team: int | None = None
+    """This season's number of the winner; ``None``: not known, or ``former``."""
+    former: bool = False
+    """A manager who has left the league (never named)."""
+
+    @classmethod
+    def of(cls, champion: Champion) -> ChampionOut:
+        return cls(season=champion.season, team=champion.team, former=champion.former)
+
+
+class HistoryOut(DomainModel):
+    champions: list[ChampionOut]
+    """Finished seasons, newest first. Always empty for ESPN, which doesn't say."""
+    records: list[RecordOut]
+    best: RecordOut | None = None
+    worst: RecordOut | None = None
+    winning_run: RunOut | None = None
+    losing_run: RunOut | None = None
+    first_season: int | None = None
+    last_season: int | None = None
+    my_team: int | None = None
+    team_names: dict[str, str] = Field(default_factory=dict)
+
+    @classmethod
+    def of(cls, value: LeagueRivalries, mine: int | None) -> HistoryOut:
+        found: History = history(value.games)
+        return cls(
+            champions=[ChampionOut.of(c) for c in value.champions],
+            records=[out for r in found.records if (out := RecordOut.of(r)) is not None],
+            best=RecordOut.of(found.best),
+            worst=RecordOut.of(found.worst),
+            winning_run=RunOut.of(found.winning_run),
+            losing_run=RunOut.of(found.losing_run),
+            first_season=found.first_season,
+            last_season=found.last_season,
+            my_team=mine if mine in value.teams else None,
+            team_names={str(k): v for k, v in value.team_names.items()},
+        )
+
+
 def get_service(request: Request) -> RivalryService:
     service: RivalryService | None = getattr(request.app.state, "rivalries", None)
     if service is None:
@@ -135,10 +213,31 @@ async def sleeper_rivalries(
     request: Request,
     user: MyUser = None,
 ) -> RivalriesOut:
+    value = await _sleeper_read(service, league_id)
+    out = RivalriesOut.of(value)
+    mine = await _sleeper_mine(request, league_id, user)
+    return out.model_copy(update={"my_team": mine if mine in out.teams else None})
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/history",
+    response_model=HistoryOut,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_history(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[RivalryService, Depends(get_service)],
+    request: Request,
+    user: MyUser = None,
+) -> HistoryOut:
+    value = await _sleeper_read(service, league_id)
+    return HistoryOut.of(value, await _sleeper_mine(request, league_id, user))
+
+
+@contextmanager
+def _sleeper_errors() -> Iterator[None]:
     try:
-        out = RivalriesOut.of(await service.report(league_id))
-        mine = await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
-        return out.model_copy(update={"my_team": mine if mine in out.teams else None})
+        yield
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except RivalriesNotReadyError as exc:
@@ -147,6 +246,16 @@ async def sleeper_rivalries(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+async def _sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
+    with _sleeper_errors():
+        return await service.report(league_id)
+
+
+async def _sleeper_mine(request: Request, league_id: str, user: str | None) -> int | None:
+    with _sleeper_errors():
+        return await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
 
 
 MAX_SNAPSHOT_BYTES = 300_000
@@ -230,6 +339,25 @@ def espn_rivalries_kept(
     league_id: EspnLeagueId,
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> RivalriesOut:
+    kept = _espn_kept(request, league_id, store)
+    return RivalriesOut.of(_named(request, league_id, kept.value), kept.read_at)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/history",
+    response_model=HistoryOut,
+    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
+)
+def espn_history_kept(
+    request: Request,
+    league_id: EspnLeagueId,
+    store: Annotated[RivalryStore, Depends(get_rivalry_store)],
+) -> HistoryOut:
+    value = _named(request, league_id, _espn_kept(request, league_id, store).value)
+    return HistoryOut.of(value, value.my_team)
+
+
+def _espn_kept(request: Request, league_id: str, store: RivalryStore) -> KeptRivalries:
     kept = store.get(_caller_key(request), league_id)
     # A value that doesn't say its season (0) is as kept before.
     season = None if kept is None else kept.value.latest_season or ANY_SEASON
@@ -240,7 +368,7 @@ def espn_rivalries_kept(
             status_code=404,
             detail="No ESPN read of this league's games yet: open it on ESPN with the extension.",
         )
-    return RivalriesOut.of(_named(request, league_id, kept.value), kept.read_at)
+    return kept
 
 
 async def restore_rivalries(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

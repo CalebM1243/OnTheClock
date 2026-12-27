@@ -218,6 +218,8 @@ const MORE_ON = {
         }
         // A free defense's view: ESPN numbers it below zero. No games: it is nobody's yet.
         faults.push(...(await playerView(page, free.locator(".ot-tap").first(), width, false)));
+        // A man who would help opens on his figures, with the other drops inside.
+        await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();
         await page.waitForLoadState("networkidle");
         return faults;

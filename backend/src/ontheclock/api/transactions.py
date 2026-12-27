@@ -58,8 +58,8 @@ from ontheclock.transactions.espn import (
     espn_input,
     espn_matchup_weeks,
     espn_other_positions,
-    espn_pairings,
     espn_schedule,
+    espn_story_schedule,
     espn_teams,
     kept_for_the_winter,
     last_week_in,
@@ -767,19 +767,23 @@ async def _grade(
     if drafted is not None:
         picked = {p.player: teams[p.player] for p in drafted.picks if p.player in teams}
         drafted = dataclasses.replace(drafted, clubs=picked)
-    # The recap is about one NFL week: a league with two-week matchups has none yet.
+    # The recap is about one NFL week, so it has its own schedule by week (``None``: some
+    # matchups are too long for it).
+    told = espn_story_schedule(snapshot, data)
     story = (
         None
-        if matchups
+        if told is None
         else await asyncio.to_thread(
             story_of,
             data,
-            schedule,
+            told.schedule,
             names,
             team_names(snapshot),
             season=snapshot.season,
             finished_through=espn_finished_through(snapshot),
-            upcoming=espn_pairings(snapshot),
+            upcoming=told.upcoming,
+            long_matchups=told.long_matchups,
+            official=told.official,
             by_record=espn_by_record(snapshot),
             nfl_teams=teams,
         )
@@ -797,6 +801,8 @@ async def _grade(
         story=story,
         season=snapshot.season,
     )
+    if told is not None:  # "how last week ended" adds up both weeks of a long matchup
+        card = dataclasses.replace(card, long_matchups=told.long_matchups)
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
         snapshot.season,

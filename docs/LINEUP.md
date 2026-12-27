@@ -189,6 +189,9 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   a rule that pays can't be read (other than the one-point safety), a starter on either side
   has no sure match, or a row can't be read. A game in progress can differ from ESPN for a
   moment and a stat correction moves both; ESPN's numbers replace ours at the next read.
+  Each read checks the count against ESPN's points for games already over (30 minutes or
+  more): two players over 0.5 off, or one among fewer than five, and the league gets no count
+  until a read matches. `/healthz` says how many leagues were checked and off (`espnCount`).
   Yahoo leagues are not counted.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
   PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
@@ -651,6 +654,14 @@ stays. Measure with the Sunday load tool before many people watch at once.
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
+
+## The lineup as a picture (#2009)
+
+"Share my lineup", under the lineup's table, draws my starters as one picture
+(`clients/src/share/lineup-card.ts`): the set lineup (`setSeats`, else `best`), each man's
+points marked "expected", "so far" or "scored", and one total. Before the first kickoff the
+total is what is expected; after it, only points already scored are added up. A rival may see
+the picture, so it holds no other team, no league name, no advice and no chance to win.
 
 ## Best ball leagues
 
