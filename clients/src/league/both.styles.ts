@@ -17,6 +17,9 @@ export const BOTH_CSS = `
 .otvs-man > :is(.op-lead, .ot-tap) { grid-row: 1 / 3; margin: 0; }
 .otvs-name { min-width: 0; font-size: var(--ot-text-sm); font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .otvs-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
+/* What he has done in his game: a row of its own under his points, beside his picture's column. */
+.otvs-did { grid-column: 2; min-width: 0; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+td:last-child > .otvs-man > .otvs-did { grid-row: 3; }
 .otvs-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .otvs-score { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .otvs-off { color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -47,6 +50,7 @@ td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
   td:last-child > .otvs-man > :is(.op-lead, .ot-tap) { justify-self: end; }
   .otvs-man > .otvs-name, td:last-child > .otvs-man > .otvs-name { grid-row: 2; }
   .otvs-man > .otvs-line, td:last-child > .otvs-man > .otvs-line { grid-row: 3; }
+  .otvs-man > .otvs-did, td:last-child > .otvs-man > .otvs-did { grid-column: 1; grid-row: 4; }
   .otvs-name .op-injury { padding-inline: 2px; font-size: min(var(--ot-text-xs), 5cqi); }
   .otvs-meta { white-space: normal; }
 }
@@ -64,6 +68,8 @@ td:last-child > .otvs-man[data-empty] { grid-template-columns: minmax(0, 1fr); }
   .otvs-score { grid-column: 3; grid-row: 1 / 3; flex-direction: column; align-items: flex-end; gap: 0; }
   .otvs-pts { font-size: var(--ot-text-title); }
   .otvs-meta { grid-column: 2; grid-row: 2; font-size: var(--ot-text-sm); }
+  .otvs-did { grid-row: 3; font-size: var(--ot-text-sm); }
+  td:last-child > .otvs-man:not([data-empty]) > .otvs-did { grid-column: 2; }
   td:last-child > .otvs-man:not([data-empty]) { grid-template-columns: auto minmax(0, 1fr) var(--pic); }
   td:last-child > .otvs-man > :is(.op-lead, .ot-tap) { grid-column: 3; }
   td:last-child > .otvs-man:not([data-empty]) > .otvs-name { grid-column: 2; }

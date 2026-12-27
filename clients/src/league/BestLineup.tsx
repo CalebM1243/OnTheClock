@@ -139,6 +139,22 @@ function ClockWords(props: { readonly clock: ClockLine }): JSX.Element {
   );
 }
 
+/** What he has done in his game so far ("6 rec, 84 yds, 1 TD"), on a line of its own between
+ * his name and his game; nothing before his game, or when the stats couldn't be read. */
+export function Did(props: { readonly player: LineupPlayerOut }): JSX.Element | null {
+  const { line } = props.player;
+  if (line === undefined || seatStage(props.player) === "before") return null;
+  // Each part ("3 rec, 23 yds") stays whole when the line wraps.
+  const parts = line.split(" \u00b7 ");
+  return (
+    <span class="otl-seat-did">
+      {parts.map((part, i) => (
+        <span key={part}>{i < parts.length - 1 ? `${part} \u00b7 ` : part}</span>
+      ))}
+    </span>
+  );
+}
+
 /** Who sits in a slot, and what to know about him. */
 function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
@@ -162,7 +178,7 @@ function SeatWho(props: {
     : clockLine(player.team, player.game, seatStage(player), props.current);
   return (
     <span class="otl-seat-who">
-      <strong>{player.name}</strong>{" "}
+      <strong>{player.name}</strong> <Did player={player} />
       <PlayerMeta
         // The score names his club and theirs, so neither is said twice.
         player={{
