@@ -600,7 +600,6 @@ function SetupScreen(props: {
               fetch={props.props.fetch}
               needSpot={needSpot}
             />
-            <DraftsOnly setup={setup} storage={props.props.storage} />
             <SetupForm
               api={props.api}
               onNeedSpot={() => setNeedSpot((n) => n + 1)}
@@ -613,6 +612,8 @@ function SetupScreen(props: {
               past={past}
               onSpot={setSpot}
             />
+            {/* Under Start, not over it: Start stays on a phone's first screen (#1969). */}
+            <DraftsOnly setup={setup} storage={props.props.storage} />
             <PastDrafts
               past={past}
               onClear={() => {

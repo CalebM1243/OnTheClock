@@ -22,6 +22,8 @@ export const OWN_PARTS = {
     league: ["league-pages.e2e.mjs", "espn-league.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
+        // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
+        "focus-sweep.e2e.mjs",
         "boot-guard.e2e.mjs",
         "offline.e2e.mjs",
         "keepers-fill.e2e.mjs",
