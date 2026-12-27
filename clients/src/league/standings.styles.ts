@@ -6,7 +6,20 @@ export const STANDINGS_CSS = `
 .otl-stand-you .otl-team-sub { margin: var(--ot-space-1) 0 0; }
 /* Under the last playoff place. */
 .otl-stand > li[data-cut="true"] { box-shadow: 0 2px 0 var(--ot-accent-mark); }
+.otl-stand-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px .9em; }
 .otl-stand-pts { display: flex; flex-wrap: wrap; gap: 0 .7em; font-variant-numeric: tabular-nums; }
+/* The last five results: a letter each, so the color is never the only sign. */
+.otl-stand-form { display: inline-flex; gap: 3px; }
+.otl-stand-form span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1; }
+.otl-stand-form span[data-result="W"] { background: var(--ot-good-bg); color: var(--ot-good); }
+.otl-stand-form span[data-result="L"] { background: var(--ot-bad-bg); color: var(--ot-bad); }
+.otl-stand-games { margin: 0 0 var(--ot-space-3); padding: 0; list-style: none; }
+.otl-stand-games li { display: flex; align-items: baseline; gap: var(--ot-space-3); min-height: 36px; padding: 6px 0; box-sizing: border-box; border-top: 1px solid var(--ot-line); }
+.otl-stand-week { flex: none; width: 4.2em; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-stand-who2 { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.otl-stand-who2 span[data-result="W"] { color: var(--ot-good); font-weight: 600; }
+.otl-stand-who2 span[data-result="L"] { color: var(--ot-bad); font-weight: 600; }
+.otl-stand-score { flex: none; font-variant-numeric: tabular-nums; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otl-stand-pts span { white-space: nowrap; }
 .otl-stand .otl-meter { max-width: 14rem; }
 /* A laptop: the points stand in columns of their own, under their names. */
