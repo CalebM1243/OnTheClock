@@ -175,6 +175,21 @@ function Guessed(props: {
 const expected = (player: LineupPlayerOut, stage: SeatStage): boolean =>
   stage === "playing" && player.unrated !== true;
 
+/** What he has done in his game. Two columns share a phone's width, so there only the part
+ * he did most of is shown ("13 car, 78 yds, 1 TD"); the rest joins it where there is room. */
+export function ManDid({ player }: { readonly player: LineupPlayerOut }): JSX.Element | null {
+  const line = player.line;
+  // Nothing before his game: there is nothing he has done.
+  if (line === undefined || seatStage(player) === "before") return null;
+  const [first, ...rest] = line.split(" \u00b7 ");
+  return (
+    <span class="otvs-did">
+      {first}
+      {rest.length > 0 && <span class="otvs-more">{` \u00b7 ${rest.join(" \u00b7 ")}`}</span>}
+    </span>
+  );
+}
+
 /** One player: his picture at the outer edge, his name, his points and his game. */
 function Man(props: {
   readonly player: LineupPlayerOut | null;
@@ -238,6 +253,7 @@ function Man(props: {
           )}
         </span>
       </span>
+      <ManDid player={player} />
     </span>
   );
 }

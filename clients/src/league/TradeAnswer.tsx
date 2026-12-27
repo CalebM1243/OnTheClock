@@ -14,10 +14,11 @@ import type { Go } from "./GoLink";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Figure, type Tone } from "./TeamRow";
-import { signed, type LoadedTrade } from "./trade-load";
+import { signed, type LoadedTrade, type NamedPlayer } from "./trade-load";
 import type { OffersState } from "./TradeOffers";
 import { Faces, names, teamNumber } from "./TradePieces";
 import { SendRow } from "./TradeSend";
+import { TheirLoss, theirLoss } from "./TradeTheirLoss";
 
 export function Result(props: {
   readonly result: LoadedTrade;
@@ -28,6 +29,8 @@ export function Result(props: {
   readonly you: string | null;
   /** The league on ESPN or Sleeper, where an offer is made. */
   readonly go: Go;
+  /** Ask for offers for one player; null (or left out) where the league has no ideas. */
+  readonly onFind?: ((player: NamedPlayer) => void) | null;
 }): JSX.Element {
   const { result } = props;
   // The answer is below the two sides: bring it into view.
@@ -77,14 +80,7 @@ export function Result(props: {
           />
         ))}
       </div>
-      {props.mine !== null && analysis.sides[0]?.teamId === props.mine && (
-        <SendRow
-          analysis={analysis}
-          offers={props.offers}
-          go={props.go}
-          worse={judged && toneFor(analysis.sides[0].value) === "down"}
-        />
-      )}
+      <Next {...props} analysis={analysis} you={you} judged={judged} />
       {!analysis.byesKnown && counted && (
         <p class="otl-note">
           Byes are missing from the numbers: the season's schedule couldn't be read, so at most next
@@ -93,6 +89,43 @@ export function Result(props: {
       )}
       <Trust analysis={analysis} judged={judged} />
     </section>
+  );
+}
+
+/** What to do with the trade: other offers when it asks a lot of the other team, then the
+ * way to the league when the person's own team gives in it. */
+function Next(props: {
+  readonly analysis: TradeAnalysisOut;
+  readonly offers: OffersState;
+  readonly mine: string | null;
+  readonly you: string | null;
+  readonly judged: boolean;
+  readonly go: Go;
+  readonly onFind?: ((player: NamedPlayer) => void) | null;
+}): JSX.Element {
+  const { analysis, you, judged } = props;
+  const first = analysis.sides[0];
+  // A trade the other team loses a lot on is not pushed towards the league.
+  const costly = judged && theirLoss(analysis, you, EVEN_POINTS) !== null;
+  return (
+    <>
+      {costly && (
+        <TheirLoss
+          analysis={analysis}
+          you={you}
+          evenPoints={EVEN_POINTS}
+          onFind={props.onFind ?? null}
+        />
+      )}
+      {props.mine !== null && first?.teamId === props.mine && (
+        <SendRow
+          analysis={analysis}
+          offers={props.offers}
+          go={props.go}
+          worse={costly || (judged && toneFor(first.value) === "down")}
+        />
+      )}
+    </>
   );
 }
 
