@@ -31,6 +31,7 @@ from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.stat_lines import lined
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
@@ -142,6 +143,12 @@ class LineupPlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Once his game has started, and only while the score could be read just now."""
+    line: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """What he has done in his game, in words ("6 rec, 84 yds, 1 TD"); a Sleeper league's
+    player with points, while the week's stats can be read
+    (:mod:`ontheclock.lineups.stat_lines`)."""
 
 
 class LineupMoveOut(DomainModel):
@@ -926,6 +933,7 @@ async def sleeper_lineup(
 ) -> LineupOut:
     week = await _sleeper_week(request, league_id, user, service)
     out = await _answer(request, week, listed_players(request.app))
+    out = await lined(request, out, week.season, week.week)
     notes = news_notes(service.waivers, week.season, week.week)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
@@ -942,7 +950,8 @@ async def sleeper_matchup(
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> MatchupOut:
     week = await _sleeper_week(request, league_id, user, service)
-    return await _matchup(request, week, listed_players(request.app))
+    out = await _matchup(request, week, listed_players(request.app))
+    return await lined(request, out, week.season, week.week)
 
 
 @router.get(

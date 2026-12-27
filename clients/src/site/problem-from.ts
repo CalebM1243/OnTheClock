@@ -15,6 +15,7 @@ export const LEAGUE_TAB_NAMES = [
   "lineup",
   "waivers",
   "trade",
+  "standings",
   "odds",
   "power",
   "luck",

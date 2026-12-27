@@ -105,9 +105,9 @@ const ONE_PIXEL = Buffer.from(
 
 /** A stranger types a Sleeper username on the front page and sees their own league, read by
  * the browser from Sleeper alone. Sleeper is played by the answers above. */
-async function seeYourLeague(run) {
-    const { page, url } = run;
-    await page.route(`${SLEEPER}/**`, (route) => {
+/** Sleeper and its picture server, played by the answers above, for a page or a context. */
+async function playSleeper(target) {
+    await target.route(`${SLEEPER}/**`, (route) => {
         const answer = SLEEPER_ANSWERS[route.request().url().slice(SLEEPER.length)];
         return route.fulfill({
             contentType: "application/json",
@@ -115,9 +115,14 @@ async function seeYourLeague(run) {
             body: JSON.stringify(answer ?? null),
         });
     });
-    await page.route("https://sleepercdn.com/**", (route) =>
+    await target.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ contentType: "image/png", body: ONE_PIXEL }),
     );
+}
+
+async function seeYourLeague(run) {
+    const { page, url } = run;
+    await playSleeper(page);
     const before = run.requests.length;
     await page.getByLabel("See your own league first").fill("me_myself");
     await page.getByRole("button", { name: "See my league" }).tap();
@@ -295,6 +300,33 @@ async function main() {
         await page.getByRole("button", { name: "Follow the draft" }).waitFor();
         check(true, "with a key saved, the next visit opens the draft page, not the front page");
         await page.context().close();
+
+        // Sent from the League page's "See your league without one": the name typed there is
+        // saved, which alone would open the draft page; the link still gets the front page,
+        // with the league already showing.
+        const sent = await browser.newContext({
+            viewport: { width: 390, height: 844 },
+            isMobile: true,
+            hasTouch: true,
+        });
+        sent.setDefaultTimeout(WAIT);
+        await sent.addInitScript(() =>
+            localStorage.setItem("ontheclock.league.sleeperUser", "me_myself"),
+        );
+        await playSleeper(sent);
+        run = await open(
+            { signedIn: false, google: false, signup: "invite" },
+            sent,
+            "/#peek=me_myself",
+        );
+        await run.page.getByText("1st of 4").waitFor();
+        check(
+            (await run.page.getByLabel("See your own league first").inputValue()) === "me_myself" &&
+                run.requests.every((url) => !DRAFT_CODE.test(url)),
+            "a link from the League page opens the front page with that league showing, and none of the draft page's code",
+        );
+        check(run.problems.length === 0, `no page errors there (${run.problems.join("; ")})`);
+        await sent.close();
 
         // The words follow the server's sign-up setting.
         const phone2 = await browser.newContext({
