@@ -68,7 +68,7 @@ class StoryPlayerLineOut(DomainModel):
     points: float
     player_id: str | None = None
     nfl_team: str | None = None
-    """His team now, for his picture; absent for the bench and for ESPN's history."""
+    """His team now, for his picture; absent for the bench."""
 
 
 class StorySwapOut(DomainModel):

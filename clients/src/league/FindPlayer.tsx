@@ -53,6 +53,9 @@ export function FindPlayer(props: Asking & { readonly defenders?: boolean }): JS
   useEffect(() => {
     if (shown === null || shown.kind === "looking" || !opens.current) return;
     opens.current = false;
+    // Again now the answer is here: the tab's own scroll came after the first one, and an
+    // answer below the screen reads as nothing having happened.
+    card.current?.scrollIntoView?.({ block: "nearest" });
     if (shown.kind === "one") card.current?.querySelector<HTMLElement>(".ot-tap")?.click();
   }, [shown]);
   const send = (event: Event): void => {
