@@ -169,7 +169,7 @@ describe("the short list without those likely gone", () => {
       pHere: i < 3 ? 0 : 0.9,
     }));
     const after = buildView({ ...state, advice: message }, 7, NOW);
-    expect(after.advice.gone).toContain("He was first on your list.");
+    expect(after.advice.gone).toContain("He was first in your plan.");
     expect(spokenLine(after)).toContain(`Best pick now: ${after.advice.listed[0]!.name}`);
     expect(after.advice.plan?.unlikely[0]).toBe(after.advice.listed[0]!.name);
   });
@@ -317,7 +317,7 @@ describe("the Panel", () => {
       <Panel onChooseSlot={() => {}} onRetry={() => {}} view={buildView(goneState(), 7, NOW)} />,
     );
     expect(screen.getByText(/is gone/).textContent).toMatch(
-      /is gone \(.+, 3\.03\)\. He was first on your list\./,
+      /is gone \(.+, 3\.03\)\. He was first in your plan\./,
     );
   });
 });
@@ -371,7 +371,7 @@ describe("'is gone'", () => {
     const before = between(null, 26);
     const state = takeFirst(before, 27);
     expect(gone(state)).toBe(
-      `${first(before)} is gone (${gone(state)!.match(/\((.+), 3\.0\d\)/)![1]}, 3.03). He was first on your list.`,
+      `${first(before)} is gone (${gone(state)!.match(/\((.+), 3\.0\d\)/)![1]}, 3.03). He was first in your plan.`,
     );
   });
 
