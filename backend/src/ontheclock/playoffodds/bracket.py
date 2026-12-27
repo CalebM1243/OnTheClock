@@ -22,6 +22,7 @@ the chances added up (:func:`title_odds`): no random draws, except a reseeding b
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
@@ -136,6 +137,9 @@ class Parsed:
     field: Field | None
     champion: int | None
     out: Mapping[int, int]
+    played: tuple[tuple[Game, ...], ...] = dataclasses.field(default=(), compare=False)
+    """The games of the rounds before ``field``'s (every round once the final is decided),
+    first round first, each in bracket order: what a drawn bracket shows. No odds read it."""
 
 
 def round_name(field: Field | None, *, done: bool = False) -> str:
@@ -356,6 +360,7 @@ def field_from_seeds(
     counts = tuple(week_counts) if len(week_counts) == rounds else (1,) * rounds
     base = Field((), 0, rounds, seed, reseed, counts)
     out: dict[int, int] = {}
+    played: list[tuple[Game, ...]] = []
     for round_no, scored in enumerate(results):
         winners: list[int | None] = []
         for a, b in zip(slots[::2], slots[1::2], strict=True):
@@ -366,15 +371,17 @@ def field_from_seeds(
             won = high if scored.get(high, 0.0) >= scored.get(low, 0.0) else low
             out[low if won == high else high] = round_no
             winners.append(won)
+        played.append(_decided(_pairs_in_order(slots), winners))
         alive = [w for w in winners if w is not None]
         if len(alive) <= 1:
-            return Parsed(None, alive[0] if alive else None, out)
+            return Parsed(None, alive[0] if alive else None, out, tuple(played))
         if reseed:
             slots = [g for game in _reseeded(base, alive) for g in (game.a, game.b)]
         else:
             slots = winners
     games = _pairs_in_order(slots)
-    return Parsed(Field(games, len(results), rounds, seed, reseed, counts), None, out)
+    now = Field(games, len(results), rounds, seed, reseed, counts)
+    return Parsed(now, None, out, tuple(played))
 
 
 def settle_round(parsed: Parsed, scored: Mapping[int, float]) -> Parsed:
@@ -400,8 +407,9 @@ def settle_round(parsed: Parsed, scored: Mapping[int, float]) -> Parsed:
         out[low if won == high else high] = field.round_index
         winners.append(won)
     alive = [w for w in winners if w is not None]
+    played = (*parsed.played, _decided(field.games, winners))
     if len(alive) <= 1:
-        return Parsed(None, alive[0] if alive else None, out)
+        return Parsed(None, alive[0] if alive else None, out, played)
     games = tuple(_reseeded(field, alive) if field.reseed else _pairs_in_order(winners))
     return Parsed(
         Field(
@@ -409,7 +417,12 @@ def settle_round(parsed: Parsed, scored: Mapping[int, float]) -> Parsed:
         ),
         None,
         out,
+        played,
     )
+
+
+def _decided(games: Sequence[Game], winners: Sequence[int | None]) -> tuple[Game, ...]:
+    return tuple(Game(g.a, g.b, w) for g, w in zip(games, winners, strict=True))
 
 
 def _team_id(value: Any) -> int | None:
@@ -513,7 +526,7 @@ def _sleeper_bracket(
     out = _eliminated(tree, low)
     winner = _team_id(tree[final].get("w"))
     if winner is not None:
-        return Parsed(None, winner, out)
+        return Parsed(None, winner, out, _played(tree, final, range(low, top + 1), linked))
     undecided = [int(g.get("r") or 0) for g in tree.values() if _team_id(g.get("w")) is None]
     current = min(undecided)
     if current < linked:
@@ -523,7 +536,31 @@ def _sleeper_bracket(
     games_now = _games_at(tree, final, current)
     if len(games_now) < 1 or len(games_now) & (len(games_now) - 1):
         raise ValueError("the bracket is not a whole number of games wide")
-    return Parsed(Field(tuple(games_now), current - low, rounds, seed, reseed, counts), None, out)
+    now = Field(tuple(games_now), current - low, rounds, seed, reseed, counts)
+    return Parsed(now, None, out, _played(tree, final, range(low, current), linked))
+
+
+def _played(
+    tree: Mapping[int, Mapping[str, Any]], final: int, rounds: range, linked: int
+) -> tuple[tuple[Game, ...], ...]:
+    """The games of rounds already over, for drawing. Empty when Sleeper's links don't
+    say them whole (the odds, which never read this, are unchanged)."""
+    out: list[tuple[Game, ...]] = []
+    try:
+        for r in rounds:
+            if r >= linked:
+                out.append(tuple(_games_at(tree, final, r)))
+            else:  # a reseeding league's early rounds carry no links: as Sleeper numbers them
+                out.append(
+                    tuple(
+                        Game(_team_id(g.get("t1")), _team_id(g.get("t2")), _team_id(g.get("w")))
+                        for _, g in sorted(tree.items())
+                        if g.get("r") == r
+                    )
+                )
+    except ValueError:
+        return ()
+    return tuple(out)
 
 
 def _unlinked_rounds(
