@@ -225,6 +225,20 @@ async function starred(browser, base, width) {
         });
         check(fit.cut === 0, `${width}: no name is cut off (${fit.cut})`);
         check(fit.wide <= 0, `${width}: no sideways scroll (${fit.wide} px)`);
+        // Nothing to choose from is out of sight: every view, and on all but the narrowest
+        // phone every position beside the search button.
+        const hidden = await page.evaluate(() => {
+            const past = (selector) => {
+                const row = globalThis.document.querySelector(selector);
+                return row.scrollWidth - row.clientWidth;
+            };
+            return { views: past(".otb-views"), positions: past(".otb-chips") };
+        });
+        check(hidden.views <= 1, `${width}: every view is in sight (${hidden.views} px past)`);
+        check(
+            width < 360 || hidden.positions <= 1,
+            `${width}: every position is in sight (${hidden.positions} px past)`,
+        );
     } finally {
         await context.close();
     }
@@ -237,7 +251,7 @@ async function main() {
     try {
         await phone(browser, base);
         await desktop(browser, base);
-        for (const width of [320, 390, 1280]) await starred(browser, base, width);
+        for (const width of [320, 360, 390, 1280]) await starred(browser, base, width);
     } finally {
         await browser.close();
         server.close();

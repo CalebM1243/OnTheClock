@@ -53,13 +53,13 @@ function Face({ pick }: { readonly pick: DraftPick }): JSX.Element | null {
     <img
       key={src}
       class="otp-face"
-      src={src}
       alt=""
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       style={{ background: defense ? "#f8f1e6" : teamColor(nflTeam).fill }}
       onError={(event) => (event.currentTarget.hidden = true)}
+      src={src}
     />
   );
 }

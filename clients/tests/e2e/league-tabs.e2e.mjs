@@ -84,6 +84,25 @@ async function settled(page) {
     await page.waitForFunction(() => !document.querySelector(".ots-frame .ots-skel"));
     await page.waitForTimeout(150);
 }
+/** Until the page's height, its scroll and where `el` stands are the same over two frames. */
+const stood = (el) =>
+    el.evaluate(
+        (node) =>
+            new Promise((done) => {
+                let last = "";
+                let same = 0;
+                const look = () => {
+                    const { scrollHeight } = document.documentElement;
+                    const top = node.getBoundingClientRect().top;
+                    const now = `${scrollHeight} ${globalThis.scrollY} ${top}`;
+                    same = now === last ? same + 1 : 0;
+                    last = now;
+                    if (same >= 2) done();
+                    else globalThis.requestAnimationFrame(look);
+                };
+                globalThis.requestAnimationFrame(look);
+            }),
+    );
 const shot = async (page, name) => {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
@@ -206,7 +225,9 @@ async function phone(browser, base, scheme) {
     // A jump to a card: whatever scrolls something to the top leaves room for the row.
     const headings = page.locator(".ots-card h2");
     const last = headings.nth((await headings.count()) - 1);
+    await stood(last);
     await last.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await stood(last);
     const gap = await last.evaluate(
         (el) =>
             el.getBoundingClientRect().top -
