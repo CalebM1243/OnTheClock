@@ -1,3 +1,6 @@
 {
-  "league": 70
+  ". +boot-app": 400,
+  "league": 400,
+  "league+later": 3000,
+  "scouting+later": 100
 }
