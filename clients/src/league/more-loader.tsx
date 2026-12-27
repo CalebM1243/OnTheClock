@@ -30,6 +30,7 @@ export const loadMorePages = more.load;
 const WHAT: Record<MoreId, string> = {
   who: "who's left",
   roster: "your dynasty roster",
+  standings: "the standings",
   odds: "playoff odds",
   power: "power rankings",
   luck: "the luck page",

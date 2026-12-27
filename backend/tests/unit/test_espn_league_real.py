@@ -327,13 +327,14 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     waivers, _ = _post_both(api)
     example = {**EXAMPLE_PARAMS, "player_id": waivers["roster"][0]["playerId"]}
     # A question about named players is asked about players of the real league.
+    add = (waivers["moves"] or [{"add": waivers["roster"][0]}])[0]["add"]["playerId"]
     asked = {
-        "swap": {
-            "add": (waivers["moves"] or [{"add": waivers["roster"][0]}])[0]["add"]["playerId"]
-        },
+        "swap": {"add": add},
+        "drops": {"add": add},
         "player": {"name": waivers["roster"][0]["playerId"]},
     }
     assert LEAGUE_ROUTES + "swap" in routes
+    assert LEAGUE_ROUTES + "drops" in routes
     broken = {}
     for route in routes:
         params = re.findall(r"{(\w+)(?::[^}]*)?}", route)

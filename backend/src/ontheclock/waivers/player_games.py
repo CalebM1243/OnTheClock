@@ -87,14 +87,15 @@ def _rushing(stats: Mapping[str, float]) -> tuple[int, str] | None:
     return yards, ", ".join(parts + _scores(_count(stats, "rush_td")))
 
 
-def _receiving(stats: Mapping[str, float]) -> tuple[int, str] | None:
+def _receiving(stats: Mapping[str, float], targets: bool = True) -> tuple[int, str] | None:
     caught, thrown = _count(stats, "rec"), _count(stats, "rec_tgt")
-    if caught <= 0 and thrown <= 0:
+    # Thrown to and nothing caught is a line only where the targets are said.
+    if caught <= 0 and (thrown <= 0 or not targets):
         return None
     yards = _count(stats, "rec_yd")
     catches = f"{caught} rec"
     # A source without targets still has the catches.
-    if thrown >= caught and thrown > 0:
+    if targets and thrown >= caught and thrown > 0:
         catches += f" ({thrown} tgt)"
     return yards, ", ".join([catches, f"{yards} yds", *_scores(_count(stats, "rec_td"))])
 
@@ -127,15 +128,17 @@ def _snaps(stats: Mapping[str, float]) -> str | None:
     return f"{round(100 * his / all_of)}% snaps"
 
 
-def stat_line(stats: Mapping[str, float]) -> str | None:
+def stat_line(stats: Mapping[str, float], *, short: bool = False) -> str | None:
     """What he did in one game, in a line short enough for a phone: "6 rec (8 tgt),
     94 yds, 1 TD · 3 car, 12 yds · 81% snaps", the part with the most yards first. A club's defense
-    and a kicker get theirs. ``None`` when the row has none of it (a defender, say)."""
-    ways = [found for found in (_passing(stats), _rushing(stats), _receiving(stats)) if found]
-    parts = [words for _, words in sorted(ways, key=lambda way: -way[0])]
+    and a kicker get theirs. ``None`` when the row has none of it (a defender, say).
+    ``short``: for a row in a list, without the targets and the snaps: "6 rec, 94 yds,
+    1 TD · 3 car, 12 yds"."""
+    ways = (_passing(stats), _rushing(stats), _receiving(stats, targets=not short))
+    parts = [words for _, words in sorted((w for w in ways if w), key=lambda way: -way[0])]
     if not parts:
         parts = [words for words in (_kicking(stats), _defending(stats)) if words]
-    snaps = _snaps(stats) if parts else None
+    snaps = _snaps(stats) if parts and not short else None
     return " \u00b7 ".join([*parts, *([snaps] if snaps else [])]) or None
 
 

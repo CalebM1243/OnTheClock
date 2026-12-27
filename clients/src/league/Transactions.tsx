@@ -5,6 +5,7 @@
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
+import { StandingsPanel } from "./Standings";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -51,7 +52,7 @@ export interface TransactionsProps {
   /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
-  readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
+  readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck" | "standings";
 }
 
 /** The report card says it beside lineup regret, which best ball has none of. */
@@ -88,20 +89,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       />
     );
   }
-  if (props.as === "luck") {
-    const names = card.teamNames;
-    return (
-      <LuckPanel
-        luck={card.luck}
-        label={(t) => teamLabel(names, t)}
-        platform={platform}
-        mine={card.mine}
-      />
-    );
-  }
-  if (props.as === "regret") {
-    return <RegretPanel regret={card.regret} label={(team) => teamLabel(card.teamNames, team)} />;
-  }
+  if (isRace(props.as)) return <Race card={card} platform={platform} as={props.as} />;
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
     if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
@@ -109,6 +97,31 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
   return <CardView card={card} />;
+}
+
+const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" =>
+  as !== undefined && ["luck", "standings", "regret"].includes(as);
+
+/** The pages that list every team from the card: Luck, Standings and Lineup regret. */
+function Race(props: {
+  readonly card: TransactionCard;
+  readonly platform: Platform;
+  readonly as: "luck" | "standings" | "regret";
+}): JSX.Element {
+  const { card, platform } = props;
+  const label = (team: number): string => teamLabel(card.teamNames, team);
+  if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
+  if (props.as === "luck")
+    return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
+  return (
+    <StandingsPanel
+      luck={card.luck}
+      label={label}
+      platform={platform}
+      mine={card.mine}
+      playoffTeams={card.whatif?.playoffTeams}
+    />
+  );
 }
 
 /** The card with "(you)" on the person's own team. */

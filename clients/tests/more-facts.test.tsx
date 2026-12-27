@@ -100,21 +100,29 @@ describe("the words of a headline", () => {
   const card = (luck: number, regret: number, mine?: number) =>
     ({
       mine,
-      luck: { teams: [{ team: 3, luck }] },
+      luck: {
+        teams: [
+          { team: 3, luck, wins: 2, losses: 1, ties: 0, pointsFor: 300 },
+          { team: 5, luck: 0, wins: 3, losses: 0, ties: 0, pointsFor: 280 },
+        ],
+      },
       regret: { teams: [{ team: 3, regret }] },
     }) as unknown as TransactionCard;
   it("luck and lineup regret, from one answer", () => {
     expect(cardLines(card(0.84, 37, 3))).toEqual({
+      standings: "You're 2nd, 2-1",
       luck: "0.8 wins better than your scores",
       regret: "37.0 pts left on the bench",
     });
     expect(cardLines(card(-1, 0, 3))).toEqual({
+      standings: "You're 2nd, 2-1",
       luck: "1.0 win worse than your scores",
       regret: null,
     });
     expect(cardLines(card(-0.04, 5, 3)).luck).toBe("Your record fits your scores");
-    expect(cardLines(card(2, 5))).toEqual({ luck: null, regret: null });
+    expect(cardLines(card(2, 5))).toEqual({ standings: null, luck: null, regret: null });
     expect(cardLines({ mine: 3, luck: null, regret: null } as TransactionCard)).toEqual({
+      standings: null,
       luck: null,
       regret: null,
     });
