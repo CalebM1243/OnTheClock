@@ -40,6 +40,8 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
+import { keptHtml } from "./kept-sheet";
+import { KeepSheet } from "./KeepSheet";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
@@ -793,6 +795,7 @@ function SheetHead(props: {
   readonly onBack?: (() => void) | undefined;
   readonly onPrint?: (() => void) | undefined;
   readonly onSpot?: ((slot: number) => void) | undefined;
+  readonly keep: (at: Date) => string;
 }): JSX.Element {
   const { snapshot, advice: served } = props.made.sheet;
   const context = snapshot.context;
@@ -827,6 +830,7 @@ function SheetHead(props: {
       >
         Print or save as PDF
       </button>
+      <KeepSheet page={props.keep} />
     </header>
   );
 }
@@ -956,6 +960,87 @@ function MarksNote(props: {
   );
 }
 
+/** What is on the sheet, worked out from what the server sent: the screen, the paper and
+ * the page kept on the phone all show this. */
+function sheetParts(made: Made, tags: ReadonlyMap<string, PlayerTag>) {
+  const { snapshot, advice: served, availability: report, board } = made.sheet;
+  const context = snapshot.context;
+  const rows = rowsOf(served, board);
+  const rookie = made.rookie;
+  const standsIn = served.projections.standsInFor !== null;
+  const groups = tiersByPosition(rows, context, standsIn).filter(
+    (g) => rookie === undefined || g.tiers.length + g.out.length > 0,
+  );
+  // Who should still be there is worked out from full drafts: not for a rookie draft.
+  const windows =
+    rookie === undefined
+      ? windowsOf(picksToCome(snapshot, made.slot), rows, report, context.settings.teams)
+      : [];
+  const placed = placedRows(made, rows);
+  // Only what is printed counts for the marks, the key and "isn't on this sheet".
+  const printed = [
+    ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
+    ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
+    ...placed,
+  ];
+  // Injury statuses of a season that is over are not shown as out (as in the tiers).
+  const out = standsIn ? [] : targetsOut(rows, tags);
+  return { rows, groups, windows, placed, printed, out };
+}
+
+/** The sheet on the screen as the page to keep on the phone. */
+function keptPage(
+  made: Made,
+  parts: ReturnType<typeof sheetParts>,
+  tags: ReadonlyMap<string, PlayerTag>,
+  dynasty: boolean,
+  at: Date,
+): string {
+  const { snapshot, advice: served, availability: report } = made.sheet;
+  const { teams, rounds, draftType } = snapshot.context.settings;
+  const auction = served.advice.auction;
+  const { rookie, defenders = 0 } = made;
+  const money = auction === null ? "" : moneyWords(auction, defenders);
+  const mine = (rookie?.picks ?? []).map((n) => roundPick(n, teams));
+  const facts = [
+    `${teams} teams, ${(rookie?.rounds ?? rounds) + defenders} rounds, ${
+      rookie === undefined ? draftType : "rookies only"
+    }${money}`,
+    ...(made.spotNotKnown === true ? [`Shown for draft spot ${made.slot}.`] : []),
+    ...(mine.length > 0 ? [`Your picks: ${mine.join(", ")}`] : []),
+    ...(dynasty ? [`A dynasty league: these tiers rate one season only.`] : []),
+    readAtLine(served.projections.readAt),
+  ];
+  const hurt = parts.out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`);
+  return keptHtml({
+    title: sheetTitle(made),
+    facts,
+    made: at.toLocaleString("en-US", {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+    auction: auction !== null,
+    groups: parts.groups,
+    windows: parts.windows,
+    placed: parts.placed,
+    notes: [
+      ...(hurt.length > 0 ? [`Your targets who are out: ${hurt.join(", ")}`] : []),
+      ...(parts.windows.length > 0 && report === null
+        ? [`No pick predictions${noOddsText(made)}, so every pick here is a rougher guess.`]
+        : []),
+      ...projectionNotes(served),
+    ],
+    markOf: (row) => {
+      const mark = markOf(tags, row);
+      return mark === "target" || mark === "avoid" ? mark : undefined;
+    },
+  });
+}
+
 export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
@@ -968,30 +1053,12 @@ export function Sheet(props: {
   readonly onPrint?: () => void;
 }): JSX.Element {
   const tags = props.tags ?? NO_TAGS;
-  const { slot } = props.made;
-  const { snapshot, advice: served, availability: report, board } = props.made.sheet;
-  const context = snapshot.context;
-  const rows = rowsOf(served, board);
+  const { snapshot, advice: served, availability: report } = props.made.sheet;
   const auction = served.advice.auction;
   const rookie = props.made.rookie;
-  const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null).filter(
-    (g) => rookie === undefined || g.tiers.length + g.out.length > 0,
-  );
-  // Who should still be there is worked out from full drafts: not for a rookie draft.
-  const windows =
-    rookie === undefined
-      ? windowsOf(picksToCome(snapshot, slot), rows, report, context.settings.teams)
-      : [];
-  const placed = placedRows(props.made, rows);
-  const standsIn = served.projections.standsInFor !== null;
-  // Only what is printed counts for the marks, the key and "isn't on this sheet".
-  const printed = [
-    ...groups.flatMap((g) => [...g.tiers.flatMap((t) => t.rows), ...g.out]),
-    ...windows.flatMap((w) => [...w.targets, ...w.ifFalls]),
-    ...placed,
-  ];
-  // Injury statuses of a season that is over are not shown as out (as in the tiers).
-  const out = standsIn ? [] : targetsOut(rows, tags);
+  const parts = sheetParts(props.made, tags);
+  const { rows, groups, windows, placed, printed, out } = parts;
+  const keep = (at: Date): string => keptPage(props.made, parts, tags, props.dynasty === true, at);
   return (
     <article class="cs-sheet" aria-label="Draft cheat sheet">
       <SheetHead
@@ -1000,6 +1067,7 @@ export function Sheet(props: {
         onBack={props.onBack}
         onPrint={props.onPrint}
         onSpot={props.onSpot}
+        keep={keep}
       />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
       <Jumps groups={groups} picks={windows.length > 0} />

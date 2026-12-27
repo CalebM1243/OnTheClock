@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.fair import alert_turn, for_alerts
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.all_leagues import Finder, refresh
 from ontheclock.alerts_push.decide import (
     CONSOLATION,
@@ -1517,6 +1518,18 @@ class AlertLoop:
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        await kept_messages.keep(
+            self.store,
+            account,
+            told,
+            sent=Delivery.SENT in outcomes,
+            about=[
+                f"{self.store.tag_of(x.league.platform, x.league.league_id)}:"
+                f"{x.kickoff.timestamp() + mark}"
+                for x in due
+            ],
+            yahoo=any(x.league.platform == "yahoo" for x in due),
+        )
         if Delivery.SENT in outcomes and self.delivered is not None:
             await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:

@@ -726,6 +726,19 @@ function whereToGo(props: {
     : { platform: props.platform, leagueId: props.leagueId };
 }
 
+/** One line over the jobs when a message of today reached no phone. It comes with the
+ * lineup's answer, so nothing moves when it shows. */
+function MissedAlert(props: { readonly lineup: LineupOut | null; readonly now: number }) {
+  const at = props.lineup?.missedAlertAt;
+  if (typeof at !== "number") return null;
+  if (new Date(at * 1000).toDateString() !== new Date(props.now).toDateString()) return null;
+  return (
+    <p class="otl-note otl-missed">
+      An alert didn't reach your phone. <a href="/app/account/#alert-messages">Read it.</a>
+    </p>
+  );
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -784,6 +797,7 @@ export function ThisWeekView(props: {
           site={props.platform}
         />
       )}
+      <MissedAlert lineup={w.mine} now={props.now} />
       <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
       <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
