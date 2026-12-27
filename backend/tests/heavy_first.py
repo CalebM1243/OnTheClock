@@ -28,6 +28,7 @@ HEAVY_FILES = {
     "unit/test_prediction_history_recovery.py": 142,
     "unit/test_prediction_history_check.py": 136,
     "unit/test_prediction_pipeline_commands.py": 134,
+    "unit/test_try_draft_resume.py": 130,
     "unit/test_in_season.py": 119,
     "unit/test_prediction_switching_use.py": 116,
     "unit/test_in_season_version.py": 99,

@@ -256,6 +256,13 @@ models change; only while no draft is in use, at about half a CPU. A try that fa
 takes over three hours keeps the last pack and waits a day. `ONTHECLOCK_TRY_DRAFT_PACK=true`
 turns the making on, and `/healthz` says when the pack was made (`tryDraftPack`).
 
+A pack takes from half an hour to a few hours, and every deploy restarts the server, so
+what is made so far is saved each minute (`trydraft-part.json.gz` beside the pack) and the
+server goes on from it after a restart, for a day, with the same seed. Every replay checks
+that the room still stands where each kept board was made; if it does not (new code or new
+numbers changed how the computer teams pick), the part is dropped and the pack begun again
+at the next look. The part is never sent to anyone and is removed when the pack is made.
+
 The page is `/app/try/` (`clients/src/try/`). Its place is in the address
 (`?d=<pack>.<path>`), so reload and Back work, and it stores nothing in the browser. It
 says the reasons with the live panel's own words (`reasonsFor`). It fills stand-ins for
