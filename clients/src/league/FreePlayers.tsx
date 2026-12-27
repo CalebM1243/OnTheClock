@@ -14,7 +14,7 @@ import { ProblemRow } from "../site/Problem";
 import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
 import type { Asking } from "./find-player";
-import { loadFree, type FreePosition, type FreeRead } from "./free-load";
+import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { howToAdd } from "./move-row";
 import { Half, PlayerRow, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
@@ -98,7 +98,7 @@ function useFree(asking: Asking, position: FreePosition | null) {
     if (asked.current.has(key)) return;
     asked.current.add(key);
     let live = true;
-    void loadFree(asking, position).then((read) => {
+    void loadFreeKept(asking, position).then((read) => {
       if (live) setReads((before) => new Map(before).set(key, read));
       else asked.current.delete(key);
     });
@@ -116,7 +116,12 @@ function useFree(asking: Asking, position: FreePosition | null) {
     });
     setAttempt((n) => n + 1);
   };
-  return { read: reads.get(key) ?? null, first: reads.get(ALL) ?? null, again };
+  // Until this card's own read is back, the list as it was read earlier on this visit.
+  return {
+    read: reads.get(key) ?? keptFree(asking, position),
+    first: reads.get(ALL) ?? keptFree(asking, null),
+    again,
+  };
 }
 
 /** The positions to offer: all six until the first answer says which have anyone free. */

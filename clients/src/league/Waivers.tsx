@@ -542,7 +542,7 @@ function OtherDrops(props: {
   const league = useContext(DropsLeague);
   const { move, advice } = props;
   if (league === null || move.drop === null || advice.overRoster) return null;
-  return <DropChoices {...league} add={move.add} />;
+  return <DropChoices {...league} add={move.add} brief />;
 }
 
 /** The moves card's title; a league with pickups switched off is told so (issue #1565). */

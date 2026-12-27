@@ -13,12 +13,14 @@ import type {
 } from "../src/core/api.gen";
 import { DropChoices, dropGain, dropsLead } from "../src/league/DropChoices";
 import { dropsPath, loadDrops } from "../src/league/drops-load";
+import { forgetFree } from "../src/league/free-load";
 import { FreePlayers } from "../src/league/FreePlayers";
 import type { LeagueFetch } from "../src/league/load";
 import { AdviceView } from "../src/league/Waivers";
 
 afterEach(() => {
   cleanup();
+  forgetFree();
   vi.unstubAllGlobals();
 });
 
@@ -408,6 +410,14 @@ describe("under the page's first move", () => {
       "https://s/api/v1/sleeper/leagues/12/drops?user=Me_1&add=Kenny%20Gainwell",
     );
     expect(view.container.querySelectorAll(".otl-drop")).toHaveLength(3);
+  });
+
+  it("says it in fewer words there, since it shares a line with the move's tags", async () => {
+    const view = await tab(advice({ moves: [move("Kenny Gainwell", "DeMario Douglas")] }));
+    expect(view.buttons()[0]!.textContent).toBe("Other drops");
+    fireEvent.click(view.buttons()[0]!);
+    expect(view.buttons()[0]!.textContent).toBe("Hide drops");
+    expect(view.buttons()[0]!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("is the last thing in the move's row, under its numbers and its Done button", async () => {

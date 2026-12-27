@@ -90,6 +90,8 @@ export function DropChoices(
   props: Asking & {
     /** The free player the choices are for. */
     readonly add: { readonly playerId: string; readonly name: string };
+    /** Fewer words on the button, where it shares a line (the page's top move). */
+    readonly brief?: boolean;
   },
 ): JSX.Element {
   const { add } = props;
@@ -122,7 +124,13 @@ export function DropChoices(
         aria-label={`Drop someone else for ${add.name}`}
         onClick={() => setOpen(!open)}
       >
-        {open ? "Hide the other drops" : "Drop someone else"}
+        {props.brief === true
+          ? open
+            ? "Hide drops"
+            : "Other drops"
+          : open
+            ? "Hide the other drops"
+            : "Drop someone else"}
       </button>
       <div id={id} hidden={!open} aria-live="polite" aria-busy={open && read === null}>
         {open && read === null && <p class="otl-drops-lead">Working out each drop…</p>}
