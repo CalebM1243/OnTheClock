@@ -2002,7 +2002,7 @@ What a League tab waits for, in order of what it cost on a real 16-team league i
 
 ## Asking about two named players (issue #1147)
 
-Four read-only routes answer questions the waiver page doesn't: "should I drop A for B?"
+Read-only routes answer questions the waiver page doesn't: "should I drop A for B?"
 and "how does this player look?". They give the page's own numbers for exactly the
 players asked about, and change nothing: the page's advice is built by the same code it
 was before (`waivers/live.py` `prepare`, `waivers/service.py` `advice_inputs` and
@@ -2031,6 +2031,26 @@ code gave before the split.
   Waivers and Lineup tabs), and his expected points for this week and each later week the
   page counts. `thisWeekSource` and `laterWeeksSource` say where each number comes from; in
   a Sleeper league the later weeks come from Sleeper alone.
+- `GET .../leagues/{id}/free?user=&position=` (Sleeper) and `.../free?position=` (ESPN): the
+  league's free players to browse, for the "Best free players" card on the Waivers tab
+  (`waivers/free_list.py`). With `position` (QB, RB, WR, TE, K or DEF) the 25 free players
+  expected to score most over the weeks the page counts; without it the best three of each.
+  Each has his points this week and over those weeks, and what adding him would add to the
+  team with the page's own drop (`gain`, `drop`, `toIr`, `clearsFloor`): the numbers the
+  swap answer gives when no drop is named, and a test holds the two together. A move the
+  league doesn't allow has no gain. They stand in the order of that gain, then of points.
+  The list is not advice of its own and changes none: it lets a person look past the few
+  moves the page names. The roster's worth and the free agents' level are read once per
+  list (`_Pricer`), not once per player as `Helper.add_value` does, so a list of 25
+  answers in about 0.2 seconds; the helper itself is untouched.
+- `GET .../leagues/{id}/drops?user=&add=` (Sleeper) and `.../drops?add=` (ESPN): what adding
+  one free player is worth with each player of the roster dropped in turn, for "Drop someone
+  else" under a player of that card (`waivers/drop_choices.py`). Each line is the swap
+  answer's own gain for that add and that drop (a test holds the two together); the page's
+  own drop is marked (`pages`) and stands first among equal gains; a player who can't go
+  (locked, worth keeping, a position limit, one we can't value) has no gain and says why
+  (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
+  the free list it is priced on a thread in the caller's turn.
 - `GET .../leagues/{id}/players/{playerId}?user=` (Sleeper) and `.../players/{playerId}` (ESPN):
   what the player view shows (`api/player.py`). `ahead` is the answer above, `restPoints` its weeks
   after this one, and `games` and `season` are this season's weeks so far in the league's scoring

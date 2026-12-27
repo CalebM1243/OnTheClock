@@ -1,8 +1,9 @@
 /**
  * The person's own tags and notes on players, from the prep board
- * (`GET /api/v1/board/notes`), for the live panel's badges. Read once when a draft is
- * opened: notes are written before the draft, not during it. Never throws; anything
- * that is not a list of notes gives `null`, and the panel then shows no badges.
+ * (`GET /api/v1/board/notes`), for the live panel's badges and "My list". Read once when
+ * a draft is opened; the star beside a player in the draft saves one (`save-tag.ts`). Never
+ * throws; anything that is not a list of notes gives `null`, and the panel then shows no
+ * badges.
  */
 import { ask, unanswered } from "./ask";
 import { bareId } from "./player-id";
@@ -30,7 +31,7 @@ const MAX_NOTE = 500;
 /** The part of `fetch` that is used. */
 export type TagsFetch = (
   url: string,
-  init: { headers: Record<string, string>; signal: AbortSignal },
+  init: { headers: Record<string, string>; signal: AbortSignal; method?: "PUT"; body?: string },
 ) => Promise<{ readonly status: number; json(): Promise<unknown> }>;
 
 /** Check the server's answer; keep only what the panel uses. */

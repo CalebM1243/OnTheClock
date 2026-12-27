@@ -28,6 +28,9 @@ import type { TextStore } from "../dashboard/remembered";
 import { cloneElement, type ComponentChildren, type JSX } from "preact";
 import { Tap } from "../player/Tap";
 import { FindPlayer } from "./FindPlayer";
+import { DropChoices, DropsLeague } from "./DropChoices";
+import type { Asking } from "./find-player";
+import { FreePlayers } from "./FreePlayers";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
 import type {
@@ -140,6 +143,7 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
       onOpenTab={props.onOpenTab}
       go={{ platform, leagueId: choice.leagueId }}
       find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
+      free={freeCard(props, platform, choice.leagueId, choice.username)}
       marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
       onAgain={read.restart}
       // So there "new" can't be told either.
@@ -148,6 +152,25 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
           ? undefined
           : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
       }
+    />
+  );
+}
+
+/** The card that lists a league's free players; none for Yahoo, which has no list to read. */
+function freeCard(
+  props: PanelProps,
+  platform: ServerRead | "espn",
+  leagueId: string,
+  username: string | null,
+): JSX.Element | undefined {
+  if (platform === "yahoo") return undefined;
+  return (
+    <FreePlayers
+      key={leagueId}
+      {...props}
+      platform={platform}
+      leagueId={leagueId}
+      username={username}
     />
   );
 }
@@ -260,6 +283,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
           username={null}
         />
       }
+      free={freeCard(props, "espn", league.leagueId, null)}
       onAgain={read.restart}
       seen={{ storage, key: `espn:${league.leagueId}` }}
       marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
@@ -349,6 +373,8 @@ function Body(props: {
   readonly go?: Go;
   /** The card that looks a player up by name (FindPlayer). */
   readonly find?: JSX.Element;
+  /** The card that lists the free players (FreePlayers). */
+  readonly free?: JSX.Element | undefined;
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
@@ -381,6 +407,7 @@ function Body(props: {
         visit={props.visit}
         {...(props.go ? { go: props.go } : {})}
         find={props.find}
+        free={props.free}
       />,
     );
   if (loaded.kind === "needs-key")
@@ -482,6 +509,7 @@ function MovesSection(props: {
                   mark={moveJob(move).mark}
                   what={pickupMove(move, advice, props.now).first.text}
                 />
+                {i === 0 && <OtherDrops move={move} advice={advice} />}
               </li>
             ))}
           </ol>
@@ -494,6 +522,27 @@ function MovesSection(props: {
       {props.children}
     </section>
   );
+}
+
+/** The league the free players card was given, or null where it isn't that card. */
+function leagueOf(card: JSX.Element | undefined): Asking | null {
+  const given = card?.props as Partial<Asking> | undefined;
+  return typeof given?.fetch === "function" && typeof given.leagueId === "string"
+    ? (given as Asking)
+    : null;
+}
+
+/** "Drop someone else" under the first move, whose number is the one the list starts from
+ * (a later move is priced after the moves before it, which the list doesn't know). Not
+ * while the team is over its roster limit, where the page's drops come first. */
+function OtherDrops(props: {
+  readonly move: WaiverMove;
+  readonly advice: WaiverAdvice;
+}): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  const { move, advice } = props;
+  if (league === null || move.drop === null || advice.overRoster) return null;
+  return <DropChoices {...league} add={move.add} brief />;
 }
 
 /** The moves card's title; a league with pickups switched off is told so (issue #1565). */
@@ -679,10 +728,13 @@ export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Elemen
   const league = outOf(props.advice.guillotine);
   if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
   return (
-    <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
-      {/* The card over the limit has the button to the site already. */}
-      <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
-    </AfterDrop>
+    // The free players card knows the league: the first move asks about its drops with it.
+    <DropsLeague.Provider value={leagueOf(props.free)}>
+      <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
+        {/* The card over the limit has the button to the site already. */}
+        <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
+      </AfterDrop>
+    </DropsLeague.Provider>
   );
 }
 
@@ -697,6 +749,7 @@ function PlayingView(props: {
   /** Where the moves are made, for the link under them. */
   readonly go?: Go | undefined;
   readonly find?: JSX.Element | undefined;
+  readonly free?: JSX.Element | undefined;
   readonly onOpenTab?: ((id: string) => void) | undefined;
   /** Where the numbers come from, for the fold (ESPN). */
   readonly sources?: readonly string[];
@@ -738,6 +791,7 @@ function PlayingView(props: {
             props.find &&
             cloneElement(props.find, { defenders: advice.hasDefenders })
           }
+          free={freeFor(props.free, advice, out)}
         >
           {later}
           {/* A knocked-out team has no moves card to hold it. */}
@@ -847,6 +901,8 @@ function WaiverAside(props: {
   readonly guillotine: JSX.Element | null;
   /** The card that looks a player up. */
   readonly find: ComponentChildren;
+  /** The card that lists the free players. */
+  readonly free: ComponentChildren;
   readonly children: ComponentChildren;
 }): JSX.Element {
   const { advice } = props;
@@ -855,6 +911,7 @@ function WaiverAside(props: {
       {props.defense}
       {props.guillotine}
       {props.find}
+      {props.free}
       <TrendingSection advice={advice} now={props.now} />
       {props.children}
     </>
@@ -1000,13 +1057,28 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
   );
 }
 
-function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
-  const { advice } = props;
-  if (advice.trendingAt === null) return null;
-  const suggested = new Set([
+/** The free players' card, told who is suggested above; nothing where nobody is picked up. */
+function freeFor(
+  card: JSX.Element | undefined,
+  advice: WaiverAdvice,
+  out: boolean,
+): ComponentChildren {
+  if (card === undefined || !lookUp(advice, out)) return null;
+  return cloneElement(card, { suggested: suggestedIds(advice) });
+}
+
+/** The players a move or the defense card already suggests. */
+function suggestedIds(advice: WaiverAdvice): ReadonlySet<string> {
+  return new Set([
     ...advice.moves.map((move) => move.add.playerId),
     ...streamed(advice).map((stream) => stream.add.playerId),
   ]);
+}
+
+function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
+  const { advice } = props;
+  if (advice.trendingAt === null) return null;
+  const suggested = suggestedIds(advice);
   const noneHelp = advice.trending.every(
     (trend) => trend.gain <= 0 && !suggested.has(trend.player.playerId),
   );

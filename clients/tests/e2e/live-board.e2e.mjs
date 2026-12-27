@@ -1,5 +1,5 @@
-// The live draft page's Board tab and its "Just taken" line, in a 12-team, 15-round draft
-// under way: on phones (upright and sideways) and a laptop, dark and light, and with the fifth tab (the report)
+// The live draft page's Board tab, its "Just taken" line and the picks since the person's
+// own, in a 12-team, 15-round draft under way: on phones (upright and sideways) and a laptop, dark and light, and with the fifth tab (the report)
 // that a finished draft adds.
 //
 //   npm run build:dashboard && node tests/e2e/live-board.e2e.mjs
@@ -106,6 +106,55 @@ function live(made, status) {
     return message;
 }
 
+/** A report from before the latest picks, which listed two of them: pick 71's player usually
+ * goes at 30 (he fell) and pick 75's at 120 (a reach). */
+function earlierReport() {
+    const message = JSON.parse(JSON.stringify(recorded.find((one) => one.type === "availability")));
+    const [player] = message.report.players;
+    message.report.players = [
+        { ...player, playerId: "4070", adp: 30.2 },
+        { ...player, playerId: "4074", adp: 120 },
+    ];
+    return message;
+}
+
+/** "Since your pick": the twelve picks made since ours (the 64th), with what stands out. */
+async function sinceProblems(page, settings) {
+    const list = page.getByRole("list", { name: "Since your pick" });
+    await list.waitFor();
+    await page.waitForTimeout(300);
+    const seen = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".otd-since-row")];
+        const cut = [...document.querySelectorAll(".otd-since-row *, .otd-board-switch *")]
+            .filter((part) => part.children.length === 0 && part.scrollWidth > part.clientWidth + 1)
+            .map((part) => part.textContent);
+        return {
+            first: rows[0]?.querySelector(".otd-since-no")?.textContent,
+            last: rows.at(-1)?.querySelector(".otd-since-no")?.textContent,
+            count: rows.length,
+            gaps: rows.map((row) => row.querySelector(".otd-since-gap")?.firstChild?.textContent),
+            cut,
+            line: document.querySelector(".otc-taken-since")?.textContent,
+            switch: [...document.querySelectorAll(".otd-board-switch button")].map((button) =>
+                Math.round(button.getBoundingClientRect().height),
+            ),
+        };
+    });
+    const problems = await pageProblems(page, null, settings);
+    if (seen.count !== 12) problems.push(`${seen.count} picks since ours, not 12`);
+    if (seen.first !== "7.04" || seen.last !== "6.05")
+        problems.push(`the list runs from ${seen.first} to ${seen.last}`);
+    if (seen.gaps[1] !== "45 picks early" || seen.gaps[5] !== "41 picks late")
+        problems.push(`the distances read ${JSON.stringify(seen.gaps)}`);
+    if (seen.gaps.filter(Boolean).length !== 2) problems.push("a distance without a usual pick");
+    if (!/12 since your pick$/.test(seen.line ?? "")) problems.push(`the line says "${seen.line}"`);
+    for (const words of seen.cut) problems.push(`"${words}" is cut off in the list`);
+    const least = settings.hasTouch ? 44 : 36;
+    if (seen.switch.some((high) => high < least))
+        problems.push(`the board's switch is ${seen.switch.join(" and ")} px high`);
+    return problems;
+}
+
 /** The tabs' words: none cut off, and none under the next one. */
 const tabsCut = (page) =>
     page.evaluate(() =>
@@ -191,7 +240,10 @@ async function tour(browser, base, device, settings, scheme) {
         await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
         await page.routeWebSocket(/\/channel$/, (ws) => {
             socket = ws;
-            ws.onMessage(() => ws.send(JSON.stringify(live(MADE, "drafting"))));
+            ws.onMessage(() => {
+                ws.send(JSON.stringify(live(MADE, "drafting")));
+                ws.send(JSON.stringify(earlierReport()));
+            });
         });
         await page.addInitScript(() => {
             globalThis.localStorage.setItem(
@@ -204,7 +256,11 @@ async function tour(browser, base, device, settings, scheme) {
         await line.waitFor();
         await shot("taken");
         problems.push(...(await tabsCut(page)));
+        // The line opens the picks since ours; the whole board is beside them.
         await line.click();
+        problems.push(...(await sinceProblems(page, settings)));
+        await shot("since");
+        await page.getByRole("radio", { name: "Whole board" }).click();
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
         problems.push(

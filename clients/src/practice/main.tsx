@@ -1,5 +1,6 @@
 /** The practice page: glue between the browser and `PracticeApp`. */
 import { TAP_CSS } from "../player/Tap";
+import { saveTag } from "../core/save-tag";
 import { fetchTags } from "../core/tags";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
@@ -40,6 +41,14 @@ if (host !== null) {
             (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
             location.origin,
             token,
+          )
+        }
+        saveTag={(token, tag) =>
+          saveTag(
+            (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
+            location.origin,
+            token,
+            tag,
           )
         }
         search={location.search}

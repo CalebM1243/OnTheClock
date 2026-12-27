@@ -391,6 +391,47 @@ export function waiverAdvice() {
     };
 }
 
+/** The free players to browse on Waivers: a few of each position, or one position's. The
+ * first would help and needs a drop, the second is not worth a claim yet, the rest don't help. */
+export function freePlayers(position = null) {
+    const all = PLAYERS.map(([name, at], i) => ({
+        player: {
+            playerId: String(i + 40),
+            name,
+            position: at,
+            team: "KC",
+            injury: null,
+            updatedAt: "2026-12-15T16:00:00Z",
+            perGame: tenth(6 + i),
+            projected: tenth(7 + i),
+            counted: null,
+            averaged: false,
+            statusChanged: false,
+        },
+        thisWeek: tenth(7 + i),
+        ahead: tenth(3 * (7 + i)),
+        addable: i === 0 ? "claim" : "now",
+        gain: null,
+        drop: null,
+        toIr: null,
+        clearsFloor: null,
+    }));
+    const players = all.filter((row) => position === null || row.player.position === position);
+    const drop = { ...all[1].player, playerId: "11" };
+    if (players[0]) players[0] = { ...players[0], gain: 3.4, drop, clearsFloor: true };
+    if (players[1]) players[1] = { ...players[1], gain: 0.3, drop, clearsFloor: false };
+    return {
+        week: 15,
+        weeks: 3,
+        position,
+        players,
+        positions: ["QB", "RB", "WR", "TE", "K", "DEF"].filter((at) =>
+            all.some((row) => row.player.position === at),
+        ),
+        projectionsAt: "2026-12-15T16:00:00Z",
+    };
+}
+
 /** What became of the claims of Wednesday 16 December's run: one won, one lost, long names. */
 export function claimResults() {
     const player = (playerId, name, position, team) => ({ playerId, name, position, team });

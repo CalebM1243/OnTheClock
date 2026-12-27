@@ -119,7 +119,7 @@ describe("the live board", () => {
   });
 
   it("loads when its tab is drawn", async () => {
-    render(liveBoard(draft(picks(1)), 1).body());
+    render(liveBoard(draft(picks(1)), 1).body("grid", () => undefined));
     expect(await screen.findByRole("region", { name: "Draft board" })).toBeTruthy();
     fireEvent.scroll(screen.getByRole("region", { name: "Draft board" }));
   });
@@ -267,6 +267,8 @@ describe("the board on the live draft page", () => {
     expect(taken()?.textContent).toMatch(/^Just taken: .+ · .+ · .+/);
     fireEvent.click(taken()!);
     expect(screen.getByRole("tab", { name: "Board" }).getAttribute("aria-selected")).toBe("true");
+    // On the picks since the person's own (tests/since.test.tsx); the grid is beside it.
+    fireEvent.click(screen.getByRole("radio", { name: "Whole board" }));
     expect(await screen.findByRole("region", { name: "Draft board" })).toBeTruthy();
     expect(document.querySelectorAll("tbody td[data-pos]")).toHaveLength(26);
   });

@@ -12,7 +12,17 @@ The panel shows, for your team in a live draft:
 - **Advice**: the best pick now with plain-word reasons, the other options with how far
   behind they are, and the chance each one is still there at your next pick.
 - **Who lasts**: every player's chance to still be on the board at your next pick and
-  the one after.
+  the one after. Above the table, "Likely gone by 3.07: 4 RB · 3 WR · 1 QB": the chances
+  added up by position (`src/core/going.ts`), in whole players that sum to the picks the
+  chances expect before yours. On your own turn it counts to the pick after. Only shown.
+- **Since your pick** (the website's Draft page; `src/core/since.ts`): beside "Just taken"
+  the line under the clock counts the picks made since your last one ("8 since your pick",
+  with "RB run" in front when three of the last five were one position). It opens the Board
+  tab on those picks, latest first: who took whom, and "12 picks early" or "9 picks late"
+  where a player went at least half a round and a fifth of his usual pick away from it. A
+  taken player's usual pick is the one a report named while he was still free, so a page
+  opened after he went shows him without it. "Whole board" beside it shows the grid. Only
+  shown: no advice, value or order changes.
 - **Backup cheat sheet** (`/app/cheatsheet/`, from the dashboard's start page): one printed
   page for when the screen or the connection fails. Made from league settings (ESPN or any
   league; `POST /api/v1/sheet` drafts a made-up league of that shape with nothing picked) or

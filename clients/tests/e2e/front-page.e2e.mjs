@@ -160,6 +160,27 @@ async function seeYourLeague(run) {
         (await page.getByLabel("See your own league first").inputValue()) === "me_myself",
         "a visitor who looked is still a stranger next time, with their name in the box",
     );
+    // Sharing: the link is this page's own address with the name and league after the #,
+    // and opening it shows that league at once.
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "See my league" }).tap();
+    await page.getByText("1st of 4").waitFor();
+    const beforeShare = run.requests.length;
+    await page.getByRole("button", { name: "Share with your league" }).tap();
+    await page.getByText(/^Link copied\./).waitFor();
+    const link = `${url}/#peek=me_myself&league=${LEAGUE}`;
+    check(
+        (await page.evaluate(() => globalThis.navigator.clipboard.readText())) === link &&
+            page.url() === link &&
+            run.requests.length === beforeShare,
+        "Share copies a link to this league and asks nobody",
+    );
+    await page.reload();
+    await page.getByText("1st of 4").waitFor();
+    check(true, "the shared link opens that league at once");
+    await page.evaluate(() => history.replaceState(null, "", globalThis.location.pathname));
+    await page.reload();
+    await page.getByRole("heading", { level: 1 }).waitFor();
     run.outside.length = 0;
 }
 

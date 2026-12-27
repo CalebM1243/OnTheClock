@@ -356,7 +356,7 @@ export interface AdviceView {
   /** The person's pick has just landed: its card stands in for the advice until the
    * plan for the next one is ready. Null otherwise. */
   readonly landed: LandedView | null;
-  /** "Drake Maye is gone (Team 7, 6.04). He was first on your list."; else null. */
+  /** "Drake Maye is gone (Team 7, 6.04). He was first in your plan."; else null. */
   readonly gone: string | null;
   /** The name in `gone`, for the spoken line; null when `gone` is. */
   readonly goneName: string | null;
@@ -2159,7 +2159,7 @@ function planView(
   };
 }
 
-/** The line for the player who was first on the list and was taken since: said for
+/** The line for the player who was first in the plan and was taken since: said for
  * the next `GONE_PICKS` picks (this one and the ones after), until the person's turn
  * (the caller), and not if the pick was undone. */
 export const GONE_PICKS = 3;
@@ -2175,13 +2175,13 @@ function goneLine(
   const made = snapshot.picks.filter((one) => !one.isKeeper);
   const latest = made.reduce((most, one) => Math.max(most, one.pickNo), 0);
   if (latest - gone.pickNo >= GONE_PICKS) return null;
-  // The list he was first on was for a pick the person has since made.
+  // The plan he was first in was for a pick the person has since made.
   const since = (one: DraftPick) =>
     !one.isKeeper && one.pickNo > gone.pickNo && one.manager.platformId === managerId;
   if (snapshot.picks.some(since)) return null;
   const team = managerName(managers(snapshot).get(pick.manager.platformId), pick.draftSlot);
   const label = pickLabel(pick.pickNo, snapshot.context.settings.teams);
-  return `${gone.name} is gone (${team}, ${label}). He was first on your list.`;
+  return `${gone.name} is gone (${team}, ${label}). He was first in your plan.`;
 }
 
 /** The options after the best one, as table rows (ranked from `from`). */
@@ -3326,6 +3326,7 @@ function finderBoard(snapshot: DraftSnapshot, clock: ClockView | null): FinderBo
     const team = managerName(byId.get(pick.manager.platformId), pick.draftSlot);
     return {
       playerId: pick.player.platformId,
+      key: pick.player.playerKey,
       name: pick.player.name,
       position: pick.player.position,
       by: soldBy(team, pick, auction, teams),

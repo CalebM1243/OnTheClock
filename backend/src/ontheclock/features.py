@@ -59,6 +59,7 @@ STAND_IN: Final = "stand_in"
 EXPERT_MIX: Final = "expert_mix"
 GAME_CLOCK: Final = "game_clock"
 STAT_LINES: Final = "stat_lines"
+ESPN_COUNT: Final = "espn_count"
 TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
@@ -92,6 +93,13 @@ FEATURES: Final[dict[str, Feature]] = {
             STAT_LINES,
             "What each player has done in his game so far, in words, on his row of a Sleeper "
             "league's lineups.",
+            widest="all",
+            default="all",
+        ),
+        Feature(
+            ESPN_COUNT,
+            "An ESPN league's scores between two reads of ESPN, counted from the week's live "
+            "stats in the league's own scoring, and said to be our count.",
             widest="all",
             default="all",
         ),
