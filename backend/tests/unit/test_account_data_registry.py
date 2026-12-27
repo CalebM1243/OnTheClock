@@ -50,6 +50,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.league_copies.LeagueCopies": "espn-league-copies",
     "ontheclock.league_copies.Restorer": "espn-league-copies",
     "ontheclock.lineups.espn.LineupStore": "espn-lineups",
+    "ontheclock.lineups.espn_count.Checks": "espn-lineups",
     "ontheclock.playoffodds.store.OddsStore": "espn-playoff-odds",
     "ontheclock.powerrank.store.PowerStore": "espn-power-rankings",
     "ontheclock.practice.drafts.PracticeDrafts": "practice-drafts",
