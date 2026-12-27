@@ -1,8 +1,8 @@
 {
   ". +boot-app": 90,
-  "board+later": 770,
-  "keepers+later": 760,
-  "league": 100,
-  "rewind+later": 760,
-  "scouting+later": 760
+  "board+later": 420,
+  "keepers+later": 410,
+  "league": 120,
+  "rewind+later": 420,
+  "scouting+later": 410
 }
