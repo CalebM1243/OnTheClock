@@ -44,7 +44,11 @@ export const PRACTICE_CSS = `
 .otp-spots label:has(input:focus-visible) { outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
 .otp-spots-picks { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-base); font-variant-numeric: tabular-nums; }
 /* A small phone: the card closes up, so Start stays on the first screen. */
-@media (max-width: 480px) and (max-height: 700px) { .otp-setup .otp-go { gap: var(--ot-space-2); } .otp-spots { gap: 6px; } }
+@media (max-width: 480px) and (max-height: 700px) { .otp-setup .otp-go { gap: var(--ot-space-2); } .otp-spots { gap: 6px; }
+  /* With the team list on the card too, the line that repeats it and the league bar is only
+     read out, and the list stands beside its words. */
+  .otp-setup .otp-go:has([data-choose="team"]) .otp-go-line { ${UNSEEN} }
+  .otp-setup .otp-go [data-choose] label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ot-space-2); } }
 @media (forced-colors: active) { .otp-spots label:has(input:checked) { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; } .otp-spots label:has(input:checked) small { color: HighlightText; } .otp-spots label[data-yours]::after { background: CanvasText; } }
 .otp-go { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); } .otp-go button[type="submit"] { height: auto; min-height: 50px; padding-block: var(--ot-space-2); white-space: normal; } .otp-go h2 { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
 .otp-change > summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); font-weight: 600; cursor: pointer; } .otp-change > :not(summary) { margin-top: var(--ot-space-3); }

@@ -104,16 +104,71 @@ async function seatTaken(page, startButton) {
     check(await group.getByRole("radio", { name: "Spot 6" }).isChecked(), "an arrow moves on");
     check((await height()) === before, "choosing a spot doesn't change the form's height");
     const start = await startButton.boundingBox();
-    const bar = await page.evaluate(() => {
+    const bar = await barTop(page);
+    check(
+        start !== null && start.y + start.height <= bar,
+        `Start is on the first screen (${JSON.stringify(start)}, bar at ${bar})`,
+    );
+}
+
+/** Where the bar at the bottom of a phone begins. */
+const barTop = (page) =>
+    page.evaluate(() => {
         const bars = [...document.querySelectorAll("nav")].filter(
             (nav) => globalThis.getComputedStyle(nav).position === "fixed",
         );
         return Math.min(globalThis.innerHeight, ...bars.map((n) => n.getBoundingClientRect().top));
     });
-    check(
-        start !== null && start.y + start.height <= bar,
-        `Start is on the first screen (${JSON.stringify(start)}, bar at ${bar})`,
+
+/** The longest card a small phone gets (#1969): a Sleeper league where which team is yours
+ * isn't known, so its list is on the card too. And in season, typed settings, where the note
+ * about draft pages shows. Start is above the bar in both. */
+async function startInSight(browser, base, { sleeper, day }) {
+    const page = await browser.newPage({ ...PHONE, viewport: { width: 390, height: 664 } });
+    page.setDefaultTimeout(WAIT);
+    await page.route("**/api/v1/**", (route) =>
+        route.request().url().includes("/leagues/")
+            ? json(route, {
+                  teams: Array.from({ length: TEAMS }, (_, i) => ({
+                      teamId: String(i + 1),
+                      name: `Team Name ${i + 1}`,
+                  })),
+              })
+            : json(route, {}, 404),
     );
+    await page.clock.setFixedTime(new Date(day));
+    await page.goto(`${base}/practice/`);
+    await page.evaluate((id) => {
+        const store = globalThis.localStorage;
+        store.setItem(
+            "ontheclock.dashboard.v1",
+            JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+        );
+        if (id === null) return;
+        store.setItem(
+            "ontheclock.setup.v1",
+            JSON.stringify({
+                source: { kind: "sleeper", id, name: "Sunday League" },
+                platform: "sleeper",
+                teams: 12,
+                scoring: "ppr",
+                slot: 3,
+                settingsRead: true,
+                scoringChecked: true,
+            }),
+        );
+    }, sleeper);
+    await page.reload();
+    if (sleeper !== null) await page.getByLabel("Which team is yours?").waitFor();
+    const startButton = page.getByRole("button", { name: "Start the practice draft" });
+    await startButton.waitFor();
+    const box = await startButton.boundingBox();
+    const bar = await barTop(page);
+    check(
+        box !== null && box.y + box.height <= bar,
+        `Start is above the bar, ${sleeper === null ? "in season" : "team not known"} (${JSON.stringify(box)}, bar at ${bar})`,
+    );
+    await page.close();
 }
 
 async function main() {
@@ -181,6 +236,11 @@ async function main() {
         );
         check(errors.length === 0, `no page errors: ${errors.join("; ")}`);
         await page.close();
+        await startInSight(browser, base, {
+            sleeper: "1180000000000000001",
+            day: "2027-08-15T12:00:00Z",
+        });
+        await startInSight(browser, base, { sleeper: null, day: "2026-12-15T12:00:00Z" });
     } finally {
         await browser.close();
         server.close();

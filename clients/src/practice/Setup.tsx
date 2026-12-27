@@ -1053,7 +1053,7 @@ function LeagueForm(props: {
     <>
       <div class="ots-card otp-go">
         <h2>{words.title}</h2>
-        {words.line === "" ? null : <p>{words.line}</p>}
+        {words.line === "" ? null : <p class="otp-go-line">{words.line}</p>}
         {words.fromLink ? <p>From your link.</p> : null}
         {cant === null ? (
           <>
