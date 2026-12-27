@@ -48,6 +48,7 @@ export const WEBKIT_FILES = [
     "sheets-by-touch.e2e.mjs",
     // Whether Safari's engine draws a bar page from the copy fetched ahead.
     "bar-ahead.e2e.mjs",
+    "prep-list.e2e.mjs",
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores).

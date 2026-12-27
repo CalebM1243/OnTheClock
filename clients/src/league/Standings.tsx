@@ -240,7 +240,9 @@ function Row(props: {
       {open && (
         <div class="otl-stand-roster">
           <Games games={props.games} next={props.next} name={name} label={props.label} />
-          <TeamRoster team={team.team} name={name} rosters={rosters} />
+          <div>
+            <TeamRoster team={team.team} name={name} rosters={rosters} />
+          </div>
         </div>
       )}
     </li>

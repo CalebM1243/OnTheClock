@@ -251,6 +251,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
   .ots-frame .otl-go:not(.otl-send-row *) { bottom: env(safe-area-inset-bottom, 0px); margin-inline: calc(-1 * var(--ot-space-1)); padding: var(--ot-space-2) var(--ot-space-1); }
   .ots-frame.ots-frame .otl-wv-left > .otl-go, .ots-frame.ots-frame .otl-lineup-left > .otl-go { margin-top: 0; }
   :is(.otl-wv-left, .otl-lineup-left) > .otl-go[data-sticking="true"] { background: var(--ot-bg); }
+  /* A lead card is tinted, so no flat box suits it: the amber button stands alone there. With a count over it, the box stays. */
+  .otl-leadcard > .otl-go[data-sticking="true"]:not(:has(.otl-go-count)):has([data-kind="primary"]) { background: none; }
   :is(.otl-jobs, .otl-swaps) :is(a, button) { scroll-margin-bottom: 72px; }
 }
 @media (max-height: 450px) and (pointer: coarse) { .otl-go.otl-go:not(.otl-send-row *) { position: static; } }

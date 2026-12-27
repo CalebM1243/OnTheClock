@@ -250,9 +250,15 @@ const boardShown = (view) => ({
     },
     act: async (page) => {
         await page.locator(".otb-tier").first().waitFor();
-        if (view === "editor")
-            await page.getByRole("button", { name: "Edit note on Player 1" }).click();
-        else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
+        if (view === "editor") {
+            // A phone has no pencil: the note is written from the player view.
+            const pencil = page.getByRole("button", { name: "Edit note on Player 1" });
+            if (await pencil.isVisible()) await pencil.click();
+            else {
+                await page.getByRole("button", { name: "Player 1, player details" }).click();
+                await page.getByRole("button", { name: "Write a note" }).click();
+            }
+        } else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
         else if (view !== "tiers")
             await page.getByRole("button", { name: view, exact: true }).click();
     },

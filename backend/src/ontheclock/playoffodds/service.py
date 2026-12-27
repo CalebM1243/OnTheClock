@@ -30,7 +30,14 @@ from ontheclock.adapters.sleeper.weeks import (
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.lineup_basis import TeamLine, fill_all, lineup_forecast
 from ontheclock.playoffodds.title import BASIS_LINEUP, BracketReport, bracket_report, parse_bracket
-from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
+from ontheclock.playoffodds.weekly import (
+    GameChance,
+    SeasonGames,
+    TeamOdds,
+    chances_ahead,
+    odds_after,
+    swing_weeks,
+)
 from ontheclock.shared_read import SharedReads
 
 MAX_WEEK = 18
@@ -83,6 +90,11 @@ class OddsReport:
     """Team number -> the name its manager gave it; teams without one show as "Team N"."""
     bracket: BracketReport | None = None
     """Once the playoffs have started: who is still in and each team's chance at the title."""
+    ahead: tuple[GameChance, ...] = ()
+    """The regular-season games still to play (empty once the regular season is over), with
+    ``week`` as a league week and ``team`` and ``opponent`` as team numbers."""
+    median_game: bool = False
+    """Each week also holds a game against the league's median score."""
 
 
 def report_of(
@@ -129,14 +141,21 @@ def report_of_games(
         for i, rid in enumerate(ids)
     )
     swings = swing_weeks([t.playoffs for t in teams])
+    in_season = done < games.fmt.regular_weeks
+    ahead = tuple(
+        GameChance(start + g.week - 1, ids[g.team], ids[g.opponent], g.chance)
+        for g in (chances_ahead(games, done) if in_season else ())
+    )
     return OddsReport(
         weeks=tuple(start + i for i in range(shown)),
         teams=teams,
         playoff_teams=games.fmt.playoff_teams,
         regular_weeks=games.fmt.regular_weeks,
-        in_season=done < games.fmt.regular_weeks,
+        in_season=in_season,
         swings=tuple((ids[t], start + w - 1, c) for t, w, c in swings),
         read_at=now,
+        ahead=ahead,
+        median_game=games.fmt.median_game,
     )
 
 
