@@ -22,6 +22,7 @@ LEAGUE_TABS = (
     "power",
     "luck",
     "rivalries",
+    "league-history",
     "moves",
     "whatif",
     "regret",
