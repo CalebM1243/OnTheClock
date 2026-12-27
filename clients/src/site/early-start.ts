@@ -5,7 +5,7 @@
  * answers over (core/early.ts). It draws nothing and changes nothing: without it, or when it
  * guesses wrong, the page asks for itself as before.
  */
-import { askEarly } from "../core/early";
+import { askEarly, lastBoardPath } from "../core/early";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform } from "../league/choice";
 import { parseDeepLink } from "../league/deep-link";
@@ -102,6 +102,11 @@ export function firstPaths(
       return ["/api/v1/stats"];
     case "strategies":
       return ["/api/v1/strategies"];
+    case "board": {
+      // The list as it was shown last time; a league whose shape changed asks for its own.
+      const last = lastBoardPath(store);
+      return last === null ? [] : [last];
+    }
     default:
       return [];
   }

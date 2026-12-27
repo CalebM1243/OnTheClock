@@ -201,6 +201,18 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   stay, labelled as leaving those games out, and no margin is quoted. "Players still to
   finish" counts from the schedule and the clock now, not the visit. A visit after the last
   kickoff so far, and Sleeper leagues (their scores are live): as before.
+* **The chance through the day** (This week's score card). Issue #1506 kept the first chance
+  a device saw today and said "up from 58% at noon". Every later look is kept too
+  (`league/chance-seen.ts`, `looksToday`: at most one every 25 seconds, a chance that
+  hasn't moved stretches the last look, 240 at most), and the card draws them as a line
+  under the bar once there are three looks over ten minutes with a move of 3 points
+  (`league/ChanceLine.tsx`): time across, 0% to 100% up, a hairline at the even chance,
+  a dot at the newest look. Where nobody looked for ten minutes the line is dotted and
+  faint, a straight guess between two looks; nothing is made up for those minutes. Under
+  it: "Low 31% at 12:40 PM · high 78% at 2:37 PM". After the last game it ends at
+  100%, 0% or even. It is the device's own memory, like #1506: another device has its own
+  line, and the server keeps nothing. The Lineup tab's small card keeps the looks and
+  draws no line.
 * **What a player did** (Sleeper leagues). A row on Lineup, This week and Both lineups says
   what its player has done once his game has started: "19 car, 104 yds, 1 TD · 3 rec, 23
   yds", "22/31 pass, 248 yds, 2 TD", "2/2 FG, 3/3 XP", "10 pts allowed, 3 sacks, 1 takeaway". The

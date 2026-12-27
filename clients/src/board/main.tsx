@@ -3,6 +3,7 @@ import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { STATS_CSS } from "../stats/styles";
+import { fetchEarly } from "../core/early";
 import { BoardApp } from "./BoardApp";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { BOARD_CSS } from "./styles";
@@ -17,11 +18,7 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + BOARD_CSS + PLAYER_PIC_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <BoardApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <BoardApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

@@ -15,7 +15,8 @@ import { RISE, SETTLE, useMove } from "../ui/motion";
 import { BothContext, hasBoth } from "./both";
 import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
-import { ChanceContext, type Moved, movedSince } from "./chance-seen";
+import { ChanceContext, type Look, looksToday, type Moved, movedSince } from "./chance-seen";
+import { ChanceLine } from "./ChanceLine";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./lineup-words";
 import { dayAndTime } from "./move-row";
@@ -458,10 +459,23 @@ const heardWords = (moved: Moved): string =>
 function useMoved(lineup: LineupOut, bar: Bar, stage: Stage, kept: boolean) {
   const whose = useContext(ChanceContext);
   if (bar === null || stage === "final" || stage === "read")
-    return { moved: null, shown: null, held: false };
+    return { moved: null, shown: null, held: false, looks: endLooks(whose, lineup, stage) };
   const found = movedSince(whose, lineup, bar.now, undefined, !kept);
+  const looks = looksToday(whose, lineup, bar.now, undefined, !kept);
   const moved = bar.best > bar.now ? null : found;
-  return { moved, shown: kept ? null : moved, held: kept };
+  return { moved, shown: kept ? null : moved, held: kept, looks };
+}
+
+/** The day's looks once the last game is over, ending where it ended: all, nothing or even. */
+function endLooks(
+  whose: Parameters<typeof looksToday>[0],
+  lineup: LineupOut,
+  stage: Stage,
+): readonly Look[] {
+  const { live } = lineup;
+  if (stage !== "final" || !live || live.opponentPoints === null) return [];
+  const margin = live.points - live.opponentPoints;
+  return looksToday(whose, lineup, Math.abs(margin) < 0.005 ? 0.5 : margin > 0 ? 1 : 0);
 }
 
 /** The tag's few words. With no score known the card's big numbers are projections, so they
@@ -640,7 +654,7 @@ export function MatchupCard(props: {
   const gap = stage === "final" ? "" : gapLine(lineup, changes);
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
-  const { moved, shown, held } = useMoved(lineup, bar, stage, props.kept === true);
+  const { moved, shown, held, looks } = useMoved(lineup, bar, stage, props.kept === true);
   const left = leftLine(lineup, moved !== null, useShort());
   return (
     <section
@@ -670,6 +684,7 @@ export function MatchupCard(props: {
         held={held}
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={shown} />}
+      <ChanceLine looks={looks} small={props.small} startSaid={shown !== null} />
       {standing !== null && <p class="otl-standing">{standing}</p>}
       {left !== "" && (
         // Names take the card's width, with the link under them.
