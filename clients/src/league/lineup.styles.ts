@@ -180,6 +180,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-watch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
 .ots-card .otl-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; margin: 0; }
 .ots-frame details.otl-any { margin: calc(-1 * var(--ot-space-1)) 0 calc(-1 * var(--ot-space-4)); border-top: 1px solid var(--ot-line); }
+/* The share button stands between the table and "Compare two of your players". */
+.ots-frame .ots-cardshare-open + details.otl-any { margin-top: var(--ot-space-3); }
 .ots-frame details.otl-any > summary { display: flex; align-items: center; min-height: 44px; padding: 0; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ots-frame details.otl-any[open] { padding-bottom: var(--ot-space-3); }
 .otl-any-faces .op-lead { margin: 0; }

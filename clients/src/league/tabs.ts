@@ -50,6 +50,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     title: "Looking back",
     items: [
       { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
+      { ...more("history"), about: "Champions and all-time records.", icon: "clock" },
       {
         ...more("story"),
         about: "Every game and award, to share.",

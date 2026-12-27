@@ -23,6 +23,7 @@ from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores, without_matchups
 from ontheclock.rivalry.compute import Game
+from ontheclock.rivalry.history import Champion
 
 MAX_SEASONS = 6
 MAX_WEEK = 18
@@ -42,6 +43,8 @@ class SeasonGames:
     """Team number -> the name its manager gave it (teams without one are left out)."""
     unpaired: bool = False
     """Teams have scored, and none of them played another."""
+    champions: tuple[Champion, ...] = ()
+    """One for each finished season read, newest first."""
 
 
 def _number(value: Any) -> float | None:
@@ -72,6 +75,21 @@ def owners(rosters: Any) -> dict[int, str]:
         if rid is not None and rid >= 1 and owner is not None:
             out[rid] = owner
     return out
+
+
+def champion(
+    season: int, league: Mapping[str, Any], rosters: Any, by_owner: Mapping[str, int]
+) -> Champion:
+    """Who won a finished season: its league names the winner's roster, and the winner is
+    that roster's manager (a roster number means another person in another season)."""
+    said = obj(league.get("metadata")).get("latest_league_winner_roster_id")
+    winner = int(said) if isinstance(said, str) and said.isdecimal() else _whole(said)
+    known = {_whole(obj(raw).get("roster_id")) for raw in rosters} if rosters else set()
+    if winner is None or winner < 1 or winner not in known:
+        return Champion(season, None)
+    owner = owners(rosters).get(winner)
+    team = None if owner is None else by_owner.get(owner)
+    return Champion(season, team, former=team is None)
 
 
 def regular_weeks(league: Mapping[str, Any], state: Mapping[str, Any]) -> int:
@@ -116,6 +134,26 @@ def games_of_week(
     return games, left_out
 
 
+def games_of_season(
+    season: int, weeks: list[Any], team_of: Mapping[int, int]
+) -> tuple[list[Game], int]:
+    """``games_of_week`` over one season's weeks, week 1 first."""
+    games: list[Game] = []
+    left_out = 0
+    for number, matchups in enumerate(weeks, start=1):
+        if not isinstance(matchups, list):
+            raise UnexpectedPayloadError("a week is not a list")
+        found, dropped = games_of_week(season, number, matchups, team_of)
+        games.extend(found)
+        left_out += dropped
+    return games, left_out
+
+
+def _previous(league: Mapping[str, Any]) -> str | None:
+    said = _text(league.get("previous_league_id"))
+    return None if said == "0" else said
+
+
 async def read_games(
     client: SleeperClient, league_id: str, *, monotonic: Callable[[], float] = time.monotonic
 ) -> SeasonGames:
@@ -128,6 +166,8 @@ async def read_games(
     by_owner: dict[str, int] = {}
     seasons_read = 0
     unpaired = True
+    champions: list[Champion] = []
+    seen: set[str] = set()
     next_id: str | None = league_id
     limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
     state: Mapping[str, Any] | None = None
@@ -143,7 +183,8 @@ async def read_games(
             except NotFoundError:  # Sleeper answers null for a week it has nothing for
                 return []
 
-    while next_id is not None and seasons_read < MAX_SEASONS:
+    while next_id is not None and next_id not in seen and seasons_read < MAX_SEASONS:
+        seen.add(next_id)
         try:
             raw_league = await client.get_raw(f"/league/{next_id}")
             rosters = await client.get_raw(f"/league/{next_id}/rosters")
@@ -162,21 +203,25 @@ async def read_games(
             current = team_owner
             names = await read_team_names(client, next_id, rosters)
             by_owner = {owner: team for team, owner in team_owner.items()}
+        if league.get("status") == "complete":
+            champions.append(champion(int(season_text), league, rosters, by_owner))
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
         if state is None:
             state = obj(await client.get_raw_nfl_state())
         weeks = regular_weeks(league, state)
         got = await asyncio.gather(*(week_of(next_id, league, n) for n in range(1, weeks + 1)))
         unpaired = unpaired and without_matchups(got)
-        for number, matchups in enumerate(got, start=1):
-            if not isinstance(matchups, list):
-                raise UnexpectedPayloadError("a week is not a list")
-            found, dropped = games_of_week(int(season_text), number, matchups, team_of)
-            games.extend(found)
-            left_out += dropped
+        found, dropped = games_of_season(int(season_text), got, team_of)
+        games.extend(found)
+        left_out += dropped
         seasons_read += 1
-        previous = _text(league.get("previous_league_id"))
-        next_id = None if previous in (None, "0") else previous
+        next_id = _previous(league)
     return SeasonGames(
-        tuple(games), left_out, seasons_read, tuple(sorted(current)), names, unpaired=unpaired
+        tuple(games),
+        left_out,
+        seasons_read,
+        tuple(sorted(current)),
+        names,
+        unpaired=unpaired,
+        champions=tuple(champions),
     )

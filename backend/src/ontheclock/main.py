@@ -105,6 +105,7 @@ from ontheclock.api import (
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
+from ontheclock.api.espn_count import checks_of
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
@@ -1106,7 +1107,7 @@ def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "phone-alerts",
-        "Phone alerts: your phones and the leagues you turned on, encrypted",
+        "Phone alerts: your phones, your leagues and the last two weeks of messages, encrypted",
         count=alerts_count,
         forget=alerts_forget,
     )
@@ -1117,10 +1118,12 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
     app.state.espn_lineups = LineupStore()
 
     def count(account_id: int) -> int:
-        return get_lineup_store_of(app).count(caller_key(account_id))
+        key = caller_key(account_id)
+        return get_lineup_store_of(app).count(key) + checks_of(app).count(key)
 
     def forget(account_id: int) -> int:
         gone = get_lines_store_of(app).forget(caller_key(account_id))
+        gone += checks_of(app).forget(caller_key(account_id))
         return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(
@@ -1778,6 +1781,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "storyWriting": _story_writing(request.app),
             **captured,
             **_monitor_health(request.app),
+            # Leagues whose ESPN count was checked, and how many were off (docs/LINEUP.md).
+            "espnCount": checks_of(request.app).summary(),
             # The weekly files (#859): off, ok, or late when the last full refresh is
             # over 36 hours old. A fact about the server only; names no one.
             "weeklyFiles": _weekly_files(request.app),

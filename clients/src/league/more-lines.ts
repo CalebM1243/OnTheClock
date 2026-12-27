@@ -8,7 +8,7 @@ import type {
   TransactionCard,
 } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
-import type { Lines } from "./more-facts";
+import { ONE_SEASON, type Lines } from "./more-facts";
 import { record } from "./Luck";
 import { standingsOrder } from "./Standings";
 import { chanceWords, curveOf } from "./oddsChart";
@@ -79,6 +79,8 @@ function luckLine(luck: number): string {
   if (wins === "0.0") return "Your record fits your scores";
   return `${wins} ${wins === "1.0" ? "win" : "wins"} ${luck > 0 ? "better" : "worse"} than your scores`;
 }
+
+export const seasonsLine = (seasons: number): string | null => (seasons < 2 ? ONE_SEASON : null);
 
 /** "Your draft: B". */
 export function draftLine(report: SeasonDraftReport): string | null {

@@ -1,14 +1,15 @@
-/** The two sheets: what each card asks before it is drawn. */
+/** The sheets: what each card asks before it is drawn. */
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
+import type { LineupOut, PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
 import { loadPicked, savePicked } from "../league/PlayoffOdds";
 import { UNFLATTERING, type SeasonResult } from "../league/season-result";
 import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
+import { lineupCard, lineupData } from "./lineup-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
 import { ShareSheet } from "./ShareSheet";
@@ -199,4 +200,12 @@ export function WeekSheet(props: {
       {card !== null && <LeaveOutSwitch on={leaveOut} onChange={setLeaveOut} />}
     </ShareSheet>
   );
+}
+
+export function LineupSheet(props: {
+  readonly lineup: LineupOut;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const card = useMemo(() => lineupCard(lineupData(props.lineup)), [props.lineup]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
 }

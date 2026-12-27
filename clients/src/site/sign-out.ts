@@ -7,6 +7,7 @@
  */
 import { keyHeaders } from "../core/ask";
 import { loadRemembered, REMEMBERED_KEY, type TextStore } from "../dashboard/remembered";
+import { dropKeptSheet } from "./kept-sheet-store";
 import { clearSavedLeague } from "./saved-league";
 
 /** The front page's note that someone here has signed in (`dashboard/front/stranger.ts`).
@@ -117,5 +118,7 @@ export async function signOutHere(
     return false;
   } finally {
     forgetOnDevice(store);
+    // Waited for, so the page can't move on with the kept cheat sheet still there.
+    await dropKeptSheet();
   }
 }

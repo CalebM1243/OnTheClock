@@ -50,7 +50,7 @@ export function NewApp(props: {
         {byMonth(shown).map(([month, list]) => (
           <section key={month} class="ots-card" aria-label={month}>
             <h2>{month}</h2>
-            <ul class="otn-list">
+            <ul class="otn-list ots-list2">
               {list.map((entry) => (
                 <li key={entry.title}>
                   <a class="otn-row" href={entry.href}>

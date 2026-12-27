@@ -302,6 +302,12 @@ export interface CardTeamOut {
   readonly waivers: number;
 }
 
+export interface ChampionOut {
+  readonly former: boolean;
+  readonly season: number;
+  readonly team: number | null;
+}
+
 export interface ClaimPlayerOut {
   readonly name: string;
   readonly playerId: string;
@@ -856,6 +862,19 @@ export interface Highlight {
   readonly value: string;
 }
 
+export interface HistoryOut {
+  readonly best: RecordOut | null;
+  readonly champions: readonly ChampionOut[];
+  readonly firstSeason: number | null;
+  readonly lastSeason: number | null;
+  readonly losingRun: RunOut | null;
+  readonly myTeam: number | null;
+  readonly records: readonly RecordOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly winningRun: RunOut | null;
+  readonly worst: RecordOut | null;
+}
+
 /**
  * What history was found and used, so a wrong join is visible before the draft.
  */
@@ -1167,6 +1186,7 @@ export interface LineupOut {
   readonly holes: readonly LineupHoleOut[];
   readonly knockedOut?: LineupKnockedOut;
   readonly live?: LineupLiveOut;
+  readonly missedAlertAt?: number;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
   readonly oddsBest: number | null;
@@ -1385,6 +1405,21 @@ export interface MatchupSideOut {
   readonly scored: number | null;
   readonly shown: "set" | "best" | "assumed";
   readonly teamId: string;
+}
+
+export interface MessageOut {
+  readonly at: number;
+  readonly body: string;
+  readonly kind:
+    "kickoff" | "saturday" | "waivers" | "evening" | "midweek" | "draft" | "deadline" | "recap";
+  readonly sent: boolean;
+  readonly title: string;
+  readonly until: number | null;
+  readonly url: string;
+}
+
+export interface MessagesOut {
+  readonly messages: readonly MessageOut[];
 }
 
 /**
@@ -1888,6 +1923,16 @@ export interface RecentPickOut {
   readonly team: string;
 }
 
+export interface RecordOut {
+  readonly losses: number;
+  readonly pointsPerGame: number;
+  readonly season: number | null;
+  readonly seasons: number;
+  readonly team: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
 export interface RegretBlunderOut {
   readonly benched: readonly string[];
   readonly benchedPlayers?: readonly RegretPlayerOut[];
@@ -2061,6 +2106,12 @@ export const RosterSlot_VALUES = [
   "BN",
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
+
+export interface RunOut {
+  readonly games: number;
+  readonly season: number;
+  readonly team: number;
+}
 
 /**
  * What has been said about the draft's teams; teams left to the model are not
@@ -2441,6 +2492,7 @@ export interface StoryGameOut {
   readonly series: StorySeriesOut | null;
   readonly totalFirst: number | null;
   readonly totalSecond: number | null;
+  readonly unsure?: boolean;
   readonly week: number;
   readonly winner: number | null;
 }
