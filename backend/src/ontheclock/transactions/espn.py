@@ -8,7 +8,8 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -419,6 +420,90 @@ def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
         snapshot.median_game,
         _median_scores(snapshot, games) if snapshot.median_game else {},
     )
+
+
+@dataclass(frozen=True)
+class StorySchedule:
+    """The season by NFL week, for the Week recap (ESPN counts by matchup period)."""
+
+    schedule: Schedule
+    long_matchups: Mapping[int, tuple[int, int]]
+    """Each week of a two-week matchup, with both of its weeks."""
+    upcoming: Mapping[int, Sequence[tuple[int, int]]]
+    official: Mapping[tuple[int, int], float]
+    """(week, team) -> ESPN's total of both weeks, for a matchup whose lineups don't add up
+    to it (a correction by hand): that total decides it, and neither week is judged."""
+
+
+TOTAL_TOLERANCE = 0.1
+"""How far two weeks of starters' points may stand from ESPN's total and still be it."""
+
+
+def espn_story_schedule(snapshot: EspnHistorySnapshot, data: SeasonData) -> StorySchedule | None:
+    """The schedule the recap is told from; ``None``: a regular-season matchup lasts more
+    than a week, or a playoff one more than two, which the recap can't tell. ESPN's total
+    of a two-week matchup is split by what each week's starters scored (``data``)."""
+    base = espn_schedule(snapshot)
+    spans = espn_matchup_weeks(snapshot)
+    if not spans:
+        return StorySchedule(base, {}, espn_pairings(snapshot), {})
+    regular = base.regular_weeks
+    if any(len(weeks) > (1 if period <= regular else 2) for period, weeks in spans.items()):
+        return None
+    held = last_week_in(snapshot)
+    games = [g for g in base.games if g.week <= regular]
+    official: dict[tuple[int, int], float] = {}
+    for game in snapshot.games:
+        if game.week > regular:
+            games.extend(_weekly_games(game, spans.get(game.week, (game.week,)), data, official))
+    upcoming = {
+        week: pairs
+        for period, pairs in espn_pairings(snapshot).items()
+        for week in spans.get(period, (period,))
+    }
+    return StorySchedule(
+        replace(
+            base,
+            games=tuple(g for g in games if g.week <= held),
+            median_scores={w: s for w, s in base.median_scores.items() if w <= regular},
+        ),
+        {w: (weeks[0], weeks[1]) for weeks in spans.values() if len(weeks) == 2 for w in weeks},
+        upcoming,
+        official,
+    )
+
+
+def _weekly_games(
+    game: HistoryGame,
+    weeks: Sequence[int],
+    data: SeasonData,
+    official: dict[tuple[int, int], float],
+) -> list[Game]:
+    """One ESPN playoff game as a game for each of its weeks that has both lineups; a
+    matchup of one week keeps ESPN's own totals. Adds to ``official`` where the two weeks
+    don't add up to them."""
+    if len(weeks) == 1:
+        if game.home_score == 0 and game.away_score == 0:
+            return []
+        return [Game(weeks[0], game.home, game.away, game.home_score, game.away_score)]
+    totals = {game.home: game.home_score, game.away: game.away_score}
+    games = []
+    for week in weeks:
+        lineups = data.starters.get(week, {})
+        if not totals.keys() <= lineups.keys():
+            continue
+        points = data.points.get(week, {})
+        home, away = (round(sum(points.get(p, 0.0) for p in lineups[team]), 2) for team in totals)
+        games.append(Game(week, game.home, game.away, home, away))
+    if len(games) == 2 and any(totals.values()):
+        first, second = games
+        summed = {
+            game.home: first.home_score + second.home_score,
+            game.away: first.away_score + second.away_score,
+        }
+        if any(abs(summed[t] - totals[t]) > TOTAL_TOLERANCE + 1e-9 for t in totals):
+            official.update({(w, t): total for w in weeks for t, total in totals.items()})
+    return games
 
 
 def _median_scores(

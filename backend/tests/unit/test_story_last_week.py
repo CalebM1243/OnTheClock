@@ -27,7 +27,7 @@ def _book(*weeks: tuple[int, float, float], guillotine: bool = False) -> Any:
     def facts(mine: float, theirs: float) -> Any:
         sides = [SimpleNamespace(team=1, points=mine), SimpleNamespace(team=2, points=theirs)]
         sides.sort(key=lambda s: -s.points)
-        game = SimpleNamespace(first=sides[0], second=sides[1])
+        game = SimpleNamespace(first=sides[0], second=sides[1], unsure=False)
         return SimpleNamespace(games=(game,), guillotine=guillotine)
 
     return SimpleNamespace(weeks={week: facts(a, b) for week, a, b in weeks})
