@@ -142,6 +142,9 @@ export const NEXT: readonly (readonly [address: string, name: string])[] = [
   ["account/", "account"],
 ];
 
+/** How many code files the fetch ahead asks for at a time. */
+export const LANES = 4;
+
 interface Connection {
   readonly saveData?: boolean;
   readonly effectiveType?: string;
@@ -156,8 +159,10 @@ export function hasRoom(connection: Connection | undefined): boolean {
 /**
  * Fetches the bar's other pages into the browser's own store, so a tap on the bar waits only
  * for the league's numbers: first each page itself (a few kilobytes; the server lets a browser
- * keep one for five minutes, api/web.py), then their code. Once the page is up and has been
- * still for a moment, one file at a time, at the lowest priority. The code keeps for a year
+ * keep one for five minutes, api/web.py), then their code, `LANES` files at a time: one at a
+ * time took 13 s on a slow phone, and a tap in that time waited for what was not here yet.
+ * Once the page is up and has been still for a moment, at the lowest priority, and nothing
+ * more is asked for after a file that could not be had. The code keeps for a year
  * and a page still fresh is not asked for again, so a second visit fetches next to nothing.
  * `app`: the address of the built pages' folder; `here`: the page this one is.
  */
@@ -171,11 +176,19 @@ export async function fetchNext(app: string, get: typeof fetch = fetch, here = "
       const page = await get(`${app}${address}`, { priority: "low" });
       await page.arrayBuffer();
     }
-    const files = new Set(NEXT.flatMap(([, name]) => pages[name] ?? []));
-    for (const file of files) {
-      const got = await get(`${app}${file}`, { priority: "low", cache: "force-cache" });
-      await got.arrayBuffer();
-    }
+    const files = [...new Set(NEXT.flatMap(([, name]) => pages[name] ?? []))];
+    const lane = async (): Promise<void> => {
+      try {
+        for (let file = files.shift(); file !== undefined; file = files.shift()) {
+          const got = await get(`${app}${file}`, { priority: "low", cache: "force-cache" });
+          await got.arrayBuffer();
+        }
+      } catch (error) {
+        files.length = 0;
+        throw error;
+      }
+    };
+    await Promise.all(Array.from({ length: LANES }, lane));
   } catch {
     // Offline, or a new version was put up meanwhile: the next page fetches its own.
   }
