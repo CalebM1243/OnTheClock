@@ -1,5 +1,7 @@
 {
+  ". +boot-app": 400,
   "keepers+later": 300,
+  "league+later": 400,
   "rewind+later": 300,
   "scouting+later": 300
 }
