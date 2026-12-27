@@ -127,7 +127,7 @@ export function ScoreStrip(props: {
           aria-expanded={shown}
           onClick={() => setOpen(!shown)}
         >
-          {shown ? "Fewer" : "All scores"}
+          {shown ? "Fewer scores" : "All scores"}
         </button>
       </div>
       {props.notes}

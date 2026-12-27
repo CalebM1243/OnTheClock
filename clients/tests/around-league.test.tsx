@@ -199,17 +199,17 @@ describe("the row of score cards on a phone", () => {
     expect(page.querySelector(".otl-games")).toBeNull();
   });
 
-  it("opens the full list from All scores, and closes it with Fewer", () => {
+  it("opens the full list from All scores, and closes it with Fewer scores", () => {
     const page = strip();
     const all = screen.getByRole("button", { name: "All scores" });
     expect(all.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(all);
     expect(all.getAttribute("aria-expanded")).toBe("true");
-    expect(words(all)).toBe("Fewer");
+    expect(words(all)).toBe("Fewer scores");
     expect(page.querySelectorAll(".otl-games > li")).toHaveLength(2);
     expect(page.querySelector(".otl-strip")).toBeNull();
     expect(document.activeElement?.hasAttribute("data-game")).toBe(false);
-    press("Fewer");
+    press("Fewer scores");
     expect(tiles(page)).toHaveLength(1);
   });
 
@@ -217,8 +217,8 @@ describe("the row of score cards on a phone", () => {
     strip({ games: [...AROUND.games, OPEN] });
     press(/^Extra/);
     expect(focused()).toBe("5");
-    expect(screen.getByRole("button", { name: "Fewer" })).toBeTruthy();
-    press("Fewer");
+    expect(screen.getByRole("button", { name: "Fewer scores" })).toBeTruthy();
+    press("Fewer scores");
     press(/^Fourth/);
     expect(focused()).toBe("3");
   });
@@ -230,7 +230,7 @@ describe("the row of score cards on a phone", () => {
     expect(view.container.querySelector(".otl-strip")).toBe(row);
     press("All scores");
     view.rerender(<AroundLeague around={{ ...AROUND }} mine="1" now={NOW + 60_000} short />);
-    expect(screen.getByRole("button", { name: "Fewer" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Fewer scores" })).toBeTruthy();
   });
 
   it("shows one card a team in order where no pairs are known, and focuses a tapped one", () => {
