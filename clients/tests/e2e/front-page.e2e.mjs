@@ -35,7 +35,8 @@ function check(ok, what) {
 
 /** A server with the stand-in's static files and `me` as its answer to /auth/me. */
 async function serverWith(me) {
-    const { server } = standInServer([], { staticDir: dashboard, me });
+    // askSleeper: the front page is served at the draft page's address, with its policy.
+    const { server } = standInServer([], { staticDir: dashboard, me, askSleeper: true });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     return { server, url: `http://127.0.0.1:${server.address().port}` };
 }
@@ -50,6 +51,111 @@ async function noSideways(page) {
     return page.evaluate(
         () => document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
     );
+}
+
+/** A made-up Sleeper for "See your own league first": four teams, three finished weeks. */
+const SLEEPER = "https://api.sleeper.app/v1";
+const ME = "111111111111111111";
+const LEAGUE = "222222222222222222";
+const week = (scores) =>
+    scores.map((points, at) => ({
+        roster_id: at + 1,
+        matchup_id: at < 2 ? 1 : 2,
+        points,
+        starters: ["4046", "BUF"],
+        starters_points: [points - 5, 5],
+    }));
+const SLEEPER_ANSWERS = {
+    "/user/me_myself": { user_id: ME, display_name: "me_myself" },
+    "/state/nfl": { season: "2026", league_season: "2026", previous_season: "2025", week: 4 },
+    [`/user/${ME}/leagues/nfl/2026`]: [
+        {
+            league_id: LEAGUE,
+            name: "A League With A Very Long Name To Fit On A Phone",
+            season: "2026",
+            status: "in_season",
+            total_rosters: 4,
+            settings: { playoff_week_start: 15, last_scored_leg: 3 },
+            roster_positions: ["QB", "DEF", "BN"],
+        },
+    ],
+    [`/league/${LEAGUE}/rosters`]: [
+        [2, 1, 350, 380],
+        [1, 2, 300, 340],
+        [2, 1, 290, 300],
+        [1, 2, 200, 230],
+    ].map(([wins, losses, fpts, ppts], at) => ({
+        roster_id: at + 1,
+        owner_id: at === 0 ? ME : `99999999999999999${at}`,
+        settings: { wins, losses, ties: 0, fpts, ppts },
+    })),
+    [`/league/${LEAGUE}/users`]: [
+        { user_id: ME, display_name: "me_myself", avatar: "abc123" },
+        { user_id: "999999999999999991", display_name: "second" },
+    ],
+    [`/league/${LEAGUE}/matchups/1`]: week([120, 100, 90, 80]),
+    [`/league/${LEAGUE}/matchups/2`]: week([110, 120, 100, 60]),
+    [`/league/${LEAGUE}/matchups/3`]: week([120, 80, 100, 60]),
+    [`/league/${LEAGUE}/matchups/4`]: week([30, 20, 0, 0]),
+};
+const ONE_PIXEL = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+    "base64",
+);
+
+/** A stranger types a Sleeper username on the front page and sees their own league, read by
+ * the browser from Sleeper alone. Sleeper is played by the answers above. */
+async function seeYourLeague(run) {
+    const { page, url } = run;
+    await page.route(`${SLEEPER}/**`, (route) => {
+        const answer = SLEEPER_ANSWERS[route.request().url().slice(SLEEPER.length)];
+        return route.fulfill({
+            contentType: "application/json",
+            headers: { "access-control-allow-origin": "*" },
+            body: JSON.stringify(answer ?? null),
+        });
+    });
+    await page.route("https://sleepercdn.com/**", (route) =>
+        route.fulfill({ contentType: "image/png", body: ONE_PIXEL }),
+    );
+    const before = run.requests.length;
+    await page.getByLabel("See your own league first").fill("me_myself");
+    await page.getByRole("button", { name: "See my league" }).tap();
+    await page.getByText("1st of 4").waitFor();
+    await page.getByRole("heading", { name: "Your season so far" }).waitFor();
+    await page.getByText("350.0 points, the most in the league.").waitFor();
+    await page.getByRole("region", { name: "Week 4" }).getByText("30.0").waitFor();
+    check(true, "a Sleeper username draws the visitor's own league on the front page");
+    const asked = run.requests.slice(before);
+    check(
+        asked.every(
+            (one) =>
+                one.startsWith(`${SLEEPER}/`) ||
+                one.startsWith("https://sleepercdn.com/") ||
+                (one.startsWith(`${url}/assets/`) && !DRAFT_CODE.test(one)),
+        ),
+        `it asked only Sleeper and for its own code, never our server (${asked.join(" ")})`,
+    );
+    check(await noSideways(page), "the card fits a phone, long league name and all");
+    check(
+        await page
+            .locator(".otp footer")
+            .getByRole("link", { name: /Sign in with Google/ })
+            .isVisible(),
+        "the card ends with the way in",
+    );
+    check(
+        (await page.evaluate(() => localStorage.getItem("ontheclock.front.peek.v1"))) ===
+            "me_myself",
+        "the name is kept on the device for after sign-in",
+    );
+    await page.reload();
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    check(
+        (await page.getByLabel("See your own league first").inputValue()) === "me_myself",
+        "a visitor who looked is still a stranger next time, with their name in the box",
+    );
+    run.outside.length = 0;
 }
 
 async function main() {
@@ -101,10 +207,16 @@ async function main() {
             (await page.title()) === "Handcuff: Fantasy Football Helper",
             "the page is titled for the front page",
         );
+        const box = page.getByLabel("See your own league first");
         check(
             (await within(page, page.getByText(SENTENCE), 667)) &&
+                (await within(page, box, 667)) &&
                 (await within(page, button, 667)),
-            "at 390 x 667 the sentence and the sign-in button are visible without scrolling",
+            "at 390 x 667 the sentence, the username box and the sign-in button are visible without scrolling",
+        );
+        check(
+            (await box.boundingBox()).y < (await button.boundingBox()).y,
+            "seeing your own league comes before signing in",
         );
         check(
             await within(page, page.getByText(/^Free\. No ads, no betting offers, no card\./), 667),
@@ -114,15 +226,15 @@ async function main() {
         await picture.waitFor();
         const pictureBox = await picture.boundingBox();
         check(
-            pictureBox !== null && pictureBox.y < 667 - 80,
-            "the picture of the panel starts well inside the first screen",
+            pictureBox !== null && pictureBox.y < 667,
+            "the picture of the panel starts inside the first screen",
         );
         await page.setViewportSize({ width: 390, height: 844 });
         check(
             (await within(page, page.getByText(SENTENCE), 844)) &&
                 (await within(page, button, 844)) &&
-                (await picture.boundingBox()).y + 300 < 844,
-            "at 390 x 844 the sentence, the sign-in button and most of the picture show",
+                (await picture.boundingBox()).y + 200 < 844,
+            "at 390 x 844 the sentence, the sign-in button and the top of the picture show",
         );
         await page.waitForFunction(() => document.querySelector(".otf-picture")?.complete);
         check(
@@ -163,6 +275,7 @@ async function main() {
         );
         check(run.outside.length === 0, "nothing outside the server was asked for");
         check(run.problems.length === 0, `no page errors (${run.problems.join("; ")})`);
+        await seeYourLeague(run);
         check(
             (await page.getByLabel("Access key").isVisible()) === false,
             "the access key box is folded away",
