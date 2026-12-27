@@ -8,12 +8,14 @@ import type {
   DropChoicesAnswer,
   FreePlayerOut,
   FreePlayersAnswer,
+  WaiverAdvice,
   WaiverPlayer,
 } from "../src/core/api.gen";
 import { DropChoices, dropGain, dropsLead } from "../src/league/DropChoices";
 import { dropsPath, loadDrops } from "../src/league/drops-load";
 import { FreePlayers } from "../src/league/FreePlayers";
 import type { LeagueFetch } from "../src/league/load";
+import { AdviceView } from "../src/league/Waivers";
 
 afterEach(() => {
   cleanup();
@@ -317,5 +319,125 @@ describe("in the free players card", () => {
   it("is offered for a move that isn't worth a claim yet", async () => {
     const view = await card([free({ gain: 0.3, clearsFloor: false })]);
     expect(view.getByRole("button", { name: /^Drop someone else/ })).toBeTruthy();
+  });
+});
+
+describe("under the page's first move", () => {
+  const advice = (over: Partial<WaiverAdvice> = {}): WaiverAdvice => ({
+    week: 16,
+    season: 2026,
+    played: [],
+    lookAgain: null,
+    guillotine: null,
+    starters: [],
+    roster: [],
+    moves: [],
+    budgetLeft: null,
+    projectionsAt: null,
+    resting: [],
+    trending: [],
+    trendingAt: "2026-12-22T00:00:00Z",
+    newsWindow: null,
+    refreshSeconds: null,
+    alerts: [],
+    irReturns: [],
+    weeklySource: "sleeper",
+    smallMoves: false,
+    wednesdayForecast: false,
+    lockHold: "",
+    keepsPlayers: false,
+    streams: [],
+    linesAt: null,
+    injuriesAt: null,
+    hasDefenders: false,
+    ...over,
+  });
+
+  const move = (add: string, drop: string | null) =>
+    ({
+      add: player(add, { position: "RB" }),
+      drop: drop === null ? null : player(drop),
+      gain: 4,
+      bid: null,
+      addable: "now",
+      after: [],
+      dropStarts: false,
+      fromNextWeek: false,
+      overLimit: null,
+      toIr: null,
+      weeksLeft: null,
+    }) as WaiverAdvice["moves"][number];
+
+  const list: FreePlayersAnswer = {
+    week: 16,
+    weeks: 4,
+    position: null,
+    players: [],
+    positions: [],
+    projectionsAt: null,
+  };
+
+  /** The Waivers tab with the real free players card, or with none (Yahoo). */
+  async function tab(given: WaiverAdvice, withCard = true) {
+    const asked: string[] = [];
+    const fetch = ((url: string) => {
+      asked.push(url);
+      return Promise.resolve(reply(200, url.includes("/drops") ? answer() : list));
+    }) as unknown as LeagueFetch;
+    const view = render(
+      <AdviceView
+        advice={given}
+        now={0}
+        onRefresh={() => undefined}
+        find={<section />}
+        {...(withCard ? { free: <FreePlayers {...asking(fetch)} /> } : {})}
+      />,
+    );
+    await settled();
+    const buttons = () => view.queryAllByRole("button", { name: /^Drop someone else for/ });
+    return { ...view, asked, buttons };
+  }
+
+  it("offers the other drops for the first move and asks the league's own route", async () => {
+    const view = await tab(advice({ moves: [move("Kenny Gainwell", "DeMario Douglas")] }));
+    expect(view.buttons()).toHaveLength(1);
+    fireEvent.click(view.buttons()[0]!);
+    await settled();
+    expect(view.asked.at(-1)).toBe(
+      "https://s/api/v1/sleeper/leagues/12/drops?user=Me_1&add=Kenny%20Gainwell",
+    );
+    expect(view.container.querySelectorAll(".otl-drop")).toHaveLength(3);
+  });
+
+  it("is the last thing in the move's row, under its numbers and its Done button", async () => {
+    const view = await tab(advice({ moves: [move("Kenny Gainwell", "DeMario Douglas")] }));
+    const row = view.container.querySelector(".otl-jobs li")!;
+    expect(row.lastElementChild?.classList.contains("otl-drops-box")).toBe(true);
+  });
+
+  it("is not offered for a later move, which is priced after the first", async () => {
+    const moves = [move("Kenny Gainwell", "DeMario Douglas"), move("Second Back", "Other Guy")];
+    const view = await tab(advice({ moves }));
+    expect(view.buttons().map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Drop someone else for Kenny Gainwell",
+    ]);
+  });
+
+  it("is not offered when nobody has to go", async () => {
+    const view = await tab(advice({ moves: [move("Kenny Gainwell", null)] }));
+    expect(view.buttons()).toHaveLength(0);
+  });
+
+  it("is not offered while the team is over its roster limit", async () => {
+    const overRoster = { count: 1, drop: [], ir: [], taxi: [], pickupsOnly: false };
+    const moves = [move("Kenny Gainwell", "DeMario Douglas")];
+    const view = await tab(advice({ moves, overRoster }));
+    expect(view.buttons()).toHaveLength(0);
+  });
+
+  it("is not offered where the page has no league to ask about", async () => {
+    const given = advice({ moves: [move("Kenny Gainwell", "DeMario Douglas")] });
+    const view = await tab(given, false);
+    expect(view.buttons()).toHaveLength(0);
   });
 });

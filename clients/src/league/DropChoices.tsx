@@ -4,7 +4,7 @@
  * the page's own drop marked, and those who can't go with the reason. It is read when
  * opened. Nothing is dropped: the move is made on ESPN or Sleeper.
  */
-import type { JSX } from "preact";
+import { createContext, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DropChoiceOut, DropChoicesAnswer } from "../core/api.gen";
@@ -13,6 +13,10 @@ import { loadDrops, type DropsRead } from "./drops-load";
 import type { Asking } from "./find-player";
 import { ShowAll } from "./ShowAll";
 import { nextWeeks } from "./weeks";
+
+/** The league to ask about, for a move row far from where the league is known. Null: the
+ * page can't ask (Yahoo, or a page shown without a league). */
+export const DropsLeague = createContext<Asking | null>(null);
 
 /** How many choices stand there before "Show all". */
 const FIRST = 5;
