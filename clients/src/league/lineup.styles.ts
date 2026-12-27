@@ -189,6 +189,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-frame .otl-any-faces button { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); width: 100%; min-width: 0; height: 100%; padding: var(--ot-space-2) 2px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: none; box-shadow: none; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); line-height: 1.2; white-space: normal; cursor: pointer; }
 .ots-frame .otl-any-faces button[aria-pressed="true"] { border-color: var(--ot-accent-mark); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); background: var(--ot-raised); }
 .ots-frame .otl-any-faces button[aria-pressed="true"] .op-disc { background-color: var(--ot-surface); }
+@media (forced-colors: active) { .ots-frame .otl-any-faces button[aria-pressed="true"] { border: 3px solid Highlight; } }
 .otl-any-name { max-width: 100%; overflow-wrap: anywhere; text-align: center; font-weight: 600; }
 .otl-any-pts { font-size: var(--ot-text-xs); color: var(--ot-muted); font-variant-numeric: tabular-nums; }
 /* Lineup in one column: one card for all there is to do, and closed lines for the rest. */

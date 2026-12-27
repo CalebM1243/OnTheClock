@@ -106,8 +106,12 @@ export interface PeekLeagueData {
 export type ReadProblem = "unknown-user" | "offline" | "busy";
 
 export class PeekError extends Error {
-  constructor(readonly problem: ReadProblem) {
+  // Written out: the daily check (tests/live/front-peek.ts) runs this file with node, which
+  // only removes types and can't turn a constructor's `readonly` into a field.
+  readonly problem: ReadProblem;
+  constructor(problem: ReadProblem) {
     super(problem);
+    this.problem = problem;
   }
 }
 
