@@ -16,9 +16,17 @@ import { NO_ROOKIES } from "../core/no-rookies";
 import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
+import { Toolbar } from "./Toolbar";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
-import { DraftSpotContext, OrderChoice, OrderWords, PickLine, useOrder } from "./DraftOrder";
+import {
+  DraftSpotContext,
+  OrderChoice,
+  OrderWords,
+  PickLine,
+  useOrder,
+  type Order,
+} from "./DraftOrder";
 import {
   changeText,
   gaps,
@@ -132,34 +140,28 @@ export function TiersView(
       data-plain="true"
       aria-labelledby="otb-tiers-title"
     >
-      <ListHead
-        title={tiersTitle(position, rookies, inOrder)}
-        count={`${shown.length} players${inOrder ? "" : ` in ${tiers.filter((t) => t.number > 0).length} tiers`}`}
-        from={numbersFrom(board, props.twoQb === true)}
-        dynasty={props.dynasty === true}
-      />
-      <Filters
-        positions={
-          rookies
-            ? POSITIONS.filter((p) => p === position || visible(board.players, p, "").length > 0)
-            : POSITIONS
-        }
+      <h2 id="otb-tiers-title" class="otb-sr">
+        {tiersTitle(position, rookies, inOrder)}
+      </h2>
+      <Toolbar
+        positions={rookies ? rookiePositions(board, position) : POSITIONS}
         position={position}
         onPosition={choose}
         query={query}
         onQuery={setQuery}
       />
-      {offered && <OrderChoice order={order} onOrder={chooseOrder} />}
+      {props.dynasty === true && <OneSeason />}
       {inOrder && spot !== null && <OrderWords spot={spot} />}
-      {!searching && !inOrder && strip}
+      <ChartRow
+        order={offered ? order : null}
+        onOrder={chooseOrder}
+        strip={searching || inOrder ? null : strip}
+      />
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {!inOrder && tiers.some((t) => t.number === 0) && <InjuredNote />}
-      {shown.length === 0 &&
-        (rookies && board.players.length === 0 ? (
-          <NoRookies />
-        ) : (
-          <NoPlayers query={query.trim()} position={position} />
-        ))}
+      {shown.length === 0 && (
+        <NothingListed board={board} query={query.trim()} position={position} />
+      )}
       <List
         inOrder={inOrder}
         tiers={tiers}
@@ -170,29 +172,62 @@ export function TiersView(
         notes={notes}
         searching={searching}
       />
+      <Count
+        players={shown.length}
+        tiers={inOrder ? null : tiers}
+        board={board}
+        twoQb={props.twoQb === true}
+      />
     </section>
   );
 }
 
 const NO_PICKS: readonly Pick[] = [];
 
-/** The list's title, and under it how many players and what numbers. */
-function ListHead(props: {
-  readonly title: string;
-  readonly count: string;
-  readonly from: string;
-  readonly dynasty: boolean;
+function NothingListed(props: {
+  readonly board: BoardOut;
+  readonly query: string;
+  readonly position: PositionFilter;
 }): JSX.Element {
-  const auction = useContext(AuctionContext);
+  const rookies = useContext(RookiesContext);
+  if (rookies && props.board.players.length === 0) return <NoRookies />;
+  return <NoPlayers query={props.query} position={props.position} />;
+}
+
+/** Before a rookie draft: the positions that have a rookie, and the one that is chosen. */
+function rookiePositions(board: BoardOut, chosen: PositionFilter): (typeof POSITIONS)[number][] {
+  return POSITIONS.filter((p) => p === chosen || visible(board.players, p, "").length > 0);
+}
+
+/** The order's buttons, where it is offered, and the tier chart, where it is shown. */
+function ChartRow(props: {
+  readonly order: Order | null;
+  readonly onOrder: (order: Order) => void;
+  readonly strip: JSX.Element | null;
+}): JSX.Element | null {
+  if (props.order === null && props.strip === null) return null;
   return (
-    <div class="otb-head">
-      <h2 id="otb-tiers-title">{props.title}</h2>
-      <p class="otb-count" role="status">
-        <span>{props.count}</span> <span>· {props.from}</span>
-        {auction !== null && <span> · {auction.words}</span>}
-        {props.dynasty && <OneSeason />}
-      </p>
+    <div class="otb-chartrow">
+      {props.order !== null && <OrderChoice order={props.order} onOrder={props.onOrder} />}
+      {props.strip}
     </div>
+  );
+}
+
+/** How many players and what numbers, after the list; a search's answer is read out. */
+function Count(props: {
+  readonly players: number;
+  /** Null in draft order, which has none. */
+  readonly tiers: readonly Tier[] | null;
+  readonly board: BoardOut;
+  readonly twoQb: boolean;
+}): JSX.Element {
+  const tiers = props.tiers?.filter((t) => t.number > 0).length;
+  return (
+    <p class="otb-count" role="status">
+      <span>{`${props.players} players${tiers === undefined ? "" : ` in ${tiers} tiers`}`}</span>{" "}
+      <span>· {numbersFrom(props.board, props.twoQb)}</span>
+    </p>
   );
 }
 
@@ -244,19 +279,16 @@ function NoRookies(): JSX.Element {
   );
 }
 
-/** The end of a dynasty league's count line (issue #1567): the list rates one season, and
- * the way to the values that look further ahead. */
+/** A dynasty league's line (issue #1567): the list rates one season, and the way to the
+ * values that look further ahead. */
 function OneSeason(): JSX.Element {
   return (
-    <>
-      {" "}
-      <span>
-        · one season only ·{" "}
-        <a class="otb-values" href="/app/dynasty/">
-          Dynasty values
-        </a>
-      </span>
-    </>
+    <p class="otb-count">
+      One season only ·{" "}
+      <a class="otb-values" href="/app/dynasty/">
+        Dynasty values
+      </a>
+    </p>
   );
 }
 
@@ -386,44 +418,6 @@ function TierCard(props: {
           <PlayerRow key={p.playerId} player={p} board={board} notes={notes} large={isTop(tier)} />
         ))}
       </ol>
-    </div>
-  );
-}
-
-/** The position chips and the search box, over every list of tiers. */
-function Filters(props: {
-  readonly positions: readonly (typeof POSITIONS)[number][];
-  readonly position: PositionFilter;
-  readonly onPosition: (position: PositionFilter) => void;
-  readonly query: string;
-  readonly onQuery: (query: string) => void;
-}): JSX.Element {
-  return (
-    <div class="otb-filters">
-      <div class="ot-chips otb-chips" role="group" aria-label="Position">
-        {(["all", ...props.positions] as const).map((p) => (
-          <button
-            key={p}
-            type="button"
-            class="otb-chip"
-            data-pos={p}
-            aria-pressed={props.position === p}
-            onClick={() => props.onPosition(p)}
-          >
-            {p === "all" ? "All" : p}
-          </button>
-        ))}
-      </div>
-      <label class="otb-search">
-        <span class="otb-search-label">Find a player or team</span>
-        <input
-          type="search"
-          placeholder="Find a player or team"
-          maxLength={40}
-          value={props.query}
-          onInput={(e) => props.onQuery((e.target as HTMLInputElement).value)}
-        />
-      </label>
     </div>
   );
 }
