@@ -11,11 +11,13 @@ import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
+import { rememberBoardPath } from "../core/early";
 import type { BoardOut, BoardPlayer, NoteOut, SheetSettings } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import {
   TOO_MANY,
+  boardPath,
   loadBoard,
   loadNotes,
   saveNote,
@@ -207,6 +209,34 @@ function PriceLine({ words }: { readonly words: string }): JSX.Element {
   return <p class="otb-count">{`${words.charAt(0).toUpperCase()}${words.slice(1)}.`}</p>;
 }
 
+/** The list for `format`, asked for again when the key, the league's shape or `attempt`
+ * changes; `null` while it is on its way, and while the league's settings still are. */
+function useBoard(
+  props: BoardAppProps,
+  token: string,
+  format: Format,
+  attempt: number,
+  waiting: boolean,
+): Result<BoardOut> | null {
+  const { serverUrl, storage, fetch } = props;
+  const [board, setBoard] = useState<Result<BoardOut> | null>(null);
+  useEffect(() => {
+    let live = true;
+    setBoard(null);
+    if (waiting) return undefined;
+    void loadBoard(fetch, serverUrl, token, format).then((result) => {
+      if (!live) return;
+      setBoard(result);
+      // The next visit asks for this list before its code is in (site/early-start.ts).
+      if (result.kind === "ok") rememberBoardPath(storage, boardPath(format));
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, format, attempt, waiting, storage]);
+  return board;
+}
+
 export function BoardApp(props: BoardAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -218,7 +248,6 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const [waiting, settle] = useAwaiting(setup, storage);
   const [view, setView] = useState<View>("tiers");
   const [attempt, setAttempt] = useState(0);
-  const [board, setBoard] = useState<Result<BoardOut> | null>(null);
   const notes = useNotes(props, token, attempt);
   const keeping = useKeeping(props, token, setup);
   const kept = useMemo(() => new Set(keeping?.kept), [keeping]);
@@ -228,17 +257,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   const noGaps = rookies || (auction !== null && auction.prices === null);
   const shown: View = noGaps && view === "gaps" ? "tiers" : view;
 
-  useEffect(() => {
-    let live = true;
-    setBoard(null);
-    if (waiting) return undefined;
-    void loadBoard(fetch, serverUrl, token, format).then((result) => {
-      if (live) setBoard(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, format, attempt, waiting]);
+  const board = useBoard(props, token, format, attempt, waiting);
 
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });

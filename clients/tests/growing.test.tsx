@@ -1,7 +1,10 @@
 import { act, cleanup, render } from "@testing-library/preact";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AT_ONCE, useGrowing } from "../src/ui/growing";
+import { screenful, useGrowing } from "../src/ui/growing";
+
+/** What the test window holds (ui/growing.ts). */
+const AT_ONCE = screenful(window.innerWidth, window.innerHeight);
 
 let seen: number[] = [];
 function List(props: { readonly list: string; readonly total: number }) {
@@ -9,7 +12,7 @@ function List(props: { readonly list: string; readonly total: number }) {
   return null;
 }
 const settle = (): void => {
-  for (let piece = 0; piece < 10; piece += 1) void act(() => void vi.runAllTimers());
+  for (let piece = 0; piece < 40; piece += 1) void act(() => void vi.runAllTimers());
 };
 
 beforeEach(() => {

@@ -127,7 +127,7 @@ describe("what each page asks for first", () => {
 
   it("is nothing on a page that asks for nothing at once", () => {
     expect(firstPaths("/app/", SLEEPER)).toEqual([]);
-    expect(firstPaths("/app/board/", SLEEPER)).toEqual([]);
+    expect(firstPaths("/app/board/", SLEEPER)).toEqual([]); // until it has shown a list
   });
 
   const page = (saved: Record<string, string>, pathname = "/app/stats/") =>
