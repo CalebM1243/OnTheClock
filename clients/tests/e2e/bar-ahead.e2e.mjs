@@ -5,14 +5,13 @@
 // for five minutes, hashed files for good, everything else is asked for each time.
 //
 //   npm run build:dashboard && node tests/e2e/bar-ahead.e2e.mjs
-import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PHONE, WAIT, check } from "./audit.mjs";
-import { engineName, launchBrowser } from "./browser.mjs";
+import { contextWithStore, launchBrowser } from "./browser.mjs";
 
 const dist = fileURLToPath(new URL("../../dist/dashboard", import.meta.url));
 
@@ -66,17 +65,9 @@ function serveAsTheServerDoes(asked) {
 
 /** A phone with (`known`) or without a key on it. No request is rerouted here: a browser
  * whose requests are rerouted stops using its own store. */
-/** A phone's browser as a person has it: what it fetched is kept on disk between pages.
- * Chromium keeps a store for a context made the usual way. WebKit keeps none for such a
- * context (it is a private window), so there the context is one with a folder of its own. */
-async function phone(browser) {
-    if (engineName() !== "webkit") return browser.newContext(PHONE);
-    const { webkit } = await import("playwright-core");
-    return webkit.launchPersistentContext(mkdtempSync(join(tmpdir(), "otc-bar-")), PHONE);
-}
-
 async function visitor(browser, known) {
-    const context = await phone(browser);
+    // With a store, as a person's browser has: without one nothing fetched ahead is found again.
+    const context = await contextWithStore(browser, PHONE);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     if (known)
