@@ -2,6 +2,7 @@
  * has loaded (more-pages.ts). Ids never change, so alert links keep working. */
 export const MORE = {
   who: { id: "whos-left", label: "Who's left" },
+  rules: { id: "league-rules", label: "League rules" },
   standings: { id: "standings", label: "Standings", needsOpponents: true },
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
   power: { id: "power", label: "Power rankings", needsOpponents: true },

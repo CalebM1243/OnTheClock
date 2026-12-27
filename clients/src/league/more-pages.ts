@@ -7,6 +7,7 @@ import type { MoreId } from "./more-meta";
 import { managersTab, movesTab, recapTab } from "./MovesPanel";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
+import { rulesTab } from "./LeagueRules";
 import { regretTab } from "./RegretTab";
 import { rosterTab } from "./RosterTab";
 import { rivalriesTab } from "./RivalriesTab";
@@ -18,6 +19,7 @@ import { whosLeftTab } from "./WhosLeft";
 
 export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   who: whosLeftTab,
+  rules: rulesTab,
   standings: standingsTab,
   odds: oddsTab,
   power: powerTab,

@@ -24,6 +24,7 @@ const MORE_LINKED = [
   "standings",
   "odds",
   "power",
+  "rules",
   "luck",
   "rivalries",
   "history",

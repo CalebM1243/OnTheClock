@@ -30,6 +30,7 @@ LEAGUE_TABS = (
     "recap",
     "managers",
     "draft",
+    "league-rules",
     "whos-left",
     "dynasty-roster",
     "more",

@@ -29,6 +29,7 @@ export const loadMorePages = more.load;
 /** Each page as it reads after "We couldn't load ". */
 const WHAT: Record<MoreId, string> = {
   who: "who's left",
+  rules: "the league's rules",
   roster: "your dynasty roster",
   standings: "the standings",
   odds: "playoff odds",
