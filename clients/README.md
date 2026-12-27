@@ -239,8 +239,11 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   a screenful first and the rest in idle moments (`src/ui/growing.ts`), and on a phone the tiers
   off the screen are not laid out until scrolled near (`.otb-tier` in `src/board/styles.ts`). (3) Lineup, Waivers and This week open
   on the last visit's answer (`src/league/kept.ts`) with its time beside it. (4) Three seconds
-  after a page is up, the code of This week and the draft page is fetched (`next.json`), never
-  on a weak signal or during a draft.
+  after a page is up, the other pages of the bottom bar are fetched into the browser's store,
+  the pages themselves first and then their code (`next.json`), never on a weak signal or
+  during a draft; the server lets a browser keep a bar page for five minutes (`PAGE_CACHE` in
+  `backend/src/ontheclock/api/web.py`), so a tap on the bar asks the server for nothing but
+  the league's numbers (`tests/e2e/bar-ahead.e2e.mjs`).
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's
