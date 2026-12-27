@@ -748,7 +748,7 @@ function MissedAlert(props: { readonly lineup: LineupOut | null; readonly now: n
   if (typeof at !== "number") return null;
   if (new Date(at * 1000).toDateString() !== new Date(props.now).toDateString()) return null;
   return (
-    <p class="otl-weeknotice otl-note otl-missed">
+    <p class="otl-note otl-missed">
       An alert didn't reach your phone. <a href="/app/account/#alert-messages">Read it.</a>
     </p>
   );

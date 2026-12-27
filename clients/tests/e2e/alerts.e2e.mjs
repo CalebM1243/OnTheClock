@@ -202,6 +202,49 @@ async function notified(page, push) {
     return null;
 }
 
+/** A lineup with nothing to do, saying an alert just reached no phone. */
+const LINEUP = {
+    week: 16,
+    team: "Made-up Lambs",
+    opponent: "Made-up Rams",
+    autoSubs: [],
+    noOdds: null,
+    notes: [],
+    startersKnown: true,
+    fine: true,
+    oddsSet: 0.65,
+    oddsBest: 0.65,
+    oddsIfTheyFix: null,
+    pointsSet: 96.4,
+    pointsBest: 96.4,
+    weeklySource: "sleeper",
+    opponentPoints: 90.1,
+    holes: [],
+    changes: [],
+    upside: null,
+    closeCalls: [],
+    best: [],
+    projectionsAt: null,
+    rainPending: false,
+    missedAlertAt: now,
+};
+
+/** This week says so, where it can be seen. */
+async function said(page, origin, what) {
+    await page.route("**/api/v1/sleeper/leagues/*/lineup*", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(LINEUP) }),
+    );
+    await page.route("**/api/v1/sleeper/leagues/*/waivers*", (route) =>
+        route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+    );
+    await page.addInitScript(prepare);
+    await page.goto(`${origin}/app/league/#week`);
+    const line = page.locator(".otl-missed");
+    await line.waitFor();
+    // Not only in the page: a rule for the notices above once shrank it to a pixel.
+    check((await line.boundingBox()).height > 10, `This week says it on a ${what}`);
+}
+
 /** The account page's list of messages, on a phone and a laptop, light and dark. */
 async function read(browser, origin) {
     const screens = [
@@ -212,6 +255,7 @@ async function read(browser, origin) {
         for (const colorScheme of ["dark", "light"]) {
             const context = await browser.newContext({ viewport, deviceScaleFactor, colorScheme });
             context.setDefaultTimeout(WAIT);
+            await said(await context.newPage(), origin, `${colorScheme} ${name}`);
             const page = await context.newPage();
             await page.goto(`${origin}/app/account/#alert-messages`);
             await page.getByText("Sam Sample is out").waitFor();
