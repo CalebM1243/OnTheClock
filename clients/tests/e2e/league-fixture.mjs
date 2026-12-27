@@ -415,6 +415,8 @@ export function freePlayers(position = null) {
         drop: null,
         toIr: null,
         clearsFloor: null,
+        // Not every player is on Sleeper's list.
+        ...(i % 4 === 3 ? {} : { owned: (i * 17) % 64, started: (i * 7) % 40 }),
     }));
     const players = all.filter((row) => position === null || row.player.position === position);
     const drop = { ...all[1].player, playerId: "11" };
