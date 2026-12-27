@@ -4,8 +4,9 @@ Once an hour the server looks whether it already holds today's copy of the ADP l
 for the season the board shows; if not, it takes one from the projections it already
 holds for advice (the :class:`~ontheclock.sessions.advice.ProjectionStore` reads
 Sleeper at most every few hours, so this adds no reads of its own beyond that). So the
-movers fill in every day whether or not anyone opens the board. A failed look is logged
-and tried again next hour; nothing here can stop the server.
+movers fill in every day whether or not anyone opens the board. The same hourly look also
+keeps the day's dynasty values (:mod:`ontheclock.dynasty.value_history`). A failed look is
+logged and tried again next hour; nothing here can stop the server.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime
 
 from ontheclock.board.adp_history import AdpHistory
@@ -39,10 +40,12 @@ class AdpSnapshotLoop:
         today: Callable[[], date] = _today,
         interval_seconds: float = INTERVAL_SECONDS,
         first_delay_seconds: float = FIRST_DELAY_SECONDS,
+        dynasty: Callable[[date], Awaitable[object]] | None = None,
     ) -> None:
         self._advice = advice
         self._history = history
         self._today = today
+        self._dynasty = dynasty
         self.interval_seconds = interval_seconds
         self.first_delay_seconds = first_delay_seconds
         self.kept = 0
@@ -73,6 +76,13 @@ class AdpSnapshotLoop:
             except Exception:  # an outage or a bug must not end the loop
                 log.warning(
                     "could not keep today's ADP copy; trying again in an hour", exc_info=True
+                )
+            try:
+                if self._dynasty is not None:
+                    await self._dynasty(self._today())
+            except Exception:
+                log.warning(
+                    "could not keep today's dynasty values; trying again in an hour", exc_info=True
                 )
             await asyncio.sleep(self.interval_seconds)
 
