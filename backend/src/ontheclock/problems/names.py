@@ -33,6 +33,7 @@ LEAGUE_TABS = (
     "league-rules",
     "whos-left",
     "dynasty-roster",
+    "weeks-ahead",
     "more",
 )
 """The League page's tab ids (``clients/src/league/tabs.ts``)."""

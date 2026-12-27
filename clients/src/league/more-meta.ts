@@ -4,6 +4,7 @@ export const MORE = {
   who: { id: "whos-left", label: "Who's left" },
   rules: { id: "league-rules", label: "League rules" },
   standings: { id: "standings", label: "Standings", needsOpponents: true },
+  weeks: { id: "weeks-ahead", label: "Weeks ahead" },
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
   power: { id: "power", label: "Power rankings", needsOpponents: true },
   luck: { id: "luck", label: "Luck", needsOpponents: true },

@@ -31,6 +31,7 @@ const PAGES = [
     ["Trades", /Find a trade/],
     // A week is being played: the page opens on the standings if its scores hold.
     ["Standings", /Week 11, if scores hold/],
+    ["Weeks ahead", /usual game/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],

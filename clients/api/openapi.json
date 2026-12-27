@@ -171,6 +171,72 @@
     "title": "Advice",
     "type": "object"
    },
+   "AheadSeat": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "slot",
+     "player",
+     "points"
+    ],
+    "title": "AheadSeat",
+    "type": "object"
+   },
+   "AheadWeek": {
+    "additionalProperties": false,
+    "properties": {
+     "byes": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      "title": "Byes",
+      "type": "array"
+     },
+     "lineup": {
+      "items": {
+       "$ref": "#/components/schemas/AheadSeat"
+      },
+      "title": "Lineup",
+      "type": "array"
+     },
+     "open": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Open",
+      "type": "array"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "points",
+     "byes",
+     "open",
+     "lineup"
+    ],
+    "title": "AheadWeek",
+    "type": "object"
+   },
    "AlertsOut": {
     "additionalProperties": false,
     "properties": {
@@ -17053,6 +17119,58 @@
     "title": "WeekStory",
     "type": "object"
    },
+   "WeeksAheadAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "byesKnown": {
+      "title": "Byesknown",
+      "type": "boolean"
+     },
+     "out": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Out"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/AheadWeek"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "byesKnown",
+     "out",
+     "projectionsAt"
+    ],
+    "title": "WeeksAheadAnswer",
+    "type": "object"
+   },
    "WhatIfByeOut": {
     "additionalProperties": false,
     "properties": {
@@ -20559,6 +20677,50 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/weeks-ahead": {
+   "get": {
+    "description": "As :func:`sleeper_weeks_ahead`, for a league the extension read on ESPN.",
+    "operationId": "espn_weeks_ahead_api_v1_espn_leagues__league_id__weeks_ahead_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeeksAheadAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Weeks Ahead",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/handcuffs": {
    "get": {
     "description": "The list as last read.",
@@ -23016,6 +23178,16 @@
        "title": "User",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Refresh",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -24090,6 +24262,62 @@
      }
     },
     "summary": "League Waivers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/weeks-ahead": {
+   "get": {
+    "description": "This team's byes, open spots and best lineup in every week left after this one.",
+    "operationId": "sleeper_weeks_ahead_api_v1_sleeper_leagues__league_id__weeks_ahead_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeeksAheadAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Weeks Ahead",
     "tags": [
      "waivers"
     ]

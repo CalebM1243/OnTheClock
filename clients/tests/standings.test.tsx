@@ -291,7 +291,10 @@ describe("if the scores hold", () => {
     expect(names()).toEqual(["Team 2", "Team 3", "Team 1", "Team 4"]);
     expect(screen.getByText("If scores hold: 3-2, still 2nd.")).toBeTruthy();
     expect(screen.queryByText(/up 1 place/)).toBeNull();
+    // The card's record is the projected one here, so its heading says so.
+    expect(screen.getByRole("region", { name: "Your place if scores hold" })).toBeTruthy();
     tap("Now");
+    expect(screen.getByRole("region", { name: "Your place" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Standings after 4 weeks" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Now" }).getAttribute("aria-pressed")).toBe("true");
   });

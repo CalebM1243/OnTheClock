@@ -1042,6 +1042,44 @@ export function bothLineups(extremes = false) {
 
 /** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
  * `extremes`: very long names, certain odds, and nothing to change. */
+/** Weeks ahead: a tight end on a bye in week 10, a kicker spot open in week 11. */
+export function weeksAhead(extremes = false) {
+    const player = (name, position) => ({
+        playerId: name,
+        name: extremes ? `${name} Featherstonehaugh-Worthington III` : name,
+        position,
+        team: "KC",
+        injury: null,
+    });
+    const roster = [
+        ["QB", player("Quinn Alpha", "QB"), 18.4],
+        ["RB", player("Rex One", "RB"), 13.1],
+        ["WR", player("Walt One", "WR"), 12.2],
+        ["TE", player("Tom End", "TE"), 8.6],
+        ["FLEX", player("Rex Two", "RB"), 9.9],
+        ["K", player("Ken Kicks", "K"), 7.5],
+    ];
+    const bye = {
+        10: [player("Tom End", "TE"), player("Rex Two", "RB"), player("Sam Wide", "WR")],
+    };
+    const gone = { 10: "TE", 11: "K" };
+    const week = (n) => {
+        const lineup = roster
+            .filter(([slot]) => slot !== gone[n])
+            .map(([slot, who, points]) => ({ slot, player: who, points }));
+        const points = Math.round(lineup.reduce((sum, seat) => sum + seat.points, 0) * 10) / 10;
+        const open = gone[n] === undefined ? [] : [gone[n]];
+        return { week: n, points, byes: bye[n] ?? [], open, lineup };
+    };
+    return {
+        week: 9,
+        weeks: [10, 11, 12, 13, 14, 15, 16, 17].map(week),
+        byesKnown: true,
+        out: null,
+        projectionsAt: "2026-11-08T12:00:00Z",
+    };
+}
+
 export function lineupAdvice(extremes = false, guillotine = false, fine = false) {
     const player = (name, position, projected, injury = null) => ({
         playerId: name,
