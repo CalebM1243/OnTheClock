@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
+from pathlib import Path
 
 import httpx
 import pytest
@@ -13,7 +15,9 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
+from ontheclock.alerts_push import webpush
 from ontheclock.alerts_push.webpush import (
+    MAX_PAYLOAD,
     Delivery,
     PushError,
     Sender,
@@ -21,6 +25,7 @@ from ontheclock.alerts_push.webpush import (
     VapidKey,
     allowed_endpoint,
     b64,
+    declared,
     encrypt,
     unb64,
 )
@@ -234,3 +239,106 @@ def test_an_address_outside_the_list_is_never_requested() -> None:
     assert _send(httpx.MockTransport(fail), outside) is Delivery.GONE
     broken = Subscription(ENDPOINT, "!!", AUTH)
     assert _send(httpx.MockTransport(fail), broken) is Delivery.GONE
+
+
+# --- The standard ("declarative") form, issue #1924 ---------------------------------------
+
+ORIGIN = "https://handcuff.example"
+MESSAGE = {
+    "title": "Fix your lineup by 1:00 PM",
+    "body": "Zé Hervé is out.",
+    "url": "/app/league/#lineup",
+    "tag": "kickoff-1-2",
+    "until": 1800000000,
+    "thread": "kickoff-1-a",
+    "replaces": True,
+}
+
+
+def _raw(message: object) -> bytes:
+    return json.dumps(message, ensure_ascii=False).encode()
+
+
+def test_the_standard_form_goes_beside_the_old_fields() -> None:
+    told = json.loads(declared(_raw(MESSAGE), ORIGIN))
+    assert {name: told[name] for name in MESSAGE} == MESSAGE
+    assert told["web_push"] == 8030
+    assert told["mutable"] is True
+    assert told["notification"] == {
+        "title": MESSAGE["title"],
+        "body": "Zé Hervé is out.",
+        "tag": "kickoff-1-2",
+        "navigate": "https://handcuff.example/app/league/#lineup",
+        "data": {
+            "url": "/app/league/#lineup",
+            "until": 1800000000,
+            "thread": "kickoff-1-a",
+            "replaces": True,
+        },
+    }
+
+
+@pytest.mark.parametrize("origin", [None, "", "http://localhost:8000"])
+def test_without_an_https_address_the_message_is_as_before(origin: str | None) -> None:
+    assert declared(_raw(MESSAGE), origin) == _raw(MESSAGE)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"not json",
+        b"[1]",
+        b"{}",
+        _raw({**MESSAGE, "title": ""}),
+        _raw({**MESSAGE, "url": "https://example.com/"}),
+        _raw({**MESSAGE, "url": "//example.com/"}),
+        _raw({**MESSAGE, "url": None}),
+    ],
+)
+def test_what_has_no_title_or_page_of_ours_is_left_alone(payload: bytes) -> None:
+    assert declared(payload, ORIGIN) == payload
+
+
+def test_a_message_too_long_to_say_twice_goes_once_and_whole() -> None:
+    fits = {**MESSAGE, "body": "é" * 500}
+    assert "notification" in json.loads(declared(_raw(fits), ORIGIN))
+    long = _raw({**MESSAGE, "body": "é" * 900})
+    assert len(long) <= MAX_PAYLOAD
+    assert declared(long, ORIGIN) == long
+
+
+def test_twelve_lines_about_long_names_still_carry_both_forms() -> None:
+    line = f"{'N' * 40} is out. Start {'M' * 25} (+18.4)."
+    body = "\n".join([line] * 12)
+    assert "notification" in json.loads(declared(_raw({**MESSAGE, "body": body}), ORIGIN))
+
+
+def test_the_sender_gives_every_message_the_standard_form(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sealed: list[bytes] = []
+
+    def keep(plain: bytes, subscription: Subscription) -> bytes:
+        sealed.append(plain)
+        return b"sealed"
+
+    monkeypatch.setattr(webpush, "encrypt", keep)
+
+    async def run() -> None:
+        transport = httpx.MockTransport(lambda _: httpx.Response(201))
+        async with httpx.AsyncClient(transport=transport) as client:
+            sender = Sender(VapidKey.new(), "https://example.test", client=client, origin=ORIGIN)
+            await sender.send(_subscription(), _raw(MESSAGE), ttl=60)
+
+    asyncio.run(run())
+    assert [json.loads(plain)["web_push"] for plain in sealed] == [8030]
+
+
+def test_nothing_pushes_to_a_phone_except_through_the_sender() -> None:
+    """One door: whatever is encrypted for a phone went through ``Sender.send``."""
+    package = Path(webpush.__file__).parents[1]
+    others = [p for p in package.rglob("*.py") if p != Path(webpush.__file__)]
+    assert len(others) > 100
+    for path in others:
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"\baes128gcm\b|webpush import [^)]*\bencrypt\b", text), path

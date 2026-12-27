@@ -62,6 +62,7 @@ const PUSH: PushBrowser = {
   blocked: () => false,
   current: () => Promise.resolve(null),
   subscribe: () => Promise.reject(new Error("no")),
+  onTestArrived: () => () => undefined,
   unsubscribe: () => Promise.resolve(),
 };
 

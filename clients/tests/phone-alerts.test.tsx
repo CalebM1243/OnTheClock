@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseLinked, pageLinks, parseDeepLink } from "../src/league/deep-link";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform, type LeagueFetch } from "../src/league/load";
 import {
+  ARRIVAL_MS,
+  ARRIVED,
   BLOCKED,
   BLOCKED_ON_A_COMPUTER,
+  NOT_ARRIVED,
+  watchTest,
   keyBytes,
   pushBrowser,
   sendAlerts,
@@ -87,6 +91,7 @@ function browser(over: Partial<PushBrowser> = {}): PushBrowser {
     blocked: () => false,
     current: () => Promise.resolve(null),
     subscribe: () => Promise.resolve(DEVICE),
+    onTestArrived: () => () => undefined,
     unsubscribe: () => Promise.resolve(),
     ...over,
   };
@@ -1091,5 +1096,109 @@ describe("alerts card next to the 'server switched off' message", () => {
       expect(screen.queryByText(SERVER_OFF)).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe("waiting for the test alert", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function listening(over: Partial<PushBrowser> = {}) {
+    const stop = vi.fn();
+    let heard = (): void => undefined;
+    const push = browser({
+      onTestArrived: (tell) => {
+        heard = tell;
+        return stop;
+      },
+      ...over,
+    });
+    return { push, stop, arrive: () => heard() };
+  }
+
+  it("answers yes, whether the alert comes before or after the question", async () => {
+    const early = listening();
+    const first = watchTest(early.push);
+    early.arrive();
+    await expect(first.arrived()).resolves.toBe(true);
+    const late = listening();
+    const second = watchTest(late.push).arrived();
+    late.arrive();
+    await expect(second).resolves.toBe(true);
+    expect(late.stop).toHaveBeenCalled();
+  });
+
+  it("answers no at the time limit, and stops listening", async () => {
+    vi.useFakeTimers();
+    const sent = listening();
+    const done = vi.fn();
+    void watchTest(sent.push).arrived().then(done);
+    await vi.advanceTimersByTimeAsync(ARRIVAL_MS - 1);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(false);
+    expect(sent.stop).toHaveBeenCalled();
+  });
+
+  it("never answers once stopped", async () => {
+    vi.useFakeTimers();
+    const sent = listening();
+    const done = vi.fn();
+    const watch = watchTest(sent.push);
+    watch.stop();
+    void watch.arrived().then(done);
+    await vi.advanceTimersByTimeAsync(ARRIVAL_MS * 2);
+    expect(done).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("hears the worker's message, and no other", () => {
+    let listen: (event: { data: unknown }) => void = () => undefined;
+    const workers = {
+      addEventListener: (_: string, f: typeof listen) => void (listen = f),
+      removeEventListener: vi.fn(),
+      startMessages: vi.fn(),
+    };
+    const push = pushBrowser({
+      navigator: { userAgent: "x", serviceWorker: workers as unknown as ServiceWorkerContainer },
+      matchMedia: () => ({ matches: false }),
+    });
+    const heard = vi.fn();
+    const stop = push.onTestArrived(heard);
+    for (const data of [null, "x", { type: "ontheclock-open" }]) listen({ data });
+    expect(heard).not.toHaveBeenCalled();
+    listen({ data: { type: "ontheclock-test-arrived" } });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(workers.startMessages).toHaveBeenCalled();
+    stop();
+    expect(workers.removeEventListener).toHaveBeenCalledWith("message", listen);
+    const none = pushBrowser({
+      navigator: { userAgent: "x" },
+      matchMedia: () => ({ matches: false }),
+    });
+    expect(() => none.onTestArrived(heard)()).not.toThrow();
+  });
+
+  it("says on the card that the test arrived, or that it didn't", async () => {
+    const sent = listening({ current: () => Promise.resolve(DEVICE) });
+    card(server(ON).fetch, sent.push);
+    const button = await screen.findByRole("button", { name: "Send a test alert" });
+    fireEvent.click(button);
+    await screen.findByText(TEST_SENT);
+    sent.arrive();
+    await screen.findByText(ARRIVED);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(button);
+    await screen.findByText(TEST_SENT);
+    await vi.advanceTimersByTimeAsync(ARRIVAL_MS);
+    await screen.findByText(NOT_ARRIVED);
+  });
+
+  it("stops listening when the card is left", async () => {
+    const sent = listening({ current: () => Promise.resolve(DEVICE) });
+    const shown = card(server(ON).fetch, sent.push);
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test alert" }));
+    await screen.findByText(TEST_SENT);
+    shown.unmount();
+    expect(sent.stop).toHaveBeenCalled();
   });
 });
