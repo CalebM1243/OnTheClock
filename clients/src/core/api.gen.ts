@@ -1140,6 +1140,7 @@ export interface LineupPlayerOut {
   readonly high: number;
   readonly injury: string | null;
   readonly kickoff?: string;
+  readonly line?: string;
   readonly locked?: boolean;
   readonly low: number;
   readonly name: string;
