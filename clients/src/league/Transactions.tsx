@@ -5,7 +5,8 @@
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
-import { StandingsPanel } from "./Standings";
+import { LiveStandingsPanel, StandingsPanel } from "./Standings";
+import type { TabProps } from "./types";
 import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -53,6 +54,8 @@ export interface TransactionsProps {
   readonly onKey: (key: string) => void;
   /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
+  /** What Standings needs to add this week's scores; without it, it shows the card alone. */
+  readonly page?: Pick<TabProps, "storage" | "now"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck" | "standings";
 }
@@ -93,7 +96,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (isRace(props.as)) {
     const asking = { fetch, serverUrl, token, platform, leagueId, username };
-    return <Race card={card} platform={platform} as={props.as} asking={asking} />;
+    return <Race card={card} platform={platform} as={props.as} asking={asking} page={props.page} />;
   }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
@@ -113,21 +116,30 @@ function Race(props: {
   readonly platform: Platform;
   readonly as: "luck" | "standings" | "regret";
   readonly asking?: RosterAsking | undefined;
+  readonly page: TransactionsProps["page"];
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
   if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
   if (props.as === "luck")
     return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
+  const standings = {
+    luck: card.luck,
+    label,
+    platform,
+    mine: card.mine,
+    playoffTeams: card.whatif?.playoffTeams,
+    asking: props.asking,
+    regret: card.regret,
+  };
+  const { asking, page } = props;
+  if (asking === undefined || page === undefined) return <StandingsPanel {...standings} />;
   return (
-    <StandingsPanel
-      luck={card.luck}
-      label={label}
-      platform={platform}
-      mine={card.mine}
-      playoffTeams={card.whatif?.playoffTeams}
-      asking={props.asking}
-      regret={card.regret}
+    <LiveStandingsPanel
+      {...standings}
+      asking={asking}
+      page={page}
+      regularWeeks={card.whatif?.regularWeeks}
     />
   );
 }

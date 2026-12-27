@@ -16,6 +16,9 @@ import { NO_ROOKIES } from "../core/no-rookies";
 import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
+import type { Pick } from "../core/pick-order";
+import { orderBlocks } from "./draft-order";
+import { DraftSpotContext, OrderChoice, OrderWords, PickLine, useOrder } from "./DraftOrder";
 import {
   changeText,
   gaps,
@@ -107,8 +110,10 @@ export function TiersView(
   const rookies = useContext(RookiesContext);
   const [position, setPosition] = useState<PositionFilter>("all");
   const [query, setQuery] = useState("");
-  const auction = useContext(AuctionContext);
   const searching = query.trim() !== "";
+  const spot = useContext(DraftSpotContext);
+  const { offered, order, choose: chooseOrder } = useOrder(spot, board.players);
+  const inOrder = order === "draft";
   const [shown, tiers] = useMemo(() => {
     const found = visible(board.players, position, query);
     return [found, tiersOf(found, position)] as const;
@@ -127,17 +132,12 @@ export function TiersView(
       data-plain="true"
       aria-labelledby="otb-tiers-title"
     >
-      <div class="otb-head">
-        <h2 id="otb-tiers-title">{tiersTitle(position, rookies)}</h2>
-        <p class="otb-count" role="status">
-          <span>
-            {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
-          </span>{" "}
-          <span>· {numbersFrom(board, props.twoQb === true)}</span>
-          {auction !== null && <span> · {auction.words}</span>}
-          {props.dynasty === true && <OneSeason />}
-        </p>
-      </div>
+      <ListHead
+        title={tiersTitle(position, rookies, inOrder)}
+        count={`${shown.length} players${inOrder ? "" : ` in ${tiers.filter((t) => t.number > 0).length} tiers`}`}
+        from={numbersFrom(board, props.twoQb === true)}
+        dynasty={props.dynasty === true}
+      />
       <Filters
         positions={
           rookies
@@ -149,19 +149,23 @@ export function TiersView(
         query={query}
         onQuery={setQuery}
       />
-      {!searching && strip}
+      {offered && <OrderChoice order={order} onOrder={chooseOrder} />}
+      {inOrder && spot !== null && <OrderWords spot={spot} />}
+      {!searching && !inOrder && strip}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
-      {tiers.some((t) => t.number === 0) && <InjuredNote />}
+      {!inOrder && tiers.some((t) => t.number === 0) && <InjuredNote />}
       {shown.length === 0 &&
         (rookies && board.players.length === 0 ? (
           <NoRookies />
         ) : (
           <NoPlayers query={query.trim()} position={position} />
         ))}
-      <TierCards
+      <List
+        inOrder={inOrder}
         tiers={tiers}
+        players={shown}
+        picks={spot?.picks ?? NO_PICKS}
         list={`${position} ${query}`}
-        total={shown.length}
         board={board}
         notes={notes}
         searching={searching}
@@ -170,7 +174,64 @@ export function TiersView(
   );
 }
 
-function tiersTitle(position: PositionFilter, rookies: boolean): string {
+const NO_PICKS: readonly Pick[] = [];
+
+/** The list's title, and under it how many players and what numbers. */
+function ListHead(props: {
+  readonly title: string;
+  readonly count: string;
+  readonly from: string;
+  readonly dynasty: boolean;
+}): JSX.Element {
+  const auction = useContext(AuctionContext);
+  return (
+    <div class="otb-head">
+      <h2 id="otb-tiers-title">{props.title}</h2>
+      <p class="otb-count" role="status">
+        <span>{props.count}</span> <span>· {props.from}</span>
+        {auction !== null && <span> · {auction.words}</span>}
+        {props.dynasty && <OneSeason />}
+      </p>
+    </div>
+  );
+}
+
+/** The players, in their tiers or in the order they usually go. */
+function List(props: {
+  readonly inOrder: boolean;
+  readonly tiers: readonly Tier[];
+  readonly players: readonly BoardPlayer[];
+  readonly picks: readonly Pick[];
+  readonly list: string;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly searching: boolean;
+}): JSX.Element {
+  const { board, notes, list } = props;
+  if (props.inOrder) {
+    return (
+      <OrderCards
+        players={props.players}
+        picks={props.picks}
+        list={`draft ${list}`}
+        board={board}
+        notes={notes}
+      />
+    );
+  }
+  return (
+    <TierCards
+      tiers={props.tiers}
+      list={list}
+      board={board}
+      notes={notes}
+      searching={props.searching}
+    />
+  );
+}
+
+function tiersTitle(position: PositionFilter, rookies: boolean, inOrder: boolean): string {
+  if (inOrder) return position === "all" ? "Draft order" : `${position} draft order`;
   if (position === "all") return rookies ? "Rookies for your draft" : "Overall tiers";
   return `${position} ${rookies ? "rookies" : "tiers"}`;
 }
@@ -201,39 +262,65 @@ function OneSeason(): JSX.Element {
 
 interface Drawn {
   readonly card: JSX.Element;
-  /** The notes on the tier's players as it was drawn. */
+  /** The notes on the card's players as it was drawn. */
   readonly noted: readonly (NoteOut | undefined)[];
 }
 
-/** The tiers one under the other, a piece at a time (ui/growing.ts). The count of rows drawn
+/** Cards one under the other, a piece at a time (ui/growing.ts). The count of rows drawn
  * so far lives here, so a new piece draws its own cards and nothing above the list again. */
-function TierCards(props: {
-  readonly tiers: readonly Tier[];
+function Cards<T extends { readonly players: readonly BoardPlayer[] }>(props: {
+  readonly groups: readonly T[];
   /** Names the list: another position or search starts from the top. */
   readonly list: string;
-  readonly total: number;
+  readonly notes: NoteActions;
+  /** Anything else a drawn card was made from. */
+  readonly from: readonly unknown[];
+  readonly card: (group: T, at: number) => JSX.Element;
+}): JSX.Element {
+  const { groups, notes } = props;
+  const rows = useGrowing(
+    props.list,
+    groups.reduce((sum, group) => sum + group.players.length, 0),
+  );
+  // A drawn card is kept as it is while the next ones come in, and until a note on one of
+  // its players changes: a star must not draw every card again.
+  const drawn = useMemo(() => new Map<T, Drawn>(), [groups, ...props.from]);
+  let before = 0;
+  return (
+    <>
+      {groups.map((group, at) => {
+        const inReach = before < rows;
+        before += group.players.length;
+        if (!inReach) return null;
+        const noted = group.players.map((p) => notes.byId.get(p.playerId));
+        const kept = drawn.get(group);
+        if (kept !== undefined && kept.noted.every((note, i) => note === noted[i]))
+          return kept.card;
+        const card = props.card(group, at);
+        drawn.set(group, { card, noted });
+        return card;
+      })}
+    </>
+  );
+}
+
+function TierCards(props: {
+  readonly tiers: readonly Tier[];
+  readonly list: string;
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly searching: boolean;
 }): JSX.Element {
   const { tiers, board, notes, searching } = props;
-  const rows = useGrowing(props.list, props.total);
-  // A drawn card is kept as it is while the next ones come in, and until a note on one of
-  // its players changes: a star must not draw every tier again.
-  const drawn = useMemo(() => new Map<Tier, Drawn>(), [tiers, board, searching]);
-  let before = 0;
   return (
-    <>
-      {tiers.map((tier, at) => {
-        const inReach = before < rows;
-        before += tier.players.length;
-        if (!inReach) return null;
+    <Cards
+      groups={tiers}
+      list={props.list}
+      notes={notes}
+      from={[board, searching]}
+      card={(tier, at) => {
         const next = tiers[at + 1];
-        const noted = tier.players.map((p) => notes.byId.get(p.playerId));
-        const kept = drawn.get(tier);
-        if (kept !== undefined && kept.noted.every((note, i) => note === noted[i]))
-          return kept.card;
-        const card = (
+        return (
           <TierCard
             key={at}
             tier={tier}
@@ -243,10 +330,39 @@ function TierCards(props: {
             searching={searching}
           />
         );
-        drawn.set(tier, { card, noted });
-        return card;
-      })}
-    </>
+      }}
+    />
+  );
+}
+
+/** The players in the order they usually go, the person's picks between them. */
+function OrderCards(props: {
+  readonly players: readonly BoardPlayer[];
+  readonly picks: readonly Pick[];
+  readonly list: string;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+}): JSX.Element {
+  const { players, picks, board, notes } = props;
+  const blocks = useMemo(() => orderBlocks(players, picks), [players, picks]);
+  return (
+    <Cards
+      groups={blocks}
+      list={props.list}
+      notes={notes}
+      from={[board]}
+      card={(block, at) => (
+        <div key={at} class="otb-tier otb-block" style={{ "--n": block.players.length }}>
+          {block.picks.length > 0 && <PickLine picks={block.picks} />}
+          {block.unranked && <h3>No usual pick</h3>}
+          <ol class="otb-rows">
+            {block.players.map((p) => (
+              <PlayerRow key={p.playerId} player={p} board={board} notes={notes} />
+            ))}
+          </ol>
+        </div>
+      )}
+    />
   );
 }
 

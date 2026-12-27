@@ -104,6 +104,12 @@ function Ranked(props: {
   );
 }
 
+/** How old an ESPN league's other scores are. */
+export function asOfWords(asOf: string, now: number): string {
+  const age = ageText(asOf, now).replace(" old", " ago");
+  return `As of ${age}, when your league was last read on ESPN.`;
+}
+
 export function AroundLeague(props: {
   readonly around: AroundOut;
   /** My team's number on the platform. */
@@ -120,12 +126,7 @@ export function AroundLeague(props: {
       {before && (
         <p class="otl-note">How this week's games are projected, with the lineups set now.</p>
       )}
-      {asOf !== null && (
-        <p class="otl-note">
-          As of {ageText(asOf, props.now).replace(" old", " ago")}, when your league was last read
-          on ESPN.
-        </p>
-      )}
+      {asOf !== null && <p class="otl-note">{asOfWords(asOf, props.now)}</p>}
       {games.length > 0 && (
         <ul class="otl-teams otl-games">
           {games.map((game) => (
