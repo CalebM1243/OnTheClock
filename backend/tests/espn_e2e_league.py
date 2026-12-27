@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import random
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,10 +31,13 @@ from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.mapping import PRO_TEAMS
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.adapters.espn.schemas import EspnScoringItem
 from ontheclock.adapters.sleeper import whole
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.lineups.espn_count import league_pay, row_points
 from ontheclock.lineups.game_clock import GameClock
+from ontheclock.lineups.live import OVER
 from ontheclock.main import create_app
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import Game, Venue, WeekLines
@@ -420,6 +424,20 @@ def scoring_items() -> list[dict[str, Any]]:
     return [{"statId": stat, "points": points} for stat, points in pays.items()]
 
 
+def espn_points(player: dict[str, Any]) -> float:
+    """ESPN's points for him at the read. A finished game's are exactly what his stats pay
+    in the league's scoring, or the server finds its own count off and leaves it out
+    (#2052); a game still on has about half so far."""
+    if READ_AT - kickoffs()[player["pro"]] < OVER:
+        return round(scored(player, WEEK) * 0.5, 2)
+    items = [EspnScoringItem.model_validate(item) for item in scoring_items()]
+    pay = league_pay(SimpleNamespace(scoring_items=items))  # type: ignore[arg-type]
+    assert pay is not None
+    points = row_points(sleeper_row(player, WEEK), pay, defense=player["position"] == DST)
+    assert points is not None
+    return points
+
+
 def snapshot_player(season: Season, pid: int) -> dict[str, Any]:
     p = season.players[pid]
     now_week = kickoffs()[p["pro"]] <= NOW
@@ -435,7 +453,7 @@ def snapshot_player(season: Season, pid: int) -> dict[str, Any]:
         "projected": 0 if p.get("injury") == "INJURY_RESERVE" else projected,
         "seasonProjected": round(projected * left, 2),
         "seasonPerGame": projected,
-        **({"actual": round(scored(p, WEEK) * 0.5, 2)} if now_week else {}),
+        **({"actual": espn_points(p)} if now_week else {}),
         **({"status": "WAIVERS" if pid % 4 == 0 else "FREEAGENT"} if free else {}),
         **({"rosterLocked": now_week} if pid in season.rosters[MINE] else {}),
     }
@@ -717,6 +735,7 @@ def build() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
+    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
     data = build()
-    OUT.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n", "utf-8")
-    print(f"{OUT}: {len(data['answers'])} answers, {OUT.stat().st_size / 1024:.0f} KB")
+    out.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n", "utf-8")
+    print(f"{out}: {len(data['answers'])} answers, {out.stat().st_size / 1024:.0f} KB")
