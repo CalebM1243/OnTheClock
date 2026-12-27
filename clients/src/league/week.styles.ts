@@ -17,6 +17,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
 .ots-card.otl-claims .otl-note { margin: 0; }
+.otl-weekpage > .otl-missed { margin: 0; }
+.otl-missed a { display: inline-block; padding: 12px 0; margin: -12px 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 /* The light is a layer of its own, so it can come up and go down: brighter while you lead, out while you are behind. */

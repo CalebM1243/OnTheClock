@@ -161,7 +161,11 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN leagues read for waiver advice", "count": 2},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
-        {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
+        {
+            "what": "Phone alerts: your phones, your leagues and the last two weeks of "
+            "messages, encrypted",
+            "count": 0,
+        },
         {"what": "Practice drafts being held", "count": 0},
         {"what": "ESPN leagues sent for practice drafts", "count": 0},
         {"what": "Problem reports you sent", "count": 0},

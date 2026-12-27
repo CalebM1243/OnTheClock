@@ -1078,3 +1078,26 @@ describe("waiver moves that are in before the lineup", () => {
       expect(waitsForLineup({ kind, message: "x" } as unknown as Loaded)).toBe(false);
   });
 });
+
+describe("an alert that reached no phone", () => {
+  const line = () => document.querySelector(".otl-missed");
+
+  it.each([["sleeper"], ["espn"]] as const)(
+    "is said above the %s jobs on the day it was sent",
+    async (platform) => {
+      app(ok({ ...LINEUP, missedAlertAt: NOW / 1000 - 60 }), platform);
+      await screen.findByRole("heading", { name: "Do now, week 16" });
+      expect(line()?.textContent).toBe("An alert didn't reach your phone. Read it.");
+      expect(line()?.querySelector("a")?.getAttribute("href")).toBe("/app/account/#alert-messages");
+    },
+  );
+
+  it.each([
+    ["none was missed", undefined],
+    ["it was two days ago", NOW / 1000 - 2 * 86400],
+  ])("says nothing when %s", async (_why, missedAlertAt) => {
+    app(ok(missedAlertAt === undefined ? LINEUP : { ...LINEUP, missedAlertAt }));
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    expect(line()).toBeNull();
+  });
+});

@@ -246,6 +246,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/leagues/leave",
         "POST /alerts/off",
         "POST /alerts/test",
+        "GET /alerts/messages",
+        "DELETE /alerts/messages",
     ),
     **_not(
         "about the app, not a part of it",

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from ontheclock.adapters.fair import alert_turn
+from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.loop import PLATFORMS, NotYetError, in_zone, link_to
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.turns import Turns
@@ -224,6 +225,17 @@ class RecapAlerts:
             outcomes.append(outcome)
             if outcome is Delivery.GONE:
                 await asyncio.to_thread(self.store.remove, account, device.endpoint)
+        await kept_messages.keep(
+            self.store,
+            account,
+            message,
+            sent=Delivery.SENT in outcomes,
+            about=[
+                f"recap:{self.store.tag_of(x.platform, x.league_id)}:{stamp(t.season, t.week)}"
+                for x, t in due
+            ],
+            yahoo=any(x.platform == "yahoo" for x, _ in due),
+        )
         if Delivery.SENT in outcomes and self.delivered is not None:
             await asyncio.to_thread(self.delivered, account)
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:

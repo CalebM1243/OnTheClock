@@ -14,6 +14,8 @@
 * ``POST /api/v1/alerts/off``: every alert off, by forgetting all the account's phones.
 * ``POST /api/v1/alerts/drafts``: "Remind me before my drafts", on or off
   (:mod:`ontheclock.alerts_push.draft_day`).
+* ``GET /api/v1/alerts/messages``: the messages of the last two weeks, newest first;
+  ``DELETE`` empties the list.
 * ``POST /api/v1/alerts/all``: "Alert me for all my leagues", on or off, with the waiver
   alerts for all of them (:mod:`ontheclock.alerts_push.all_leagues`).
 """
@@ -26,7 +28,7 @@ import logging
 import time
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
@@ -35,7 +37,7 @@ from ontheclock.account_data import caller_key, forget_if_deleted
 from ontheclock.accounts import Account
 from ontheclock.alerts_push.all_leagues import CARD_FRESH_SECONDS, Finder, look_failed, refresh
 from ontheclock.alerts_push.draft_day import DraftReminders
-from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore, Setting
+from ontheclock.alerts_push.store import MAX_LEAGUES, League, Message, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import places_of
@@ -208,6 +210,43 @@ class KeptPhoneOut(DomainModel):
 
 class SentOut(DomainModel):
     sent: bool
+
+
+MessageKind = Literal[
+    "kickoff", "saturday", "waivers", "evening", "midweek", "draft", "deadline", "recap"
+]
+
+
+class MessageOut(DomainModel):
+    at: int
+    """When it was sent (epoch seconds)."""
+    kind: MessageKind
+    title: str
+    """Holds other people's text (league and team names), already cleaned."""
+    body: str
+    url: str
+    """Where its tap leads: a path of this site."""
+    until: int | None
+    """When it stops mattering (epoch seconds)."""
+    sent: bool
+    """Whether at least one phone's push service took it."""
+
+
+class MessagesOut(DomainModel):
+    messages: list[MessageOut]
+
+
+def _message(kept: Message) -> MessageOut:
+    start = kept.tag.split("-", 1)[0]
+    return MessageOut(
+        at=int(kept.at),
+        kind=cast(MessageKind, start if start in get_args(MessageKind) else "kickoff"),
+        title=kept.title,
+        body=kept.body,
+        url=kept.url,
+        until=kept.until or None,
+        sent=kept.sent,
+    )
 
 
 def _account(request: Request) -> Account | None:
@@ -536,3 +575,17 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
     if outcome is Delivery.FAILED:
         raise HTTPException(status_code=502, detail="The push service didn't take the alert.")
     return SentOut(sent=True)
+
+
+@router.get("/messages", response_model=MessagesOut)
+async def read_messages(request: Request) -> MessagesOut:
+    alerts, account = _ready(request)
+    kept = await asyncio.to_thread(alerts.store.messages, account.id)
+    return MessagesOut(messages=[_message(x) for x in kept])
+
+
+@router.delete("/messages", response_model=MessagesOut)
+async def clear_messages(request: Request) -> MessagesOut:
+    alerts, account = _ready(request)
+    await asyncio.to_thread(alerts.store.clear_messages, account.id)
+    return MessagesOut(messages=[])

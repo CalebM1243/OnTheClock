@@ -647,6 +647,30 @@ Central (it goes at 8). It holds numbers only, never a name or an email. The swi
 test button are on `/admin/usage`, and a tap opens that page. It needs the accounts file,
 the data key and `ONTHECLOCK_USAGE_COUNTS` on.
 
+## Reading them again (issue #1981)
+
+An alert swiped away, or sent while the phone was off, can be read on the Account page:
+"Messages from the last two weeks", at the end of the alerts card. It lists the time (in the
+phone's zone), the title and the text, newest first. A tap goes where the alert's tap goes. Once
+the message's `until` has passed it is dim, says what it was for ("before kickoff, Sun 1:00 PM")
+and leads nowhere. **Not delivered** marks one no phone's push service took. "Sent" means the
+push service took it, not that the phone showed it.
+
+This week says "An alert didn't reach your phone. Read it." when one composed today reached no
+phone. It comes with the lineup's answer (`missedAlertAt`), so nothing moves.
+
+* Each of the four senders (the loop, the recap, the draft reminders, the trade deadline) calls
+  `alerts_push/kept_messages.py` once per message. The test alert and the messages to the
+  operator are not kept.
+* Table `messages` in `phone_alerts.sqlite3`: at most 40 an account and 14 days, checked at each
+  write and by the daily clean-up. The words are sealed with the data key and never logged.
+* A message with a tag already kept replaces it, and a later try replaces the one no phone took
+  about the same leagues and kickoffs.
+* A write that fails never stops a message.
+* Nothing Yahoo said is written down ([YAHOO_SEASON.md](YAHOO_SEASON.md)): a message about a
+  Yahoo league is kept with its time and link, without its words.
+* `GET /api/v1/alerts/messages` reads them; `DELETE` on the same path empties the list.
+
 ## Limits that keep it safe
 
 * Only https addresses of the browser makers' push services are accepted

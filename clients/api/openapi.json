@@ -6327,6 +6327,18 @@
       ],
       "x-omitted": true
      },
+     "missedAlertAt": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Missedalertat",
+      "x-omitted": true
+     },
      "noOdds": {
       "anyOf": [
        {
@@ -7605,6 +7617,84 @@
      "bench"
     ],
     "title": "MatchupSideOut",
+    "type": "object"
+   },
+   "MessageOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "title": "At",
+      "type": "integer"
+     },
+     "body": {
+      "title": "Body",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "kickoff",
+       "saturday",
+       "waivers",
+       "evening",
+       "midweek",
+       "draft",
+       "deadline",
+       "recap"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "sent": {
+      "title": "Sent",
+      "type": "boolean"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "until": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Until"
+     },
+     "url": {
+      "title": "Url",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "kind",
+     "title",
+     "body",
+     "url",
+     "until",
+     "sent"
+    ],
+    "title": "MessageOut",
+    "type": "object"
+   },
+   "MessagesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "messages": {
+      "items": {
+       "$ref": "#/components/schemas/MessageOut"
+      },
+      "title": "Messages",
+      "type": "array"
+     }
+    },
+    "required": [
+     "messages"
+    ],
+    "title": "MessagesOut",
     "type": "object"
    },
    "MyFeed": {
@@ -17637,6 +17727,46 @@
      }
     },
     "summary": "Leave League",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/messages": {
+   "delete": {
+    "operationId": "clear_messages_api_v1_alerts_messages_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessagesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Clear Messages",
+    "tags": [
+     "alerts"
+    ]
+   },
+   "get": {
+    "operationId": "read_messages_api_v1_alerts_messages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MessagesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Read Messages",
     "tags": [
      "alerts"
     ]

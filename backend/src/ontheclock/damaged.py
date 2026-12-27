@@ -165,6 +165,7 @@ _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "SELECT DISTINCT account FROM sent",
             "SELECT DISTINCT account FROM account_alerts",
             "SELECT DISTINCT account FROM drafts",
+            "SELECT DISTINCT account FROM messages",
         ),
     ),
     (

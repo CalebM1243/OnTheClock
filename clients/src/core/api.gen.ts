@@ -1149,6 +1149,7 @@ export interface LineupOut {
   readonly holes: readonly LineupHoleOut[];
   readonly knockedOut?: LineupKnockedOut;
   readonly live?: LineupLiveOut;
+  readonly missedAlertAt?: number;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
   readonly oddsBest: number | null;
@@ -1367,6 +1368,21 @@ export interface MatchupSideOut {
   readonly scored: number | null;
   readonly shown: "set" | "best" | "assumed";
   readonly teamId: string;
+}
+
+export interface MessageOut {
+  readonly at: number;
+  readonly body: string;
+  readonly kind:
+    "kickoff" | "saturday" | "waivers" | "evening" | "midweek" | "draft" | "deadline" | "recap";
+  readonly sent: boolean;
+  readonly title: string;
+  readonly until: number | null;
+  readonly url: string;
+}
+
+export interface MessagesOut {
+  readonly messages: readonly MessageOut[];
 }
 
 /**
