@@ -134,7 +134,10 @@ export const PANEL_CSS = `
 .otc-tabs:has(> :nth-child(5)) .otc-tab { flex-basis: auto; }
 @media (max-width: 420px) { .otc-tab { font-size: calc(14 * var(--otc-u)); } }
 @media (max-width: 360px) { .otc-tabs { gap: 0; margin-inline: 6px; } .otc-tab { flex-basis: auto; font-size: calc(12.5 * var(--otc-u)); } }
-.otc-taken { display: block; flex-shrink: 0; height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.otc-taken { display: flex; align-items: center; gap: 10px; flex-shrink: 0; width: calc(100% - 24px); height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; cursor: pointer; }
+.otc-taken-names { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otc-taken-since { flex: none; font-weight: 700; color: var(--soft); white-space: nowrap; }
+.otc-taken-since::after { content: " \\203A"; }
 .otc-taken:hover { color: var(--text); }
 .otc-taken[data-empty="true"] { visibility: hidden; }
 .otc-tabs .otc-tab:focus-visible { outline-offset: -3px; border-radius: 6px; }

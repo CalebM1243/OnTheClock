@@ -94,8 +94,14 @@ export type TabId = "advice" | "odds" | "opponents" | "board" | "report";
 export interface PanelBoard {
   /** "Just taken: …"; "" before the first pick; null when no draft is under way. */
   readonly taken: string | null;
-  readonly body: () => JSX.Element;
+  /** "8 since your pick", beside the latest picks; "" when the room has made none while
+   * the person waited (or the page can't tell). Left out: a page without that list. */
+  readonly since?: string;
+  readonly body: (view: BoardView, onView: (view: BoardView) => void) => JSX.Element;
 }
+
+/** How the Board tab is read: the picks since the person's own, or the whole grid. */
+export type BoardView = "since" | "grid";
 
 /** The colour set the person chose for the panel (none: the device decides). */
 export type PanelTheme = "light" | "dark";
@@ -236,7 +242,7 @@ export function tightSub(team: string | null, role: string, position: string | n
   return team ? `${team} · ${short}` : short;
 }
 
-function Player(props: {
+export function Player(props: {
   readonly name: string;
   readonly position: string | null;
   readonly sub?: string | null;
@@ -2125,7 +2131,18 @@ function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Eleme
   );
 }
 
+/** The panel, keeping which way its Board tab is read. */
 export function Panel(props: PanelProps): JSX.Element {
+  const [boardView, setBoardView] = useState<BoardView>("grid");
+  const ways = useMemo(() => [boardView, setBoardView] as const, [boardView]);
+  return (
+    <BoardViewContext.Provider value={ways}>
+      <PanelFrame {...props} />
+    </BoardViewContext.Provider>
+  );
+}
+
+function PanelFrame(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
   const ids = `otc${useId()}`;
@@ -2205,6 +2222,18 @@ export function Panel(props: PanelProps): JSX.Element {
   );
 }
 
+/** Which way the Board tab is read, and the way to change it: kept by the panel, so the
+ * line under the clock can open the tab on the picks since the person's own. */
+const BoardViewContext = createContext<readonly [BoardView, (view: BoardView) => void]>([
+  "grid",
+  () => undefined,
+]);
+
+function BoardTab({ board }: { readonly board: PanelBoard }): JSX.Element {
+  const [view, onView] = useContext(BoardViewContext);
+  return board.body(view, onView);
+}
+
 /** The latest picks under the clock while it is someone else's turn; on the person's own
  * the advice keeps the room. It keeps its height, so a pick landing moves nothing. Not
  * announced: the clock already is, and a line per pick would talk over it. */
@@ -2213,8 +2242,10 @@ function Taken(props: {
   readonly view: PanelView;
   readonly onOpen: () => void;
 }): JSX.Element | null {
+  const [, onView] = useContext(BoardViewContext);
   const taken = props.board?.taken ?? null;
   if (taken === null || props.view.clock?.mode === "mine") return null;
+  const since = props.board?.since ?? "";
   return (
     <button
       type="button"
@@ -2222,9 +2253,13 @@ function Taken(props: {
       data-empty={taken === "" ? "true" : "false"}
       disabled={taken === ""}
       title={taken || undefined}
-      onClick={props.onOpen}
+      onClick={() => {
+        if (since !== "") onView("since");
+        props.onOpen();
+      }}
     >
-      {taken}
+      <span class="otc-taken-names">{taken}</span>
+      {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
   );
 }
@@ -2364,7 +2399,7 @@ function bodyFor(
     const teamPage = view.report.inLeague ? (props.teamPage ?? null) : null;
     return <ReportTab report={view.report} teamPage={teamPage} />;
   }
-  if (tab === "board" && props.board !== undefined) return props.board.body();
+  if (tab === "board" && props.board !== undefined) return <BoardTab board={props.board} />;
   if (needsTeam) {
     return (
       <TeamPicker view={view} onChooseSlot={onChooseSlot} finding={props.findingTeam === true} />
