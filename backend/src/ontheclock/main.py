@@ -103,6 +103,7 @@ from ontheclock.api import (
     yahoo_season,
 )
 from ontheclock.api import handcuffs as handcuffs_api
+from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -569,6 +570,7 @@ def create_app(
         swap.router,
         followed.router,
         player.router,
+        nfl_team_api.router,
         transactions.router,
         rewind.router,
         rivalries.router,
