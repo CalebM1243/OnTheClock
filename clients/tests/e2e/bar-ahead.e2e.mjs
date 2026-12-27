@@ -5,13 +5,14 @@
 // for five minutes, hashed files for good, everything else is asked for each time.
 //
 //   npm run build:dashboard && node tests/e2e/bar-ahead.e2e.mjs
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { extname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PHONE, WAIT, check } from "./audit.mjs";
-import { launchBrowser } from "./browser.mjs";
+import { engineName, launchBrowser } from "./browser.mjs";
 
 const dist = fileURLToPath(new URL("../../dist/dashboard", import.meta.url));
 
@@ -65,8 +66,17 @@ function serveAsTheServerDoes(asked) {
 
 /** A phone with (`known`) or without a key on it. No request is rerouted here: a browser
  * whose requests are rerouted stops using its own store. */
+/** A phone's browser as a person has it: what it fetched is kept on disk between pages.
+ * Chromium keeps a store for a context made the usual way. WebKit keeps none for such a
+ * context (it is a private window), so there the context is one with a folder of its own. */
+async function phone(browser) {
+    if (engineName() !== "webkit") return browser.newContext(PHONE);
+    const { webkit } = await import("playwright-core");
+    return webkit.launchPersistentContext(mkdtempSync(join(tmpdir(), "otc-bar-")), PHONE);
+}
+
 async function visitor(browser, known) {
-    const context = await browser.newContext(PHONE);
+    const context = await phone(browser);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     if (known)
@@ -134,18 +144,21 @@ async function someoneWithAKey(browser, base, asked) {
                 .click();
             await page.waitForURL(`${base}${path}`);
             await page.waitForLoadState("load");
-            check(
+            claim(
                 count(asked, path) === 0,
                 `a tap on ${label} draws the page without asking for it`,
             );
             const again = names.filter((file) => count(asked, `/app/${file}`) > 0);
-            check(again.length === 0, `a tap on ${label} asks for none of its code (${again})`);
+            claim(
+                again.length === 0,
+                `a tap on ${label} asks for none of its code (${again.length}: ${again.slice(0, 6)})`,
+            );
         }
 
         // A reload is a person asking for the newest: the browser asks the server.
         asked.length = 0;
         await page.reload();
-        check(count(asked, "/app/") === 1, "a reload asks the server for the page");
+        claim(count(asked, "/app/") === 1, "a reload asks the server for the page");
     } finally {
         await context.close();
     }
