@@ -439,7 +439,7 @@ describe("the page's cards", () => {
     await waitFor(() => expect(card?.textContent).toContain("on for 1 phone"));
     expect(card?.textContent).toContain("2 browsers and extensions");
     expect(screen.getByRole("link", { name: "Get the Chrome extension" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Choose what you get" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /^Choose what you get/ }).getAttribute("href")).toBe(
       "#alerts",
     );
     expect(card?.querySelector('a[href="/app/guide/#add-to-phone"]')?.textContent).toBe(
