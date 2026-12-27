@@ -184,6 +184,8 @@ describe("looking a player up", () => {
   it.each([
     reply(503, { detail: "Sleeper isn't answering right now." }),
     reply(404, { detail: "League not found" }),
+    // The account has too many calculations waiting (issue #1926).
+    reply(429, { detail: "Your other leagues are still being worked out. Try again in a minute." }),
     reply(200, {}),
   ])("offers Try again after a failed read, keeping the name (%o)", async (failed) => {
     const view = card([failed, reply(200, one())]);
