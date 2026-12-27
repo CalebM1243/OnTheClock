@@ -139,7 +139,9 @@ export function WeeksView(props: {
   const most = Math.max(...ahead.weeks.map((week) => week.points));
   return (
     <section class="ots-card" aria-label={MORE.weeks.label}>
-      <h2 class="otl-wk-answer" data-page-heading>{weeksSentence(ahead.weeks, ahead.byesKnown)}</h2>
+      <h2 class="otl-wk-answer" data-page-heading>
+        {weeksSentence(ahead.weeks, ahead.byesKnown)}
+      </h2>
       {!ahead.byesKnown && <p class="otl-note">{BYES_UNKNOWN}</p>}
       <ul class="otl-wk-list">
         {ahead.weeks.map((week) => (

@@ -2170,3 +2170,19 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   **Untested on real data:** no backtest of ours covers these days, so the advice before week 1
   is untested; the day Sleeper's calendar turns, and whether Sleeper serves week 1 projections
   in `pre`, are checks in #244. If Sleeper serves none, the pages keep today's sentence.
+
+## Weeks ahead (issue #1978)
+
+`GET /api/v1/{sleeper|espn}/leagues/{league}/weeks-ahead` (and the page of that name under
+More) shows every week left after this one: the best lineup by expected points, who is on a
+bye, and the starting slots nobody on the roster with more than 0 expected points can fill.
+It is worked out by `waivers/weeks_ahead.py` from the same `Context` the pickup pages use,
+so it reads nothing new and changes no advice number.
+
+- A later week's points are `outlook`: each player's usual game, with byes and injuries
+  counted, not that week's own projection.
+- Players in an injured reserve slot are not in the lineups and are named in no week.
+- A slot that no player in the league's numbers could ever fill (a Sleeper league's
+  defensive slots) is left out.
+- A team that has been knocked out gets no weeks, with the reason.
+

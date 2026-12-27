@@ -42,5 +42,5 @@ export const RECAP_CSS = `
   .otr-award.otr-award > .ots-team ~ .otl-fig { grid-area: 3 / 2; text-align: left; }
 }
 .otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-base); margin: 0; }
-.otr-share { display: flex; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otr-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;

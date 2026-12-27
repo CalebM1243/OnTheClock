@@ -1152,14 +1152,7 @@ async function main(colorScheme) {
             screens += 1;
         }
         // The prep board: tiers (note editor open), bargains, movers and notes.
-        for (const view of [
-            "tiers",
-            "editor",
-            "league",
-            "Bargains & overpriced",
-            "Moving up & down",
-            "My notes",
-        ])
+        for (const view of ["tiers", "editor", "league", "Bargains", "Movers", "My notes"])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
