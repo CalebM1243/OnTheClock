@@ -224,7 +224,10 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   `scripts/first-screen-plugin.mjs`): change a page's title and `tests/e2e/first-screen.e2e.mjs`
   asks for the same change there. (2) `src/site/early-start.ts`, a small script ahead of the
   page's own code, asks for the first answers, and `fetchEarly` (`src/core/early.ts`) hands them
-  over once: a page's `fetch` prop should be `fetchEarly`. (3) Lineup, Waivers and This week open
+  over once: a page's `fetch` prop should be `fetchEarly`. The Prep board asks for the list it
+  showed last time (`lastBoardPath` there; `tests/e2e/prep-list.e2e.mjs`). A long list is drawn
+  a screenful first and the rest in idle moments (`src/ui/growing.ts`), and on a phone the tiers
+  off the screen are not laid out until scrolled near (`.otb-tier` in `src/board/styles.ts`). (3) Lineup, Waivers and This week open
   on the last visit's answer (`src/league/kept.ts`) with its time beside it. (4) Three seconds
   after a page is up, the code of This week and the draft page is fetched (`next.json`), never
   on a weak signal or during a draft.
