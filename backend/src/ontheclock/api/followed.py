@@ -182,7 +182,14 @@ async def _follow(
         player.team,
     )
     try:
-        await asyncio.to_thread(store.add, _caller_key(request), platform, league_id, followed)
+        await asyncio.to_thread(
+            store.add,
+            _caller_key(request),
+            platform,
+            league_id,
+            followed,
+            free=player_id not in context.mine and player_id not in context.owners,
+        )
     except FollowLimitError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     # A request let in just before the account was deleted must not leave a row.
