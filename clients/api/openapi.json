@@ -98,6 +98,111 @@
     "title": "AccountDataOut",
     "type": "object"
    },
+   "ActivityKind": {
+    "enum": [
+     "trade",
+     "claim",
+     "free_agent",
+     "drop",
+     "commissioner"
+    ],
+    "title": "ActivityKind",
+    "type": "string"
+   },
+   "ActivityOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/ActivityKind"
+     },
+     "paid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paid"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/ActivitySideOut"
+      },
+      "title": "Sides",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "week",
+     "at",
+     "paid",
+     "sides"
+    ],
+    "title": "ActivityOut",
+    "type": "object"
+   },
+   "ActivitySideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "gets": {
+      "items": {
+       "$ref": "#/components/schemas/CardPlayerOut"
+      },
+      "title": "Gets",
+      "type": "array"
+     },
+     "gives": {
+      "items": {
+       "$ref": "#/components/schemas/CardPlayerOut"
+      },
+      "title": "Gives",
+      "type": "array"
+     },
+     "money": {
+      "title": "Money",
+      "type": "integer"
+     },
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/TradedPickOut"
+      },
+      "title": "Picks",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "gets",
+     "gives",
+     "picks",
+     "money"
+    ],
+    "title": "ActivitySideOut",
+    "type": "object"
+   },
    "Advice": {
     "additionalProperties": false,
     "properties": {
@@ -5592,6 +5697,23 @@
      }
     },
     "title": "LastWeekAnswer",
+    "type": "object"
+   },
+   "LeagueActivity": {
+    "additionalProperties": false,
+    "properties": {
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/ActivityOut"
+      },
+      "title": "Moves",
+      "type": "array"
+     }
+    },
+    "required": [
+     "moves"
+    ],
+    "title": "LeagueActivity",
     "type": "object"
    },
    "LeagueChoice": {
@@ -15395,6 +15517,30 @@
     "title": "TradedPick",
     "type": "object"
    },
+   "TradedPickOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fromTeam": {
+      "title": "Fromteam",
+      "type": "integer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "round",
+     "fromTeam"
+    ],
+    "title": "TradedPickOut",
+    "type": "object"
+   },
    "TransactionCard": {
     "additionalProperties": false,
     "properties": {
@@ -18877,6 +19023,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/activity": {
+   "get": {
+    "operationId": "espn_activity_api_v1_espn_leagues__league_id__activity_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueActivity"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Activity",
+    "tags": [
+     "transactions"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/draft-report": {
    "get": {
     "operationId": "espn_draft_report_api_v1_espn_leagues__league_id__draft_report_get",
@@ -22112,6 +22301,49 @@
     "summary": "Sleeper Sheet",
     "tags": [
      "sheet"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/activity": {
+   "get": {
+    "operationId": "league_activity_api_v1_sleeper_leagues__league_id__activity_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueActivity"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Activity",
+    "tags": [
+     "transactions"
     ]
    }
   },

@@ -18,6 +18,13 @@ A player who left every roster counts with 0 points after he left (free agents a
 
 Two inferred trades between the same pair of teams in one week are shown as one trade. Past 800 moves the oldest-listed pickups come first and later trades are cut.
 
+## Lately (issue #2045)
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/activity` (`api/activity.py`, `transactions/activity.py`): the newest 60 adds, drops and trades. Only completed moves; a lost claim is left out.
+
+- Sleeper: the finished weeks as the report card read them, plus one read of the running week's transactions, kept 2 minutes. Each move has its time; a claim has its price where waivers go to the highest bid.
+- ESPN: the moves of the kept history. It has each move's week but no time, no price and no commissioner changes, and reaches only the finished weeks.
+
 ## The page (12-16 redesign)
 
 The trades tab shows a leaderboard, two charts (net points per team; the running total week
