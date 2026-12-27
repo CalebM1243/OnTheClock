@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
-import { clearSavedLeague, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { clearSavedLeague, FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 
 class Memory {
   data = new Map<string, string>();
@@ -128,7 +128,8 @@ describe("every saved key", () => {
         used.add(hit[1] ?? "");
       }
     }
-    const known = new Set([...SAVED_LEAGUE_KEYS, ...KEPT]);
+    // The front page's found name is forgotten with the league without being one of its keys.
+    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, ...KEPT]);
     expect([...used].filter((key) => !known.has(key))).toEqual([]);
     expect(SAVED_LEAGUE_KEYS.filter((key) => !used.has(key))).toEqual([]);
   });
