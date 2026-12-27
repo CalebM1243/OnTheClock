@@ -71,6 +71,11 @@ export function StandingsPanel(props: {
         <h2 id="otl-stand-title" data-page-heading>
           Standings after {luck.weeks.length} {luck.weeks.length === 1 ? "week" : "weeks"}
         </h2>
+        <p class="otl-stand-heads" data-opens={props.asking !== undefined} aria-hidden="true">
+          <span>Points for</span>
+          <span>Points against</span>
+          <span>Record</span>
+        </p>
         <ol class="otl-teams otl-stand">
           {teams.map((team, at) => (
             <Row
@@ -119,7 +124,20 @@ function Row(props: {
       name={name}
       mine={props.mine}
       place={props.place}
-      right={<Figure under={props.behind}>{record(team.wins, team.losses, team.ties)}</Figure>}
+      right={
+        <span class="otl-stand-cols">
+          {/* A laptop has room for the points in columns of their own. */}
+          <span class="otl-stand-wide">
+            {points(team.pointsFor)}
+            <span class="otl-sr"> points for, </span>
+          </span>
+          <span class="otl-stand-wide">
+            {points(team.pointsAgainst)}
+            <span class="otl-sr"> against, </span>
+          </span>
+          <Figure under={props.behind}>{record(team.wins, team.losses, team.ties)}</Figure>
+        </span>
+      }
     >
       <span class="otl-meter" data-mine={props.mine ? "" : undefined}>
         <span style={{ width: `${props.share * 100}%` }} />

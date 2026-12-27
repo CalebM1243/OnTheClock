@@ -9,6 +9,20 @@ export const STANDINGS_CSS = `
 .otl-stand-pts { display: flex; flex-wrap: wrap; gap: 0 .7em; font-variant-numeric: tabular-nums; }
 .otl-stand-pts span { white-space: nowrap; }
 .otl-stand .otl-meter { max-width: 14rem; }
+/* A laptop: the points stand in columns of their own, under their names. */
+.otl-stand-wide, .otl-stand-heads { display: none; }
+@media (min-width: 900px) {
+  .otl-stand-cols { display: flex; align-items: center; }
+  .otl-stand-wide { display: block; width: 8.5rem; font-variant-numeric: tabular-nums; color: var(--ot-text-2); }
+  .otl-stand-cols .otl-fig { width: 6.5rem; }
+  .otl-stand .otl-stand-pts { display: none; }
+  .otl-stand .otl-meter { max-width: 22rem; }
+  .ots-frame .otl-stand-heads { display: flex; justify-content: flex-end; max-width: none; margin: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-xs); text-align: right; }
+  .otl-stand-heads span { width: 8.5rem; }
+  .otl-stand-heads span:last-child { width: 6.5rem; }
+  /* The mark that a row opens stands after the record. */
+  .otl-stand-heads[data-opens="true"] { padding-right: calc(16px + var(--ot-space-3)); }
+}
 /* A row that opens: the button is the line, the players come under it. */
 .otl-stand > li[data-opens] { display: block; padding: 0; }
 .ots-frame .otl-stand-row { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
