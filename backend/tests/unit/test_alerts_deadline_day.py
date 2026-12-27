@@ -398,6 +398,7 @@ async def test_the_reads_take_the_accounts_turn(store: PushStore, fakes: Fakes) 
     assert fakes.turns == {f"{ALERT}1"}
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_leagues_that_hang_do_not_keep_the_others_from_their_message(
     store: PushStore, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -414,11 +415,15 @@ async def test_leagues_that_hang_do_not_keep_the_others_from_their_message(
         return Deadline(MONDAY_NIGHT, "2027-week-11", 11, "Alpha")
 
     alerts = DeadlineAlerts(store, fakes, fakes, {"sleeper": read}, active=lambda _: True)  # type: ignore[arg-type]
+    clock = asyncio.get_running_loop()
+    began = clock.time()
     for minutes in range(0, 60, 5):
         await alerts.tick(at(20, 12, minutes))
+    assert clock.time() - began < 2  # twelve checks, each over in its 0.12 s
     assert len(fakes.sent) == 1
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_a_send_that_outlasts_the_time_limit_is_still_delivered(
     store: PushStore, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
