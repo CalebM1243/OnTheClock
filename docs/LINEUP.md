@@ -53,6 +53,20 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## Making the changes on the league's site (#2003)
+
+The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
+button under the changes is "Set it on Sleeper" (or ESPN). It lists the moves in an order
+that can be followed one by one (a swap that needs another starter to move first is split
+into both), with "Copy the moves" and one button that opens the league. The Waivers tab does
+the same for pickups. Code: `clients/src/league/hand-steps.ts`, `HandOff.tsx`.
+
+On coming back to a Sleeper league the page reads again at once and after 5, 15 and 30
+seconds (never while hidden), and ticks what it sees. Those reads add `refresh=true`, which
+reads rosters and matchups past our own kept copy and Sleeper's, and stays on for ten
+minutes after the list is opened so an older copy can't bring back old advice. An ESPN league
+changes only when the extension next reads it, so the list says so.
+
 ## A spot nobody on the bench can fill (issue #943)
 
 "No one on your bench fits" now continues with the free player the Waivers tab

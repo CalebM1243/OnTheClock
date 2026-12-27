@@ -902,11 +902,12 @@ def get_lineups(request: Request) -> LineupService:
 
 
 async def _sleeper_week(
-    request: Request, league_id: str, user: str, service: LineupService
+    request: Request, league_id: str, user: str, service: LineupService, fresh: bool = False
 ) -> LineupWeek:
+    owner = feature_on(request, STAND_IN)
     try:
         return await asyncio.wait_for(
-            service.week(league_id, user, owner=feature_on(request, STAND_IN)), ADVICE_SECONDS
+            service.week(league_id, user, owner=owner, fresh=fresh), ADVICE_SECONDS
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -937,8 +938,9 @@ async def sleeper_lineup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
+    refresh: bool = False,
 ) -> LineupOut:
-    week = await _sleeper_week(request, league_id, user, service)
+    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
     out = await _answer(request, week, listed_players(request.app))
     out = await lined(request, out, week.season, week.week)
     notes = news_notes(service.waivers, week.season, week.week)
