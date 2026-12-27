@@ -181,6 +181,7 @@ function Answer(props: {
   readonly a: TradeTeamOut | undefined;
   readonly league: TradeLeagueOut;
   readonly go: Go;
+  readonly onFind: ((player: NamedPlayer) => void) | null;
 }): JSX.Element | null {
   const { result, a } = props;
   if (result === null || result === "busy") return null;
@@ -192,6 +193,7 @@ function Answer(props: {
       mine={a?.mine === true && props.league.tradesOff !== true ? a.teamId : null}
       you={props.league.teams.find((t) => t.mine)?.teamId ?? null}
       go={props.go}
+      onFind={props.onFind}
     />
   );
 }
@@ -236,10 +238,16 @@ function useFind(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut }
     toIdeas.current = true;
     setView("find");
   };
+  /** Offers for one player: the ideas view, asked for him. */
+  const offersFor = (player: NamedPlayer): void => {
+    setNamed(player);
+    setView("find");
+  };
   return {
     mine,
     named,
     setNamed,
+    offersFor,
     canFind,
     setCanFind,
     view,
@@ -305,6 +313,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   const a = league.teams.find((t) => t.teamId === picks.teamA);
   const b = league.teams.find((t) => t.teamId === picks.teamB);
   const nothing = picks.givesA.size + picks.givesB.size === 0;
+  const findFor = canFind ? find.offersFor : null;
   return (
     <>
       {canFind && <Switch view={view} onPick={find.setView} />}
@@ -337,14 +346,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           a={a}
           b={b}
           walls={{ first: mine !== undefined, second: mine !== undefined && wide, nothing }}
-          onFind={
-            canFind
-              ? (player) => {
-                  find.setNamed(player);
-                  find.setView("find");
-                }
-              : null
-          }
+          onFind={findFor}
           onIdeas={canFind && nothing ? find.openIdeas : null}
           named={find.named}
           picked={picked}
@@ -359,6 +361,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           a={a}
           league={league}
           go={{ platform: props.platform, leagueId: props.leagueId }}
+          onFind={findFor}
         />
       )}
       {view === "check" && (result === null || result === "busy") && <HowValued />}

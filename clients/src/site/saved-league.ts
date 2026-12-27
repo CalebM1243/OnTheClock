@@ -54,6 +54,11 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   TAB_LEAGUE_KEY,
 ];
 
+/** The Sleeper name a stranger's leagues were found under on the front page (front/Peek.tsx).
+ * Not one of the keys above: it alone doesn't make its browser a known visitor, who would
+ * lose the front page. It is forgotten with them. */
+export const FRONT_PEEK_KEY = "ontheclock.front.peek.v1";
+
 /** Changes each time a person is forgotten here (signing out, another key, a deleted account),
  * so a window that slept through it can tell. It says nothing about anyone. */
 export const FORGOTTEN_KEY = "ontheclock.forgotten.v1";
@@ -92,7 +97,7 @@ export function clearSavedLeague(
     // Blocked or full storage: the other windows go by the key and the sign-in note.
   }
   const target = store as Clearable;
-  for (const key of SAVED_LEAGUE_KEYS) {
+  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);
