@@ -256,7 +256,18 @@ Once the week's first NFL game has kicked off, the lineup answer carries `around
 game of the league with both teams' names, points and starters left to play (issue #1428).
 Before that kickoff it carries the games that have a forecast (below) with `before` set
 and no points: the card then says how each game is projected, with the lineups set now.
-This week shows it in a closed card under the jobs, my game first (`AroundLeague.tsx`).
+This week shows it, my game first (`AroundLeague.tsx`, issue #1962):
+
+* In one column (a phone) it is a row of small score cards after the starters that scrolls
+  sideways (`ScoreStrip.tsx`), without my own game, which is the matchup card. "All scores",
+  or a tap on a card, swaps the row for the full list. Before the first kickoff with a
+  lineup change to make, the starters are held back and the row follows the changes.
+* In two columns (a computer) the full list stands open under the jobs, two games across.
+* Where teams have no known opponent (guillotine, an ESPN read without pairs), the row has a
+  card a team, by score.
+* With no game but mine and nobody to rank, it is a closed card.
+
+How it is made:
 
 * It is part of the lineup answer, not a route of its own: it is built from the matchups the
   lineup already reads (`lineups/around.py`), so it costs no request and is exactly as old.
@@ -654,6 +665,14 @@ stays. Measure with the Sunday load tool before many people watch at once.
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
+
+## The lineup as a picture (#2009)
+
+"Share my lineup", under the lineup's table, draws my starters as one picture
+(`clients/src/share/lineup-card.ts`): the set lineup (`setSeats`, else `best`), each man's
+points marked "expected", "so far" or "scored", and one total. Before the first kickoff the
+total is what is expected; after it, only points already scored are added up. A rival may see
+the picture, so it holds no other team, no league name, no advice and no chance to win.
 
 ## Best ball leagues
 

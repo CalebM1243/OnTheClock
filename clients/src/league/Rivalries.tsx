@@ -26,7 +26,7 @@ import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { ShareRivalry } from "../share/ShareButton";
 import { NeedsKey } from "./NeedsKey";
 import { useMoreLines } from "./more-facts";
-import { rivalLine } from "./more-lines";
+import { rivalLine, seasonsLine } from "./more-lines";
 
 export interface RivalriesProps {
   readonly serverUrl: string;
@@ -58,7 +58,12 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   useMoreLines(
     leagueId,
-    loaded?.kind === "ok" ? { rivalries: rivalLine(loaded.rivalries) } : undefined,
+    loaded?.kind === "ok"
+      ? {
+          rivalries: rivalLine(loaded.rivalries),
+          history: seasonsLine(loaded.rivalries.seasons),
+        }
+      : undefined,
   );
   if (loaded === null) return <Loading>Reading your league's games…</Loading>;
   if (loaded.kind === "needs-key") {
