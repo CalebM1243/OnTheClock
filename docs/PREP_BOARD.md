@@ -122,6 +122,16 @@ No reminders, alerts or emails.
   Questionable and doubtful don't count, and an injured player who isn't a target causes no
   notice. Tags are only shown: they never change the advice, values or order, a failed read
   leaves every page as it was, and tags are matched by `sleeper:<id>` or the bare id.
+* **My list, during a draft.** On the website's Draft page and in a practice draft, the
+  players tagged Target, My bargain or Watch are "My list" (`clients/src/core/my-list.ts`):
+  a line on Advice names the ones most likely to be taken before the next pick, and a
+  "My list" filter in Who lasts shows only them, with the ones already taken underneath
+  ("Gone: Team 4, 3.07"). A star beside every player in Who lasts puts him on the list or
+  takes him off, by writing the Target tag through the same `PUT /board/notes/{id}`
+  (`core/save-tag.ts`, `ui/useStars.ts`): the star turns at once and turns back if the
+  save fails. Taking the star off a player keeps his note text. The panel beside ESPN or
+  Sleeper (the extension) shows the list and the filter but no stars, because it has no
+  way to save. Like the tags, the list is only shown: it changes no advice, value or order.
 
 ## Format, not league
 

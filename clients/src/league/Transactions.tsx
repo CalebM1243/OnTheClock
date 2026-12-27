@@ -6,6 +6,7 @@ import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
 import { StandingsPanel } from "./Standings";
+import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 
@@ -89,7 +90,10 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       />
     );
   }
-  if (isRace(props.as)) return <Race card={card} platform={platform} as={props.as} />;
+  if (isRace(props.as)) {
+    const asking = { fetch, serverUrl, token, platform, leagueId, username };
+    return <Race card={card} platform={platform} as={props.as} asking={asking} />;
+  }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
     if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
@@ -107,6 +111,7 @@ function Race(props: {
   readonly card: TransactionCard;
   readonly platform: Platform;
   readonly as: "luck" | "standings" | "regret";
+  readonly asking?: RosterAsking | undefined;
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
@@ -120,6 +125,8 @@ function Race(props: {
       platform={platform}
       mine={card.mine}
       playoffTeams={card.whatif?.playoffTeams}
+      asking={props.asking}
+      regret={card.regret}
     />
   );
 }

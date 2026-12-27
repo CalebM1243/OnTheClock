@@ -36,6 +36,9 @@ MAX_FILE_BYTES: Final = 5_000_000
 MAX_UNPACKED_BYTES: Final = 40_000_000
 CURRENT: Final = "trydraft.json.gz"
 BEFORE: Final = "trydraft-before.json.gz"
+PART: Final = "trydraft-part.json.gz"
+LEFT_BEHIND: Final = "*.part"
+"""What a save that was cut off (a restart) leaves in the folder."""
 
 
 def paths(length: int) -> list[str]:
@@ -153,6 +156,32 @@ class Pack(DomainModel):
         return self
 
 
+class Part(DomainModel):
+    """A pack that is being made: what is done so far, kept so that a restart of the
+    server (every deploy is one) goes on from here and not from the start. Never sent."""
+
+    format: int = FORMAT
+    seed: int
+    models: str
+    season: str
+    started: datetime
+    worked_seconds: float = 0.0
+    boards: dict[str, Board] = Field(default_factory=dict)
+    endings: dict[str, Ending] = Field(default_factory=dict)
+    picks: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    """As :attr:`Kept.picks`, for the endings made so far."""
+
+    @model_validator(mode="after")
+    def _sound(self) -> Self:
+        if self.format != FORMAT:
+            raise ValueError("a part of another format")
+        if not set(self.boards) <= set(BOARD_PATHS):
+            raise ValueError("a board at no path")
+        if set(self.endings) != set(self.picks) or not set(self.endings) <= set(ENDING_PATHS):
+            raise ValueError("endings and their picks differ")
+        return self
+
+
 class PackTooBigError(Exception):
     pass
 
@@ -166,33 +195,18 @@ class PackStore:
 
     def current(self) -> Pack | None:
         """The newest good pack (the one before, if the newest can't be read)."""
-        return self._read(CURRENT) or self._read(BEFORE)
+        return self._read(CURRENT, Pack) or self._read(BEFORE, Pack)
 
     def before(self) -> Pack | None:
         """The pack before the current one, so a visit isn't cut off by a new one."""
-        return self._read(BEFORE) if self._read(CURRENT) is not None else None
+        return self._read(BEFORE, Pack) if self._read(CURRENT, Pack) is not None else None
 
     def save(self, pack: Pack) -> None:
         """Swap ``pack`` in whole. Raises ``OSError`` (a full disk) or
         :class:`PackTooBigError`; the packs already kept then stay."""
-        body = gzip.compress(pack.model_dump_json().encode(), compresslevel=6)
-        if len(body) > MAX_FILE_BYTES:
-            raise PackTooBigError(f"the pack is {len(body)} bytes")
-        self.folder.mkdir(parents=True, exist_ok=True)
-        handle, name = tempfile.mkstemp(dir=self.folder, suffix=".part")
-        part = Path(name)
-        try:
-            with os.fdopen(handle, "wb") as out:
-                out.write(body)
-                out.flush()
-                os.fsync(out.fileno())
-            if self._read(CURRENT) is not None:  # a damaged one must not replace a good one
-                os.replace(self.folder / CURRENT, self.folder / BEFORE)
-            os.replace(part, self.folder / CURRENT)
-        finally:
-            part.unlink(missing_ok=True)
+        self._swap_in(pack.model_dump_json(), CURRENT, keep_before=True)
 
-    def _read(self, name: str) -> Pack | None:
+    def _read[M: DomainModel](self, name: str, kind: type[M]) -> M | None:
         path = self.folder / name
         try:
             with path.open("rb") as handle:
@@ -203,7 +217,7 @@ class PackStore:
             body = unpack.decompress(raw, MAX_UNPACKED_BYTES)
             if not unpack.eof:
                 raise ValueError("cut off or too big")
-            return Pack.model_validate(json.loads(body))
+            return kind.model_validate(json.loads(body))
         except FileNotFoundError:
             return None
         except (OSError, ValueError, zlib.error) as exc:
@@ -211,3 +225,38 @@ class PackStore:
                 "the try-draft pack %s is damaged and ignored (%s)", name, type(exc).__name__
             )
             return None
+
+    def part(self) -> Part | None:
+        """The pack being made when the server last stopped, if any."""
+        return self._read(PART, Part)
+
+    def save_part(self, part: Part) -> None:
+        """Keep ``part`` in place of the one before. Raises as :meth:`save` does."""
+        self._swap_in(part.model_dump_json(), PART)
+
+    def drop_part(self) -> None:
+        """Forget the part, and what cut-off saves left behind. Never raises."""
+        try:
+            for left in (self.folder / PART, *self.folder.glob(LEFT_BEHIND)):
+                left.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("the try-draft part could not be removed (%s)", type(exc).__name__)
+
+    def _swap_in(self, text: str, name: str, *, keep_before: bool = False) -> None:
+        body = gzip.compress(text.encode(), compresslevel=6)
+        if len(body) > MAX_FILE_BYTES:
+            raise PackTooBigError(f"the pack is {len(body)} bytes")
+        self.folder.mkdir(parents=True, exist_ok=True)
+        handle, made = tempfile.mkstemp(dir=self.folder, suffix=".part")
+        part = Path(made)
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(body)
+                out.flush()
+                os.fsync(out.fileno())
+            # A damaged one must not replace a good one.
+            if keep_before and self._read(CURRENT, Pack) is not None:
+                os.replace(self.folder / CURRENT, self.folder / BEFORE)
+            os.replace(part, self.folder / name)
+        finally:
+            part.unlink(missing_ok=True)

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { DraftPlayers } from "../player/draft-players";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { DraftStore } from "../core/state";
+import type { PlayerTag } from "../core/tags";
 import { useTags } from "../dashboard/useTags";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
@@ -60,6 +61,11 @@ function Advice(props: AdviceProps): JSX.Element {
   finished.current = props.draft.complete;
   const { serverUrl, createClient } = props.props;
   const tags = useTags(props.props.loadTags, props.token);
+  const { saveTag } = props.props;
+  const save = useMemo(
+    () => (saveTag === undefined ? undefined : (tag: PlayerTag) => saveTag(props.token, tag)),
+    [saveTag, props.token],
+  );
   useEffect(() => {
     const options: ChannelOptions = {
       baseUrl: serverUrl,
@@ -89,6 +95,7 @@ function Advice(props: AdviceProps): JSX.Element {
       store={store}
       slot={slot}
       tags={tags}
+      saveTag={save}
       onChooseSlot={() => undefined}
       onRetry={() => client?.retry()}
       below={(view, state) => {

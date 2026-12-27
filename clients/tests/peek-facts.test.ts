@@ -53,6 +53,44 @@ describe("a season's facts", () => {
     expect(facts?.allPlay?.luck).toBeCloseTo(2.5 - (11.5 / 15) * 5, 6);
   });
 
+  it("lists every team's schedule luck, the luckiest first, and it adds up to nothing", async () => {
+    const { data, state } = await read();
+    const table = seasonFacts(data, state, ME)?.table ?? [];
+    expect(table).toHaveLength(4);
+    const lucks = table.map((row) => row.luck);
+    expect([...lucks].sort((a, b) => b - a)).toEqual(lucks);
+    // What the schedule gave one team it took from another.
+    expect(lucks.reduce((sum, luck) => sum + luck, 0)).toBeCloseTo(0, 6);
+    const mine = table.filter((row) => row.mine);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ userId: ME, wins: 2, losses: 2, ties: 1 });
+    expect(mine[0]?.luck).toBeCloseTo(2.5 - (11.5 / 15) * 5, 6);
+    expect(mine[0]?.team).toEqual({ name: "My Team", avatar: "abc123" });
+    // Shown for another team, the same table marks that team instead.
+    const theirs = seasonFacts(data, state, "999999999999999992")?.table ?? [];
+    expect(theirs.map((row) => row.luck)).toEqual(lucks);
+    expect(theirs.find((row) => row.mine)?.userId).toBe("999999999999999992");
+  });
+
+  it("has no luck table before there are enough weeks, or in a league of two", async () => {
+    const early = await read({
+      [`/league/${LEAGUE}/matchups/4`]: [],
+      [`/league/${LEAGUE}/matchups/5`]: [],
+    });
+    expect(seasonFacts(early.data, early.state, ME)?.table).toEqual([]);
+    const two = await read({ [`/league/${LEAGUE}/rosters`]: rosters().slice(0, 2) });
+    expect(seasonFacts(two.data, two.state, ME)?.table).toEqual([]);
+  });
+
+  it("keeps a team without a manager in the table, untappable", async () => {
+    const orphan = rosters().map((roster, at) =>
+      at === 3 ? { ...roster, owner_id: null } : roster,
+    );
+    const { data, state } = await read({ [`/league/${LEAGUE}/rosters`]: orphan });
+    const row = seasonFacts(data, state, ME)?.table.find((one) => one.rosterId === 4);
+    expect(row).toMatchObject({ userId: null, team: { name: "A team", avatar: null } });
+  });
+
   it("leaves the week being played out of the finished weeks", async () => {
     const { data, state } = await read();
     expect(finishedWeeks(data, state)).toEqual([1, 2, 3, 4, 5]);

@@ -134,7 +134,10 @@ export const PANEL_CSS = `
 .otc-tabs:has(> :nth-child(5)) .otc-tab { flex-basis: auto; }
 @media (max-width: 420px) { .otc-tab { font-size: calc(14 * var(--otc-u)); } }
 @media (max-width: 360px) { .otc-tabs { gap: 0; margin-inline: 6px; } .otc-tab { flex-basis: auto; font-size: calc(12.5 * var(--otc-u)); } }
-.otc-taken { display: block; flex-shrink: 0; height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.otc-taken { display: flex; align-items: center; gap: 10px; flex-shrink: 0; width: calc(100% - 24px); height: 40px; margin: 4px 12px 0; padding: 0 4px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; cursor: pointer; }
+.otc-taken-names { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.otc-taken-since { flex: none; font-weight: 700; color: var(--soft); white-space: nowrap; }
+.otc-taken-since::after { content: " \\203A"; }
 .otc-taken:hover { color: var(--text); }
 .otc-taken[data-empty="true"] { visibility: hidden; }
 .otc-tabs .otc-tab:focus-visible { outline-offset: -3px; border-radius: 6px; }
@@ -377,6 +380,44 @@ export const PANEL_CSS = `
 .otc-find-btn { height: 32px; min-width: 44px; padding: 0 12px; border-radius: 10px; border: 0; background: var(--raised); color: var(--soft); font-size: calc(13 * var(--otc-u)); font-weight: 600; }
 .otc-find-btn[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .otc-found-note { margin: 0; font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--mid); }
+/* "My list": the star at the end of a player's row, the filter beside the positions, and the
+   one line on the Advice tab. */
+.otc-starred { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.otc-starred > .otc-player { flex: 1 1 auto; }
+.otc-star { flex: none; display: grid; place-items: center; width: 36px; height: 40px; margin-right: -6px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.otc-star svg { fill: none; }
+.otc-star:hover { color: var(--text); }
+.otc-star[aria-pressed="true"] { color: var(--accent-text); }
+.otc-star[aria-pressed="true"] svg, .otc-find-mine[aria-pressed="true"] svg, .otc-mine-label svg { fill: currentColor; }
+.otc-star[data-failed="true"] { color: var(--bad); }
+/* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
+@container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
+.otc-star:focus-visible, .otc-mine-line:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.otc-going { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; color: var(--muted); }
+.otc-going-head { font-weight: 600; }
+.otc-going-one { white-space: nowrap; }
+.otc-going-one b { font-weight: 700; color: var(--soft); }
+.otc-going-one[data-chosen="true"], .otc-going-one[data-chosen="true"] b { color: var(--text); font-weight: 700; }
+.otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
+.otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.otc-find-mine svg { width: 14px; height: 14px; fill: none; }
+.otc-mine-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 8px 0 0; padding: 0 12px; border: 0; border-radius: 12px; background: var(--raised); color: var(--text); font: inherit; font-size: calc(13 * var(--otc-u)); text-align: left; cursor: pointer; }
+.otc-mine-label { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--accent-text); }
+.otc-mine-label svg { width: 14px; height: 14px; }
+.otc-mine-line { container-type: inline-size; }
+.otc-mine-names { flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; overflow: hidden; }
+.otc-mine-one { display: inline-flex; gap: 5px; min-width: 0; font-weight: 600; white-space: nowrap; }
+.otc-mine-one > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.otc-mine-one b { flex: none; font-weight: 700; }
+.otc-mine-one[data-level="low"] b { color: var(--low); } .otc-mine-one[data-level="mid"] b { color: var(--mid); } .otc-mine-one[data-level="high"] b { color: var(--good); }
+.otc-mine-rest { flex: none; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.otc-mine-rest:empty, .otc-mine-line [data-wide="true"] { display: none; }
+@container (min-width: 560px) {
+  .otc-mine-line .otc-mine-one[data-wide="true"] { display: inline-flex; }
+  .otc-mine-line .otc-mine-rest[data-wide="true"]:not(:empty) { display: inline; }
+  .otc-mine-line .otc-mine-rest[data-wide="false"] { display: none; }
+}
+@media (forced-colors: active) { .otc-star[aria-pressed="true"] { color: Highlight; } }
 .otc-gonelist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .otc-gonelist li { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 60px; padding: 9px 4px; border-top: 1px solid var(--line-soft); }
 .otc-gone-by { font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--mid); text-align: right; overflow-wrap: anywhere; }
@@ -628,6 +669,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-btn, .otc-select { height: 44px; }
   .otc-find-btn { height: 40px; }
   .otc-find-open { height: 40px; }
+  .otc-star { width: 44px; height: 44px; margin: 0 -10px 0 -8px; }
   .otc-icon-btn { width: 44px; height: 44px; }
   .otc-seg-btn { height: 40px; }
   .otc-why summary { line-height: 40px; }

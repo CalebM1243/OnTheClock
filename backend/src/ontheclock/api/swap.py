@@ -8,6 +8,15 @@ numbers (:mod:`ontheclock.waivers.swap`). Read-only: nothing is claimed or dropp
   ``GET /api/v1/espn/leagues/{league_id}/player?name=``: one player's status here and
   what he is expected to score this week and in the weeks the page counts.
 
+* ``GET /api/v1/sleeper/leagues/{league_id}/free?user=&position=`` and
+  ``GET /api/v1/espn/leagues/{league_id}/free?position=``: the league's best free players
+  to browse, each with what adding him is worth to the team
+  (:mod:`ontheclock.waivers.free_list`).
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/drops?user=&add=`` and
+  ``GET /api/v1/espn/leagues/{league_id}/drops?add=``: what adding one player is worth
+  with each player of the roster dropped in turn (:mod:`ontheclock.waivers.drop_choices`).
+
 A player is an id or a name; a name that fits two players is a 422 with both."""
 
 from __future__ import annotations
@@ -39,9 +48,12 @@ from ontheclock.api.waivers import (
     waiver_player,
     with_shown,
 )
+from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
+from ontheclock.waivers.drop_choices import DropChoice, DropChoices, drop_choices
+from ontheclock.waivers.free_list import FreeList, FreePlayer, free_players
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 from ontheclock.waivers.swap import (
@@ -174,6 +186,136 @@ class PlayerAnswer(DomainModel):
         )
 
 
+FreePosition = Literal["QB", "RB", "WR", "TE", "K", "DEF"]
+PositionQuery = Annotated[FreePosition | None, Query(description="Leave out for a few of each")]
+
+
+class FreePlayerOut(DomainModel):
+    player: WaiverPlayer
+    this_week: float
+    """What the Waivers page counts him for this week (0 on a bye or ruled out)."""
+    ahead: float
+    """The same over the ``weeks`` of the answer."""
+    addable: AddState | None
+    gain: float | None
+    """Expected points adding him adds to your team over those weeks, ``drop`` gone;
+    ``None`` when the league doesn't allow the move or no number can be given."""
+    drop: WaiverPlayer | None
+    """Who the page would drop for him; ``None``: nobody has to go."""
+    to_ir: WaiverPlayer | None
+    clears_floor: bool | None
+    """The gain is enough for the Waivers page to suggest the move."""
+
+    @classmethod
+    def of(cls, row: FreePlayer) -> FreePlayerOut:
+        return cls(
+            player=waiver_player(row.player),
+            this_week=round(row.this_week, 1),
+            ahead=round(row.ahead, 1),
+            addable=None if row.addable is None else row.addable.value,
+            gain=_round(row.gain),
+            drop=None if row.drop is None else waiver_player(row.drop),
+            to_ir=None if row.to_ir is None else waiver_player(row.to_ir),
+            clears_floor=row.clears_floor,
+        )
+
+
+class FreePlayersAnswer(DomainModel):
+    week: int
+    weeks: int
+    """How many weeks ``ahead`` and ``gain`` count, this one included."""
+    position: FreePosition | None
+    players: list[FreePlayerOut]
+    """Who helps your team most first, then by expected points."""
+    positions: list[FreePosition]
+    """The positions with a free player to list."""
+    projections_at: datetime | None
+
+    @classmethod
+    def of(cls, answer: FreeList, read_at: datetime | None) -> FreePlayersAnswer:
+        return cls(
+            week=answer.week,
+            weeks=answer.weeks,
+            position=None if answer.position is None else _free_position(answer.position),
+            players=[FreePlayerOut.of(row) for row in answer.players],
+            positions=[_free_position(position) for position in answer.positions],
+            projections_at=read_at,
+        )
+
+
+class DropChoiceOut(DomainModel):
+    player: WaiverPlayer
+    gain: float | None
+    """Expected points the add brings with him dropped, over the ``weeks`` of the answer;
+    ``None`` when he can't be dropped for this player."""
+    reason: str | None
+    """Why he can't be dropped; ``None`` when he can."""
+    pages: bool
+    """He is the drop the Waivers page itself would choose."""
+
+    @classmethod
+    def of(cls, choice: DropChoice) -> DropChoiceOut:
+        return cls(
+            player=waiver_player(choice.player),
+            gain=_round(choice.gain),
+            reason=choice.reason,
+            pages=choice.pages,
+        )
+
+
+class DropChoicesAnswer(DomainModel):
+    add: WaiverPlayer
+    week: int
+    weeks: int
+    """How many weeks each ``gain`` counts, this one included."""
+    reasons: list[str]
+    """Why there are no choices at all (he can't be added to this team)."""
+    choices: list[DropChoiceOut]
+    """Everyone on the roster: who costs least to drop first, those who can't go last."""
+    projections_at: datetime | None
+
+    @classmethod
+    def of(cls, answer: DropChoices, read_at: datetime | None) -> DropChoicesAnswer:
+        return cls(
+            add=waiver_player(answer.add),
+            week=answer.week,
+            weeks=answer.weeks,
+            reasons=list(answer.reasons),
+            choices=[DropChoiceOut.of(choice) for choice in answer.choices],
+            projections_at=read_at,
+        )
+
+
+def _free_position(position: Position) -> FreePosition:
+    name: FreePosition = position.value  # type: ignore[assignment]
+    return name
+
+
+def _free_of(context: Context, position: FreePosition | None) -> FreePlayersAnswer:
+    asked = None if position is None else Position(position)
+    return FreePlayersAnswer.of(free_players(context, asked), context.read_at)
+
+
+async def _free_in_turn(
+    request: Request, context: Context, position: FreePosition | None
+) -> FreePlayersAnswer:
+    """The list priced on a thread, in the caller's turn: pricing a page of players takes
+    a fifth of a second and more, which no other request should wait for (a 429 when the
+    account has too many calculations waiting)."""
+    return await turns_of(request.app).run(_caller_key(request), _free_of, context, position)
+
+
+def _drops_of(context: Context, add: LivePlayer) -> DropChoicesAnswer:
+    return DropChoicesAnswer.of(drop_choices(context, add), context.read_at)
+
+
+async def _drops_in_turn(request: Request, context: Context, add: str) -> DropChoicesAnswer:
+    """The choices priced on a thread, in the caller's turn (as the free list is). Who
+    ``add`` means is settled first, so a name nobody has is answered at once."""
+    player = _found(context, add)
+    return await turns_of(request.app).run(_caller_key(request), _drops_of, context, player)
+
+
 def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
 
@@ -214,14 +356,14 @@ def _look_of(context: Context, name: str) -> PlayerAnswer:
     return PlayerAnswer.of(look(context, _found(context, name)), context.read_at)
 
 
-async def _as_pages_print(
+async def _as_pages_print[Printed: (PlayerAnswer, FreePlayersAnswer)](
     request: Request,
     service: WaiverService,
     league_id: str,
     context: Context,
     lines: Lines,
-    answer: PlayerAnswer,
-) -> PlayerAnswer:
+    answer: Printed,
+) -> Printed:
     """``answer`` with the number the pages print for this week beside the one the advice
     uses, where they differ (issue #1470)."""
     shown = await service.shown_numbers(
@@ -316,6 +458,47 @@ async def sleeper_player(
     return await _as_pages_print(request, service, league_id, context, lines, answer)
 
 
+@router.get(
+    "/sleeper/leagues/{league_id}/free",
+    response_model=FreePlayersAnswer,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_free(
+    request: Request,
+    league_id: SleeperLeagueId,
+    user: SleeperUser,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+    reads: Annotated[SwapReads, Depends(get_swap_reads)],
+    position: PositionQuery = None,
+) -> FreePlayersAnswer:
+    """The league's best free players at ``position`` (left out: a few of each), each with
+    what adding him is worth to this team, priced as the Waivers page prices a move."""
+    context = await _sleeper(request, league_id, user, service, lines, reads)
+    answer = await _free_in_turn(request, context, position)
+    return await _as_pages_print(request, service, league_id, context, lines, answer)
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/drops",
+    response_model=DropChoicesAnswer,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_drops(
+    request: Request,
+    league_id: SleeperLeagueId,
+    user: SleeperUser,
+    add: PlayerQuery,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+    reads: Annotated[SwapReads, Depends(get_swap_reads)],
+) -> DropChoicesAnswer:
+    """What adding ``add`` is worth to this team with each player of its roster dropped in
+    turn, priced as the Waivers page prices a move; those who can't be dropped say why."""
+    context = await _sleeper(request, league_id, user, service, lines, reads)
+    return await _drops_in_turn(request, context, add)
+
+
 async def _espn(request: Request, league_id: str, lines: Lines) -> Context:
     """The kept league worked out as the ESPN Waivers tab works it (a 404 before the
     extension has read it; a 409 once its week has passed)."""
@@ -365,3 +548,27 @@ async def espn_player(
 ) -> PlayerAnswer:
     """As :func:`sleeper_player`, for a league the extension read on ESPN."""
     return _look_of(await _espn(request, league_id, lines), name)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/free",
+    response_model=FreePlayersAnswer,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_free(
+    request: Request, league_id: EspnLeagueId, lines: Lines, position: PositionQuery = None
+) -> FreePlayersAnswer:
+    """As :func:`sleeper_free`, for a league the extension read on ESPN."""
+    return await _free_in_turn(request, await _espn(request, league_id, lines), position)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/drops",
+    response_model=DropChoicesAnswer,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_drops(
+    request: Request, league_id: EspnLeagueId, add: PlayerQuery, lines: Lines
+) -> DropChoicesAnswer:
+    """As :func:`sleeper_drops`, for a league the extension read on ESPN."""
+    return await _drops_in_turn(request, await _espn(request, league_id, lines), add)

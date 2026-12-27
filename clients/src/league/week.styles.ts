@@ -60,6 +60,10 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-weeknotice:not(:has(> :not(.otl-sr))) { position: absolute; }
 .otl-weeknotice p { margin: 0; }
 .otl-stage[data-held] { visibility: hidden; }
+/* An ESPN league between two reads: the scores are our own count, said beside the stage. */
+.otl-counted { flex: none; white-space: nowrap; padding: 2px 9px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-sm); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; }
+.otl-match-head:has(> .otl-counted) > .otl-stage { margin-left: auto; }
+.otl-match[data-title] .otl-counted { border-color: currentColor; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"] { background: var(--ot-raised); color: var(--ot-text); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }
@@ -139,6 +143,18 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match .otl-chance { height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); box-shadow: inset 0 0 0 1px var(--ot-line); overflow: visible; }
 .otl-match .otl-chance::after { inset: -3px 0; background: linear-gradient(90deg, transparent calc(50% - 1px), var(--ot-text-2) calc(50% - 1px), var(--ot-text-2) calc(50% + 1px), transparent calc(50% + 1px)); }
 .otl-match .otl-chance[data-solo]::after { content: none; }
+/* The chance through the day (ChanceLine.tsx): the line in the bar's colour, the even
+   chance as a hairline behind it, the newest look as a dot. */
+.otl-trail { margin-top: var(--ot-space-2); }
+.otl-trail-line { display: block; width: 100%; height: 56px; overflow: visible; }
+.otl-trail-words { margin: var(--ot-space-1) 0 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-trail-line path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+.otl-trail-even { stroke: var(--ot-line); stroke-width: 1; }
+.otl-trail-path { stroke: var(--ot-meter); stroke-width: 2; }
+.otl-trail-away { stroke: var(--ot-meter); stroke-width: 2; stroke-dasharray: 0.1 6; opacity: 0.6; }
+.otl-trail-now { stroke: var(--ot-meter); stroke-width: 8; }
+.otl-match[data-old] .otl-trail-line { filter: grayscale(1); opacity: 0.55; }
+@media (forced-colors: active) { .otl-trail-path, .otl-trail-now { stroke: CanvasText; } .otl-trail-even { stroke: GrayText; } }
 .otl-match .otl-standing { margin: var(--ot-space-2) 0 0; color: var(--ot-text); font-weight: 600; }
 .otl-match .otl-chance > :first-child { border-radius: var(--ot-radius-sm) 0 0 var(--ot-radius-sm); }
 .ots-card .otl-odds-line strong { display: inline-block; margin-right: var(--ot-space-1); font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-accent-text); }
@@ -321,6 +337,10 @@ export const WEEK_CSS = `${MARKED_CSS}
   .otl-match > .otl-chance { grid-area: 3 / 2; align-self: start; }
   .otl-match > .otl-odds-line { grid-area: 2 / 2; align-self: end; line-height: 1.4; }
   .otl-match > .otl-left { grid-area: 4 / 2; }
+  /* The day's line sits under the bar, and what follows the bar moves down a row. */
+  .otl-match > .otl-trail { grid-area: 4 / 2; margin-top: 0; }
+  .otl-match:has(> .otl-trail) > .otl-left, .ots-frame .otl-match:has(> .otl-trail) > .otl-seeboth { grid-row: 5; }
+  .otl-match:has(> .otl-trail) > .otl-msides { grid-row-end: span 3; }
   /* No opponent, so no bar: the line belongs under your score. */
   .otl-match:not(:has([data-you="false"])) > .otl-left { grid-area: 4 / 1; }
   .otl-mside-pts { font-size: min(var(--ot-text-giant), max(96px, 8.5vw)); }

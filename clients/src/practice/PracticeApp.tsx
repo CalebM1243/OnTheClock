@@ -64,6 +64,8 @@ export interface PracticeAppProps {
   readonly espnFromAddress?: string | null;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
+  /** Saves a tag, for the star beside a player ("My list"); without it, no stars. */
+  readonly saveTag?: (token: string, tag: PlayerTag) => Promise<boolean>;
   /** The page's query string (`?from=…&slot=…` asks to go on by hand from a followed
    * draft); left out, none. */
   readonly search?: string;

@@ -102,4 +102,21 @@ describe("the card's words", () => {
     ].join(" ");
     expect(said).not.toMatch(/would have|more points|win more|beat|guarantee|proven/i);
   });
+
+  it("writes schedule luck as a signed number, and nothing for about none", () => {
+    expect(words.luckNumber(1.84)).toBe("+1.8");
+    expect(words.luckNumber(-2.44)).toBe("−2.4");
+    expect(words.luckNumber(0.04)).toBe("0.0");
+    expect(words.luckNumber(-0.04)).toBe("0.0");
+    expect(words.luckRowLabel("My Team", 1.84)).toBe(
+      "My Team: the schedule gave about 1.8 wins. Show this team.",
+    );
+    expect(words.luckRowLabel("My Team", -2.44)).toBe(
+      "My Team: the schedule cost about 2.4 wins. Show this team.",
+    );
+    expect(words.luckRowLabel("My Team", 0)).toMatch(/about what its scoring earned/);
+    expect(words.shareText("Test League")).toBe(
+      "Test League: who the schedule helped, and who it hurt.",
+    );
+  });
 });

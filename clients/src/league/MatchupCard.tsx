@@ -15,7 +15,8 @@ import { RISE, SETTLE, useMove } from "../ui/motion";
 import { BothContext, hasBoth } from "./both";
 import { ownName } from "./names";
 import { playoffWords, roundResult } from "./playoff-week";
-import { ChanceContext, type Moved, movedSince } from "./chance-seen";
+import { ChanceContext, type Look, looksToday, type Moved, movedSince } from "./chance-seen";
+import { ChanceLine } from "./ChanceLine";
 import { aimWords, isSettled, standingLine, type Site } from "./guillotine-week";
 import { chance } from "./lineup-words";
 import { dayAndTime } from "./move-row";
@@ -182,23 +183,59 @@ function namesLine(live: LineupLiveOut): string | null {
   return `You are done. ${stopped(`Theirs still to play: ${theirs}`)}`;
 }
 
+/** How much football each side still has, from the real game clocks: "Minutes left: 142
+ * yours, 300 theirs." Four players in the fourth quarter are not four who haven't kicked
+ * off, and the count alone can't say so. `null` when the server sent no minutes (a clock
+ * it couldn't read, an ESPN league), or nobody has any. */
+export function minutesLine(live: LineupLiveOut): string | null {
+  const mine = live.minutesLeft ?? 0;
+  const theirs = live.opponentMinutesLeft ?? 0;
+  if (live.minutesLeft === undefined && live.left > 0) return null;
+  if (live.opponentMinutesLeft === undefined && Boolean(live.opponentLeft)) return null;
+  if (mine > 0 && theirs > 0) return `Minutes left: ${mine} yours, ${theirs} theirs.`;
+  const only = Math.max(mine, theirs);
+  return only > 0 ? `${only} ${only === 1 ? "minute" : "minutes"} left.` : null;
+}
+
+/** The counts where the names don't say it. With both sides still playing the minutes
+ * stand beside each count, "4 of yours (142 min) and 5 of theirs (300 min) left."; `end`
+ * is the minutes as their own sentence for every other line. */
+function countLine(lineup: LineupOut, live: LineupLiveOut, end: string): string {
+  const yours = `${live.left} of yours`;
+  if (live.opponentLeft === null) return `${yours} left.${end}`;
+  if (live.opponentLeft === 0) return `They are done. ${yours} left.${end}`;
+  if (live.left === 0 && lineup.best.every(({ player }) => player === null))
+    return `Nobody is in your lineup. ${live.opponentLeft} of theirs left.${end}`;
+  if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.${end}`;
+  const { minutesLeft: mine, opponentMinutesLeft: theirs } = live;
+  return mine && theirs
+    ? `${yours} (${mine} min) and ${live.opponentLeft} of theirs (${theirs} min) left.`
+    : `${yours} and ${live.opponentLeft} of theirs left.`;
+}
+
+/** One line on a phone: the minutes where both sides have them, "142 min yours, 300 theirs
+ * left". Without them the counts, and those only beside how the chance has moved (`short`),
+ * as before. `null` where only the long line will do. */
+function briefLine(live: LineupLiveOut, short: boolean): string | null {
+  if (namesLine(live) !== null || !live.opponentLeft || live.left === 0) return null;
+  const { minutesLeft: mine, opponentMinutesLeft: theirs } = live;
+  if (mine && theirs) return `${mine} min yours, ${theirs} theirs left`;
+  return short ? `${live.left} yours, ${live.opponentLeft} theirs left` : null;
+}
+
 /** Who still has some of his game to play: their names once few are left, else "8 of yours and
- * 8 of theirs left"; "" when nobody has, or before games start. */
-export function leftLine(lineup: LineupOut, short = false): string {
+ * 8 of theirs left", with the minutes of play that is; "" when nobody has, or before games
+ * start. `short`: beside how the chance has moved. `phone`: a narrow page, where the line
+ * shares its row with a link. */
+export function leftLine(lineup: LineupOut, short = false, phone = false): string {
   const { live } = lineup;
   if (!live || (live.left === 0 && !live.opponentLeft)) return "";
+  const brief = short || phone ? briefLine(live, short) : null;
+  if (brief !== null) return brief;
+  const minutes = minutesLine(live);
+  const end = minutes === null ? "" : ` ${minutes}`;
   const names = namesLine(live);
-  if (names !== null) return names;
-  const yours = `${live.left} of yours`;
-  if (live.opponentLeft === null) return `${yours} left.`;
-  if (live.opponentLeft === 0) return `They are done. ${yours} left.`;
-  if (live.left === 0 && lineup.best.every(({ player }) => player === null))
-    return `Nobody is in your lineup. ${live.opponentLeft} of theirs left.`;
-  if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.`;
-  // Short beside how the chance has moved, so the two share a line on a phone.
-  return short
-    ? `${live.left} yours, ${live.opponentLeft} theirs left`
-    : `${yours} and ${live.opponentLeft} of theirs left.`;
+  return names === null ? countLine(lineup, live, end) : `${names}${end}`;
 }
 
 /** Who is ahead while games are on: "You lead by 1.8". `null` without both scores, or before
@@ -422,10 +459,23 @@ const heardWords = (moved: Moved): string =>
 function useMoved(lineup: LineupOut, bar: Bar, stage: Stage, kept: boolean) {
   const whose = useContext(ChanceContext);
   if (bar === null || stage === "final" || stage === "read")
-    return { moved: null, shown: null, held: false };
+    return { moved: null, shown: null, held: false, looks: endLooks(whose, lineup, stage) };
   const found = movedSince(whose, lineup, bar.now, undefined, !kept);
+  const looks = looksToday(whose, lineup, bar.now, undefined, !kept);
   const moved = bar.best > bar.now ? null : found;
-  return { moved, shown: kept ? null : moved, held: kept };
+  return { moved, shown: kept ? null : moved, held: kept, looks };
+}
+
+/** The day's looks once the last game is over, ending where it ended: all, nothing or even. */
+function endLooks(
+  whose: Parameters<typeof looksToday>[0],
+  lineup: LineupOut,
+  stage: Stage,
+): readonly Look[] {
+  const { live } = lineup;
+  if (stage !== "final" || !live || live.opponentPoints === null) return [];
+  const margin = live.points - live.opponentPoints;
+  return looksToday(whose, lineup, Math.abs(margin) < 0.005 ? 0.5 : margin > 0 ? 1 : 0);
 }
 
 /** The tag's few words. With no score known the card's big numbers are projections, so they
@@ -451,12 +501,41 @@ export function oldScores(lineup: LineupOut): { words: string; said: string } | 
   };
 }
 
-/** On a phone the stage tag says how old the scores are, and the sentence stands here, at the
- * top of "About these numbers" (issue #1716). */
+/** An ESPN league between two reads of ESPN: the scores are our own count from the week's live
+ * stats, and the page says so. The tag's few words and the whole sentence; `null` when the
+ * scores are the league's own. */
+export function ourCount(lineup: LineupOut): { words: string; said: string } | null {
+  const since = lineup.live?.countedSince;
+  if (typeof since !== "string" || stageOf(lineup) === "before") return null;
+  const read = dayAndTime(since);
+  return {
+    words: "Our count",
+    said:
+      `Scores since ESPN was read (${read}) are our own count from the live stats, in your ` +
+      "league's scoring. ESPN's numbers replace them the next time the league is open on " +
+      "ESPN on your computer. A stat correction can make the two differ for a moment.",
+  };
+}
+
+/** Beside the stage: these scores are ours, not ESPN's. */
+function CountTag({ lineup }: { readonly lineup: LineupOut }): JSX.Element | null {
+  const ours = ourCount(lineup);
+  if (ours === null) return null;
+  return (
+    <span class="otl-counted" data-our-count>
+      <span aria-hidden="true">{ours.words}</span>
+      <span class="ot-sr">{ours.said}</span>
+    </span>
+  );
+}
+
+/** At the top of "About these numbers": whose count the scores are, and on a phone, where the
+ * stage tag only says how old ESPN's scores are, the sentence for that (issue #1716). */
 export function ScoresNote({ lineup }: { readonly lineup: LineupOut | null }): JSX.Element | null {
   const short = useShort();
-  const old = short && lineup !== null ? oldScores(lineup) : null;
-  return old === null ? null : <p>{old.said}</p>;
+  if (lineup === null) return null;
+  const said = ourCount(lineup)?.said ?? (short ? oldScores(lineup)?.said : undefined);
+  return said === undefined ? null : <p data-scores-note>{said}</p>;
 }
 
 /** What stage the games are at; while they are on, who is ahead, which says that they are. */
@@ -541,6 +620,7 @@ function Head(props: {
         </h2>
       )}
       <StageTag lineup={lineup} stage={stage} held={props.held} />
+      <CountTag lineup={lineup} />
       {props.aside}
       <RoundNote of={playoffs} />
     </div>
@@ -574,8 +654,8 @@ export function MatchupCard(props: {
   const gap = stage === "final" ? "" : gapLine(lineup, changes);
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
-  const { moved, shown, held } = useMoved(lineup, bar, stage, props.kept === true);
-  const left = leftLine(lineup, moved !== null);
+  const { moved, shown, held, looks } = useMoved(lineup, bar, stage, props.kept === true);
+  const left = leftLine(lineup, moved !== null, useShort());
   return (
     <section
       class="ots-card otl-match"
@@ -604,6 +684,7 @@ export function MatchupCard(props: {
         held={held}
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={shown} />}
+      <ChanceLine looks={looks} small={props.small} startSaid={shown !== null} />
       {standing !== null && <p class="otl-standing">{standing}</p>}
       {left !== "" && (
         // Names take the card's width, with the link under them.

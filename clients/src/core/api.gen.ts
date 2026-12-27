@@ -520,6 +520,22 @@ export interface DraftsOut {
   readonly draftReminders: boolean;
 }
 
+export interface DropChoiceOut {
+  readonly gain: number | null;
+  readonly pages: boolean;
+  readonly player: WaiverPlayer;
+  readonly reason: string | null;
+}
+
+export interface DropChoicesAnswer {
+  readonly add: WaiverPlayer;
+  readonly choices: readonly DropChoiceOut[];
+  readonly projectionsAt: string | null;
+  readonly reasons: readonly string[];
+  readonly week: number;
+  readonly weeks: number;
+}
+
 export interface DropRegretOut {
   readonly player: string;
   readonly points: number;
@@ -728,6 +744,26 @@ export interface FramesApplied {
   readonly lines: number;
   readonly missing: readonly number[];
   readonly picks: number;
+}
+
+export interface FreePlayerOut {
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly ahead: number;
+  readonly clearsFloor: boolean | null;
+  readonly drop: WaiverPlayer | null;
+  readonly gain: number | null;
+  readonly player: WaiverPlayer;
+  readonly thisWeek: number;
+  readonly toIr: WaiverPlayer | null;
+}
+
+export interface FreePlayersAnswer {
+  readonly players: readonly FreePlayerOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K" | "DEF" | null;
+  readonly positions: readonly ("QB" | "RB" | "WR" | "TE" | "K" | "DEF")[];
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: number;
 }
 
 export interface GameOut {
@@ -1074,12 +1110,15 @@ export interface LineupKnockedOut {
  */
 export interface LineupLiveOut {
   readonly asOf: string | null;
+  readonly countedSince?: string;
   readonly ended: boolean;
   readonly known: boolean;
   readonly left: number;
   readonly leftNames?: readonly LineupNameOut[];
+  readonly minutesLeft?: number;
   readonly opponentLeft: number | null;
   readonly opponentLeftNames?: readonly LineupNameOut[];
+  readonly opponentMinutesLeft?: number;
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;

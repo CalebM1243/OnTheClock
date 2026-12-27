@@ -38,7 +38,18 @@ interface Seen {
    * no `theirs` when their score was not known. */
   readonly points?: Readonly<Record<string, number>>;
   readonly theirs?: number;
+  /** The later looks of the day, oldest first (see {@link looksToday}). */
+  readonly looks?: readonly Look[];
 }
+
+/** One look at the page: when, and the chance it showed. */
+export type Look = readonly [at: number, chance: number];
+/** Looks closer together than this are one look. */
+export const LOOK_EVERY_MS = 25_000;
+/** Longer than this between two looks, and nobody was looking: the line breaks there. */
+export const AWAY_MS = 10 * 60 * 1000;
+/** The most looks kept for a day; past it the older half is thinned. */
+export const MOST_LOOKS = 240;
 
 /** Who moved it most: your best scorer since then when it went up, their team when down. */
 export interface Scorer {
@@ -129,6 +140,57 @@ function scorerSince(seen: Seen, lineup: LineupOut, up: boolean): Scorer | null 
   return best === undefined || best.by < WORTH_NAMING ? null : best;
 }
 
+const whoseId = ({ platform, leagueId, username }: Whose, lineup: LineupOut): string =>
+  [platform, leagueId, username ?? "", lineup.teamId ?? lineup.team].join("|");
+
+const shown = (chance: number): number => Math.round(chance * 100);
+
+const isLook = (value: unknown): value is Look =>
+  Array.isArray(value) && typeof value[0] === "number" && typeof value[1] === "number";
+
+/** `looks` with one more at `at`. A look right after the last one is the same look, and a
+ * chance that hasn't moved since the look before stretches the last one instead of adding
+ * to the list, so a quiet hour costs two looks and not a hundred. */
+export function withLook(looks: readonly Look[], at: number, chance: number): readonly Look[] {
+  const last = looks.at(-1);
+  const before = looks.at(-2);
+  if (last === undefined) return [[at, chance]];
+  if (at - last[0] < LOOK_EVERY_MS) return looks;
+  const flat =
+    before !== undefined &&
+    at - last[0] < AWAY_MS &&
+    shown(last[1]) === shown(chance) &&
+    shown(before[1]) === shown(chance);
+  const next: Look[] = [...(flat ? looks.slice(0, -1) : looks), [at, chance]];
+  if (next.length <= MOST_LOOKS) return next;
+  // Every other look of the older half goes; the first look and the newer half stay whole.
+  const half = Math.floor(next.length / 2);
+  return next.filter((_, index) => index === 0 || index >= half || index % 2 === 0);
+}
+
+/** Every look at the chance today, oldest first, with this one added when the answer is
+ * `fresh` and `chance` is known. Nothing before {@link movedSince} has kept a first look, or
+ * for another week. Hours when nobody looked have no looks: nothing is made up for them. */
+export function looksToday(
+  whose: Whose | null,
+  lineup: LineupOut,
+  chance: number | null,
+  now = Date.now(),
+  fresh = true,
+): readonly Look[] {
+  if (whose === null) return [];
+  const id = whoseId(whose, lineup);
+  const all = seenToday(whose.storage, dayOf(now));
+  const first = all[id];
+  if (first === undefined || first.week !== lineup.week) return [];
+  const kept = Array.isArray(first.looks) ? first.looks.filter(isLook) : [];
+  const looks: readonly Look[] = [[first.at, first.chance], ...kept];
+  if (chance === null || !fresh) return looks;
+  const next = withLook(looks, now, chance);
+  if (next !== looks) keep(whose.storage, { ...all, [id]: { ...first, looks: next.slice(1) } });
+  return next;
+}
+
 /** The move from today's first look to `chance`, keeping it as that first look when there
  * is none yet. */
 export function movedSince(
@@ -139,8 +201,8 @@ export function movedSince(
   fresh = true,
 ): Moved | null {
   if (whose === null) return null;
-  const { storage, platform, leagueId, username } = whose;
-  const id = [platform, leagueId, username ?? "", lineup.teamId ?? lineup.team].join("|");
+  const { storage } = whose;
+  const id = whoseId(whose, lineup);
   const day = dayOf(now);
   const all = seenToday(storage, day);
   const first = all[id];
