@@ -2,8 +2,9 @@
  * "Best free players" on Waivers: the league's free players to browse, a few of each
  * position or the best of one, each with his points this week and what adding him would do
  * for the person's team (the Waivers page's own gain and drop, from `/free`). It is read
- * once the card comes into view, and again for each position asked for. Under a player
- * someone would have to go for, "Drop someone else" prices every other drop.
+ * with the page, so the page's height is settled once its answers are in, and again for
+ * each position asked for. Under a player someone would have to go for, "Drop someone
+ * else" prices every other drop.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -87,33 +88,14 @@ function Row(props: {
   );
 }
 
-/** Whether the card has come near the screen: until then nothing is asked for. A browser
- * without the observer asks at once. */
-function useSeen(card: { readonly current: HTMLElement | null }): boolean {
-  const [seen, setSeen] = useState(typeof IntersectionObserver !== "function");
-  useEffect(() => {
-    const element = card.current;
-    if (seen || element === null) return;
-    const watch = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
-      },
-      { rootMargin: "300px" },
-    );
-    watch.observe(element);
-    return () => watch.disconnect();
-  }, [seen, card]);
-  return seen;
-}
-
 /** Each position's answer, read once per position and kept while the card stands. */
-function useFree(asking: Asking, position: FreePosition | null, seen: boolean) {
+function useFree(asking: Asking, position: FreePosition | null) {
   const [reads, setReads] = useState<ReadonlyMap<string, FreeRead>>(new Map());
   const [attempt, setAttempt] = useState(0);
   const key = position ?? ALL;
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    if (!seen || asked.current.has(key)) return;
+    if (asked.current.has(key)) return;
     asked.current.add(key);
     let live = true;
     void loadFree(asking, position).then((read) => {
@@ -124,7 +106,7 @@ function useFree(asking: Asking, position: FreePosition | null, seen: boolean) {
       live = false;
     };
     // The league is the card's `key`: another league is another card.
-  }, [seen, key, attempt]);
+  }, [key, attempt]);
   const again = (): void => {
     asked.current.delete(key);
     setReads((before) => {
@@ -151,15 +133,13 @@ export function FreePlayers(
     readonly suggested?: ReadonlySet<string>;
   },
 ): JSX.Element {
-  const card = useRef<HTMLElement>(null);
-  const seen = useSeen(card);
   const [position, setPosition] = useState<FreePosition | null>(null);
-  const { read, first, again } = useFree(props, position, seen);
+  const { read, first, again } = useFree(props, position);
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
   return (
-    <section ref={card} class="ots-card otl-free" aria-labelledby="otl-free-title">
+    <section class="ots-card otl-free" aria-labelledby="otl-free-title">
       <h2 id="otl-free-title">Best free players</h2>
-      <div class="otl-free-tabs" role="group" aria-label="Position" data-noswipe>
+      <div class="otl-free-tabs" role="group" aria-label="Position">
         {tabs.map((tab) => (
           <button
             key={tab ?? ALL}

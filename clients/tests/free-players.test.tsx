@@ -64,28 +64,12 @@ type Reply = ReturnType<typeof reply>;
 
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
-/** A browser where the card is in view as soon as it is watched. */
-function inView(): void {
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      constructor(private readonly seen: (entries: { isIntersecting: boolean }[]) => void) {}
-      observe(): void {
-        this.seen([{ isIntersecting: true }]);
-      }
-      disconnect(): void {}
-    },
-  );
-}
-
 /** The card with a server that answers by address; unknown addresses fail. */
 function card(
   replies: Record<string, Reply | Promise<Reply>>,
   platform: "sleeper" | "espn" = "sleeper",
   suggested?: ReadonlySet<string>,
-  watched = false,
 ) {
-  if (!watched) inView();
   const asked: string[] = [];
   const fetch = ((url: string) => {
     asked.push(url);
@@ -216,15 +200,7 @@ describe("the line over the list", () => {
 });
 
 describe("the card", () => {
-  it("asks at once where the browser can't tell what is in view", async () => {
-    vi.stubGlobal("IntersectionObserver", undefined);
-    const view = card({ "/free?user=Me_1": reply(200, answer()) }, "sleeper", undefined, true);
-    await settled();
-    expect(view.asked).toHaveLength(1);
-    expect(view.rows()).toHaveLength(1);
-  });
-
-  it("asks for a few of each position once it is in view", async () => {
+  it("asks for a few of each position with the page, wherever the card stands", async () => {
     const view = card({ "/free?user=Me_1": reply(200, answer()) });
     expect(view.getByText("Reading the free players…")).toBeTruthy();
     await settled();
@@ -234,33 +210,6 @@ describe("the card", () => {
     expect(view.rows()[0]).toContain("9.4");
     expect(view.rows()[0]).toContain("pts this week");
     expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("asks nothing until the card comes near the screen", async () => {
-    let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined;
-    const disconnect = vi.fn();
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        constructor(callback: typeof seen) {
-          seen = callback;
-        }
-        observe(): void {}
-        disconnect = disconnect;
-      },
-    );
-    const view = card({ "/free?user=Me_1": reply(200, answer()) }, "sleeper", undefined, true);
-    await settled();
-    expect(view.asked).toEqual([]);
-    seen?.([{ isIntersecting: false }]);
-    await settled();
-    expect(view.asked).toEqual([]);
-    seen?.([{ isIntersecting: true }]);
-    await settled();
-    await settled();
-    expect(view.asked).toHaveLength(1);
-    expect(disconnect).toHaveBeenCalled();
-    expect(view.rows()).toHaveLength(1);
   });
 
   it("asks for a position when its button is pressed, once", async () => {
