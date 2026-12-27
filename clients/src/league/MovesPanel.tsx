@@ -19,7 +19,8 @@ import type { PanelProps } from "./Waivers";
 export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft" | "regret" | "luck";
+    readonly as:
+      "moves" | "managers" | "recap" | "whatif" | "draft" | "regret" | "luck" | "standings";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;

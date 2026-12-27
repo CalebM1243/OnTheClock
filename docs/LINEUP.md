@@ -186,6 +186,18 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   100%, 0% or even. It is the device's own memory, like #1506: another device has its own
   line, and the server keeps nothing. The Lineup tab's small card keeps the looks and
   draws no line.
+* **What a player did** (Sleeper leagues). A row on Lineup, This week and Both lineups says
+  what its player has done once his game has started: "19 car, 104 yds, 1 TD · 3 rec, 23
+  yds", "22/31 pass, 248 yds, 2 TD", "2/2 FG, 3/3 XP", "10 pts allowed, 3 sacks, 1 takeaway". The
+  sentence is the player view's (`waivers/player_games.py`, `stat_line(short=True)`: no
+  targets and no snaps on a row), made from Sleeper's week stats, which move during games
+  (checked on 27 Dec 2026). `lineups/stat_lines.py` reads that feed once for the whole
+  server, however many pages are open, and keeps it 30 seconds. A read that fails or takes
+  over 3 seconds shows the last good one for up to 3 minutes, then no sentence; the
+  scores and the advice never wait for it and never use it. It is asked only once
+  somebody in the matchup has points. Both lineups on a phone shows the first part only
+  (two columns share the width). ESPN and Yahoo rows have none: their reads carry no
+  stats. Switch: `stat_lines` in `features.py`.
 * With fewer than 6 players left on both sides together, a bell curve is poor, so the
   matchup is worked out from each player's own score curve on a fine grid. Nothing is
   drawn at random: equal players give equal odds, so luck can't suggest a swap.

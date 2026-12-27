@@ -73,6 +73,11 @@ export const ANALYZER_CSS = `
 .ots-frame .otl-verdict .otl-fig-num { font-size: var(--ot-text-display); }
 .otl-change { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
 .otl-change-total { color: var(--ot-muted); font-size: var(--ot-text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.otl-their-loss { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-1); padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.ots-card .otl-their-loss p { margin: 0; }
+.otl-their-loss:has(.otl-loss-find) { padding-bottom: var(--ot-space-1); }
+.otl-loss-find { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.otl-loss-find:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
 .otl-send h3 { font-size: var(--ot-text-md); }
