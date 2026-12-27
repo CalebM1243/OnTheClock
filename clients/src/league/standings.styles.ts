@@ -9,4 +9,18 @@ export const STANDINGS_CSS = `
 .otl-stand-pts { display: flex; flex-wrap: wrap; gap: 0 .7em; font-variant-numeric: tabular-nums; }
 .otl-stand-pts span { white-space: nowrap; }
 .otl-stand .otl-meter { max-width: 14rem; }
+/* A row that opens: the button is the line, the players come under it. */
+.otl-stand > li[data-opens] { display: block; padding: 0; }
+.ots-frame .otl-stand-row { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 60px; padding: 10px 0; box-sizing: border-box; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ots-frame .otl-stand-row:hover { background: color-mix(in srgb, var(--ot-text) 5%, transparent); }
+.otl-stand-row > svg { flex: none; color: var(--ot-muted); transition: transform var(--ot-fast); }
+.otl-stand-row[aria-expanded="true"] > svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .otl-stand-row > svg { transition: none; } }
+.otl-stand-roster { padding: 0 0 var(--ot-space-3) calc(max(24px, 1.1 * var(--ot-text-lg)) + var(--ot-space-3)); animation: ot-in var(--ot-fast) ease-out; }
+.otl-stand-players { margin: 0; padding: 0; list-style: none; }
+.otl-stand-players li { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 52px; padding: 6px 0; box-sizing: border-box; border-top: 1px solid var(--ot-line); }
+.otl-stand-who { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.otl-stand-ir { padding: 0 6px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); }
+.otl-stand-wait { margin: 0; padding: var(--ot-space-2) 0; color: var(--ot-text-2); }
+.otl-stand-roster .otl-note { margin-top: var(--ot-space-2); }
 `;

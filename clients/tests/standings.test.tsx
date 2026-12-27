@@ -1,8 +1,10 @@
 /** The Standings page under More: records in the order of the race. */
-import { cleanup, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LuckOut } from "../src/core/api.gen";
+import type { LuckOut, TradeLeagueOut } from "../src/core/api.gen";
+import type { LeagueFetch } from "../src/league/load";
+import { rosterOrder } from "../src/league/TeamRoster";
 import { gamesBehind, StandingsPanel, standingsOrder } from "../src/league/Standings";
 
 afterEach(cleanup);
@@ -96,5 +98,117 @@ describe("the Standings page", () => {
     render(<StandingsPanel luck={null} label={label} platform="sleeper" />);
     expect(screen.queryByRole("list")).toBeNull();
     expect(document.body.textContent).toMatch(/matchups|games/i);
+  });
+});
+
+const player = (id: string, name: string, rosPoints: number, unrated = false) => ({
+  playerId: id,
+  name,
+  position: "RB",
+  team: "KC",
+  injury: null,
+  rosPoints,
+  ...(unrated ? { unrated } : {}),
+});
+
+const LEAGUE: TradeLeagueOut = {
+  deadlineAt: null,
+  deadlineWeek: null,
+  keepsPlayers: false,
+  maxPlayers: 4,
+  projectionsAt: null,
+  week: 5,
+  weeklySource: "Sleeper",
+  weeksCounted: 9,
+  teams: [
+    {
+      teamId: "3",
+      label: "Team 3",
+      mine: false,
+      record: "2-2",
+      tendency: null,
+      reserve: ["b"],
+      players: [
+        player("a", "Al Low", 80),
+        player("b", "Bo High", 140),
+        player("c", "Cy Kick", 0, true),
+      ],
+    },
+    {
+      teamId: "2",
+      label: "Team 2",
+      mine: true,
+      record: "4-0",
+      tendency: null,
+      reserve: [],
+      players: [],
+    },
+  ],
+};
+
+function asking(...replies: readonly { status: number; body: unknown }[]) {
+  let n = 0;
+  const fetch = vi.fn<LeagueFetch>(() => {
+    const reply = replies[Math.min(n++, replies.length - 1)]!;
+    return Promise.resolve({ status: reply.status, json: () => Promise.resolve(reply.body) });
+  });
+  return {
+    fetch,
+    serverUrl: "https://x.test",
+    token: "league-token-0123456789",
+    platform: "sleeper" as const,
+    leagueId: "77",
+    username: "me",
+  };
+}
+
+describe("a team's players, under its row", () => {
+  it("orders them best first, those we don't rate last", () => {
+    expect(rosterOrder(LEAGUE.teams[0]!).map((p) => p.name)).toEqual([
+      "Bo High",
+      "Al Low",
+      "Cy Kick",
+    ]);
+  });
+
+  it("opens under the row that is tapped, asking for the rosters once", async () => {
+    const ask = asking({ status: 200, body: LEAGUE });
+    render(<StandingsPanel luck={LUCK} label={label} asking={ask} />);
+    expect(ask.fetch).not.toHaveBeenCalled();
+    const row = screen.getByRole("button", { name: /Team 3/ });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    const players = await screen.findByRole("list", { name: "Team 3's players" });
+    const rows = within(players)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent.replace(/\s+/g, " ").trim());
+    expect(rows[0]).toContain("Bo High");
+    expect(rows[0]).toContain("Reserve");
+    expect(rows[0]).toContain("140 pts");
+    expect(rows[2]).toContain("Cy Kick");
+    expect(rows[2]).toContain("not rated");
+    expect(screen.getByText(/Points expected over the next 9 weeks/)).toBeTruthy();
+    expect(String(ask.fetch.mock.calls[0]?.[0])).toContain("/leagues/77/trade-league?user=me");
+    // A second team reads the same answer; closing takes the players away.
+    fireEvent.click(screen.getByRole("button", { name: /Team 2/ }));
+    expect(await screen.findByText("No players to show for Team 2.")).toBeTruthy();
+    expect(ask.fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(row);
+    expect(screen.queryByRole("list", { name: "Team 3's players" })).toBeNull();
+  });
+
+  it("offers to try again when the rosters can't be read", async () => {
+    const ask = asking({ status: 500, body: {} }, { status: 200, body: LEAGUE });
+    render(<StandingsPanel luck={LUCK} label={label} asking={ask} />);
+    fireEvent.click(screen.getByRole("button", { name: /Team 3/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Try again/ }));
+    expect(await screen.findByRole("list", { name: "Team 3's players" })).toBeTruthy();
+  });
+
+  it("leaves the rows as they were where there is nothing to ask", () => {
+    render(<StandingsPanel luck={LUCK} label={label} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.body.textContent).not.toContain("Tap a team");
   });
 });
