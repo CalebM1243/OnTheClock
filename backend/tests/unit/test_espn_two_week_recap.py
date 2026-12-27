@@ -12,12 +12,14 @@ from fastapi import HTTPException
 from ontheclock.api.story import TWO_WEEK_RECAP, WeekStory, choose
 from ontheclock.api.transactions import _grade, _Graded
 from ontheclock.story.facts import GameFacts, StoryBook
+from ontheclock.story.last_week import LastWeek, last_week_of
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
     espn_input,
     espn_schedule,
     espn_story_schedule,
 )
+from ontheclock.waivers.matchup import Game, WeekLines
 
 SEMI, FINAL = (15, 16), (17, 18)
 SPANS = {**{str(w): [w] for w in range(1, 15)}, "15": list(SEMI), "16": list(FINAL)}
@@ -180,3 +182,28 @@ async def test_longer_matchups_still_have_no_recap(spans: dict[str, list[int]]) 
         choose(graded.card, None)
     assert (said.value.status_code, said.value.detail) == (409, TWO_WEEK_RECAP)
     assert TWO_WEEK_RECAP.startswith("The recap covers one week")
+
+
+@pytest.mark.parametrize(
+    ("totals", "expected"),
+    [(None, (203.1, 143.1, True)), ({(15, 4): 250.0}, (203.1, 250.0, False))],
+    ids=["from the weeks", "ESPN's own total"],
+)
+async def test_how_last_week_ended_counts_both_weeks(
+    totals: dict[tuple[int, int], float] | None, expected: tuple[float, float, bool]
+) -> None:
+    card = (await _graded(_snapshot(last_week=16, totals=totals))).card
+    assert card.story is not None
+    kickoff = datetime(2025, 12, 25, tzinfo=UTC)
+    coming = WeekLines({"KC": Game(None, None, True, kickoff)}, kickoff)
+    found = last_week_of(
+        card.story,
+        16,
+        1,
+        long_matchups=card.long_matchups,
+        played=None,
+        coming=coming,
+        read_at=None,
+    )
+    assert isinstance(found, LastWeek)
+    assert (found.points, found.opponent_points, found.won) == expected

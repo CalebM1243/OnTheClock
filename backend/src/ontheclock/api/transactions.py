@@ -795,6 +795,8 @@ async def _grade(
         regret=regret,
         story=story,
     )
+    if told is not None:  # "how last week ended" adds up both weeks of a long matchup
+        card = dataclasses.replace(card, long_matchups=told.long_matchups)
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
         snapshot.season,
