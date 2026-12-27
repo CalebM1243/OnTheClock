@@ -2,7 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FrontPage } from "../src/dashboard/front/FrontPage";
-import { isStranger, peekHref, peekOf } from "../src/dashboard/front/stranger";
+import {
+  isStranger,
+  peekHash,
+  peekHref,
+  peekLeagueOf,
+  peekOf,
+} from "../src/dashboard/front/stranger";
 import { keptName, Peek, typedProblem } from "../src/dashboard/front/Peek";
 import { PeekCard } from "../src/dashboard/front/peek-card";
 import * as words from "../src/dashboard/front/peek-words";
@@ -77,7 +83,7 @@ describe("See your league", () => {
     expect(await screen.findByRole("heading", { name: "Your season so far" })).toBeTruthy();
     expect(screen.getByText("Test League")).toBeTruthy();
     expect(await screen.findByText("2nd of 4")).toBeTruthy();
-    expect(screen.getByText("2-2-1")).toBeTruthy();
+    expect(screen.getAllByText("2-2-1").length).toBeTruthy();
     expect(screen.getByText("525.0 points, the most in the league.")).toBeTruthy();
     expect(
       screen.getByText(/Against every team, every week: 11-3-1, the best in the league\./),
@@ -290,6 +296,130 @@ describe("See your league", () => {
     );
     expect(screen.getByLabelText(words.PEEK_LABEL)).toHaveProperty("value", "me_myself");
     expect(await screen.findByText("2nd of 4")).toBeTruthy();
+  });
+
+  it("lists every team's schedule luck, and shows the season of the team tapped", async () => {
+    box(world());
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    const table = screen.getByRole("region", { name: words.LUCK_TITLE });
+    const rows = within(table).getAllByRole("button");
+    expect(rows).toHaveLength(4);
+    const mine = rows.filter((row) => row.getAttribute("aria-current") === "true");
+    expect(mine.map((row) => row.textContent)).toEqual([expect.stringContaining("My Team")]);
+    expect(mine[0]?.textContent).toContain("2-2-1");
+    expect(mine[0]?.textContent).toContain("−1.3");
+    // A leaguemate who opened a shared link taps their own team: the card is theirs.
+    fireEvent.click(within(table).getByRole("button", { name: /^third: / }));
+    expect(await screen.findByText("1st of 4")).toBeTruthy();
+    expect(screen.queryByText("2nd of 4")).toBeNull();
+    const now = within(screen.getByRole("region", { name: words.LUCK_TITLE })).getAllByRole(
+      "button",
+    );
+    expect(
+      now.filter((row) => row.getAttribute("aria-current") === "true").map((r) => r.textContent),
+    ).toEqual([expect.stringContaining("third")]);
+  });
+
+  it("goes back to the visitor's own team when another league is chosen", async () => {
+    const other = "444444444444444444";
+    const made = world({
+      [`/user/${ME}/leagues/nfl/2026`]: [league(), league({ league_id: other, name: "Two" })],
+    });
+    for (const [path, answer] of Object.entries(made.routes))
+      if (path.startsWith(`/league/${LEAGUE}/`)) made.routes[path.replace(LEAGUE, other)] = answer;
+    box(made);
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    fireEvent.click(screen.getByRole("button", { name: /^third: / }));
+    await screen.findByText("1st of 4");
+    fireEvent.click(screen.getByRole("button", { name: "Two" }));
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+  });
+
+  it("opens on the league a shared link names, when the name has it", async () => {
+    const other = "444444444444444444";
+    const made = world({
+      [`/user/${ME}/leagues/nfl/2026`]: [
+        league(),
+        league({ league_id: other, name: "Second League", status: "pre_draft" }),
+      ],
+    });
+    const load = (): Promise<typeof PeekCard> =>
+      Promise.resolve((props) => <PeekCard {...props} fetch={made.fetch} />);
+    render(<Peek store={new Store()} first="me_myself" firstLeague={other} load={load} />);
+    expect(await screen.findByRole("heading", { name: "Your draft" })).toBeTruthy();
+    expect(made.asked).not.toContain(`/league/${LEAGUE}/rosters`);
+    cleanup();
+    // A league the name does not have: their first league, as without a link.
+    render(<Peek store={new Store()} first="me_myself" firstLeague="555" load={load} />);
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+  });
+
+  it("writes and reads the shared link's address", () => {
+    expect(peekHash("me_myself", LEAGUE)).toBe(`#peek=me_myself&league=${LEAGUE}`);
+    expect(peekOf(`#peek=me_myself&league=${LEAGUE}`)).toBe("me_myself");
+    expect(peekLeagueOf(`#peek=me_myself&league=${LEAGUE}`)).toBe(LEAGUE);
+    expect(peekLeagueOf("#peek=me_myself")).toBe("");
+    expect(peekLeagueOf("#peek=me_myself&league=<script>")).toBe("");
+    expect(peekLeagueOf(`#league=${LEAGUE}`)).toBe("");
+  });
+
+  describe("sharing", () => {
+    const link = `${location.origin}${location.pathname}#peek=me_myself&league=${LEAGUE}`;
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      history.replaceState(null, "", location.pathname);
+    });
+
+    async function shown(): Promise<HTMLElement> {
+      box(world());
+      ask("me_myself");
+      await screen.findByText("2nd of 4");
+      return screen.getByRole("button", { name: words.SHARE_BUTTON });
+    }
+
+    it("copies a link to this league where there is no share sheet, and says so", async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      fireEvent.click(await shown());
+      expect(await screen.findByText(words.SHARE_COPIED)).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(link);
+      // The page's own address is that link now, so a reload shows the same card.
+      expect(location.hash).toBe(`#peek=me_myself&league=${LEAGUE}`);
+    });
+
+    it("uses the phone's share sheet where there is one, and says nothing when it is closed", async () => {
+      const closed = Object.assign(new Error("closed"), { name: "AbortError" });
+      const share = vi.fn(() => Promise.reject(closed));
+      const writeText = vi.fn();
+      vi.stubGlobal("navigator", { share, clipboard: { writeText } });
+      fireEvent.click(await shown());
+      await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+      expect(share).toHaveBeenCalledWith({ text: words.shareText("Test League"), url: link });
+      expect(writeText).not.toHaveBeenCalled();
+      expect(screen.queryByText(words.SHARE_FAILED)).toBeNull();
+      expect(screen.queryByText(words.SHARE_COPIED)).toBeNull();
+    });
+
+    it("says so when the link cannot be copied", async () => {
+      vi.stubGlobal("navigator", {
+        clipboard: { writeText: () => Promise.reject(new Error("not allowed")) },
+      });
+      fireEvent.click(await shown());
+      expect(await screen.findByText(words.SHARE_FAILED)).toBeTruthy();
+    });
+
+    it("offers no link for the sample league, or before a league shows", async () => {
+      box(world({ [`/league/${LEAGUE}/rosters`]: 503 }));
+      ask("me_myself");
+      await screen.findByRole("alert");
+      expect(screen.queryByRole("button", { name: words.SHARE_BUTTON })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: words.PEEK_SAMPLE }));
+      await screen.findByText(words.PEEK_SAMPLE_NOTE);
+      expect(screen.queryByRole("button", { name: words.SHARE_BUTTON })).toBeNull();
+      expect(screen.getByRole("region", { name: words.LUCK_TITLE })).toBeTruthy();
+    });
   });
 
   it("ignores a handed-over name that cannot be a username", () => {
