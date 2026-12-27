@@ -72,13 +72,16 @@ def test_the_pages_own_drop_is_marked_and_is_the_first() -> None:
     assert answer.choices[0].gain == pytest.approx(page.gain)
 
 
-def test_equal_gains_stand_by_name() -> None:
-    points = {**POINTS, "q2": 0.0, "r3": 0.0}
+def test_among_equal_gains_the_pages_drop_is_first_then_names() -> None:
+    points = {**POINTS, "q2": 0.0, "r3": 0.0, "w2": 0.0}
     ctx = _context(ROSTER, ["rfree"], points=points)
     answer = _same_as_swap(ctx)
-    first, second = answer.choices[:2]
-    assert first.gain == pytest.approx(second.gain)
-    assert [first.player.player_id, second.player.player_id] == ["q2", "r3"]
+    top = answer.choices[:3]
+    assert top[0].gain == pytest.approx(top[1].gain) == pytest.approx(top[2].gain)
+    assert top[0].pages
+    rest = [choice.player.name for choice in top[1:]]
+    assert rest == sorted(rest)
+    assert not any(choice.pages for choice in answer.choices[1:])
 
 
 def test_a_locked_starter_says_why_and_stands_last() -> None:

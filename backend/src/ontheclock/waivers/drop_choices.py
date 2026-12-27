@@ -17,7 +17,8 @@ from ontheclock.waivers.rules import over_limit
 from ontheclock.waivers.swap import Context, Swap, _drop_reasons, _known, _value, swap
 
 GAIN_STEP = 0.05
-"""Gains closer than this rank as equal (they print the same): the name then decides."""
+"""Gains closer than this rank as equal (they print the same): the page's own drop, then
+the name, decides."""
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,8 @@ class DropChoices:
     reasons: tuple[str, ...]
     """Why there are no choices at all (the player can't be added to this team)."""
     choices: tuple[DropChoice, ...]
-    """Everyone on the roster: who costs least to drop first, those who can't go last."""
+    """Everyone on the roster: who costs least to drop first (the page's own drop before its
+    equals), those who can't go last."""
 
 
 def _limit_reason(add: LivePlayer, over: int) -> str:
@@ -50,10 +52,12 @@ def _limit_reason(add: LivePlayer, over: int) -> str:
     )
 
 
-def _order(choice: DropChoice) -> tuple[int, float, str, str]:
+def _order(choice: DropChoice) -> tuple[int, float, bool, str, str]:
+    """Who costs least first; among equals the page's own drop, then by name."""
+    name = (choice.player.name, choice.player.player_id)
     if choice.gain is None:
-        return (1, 0.0, choice.player.name, choice.player.player_id)
-    return (0, -round(choice.gain / GAIN_STEP), choice.player.name, choice.player.player_id)
+        return (1, 0.0, False, *name)
+    return (0, -round(choice.gain / GAIN_STEP), not choice.pages, *name)
 
 
 def drop_choices(ctx: Context, add: LivePlayer) -> DropChoices:

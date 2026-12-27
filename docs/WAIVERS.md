@@ -2043,6 +2043,14 @@ code gave before the split.
   moves the page names. The roster's worth and the free agents' level are read once per
   list (`_Pricer`), not once per player as `Helper.add_value` does, so a list of 25
   answers in about 0.2 seconds; the helper itself is untouched.
+- `GET .../leagues/{id}/drops?user=&add=` (Sleeper) and `.../drops?add=` (ESPN): what adding
+  one free player is worth with each player of the roster dropped in turn, for "Drop someone
+  else" under a player of that card (`waivers/drop_choices.py`). Each line is the swap
+  answer's own gain for that add and that drop (a test holds the two together); the page's
+  own drop is marked (`pages`) and stands first among equal gains; a player who can't go
+  (locked, worth keeping, a position limit, one we can't value) has no gain and says why
+  (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
+  the free list it is priced on a thread in the caller's turn.
 - `GET .../leagues/{id}/players/{playerId}?user=` (Sleeper) and `.../players/{playerId}` (ESPN):
   what the player view shows (`api/player.py`). `ahead` is the answer above, `restPoints` its weeks
   after this one, and `games` and `season` are this season's weeks so far in the league's scoring
