@@ -84,6 +84,14 @@ class OddsSwingOut(DomainModel):
     """Playoff odds after ``week`` minus after the week before (a fraction)."""
 
 
+class OddsGameOut(DomainModel):
+    week: int
+    team: int
+    opponent: int
+    chance: float
+    """Chance that ``team`` wins this game (a fraction)."""
+
+
 class BracketTeamOut(DomainModel):
     team: int
     title: float
@@ -164,6 +172,11 @@ class PlayoffOdds(DomainModel):
     read_at: datetime
     bracket: BracketOut | None = None
     """Once the playoffs have started: who is still in and the chance of each at the title."""
+    ahead: list[OddsGameOut] = Field(default_factory=list)
+    """Each team's regular-season games still to play. A bye has no entry, and a week whose
+    pairings aren't known has none at all."""
+    median_game: bool = False
+    """Each week also holds a game against the league's median score (not in ``ahead``)."""
 
     @classmethod
     def of(cls, report: OddsReport, mine: int | None) -> PlayoffOdds:
@@ -181,6 +194,13 @@ class PlayoffOdds(DomainModel):
             team_names={str(k): v for k, v in report.team_names.items()},
             read_at=report.read_at,
             bracket=None if report.bracket is None else BracketOut.of(report.bracket),
+            ahead=[
+                OddsGameOut(
+                    week=g.week, team=g.team, opponent=g.opponent, chance=round(g.chance, 2)
+                )
+                for g in report.ahead
+            ],
+            median_game=report.median_game,
         )
 
 
