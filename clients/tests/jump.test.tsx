@@ -35,7 +35,7 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(16);
+    expect(league.length).toBe(17);
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
@@ -86,7 +86,8 @@ describe("finding a place", () => {
   });
 
   it("finds a place by the other words people use for it", () => {
-    expect(names("standings")).toEqual(["Power rankings"]);
+    expect(names("standings")).toEqual(["Standings"]);
+    expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
     expect(names("mock")).toEqual(["Practice"]);
     expect(names("start sit")).toEqual(["Lineup"]);
