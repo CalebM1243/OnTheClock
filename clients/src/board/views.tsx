@@ -18,6 +18,7 @@ import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
+import { standingOf } from "./standing";
 import { DraftSpotContext, OrderChoice, OrderWords, PickLine, useOrder } from "./DraftOrder";
 import {
   changeText,
@@ -644,6 +645,7 @@ export function boardFacts(
   board: BoardOut,
   write: () => void,
   auction: Auction | null = null,
+  picks: readonly Pick[] = NO_PICKS,
 ): Facts {
   const ahead = board.players.filter(
     (p) => p.position === player.position && p.valueRank < player.valueRank,
@@ -660,6 +662,27 @@ export function boardFacts(
       ...pickTile(player, board, move, auction),
     ],
     ways: [{ label: "Write a note", run: write }],
+    standing: () =>
+      standingOf(player, board.players, {
+        teams: board.teams,
+        auction: auction !== null,
+        picks,
+      }),
+    open: (playerId) => {
+      const other = board.players.find((p) => p.playerId === playerId);
+      if (other === undefined) return null;
+      // His note is written on his own row, where the list has drawn one.
+      const edit = document
+        .querySelector(`.ot-tap[data-player="${playerId.replace(/["\\]/g, "")}"]`)
+        ?.closest("li")
+        ?.querySelector<HTMLButtonElement>(".otb-edit");
+      const writeHis = (): void => {
+        if (edit?.getAttribute("aria-expanded") !== "true") edit?.click();
+        setTimeout(() => document.getElementById(noteFieldId(playerId))?.focus(), 0);
+      };
+      const facts = boardFacts(other, board, writeHis, auction, picks);
+      return { ...other, facts: edit ? facts : { ...facts, ways: [] } };
+    },
   };
 }
 
@@ -752,6 +775,7 @@ export function PlayerRow(props: {
   const [editing, setEditing] = useState(false);
   const kept = useContext(KeptContext).has(bareId(player.playerId));
   const auction = useContext(AuctionContext);
+  const picks = useContext(DraftSpotContext)?.picks;
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
   const write = (): void => {
@@ -771,7 +795,7 @@ export function PlayerRow(props: {
         {player.valueRank}
       </span>
       <Tap
-        player={{ ...player, facts: boardFacts(player, board, write, auction) }}
+        player={{ ...player, facts: boardFacts(player, board, write, auction, picks) }}
         alone={editing}
         pic={<PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />}
       />
