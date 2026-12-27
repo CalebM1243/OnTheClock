@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
-import { launchBrowser } from "./browser.mjs";
+import { engineName, launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -249,8 +249,9 @@ async function draftOrder(browser, base) {
         );
         await page.reload();
         await page.locator(".otb-row").first().waitFor();
-        const cdp = await context.newCDPSession(page);
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        // Only Chromium can slow the processor down; WebKit is timed at full speed.
+        const slow = engineName() === "chromium" ? await context.newCDPSession(page) : null;
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 4 });
         const took = await page.evaluate(
             () =>
                 new Promise((done) => {
@@ -264,9 +265,12 @@ async function draftOrder(browser, base) {
                     );
                 }),
         );
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
         // 200 ms is the aim on a person's phone; a shared test runner gets room.
-        check(took < 600, `draft order: drawn in ${Math.round(took)} ms at 4x slower`);
+        check(
+            took < 600,
+            `draft order: drawn in ${Math.round(took)} ms${slow ? " at 4x slower" : ""}`,
+        );
         await page.reload();
         const line = page.getByRole("heading", { name: "Your pick 1.05 5th overall" });
         await line.waitFor();
