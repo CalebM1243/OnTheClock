@@ -470,6 +470,8 @@ describe("buildView: what can be missing or wrong", () => {
       "past drafts are still being read",
       "2 drafted players aren't on our list.",
     ]);
+    const one = { ...state, report: { ...report, unknownPlayersDrafted: 1 } };
+    expect(buildView(one, 7, NOW).odds.notes).toContain("1 drafted player isn't on our list.");
   });
 
   it("says when the account's autopick marks are waiting for a place", () => {
