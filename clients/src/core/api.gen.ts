@@ -2725,6 +2725,7 @@ export interface TransactionCard {
   readonly profiles: readonly ManagerProfileOut[];
   readonly readAt: string | null;
   readonly regret: RegretOut | null;
+  readonly season?: number;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
   readonly tradesClosed?: boolean;

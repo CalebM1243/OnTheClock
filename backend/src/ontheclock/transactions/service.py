@@ -296,6 +296,7 @@ class TransactionService:
             regret=regret,
             story=story,
             extras=extras,
+            season=int(season),
         )
         return replace(
             card,
