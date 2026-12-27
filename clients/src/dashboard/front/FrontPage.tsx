@@ -374,6 +374,8 @@ export function FrontPage(props: {
   readonly onKey: (key: string) => void;
   /** Where "See your league" keeps the name it found (the browser's own store). */
   readonly store?: TextStore;
+  /** A Sleeper name in the address whose league is shown at once. */
+  readonly peek?: string | undefined;
 }): JSX.Element {
   const { account } = props;
   const googleOffered = account === null || account.google;
@@ -391,7 +393,7 @@ export function FrontPage(props: {
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
-        <Peek store={props.store ?? browserStore()}>
+        <Peek store={props.store ?? browserStore()} first={props.peek}>
           <SignIn googleOffered={googleOffered} words={words} />
         </Peek>
         <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} free />
@@ -449,6 +451,7 @@ export function Front(props: {
   readonly probe?: () => Promise<AccountProbe | null>;
   readonly onSignedIn: () => void;
   readonly onKey: (key: string) => void;
+  readonly peek?: string | undefined;
 }): JSX.Element {
   const [account, setAccount] = useState<AccountProbe | null>(null);
   const ask = props.probe ?? probeAccount;
@@ -470,6 +473,7 @@ export function Front(props: {
       phone={props.phone ?? onPhone()}
       picture={props.picture}
       onKey={props.onKey}
+      peek={props.peek}
     />
   );
 }

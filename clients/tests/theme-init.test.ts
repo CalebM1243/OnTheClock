@@ -153,6 +153,11 @@ describe("theme-init.js", () => {
     expect(known({ "ontheclock.theme.v1": "dark" })).toBe(false);
     expect(known({ [SIGNED_IN_NOTE]: "" })).toBe(false);
     expect(known({ "someone-elses-key": "1" }, "?from=reddit")).toBe(false);
+    // Sent from the League page to see a league without an account: the front page's visit,
+    // whatever that page left behind, so neither the mark nor the draft page's code.
+    expect(known({ "ontheclock.league.sleeperUser": "me" }, "?peek=me")).toBe(false);
+    expect(asked).toEqual([]);
+    expect(known({ "ontheclock.league.sleeperUser": "me" }, "?peek=")).toBe(true);
   });
 
   it("asks for the draft page's code at once, but never for a stranger", () => {

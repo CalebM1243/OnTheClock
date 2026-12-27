@@ -480,6 +480,27 @@ describe("review fixes", () => {
     expect(await pickList()).toBeTruthy();
   });
 
+  it("offers a signed-out search its league on the front page, without an account", async () => {
+    const store = new Store();
+    store.data.delete("ontheclock.dashboard.v1");
+    view(store, server().fetch);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me_1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await screen.findByLabelText("Access key");
+    const link = screen.getByRole("link", { name: "See your league without one" });
+    expect(link.getAttribute("href")).toBe("/app/?peek=me_1");
+  });
+
+  it("makes no such offer to someone with a key that was refused", async () => {
+    const store = new Store();
+    store.data.set("ontheclock.dashboard.v1", JSON.stringify({ token: "otc_some_other_key" }));
+    view(store, server().fetch);
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me_1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
+    await screen.findByLabelText("Access key");
+    expect(screen.queryByRole("link", { name: "See your league without one" })).toBeNull();
+  });
+
   it("shows the list of the username last searched, not a slower earlier answer", async () => {
     const slow = deferred<ReturnType<typeof answer>>();
     let calls = 0;
