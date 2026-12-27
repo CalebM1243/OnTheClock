@@ -96,7 +96,7 @@ describe("OpponentsGate", () => {
       TABS.filter((t) => t.needsOpponents)
         .map((t) => t.id)
         .sort(),
-    ).toEqual(["luck", "odds", "power", "rivalries", "trade", "whatif"]);
+    ).toEqual(["luck", "odds", "power", "rivalries", "standings", "trade", "whatif"]);
   });
 });
 

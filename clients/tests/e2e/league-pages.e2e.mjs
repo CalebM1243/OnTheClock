@@ -48,6 +48,7 @@ const TABS = [
     ["whatif", "What if", null],
     ["regret", "Lineup regret", "Points left on the bench"],
     ["luck", "Luck", null],
+    ["standings", "Standings", null],
     ["recap", "Season recap", null],
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
