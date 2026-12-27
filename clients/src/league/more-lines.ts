@@ -9,6 +9,8 @@ import type {
 } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
 import type { Lines } from "./more-facts";
+import { record } from "./Luck";
+import { standingsOrder } from "./Standings";
 import { chanceWords, curveOf } from "./oddsChart";
 import { overall, recordText, versus } from "./rivalry";
 
@@ -56,10 +58,20 @@ export function cardLines(card: TransactionCard): Lines {
   const luck = card.luck?.teams.find((t) => t.team === mine)?.luck;
   const regret = card.regret?.teams.find((t) => t.team === mine)?.regret;
   return {
+    standings: standingsLine(card),
     luck: luck === undefined ? null : luckLine(luck),
     regret:
       regret === undefined || regret < 0.05 ? null : `${regret.toFixed(1)} pts left on the bench`,
   };
+}
+
+/** "You're 2nd, 3-0". */
+function standingsLine(card: TransactionCard): string | null {
+  const teams = standingsOrder(card.luck?.teams ?? []);
+  const place = teams.findIndex((team) => team.team === card.mine);
+  const own = teams[place];
+  if (own === undefined) return null;
+  return `You're ${ordinal(place + 1)}, ${record(own.wins, own.losses, own.ties)}`;
 }
 
 function luckLine(luck: number): string {

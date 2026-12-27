@@ -32,6 +32,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "The race",
     items: [
+      { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
       {
         ...more("odds"),
         about: "Who makes the playoffs, who wins the title.",
@@ -43,12 +44,12 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Who got wins they didn't earn, and who got robbed.",
         icon: "clover",
       },
-      { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
     ],
   },
   {
     title: "Looking back",
     items: [
+      { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
       {
         ...more("story"),
         about: "Every game, awards, and text for the group chat.",

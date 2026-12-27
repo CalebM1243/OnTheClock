@@ -17,6 +17,7 @@ LEAGUE_TABS = (
     "lineup",
     "waivers",
     "trade",
+    "standings",
     "odds",
     "power",
     "luck",
