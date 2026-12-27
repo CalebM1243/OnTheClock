@@ -26,7 +26,7 @@ writeFileSync(join(site, "index.html"), "");
 
 const PLAYERS = 260;
 const boardPlayer = (n) => ({
-    playerId: `${n}`,
+    playerId: `sleeper:${n}`,
     name: `Player Number${n}`,
     position: ["QB", "RB", "WR", "TE"][n % 4],
     team: "KC",
@@ -182,6 +182,54 @@ async function desktop(browser, base) {
     }
 }
 
+/** A star on a row: one tap, still there after a reload, under My notes; no name is cut
+ * off and nothing scrolls sideways at any width. */
+async function starred(browser, base, width) {
+    const size = { viewport: { width, height: 844 } };
+    const touch = width < 760 ? { hasTouch: true, isMobile: true } : {};
+    const notes = new Map();
+    const { context, page } = await open(browser, base, { ...size, ...touch });
+    try {
+        await page.route("**/api/v1/board/notes", (route) =>
+            route.fulfill(json([...notes.values()])),
+        );
+        await page.route("**/api/v1/board/notes/*", (route) => {
+            const playerId = decodeURIComponent(route.request().url().split("/").at(-1));
+            const saved = { ...route.request().postDataJSON(), playerId, updatedAt: "x" };
+            notes.set(playerId, saved);
+            return route.fulfill(json(saved));
+        });
+        await page.reload();
+        const star = page.getByRole("button", { name: "Player Number1 on my list", exact: true });
+        const box = await star.boundingBox();
+        check(box.width >= 44 && box.height >= 44, `${width}: the star is 44 px to touch`);
+        const pencil = await page.locator(".otb-edit").first().isVisible();
+        check(pencil === width >= 1000, `${width}: the pencil is ${pencil ? "" : "not "}drawn`);
+        const saved = page.waitForResponse("**/api/v1/board/notes/*");
+        await star.click();
+        await saved;
+        await page.reload();
+        await page.locator('.otc-star[aria-pressed="true"]').waitFor();
+        check((await star.getAttribute("aria-pressed")) === "true", `${width}: still starred`);
+        await page.getByRole("button", { name: "My notes", exact: true }).click();
+        await star.waitFor();
+        check((await page.locator(".otb-row").count()) === 1, `${width}: he is in My notes`);
+        await page.getByRole("button", { name: "Tiers", exact: true }).click();
+        const fit = await page.evaluate(() => {
+            const names = [...globalThis.document.querySelectorAll(".otb-row .otb-name")];
+            const root = globalThis.document.documentElement;
+            return {
+                cut: names.filter((n) => n.scrollWidth > n.clientWidth + 1).length,
+                wide: root.scrollWidth - root.clientWidth,
+            };
+        });
+        check(fit.cut === 0, `${width}: no name is cut off (${fit.cut})`);
+        check(fit.wide <= 0, `${width}: no sideways scroll (${fit.wide} px)`);
+    } finally {
+        await context.close();
+    }
+}
+
 async function main() {
     const server = await serve(site);
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -189,6 +237,7 @@ async function main() {
     try {
         await phone(browser, base);
         await desktop(browser, base);
+        for (const width of [320, 390, 1280]) await starred(browser, base, width);
     } finally {
         await browser.close();
         server.close();
