@@ -73,18 +73,29 @@ function Ranked(props: {
   );
 }
 
-/** Before the first kickoff, and for an ESPN league, what the scores are. */
-function Notes(props: { readonly around: AroundOut; readonly now: number }): JSX.Element {
+/** Before the first kickoff, and for an ESPN league, what the scores are. Over the row of
+ * cards in a few words: This week on a phone holds little small print. */
+function Notes(props: {
+  readonly around: AroundOut;
+  readonly now: number;
+  readonly brief: boolean;
+}): JSX.Element {
   const asOf = props.around.asOf ?? null;
+  const age = asOf === null ? "" : ageText(asOf, props.now);
   return (
     <>
       {props.around.before && (
-        <p class="otl-note">How this week's games are projected, with the lineups set now.</p>
+        <p class="otl-note">
+          {props.brief
+            ? "Projected from current lineups."
+            : "How this week's games are projected, with the lineups set now."}
+        </p>
       )}
       {asOf !== null && (
         <p class="otl-note">
-          As of {ageText(asOf, props.now).replace(" old", " ago")}, when your league was last read
-          on ESPN.
+          {props.brief
+            ? `${age.charAt(0).toUpperCase()}${age.slice(1)}.`
+            : `As of ${age.replace(" old", " ago")}, when your league was last read on ESPN.`}
         </p>
       )}
     </>
@@ -125,10 +136,11 @@ export function AroundLeague(props: {
 }): JSX.Element {
   const { around } = props;
   const mine = props.mine ? Number(props.mine) : null;
-  const notes = <Notes around={around} now={props.now} />;
   const scores = <Scores around={around} mine={mine} />;
   const tiles = tilesOf(around, mine);
   // Nothing but who is off (or my own game): not worth standing open.
+  const brief = tiles.length > 0 && props.short === true;
+  const notes = <Notes around={around} now={props.now} brief={brief} />;
   if (tiles.length === 0) {
     return (
       <details class="ots-card otl-otherscores">

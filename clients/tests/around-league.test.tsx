@@ -238,7 +238,7 @@ describe("the row of score cards on a phone", () => {
     const page = strip({ games: [], ranked, asOf: "2026-12-27T19:00:00Z" });
     expect(tiles(page)).toEqual([["1 Top 90.0"], ["2 Me 80.5"], ["3 Low –"]]);
     expect(page.querySelector('[data-behind="true"]')).toBeNull();
-    expect(words(page.querySelector(".otl-note"))).toContain("As of 2 h ago");
+    expect(words(page.querySelector(".otl-note"))).toContain("2 h old.");
     press(/Low/);
     expect(focused()).toBe("3");
     // Beside games, a team with no known opponent has a card and no place.

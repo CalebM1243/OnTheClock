@@ -387,7 +387,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-tile-side { display: flex; align-items: center; gap: 6px; min-height: 32px; }
 .otl-tile .ots-team { --d: 22px; }
 .otl-tile-place { flex: none; min-width: 1.2em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
-.otl-tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; font-size: var(--ot-text-sm); line-height: 1.2; }
+.otl-tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.2; }
 .otl-tile-pts { flex: none; font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-tile-side[data-behind="true"] :is(.otl-tile-name, .otl-tile-pts) { color: var(--ot-muted); }
 .otl-tile-side[data-won="true"] .otl-tile-name { font-weight: 600; }
