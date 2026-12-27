@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
-import { launchBrowser } from "./browser.mjs";
+import { engineName, launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -244,6 +244,58 @@ async function starred(browser, base, width) {
     }
 }
 
+/** "In draft order": the person's picks stand between the rows, the choice is kept over a
+ * reload, and it is drawn fast on a slow phone. */
+async function draftOrder(browser, base) {
+    const { context, page } = await open(browser, base, {
+        ...PHONE,
+        viewport: { width: 320, height: 700 },
+    });
+    try {
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "typed" }, teams: 12, slot: 5 }),
+            ),
+        );
+        await page.reload();
+        await page.locator(".otb-row").first().waitFor();
+        // Only Chromium can slow the processor down; WebKit is timed at full speed.
+        const slow = engineName() === "chromium" ? await context.newCDPSession(page) : null;
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        const took = await page.evaluate(
+            () =>
+                new Promise((done) => {
+                    const button = [...globalThis.document.querySelectorAll("button")].find(
+                        (b) => b.textContent === "In draft order",
+                    );
+                    const from = globalThis.performance.now();
+                    button.click();
+                    globalThis.requestAnimationFrame(() =>
+                        globalThis.setTimeout(() => done(globalThis.performance.now() - from)),
+                    );
+                }),
+        );
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        // 200 ms is the aim on a person's phone; a shared test runner gets room.
+        check(
+            took < 600,
+            `draft order: drawn in ${Math.round(took)} ms${slow ? " at 4x slower" : ""}`,
+        );
+        await page.reload();
+        const line = page.getByRole("heading", { name: "Your pick 1.05 5th overall" });
+        await line.waitFor();
+        check(true, "draft order: the choice is kept, with the first pick marked");
+        const wide = await page.evaluate(() => {
+            const root = globalThis.document.documentElement;
+            return root.scrollWidth - root.clientWidth;
+        });
+        check(wide <= 0, `draft order: no sideways scroll at 320 px (${wide} px)`);
+    } finally {
+        await context.close();
+    }
+}
+
 async function main() {
     const server = await serve(site);
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -251,6 +303,7 @@ async function main() {
     try {
         await phone(browser, base);
         await desktop(browser, base);
+        await draftOrder(browser, base);
         for (const width of [320, 360, 390, 1280]) await starred(browser, base, width);
     } finally {
         await browser.close();

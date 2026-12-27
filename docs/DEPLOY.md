@@ -341,7 +341,9 @@ or rolls back opens a `deploy-alert` issue, which GitHub emails
 
 1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
    at or after the merged commit (`deploy/deploy_target.py`). It waits (an hour at
-   most) while the merged commit's checks run, and deploys nothing if one failed. When
+   most) while the merged commit's checks run, and deploys nothing if one failed. A commit
+   with a cancelled check is never deployed itself, but while newer commits are still
+   being checked the run waits for one of those instead of failing. When
    merges come faster than the checks run, each run still deploys the newest ready
    commit, so the server never falls more than one round of checks behind (before
    12-16 each run left it to the next, and production sat on one commit for over an
