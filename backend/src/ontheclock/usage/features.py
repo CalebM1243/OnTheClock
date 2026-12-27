@@ -149,6 +149,8 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         Feature.PREP_BOARD,
         "GET /board",
         "GET /board/notes",
+        "GET /board/notes/order",
+        "PUT /board/notes/order",
         "PUT /board/notes/{player_id}",
         "DELETE /board/notes/{player_id}",
     ),

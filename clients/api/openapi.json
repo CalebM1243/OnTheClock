@@ -1432,6 +1432,40 @@
     "title": "BoardPlayer",
     "type": "object"
    },
+   "BracketGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "a": {
+      "$ref": "#/components/schemas/BracketSideOut"
+     },
+     "b": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BracketSideOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "title": "BracketGameOut",
+    "type": "object"
+   },
    "BracketOut": {
     "additionalProperties": false,
     "description": "Who is still in once the playoffs have started, and each team's chance at the title\nfrom where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their\nmeaning: the chances after each regular-season week).",
@@ -1467,9 +1501,21 @@
       "title": "Readat",
       "type": "string"
      },
+     "reseed": {
+      "default": false,
+      "title": "Reseed",
+      "type": "boolean"
+     },
      "round": {
       "title": "Round",
       "type": "string"
+     },
+     "rounds": {
+      "items": {
+       "$ref": "#/components/schemas/BracketRoundOut"
+      },
+      "title": "Rounds",
+      "type": "array"
      },
      "teams": {
       "items": {
@@ -1502,6 +1548,104 @@
      "teams"
     ],
     "title": "BracketOut",
+    "type": "object"
+   },
+   "BracketRoundOut": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "default": false,
+      "title": "Current",
+      "type": "boolean"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/BracketGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     },
+     "weeksPlayed": {
+      "default": 0,
+      "title": "Weeksplayed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "weeks",
+     "games"
+    ],
+    "title": "BracketRoundOut",
+    "type": "object"
+   },
+   "BracketSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "chance": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chance"
+     },
+     "either": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Either",
+      "type": "array"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "title": "BracketSideOut",
     "type": "object"
    },
    "BracketTeamOut": {
@@ -7289,6 +7433,25 @@
      "kind"
     ],
     "title": "LineupUpsideOut",
+    "type": "object"
+   },
+   "ListOrder": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "type": "string"
+      },
+      "maxItems": 400,
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players"
+    ],
+    "title": "ListOrder",
     "type": "object"
    },
    "LiveDraft": {
@@ -18657,6 +18820,68 @@
      }
     },
     "summary": "List Notes",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes/order": {
+   "get": {
+    "description": "The order of the caller's list; empty when none was set.",
+    "operationId": "get_order_api_v1_board_notes_order_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Order",
+    "tags": [
+     "board"
+    ]
+   },
+   "put": {
+    "description": "Replace the order of the caller's list.",
+    "operationId": "put_order_api_v1_board_notes_order_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ListOrder"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Order",
     "tags": [
      "board"
     ]

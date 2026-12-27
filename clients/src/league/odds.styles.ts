@@ -57,6 +57,8 @@ export const ODDS_CSS = `
 .ots-frame .otl-odds-table th[scope="row"] { position: sticky; left: 0; min-width: 84px; max-width: 132px; background: var(--ot-surface); text-align: left; white-space: normal; overflow-wrap: break-word; }
 .otl-odds-table thead th:first-child { box-sizing: border-box; position: sticky; left: 0; background: var(--ot-surface); }
 .otl-bk { margin-top: var(--ot-space-4); }
+.ots-card .otl-bk-title { margin: var(--ot-space-5) 0 0; font-size: var(--ot-text-md); }
+.ots-card .otl-bk-title + .otl-bk { margin-top: var(--ot-space-2); }
 .otl-bk-list + .otl-bk-out { margin-top: var(--ot-space-3); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
 .otl-bk-out { margin: 0 0 var(--ot-space-2); padding: 0; list-style: none; }
 .otl-bk-out { color: var(--ot-text-2); overflow-wrap: anywhere; }
