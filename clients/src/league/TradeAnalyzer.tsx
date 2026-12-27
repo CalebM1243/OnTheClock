@@ -516,7 +516,7 @@ function AnalyzerCards(props: {
         </button>
       )}
       {props.picked !== null && (
-        <div class="otl-analyze-bar">
+        <div class="otl-analyze-bar otl-picking">
           <p class="otl-picked">{props.picked}</p>
           <button
             type="button"

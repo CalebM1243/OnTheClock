@@ -12,20 +12,13 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { rememberBoardPath } from "../core/early";
-import type { BoardOut, BoardPlayer, NoteOut, SheetSettings } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, SheetSettings } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import {
-  TOO_MANY,
-  boardPath,
-  loadBoard,
-  loadNotes,
-  saveNote,
-  type BoardFetch,
-  type Format,
-  type Result,
-} from "./load";
+import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard } from "./model";
+import { useNotes, type NotesState } from "./use-notes";
+import { StarContext } from "../ui/tags";
 import { NotesView } from "./NotesView";
 import {
   AuctionContext,
@@ -63,9 +56,6 @@ export interface BoardAppProps {
   /** Waits this long (ms); tests pass a quick one. */
   readonly wait?: (ms: number) => Promise<void>;
 }
-
-/** How long a load waits after a 429 before it goes on. */
-const RATE_WAIT_MS = 65_000;
 
 type View = "tiers" | "gaps" | "movers" | "notes";
 /** The page's views, in the order of their buttons. */
@@ -291,22 +281,24 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         )}
         <KeptNotes keeping={keeping} />
         {auction !== null && shown !== "tiers" && <PriceLine words={auction.words} />}
-        <AuctionContext.Provider value={auction}>
-          <KeptContext.Provider value={kept}>
-            <RookiesContext.Provider value={rookies}>
-              <Body
-                board={listed}
-                view={shown}
-                twoQb={lineupOf(setup.slots) === "2qb"}
-                dynasty={sourceIsDynasty(storage, setup.source)}
-                notes={notes}
-                onKey={useKey}
-                onSeeNotes={() => setView("notes")}
-                onRetry={() => setAttempt((n) => n + 1)}
-              />
-            </RookiesContext.Provider>
-          </KeptContext.Provider>
-        </AuctionContext.Provider>
+        <StarContext.Provider value={notes.star}>
+          <AuctionContext.Provider value={auction}>
+            <KeptContext.Provider value={kept}>
+              <RookiesContext.Provider value={rookies}>
+                <Body
+                  board={listed}
+                  view={shown}
+                  twoQb={lineupOf(setup.slots) === "2qb"}
+                  dynasty={sourceIsDynasty(storage, setup.source)}
+                  notes={notes}
+                  onKey={useKey}
+                  onSeeNotes={() => setView("notes")}
+                  onRetry={() => setAttempt((n) => n + 1)}
+                />
+              </RookiesContext.Provider>
+            </KeptContext.Provider>
+          </AuctionContext.Provider>
+        </StarContext.Provider>
         <SiteFooter />
       </PlayerOpener>
     </div>
@@ -346,86 +338,6 @@ function PoolLine(props: {
       </button>
     </p>
   );
-}
-
-interface NotesState extends NoteActions {
-  readonly problem: string;
-}
-
-/** The person's notes: read once per key, saved one at a time. A failed save keeps
- * what was there and says why. */
-function useNotes(props: BoardAppProps, token: string, attempt: number): NotesState {
-  const { serverUrl, fetch } = props;
-  const [byId, setById] = useState<ReadonlyMap<string, NoteOut>>(new Map());
-  const [problem, setProblem] = useState("");
-  const [readFailed, setReadFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void loadNotes(fetch, serverUrl, token).then((result) => {
-      if (!live) return;
-      setReadFailed(result.kind !== "ok");
-      if (result.kind !== "ok") return;
-      setById(new Map(result.value.map((n) => [n.playerId, n])));
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
-  const save: NoteActions["save"] = async (playerId, tag, note) => {
-    const result = await saveNote(fetch, serverUrl, token, playerId, tag, note);
-    if (result.kind !== "ok") {
-      setProblem(result.kind === "problem" ? result.message : "Your access key is needed.");
-      return false;
-    }
-    setProblem("");
-    setById((old) => {
-      const next = new Map(old);
-      if (result.value === null) next.delete(playerId);
-      else next.set(playerId, result.value);
-      return next;
-    });
-    return true;
-  };
-  const readAll: NoteActions["readAll"] = async () => {
-    const result = await loadNotes(fetch, serverUrl, token);
-    setReadFailed(result.kind !== "ok");
-    if (result.kind !== "ok") return null;
-    const all = new Map(result.value.map((n) => [n.playerId, n]));
-    setById(all);
-    return all;
-  };
-  const restore: NoteActions["restore"] = async (list, onWait) => {
-    const wait = props.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-    let done = 0;
-    for (const n of list) {
-      let result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
-      // The server takes about 240 requests a minute from one address: wait, then go on.
-      for (
-        let tries = 0;
-        tries < 3 && result.kind === "problem" && result.message === TOO_MANY;
-        tries++
-      ) {
-        onWait?.();
-        await wait(RATE_WAIT_MS);
-        result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
-      }
-      if (result.kind !== "ok")
-        return {
-          done,
-          failed: result.kind === "problem" ? result.message : "Your access key is needed.",
-        };
-      const saved = result.value;
-      setById((old) => {
-        const next = new Map(old);
-        if (saved === null) next.delete(n.playerId);
-        else next.set(n.playerId, saved);
-        return next;
-      });
-      done += 1;
-    }
-    return { done, failed: null };
-  };
-  return { byId, save, readFailed, readAll, restore, problem };
 }
 
 function Body(props: {

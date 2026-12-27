@@ -60,7 +60,7 @@ export function notesFileText(
 }
 
 export function notesFileName(savedAt: Date): string {
-  return `ontheclock-draft-notes-${savedAt.toISOString().slice(0, 10)}.json`;
+  return `handcuff-draft-notes-${savedAt.toISOString().slice(0, 10)}.json`;
 }
 
 const DAY_MS = 86_400_000;

@@ -54,6 +54,8 @@ const ODDS: Odds = {
   ],
   swings: [{ team: 2, week: 2, change: -0.3 }],
   bracket: null,
+  ahead: [],
+  medianGame: false,
 };
 
 class Store implements TextStore {
@@ -753,5 +755,97 @@ describe("your chance once the playoffs have started", () => {
     await screen.findByText("You won the title");
     expect(screen.queryByText(/Lineups can still change/)).toBeNull();
     expect(screen.getByText("Team 3: out in the final")).toBeTruthy();
+  });
+});
+
+describe("the games left (issue #1928)", () => {
+  const game = (week: number, team: number, opponent: number, chance: number) => [
+    { week, team, opponent, chance },
+    { week, team: opponent, opponent: team, chance: Math.round((1 - chance) * 100) / 100 },
+  ];
+  // Weeks 1 to 3 are played of 6: week 4 is this week, week 6's schedule is unknown.
+  const LEFT: Odds = {
+    ...ODDS,
+    regularWeeks: 6,
+    teamNames: { "1": "Little Lambs", "3": "Gurus" },
+    ahead: [
+      ...game(4, 2, 1, 0.3),
+      ...game(4, 3, 4, 0.5),
+      ...game(5, 2, 3, 0.62),
+      ...game(5, 1, 4, 0.8),
+    ],
+  };
+  const view = (odds: unknown, storage: TextStore = new Store()) =>
+    render(
+      <PlayoffOdds
+        serverUrl="https://x.test"
+        fetch={() => Promise.resolve(answer(200, odds))}
+        token={TOKEN}
+        platform="sleeper"
+        storage={storage}
+        leagueId={LEAGUE}
+        username="a"
+      />,
+    );
+  const card = () => screen.getByRole("heading", { name: /^Games left/ }).closest("section")!;
+  const rows = () => [...card().querySelectorAll("li")].map((li) => li.textContent ?? "");
+
+  it("lists your weeks with the opponent and the chance, under a line of expected wins", async () => {
+    view(LEFT);
+    await screen.findByRole("heading", { name: "Games left" });
+    expect(card().querySelector("p")?.textContent).toBe("2 games left, about 0.9 wins expected.");
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0]).toContain("Little Lambs");
+    expect(rows()[1]).toContain("Gurus");
+    expect(rows()[1]).toContain("62%");
+    expect(card().querySelector<HTMLElement>(".otl-meter > span")?.style.width).toBe("62.0%");
+    expect(card().textContent).toContain("Not counted: week 6, because the schedule");
+  });
+
+  it("gives this week's game no figure, and a link to This week", async () => {
+    view(LEFT);
+    await screen.findByRole("heading", { name: "Games left" });
+    const first = card().querySelector("li")!;
+    expect(first.textContent).not.toContain("%");
+    expect(first.querySelector(".otl-meter")).toBeNull();
+    expect(first.querySelector("a")?.getAttribute("href")).toBe("#week");
+    expect(card().querySelectorAll("a")).toHaveLength(1);
+  });
+
+  it("follows the team picker, and says whose games they are", async () => {
+    view(LEFT);
+    await screen.findByRole("heading", { name: "Games left" });
+    fireEvent.click(screen.getByRole("button", { name: /^Gurus/ }));
+    expect(card().querySelector("h2")?.textContent).toBe("Games left for Gurus");
+    expect(rows()[1]).toContain("Team 2 (you)");
+    expect(rows()[1]).toContain("38%");
+    // another team's chance is not painted as yours
+    expect(card().querySelector(".otl-meter")?.hasAttribute("data-mine")).toBe(false);
+  });
+
+  it("asks you to pick a team first where none is yours, then shows its games", async () => {
+    view({ ...LEFT, mine: null });
+    await screen.findByText("Playoff chances, week by week");
+    expect(screen.queryByRole("heading", { name: /^Games left/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Little Lambs/ }));
+    expect(card().querySelector("h2")?.textContent).toBe("Games left for Little Lambs");
+  });
+
+  it("shows a week the team sits out, and says games against teams with a median game", async () => {
+    view({ ...LEFT, medianGame: true, ahead: [...game(4, 2, 1, 0.3), ...game(5, 1, 3, 0.5)] });
+    await screen.findByRole("heading", { name: "Games left" });
+    expect(card().querySelector("p")?.textContent).toBe(
+      "1 game against teams left, about 0.3 wins expected.",
+    );
+    expect(rows()[1]).toContain("No game this week");
+  });
+
+  it.each([
+    ["the season is over", { ...LEFT, ahead: [] }],
+    ["an older kept answer has no list", { ...LEFT, ahead: undefined, medianGame: undefined }],
+  ])("draws no card when %s", async (_why, odds) => {
+    view(odds);
+    await screen.findByText("Playoff chances, week by week");
+    expect(screen.queryByRole("heading", { name: /^Games left/ })).toBeNull();
   });
 });

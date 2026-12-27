@@ -9,6 +9,7 @@
  * `--ot-u` so the panel's text follows the phone's text size setting (#1018).
  */
 import { PLAYER_PIC_CSS } from "./player-pic.styles";
+import { STAR_CSS } from "./star.styles";
 
 export const PANEL_CSS = `
 .otc, .otc-pill {
@@ -384,11 +385,11 @@ export const PANEL_CSS = `
    one line on the Advice tab. */
 .otc-starred { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .otc-starred > .otc-player { flex: 1 1 auto; }
-.otc-star { flex: none; display: grid; place-items: center; width: 36px; height: 40px; margin-right: -6px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
-.otc-star svg { fill: none; }
+${STAR_CSS}
+.otc-star { width: 36px; height: 40px; margin-right: -6px; border-radius: 10px; color: var(--muted); }
 .otc-star:hover { color: var(--text); }
 .otc-star[aria-pressed="true"] { color: var(--accent-text); }
-.otc-star[aria-pressed="true"] svg, .otc-find-mine[aria-pressed="true"] svg, .otc-mine-label svg { fill: currentColor; }
+.otc-find-mine[aria-pressed="true"] svg, .otc-mine-label svg { fill: currentColor; }
 .otc-star[data-failed="true"] { color: var(--bad); }
 /* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
 @container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
