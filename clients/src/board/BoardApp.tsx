@@ -60,11 +60,12 @@ export interface BoardAppProps {
 }
 
 type View = "tiers" | "gaps" | "movers" | "notes";
-/** The page's views, in the order of their buttons. */
+/** The page's views, in the order of their buttons. One word or two each, so all four are in
+sight on a phone; each view's own headings say the rest. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
-  { id: "gaps", label: "Bargains & overpriced" },
-  { id: "movers", label: "Moving up & down" },
+  { id: "gaps", label: "Bargains" },
+  { id: "movers", label: "Movers" },
   { id: "notes", label: "My notes" },
 ];
 

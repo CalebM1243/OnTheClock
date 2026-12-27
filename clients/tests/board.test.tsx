@@ -298,10 +298,10 @@ describe("BoardApp", () => {
     await screen.findByText("“my guy”");
     expect(puts).toEqual([{ tag: "target", note: "my guy" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     const sleepers = screen.getByRole("region", { name: /Bargains/ });
     expect(within(sleepers).getByText("Player 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
+    fireEvent.click(screen.getByRole("button", { name: "Movers" }));
     expect(
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
@@ -369,7 +369,7 @@ describe("BoardApp", () => {
     await screen.findByText("Overall tiers");
     // Said beside the count, not only in the fold under the list; the other views say it too.
     expect(screen.getByText("· 2026 projections, until 2027's are out")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
+    fireEvent.click(screen.getByRole("button", { name: "Movers" }));
     expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
     expect(screen.getByText("IR, 2026")).toBeTruthy();
@@ -737,7 +737,7 @@ describe("the star on the Board page", () => {
   it("is in every view", async () => {
     const { fetch } = server();
     await open(fetch);
-    for (const name of ["Bargains & overpriced", "Moving up & down"]) {
+    for (const name of ["Bargains", "Movers"]) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(screen.getAllByRole("button", { name: / on my list$/ }).length).toBeGreaterThan(0);
     }
