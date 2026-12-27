@@ -8,12 +8,21 @@ import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
-import { FIRST_TAB, moreRows } from "./tabs";
+import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
+
+type MoreItem = MoreGroup["items"][number];
 
 export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
+
+/** Yahoo is switched off and has no weeks ahead to read, so no row. */
+const shownOn = (
+  platform: TabProps["platform"],
+  items: readonly MoreItem[],
+): readonly MoreItem[] =>
+  platform === "yahoo" ? items.filter((item) => item.page !== "weeks") : items;
 
 export function MoreList(
   props: Parameters<typeof usePlay>[0] &
@@ -39,7 +48,7 @@ export function MoreList(
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>
-            {group.items
+            {shownOn(props.platform, group.items)
               .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
               .map(({ tab, page, about, icon }) => (
                 <li key={tab.id}>

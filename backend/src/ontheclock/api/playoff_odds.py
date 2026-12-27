@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -111,6 +111,34 @@ class BracketTeamOut(DomainModel):
     """The title chance with every hole filled from the bench, when a team still in has one."""
 
 
+class BracketSideOut(DomainModel):
+    team: int | None = None
+    """``None``: not known yet."""
+    seed: int | None = None
+    points: float | None = None
+    """Points scored in this round so far."""
+    chance: float | None = None
+    """Chance to win this game, while it is open in the round being played."""
+    either: list[int] = Field(default_factory=list)
+    """For an unknown side: the two teams whose winner it will be, when known."""
+
+
+class BracketGameOut(DomainModel):
+    a: BracketSideOut
+    b: BracketSideOut | None = None
+    """``None``: a bye."""
+    winner: int | None = None
+
+
+class BracketRoundOut(DomainModel):
+    name: str
+    weeks: list[int]
+    games: list[BracketGameOut]
+    """In bracket order: games ``2k`` and ``2k + 1`` feed game ``k`` of the next round."""
+    weeks_played: int = 0
+    current: bool = False
+
+
 class BracketOut(DomainModel):
     """Who is still in once the playoffs have started, and each team's chance at the title
     from where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their
@@ -129,6 +157,10 @@ class BracketOut(DomainModel):
     note: str | None = None
     """Why the numbers are what they are, when that isn't the usual."""
     caveats: list[str] = Field(default_factory=list)
+    rounds: list[BracketRoundOut] = Field(default_factory=list)
+    """The bracket to draw, first round first."""
+    reseed: bool = False
+    """The best seed left plays the worst each round: later pairings aren't fixed."""
 
     @classmethod
     def of(cls, report: BracketReport) -> BracketOut:
@@ -154,6 +186,8 @@ class BracketOut(DomainModel):
             two_week=report.two_week,
             note=report.note,
             caveats=list(report.caveats),
+            rounds=[BracketRoundOut.model_validate(asdict(r)) for r in report.rounds],
+            reseed=report.reseed,
         )
 
 

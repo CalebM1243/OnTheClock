@@ -8,7 +8,14 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { draftsSeenDone } from "../dashboard/draft-record-store";
 import type { TextStore } from "../dashboard/remembered";
-import { countIsOld, hasSeveral, LEAGUES_ID, myUsername, rememberCount } from "./league-count";
+import {
+  countIsOld,
+  hasSeveral,
+  isAllLeagues,
+  LEAGUES_ID,
+  myUsername,
+  rememberCount,
+} from "./league-count";
 import { espnLeagueNow, type LeagueChoice, type LeagueFetch, type Platform } from "./load";
 import { DRAFTS_KEY, type DraftNote, type KeptDraft } from "./draft-note";
 import { loadAllLeagues } from "./more-loader";
@@ -153,7 +160,7 @@ function pageLeague(
   { storage, view, platform, choice }: Props,
   drafts: readonly KeptDraft[],
 ): Here | null {
-  if (view === LEAGUES_ID) return null;
+  if (isAllLeagues(view)) return null;
   if (platform !== "espn") return { platform, leagueId: choice?.leagueId ?? null };
   const first = drafts.find((d) => d.platform === "espn")?.leagueId ?? null;
   return { platform, leagueId: espnLeagueNow(storage) ?? first };

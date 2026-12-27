@@ -27,6 +27,7 @@ const PAGES = [
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "Standings",
+    "Weeks ahead",
     "Playoff odds",
     "Power rankings",
     "Luck",
@@ -47,6 +48,7 @@ const ANSWERS = {
     "/lineup/matchup": made.bothLineups,
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
+    "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
     "/history": made.history,
     "/playoff-odds": made.playoffOdds,
