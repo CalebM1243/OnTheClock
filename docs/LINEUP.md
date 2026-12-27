@@ -652,6 +652,14 @@ An ESPN league list that fails to load (#1002) is a failure, never "your last ES
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
 
+## The lineup as a picture (#2009)
+
+"Share my lineup", under the lineup's table, draws my starters as one picture
+(`clients/src/share/lineup-card.ts`): the set lineup (`setSeats`, else `best`), each man's
+points marked "expected", "so far" or "scored", and one total. Before the first kickoff the
+total is what is expected; after it, only points already scored are added up. A rival may see
+the picture, so it holds no other team, no league name, no advice and no chance to win.
+
 ## Best ball leagues
 
 Sleeper counts each team's highest scores by itself, so nothing is asked of the person (issue
