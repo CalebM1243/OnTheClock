@@ -24,6 +24,8 @@ const ODDS: Odds = {
   ],
   swings: [],
   bracket: null,
+  ahead: [],
+  medianGame: false,
 };
 const WIDTH = 400;
 const weekAt = (x: number, count: number, width: number): number => weekIn(x, count, width, CHART);

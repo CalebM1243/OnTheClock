@@ -33,6 +33,9 @@ export const ODDS_CSS = `
 .otl-scroll { position: relative; overflow-x: auto; }
 .otl-odds-table th, .otl-odds-table td { white-space: nowrap; }
 .otl-odds-table td.num { text-align: right; }
+.otl-left .otl-meter { max-width: 14rem; }
+.otl-left .otl-place .otl-fig-under { font-family: var(--ot-font); font-weight: 600; }
+.otl-left-now { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: var(--ot-control); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .otl-now { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ot-space-3) var(--ot-space-5); }
 .otl-now-about { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
 .otl-now-num { font-family: var(--ot-font-head); font-size: min(var(--ot-text-big), 16vw); line-height: .9; font-weight: 700; color: var(--ot-text); white-space: nowrap; font-variant-numeric: tabular-nums; }

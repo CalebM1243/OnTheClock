@@ -7848,6 +7848,35 @@
     "title": "NoteOut",
     "type": "object"
    },
+   "OddsGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "chance": {
+      "title": "Chance",
+      "type": "number"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "team",
+     "opponent",
+     "chance"
+    ],
+    "title": "OddsGameOut",
+    "type": "object"
+   },
    "OddsSwingOut": {
     "additionalProperties": false,
     "properties": {
@@ -9196,6 +9225,13 @@
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
+     "ahead": {
+      "items": {
+       "$ref": "#/components/schemas/OddsGameOut"
+      },
+      "title": "Ahead",
+      "type": "array"
+     },
      "bracket": {
       "anyOf": [
        {
@@ -9208,6 +9244,11 @@
      },
      "inSeason": {
       "title": "Inseason",
+      "type": "boolean"
+     },
+     "medianGame": {
+      "default": false,
+      "title": "Mediangame",
       "type": "boolean"
      },
      "mine": {

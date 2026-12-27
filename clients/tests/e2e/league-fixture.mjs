@@ -609,6 +609,26 @@ function luck(extremes, rnd) {
     };
 }
 
+/** Three weeks still to play: every team meets another in each. */
+function gamesAhead(extremes) {
+    return [1, 2, 3].flatMap((later) =>
+        Array.from({ length: TEAMS / 2 }, (_, i) => {
+            const [team, opponent] = [i + 1, ((i + later) % (TEAMS / 2)) + TEAMS / 2 + 1];
+            const chance = extremes && i === 3 ? 1 : 0.35 + i * 0.06;
+            const week = WEEKS + later;
+            return [
+                { week, team, opponent, chance },
+                {
+                    week,
+                    team: opponent,
+                    opponent: team,
+                    chance: Math.round((1 - chance) * 100) / 100,
+                },
+            ];
+        }).flat(),
+    );
+}
+
 /** Playoff and title odds after each week, with the biggest swings. */
 export function playoffOdds(extremes = false) {
     const rnd = random(17);
@@ -635,8 +655,10 @@ export function playoffOdds(extremes = false) {
     return {
         weeks,
         playoffTeams: 6,
-        regularWeeks: WEEKS,
+        regularWeeks: WEEKS + 3,
         inSeason: true,
+        medianGame: extremes,
+        ahead: gamesAhead(extremes),
         mine: 4,
         teamNames: Object.fromEntries(
             (extremes ? LONG_NAMES : NAMES).map((n, i) => [String(i + 1), n]),
@@ -670,6 +692,8 @@ export function playoffOddsInPlayoffs(extremes = false) {
     return {
         ...base,
         inSeason: false,
+        regularWeeks: WEEKS,
+        ahead: [],
         bracket: {
             round: "semifinals",
             week: 16,
