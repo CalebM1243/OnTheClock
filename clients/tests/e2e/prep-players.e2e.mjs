@@ -105,6 +105,17 @@ const PAGES = [
             );
             check(uneven.length === 0, `tier list: rows of one height ${JSON.stringify(uneven)}`);
         },
+        // Before the season the view also places him among his position (#1967).
+        async inside(sheet, problems) {
+            await sheet.locator(".otv-standing .otv-drop-chart").waitFor();
+            const next = sheet.locator(".otv-near button").first();
+            const name = (await next.locator(".otv-near-name").innerText()).split("\n")[0];
+            await next.click();
+            const now = await sheet.locator("h2").innerText();
+            if (!name.startsWith(now)) problems.push(`stepped to ${now}, not ${name}`);
+            const focused = await sheet.evaluate(() => globalThis.document.activeElement?.id);
+            if (focused !== "otv-name") problems.push("his name has no focus");
+        },
         routes: {
             "**/api/v1/board?**": json(BOARD),
             "**/api/v1/board/notes": json([]),
@@ -187,6 +198,7 @@ async function tour(browser, base, spec, device, settings, scheme) {
             await page.screenshot({
                 path: join(SHOTS, `${spec.name}-open-${device}-${scheme}.png`),
             });
+        await spec.inside?.(sheet, problems);
         await page.goBack();
         await sheet.waitFor({ state: "detached" });
         if (!page.url().includes(spec.path)) problems.push("Back left the page");
