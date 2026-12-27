@@ -82,6 +82,17 @@ async function visitor(browser, known) {
 
 const count = (asked, path) => asked.filter((one) => one === path).length;
 
+/** What didn't hold, said together at the end: one run then tells the whole of what an
+ * engine does differently, not only the first thing. */
+const broken = [];
+function claim(ok, what) {
+    if (ok) console.log(`ok: ${what}`);
+    else {
+        console.log(`NOT SO: ${what}`);
+        broken.push(what);
+    }
+}
+
 async function someoneWithAKey(browser, base, asked) {
     const { context, page } = await visitor(browser, true);
     try {
@@ -101,9 +112,12 @@ async function someoneWithAKey(browser, base, asked) {
         for (const path of BAR.filter((one) => one !== "/app/stats/"))
             check(count(asked, path) === 1, `${path} was fetched ahead, once`);
         check(count(asked, "/app/stats/") === 1, "the page a person is on is not fetched again");
-        check(
-            code.every((file) => count(asked, `/app/${file}`) === 1),
-            `the code of the five pages was fetched, each file once (${code.length} files)`,
+        const never = code.filter((file) => count(asked, `/app/${file}`) === 0);
+        const twice = code.filter((file) => count(asked, `/app/${file}`) > 1);
+        claim(never.length === 0, `all the code of the five pages was fetched (${never})`);
+        claim(
+            twice.length === 0,
+            `no file of ${code.length} was fetched twice (${twice.length}: ${twice.slice(0, 6)})`,
         );
 
         for (const [label, path, names] of [
@@ -167,6 +181,7 @@ async function main() {
         server.close();
         clearTimeout(watchdog);
     }
+    check(broken.length === 0, `everything held (${broken.length} did not)`);
     console.log("e2e: passed");
 }
 
