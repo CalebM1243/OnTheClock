@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import json
 from collections.abc import Iterator
 from dataclasses import replace
@@ -36,6 +37,7 @@ from ontheclock.sealing import DataKey
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionsNotReadyError
 from ontheclock.waivers.matchup import Slate
+from tests.unit.push_forms import both_forms
 
 ZONES = [f"Etc/GMT{offset:+d}" for offset in range(-10, 11)]
 """UTC+10 down to UTC-10 (the names' signs are the other way round)."""
@@ -63,6 +65,7 @@ class Fakes:
 
     async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
         if self.outcome is Delivery.SENT:
+            both_forms(payload)
             self.sent.append(json.loads(payload))
         return self.outcome
 
@@ -283,3 +286,8 @@ def test_every_kind_of_message_notes_the_account_as_used(monkeypatch: pytest.Mon
     for part in (loop.drafts, loop.recaps, loop.deadlines):
         assert isinstance(part, (DraftReminders, RecapAlerts, DeadlineAlerts))
         assert part.delivered is loop.delivered
+
+
+def test_a_recap_never_clears_itself() -> None:
+    """It stays until tapped: there is no moment it stops mattering."""
+    assert "until" not in inspect.getsource(RecapAlerts._deliver)

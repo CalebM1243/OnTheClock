@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import re
@@ -1457,6 +1458,9 @@ class AlertLoop:
             title = f"{'Fix' if _to_change(due) else 'Check'} your lineup by {when}"
         lines = _compose(due, await self._names(account), "More in your lineup.")
         tag = f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}"
+        # One thread for one kickoff and the same leagues: a reminder, which names what is
+        # still open of what was told, replaces the message it repeats on the phone.
+        thread = self._thread(first.kickoff, due)
         if first.league.platform == "yahoo":
             # A Yahoo league is sent on its own (:meth:`_apart`), often within the same second
             # as the others: under one tag the phone would keep only the later message.
@@ -1469,9 +1473,20 @@ class AlertLoop:
                 "body": "\n".join(lines),
                 "url": _lineup_link(due),
                 "tag": tag,
+                "thread": thread,
+                **({"replaces": True} if all(item.reminder for item in due) else {}),
             },
             first.kickoff,
         )
+
+    def _thread(self, kickoff: datetime, due: list[_Due]) -> str:
+        """Names the messages about one kickoff and one set of leagues. Another set has
+        another name, so a reminder never takes away lines it doesn't repeat."""
+        leagues = sorted(
+            self.store.tag_of(item.league.platform, item.league.league_id) for item in due
+        )
+        named = hashlib.sha256("+".join(leagues).encode()).hexdigest()[:12]
+        return f"kickoff-{int(kickoff.timestamp())}-{named}"
 
     async def _remember(self, account: int, due: list[_Due], mark: float = 0.0) -> None:
         """Save what is about to be said (``mark``: see :data:`WAIVER_MARK`)."""
@@ -1486,13 +1501,15 @@ class AlertLoop:
         self,
         account: int,
         due: list[_Due],
-        message: dict[str, str],
+        message: dict[str, object],
         until: datetime,
         mark: float = 0.0,
     ) -> None:
-        """Send what was saved as said; it lives on the push service until ``until``.
+        """Send what was saved as said; it lives on the push service until ``until``,
+        and the phone clears it after that.
         When nothing gets through it is left due again."""
-        payload = json.dumps(message, ensure_ascii=False).encode()
+        told = {**message, "until": int(until.timestamp())}
+        payload = json.dumps(told, ensure_ascii=False).encode()
         ttl = max(60, int((until - self.clock()).total_seconds()))
         outcomes = []
         for device in await asyncio.to_thread(self.store.devices, account):
