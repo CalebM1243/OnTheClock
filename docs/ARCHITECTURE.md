@@ -2851,7 +2851,9 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   `X-Frame-Options: DENY` and a same-origin opener/resource policy; API responses
   `Cache-Control: no-store` and a CSP that allows nothing; the dashboard the CSP its
   build was made for (own scripts and connections, inline styles, `data:` images, no
-  framing, no `<base>`), `no-cache` on the page and a year on hashed assets.
+  framing, no `<base>`), a year on hashed assets and `no-cache` on everything else but
+  the five pages of the bottom bar: a browser may keep one of those for five minutes
+  (`PAGE_CACHE`), so a tap on the bar draws the page it fetched ahead without asking first.
 * CI builds the image and runs `deploy/smoke-test.sh` against it, the way Railway runs
   it, on every change to `backend/`, `clients/` or `deploy/`.
 

@@ -94,6 +94,12 @@ export function placeBefore(): number {
 /** Read as the page's code arrives: a page may write its own state over it as it starts. */
 const before = placeBefore();
 
+/** Where the page stood at its last scroll. Asking the browser as the page is left makes it
+ * lay the whole page out once more (a fade to the next page has just unsettled it): a fifth
+ * of a second on a long list, half a second on a slow phone, before the next page may start.
+ * Every move of the page is a scroll, so what was seen last is where it stands. */
+let lastSeen = 0;
+
 /** How long the page must have stood still before its place is noted. */
 const STILL_MS = 150;
 
@@ -108,6 +114,7 @@ function noteWhileRead(): void {
   };
   let still: ReturnType<typeof setTimeout> | undefined;
   const wait = (): void => {
+    lastSeen = scrollY;
     clearTimeout(still);
     still = setTimeout(note, STILL_MS);
   };
@@ -126,11 +133,14 @@ export function keepPlace(from: number = before): void {
     history.scrollRestoration = "manual";
     scrollWhenTall(from);
   }
+  // A page the browser brought back with its place (a kept page, a reload) says so by a
+  // scroll; until then this is where it stands.
+  lastSeen = Math.max(0, globalThis.scrollY ?? 0);
   noteWhileRead();
   addEventListener("pagehide", () => {
     usual = history.scrollRestoration;
     history.scrollRestoration = "manual";
-    keepForReload(scrollY);
+    keepForReload(lastSeen);
   });
   addEventListener("pageshow", (event) => {
     if (event.persisted) history.scrollRestoration = usual;
