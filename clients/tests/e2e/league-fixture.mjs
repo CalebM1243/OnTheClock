@@ -1325,3 +1325,26 @@ export function freePlayer() {
         },
     };
 }
+
+/** The made-up ESPN league beside the Sleeper one above (issue #1927): what the real server
+ * answers for it, written by backend/tests/espn_e2e_league.py. Twelve teams numbered 1 to 13
+ * without 7, in week 11 with games on. `answer` takes a request's path and query, without the
+ * origin; `null` is a question this league has no answer for, which the check counts as a
+ * fault. */
+export function espnLeague() {
+    const file = new URL("./espn-league.json", import.meta.url);
+    const { answers, leagues, practiceLeagues, ...league } = JSON.parse(readFileSync(file, "utf8"));
+    const under = `/api/v1/espn/leagues/${league.leagueId}/`;
+    const answer = (path) => {
+        if (path === "/api/v1/espn/leagues") return leagues;
+        if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
+        if (!path.startsWith(under)) return null;
+        const asked = decodeURIComponent(path.slice(under.length));
+        return answers[asked] ?? answers[asked.split("?")[0]] ?? null;
+    };
+    // The name the player's view's "Compare with another player" is given.
+    const compared = Object.keys(answers)
+        .find((key) => key.startsWith("player?name="))
+        .slice("player?name=".length);
+    return { ...league, compared, answer };
+}
