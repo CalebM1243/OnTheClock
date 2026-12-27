@@ -13,7 +13,13 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve } from "./audit.mjs";
-import { freePlayer, lineupAdvice, playerView, waiverAdvice } from "./league-fixture.mjs";
+import {
+    freePlayer,
+    otherPlayer,
+    lineupAdvice,
+    playerView,
+    waiverAdvice,
+} from "./league-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
@@ -49,9 +55,17 @@ async function openLeague(browser, base, settings, colorScheme, free = false, at
     await page.route(/sleepercdn|espncdn/, (route) => route.abort());
     await page.route("**/api/v1/**", (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/players/4")) return json(route, otherPlayer());
         if (path.includes("/players/")) return json(route, free ? freePlayer().view : playerView());
         if (free && path.endsWith("/swap")) return json(route, freePlayer().swap);
-        if (path.endsWith("/player")) return json(route, found());
+        if (path.endsWith("/player")) {
+            const name = new URL(route.request().url()).searchParams.get("name") ?? "";
+            const other = name.toLowerCase().startsWith("devon");
+            return json(
+                route,
+                other ? { ...found(), player: otherPlayer().ahead.player } : found(),
+            );
+        }
         if (path.endsWith("/lineup")) return json(route, lineupAdvice(false));
         if (path.endsWith("/waivers")) return json(route, waiverAdvice());
         return json(route, { detail: "Not in this test." }, 404);
@@ -138,6 +152,36 @@ async function tour(browser, base, device, settings, scheme) {
         await page.context().close();
     }
     return problems.map((line) => `${device} ${scheme}: ${line}`);
+}
+
+/** Compare: another player by name, both side by side, nothing wider than the sheet. */
+async function compareTour(browser, base, device, settings, scheme) {
+    const page = await openLeague(browser, base, settings, scheme);
+    const sheet = page.locator("dialog.otv");
+    const problems = [];
+    try {
+        await page.locator(".otl-job .ot-tap").first().click();
+        await sheet.locator(".otv-bars").waitFor();
+        await sheet.getByRole("button", { name: "Compare with another player" }).click();
+        await sheet.getByLabel(/^Compare .* with$/).fill("Devon Pryce");
+        await sheet.getByRole("button", { name: "Look up" }).click();
+        await sheet.locator(".otv-cmp-table").waitFor();
+        await page.waitForTimeout(400);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        const rows = await sheet.locator(".otv-cmp-table [role=row]").count();
+        if (rows < 5) problems.push(`only ${rows} rows compared`);
+        const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+        if (wide > 1) problems.push(`the comparison is ${wide}px wider than the sheet`);
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `compare-${device}-${scheme}.png`) });
+        await sheet.getByRole("button", { name: /^Back to / }).click();
+        await sheet.locator(".otv-bars").waitFor();
+    } catch (error) {
+        problems.push(error.message.split("\n")[0]);
+    } finally {
+        await page.context().close();
+    }
+    return problems.map((line) => `${device} ${scheme} compare: ${line}`);
 }
 
 /** A free player: whether he helps, with the button to the site still on a short screen. */
@@ -301,6 +345,9 @@ async function main() {
             for (const scheme of ["dark", "light"]) {
                 problems.push(...(await tour(browser, base, device, settings, scheme)));
                 problems.push(...(await freeTour(browser, base, device, settings, scheme)));
+                // Each size once: dark on the two phones, light on the laptop.
+                if ((device === "desktop") === (scheme === "light"))
+                    problems.push(...(await compareTour(browser, base, device, settings, scheme)));
             }
         check(
             problems.length === 0,

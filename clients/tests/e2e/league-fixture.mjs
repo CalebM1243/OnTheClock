@@ -1194,6 +1194,58 @@ export function playerView() {
     };
 }
 
+/** Another player, on another team, to put beside him: fewer games, a better finish. */
+export function otherPlayer() {
+    const view = playerView();
+    const points = [
+        9.1,
+        12.4,
+        6.8,
+        null,
+        14.2,
+        17.7,
+        8.3,
+        null,
+        21.5,
+        13,
+        18.8,
+        24.6,
+        11.9,
+        16.2,
+        22.4,
+    ];
+    return {
+        ...view,
+        playerId: "4",
+        status: "taken",
+        owner: "Gridiron Gang",
+        bodyPart: null,
+        byeWeek: 8,
+        restPoints: 16.9,
+        latest: null,
+        games: points.map((p, i) => ({ week: i + 1, points: p, bye: i === 7 })),
+        season: { games: 13, points: 196.9, perGame: 15.1, rank: 12, ranked: 92 },
+        ahead: {
+            ...view.ahead,
+            status: "taken",
+            owner: "Gridiron Gang",
+            player: {
+                ...view.ahead.player,
+                playerId: "4",
+                name: PLAYERS[3][0],
+                position: PLAYERS[3][1],
+                team: "DET",
+                injury: null,
+                projected: 15.6,
+            },
+            weeks: [
+                { week: 16, points: 15.6 },
+                { week: 17, points: 16.9 },
+            ],
+        },
+    };
+}
+
 /** The same player when nobody has him, and what adding him is worth (`/swap`). */
 export function freePlayer() {
     const view = playerView();

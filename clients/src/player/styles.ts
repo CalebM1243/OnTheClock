@@ -22,6 +22,9 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
+.otv-tools { align-self: start; display: flex; flex-direction: column; margin: -8px 0 -12px; }
+.otv-tools .otv-close { margin: 0; }
+.otv-compare[aria-pressed="true"] { background: color-mix(in srgb, var(--ot-text) 18%, transparent); }
 .otv-close:hover { background: color-mix(in srgb, var(--ot-text) 14%, transparent); }
 .otv :is(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 /* His numbers came: the waiting shapes fade off them, so nothing is empty in between. */

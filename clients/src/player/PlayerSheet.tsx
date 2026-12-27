@@ -154,6 +154,9 @@ function Head(props: {
   readonly view: PlayerView | null;
   readonly onClose: () => void;
   readonly slide: Slide;
+  /** Puts another player beside him; not there when he has no numbers to compare. */
+  readonly onCompare?: (() => void) | undefined;
+  readonly comparing?: boolean;
 }): JSX.Element {
   const { view, place } = props;
   const player = known(place.player, view);
@@ -180,9 +183,23 @@ function Head(props: {
           </p>
         )}
       </div>
-      <button type="button" class="otv-close" aria-label="Close" onClick={props.onClose}>
-        <Icon name="x" />
-      </button>
+      <span class="otv-tools">
+        <button type="button" class="otv-close" aria-label="Close" onClick={props.onClose}>
+          <Icon name="x" />
+        </button>
+        {props.onCompare !== undefined && (
+          <button
+            type="button"
+            class="otv-close otv-compare"
+            aria-label="Compare with another player"
+            title="Compare"
+            aria-pressed={props.comparing === true}
+            onClick={props.onCompare}
+          >
+            <Icon name="scale" />
+          </button>
+        )}
+      </span>
     </div>
   );
 }
@@ -513,6 +530,69 @@ function FactsBody(props: {
   );
 }
 
+/** The comparison, whose script comes when Compare is first pressed. */
+function Compared(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+  readonly onBack: () => void;
+}): JSX.Element | null {
+  const { place, loaded, onBack } = props;
+  const [Panel, setPanel] = useState<(typeof import("./Compare"))["Compare"] | null>(null);
+  useEffect(() => {
+    import("./Compare").then((module) => setPanel(() => module.Compare), onBack);
+  }, []);
+  const { fetch, serverUrl, storage, token, platform, player } = place;
+  if (fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined) return null;
+  if (Panel === null) return <Waiting />;
+  return (
+    <Panel
+      place={{ fetch, serverUrl, storage, token, platform }}
+      leagueId={loaded.leagueId}
+      name={player.name}
+      view={loaded.view}
+      team={known(player, loaded.view).team ?? null}
+      onBack={onBack}
+    />
+  );
+}
+
+/** Under the head: his facts from the page, the wait, his numbers, the comparison, or why not. */
+function Shown(props: {
+  readonly place: SheetProps;
+  readonly loaded: LoadedPlayer | null;
+  readonly comparing: boolean;
+  readonly close: (next?: () => void) => void;
+  readonly onBack: () => void;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { place, loaded, comparing, close } = props;
+  const { facts } = place.player;
+  const ready = loaded?.kind === "ok" ? loaded : null;
+  return (
+    <>
+      {facts !== undefined && <FactsBody facts={facts} close={close} />}
+      {facts === undefined && loaded === null && <Waiting />}
+      {ready !== null && !comparing && <Body place={place} loaded={ready} close={close} />}
+      {ready !== null && comparing && (
+        <Compared place={place} loaded={ready} onBack={props.onBack} />
+      )}
+      {loaded?.kind === "none" && (
+        <div class="otv-body">
+          <p class="otv-note" role="status">
+            {loaded.message}
+          </p>
+        </div>
+      )}
+      {loaded?.kind === "problem" && (
+        <div class="otv-body">
+          <Problem what="his numbers" message={loaded.message} onRetry={props.onRetry} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function PlayerSheet(props: SheetProps): JSX.Element {
   const { player, fetch, serverUrl, storage, token, platform } = props;
   const { box, close } = useSheet(props);
@@ -522,9 +602,13 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const slide = useSlide(box, () => close());
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [comparing, setComparing] = useState(false);
+  const ready = loaded?.kind === "ok" ? loaded : null;
+  const comparable = ready !== null && (ready.view.ahead !== null || ready.view.season !== null);
   useEffect(() => {
     let live = true;
     setLoaded(null);
+    setComparing(false);
     if (player.facts !== undefined || fetch === undefined || serverUrl === undefined) return;
     if (storage === undefined || token === undefined) return;
     void loadPlayer({ fetch, serverUrl, storage, token, platform }, player.playerId).then((got) => {
@@ -552,29 +636,20 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
       <div class="otv-in">
         <Head
           place={props}
-          view={loaded?.kind === "ok" ? loaded.view : null}
+          view={ready?.view ?? null}
           onClose={() => close()}
           slide={slide}
+          onCompare={comparable ? () => setComparing((on) => !on) : undefined}
+          comparing={comparing}
         />
-        {player.facts !== undefined && <FactsBody facts={player.facts} close={close} />}
-        {player.facts === undefined && loaded === null && <Waiting />}
-        {loaded?.kind === "ok" && <Body place={props} loaded={loaded} close={close} />}
-        {loaded?.kind === "none" && (
-          <div class="otv-body">
-            <p class="otv-note" role="status">
-              {loaded.message}
-            </p>
-          </div>
-        )}
-        {loaded?.kind === "problem" && (
-          <div class="otv-body">
-            <Problem
-              what="his numbers"
-              message={loaded.message}
-              onRetry={() => setAttempt((n) => n + 1)}
-            />
-          </div>
-        )}
+        <Shown
+          place={props}
+          loaded={loaded}
+          comparing={comparing}
+          close={close}
+          onBack={() => setComparing(false)}
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
       </div>
     </dialog>
   );
