@@ -22,6 +22,7 @@ import { sourceOf } from "../ui/pics";
 import { teamWash } from "../ui/team-colors";
 import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
+import { GameLog } from "./GameLog";
 import { latestWords } from "./latest";
 import { SHEET_CSS } from "./styles";
 import type { Facts, TapPlayer } from "./Tap";
@@ -484,6 +485,7 @@ function Body(props: {
       {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
+      <GameLog weeks={weeks} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );

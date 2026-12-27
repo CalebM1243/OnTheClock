@@ -8,6 +8,7 @@ import { Half } from "../src/league/PlayerRow";
 import { browserTabHistory, type TabHistory } from "../src/league/tab-history";
 import { PlayerOpener, Tap } from "../src/player/Tap";
 import { takeTradeWish } from "../src/player/trade-wish";
+import { loggedWeeks } from "../src/player/GameLog";
 import { agoWords, latestWords } from "../src/player/latest";
 import { weeksOf } from "../src/player/WeekBars";
 
@@ -421,7 +422,7 @@ describe("the weeks", () => {
       "Week 3: bye week",
       "Week 4: 13.2 expected",
     ]);
-    expect(within(sheet).getAllByRole("listitem")).toHaveLength(6);
+    expect(sheet.querySelectorAll("ul.ot-sr li")).toHaveLength(6);
     // An answer without what he did in each game has no line for it.
     expect(sheet.querySelector(".otv-did")).toBeNull();
   });
@@ -447,6 +448,49 @@ describe("the weeks", () => {
       .map((item) => item.textContent);
     expect(list).toContain(`Week 1: 21.4 points. ${DID}`);
     expect(list).toContain("Week 3: bye week");
+  });
+});
+
+describe("his game log", () => {
+  const PLAYED: PlayerView = {
+    ...VIEW,
+    opponents: { 1: "vs GB", 2: "@ CHI", 4: "@ GB" },
+    games: [
+      { week: 1, points: 21.4, bye: false, line: "19 car, 121 yds, 1 TD" },
+      { week: 2, points: null, bye: false },
+      { week: 3, points: null, bye: true },
+      { week: 4, points: null, bye: false },
+    ],
+  };
+
+  it("lists the weeks behind us, newest first, closed until asked for", async () => {
+    const { sheet } = await open({ fetch: answers(PLAYED) });
+    const log = (await within(sheet).findByText("Game log")).closest("details")!;
+    expect(log.open).toBe(false);
+    expect(within(log).getByText("3 weeks")).toBeTruthy();
+    const rows = within(log)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      "Week 3Bye",
+      "Week 2at CHIDidn't play",
+      "Week 1vs GB21.419 car, 121 yds, 1 TD",
+    ]);
+  });
+
+  it("leaves out the week ahead and a game still on", () => {
+    const weeks = weeksOf({
+      ...PLAYED,
+      matchup: { ...PLAYED.matchup!, started: true, scored: 4.2, scoredAt: "2026-10-04T18:00:00Z" },
+    });
+    expect(loggedWeeks(weeks).map((week) => week.week)).toEqual([3, 2, 1]);
+  });
+
+  it("is not there for a player who has not played", async () => {
+    const none: PlayerView = { ...VIEW, games: [{ week: 4, points: null, bye: false }] };
+    const { sheet } = await open({ fetch: answers(none) });
+    await within(sheet).findByText("Points each week");
+    expect(within(sheet).queryByText("Game log")).toBeNull();
   });
 });
 
@@ -511,11 +555,7 @@ describe("who he played, week by week (issue #1504)", () => {
       "12.1 5 DEN",
       "12.5 6 ", // not known: left out, never guessed
     ]);
-    expect(
-      within(sheet)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
-    ).toEqual([
+    expect([...sheet.querySelectorAll("ul.ot-sr li")].map((li) => li.textContent)).toEqual([
       "Week 1: 21.4 points vs LV",
       "Week 2: didn't play at KC",
       "Week 3: bye week",
