@@ -5,8 +5,10 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { ShareSeason } from "../share/ShareSeason";
 import { TeamDisc } from "../site/TeamDisc";
 import { Figure } from "./TeamRow";
+import { seasonResult } from "./season-result";
 import { buildAwards, recapText, type Award, type RecapInput } from "./recap-text";
 
 const YOU = " (you)";
@@ -106,6 +108,7 @@ export function Recap(props: {
   const mine = all.filter((a) => a.mine !== undefined);
   const [lead] = all;
   const rest = mine.length > 0 ? all.filter((a) => a.mine === undefined) : all.slice(1);
+  const season = you === null || you === undefined ? null : seasonResult(input, you);
   const copy = (): void => {
     const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
     if (clipboard === undefined) {
@@ -128,6 +131,7 @@ export function Recap(props: {
           <button type="button" class="ot-btn" data-kind="primary" onClick={copy}>
             Copy as text
           </button>
+          {season !== null && <ShareSeason result={season} />}
         </span>
       </div>
       {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}
