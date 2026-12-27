@@ -28,6 +28,13 @@ class Flat:
 
     players: Mapping[str, LivePlayer]
 
+    def per_game(self, player_id: str, week: int) -> float:
+        known = self.players.get(player_id)
+        return 0.0 if known is None else known.per_game
+
+    def expected(self, player_id: str, week: int) -> float:
+        return self.outlook(player_id, week, week)
+
     def outlook(self, player_id: str, week: int, now: int) -> float:
         known = self.players.get(player_id)
         return 0.0 if known is None or known.bye_week == week else known.per_game
