@@ -500,19 +500,20 @@ describe("the dashboard", () => {
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 7 }));
     last().feed({ picksMade: 26 });
     fireEvent.click(await screen.findByRole("tab", { name: "Opponents" }));
-    const group = await screen.findByRole("radiogroup", {
-      name: "Who picks for Screen Pass Society",
-    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Who picks for Screen Pass Society:/ }),
+    );
+    const group = screen.getByRole("radiogroup", { name: "Who picks for Screen Pass Society" });
     fireEvent.click(within(group).getByRole("radio", { name: "Here" }));
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe("https://draft.example/api/v1/sleeper/drafts/123/presence?slot=9");
     expect(init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
     answer({ teams: [{ slot: 9, presence: "present" }] });
-    await waitFor(() =>
-      expect(within(group).getByRole("radio", { name: "Here" }).getAttribute("aria-checked")).toBe(
-        "true",
-      ),
-    );
+    // The answer is in: the switch closes, and the button says the word.
+    await waitFor(() => expect(screen.queryByRole("radiogroup")).toBeNull());
+    expect(
+      screen.getByRole("button", { name: /^Who picks for Screen Pass Society:/ }).textContent,
+    ).toContain("Here");
   });
 
   it("drops an answer about a team it has since left", async () => {
@@ -536,9 +537,10 @@ describe("the dashboard", () => {
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 7 }));
     last().feed({ picksMade: 26 });
     fireEvent.click(await screen.findByRole("tab", { name: "Opponents" }));
-    const group = await screen.findByRole("radiogroup", {
-      name: "Who picks for Screen Pass Society",
-    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Who picks for Screen Pass Society:/ }),
+    );
+    const group = screen.getByRole("radiogroup", { name: "Who picks for Screen Pass Society" });
     fireEvent.click(within(group).getByRole("radio", { name: "Here" }));
     // The person picks another team before the answer comes: it is about the old one.
     fireEvent.click(screen.getByRole("button", { name: /My team:/ }));
@@ -548,9 +550,10 @@ describe("the dashboard", () => {
     last().feed({ picksMade: 26, slot: 4 });
     answer();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const now = await screen.findByRole("radiogroup", {
-      name: "Who picks for Screen Pass Society",
-    });
+    const who = await screen.findByRole("button", { name: /^Who picks for Screen Pass Society:/ });
+    expect(who.textContent).not.toContain("Here");
+    if (who.getAttribute("aria-expanded") === "false") fireEvent.click(who);
+    const now = screen.getByRole("radiogroup", { name: "Who picks for Screen Pass Society" });
     expect(within(now).getByRole("radio", { name: "Auto" }).getAttribute("aria-checked")).toBe(
       "true",
     );

@@ -136,6 +136,42 @@ describe("buildView: waiting for a turn", () => {
     expect(view.odds.showNext).toBe(true);
   });
 
+  it("counts each team's roster by position, QB RB WR TE always", () => {
+    expect(view.opponents.rows[0]?.counts).toEqual([
+      { position: "QB", count: 0 },
+      { position: "RB", count: 0 },
+      { position: "WR", count: 2 },
+      { position: "TE", count: 0 },
+    ]);
+  });
+
+  it("counts from the server's figures, adds K and DEF once held, and none before a pick", () => {
+    const state = demoState({ picksMade: 26 });
+    const live = structuredClone(state.live!) as any;
+    const [one, two] = view.opponents.rows;
+    const team = (id: string) => live.snapshot.teams.find((t: any) => t.managerId === id);
+    // A player who could fill two positions is one pick, under the server's one position.
+    team(one!.managerId).positionCounts = { DEF: 1, RB: 3, K: 1 };
+    team(two!.managerId).positionCounts = {};
+    const rows = buildView({ ...state, live }, 7, NOW).opponents.rows;
+    expect(rows[0]?.counts.map((c) => `${c.position} ${c.count}`)).toEqual([
+      "QB 0",
+      "RB 3",
+      "WR 0",
+      "TE 0",
+      "K 1",
+      "DEF 1",
+    ]);
+    expect(rows[0]?.roster).toBe("RB 3 · K 1 · DEF 1");
+    expect(rows[1]).toMatchObject({ counts: [], roster: "No picks yet" });
+  });
+
+  it("counts an auction's rosters too", () => {
+    const rows = buildView(auctionState(), 7, NOW).opponents.rows;
+    expect(rows.every((row) => row.counts.length === 0 || row.counts.length >= 4)).toBe(true);
+    expect(rows[0]?.budget).toMatch(/^\$\d+ left/);
+  });
+
   it("shows the likeliest picks of the team on the clock", () => {
     const first = view.opponents.rows[0];
     expect(first).toMatchObject({

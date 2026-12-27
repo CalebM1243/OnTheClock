@@ -29,7 +29,8 @@ const PAGES = [
     ["This week", /Alden|Your Team/],
     ["Waivers", /waiver moves/i],
     ["Trades", /Find a trade/],
-    ["Standings", /Standings after 10 weeks/],
+    // A week is being played: the page opens on the standings if its scores hold.
+    ["Standings", /Week 11, if scores hold/],
     ["Weeks ahead", /usual game/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
@@ -236,10 +237,16 @@ const MORE_ON = {
         return faultsOf(page, width);
     },
     async Standings(page) {
+        const faults = [];
+        await page.getByText(/^If scores hold: \d+-\d+/).waitFor();
+        await page.getByText(/when your league was last read on ESPN/).waitFor();
+        await page.getByRole("button", { name: "Now", exact: true }).click();
+        await page.getByRole("heading", { name: "Standings after 10 weeks" }).waitFor();
         const rows = page.locator(".otl-stand-row");
         const lists = page.locator(".otl-stand-players");
         const [teams, listed] = [await rows.count(), await lists.count()];
-        return teams === 12 && listed === 12 ? [] : [`${listed} of ${teams} teams show players`];
+        if (teams !== 12 || listed !== 12) faults.push(`${listed} of ${teams} teams show players`);
+        return faults;
     },
 };
 

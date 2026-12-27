@@ -21,6 +21,7 @@ import { chromium } from "playwright-core";
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve, lanes } from "./audit.mjs";
 import {
     lineupAdvice,
+    transactionsCard,
     playoffOddsInPlayoffs,
     playoffOddsOver,
     tradeAnalysis,
@@ -1401,6 +1402,76 @@ async function focusKept(browser, base) {
     }
 }
 
+/** Standings while a week is being played (#1982): a Sleeper league with one week of the
+ * regular season left and six games on. Both views pass the screen checks, a row keeps its
+ * height in both, and the switch keeps its place. */
+async function weekPlaying(browser, base) {
+    const card = transactionsCard();
+    card.luck.weeks = card.luck.weeks.slice(0, -1);
+    card.mine = 7;
+    const side = (team, points) => ({
+        ...{ teamId: String(team), name: `Team ${team}`, points },
+        ...{ left: 2, chance: null, projected: null },
+    });
+    const games = [0, 1, 2, 3, 4, 5].map((n) => ({
+        first: side(n + 1, 120 - n * 7),
+        second: side(12 - n, 60 + n * 14),
+    }));
+    const around = { games, ranked: [], idle: [], asOf: null, before: false };
+    // The fixture's lineup is a playoff week: this one is the regular season's last.
+    const week = card.luck.weeks.length + 1;
+    const lineup = { ...lineupAdvice(), playoffs: undefined, week, around };
+    const found = [];
+    for (const [device, settings] of DEVICES) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.route("**/sleeper/leagues/*/lineup*", (route) => json(route, lineup));
+            await page.route("**/sleeper/leagues/*/transactions*", (route) => json(route, card));
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            await openTab(page, "Standings");
+            const group = page.getByRole("group", { name: "Which standings to show" });
+            await group.waitFor();
+            const measured = () =>
+                page.evaluate(() => ({
+                    rows: [...document.querySelectorAll(".otl-stand > li")]
+                        .map((row) => Math.round(row.getBoundingClientRect().height))
+                        .sort((a, b) => a - b)
+                        .join(),
+                    top: Math.round(
+                        document.querySelector(".otl-stand-switch").getBoundingClientRect().top +
+                            globalThis.scrollY,
+                    ),
+                }));
+            const views = [];
+            for (const [view, name] of [
+                ["held", "If scores hold"],
+                ["now", "Now"],
+            ]) {
+                await group.getByRole("button", { name, exact: true }).click();
+                await page.waitForTimeout(300);
+                views.push(await measured());
+                for (const what of await pageProblems(page, null, settings))
+                    found.push(`${device}, ${name}: ${what}`);
+                if (SHOTS !== null)
+                    await page.screenshot({
+                        path: join(SHOTS, `standings-${view}-${device}.png`),
+                        fullPage: true,
+                    });
+            }
+            const [held, now] = views;
+            if (held.rows !== now.rows) found.push(`${device}: a row's height differs by view`);
+            if (held.top !== now.top) found.push(`${device}: the switch moves between views`);
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** How many screens are audited at once. */
 const LANES = 3;
 
@@ -1472,6 +1543,11 @@ async function main() {
         );
         await wakeReadsAgain(browser, base);
         await focusKept(browser, base);
+        const standings = await weekPlaying(browser, base);
+        check(
+            standings.length === 0,
+            `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
+        );
         await newLineShown(browser, base, PHONE);
         await newLineShown(browser, base, SMALL_PHONE);
         const cut = await wholeNames(browser, base);

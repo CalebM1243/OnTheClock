@@ -39,6 +39,7 @@ import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
 import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
+import { ScorePin } from "./ScorePin";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
@@ -468,23 +469,26 @@ function Matchup(props: {
   const { advice } = useContext(PickupContext);
   const short = useShort();
   return (
-    <MatchupCard
-      pickup={pickupListed(lineup, advice)}
-      lineup={lineup}
-      changes={changes}
-      title={`Week ${lineup.week} lineup`}
-      aside={props.aside}
-      small={short}
-      scope={short && oldScores(lineup) !== null ? "" : scoresMissing(lineup.live)}
-      site={props.platform}
-      kept={props.kept}
-      old={props.kept}
-    >
-      <MatchupNotes lineup={lineup} />
-      {isOld(lineup.projectionsAt, now) && (
-        <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
-      )}
-    </MatchupCard>
+    <>
+      <MatchupCard
+        pickup={pickupListed(lineup, advice)}
+        lineup={lineup}
+        changes={changes}
+        title={`Week ${lineup.week} lineup`}
+        aside={props.aside}
+        small={short}
+        scope={short && oldScores(lineup) !== null ? "" : scoresMissing(lineup.live)}
+        site={props.platform}
+        kept={props.kept}
+        old={props.kept}
+      >
+        <MatchupNotes lineup={lineup} />
+        {isOld(lineup.projectionsAt, now) && (
+          <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
+        )}
+      </MatchupCard>
+      <ScorePin lineup={lineup} />
+    </>
   );
 }
 
