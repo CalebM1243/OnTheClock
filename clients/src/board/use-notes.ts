@@ -8,6 +8,7 @@ import { noteId, starred, withTag } from "../core/my-list";
 import type { OnStar } from "../ui/tags";
 import { TOO_MANY, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
 import type { Tag } from "./model";
+import { useListOrder } from "./use-list-order";
 import type { NoteActions } from "./views";
 
 /** How long a load waits after a 429 before it goes on. */
@@ -221,7 +222,8 @@ export function useNotes(source: NotesSource, token: string, attempt: number): N
     }),
     [],
   );
-  return { byId, saved: store.saved, ...stable, readFailed, readAll, restore, problem };
+  const listOrder = useListOrder(source, token, attempt, store.saved);
+  return { byId, saved: store.saved, ...stable, listOrder, readFailed, readAll, restore, problem };
 }
 
 /** The saved notes with the stars still on their way over them. */

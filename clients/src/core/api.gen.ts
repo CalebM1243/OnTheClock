@@ -1291,6 +1291,10 @@ export interface LineupUpsideOut {
   readonly swap: LineupSwapOut;
 }
 
+export interface ListOrder {
+  readonly players: readonly string[];
+}
+
 /**
  * A draft the server is following, as of its last look at the platform.
  */
