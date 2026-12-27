@@ -54,6 +54,7 @@ export const PARTS = ["a11y", "league", "slow", "walks", "rest"];
 export const WEBKIT_FILES = [
     "dashboard.e2e.mjs",
     "prep-league.e2e.mjs",
+    "kept-sheet.e2e.mjs",
     "practice-top.e2e.mjs",
     "site-frame.e2e.mjs",
     "turned.e2e.mjs",
