@@ -2031,6 +2031,12 @@ code gave before the split.
   Waivers and Lineup tabs), and his expected points for this week and each later week the
   page counts. `thisWeekSource` and `laterWeeksSource` say where each number comes from; in
   a Sleeper league the later weeks come from Sleeper alone.
+- `GET .../leagues/{id}/players?user=&position=&who=&over=&sort=&page=`: every player of the
+  league, fifty a page, for "All players" (`api/player_list.py`, issue #2008). `who` is `all`,
+  `free`, `taken` or `mine`; `over` is `season`, `4` or `1` (the weeks behind us); `sort` is
+  `points`, `per_game`, `ahead` (this week, as the Waivers page shows it) or `name`. The points
+  are added up as the player view adds them. It gives no advice. One league is worked out once
+  and kept a minute. ESPN players with no sure match are left out and counted (`hidden`).
 - `GET .../leagues/{id}/free?user=&position=` (Sleeper) and `.../free?position=` (ESPN): the
   league's free players to browse, for the "Best free players" card on the Waivers tab
   (`waivers/free_list.py`). With `position` (QB, RB, WR, TE, K or DEF) the 25 free players

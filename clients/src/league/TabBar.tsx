@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { afterPaint } from "../ui/after-paint";
 import { MORE_ID } from "./MoreList";
-import { isMoreTab } from "./tabs";
+import { isMoreTab, UNDER } from "./tabs";
 import type { LeagueTab } from "./types";
 
 /** The mark under the chosen tab starts where the last one was and slides to its new place. */
@@ -97,7 +97,8 @@ export function TabBar(props: {
 }): JSX.Element {
   const [view, pick] = useMarkFirst(props.view, props.onPick);
   // "More" is marked while its list, or a page opened from it, is showing.
-  const moreOn = view === MORE_ID || isMoreTab(view);
+  const under = UNDER[view];
+  const moreOn = view === MORE_ID || (under === undefined && isMoreTab(view));
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState("");
   const wrap = useRef<HTMLDivElement>(null);
@@ -137,7 +138,7 @@ export function TabBar(props: {
           <button
             key={tab.id}
             type="button"
-            aria-pressed={!moreOn && view === tab.id}
+            aria-pressed={!moreOn && (under ?? view) === tab.id}
             onClick={() => pick(tab.id)}
           >
             {tab.short ?? tab.label}

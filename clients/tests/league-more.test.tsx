@@ -52,6 +52,7 @@ describe("the League page's buttons and the More list", () => {
         "managers",
         "moves",
         "odds",
+        "players",
         "power",
         "recap",
         "regret",
@@ -81,7 +82,13 @@ describe("the League page's buttons and the More list", () => {
     expect(moreGroups(null).map((g) => g.title)).toEqual(["Looking back"]);
     expect(moreGroups("usual")).toBe(MORE_GROUPS);
     expect(
-      [...MAIN_TABS.map((t) => t.id), ...underMore, "whos-left", "dynasty-roster"].sort(),
+      [
+        ...MAIN_TABS.map((t) => t.id),
+        ...underMore,
+        "whos-left",
+        "dynasty-roster",
+        "players",
+      ].sort(),
     ).toEqual(TABS.map((t) => t.id).sort());
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);
     for (const tab of MAIN_TABS) expect(isMoreTab(tab.id)).toBe(false);
