@@ -1163,6 +1163,12 @@ export function playerView() {
                   }),
         })),
         season: { games: 13, points: 198.8, perGame: 15.3, rank: 11, ranked: 92 },
+        // What is new about him: all three facts, the longest the line gets.
+        latest: {
+            newsAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+            adds: 112400,
+            depth: "2nd WR (right)",
+        },
         opponents: Object.fromEntries(
             "LAC @PHI @NYG BAL @JAX . LV DET @BUF WAS @DEN IND @DAL @HOU LAR DEN @LV"
                 .split(" ")

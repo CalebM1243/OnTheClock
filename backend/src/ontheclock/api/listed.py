@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.sessions.depth_chart import Depth
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.waivers.defenders import Defender
 
@@ -23,6 +24,13 @@ def listed_players(app: FastAPI) -> Mapping[str, SleeperPlayer]:
     """Sleeper's player list by id as held now; empty while there is none (never waits)."""
     held: SleeperPlayerList | None = getattr(app.state, "sleeper_players", None)
     return (None if held is None else held.positions()) or {}
+
+
+def listed_depth(app: FastAPI, player_id: str) -> Depth | None:
+    """His spot and place on his club's depth chart, by Sleeper's list as held now."""
+    held = getattr(app.state, "sleeper_players", None)
+    read = getattr(held, "depth", None)
+    return None if read is None else read().get(player_id)
 
 
 DEFENDER = "Defender"

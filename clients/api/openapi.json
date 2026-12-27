@@ -8392,6 +8392,48 @@
     "title": "PlayerGameOut",
     "type": "object"
    },
+   "PlayerLatest": {
+    "additionalProperties": false,
+    "description": "What is new about him, as far as Sleeper says. No headline: Sleeper gives none.",
+    "properties": {
+     "adds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adds"
+     },
+     "depth": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Depth"
+     },
+     "newsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Newsat"
+     }
+    },
+    "title": "PlayerLatest",
+    "type": "object"
+   },
    "PlayerMatchup": {
     "additionalProperties": false,
     "description": "His team's game this week.",
@@ -8726,6 +8768,17 @@
       },
       "title": "Games",
       "type": "array"
+     },
+     "latest": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlayerLatest"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "matchup": {
       "anyOf": [

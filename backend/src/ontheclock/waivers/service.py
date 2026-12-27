@@ -1608,6 +1608,29 @@ class WaiverService:
         kept = self._kept.get((season, week))
         return kept is None or injuries_known(kept.rows, self._clock().date())
 
+    def news_at(self, player_id: str) -> datetime | None:
+        """When Sleeper's news about a player last changed, by the weekly projections held
+        now (read again every few minutes around the news); ``None`` when they don't say."""
+        newest = 0
+        for (_, week), kept in self._kept.items():
+            if week == 0:
+                continue  # the season's projections: read once a day
+            for row in kept.rows:
+                if row.player_id == player_id and row.player is not None:
+                    newest = max(newest, row.player.news_updated or 0)
+                    break
+        try:
+            return datetime.fromtimestamp(newest / 1000, UTC) if newest > 0 else None
+        except (OverflowError, OSError, ValueError):
+            return None
+
+    async def added_today(self, player_id: str) -> int | None:
+        """How many times a player was added across Sleeper in the last day, when he is
+        among the most added (the list the Waivers page already keeps); else ``None``."""
+        trending = await self._trending_adds()
+        count = None if trending is None else trending.adds.get(player_id)
+        return count if count is not None and count > 0 else None
+
     async def _trending_adds(self) -> Trending | None:
         """The players most added across Sleeper in the last day, kept for a while.
         A failed or slow read shows the last list (or none) rather than failing or

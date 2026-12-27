@@ -180,6 +180,31 @@ async def opponents_in(
     return found
 
 
+_SPOTS = {
+    "QB": "QB",
+    "RB": "RB",
+    "FB": "FB",
+    "TE": "TE",
+    "WR": "WR",
+    "LWR": "WR (left)",
+    "RWR": "WR (right)",
+    "SWR": "slot WR",
+    "K": "K",
+    "PK": "K",
+}
+_PLACES = ("1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th")
+
+
+def depth_words(spot: str | None, order: int | None) -> str | None:
+    """His place on his club's depth chart, short enough for a phone: "2nd RB", "1st slot
+    WR". Receivers are counted at each of a club's three spots, so the spot is said with
+    the place. ``None`` for a spot or place that says nothing to a manager."""
+    where = _SPOTS.get(spot or "")
+    if where is None or order is None or not 1 <= order <= len(_PLACES):
+        return None
+    return f"{_PLACES[order - 1]} {where}"
+
+
 def season_line(stats: SeasonStats, player_id: str) -> SeasonLine | None:
     """His season so far; ``None`` before his first game or without a position."""
     position = stats.positions.get(player_id)

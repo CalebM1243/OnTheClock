@@ -28,6 +28,7 @@ from typing import Any
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.live_feed import FeedRegistry
+from ontheclock.sessions.depth_chart import Depth, depth_chart
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
@@ -76,6 +77,7 @@ class SleeperPlayerList:
         self._read_at: float | None = None
         self._failed_at: float | None = None
         self._reading: asyncio.Task[SleeperIndex] | None = None
+        self._depth: dict[str, Depth] = {}
         self.reads = 0
         """How many times the list was asked for (for tests and logs)."""
 
@@ -113,6 +115,11 @@ class SleeperPlayerList:
         for reading drafted players' positions."""
         index = self.index_now()
         return None if index is None else index.players
+
+    def depth(self) -> Mapping[str, Depth]:
+        """Each player's place on his club's depth chart as last read; empty until a read
+        since the last start has come."""
+        return self._depth
 
     @property
     def can_arrive(self) -> bool:
@@ -159,6 +166,7 @@ class SleeperPlayerList:
             self._failed_at = self._monotonic()
             raise
         self._index, self._read_at, self._failed_at = index, self._monotonic(), None
+        self._depth = depth_chart(payload)
         self._saved_copy = False
         if len(index):
             self._saving = asyncio.create_task(

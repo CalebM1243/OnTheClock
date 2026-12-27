@@ -2039,6 +2039,10 @@ code gave before the split.
   advice. Once his game has started, `matchup.scored` is what he has in it: Sleeper's own matchups
   for a player somebody has, ESPN's number at the last visit (`scoredAt` says when, if his game
   was still on then). It is `null`, never 0, when nobody has told us.
+- `latest`, when Sleeper says anything new about him: `depth` (his place on his club's depth
+  chart, "2nd RB", from the player list read once a day), `adds` (times added across Sleeper in
+  the last day, when he is among the 200 most added) and `newsAt` (when Sleeper's news about him
+  last changed). Sleeper gives no headline, so the page shows none.
 - The player view asks `swap` for a free player and says in a line whether he helps
   (`clients/src/player/WouldHelp.tsx`). A move the Waivers page or This week last showed is said in
   its row's own words instead, because a row's gain counts the moves above it. Nothing is said in a
