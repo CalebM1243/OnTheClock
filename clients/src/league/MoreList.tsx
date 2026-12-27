@@ -7,8 +7,8 @@ import { useEffect } from "preact/hooks";
 import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
-import { splitLine, useLinesNow } from "./more-facts";
-import { moreRows } from "./tabs";
+import { splitLine, useFirstLines, useLinesNow } from "./more-facts";
+import { FIRST_TAB, moreRows } from "./tabs";
 import type { TabProps } from "./types";
 
 export const MORE_ID = "more";
@@ -17,18 +17,25 @@ export const MORE_TITLE_ID = "otl-more-title";
 
 export function MoreList(
   props: Parameters<typeof usePlay>[0] &
-    Pick<TabProps, "now"> & { readonly onPick: (id: string) => void },
+    Pick<TabProps, "now" | "firstTab"> & { readonly onPick: (id: string) => void },
 ): JSX.Element {
   const lines = useLinesNow(props);
   const play = usePlay(props);
   const dynasty = dynastyLeague(props);
+  const rows = moreRows(play, dynasty, knownNoMoves(props));
+  const fromCard = rows.some((group) =>
+    group.items.some(({ page }) => page === "standings" || page === "luck" || page === "regret"),
+  );
+  // Off the season, or before the draft, the first tab is called something else.
+  const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
+  const read = useFirstLines(props, play !== null && playing && fromCard);
   // Fetched while the person reads the list; a failure is said when a page is opened.
   useEffect(() => {
     loadMorePages().catch(() => undefined);
   }, []);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
-      {moreRows(play, dynasty, knownNoMoves(props)).map((group) => (
+      {rows.map((group) => (
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>
@@ -48,6 +55,7 @@ export function MoreList(
                     label={tab.label}
                     about={about}
                     line={lines[page]}
+                    fresh={read}
                   />
                   <span class="otl-menu-go">
                     <Icon name="chevron-right" />
@@ -69,8 +77,10 @@ function MenuWords(props: {
   readonly label: string;
   readonly about: string;
   readonly line: string | null | undefined;
+  /** The headlines have just been read: the figure fades in. */
+  readonly fresh: boolean;
 }): JSX.Element {
-  const { id, label, about, line } = props;
+  const { id, label, about, line, fresh } = props;
   const parts = line ? splitLine(line) : null;
   if (parts === null) {
     return (
@@ -91,7 +101,7 @@ function MenuWords(props: {
         </span>
         {parts.words !== "" && <span aria-hidden="true">{parts.words}</span>}
       </span>
-      <span class="otl-menu-figure" aria-hidden="true">
+      <span class={`otl-menu-figure${fresh ? " otl-menu-new" : ""}`} aria-hidden="true">
         {parts.figure}
       </span>
     </>

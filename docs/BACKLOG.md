@@ -59,8 +59,8 @@ Saved searches (bookmark them):
 2. **Work**: one draft PR per item (or several stacked PRs for an L or XL). Put
    `Closes #N` in the PR body so the merge closes the item. The usual PR rules apply
    (draft first, the reviewer thread reviews, review findings are fixed in the same PR,
-   the reviewer merges). A change people will notice adds its line to
-   `clients/src/site/whats-new-list.ts` in the same PR. Does a page, tab or button move,
+   the reviewer merges). A change people will notice adds its own file to
+   `clients/src/site/whats-new/` in the same PR (the top of `whats-new-list.ts` says how). Does a page, tab or button move,
    change its name or go away? Not between 15 August and the end of week 17
    ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#during-the-season)); otherwise that line says
    where it went.
