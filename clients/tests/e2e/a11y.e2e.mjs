@@ -457,7 +457,15 @@ const DYNASTY_VALUES = {
         team: "KC",
         place: i + 1,
         value: Math.round(300 * Math.exp(-(i + 1) / 47)),
+        // Some rose, some fell, one is new: the badges and the Movers view.
+        ...(i === 39
+            ? { change: { places: null, value: null, new: true } }
+            : i % 3 === 0
+              ? { change: { places: (i % 2 === 0 ? 1 : -1) * (i + 3), value: i % 2 ? -8 : 8 } }
+              : {}),
     })),
+    changeDays: 30,
+    countingSince: "2026-12-28",
     picks: [1, 2, 3, 4].flatMap((round) =>
         [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((slot) => ({
             round,
@@ -522,6 +530,42 @@ const dynastyShown = {
         if (wide.length > 0)
             throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
         await page.getByRole("button", { name: "Player values" }).waitFor();
+    },
+};
+
+/** The dynasty page's movers, one row opened to the player's line. */
+const moversShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/dynasty/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(
+                    route.request().url().includes("/history")
+                        ? {
+                              playerId: "p0",
+                              format: "1qb",
+                              points: [
+                                  { day: "2026-12-28", value: 250, place: 4 },
+                                  { day: "2027-01-12", value: 270, place: 2 },
+                                  { day: "2027-01-27", value: 294, place: 1 },
+                              ],
+                          }
+                        : DYNASTY_VALUES,
+                ),
+            }),
+        ),
+    act: async (page) => {
+        await page.getByRole("button", { name: "Movers" }).click();
+        await page
+            .getByRole("button", { name: /^Line for / })
+            .first()
+            .click();
+        await page.locator(".otdy-spark").waitFor();
+        const over = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        if (over > 1) throw new Error(`the movers are ${over} px wider than the screen`);
     },
 };
 
@@ -1091,6 +1135,8 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
             const { prepare, act } = dynastyShown;
             screen(`dashboard /dynasty/ with a trade ${name}`, url, device, null, prepare, act);
+            const moved = [moversShown.prepare, moversShown.act];
+            screen(`dashboard /dynasty/ movers ${name}`, url, device, null, ...moved);
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [
