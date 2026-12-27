@@ -26,6 +26,7 @@ from ontheclock.sealing import DataKey
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Slate, next_slate
 from ontheclock.waivers.replay import lineup_seats
+from tests.unit.push_forms import both_forms
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
 
 EASTERN = ZoneInfo("America/New_York")
@@ -131,6 +132,7 @@ class World:
             async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
                 outcome = world.outcomes.get(device.endpoint, world.outcome)
                 if outcome is Delivery.SENT:
+                    both_forms(payload)
                     world.raw.append(payload)
                     world.sent.append(world.recorded(json.loads(payload)))
                     world.ttls.append(ttl)

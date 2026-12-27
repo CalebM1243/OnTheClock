@@ -108,6 +108,19 @@ def test_a_history_without_games_or_a_season_makes_none() -> None:
     assert espn_report(_snapshot(regular_weeks=None, playoff_teams=None), NOW) is not None
 
 
+def test_an_espn_history_lists_the_games_left_from_its_pairings() -> None:
+    pairings = [SimpleNamespace(week=p.week, home=p.home, away=p.away) for p in _ahead(5)]
+    report = espn_report(_snapshot(pairings=pairings), NOW)
+    assert report is not None
+    # Week 4 isn't finished and has no pairings, so it is unknown; week 5 is listed.
+    assert [(g.week, g.team, g.opponent) for g in report.ahead] == [
+        (5, t, 7 - t) for t in range(1, 7)
+    ]
+    older = espn_report(_snapshot(), NOW)
+    assert older is not None
+    assert older.ahead == ()
+
+
 def test_the_store_keeps_ten_leagues_a_person_for_a_week() -> None:
     clock = [0.0]
     store = OddsStore(monotonic=lambda: clock[0])

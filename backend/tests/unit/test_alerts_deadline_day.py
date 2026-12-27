@@ -27,6 +27,7 @@ from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Slate
+from tests.unit.push_forms import both_forms
 from tests.unit.test_alerts_espn import kept
 from tests.unit.test_espn_injury_news import SNAPSHOT
 
@@ -70,6 +71,7 @@ class Fakes:
     async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
         assert ttl >= 3600
         if self.outcome is Delivery.SENT:
+            both_forms(payload)
             self.sent.append(json.loads(payload))
         return self.outcome
 
@@ -147,6 +149,7 @@ async def test_sleeper_once_at_noon_two_days_before(
             "body": "Alpha: Monday, after the last game of week 11.",
             "url": "/app/league/#trade/sleeper/1/jo",
             "tag": f"deadline-{int(at(20, 12, zone=zone).timestamp())}",
+            "until": int(MONDAY_NIGHT.timestamp()),
         }
     ]
 

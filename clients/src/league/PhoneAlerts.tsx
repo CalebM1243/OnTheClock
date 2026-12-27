@@ -4,7 +4,7 @@
  * the league shown. Everything else is chosen on the account page (`#alerts`).
  */
 import type { JSX } from "preact";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { useHeadingOnNew } from "../site/AgainButton";
 import { IphoneSteps } from "../site/IphoneSteps";
@@ -12,17 +12,21 @@ import { keepCarry } from "./iphone-carry";
 import type { LeagueFetch, Platform } from "./load";
 import {
   allBody,
+  ARRIVED,
   blockedText,
   FAILED,
   loadAlerts,
   LOST,
+  NOT_ARRIVED,
   phoneKept,
   SAVED,
   sendAlerts,
   TEST_SENT,
+  watchTest,
   type Device,
   type PushBrowser,
   type Status,
+  type TestWatch,
 } from "./phone-alerts";
 import { useShort } from "./two-columns";
 
@@ -264,6 +268,7 @@ function phoneSteps(
   act: (work: () => Promise<void>) => void,
   send: (path: Parameters<typeof sendAlerts>[3], body: object) => Promise<string | null>,
   finish: (held: Device) => Promise<void>,
+  watching: { current: TestWatch | null },
 ) {
   const { browser } = props;
   const turnOn = (publicKey: string): void =>
@@ -293,7 +298,14 @@ function phoneSteps(
     });
   const test = (device: Device): void =>
     act(async () => {
-      setNote((await send("test", { endpoint: device.endpoint })) ?? TEST_SENT);
+      // Listening first: the alert can get here before the server's answer does.
+      const watch = watchTest(browser);
+      watching.current = watch;
+      const problem = await send("test", { endpoint: device.endpoint });
+      setNote(problem ?? TEST_SENT);
+      if (problem !== null) return void watch.stop();
+      // Not waited for by `act`: the buttons stay usable meanwhile.
+      void watch.arrived().then((got) => setNote(got ? ARRIVED : NOT_ARRIVED));
     });
   return { turnOn, turnOff, test };
 }
@@ -307,6 +319,9 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
   const [saving, setSaving] = useState(false);
   /** A change got no answer and the status couldn't be read either: Try again reads it. */
   const [unclear, setUnclear] = useState(false);
+  const watching = useRef<TestWatch | null>(null);
+  // Leaving the card, or showing another league, ends the wait for a test alert.
+  useLayoutEffect(() => () => watching.current?.stop(), [leagueId, platform]);
   useEffect(() => {
     let live = true;
     setState({ kind: "loading" });
@@ -321,6 +336,7 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
   }, [serverUrl, fetch, token, browser, platform, leagueId, username]);
 
   const act = (work: () => Promise<void>, box = false): void => {
+    watching.current?.stop();
     setBusy(true);
     setSaving(box);
     setNote(null);
@@ -335,7 +351,14 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
   const send = (path: Parameters<typeof sendAlerts>[3], body: object) =>
     sendAlerts(fetch, serverUrl, token, path, body);
   const { recheck, finish } = syncing(props, { setState, setNote, setUnclear }, send);
-  const { turnOn, turnOff, test } = phoneSteps(props, { setState, setNote }, act, send, finish);
+  const { turnOn, turnOff, test } = phoneSteps(
+    props,
+    { setState, setNote },
+    act,
+    send,
+    finish,
+    watching,
+  );
   const show = (watching: boolean): void =>
     setState((now) => (now.kind === "on" ? { ...now, watching } : now));
   const watch = (on: boolean): void =>

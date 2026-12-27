@@ -28,6 +28,20 @@ Skill over naive rises from 0.08 after week 1 to 0.48 after week 8 and 0.78 afte
 
 **Accessibility**: your team's line is thick with round markers, and a team picked from the legend buttons is dashed with square markers. Every line is labelled at its end, the SVG has a text summary, and "Show as a table" gives every number. On phones the chart scrolls sideways instead of shrinking.
 
+## Games left (issue #1928)
+
+While the regular season runs, the answer lists each team's games still to play (`ahead`: `week`, `team`, `opponent`, `chance`), and the page shows the picked team's under its own chance. No new reads: the schedule is the one the odds already use. `chances_ahead(games, week)` in `weekly.py` takes each team's expected score and the league's spread from the model above, with no random draws:
+
+P(a beats b) = Phi((mean_a - mean_b) / sqrt(2 * (level_spread**2 + spread**2)))
+
+where `level_spread` is the uncertainty of a team's true level, as in the simulation. A bye has no entry, and a week whose pairings aren't all known is left out (the page names it). This week's game shows no figure: This week's chance uses the real lineups. With a median game, the figures are for the game against the opponent only.
+
+**Against past seasons** (27 December 2026; 1,231 real 2022-2024 Sleeper seasons, sealed leagues left out; nothing was fitted on them). Each later game was scored after each week, from both sides. One game is mostly luck, so most chances are near even: the Brier score is 0.244 against 0.250 for a coin. Predicted against actual: 0.45 and 0.44, 0.55 and 0.56, 0.74 and 0.85 (3,248 game sides), 0.26 and 0.15 (3,248). So the few strong favourites won more often than the figure said. To run it again, from `backend/`:
+
+```
+uv run python -c "from pathlib import Path; from ontheclock.inseason.seasons import read_seasons; from ontheclock.playoffodds.calibrate import calibrate_games; print(calibrate_games(read_seasons(Path('<season files>'))).report())"
+```
+
 ## ESPN team names and your own team (issue #812)
 
 The ESPN odds carry ESPN's team names from the history read (`teamNames`), and `mine`

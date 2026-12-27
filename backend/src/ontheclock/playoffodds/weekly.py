@@ -19,6 +19,7 @@ time-safely for a past season, so the same code measures itself on real seasons
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -36,8 +37,10 @@ __all__ = [
     "PRIOR_SPREAD",
     "PRIOR_WEEKS",
     "SIMULATIONS",
+    "GameChance",
     "SeasonGames",
     "TeamOdds",
+    "chances_ahead",
     "odds_after",
     "odds_by_week",
     "play_out",
@@ -175,6 +178,50 @@ def odds_after(
         TeamOdds(round(float(made[t]) / sims, 4), round(float(won[t]) / sims, 4))
         for t in range(teams)
     ]
+
+
+@dataclass(frozen=True)
+class GameChance:
+    """One team's side of a regular-season game still to play."""
+
+    week: int
+    """The week (1-based column of ``SeasonGames.points``)."""
+    team: int
+    """Row of the team."""
+    opponent: int
+    """Row of its opponent."""
+    chance: float
+    """Chance that ``team`` outscores ``opponent``."""
+
+
+def chances_ahead(games: SeasonGames, week: int) -> list[GameChance]:
+    """Each team's chance in every regular-season game after ``week`` weeks, from the first
+    ``week`` columns of ``games.points`` and the schedule alone.
+
+    The model of :func:`odds_after` in closed form (no draws): the difference of two teams'
+    scores is normal, with each side's uncertain level and its weekly spread. A bye has no
+    entry, and a week whose pairings aren't all known is left out."""
+    fmt = games.fmt
+    if not 1 <= week <= fmt.weeks:
+        raise ValueError(f"week must be 1 to {fmt.weeks}")
+    mean, spread = _model(games.points[:, :week])
+    level_spread = MEAN_SPREAD * spread / np.sqrt(week + PRIOR_WEEKS)
+    # The standard deviation of the difference of two scores.
+    scale = math.sqrt(2 * float(level_spread**2 + spread**2))
+    found: list[GameChance] = []
+    for w in range(week, fmt.regular_weeks):
+        row = games.opponent[w]
+        if (row == -2).any():
+            continue
+        for team, other in enumerate(row):
+            if other < 0:
+                continue
+            gap = float(mean[team] - mean[other])
+            # A league that has scored nothing but equal numbers has no spread at all.
+            z = gap / scale if scale else math.copysign(math.inf, gap) if gap else 0.0
+            chance = 0.5 * (1 + math.erf(z / math.sqrt(2)))
+            found.append(GameChance(w + 1, team, int(other), chance))
+    return found
 
 
 def play_out(

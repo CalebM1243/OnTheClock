@@ -30,6 +30,9 @@ export const STANDINGS_CSS = `
   .otl-stand-cols .otl-fig { width: 6.5rem; }
   .otl-stand .otl-stand-pts { display: none; }
   .otl-stand .otl-meter { max-width: 22rem; }
+  /* An opened team: its games beside its players, so no line runs the width of the card. */
+  .otl-stand-roster { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 0 var(--ot-space-8); }
+  .otl-stand-roster > :only-child { grid-column: 1 / -1; }
   .ots-frame .otl-stand-heads { display: flex; justify-content: flex-end; max-width: none; margin: var(--ot-space-2) 0; color: var(--ot-muted); font-size: var(--ot-text-xs); text-align: right; }
   .otl-stand-heads span { width: 8.5rem; }
   .otl-stand-heads span:last-child { width: 6.5rem; }

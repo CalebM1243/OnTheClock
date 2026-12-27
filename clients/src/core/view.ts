@@ -2800,7 +2800,10 @@ function oddsView(
   const teams = snapshot.context.settings.teams;
   const notes = [...(report.history?.notes ?? [])];
   if (report.unknownPlayersDrafted > 0) {
-    notes.push(`${report.unknownPlayersDrafted} drafted players aren't on our list.`);
+    const n = report.unknownPlayersDrafted;
+    notes.push(
+      n === 1 ? "1 drafted player isn't on our list." : `${n} drafted players aren't on our list.`,
+    );
   }
   // Older servers don't send the flag.
   if ((report as { marksWaiting?: boolean }).marksWaiting === true) {

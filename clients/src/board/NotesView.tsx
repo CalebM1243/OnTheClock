@@ -14,7 +14,8 @@ export function NotesView(props: {
 }): JSX.Element {
   const { board, players, notes } = props;
   const rookies = useContext(RookiesContext);
-  const noted = [...notes.byId.values()];
+  // A star taken off stays in place until that is saved, so a failure is seen on it.
+  const noted = [...(notes.saved ?? notes.byId).values()];
   if (noted.length === 0 && notes.readFailed)
     return (
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
@@ -31,8 +32,9 @@ export function NotesView(props: {
       <section class="ots-card otb-section" data-plain="true" aria-labelledby="otb-mine-title">
         <h2 id="otb-mine-title">My notes</h2>
         <p>
-          Nothing tagged yet. Press the pencil beside a player to tag them Target, Avoid, My bargain
-          or Watch, with a line of your own. The draft panel shows your tags next to its picks.
+          Nothing tagged yet. Press the star beside a player to put them on My list. To tag them
+          Avoid, My bargain or Watch, or add a line of your own, tap the player and choose Write a
+          note. The draft panel shows your tags next to its picks.
         </p>
         <p>Have a notes file from before? Load it here.</p>
         <NotesFile board={board} notes={notes} />

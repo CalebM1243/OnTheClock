@@ -414,7 +414,9 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
   // On a phone the biggest gap is the very next thing: the first trade of the list.
   const wide = useTwoColumns();
   const { bestTrader, worstTrader, bestPickup, biggestTrade } = leaderboard(card);
-  if ([bestTrader, worstTrader, bestPickup, biggestTrade].every((one) => one === null)) return null;
+  // A heading with no tile under it is no card: a phone shows no tile for the biggest gap.
+  const gap = wide ? biggestTrade : null;
+  if ([bestTrader, worstTrader, bestPickup, gap].every((one) => one === null)) return null;
   return (
     <section class="ots-card otl-leadcard" aria-labelledby="otl-lead-title">
       <h2 id="otl-lead-title" data-page-heading>
@@ -438,7 +440,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
           ),
         )}
         {bestPickup !== null && <PickupTile pick={bestPickup} names={names} />}
-        {biggestTrade !== null && wide && <GapTile move={biggestTrade} names={names} />}
+        {gap !== null && <GapTile move={gap} names={names} />}
       </ul>
     </section>
   );
