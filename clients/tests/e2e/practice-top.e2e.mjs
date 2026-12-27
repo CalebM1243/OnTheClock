@@ -88,6 +88,34 @@ function standIn() {
     return { server, answer };
 }
 
+/** The draft spot (#1969): on a small phone a tap takes a seat, the arrows move it, and
+ * Start stays on the first screen with 12 teams, above the bar at the bottom. */
+async function seatTaken(page, startButton) {
+    await page.setViewportSize({ width: PHONE.viewport.width, height: 664 });
+    await startButton.waitFor();
+    const group = page.getByRole("radiogroup", { name: "Draft spot" });
+    const height = () =>
+        page.evaluate(() => document.querySelector(".otp-setup").getBoundingClientRect().height);
+    const before = await height();
+    await group.getByRole("radio", { name: "Spot 5" }).tap();
+    check(await group.getByRole("radio", { name: "Spot 5" }).isChecked(), "a tap takes spot 5");
+    await group.getByText(/^Your picks: 5, /).waitFor();
+    await page.keyboard.press("ArrowRight");
+    check(await group.getByRole("radio", { name: "Spot 6" }).isChecked(), "an arrow moves on");
+    check((await height()) === before, "choosing a spot doesn't change the form's height");
+    const start = await startButton.boundingBox();
+    const bar = await page.evaluate(() => {
+        const bars = [...document.querySelectorAll("nav")].filter(
+            (nav) => globalThis.getComputedStyle(nav).position === "fixed",
+        );
+        return Math.min(globalThis.innerHeight, ...bars.map((n) => n.getBoundingClientRect().top));
+    });
+    check(
+        start !== null && start.y + start.height <= bar,
+        `Start is on the first screen (${JSON.stringify(start)}, bar at ${bar})`,
+    );
+}
+
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
     const server = await serve(join(root, "dist/dashboard"));
@@ -107,6 +135,8 @@ async function main() {
         });
         await page.route("**/api/v1/practice**", stand.answer);
         await page.route("**/api/v1/practice/**", stand.answer);
+        // Before the season, when people practice: the in-season note isn't there.
+        await page.clock.setFixedTime(new Date("2027-08-15T12:00:00Z"));
         await page.goto(`${base}/practice/`);
         await page.evaluate(() =>
             globalThis.localStorage.setItem(
@@ -116,6 +146,7 @@ async function main() {
         );
         await page.reload();
         const startButton = page.getByRole("button", { name: "Start the practice draft" });
+        await seatTaken(page, startButton);
         // On a short screen the form is scrolled when Start is pressed.
         await page.setViewportSize({ width: PHONE.viewport.width, height: 400 });
         await page.evaluate(() => globalThis.scrollTo(0, document.body.scrollHeight));

@@ -40,7 +40,8 @@ import {
 } from "./load";
 
 import { gradesBySpot, kindOfSettings, type PastDraft } from "./past-list";
-import { NO_SPOT, SpotChoice, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
+import { NO_SPOT, useSpot, type SpotOffer, type SpotRoom } from "./Spot";
+import { SpotButtons } from "./SpotButtons";
 
 /** The digits of an ESPN league's number. */
 export const ESPN_ID = /^\d{1,20}$/;
@@ -280,7 +281,7 @@ function spotRoom(
   if (place.kind === "sleeper") {
     const known = setup.source.kind === "sleeper" && setup.source.id === place.id;
     return known && !setup.auction && league.teams > 0
-      ? { teams: league.teams, inLeague: true }
+      ? { teams: league.teams, inLeague: true, linear: setup.linear }
       : null;
   }
   return espn.league?.draftType === "snake" ? { teams: espn.league.teams, inLeague: true } : null;
@@ -899,8 +900,9 @@ function SpotField(props: {
 }): JSX.Element | null {
   const { room, saved, spot, body } = props.choices;
   return room === null ? null : (
-    <SpotChoice
+    <SpotButtons
       teams={room.teams}
+      linear={room.linear}
       value={spot.value}
       grades={gradesBySpot(kindOfSettings(body), props.past)}
       inLeague={room.inLeague}
