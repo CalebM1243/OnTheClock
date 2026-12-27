@@ -6,6 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
+import { Bracket } from "./Bracket";
 import { GamesLeft } from "./GamesLeft";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
@@ -136,6 +137,7 @@ function OddsView(props: {
   };
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   const own = ownChance(odds, metric, picked);
+  const drawn = (odds.bracket?.rounds ?? []).length > 0;
   return (
     <div class="otl-page" data-cols="">
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otl-odds-title">
@@ -143,6 +145,8 @@ function OddsView(props: {
           {odds.bracket ? "Your title chance" : `${label}, week by week`}
         </h2>
         <OwnChance odds={odds} own={own} bar={own === null ? null : chanceOf(odds, metric, own)} />
+        <Bracket odds={odds} />
+        {drawn && <h3 class="otl-bk-title">Chances at the title</h3>}
         <BracketList odds={odds} picked={picked} />
         <ShareChance odds={odds} team={subjectOf(odds, picked)} />
       </section>

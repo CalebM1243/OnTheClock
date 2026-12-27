@@ -30,6 +30,20 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AheadSeat {
+  readonly player: WaiverPlayer;
+  readonly points: number;
+  readonly slot: string;
+}
+
+export interface AheadWeek {
+  readonly byes: readonly WaiverPlayer[];
+  readonly lineup: readonly AheadSeat[];
+  readonly open: readonly string[];
+  readonly points: number;
+  readonly week: number;
+}
+
 export interface AlertsOut {
   readonly allKickoff: boolean;
   readonly allLeagues: boolean | null;
@@ -234,6 +248,12 @@ export interface BoardPlayer {
   readonly valueRank: number;
 }
 
+export interface BracketGameOut {
+  readonly a: BracketSideOut;
+  readonly b: BracketSideOut | null;
+  readonly winner: number | null;
+}
+
 /**
  * Who is still in once the playoffs have started, and each team's chance at the title
  * from where the bracket stands (`weeks`, `playoffs` and `title` above keep their
@@ -244,10 +264,28 @@ export interface BracketOut {
   readonly caveats: readonly string[];
   readonly note: string | null;
   readonly readAt: string;
+  readonly reseed: boolean;
   readonly round: string;
+  readonly rounds: readonly BracketRoundOut[];
   readonly teams: readonly BracketTeamOut[];
   readonly twoWeek: boolean;
   readonly week: number | null;
+}
+
+export interface BracketRoundOut {
+  readonly current: boolean;
+  readonly games: readonly BracketGameOut[];
+  readonly name: string;
+  readonly weeks: readonly number[];
+  readonly weeksPlayed: number;
+}
+
+export interface BracketSideOut {
+  readonly chance: number | null;
+  readonly either: readonly number[];
+  readonly points: number | null;
+  readonly seed: number | null;
+  readonly team: number | null;
 }
 
 export interface BracketTeamOut {
@@ -1296,6 +1334,10 @@ export interface LineupSwapOut {
 export interface LineupUpsideOut {
   readonly kind: "more upside" | "safer";
   readonly swap: LineupSwapOut;
+}
+
+export interface ListOrder {
+  readonly players: readonly string[];
 }
 
 /**
@@ -3055,6 +3097,14 @@ export interface WeekStory {
   readonly teamsLeft: number | null;
   readonly week: number;
   readonly written: WrittenOut | null;
+}
+
+export interface WeeksAheadAnswer {
+  readonly byesKnown: boolean;
+  readonly out: string | null;
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: readonly AheadWeek[];
 }
 
 export interface WhatIfByeOut {
