@@ -42,7 +42,7 @@ export function MovesPanel(
       {props.as === "draft" ? (
         <DraftVsReality {...shared} />
       ) : (
-        <Transactions {...shared} as={props.as} />
+        <Transactions {...shared} page={props} as={props.as} />
       )}
     </PicturesFrom>
   );
