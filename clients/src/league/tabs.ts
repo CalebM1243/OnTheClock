@@ -32,6 +32,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     title: "The race",
     items: [
+      { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
       {
         ...more("odds"),
         about: "Who makes the playoffs, who wins the title.",
