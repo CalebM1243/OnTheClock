@@ -387,6 +387,8 @@ export const PANEL_CSS = `
 .otc-star[aria-pressed="true"] { color: var(--accent-text); }
 .otc-star[aria-pressed="true"] svg, .otc-find-mine[aria-pressed="true"] svg, .otc-mine-label svg { fill: currentColor; }
 .otc-star[data-failed="true"] { color: var(--bad); }
+/* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
+@container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
 .otc-star:focus-visible, .otc-mine-line:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }

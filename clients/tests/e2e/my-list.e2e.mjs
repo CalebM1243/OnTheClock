@@ -44,7 +44,7 @@ const fitProblems = (page, touch) =>
             const { height } = line.getBoundingClientRect();
             if (height > 50) lines.push(`the list's line is ${Math.round(height)} px high`);
             const rest = [...line.querySelectorAll(".otc-mine-rest")].filter(
-                (part) => getComputedStyle(part).display !== "none",
+                (part) => globalThis.getComputedStyle(part).display !== "none",
             );
             if (rest.length > 1) lines.push("the line counts the rest twice");
             for (const part of line.querySelectorAll(".otc-mine-one b, .otc-mine-rest")) {
@@ -58,7 +58,10 @@ const fitProblems = (page, touch) =>
                 lines.push(`a star is ${Math.round(box.width)} x ${Math.round(box.height)} px`);
         }
         for (const name of document.querySelectorAll(".otc-starred .otc-player-name")) {
-            if (name.scrollWidth > name.clientWidth + 1)
+            if (
+                name.scrollWidth > name.clientWidth + 1 ||
+                name.scrollHeight > name.clientHeight + 1
+            )
                 lines.push(`the name "${name.textContent}" is cut off beside its star`);
         }
         return lines;
