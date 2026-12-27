@@ -382,6 +382,7 @@ class Overdue(unittest.TestCase):
             "sleeper-mock.yml": [started("schedule", datetime(2026, 12, 16, 9, 50, tzinfo=UTC))],
             "sleeper-leagues.yml": [started("schedule", datetime(2026, 12, 15, 16, 30, tzinfo=UTC))],
             "monthly-build.yml": [started("schedule", datetime(2026, 12, 3, 11, 50, tzinfo=UTC))],
+            "front-peek.yml": [started("schedule", datetime(2026, 12, 16, 12, 40, tzinfo=UTC))],
         }
         calls: list[tuple[str, str]] = []
 

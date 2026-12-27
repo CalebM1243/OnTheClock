@@ -732,6 +732,23 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+export interface FollowedAnswer {
+  readonly players: readonly FollowedPlayer[];
+  readonly projectionsAt: string | null;
+  readonly week: number | null;
+  readonly weeks: number | null;
+}
+
+export interface FollowedPlayer {
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly ahead: number | null;
+  readonly listed: boolean;
+  readonly owner: string | null;
+  readonly player: WaiverPlayer;
+  readonly status: "free" | "taken" | null;
+  readonly thisWeek: number | null;
+}
+
 export interface FoundPlayer {
   readonly name: string;
   readonly playerId: string;

@@ -234,24 +234,30 @@ describe("the panel's control", () => {
     return onSayPresence;
   }
 
+  const whoButton = (team: string) =>
+    screen.getByRole("button", { name: new RegExp(`^Who picks for ${team}:`) });
+  const openSwitch = (team: string) => {
+    fireEvent.click(whoButton(team));
+    return screen.getByRole("radiogroup", { name: `Who picks for ${team}` });
+  };
+
   it("has three choices per team, one pressed, and passes on a new one", () => {
     const say = showOpponents(demoState({ picksMade: 26 }));
-    expect(screen.getAllByRole("radiogroup")).toHaveLength(11);
-    const group = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
+    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: /^Who picks for / })).toHaveLength(11);
+    // The model's guess is the button's word while the person has said nothing.
+    expect(whoButton(AUTOPICK_TEAM).textContent).toContain("Likely autopick");
+    const group = openSwitch(AUTOPICK_TEAM);
     const choices = within(group).getAllByRole("radio");
     expect(choices.map((c) => c.textContent)).toEqual(["Auto", "On autopick", "Here"]);
     expect(choices.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
-    // The model's guess is still shown while the person has said nothing.
-    expect(screen.getByText("Likely autopick")).toBeTruthy();
-    fireEvent.click(within(group).getByRole("radio", { name: "Auto" }));
-    expect(say).not.toHaveBeenCalled();
     fireEvent.click(within(group).getByRole("radio", { name: "On autopick" }));
     expect(say).toHaveBeenCalledWith(9, "autopick");
   });
 
   it("is one Tab stop, and the arrow keys move and choose", () => {
     const say = showOpponents(demoState({ picksMade: 26 }));
-    const group = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
+    const group = openSwitch(AUTOPICK_TEAM);
     const choices = within(group).getAllByRole("radio");
     expect(choices.map((c) => c.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
     choices[0]!.focus();
@@ -270,7 +276,7 @@ describe("the panel's control", () => {
 
   it("keeps focus and ignores the keys while a word is on its way", () => {
     const say = showOpponents(reduce(demoState({ picksMade: 26 }), { kind: "saying", slot: 9 }));
-    const group = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
+    const group = openSwitch(AUTOPICK_TEAM);
     const choices = within(group).getAllByRole("radio");
     choices[0]!.focus();
     expect(choices.every((c) => c.getAttribute("aria-disabled") === "true")).toBe(true);
@@ -286,17 +292,18 @@ describe("the panel's control", () => {
     state = reduce(state, { kind: "said", teams: [{ slot: 9, presence: "autopick" }] });
     state = reduce(state, { kind: "saying", slot: 3 });
     showOpponents(state);
-    const nine = screen.getByRole("radiogroup", { name: `Who picks for ${AUTOPICK_TEAM}` });
+    // Said by the person: the model's guess gives way.
+    expect(whoButton(AUTOPICK_TEAM).textContent).toContain("On autopick");
+    expect(screen.queryByText("Likely autopick")).toBeNull();
+    const nine = openSwitch(AUTOPICK_TEAM);
     expect(
       within(nine).getByRole("radio", { name: "On autopick" }).getAttribute("aria-checked"),
     ).toBe("true");
-    // Said by the person: the model's guess gives way.
-    expect(screen.queryByText("Likely autopick")).toBeNull();
-    const groups = screen.getAllByRole("radiogroup");
-    expect(groups.filter((g) => g.dataset.busy === "true")).toHaveLength(1);
     // Every team waits, not only the one pressed: one word at a time.
     expect(
-      screen.getAllByRole("radio").every((b) => b.getAttribute("aria-disabled") === "true"),
+      within(nine)
+        .getAllByRole("radio")
+        .every((b) => b.getAttribute("aria-disabled") === "true"),
     ).toBe(true);
     cleanup();
     showOpponents(
@@ -310,6 +317,78 @@ describe("the panel's control", () => {
     );
   });
 
+  it("opens one row at a time, and the button closes it", () => {
+    showOpponents(demoState({ picksMade: 26 }));
+    openSwitch(AUTOPICK_TEAM);
+    const other = screen
+      .getAllByRole("button", { name: /^Who picks for / })
+      .find((button) => button !== whoButton(AUTOPICK_TEAM))!;
+    fireEvent.click(other);
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+    expect(whoButton(AUTOPICK_TEAM).getAttribute("aria-expanded")).toBe("false");
+    expect(other.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(other);
+    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+  });
+
+  it("closes once the answer is in, with focus back on the button, and not before", () => {
+    let state = demoState({ picksMade: 26 });
+    const panel = () => (
+      <Panel
+        view={buildView(state, 7, NOW)}
+        onChooseSlot={vi.fn()}
+        onRetry={vi.fn()}
+        onSayPresence={vi.fn()}
+        initialTab="opponents"
+      />
+    );
+    const { rerender } = render(panel());
+    const here = within(openSwitch(AUTOPICK_TEAM)).getByRole("radio", { name: "Here" });
+    here.focus();
+    fireEvent.click(here);
+    state = reduce(state, { kind: "saying", slot: 9 });
+    rerender(panel());
+    // A new pick redraws the list: the same team's row stays open.
+    state = reduce(demoState({ picksMade: 27 }), { kind: "saying", slot: 9 });
+    rerender(panel());
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+    state = reduce(state, { kind: "said", teams: [{ slot: 9, presence: "present" }] });
+    rerender(panel());
+    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(whoButton(AUTOPICK_TEAM).textContent).toContain("Here");
+  });
+
+  it("stays open, saying why, when the word did not arrive", () => {
+    let state = demoState({ picksMade: 26 });
+    const panel = () => (
+      <Panel
+        view={buildView(state, 7, NOW)}
+        onChooseSlot={vi.fn()}
+        onRetry={vi.fn()}
+        onSayPresence={vi.fn()}
+        initialTab="opponents"
+      />
+    );
+    const { rerender } = render(panel());
+    fireEvent.click(within(openSwitch(AUTOPICK_TEAM)).getByRole("radio", { name: "Here" }));
+    state = reduce(state, { kind: "saying", slot: 9 });
+    rerender(panel());
+    state = reduce(state, { kind: "sayFailed", detail: "We can't connect." });
+    rerender(panel());
+    const card = screen.getByRole("article", { name: AUTOPICK_TEAM });
+    expect(within(card).getByRole("radiogroup")).toBeTruthy();
+    expect(within(card).getByRole("alert").textContent).toBe("We can't connect.");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("closes on a tap of the word already chosen, saying nothing", () => {
+    const say = showOpponents(demoState({ picksMade: 26 }));
+    fireEvent.click(within(openSwitch(AUTOPICK_TEAM)).getByRole("radio", { name: "Auto" }));
+    expect(say).not.toHaveBeenCalled();
+    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(document.activeElement).toBe(whoButton(AUTOPICK_TEAM));
+  });
+
   it("has no control without a handler or in an auction", () => {
     render(
       <Panel
@@ -319,10 +398,12 @@ describe("the panel's control", () => {
         initialTab="opponents"
       />,
     );
-    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^Who picks for / })).toHaveLength(0);
+    // With no button, the guess is still a plain label.
+    expect(screen.getByText("Likely autopick")).toBeTruthy();
     cleanup();
     showOpponents(auctionState());
-    expect(screen.queryAllByRole("radiogroup")).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: /^Who picks for / })).toHaveLength(0);
   });
 });
 

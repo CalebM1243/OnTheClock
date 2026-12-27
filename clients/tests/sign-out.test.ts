@@ -179,6 +179,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.turnsignal.v1",
   // The day What's new was last opened on this device (#1349): about the page, not a league.
   "ontheclock.whatsnew.v1",
+  // Which order the Board page lists players in: a view choice, not a league.
+  "ontheclock.board.order.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

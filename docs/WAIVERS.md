@@ -2051,6 +2051,14 @@ code gave before the split.
   (locked, worth keeping, a position limit, one we can't value) has no gain and says why
   (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
   the free list it is priced on a thread in the caller's turn.
+- `GET`, `PUT` and `DELETE .../leagues/{id}/followed[/{playerId}]` (Sleeper's `GET` and `PUT`
+  take `user=`): the players the caller follows in this league (issue #1980; `followed.py`,
+  `api/followed.py`), at most 30 a league, sealed on disk in `followed.sqlite3`. `GET` says
+  of each what the `player` answer says (status, owner, `addable`) with `thisWeek` and
+  `ahead` (the weeks the page counts), in the order followed; the league is read once for
+  all of them, and not at all when nobody is followed. A followed player now on your team
+  leaves the list. One no longer in the league's player list stays, with `listed: false`
+  and his name as last known, until removed.
 - `GET .../leagues/{id}/players/{playerId}?user=` (Sleeper) and `.../players/{playerId}` (ESPN):
   what the player view shows (`api/player.py`). `ahead` is the answer above, `restPoints` its weeks
   after this one, and `games` and `season` are this season's weeks so far in the league's scoring
