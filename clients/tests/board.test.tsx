@@ -864,3 +864,48 @@ describe("the board in draft order", () => {
     expect(screen.queryByRole("button", { name: "In draft order" })).toBeNull();
   });
 });
+
+describe("where a player stands at his position, in his view (#1967)", { timeout: 15_000 }, () => {
+  const BACKS: BoardOut = {
+    ...BOARD,
+    players: [1, 2, 3, 4, 5].map((n) =>
+      player(n, {
+        position: "RB",
+        value: 100 - n * 10,
+        positionTier: n < 3 ? 1 : 2,
+        overallTier: n < 3 ? 1 : 2,
+      }),
+    ),
+  };
+
+  async function view(name: string) {
+    const { fetch } = server(BACKS);
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("Overall tiers");
+    fireEvent.click(screen.getByRole("button", { name: `${name}, player details` }));
+    return await screen.findByRole("dialog", { name });
+  }
+
+  it("shows the chart, the sentences, those around him and where he goes", async () => {
+    const sheet = await view("Player 1");
+    expect(within(sheet).getByText("Running backs by value")).toBeTruthy();
+    expect(sheet.querySelectorAll(".otv-drop")).toHaveLength(5);
+    expect(sheet.querySelector(".otv-drop-chart")?.getAttribute("aria-hidden")).toBe("true");
+    expect(within(sheet).getByText("Next: Player 2, 10 points of value less.")).toBeTruthy();
+    expect(within(sheet).getByText("1 more in his tier after him.")).toBeTruthy();
+    expect(within(sheet).getByText(/^Usually goes at 1\.01\./)).toBeTruthy();
+    expect(within(sheet).getByRole("list").querySelectorAll("li")).toHaveLength(3);
+  });
+
+  it("steps to a neighbor in the same view, with his name focused and his note", async () => {
+    const sheet = await view("Player 1");
+    fireEvent.click(within(sheet).getByRole("button", { name: /Player 3/ }));
+    const name = within(sheet).getByRole("heading", { level: 2, name: "Player 3" });
+    expect(document.activeElement).toBe(name);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(sheet).getByText("Next: Player 4, 10 points of value less.")).toBeTruthy();
+    expect(within(sheet).getByText("2 more in his tier after him.")).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Write a note" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("otb-note-sleeper3"));
+  });
+});
