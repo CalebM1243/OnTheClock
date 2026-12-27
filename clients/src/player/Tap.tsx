@@ -6,7 +6,7 @@
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
-import { useCallback, useContext, useState } from "preact/hooks";
+import { useCallback, useContext, useRef, useState } from "preact/hooks";
 
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
@@ -44,10 +44,11 @@ export interface Facts {
  * can't find it by itself to open beside it and to hand the focus back. */
 type Open = (player: TapPlayer, from: HTMLElement) => Promise<void>;
 const OpenPlayer = createContext<Open | null>(null);
-const LeavePlayer = createContext<() => void>(() => undefined);
+type Leave = (then?: () => void) => void;
+const LeavePlayer = createContext<Leave>(() => undefined);
 
-/** Closes the open view, if any (the draft: your turn has started). */
-export function useLeavePlayer(): () => void {
+/** Closes the open view, if any (the draft: your turn has started), then runs `then`. */
+export function useLeavePlayer(): Leave {
   return useContext(LeavePlayer);
 }
 
@@ -195,7 +196,7 @@ function Failed(props: { readonly missing: Missing; readonly onClose: () => void
 }
 
 export function PlayerOpener(
-  props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving"> & {
+  props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft"> & {
     readonly children: ComponentChildren;
   },
 ): JSX.Element {
@@ -217,14 +218,24 @@ export function PlayerOpener(
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );
   };
-  const leave = useCallback(() => setLeaving(true), []);
+  const left = useRef<(() => void) | undefined>(undefined);
+  const leave = useCallback<Leave>((then) => {
+    left.current = then;
+    setLeaving(true);
+  }, []);
   return (
     <OpenPlayer.Provider value={open}>
       <LeavePlayer.Provider value={leave}>
         {children}
         {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
         {Sheet !== null && tapped !== null && (
-          <Sheet {...place} {...tapped} leaving={leaving} onClose={() => setTapped(null)} />
+          <Sheet
+            {...place}
+            {...tapped}
+            leaving={leaving}
+            onLeft={left.current}
+            onClose={() => setTapped(null)}
+          />
         )}
       </LeavePlayer.Provider>
     </OpenPlayer.Provider>
@@ -232,7 +243,8 @@ export function PlayerOpener(
 }
 
 /* `.ot-tapname`: padding on words in a line makes them easier to hit and moves nothing.
- * `.ot-tap-over`: the picture's own size, for a `Tap` laid over a button that draws it. */
+ * `.ot-tap-over`: the picture's own size, for a `Tap` laid over a button that draws it.
+ * The narrow who-lasts table hides its pictures (ui/styles.ts): the button lies on the name. */
 export const TAP_CSS = `
 .ot-taps { position: relative; }
 :is(#app, .ots-frame) .ot-tap { display: inline-block; flex: none; min-height: 0; margin: -8px; padding: 8px; border: 0; border-radius: var(--ot-radius-md); background: none; color: inherit; line-height: 0; cursor: pointer; }
@@ -251,6 +263,7 @@ export const TAP_CSS = `
 .ot-tapname[aria-busy="true"] { opacity: .55; }
 @media (hover: hover) { .ot-tapname:hover { text-decoration-color: currentColor; } }
 .ot-tap-over { display: block; width: var(--d, 40px); height: var(--d, 40px); }
+@container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .otc-player { position: relative; } :is(#app, .ots-frame) .otc-table[data-cols="odds"] .otc-starred .ot-tap { position: absolute; inset: 0; margin: 0; padding: 0; } }
 @media (hover: hover) { .ot-tap:hover .op-disc { box-shadow: 0 0 0 2px var(--ot-line-strong); } .ot-taps:has(> .ot-tap:hover) strong { text-decoration: underline; text-underline-offset: 3px; } }
 .ot-tap-failed { position: fixed; z-index: 40; left: var(--ot-space-3); right: var(--ot-space-3); bottom: max(var(--ot-space-4), env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) var(--ot-space-4); display: flex; align-items: center; gap: var(--ot-space-2); border-radius: var(--ot-radius-md); background: var(--ot-bad-bg); color: var(--ot-text); }
 .ot-tap-failed p { flex: 1; min-width: 0; margin: 0; }

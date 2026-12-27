@@ -11,7 +11,6 @@
  */
 import { useLookPast, type Past } from "./FurtherDown";
 import { InjuryTag } from "./InjuryTag";
-import { Pic } from "./pics";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
 import { teamWash } from "./team-colors";
@@ -80,7 +79,7 @@ import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
-import { MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
+import { Face, MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
 import { ReportTab } from "./ReportTab";
 import { PanelGuard } from "./PanelGuard";
@@ -258,6 +257,8 @@ export function Player(props: {
   /** The tag stands on the line under the name, which then keeps its whole width (the
    * who-lasts table, where the star takes some of it). */
   readonly tagBelow?: boolean;
+  /** The row, for the website's player view. */
+  readonly of?: object;
 }) {
   const tag =
     props.playerId === undefined ? null : (
@@ -266,7 +267,8 @@ export function Player(props: {
   return (
     <span class="otc-player">
       {props.playerId === undefined ? null : (
-        <Pic
+        <Face
+          of={props.of}
           player={{
             playerId: props.playerId,
             name: props.name,
@@ -556,6 +558,7 @@ function PlanCard(props: {
               </span>
               <span class="otc-plan-who">
                 <Player
+                  of={row}
                   playerId={row.playerId}
                   size="s"
                   injury={row.injury}
@@ -638,6 +641,7 @@ function OptionRows(props: {
             </span>
             <span role="cell">
               <Player
+                of={row}
                 playerId={row.playerId}
                 injury={row.injury}
                 name={row.name}
@@ -780,6 +784,7 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
           >
             <span role="cell">
               <Player
+                of={row}
                 playerId={row.playerId}
                 name={row.name}
                 position={row.position}
@@ -845,6 +850,7 @@ function Nominate(props: {
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell">
               <Player
+                of={row}
                 playerId={row.playerId}
                 name={row.name}
                 position={row.position}
@@ -874,7 +880,7 @@ function BlockPicture(props: { readonly block: OnBlockView; readonly name: strin
   const tap = useContext(TeamPlayersContext)?.block;
   if (tap !== undefined) return tap(block, name);
   const { playerId, position, nflTeam } = block;
-  return <Pic player={{ playerId, name, position, team: nflTeam }} size="l" />;
+  return <Face player={{ playerId, name, position, team: nflTeam }} size="l" />;
 }
 
 /** The player up for bids, first: the moment the advice matters most. */
@@ -1207,7 +1213,7 @@ function LandedCard(props: {
       </div>
       <div class="otc-best otc-lead" ref={arrived}>
         <div class="otc-lead-who">
-          <Pic
+          <Face
             player={{
               playerId: landed.playerId,
               name: landed.name,
@@ -1253,7 +1259,8 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
   return (
     <>
       <div class="otc-lead-who">
-        <Pic
+        <Face
+          of={best}
           player={{
             playerId: best.playerId,
             name: best.name,
@@ -1514,7 +1521,7 @@ function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
       <ul class="otc-gonelist" aria-label="Already drafted">
         {hits.slice(0, shown).map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player name={hit.name} position={hit.position} playerId={hit.playerId} />
+            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -1765,6 +1772,7 @@ function OddsTable(props: {
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell" class="otc-starred">
               <Player
+                of={row}
                 playerId={row.playerId}
                 name={row.name}
                 position={row.position}

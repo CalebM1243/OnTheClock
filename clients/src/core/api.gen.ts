@@ -836,9 +836,11 @@ export interface GuillotineTeam {
 
 export interface HandcuffTeam {
   readonly backup: string;
+  readonly backupId: string | null;
   readonly logo: string;
   readonly name: string;
   readonly starter: string;
+  readonly starterId: string | null;
   readonly team: string;
 }
 
