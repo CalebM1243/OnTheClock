@@ -33,10 +33,12 @@ export function check(ok, what) {
     console.log(`ok: ${what}`);
 }
 
-/** A folder served as it is, with index.html for any path that is no file. */
-export function serve(folder) {
+/** A folder served as it is, with index.html for any path that is no file. `under` is a
+ * leading folder of the address that the files don't have (the server's "/app"). */
+export function serve(folder, under = "") {
     const server = createServer((request, response) => {
-        const path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        let path = posix.normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        if (under !== "" && path.startsWith(`${under}/`)) path = path.slice(under.length);
         let file = join(folder, path);
         if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
             file = join(folder, path.endsWith("/") ? path : "", "index.html");

@@ -14,8 +14,9 @@ own bracket is. A tied game goes to the higher seed, as on both platforms.
 **The odds.** A game between ``a`` and ``b`` is won by ``a`` with chance
 ``Phi((mean_a - mean_b) / sqrt(var_a + var_b))``: each side's mean is its projected
 points over the round's weeks, its variance the weeks still to play times one weekly
-spread squared. Every way the bracket can go is followed and the chances added up
-(:func:`title_odds`): no random draws, except a reseeding bracket of more than
+spread squared. The week being played has the Lineup tab's own chance instead, where the
+lineups are known (:class:`PairForecast`). Every way the bracket can go is followed and
+the chances added up (:func:`title_odds`): no random draws, except a reseeding bracket of more than
 :data:`EXACT_TEAMS` teams, which draws :data:`DRAWS` brackets with a fixed seed.
 """
 
@@ -38,6 +39,7 @@ __all__ = [
     "Field",
     "Forecast",
     "Game",
+    "PairForecast",
     "Parsed",
     "beat_chance",
     "field_from_seeds",
@@ -60,6 +62,30 @@ MIN_WEEKS_VARIANCE = 1e-9
 Forecast = Callable[[int, int], tuple[float, float]]
 """``(team, round_index)`` -> the mean and variance of the team's score over that round
 (the round's weeks added; a week already played counts its points and no variance)."""
+
+
+class PairForecast:
+    """A :data:`Forecast` that also knows the chance of some games better than two bell
+    curves do: ``beats(a, b, round_index)`` is ``a``'s chance, ``None`` where it doesn't."""
+
+    def __init__(
+        self,
+        scores: Forecast,
+        beats: Callable[[int, int, int], float | None],
+    ) -> None:
+        self._scores = scores
+        self._beats = beats
+        self._known: dict[tuple[int, int, int], float | None] = {}
+
+    def __call__(self, team: int, round_index: int) -> tuple[float, float]:
+        return self._scores(team, round_index)
+
+    def beats(self, a: int, b: int, round_index: int) -> float | None:
+        # Kept: a drawn bracket asks for the same game thousands of times.
+        key = (a, b, round_index)
+        if key not in self._known:
+            self._known[key] = self._beats(a, b, round_index)
+        return self._known[key]
 
 
 @dataclass(frozen=True)
@@ -137,6 +163,11 @@ def beat_chance(field: Field, forecast: Forecast, round_index: int, a: int, b: i
         if ma == mb:
             return 1.0 if field.seed.get(a, 99) <= field.seed.get(b, 99) else 0.0
         return 1.0 if ma > mb else 0.0
+    if (
+        isinstance(forecast, PairForecast)
+        and (known := forecast.beats(a, b, round_index)) is not None
+    ):
+        return known
     return _phi((ma - mb) / math.sqrt(variance))
 
 
