@@ -1,6 +1,6 @@
 // Accessibility of the panel and the phone page, in a real Chromium: every state of
 // the demo panel on every tab, on a desktop and on a phone, and the dashboard's own
-// pages, checked against WCAG 2.1 A and AA (and axe's best practices) with axe-core.
+// pages, checked against WCAG 2.2 A and AA (and axe's best practices) with axe-core.
 // Then each control's size: at least 24 by 24 px (WCAG 2.2's minimum), 40 px high on
 // a touch screen where the panel promises finger-sized targets.
 //
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { still } from "./audit.mjs";
+import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
@@ -833,13 +833,14 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
             selector,
         );
         await still(page);
+        await unpin(page);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
-            (scope) =>
+            ({ scope, rules }) =>
                 globalThis.axe.run(scope ? document.querySelector(scope) : document, {
-                    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+                    runOnly: rules,
                 }),
-            selector,
+            { scope: selector, rules: AXE_RULES },
         );
         const found = result.violations.flatMap((violation) =>
             violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),
@@ -1319,7 +1320,7 @@ async function main(colorScheme) {
         for (const lines of await Promise.all(queued)) problems.push(...lines);
         check(
             problems.length === 0,
-            `${screens} screens pass WCAG 2.1 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+            `${screens} screens pass WCAG 2.2 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
     } finally {
         await browser.close();

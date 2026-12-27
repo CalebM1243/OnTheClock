@@ -5,7 +5,7 @@
  * buttons lead to the pages that do. Loaded with `import()` by Tap.tsx, never by a page.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { PlayerView } from "../core/api.gen";
 import { clock, weekday } from "../core/clock";
@@ -24,6 +24,7 @@ import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
 import { GameLog } from "./GameLog";
 import { latestWords } from "./latest";
+import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
 import type { Facts, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
@@ -168,7 +169,9 @@ function Head(props: {
       <span class="otv-grab" aria-hidden="true" />
       <PlayerPic player={player} source={sourceOf(place.platform)} size="l" />
       <div class="otv-who">
-        <h2 id="otv-name">{player.name}</h2>
+        <h2 id="otv-name" tabIndex={-1}>
+          {player.name}
+        </h2>
         <p class="otv-meta">
           {position !== null && (
             <span class="ot-pos" data-pos={position}>
@@ -494,9 +497,12 @@ function Body(props: {
 /** His numbers as the page already had them: no request. */
 function FactsBody(props: {
   readonly facts: Facts;
+  readonly platform: SheetProps["platform"];
+  readonly onStep: (player: TapPlayer) => void;
   readonly close: (next?: () => void) => void;
 }): JSX.Element {
   const { facts, close } = props;
+  const standing = useMemo(() => facts.standing?.(), [facts]);
   const ways = facts.ways ?? [];
   return (
     <div class="otv-body">
@@ -512,6 +518,16 @@ function FactsBody(props: {
             />
           ))}
         </dl>
+      )}
+      {standing !== undefined && (
+        <StandingPart
+          standing={standing}
+          platform={props.platform}
+          onOpen={({ playerId }) => {
+            const next = facts.open?.(playerId);
+            if (next) props.onStep(next);
+          }}
+        />
       )}
       {ways.length > 0 && (
         <div class="otv-actions">
@@ -567,13 +583,16 @@ function Shown(props: {
   readonly close: (next?: () => void) => void;
   readonly onBack: () => void;
   readonly onRetry: () => void;
+  readonly onStep: (player: TapPlayer) => void;
 }): JSX.Element {
   const { place, loaded, comparing, close } = props;
   const { facts } = place.player;
   const ready = loaded?.kind === "ok" ? loaded : null;
   return (
     <>
-      {facts !== undefined && <FactsBody facts={facts} close={close} />}
+      {facts !== undefined && (
+        <FactsBody facts={facts} platform={place.platform} onStep={props.onStep} close={close} />
+      )}
       {facts === undefined && loaded === null && <Waiting />}
       {ready !== null && !comparing && <Body place={place} loaded={ready} close={close} />}
       {ready !== null && comparing && (
@@ -596,7 +615,11 @@ function Shown(props: {
 }
 
 export function PlayerSheet(props: SheetProps): JSX.Element {
-  const { player, fetch, serverUrl, storage, token, platform } = props;
+  const { fetch, serverUrl, storage, token, platform } = props;
+  // A player around him, chosen in the view: the sheet stays and shows that one.
+  const [stepped, setStepped] = useState<{ from: TapPlayer; to: TapPlayer } | null>(null);
+  const player = stepped?.from === props.player ? stepped.to : props.player;
+  const place = { ...props, player };
   const { box, close } = useSheet(props);
   useEffect(() => {
     if (props.leaving === true) close();
@@ -604,12 +627,17 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const slide = useSlide(box, () => close());
   // Another player, chosen by a name inside the view: what was pressed is gone with the old
   // one, so the focus goes to Close and not to the page under the sheet.
-  const first = useRef(player.playerId);
+  const first = useRef(props.player.playerId);
   useEffect(() => {
-    if (first.current === player.playerId) return;
+    if (first.current === props.player.playerId) return;
     first.current = "";
     box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
-  }, [player.playerId]);
+  }, [props.player.playerId]);
+  useLayoutEffect(() => {
+    if (stepped === null || box.current === null) return;
+    box.current.scrollTop = 0;
+    box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
+  }, [stepped]);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);
@@ -645,7 +673,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
       <style>{SHEET_CSS}</style>
       <div class="otv-in">
         <Head
-          place={props}
+          place={place}
           view={ready?.view ?? null}
           onClose={() => close()}
           slide={slide}
@@ -653,12 +681,13 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
           comparing={comparing}
         />
         <Shown
-          place={props}
+          place={place}
           loaded={loaded}
           comparing={comparing}
           close={close}
           onBack={() => setComparing(false)}
           onRetry={() => setAttempt((n) => n + 1)}
+          onStep={(to) => setStepped({ from: props.player, to })}
         />
       </div>
     </dialog>

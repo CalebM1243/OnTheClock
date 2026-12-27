@@ -12,6 +12,7 @@ import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
 import type { SheetProps } from "./PlayerSheet";
+import type { Standing } from "../board/standing";
 
 /** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
@@ -38,6 +39,10 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** Where he stands at his position; worked out only when his view opens. */
+  readonly standing?: () => Standing;
+  /** The view's facts for one of the players around him. */
+  readonly open?: (playerId: string) => TapPlayer | null;
 }
 
 /** `from`: the button that was tapped. Safari gives a clicked button no focus, so the view
