@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { monthName, NewApp } from "../src/new/NewApp";
 import { noteSignedIn, SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 import { BIG_NEWS, DOT_DAYS, hasNews, markNewsSeen, SEEN_KEY } from "../src/site/whats-new";
-import { WHATS_NEW, type WhatsNew } from "../src/site/whats-new-list";
+import {
+  FILE_NAME,
+  newestFirst,
+  WHATS_NEW,
+  WHATS_NEW_FILES,
+  type WhatsNew,
+} from "../src/site/whats-new-list";
 
 afterEach(cleanup);
 
@@ -58,6 +64,39 @@ describe("the list", () => {
       const folder = item.href.split("#")[0]?.replace(/^\/app\//, "") ?? "?";
       expect(existsSync(resolve(__dirname, "../src/dashboard", folder, "index.html"))).toBe(true);
     }
+  });
+});
+
+describe("the files behind the list", () => {
+  const file = (title: string) => ({ title, text: "It changed.", href: "/app/" });
+
+  it("are named by day, time and words, and hold nothing but an entry", () => {
+    expect(Object.keys(WHATS_NEW_FILES)).toHaveLength(WHATS_NEW.length);
+    for (const [path, held] of Object.entries(WHATS_NEW_FILES)) {
+      expect(path).toMatch(FILE_NAME);
+      expect(["big", "href", "text", "title"]).toEqual(
+        expect.arrayContaining(Object.keys(held).sort()),
+      );
+      expect(held).toMatchObject({ title: expect.any(String), text: expect.any(String) });
+      expect(held.href).toMatch(/^\/app\//);
+    }
+  });
+
+  it("are listed newest first, by day and then by time", () => {
+    const list = newestFirst({
+      "./whats-new/2027-01-02-0900-b.json": file("B"),
+      "./whats-new/2027-01-01-2300-a.json": file("A"),
+      "./whats-new/2027-01-02-1500-c.json": file("C"),
+    });
+    expect(list.map((one) => [one.date, one.title])).toEqual([
+      ["2027-01-02", "C"],
+      ["2027-01-02", "B"],
+      ["2027-01-01", "A"],
+    ]);
+  });
+
+  it("refuse a name without its day", () => {
+    expect(() => newestFirst({ "./whats-new/games-left.json": file("A") })).toThrow(/file name/);
   });
 });
 
