@@ -127,7 +127,7 @@ export function DropChoices(
       <div id={id} hidden={!open} aria-live="polite" aria-busy={open && read === null}>
         {open && read === null && <p class="otl-drops-lead">Working out each drop…</p>}
         {open && read?.kind === "failed" && (
-          <ProblemRow part="The other drops" message={read.message} onRetry={again} />
+          <ProblemRow part="The other drops" message={read.message} onRetry={again} quiet />
         )}
         {open && read?.kind === "ok" && <Choices answer={read.answer} />}
       </div>

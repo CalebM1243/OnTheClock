@@ -322,9 +322,13 @@ describe("the card", () => {
     const replies: Record<string, Reply> = { "/free": reply(500, null) };
     const view = card(replies, "espn");
     await settled();
-    expect(view.getByRole("alert").textContent).toContain("The free players didn't load.");
+    // Said in place, in the card's own polite region: the page goes on without the list,
+    // so it is no alert beside one the page itself may show.
+    const lost = view.getByText(/The free players didn't load\./).closest(".ots-problem-row")!;
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(lost.closest("[aria-live='polite']")).toBeTruthy();
     replies["/free"] = reply(200, answer());
-    fireEvent.click(view.getByRole("alert").querySelector("button") as HTMLButtonElement);
+    fireEvent.click(lost.querySelector("button") as HTMLButtonElement);
     expect(view.getByText("Reading the free players…")).toBeTruthy();
     await settled();
     expect(view.asked).toEqual([

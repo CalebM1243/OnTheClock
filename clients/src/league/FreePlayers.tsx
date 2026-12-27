@@ -154,7 +154,7 @@ export function FreePlayers(
       <div aria-live="polite" aria-busy={read === null}>
         {read === null && <p class="otl-free-wait">Reading the free players…</p>}
         {read?.kind === "failed" && (
-          <ProblemRow part="The free players" message={read.message} onRetry={again} />
+          <ProblemRow part="The free players" message={read.message} onRetry={again} quiet />
         )}
         {read?.kind === "ok" && (
           <>

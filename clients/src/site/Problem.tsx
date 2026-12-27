@@ -95,10 +95,13 @@ export function ProblemRow(props: {
   /** What the failed read said, to name the site where it was one. */
   readonly message?: string | undefined;
   readonly onRetry: () => void;
+  /** A side part the page does without: it says so in place (inside a polite live region
+   * of the card's own) without interrupting as an alert would. */
+  readonly quiet?: boolean;
 }): JSX.Element {
   const why = siteWhy(props.message);
   return (
-    <div class="ots-problem-row" role="alert">
+    <div class="ots-problem-row" role={props.quiet === true ? undefined : "alert"}>
       <Mark d={ALERT} size={20} />
       <span>
         {props.part} didn&apos;t load.{why === undefined ? "" : ` ${why}`}
