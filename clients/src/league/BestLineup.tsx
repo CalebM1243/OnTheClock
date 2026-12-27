@@ -8,6 +8,8 @@ import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
 import { type ClockLine, clockLine } from "./clock-line";
+import { Gain, useGain } from "./gain";
+import { BEAT, useMove } from "../ui/motion";
 import { notRated, ratedSeats, rowWhen, satOut, seatStage } from "./seat-game";
 
 /** The players the best lineup starts and the set one doesn't. */
@@ -191,10 +193,16 @@ function Points(props: {
   if (notRated(player)) return <span class="otl-seat-under">not rated</span>;
   // An unrated player's points stand alone: nothing is expected of him.
   const stage = player.unrated === true ? "done" : seatStage(player);
+  const gain = useGain(player.playerId);
+  // What he has just scored stands where his expected score does, for a few seconds.
+  const figure = useMove<HTMLSpanElement>(gain, gain === null ? null : BEAT);
   return (
     <>
-      {(player.scored ?? shownPoints(player)).toFixed(1)}
-      {stage === "playing" && (
+      <span ref={figure} class="otl-seat-fig" data-gain={gain === null ? undefined : gain > 0}>
+        {(player.scored ?? shownPoints(player)).toFixed(1)}
+      </span>
+      {gain !== null && <Gain by={gain} class="otl-seat-under" />}
+      {gain === null && stage === "playing" && (
         <span class="otl-seat-under"> proj {player.projected.toFixed(1)}</span>
       )}
       {stage === "before" && benched && <span class="otl-seat-under otl-benched"> on bench</span>}

@@ -235,6 +235,10 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .ots-frame .otl-back:hover:not(:disabled) { color: var(--ot-text); text-decoration: underline; text-underline-offset: 3px; }
 .otl-week { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-week h2, .otl-week p { margin: 0; }
+/* What a player has just scored (gain.tsx): his points and the mark under them, for a few seconds. */
+.otl-gain { color: var(--ot-bad); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-gain[data-up="true"], [data-gain="true"] { color: var(--ot-good); }
+[data-gain] { display: inline-block; transition: color 200ms ease-out; }
 .otl-odds-line { color: var(--ot-muted); }
 .otl-odds-line strong { color: var(--ot-text); font-size: var(--ot-text-base); }
 .otl-week-nothing { font-weight: 600; }

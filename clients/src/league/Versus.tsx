@@ -20,6 +20,8 @@ import { BOTH_CSS } from "./both.styles";
 import { shownPoints } from "./counted";
 import { Loading } from "./Loading";
 import { MatchupCard } from "./MatchupCard";
+import { GainsOf, useGain } from "./gain";
+import { BEAT, useMove } from "../ui/motion";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
@@ -63,9 +65,14 @@ function Score(props: {
   readonly starter: boolean;
 }): JSX.Element {
   const off = props.starter ? against(props.player) : null;
+  // Points that just changed show it for a few seconds, on either side.
+  const gain = useGain(props.player.playerId);
+  const points = useMove<HTMLSpanElement>(gain, gain === null ? null : BEAT);
   return (
     <span class="otvs-score">
-      <span class="otvs-pts">{figure(props.player).toFixed(1)}</span>
+      <span ref={points} class="otvs-pts" data-gain={gain === null ? undefined : gain > 0}>
+        {figure(props.player).toFixed(1)}
+      </span>
       {off !== null && (
         <span class="otvs-off" data-up={off > 0 ? "true" : "false"}>
           <span class="ot-sr">against what we expected: </span>
@@ -420,6 +427,13 @@ function useBoth(props: VersusProps) {
   };
 }
 
+/** Everyone with a row: both sides' starters and benches. */
+const bothPlayers = (both: MatchupOut): readonly (LineupPlayerOut | null)[] => [
+  ...both.seats.flatMap((seat) => [seat.mine, seat.theirs]),
+  ...both.mine.bench,
+  ...both.theirs.bench,
+];
+
 function Body(props: VersusProps): JSX.Element {
   const { good, failed, again } = useBoth(props);
   const { onOpenTab, lineup, read } = props;
@@ -440,11 +454,18 @@ function Body(props: VersusProps): JSX.Element {
           Couldn't read the newest lineups, so these may be a little old.
         </p>
       )}
-      <Lineups
-        both={good}
-        lineup={lineup}
-        onLineup={onOpenTab && ((): void => onOpenTab("lineup"))}
-      />
+      <GainsOf
+        answer={good}
+        week={good.week}
+        players={bothPlayers(good)}
+        current={good.current && read.kept !== true}
+      >
+        <Lineups
+          both={good}
+          lineup={lineup}
+          onLineup={onOpenTab && ((): void => onOpenTab("lineup"))}
+        />
+      </GainsOf>
     </>
   );
 }

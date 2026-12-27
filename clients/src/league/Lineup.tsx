@@ -62,6 +62,8 @@ import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
+import { LineupGains } from "./gain";
+import { livePaceMs, liveWords } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
 import {
@@ -260,6 +262,7 @@ export function Lineup(props: LineupProps): JSX.Element {
     now,
     // A "not in season" answer is a state (stale), not a lost read.
     replaces: (answer) => answer.kind !== "problem" || answer.gone === true,
+    pace: (shown) => (shown.kind === "ok" ? livePaceMs(shown.lineup, platform, now()) : null),
     kept: keptFor(props),
   });
   const { loaded, refresh: again } = read;
@@ -553,15 +556,18 @@ function AboutLineup(props: {
         <p>Each change is worked out on its own. The lineup below shows where everyone ends up.</p>
       )}
       {lineup.live?.rough && (
-        <p>Games are in progress, so these odds are rough. Refresh to update.</p>
+        <p>
+          Games are in progress, so these odds are rough
+          {props.platform === "sleeper" ? "; they move with the scores." : ". Refresh to update."}
+        </p>
       )}
       <RainNote players={shownPlayers(lineup)} />
       {lineup.best.length > 0 && (
         <p>
           Odds and ranges are estimates from this week's projections and how far real scores have
           landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-          and their scores count; refresh for the newest. Handcuff never changes your lineup: make
-          changes on your league's site.
+          and their scores count{liveWords(props.platform)}. Handcuff never changes your lineup:
+          make changes on your league's site.
         </p>
       )}
     </About>
@@ -1041,47 +1047,51 @@ export function LineupView(props: {
   }
   return (
     <AfterDrop over={lineup.overRoster} go={go} more={false}>
-      <div class="otl-lineup" data-wide={!out} data-old={kept || undefined}>
-        {props.notice}
-        <Matchup
-          lineup={lineup}
-          now={props.now}
-          aside={props.aside ?? null}
-          platform={props.platform}
-          kept={kept}
-        />
-        {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
-        {!out && (
-          <div ref={left} class="otl-lineup-left">
-            {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
-            <ToDo lineup={lineup} kept={kept} {...goUnder(lineup.overRoster, go)} />
-          </div>
-        )}
-        {!out && (
-          <div class="otl-lineup-right">
-            <BestLineup lineup={lineup}>{short && hasChoices(lineup) ? null : compare}</BestLineup>
-          </div>
-        )}
-        {!out && (
-          <div class="otl-lineup-low">
-            <Lower lineup={lineup} short={short} compare={compare} />
-          </div>
-        )}
-        <Notes
-          lineup={lineup}
-          {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
-        />
-        <div class="otl-lineup-about">
-          <AboutLineup
+      <LineupGains lineup={lineup} current={!kept}>
+        <div class="otl-lineup" data-wide={!out} data-old={kept || undefined}>
+          {props.notice}
+          <Matchup
             lineup={lineup}
-            {...(props.platform ? { platform: props.platform } : {})}
             now={props.now}
-            onRefresh={props.onRefresh}
-            read={props.read}
+            aside={props.aside ?? null}
+            platform={props.platform}
+            kept={kept}
           />
+          {/* No seats: a knocked-out team, with nothing to set. The matchup says why. */}
+          {!out && (
+            <div ref={left} class="otl-lineup-left">
+              {onBye(lineup) && todo.length > 0 && <h2 class="otl-anyway">{BYE_HEADING}</h2>}
+              <ToDo lineup={lineup} kept={kept} {...goUnder(lineup.overRoster, go)} />
+            </div>
+          )}
+          {!out && (
+            <div class="otl-lineup-right">
+              <BestLineup lineup={lineup}>
+                {short && hasChoices(lineup) ? null : compare}
+              </BestLineup>
+            </div>
+          )}
+          {!out && (
+            <div class="otl-lineup-low">
+              <Lower lineup={lineup} short={short} compare={compare} />
+            </div>
+          )}
+          <Notes
+            lineup={lineup}
+            {...(props.rainAsked === undefined ? {} : { rainAsked: props.rainAsked })}
+          />
+          <div class="otl-lineup-about">
+            <AboutLineup
+              lineup={lineup}
+              {...(props.platform ? { platform: props.platform } : {})}
+              now={props.now}
+              onRefresh={props.onRefresh}
+              read={props.read}
+            />
+          </div>
+          {props.news}
         </div>
-        {props.news}
-      </div>
+      </LineupGains>
     </AfterDrop>
   );
 }
