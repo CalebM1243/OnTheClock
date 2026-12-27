@@ -200,6 +200,8 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 
 Once the week's first NFL game has kicked off, the lineup answer carries `around`: every
 game of the league with both teams' names, points and starters left to play (issue #1428).
+Before that kickoff it carries the games that have a forecast (below) with `before` set
+and no points: the card then says how each game is projected, with the lineups set now.
 This week shows it in a closed card under the jobs, my game first (`AroundLeague.tsx`).
 
 * It is part of the lineup answer, not a route of its own: it is built from the matchups the
@@ -209,9 +211,17 @@ This week shows it in a closed card under the jobs, my game first (`AroundLeague
   under "No game this week". A score the commissioner set by hand counts.
 * ESPN: from the extension's last read, with its age. The extension sends the week's pairs
   (`games`); an older one doesn't, and then the other teams are listed by score. A read from
-  before the first kickoff shows nothing.
-* Guillotine leagues: the teams still in, by score.
+  before the first kickoff shows its forecasts until that kickoff, and nothing after it.
+* Guillotine leagues: the teams still in, by score (nothing before the first kickoff).
 * Players left is left out for a team with a starter whose game isn't known (a defender).
+* Each game still open says who is likelier to win and where both scores are headed
+  (`projected`, `chance` on each side; "Little Lamb 96% to win, projected 121.4 to 68.0").
+  It is worked out as my own game is (`lineups/odds.py`, `lineups/live.py`): a team's points
+  so far plus what its set starters have left, a game that is on counting for the share of
+  it left at the time the scores were read; a bell curve, or each player's own curve when
+  fewer than six are left. A starter we don't rate, or without a game, adds nothing. My own
+  game repeats the matchup card's numbers. There is none for ranked teams, in best ball,
+  in a two-week matchup, or for a team without a score or a set lineup.
 
 ## Data
 
@@ -569,6 +579,23 @@ read again every 5 minutes (Waivers keeps the server's own `refreshSeconds`), ne
 What is on screen stays while asking; only a real answer replaces it. A lost read says
 "Couldn't get a newer lineup. This one is from 9:50 AM." with a Try again button, and tries
 again after 5 and 15 seconds, then at the 5-minute pace.
+
+**While games are on, every half minute.** The scores on Lineup, This week and Both lineups
+should move the way they do in the league's own app, so a Sleeper league's lineup is read again
+every 30 s while its matchup is live (`clients/src/league/live-pace.ts`: the card's stage is
+"live"), and a page left open before a kickoff reads 20 s after it, so it turns live by itself;
+if the answer doesn't count that game yet, it keeps the 30 s pace for five minutes. A wake reads
+at once when the answer is older than that pace. The server keeps a league's rosters and scores
+for 20 s (`LEAGUE_SECONDS`), so a faster pace would get the same numbers; an ESPN league's
+scores are those of the last visit to ESPN and Yahoo's call limit is small, so both keep the 5
+minutes. When a player's points differ from the read before, his row says by how much ("+6.0",
+or "−2.0" for points taken back) for 8 seconds, in place of the small line under his points
+(`clients/src/league/gain.tsx`). Only between two answers of the same week that both arrived
+while the page was open: never against the last visit's kept answer. Cost, estimated from the
+20 s cache and not measured under load: about 5 Sleeper calls a minute for each league someone
+is watching (not for each person), so the 600-a-minute budget carries roughly 100 leagues
+watched at once; past that pages wait their turn (`adapters/fair.py`) and what is on screen
+stays. Measure with the Sunday load tool before many people watch at once.
 
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
