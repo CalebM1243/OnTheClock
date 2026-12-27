@@ -78,6 +78,25 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-key { display: flex; align-items: center; gap: 6px; margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-key i { width: 10px; height: 10px; border-radius: 2px; background: var(--bar); box-sizing: border-box; }
 .otv-key i[data-ahead="true"] { margin-left: var(--ot-space-2); background: none; border: 1.5px solid var(--ot-other); }
+.otv .otv-standing h3 { margin-bottom: var(--ot-space-3); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
+.otv .otv-standing p, .otv .otv-usual { font-size: var(--ot-text-base); line-height: 1.45; }
+.otv .otv-standing p + p { margin-top: 2px; }
+/* The room under the bars is for his rank. */
+.otv-drop-chart { display: flex; align-items: flex-end; gap: 2px; height: 72px; margin-bottom: calc(var(--ot-text-xs) * 1.4 + var(--ot-space-3)); }
+.otv-drop { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; min-width: 0; max-width: 10px; height: 100%; }
+.otv-drop[data-gap="true"] { margin-left: 4px; }
+.otv-drop i { display: block; width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: var(--ot-line-strong); }
+.otv-drop[data-him="true"] i { background: var(--ot-text); }
+.otv-drop b { position: absolute; top: calc(100% + 4px); left: 50%; font-size: var(--ot-text-xs); line-height: 1.4; white-space: nowrap; }
+.otv .otv-near { margin: 0; padding: 0; list-style: none; }
+.otv .otv-near-row { display: flex; align-items: center; gap: var(--ot-space-3); box-sizing: border-box; width: 100%; min-height: var(--ot-control); margin: 0; padding: 6px var(--ot-space-2); border: 0; border-radius: var(--ot-radius-md); background: none; color: inherit; font: inherit; text-align: left; }
+.otv .otv-near button { cursor: pointer; }
+.otv .otv-near button:hover { background: var(--ot-raised); }
+.otv .otv-near [aria-current] { background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); }
+.otv-near-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.otv-near-name small { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 400; }
+.otv-near-name .otv-near-hurt { color: var(--ot-bad); font-weight: 700; }
+.otv-near-value { font-variant-numeric: tabular-nums; }
 .otv-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .otv-actions .ot-btn { flex: 1 1 150px; }
 .otv-log { border-top: 1px solid var(--ot-line); }
@@ -105,5 +124,5 @@ export const SHEET_CSS = `${SHEET_MOTION}
   /* In a draft the advice stays as bright as it was: no shade on a computer. */
   .otv[data-place]::backdrop { background: transparent; }
 }
-@media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
+@media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i, .otv-drop i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
 `;
