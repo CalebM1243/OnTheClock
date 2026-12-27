@@ -13,7 +13,7 @@ import { useLookPast, type Past } from "./FurtherDown";
 import { InjuryTag } from "./InjuryTag";
 import { Pic } from "./pics";
 import type { PicSize } from "./PlayerPic";
-import { TagBadge } from "./tags";
+import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
 import { teamWash } from "./team-colors";
 import { createContext } from "preact";
 import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
@@ -33,11 +33,14 @@ import {
   NO_FINDER,
   find,
   isFinding,
+  matching,
   positionsIn,
   type FinderState,
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
+import { listChance, mostAtRisk, myList, type MyList } from "../core/my-list";
+import { shortName } from "../core/short-name";
 import {
   DIAGNOSTICS_AFTER_SECONDS,
   GONE_BY_THEN,
@@ -169,6 +172,11 @@ interface FinderCtx {
   readonly open: () => void;
   /** Closes it, if open. */
   readonly close: () => void;
+  /** "Who lasts" shows only the person's own list. */
+  readonly mine: boolean;
+  readonly setMine: (mine: boolean) => void;
+  /** Opens "Who lasts" on the person's list, from another tab. */
+  readonly openMine: () => void;
 }
 
 /** The id the advice tab's finder has, for its Find button to point at. */
@@ -240,7 +248,14 @@ function Player(props: {
   /** His NFL team's letters, for the logo and the color behind his picture. */
   readonly team?: string | null;
   readonly size?: PicSize;
+  /** The tag stands on the line under the name, which then keeps its whole width (the
+   * who-lasts table, where the star takes some of it). */
+  readonly tagBelow?: boolean;
 }) {
+  const tag =
+    props.playerId === undefined ? null : (
+      <TagBadge playerId={props.playerId} starSays={props.tagBelow === true} />
+    );
   return (
     <span class="otc-player">
       {props.playerId === undefined ? null : (
@@ -258,7 +273,7 @@ function Player(props: {
         <span class="otc-name-line">
           <span class="otc-player-name" title={props.name}>
             {props.name}
-            {props.playerId === undefined ? null : <TagBadge playerId={props.playerId} />}
+            {props.tagBelow === true ? null : tag}
           </span>
           <InjuryTag injury={props.injury} />
         </span>
@@ -270,6 +285,7 @@ function Player(props: {
               <Fitted full={props.sub} tight={props.tight ?? props.sub} />
             </>
           ) : null}
+          {props.tagBelow === true ? tag : null}
         </span>
       </span>
     </span>
@@ -1431,7 +1447,11 @@ function AdviceOptions(props: {
       ) : (
         <PlanCard advice={advice} plan={plan} finder={finder} />
       )}
-      {finder.expanded ? <AdviceFinder advice={advice} finder={finder} /> : null}
+      {finder.expanded ? (
+        <AdviceFinder advice={advice} finder={finder} />
+      ) : (
+        <ListLine odds={props.odds} finder={finder} />
+      )}
       {isFinding(finder.state) ? (
         <AdviceFound advice={advice} odds={props.odds} finder={finder} />
       ) : (
@@ -1516,12 +1536,17 @@ function NoMatch({ found, state }: { readonly found: boolean; readonly state: Fi
 }
 
 function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: FinderCtx }) {
+  const tags = useContext(TagsContext);
+  const canStar = useContext(StarContext) !== null;
   if (odds.status !== "ready") {
     return <Empty busy={odds.status === "pending"}>{odds.reason}</Empty>;
   }
   if (odds.rows.length === 0) return <Empty>No players left on the board.</Empty>;
   const finding = isFinding(finder.state);
   const found = find(finder.state, odds.rows, [], finder.board.taken, (row) => row.playerId);
+  const list = myList(tags, odds.rows, finder.board.taken);
+  // Offered once there is a list, or a way to start one.
+  const mine = list.size > 0 || canStar;
   return (
     <div class="otc-fade">
       <Finder
@@ -1529,16 +1554,156 @@ function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: F
         onChange={finder.set}
         positions={positionsIn(odds.rows)}
         what="who lasts"
+        {...(mine ? { mine: { on: finder.mine, count: list.size, onToggle: finder.setMine } } : {})}
       />
-      <OddsTable odds={odds} rows={finding ? found.rows : odds.rows} />
-      {finding ? <GoneList hits={found.gone} /> : null}
-      {finding ? <NoMatch found={found.none} state={finder.state} /> : null}
+      {mine && finder.mine ? (
+        <MineList odds={odds} list={list} state={finder.state} canStar={canStar} />
+      ) : (
+        <OddsFound odds={odds} finding={finding} found={found} state={finder.state} />
+      )}
       <Notes notes={odds.notes} />
     </div>
   );
 }
 
-/** The who-lasts table for ``rows`` (all of them, or the ones a filter kept). */
+/** The whole table, or what the finder kept of it. */
+function OddsFound(props: {
+  readonly odds: OddsView;
+  readonly finding: boolean;
+  readonly found: ReturnType<typeof find<OddsRow, OddsRow>>;
+  readonly state: FinderState;
+}) {
+  const { odds, finding, found } = props;
+  return (
+    <>
+      <OddsTable odds={odds} rows={finding ? found.rows : odds.rows} />
+      {finding ? <GoneList hits={found.gone} /> : null}
+      {finding ? <NoMatch found={found.none} state={props.state} /> : null}
+    </>
+  );
+}
+
+/** What to say where the list has nobody to show. */
+function mineWords(list: MyList, state: FinderState, canStar: boolean): string | null {
+  if (list.size === 0) {
+    return canStar
+      ? "Nobody on your list yet. Tap the star beside a player to put him on it."
+      : "Nobody on your list. Mark your targets on the Board page before the draft.";
+  }
+  if (isFinding(state)) return `No ${state.position ?? "player"} like that on your list`;
+  return list.gone.length === list.size ? "Everyone on your list has been taken." : null;
+}
+
+/** The person's own players: the ones still there with their chances, then the ones gone
+ * with who took them. The position buttons and the name box narrow both. */
+function MineList(props: {
+  readonly odds: OddsView;
+  readonly list: MyList;
+  readonly state: FinderState;
+  readonly canStar: boolean;
+}) {
+  const { odds, list, state } = props;
+  const here = matching(list.here, state);
+  // The face goes by our own key: the site's id can be another player's.
+  const gone = matching(list.gone, state).map((hit) => ({
+    ...hit,
+    playerId: hit.key ?? hit.playerId,
+  }));
+  const words = here.length + gone.length === 0 ? mineWords(list, state, props.canStar) : null;
+  const deep = list.unseen;
+  return (
+    <>
+      <OddsTable odds={odds} rows={here} name="My list" />
+      <GoneList hits={gone} />
+      {words === null ? null : (
+        <p class="otc-found-note" role="status">
+          {words}
+        </p>
+      )}
+      {deep > 0 && !isFinding(state) ? (
+        <p class="otc-found-note">
+          {deep === 1
+            ? "1 more on your list is further down than this table goes."
+            : `${deep} more on your list are further down than this table goes.`}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** How many names the list's line shows: one at a phone's width, three with room. */
+const LINE_NAMES = { tight: 1, full: 3 } as const;
+
+/** The end of the list's line: how many more are there, how many are gone. */
+function lineRest(here: number, named: number, gone: number): string {
+  const more = here - Math.min(here, named);
+  const parts = [
+    more > 0 ? `+${more}` : null,
+    gone > 0 ? `${gone} gone` : null,
+    here + gone === 0 ? "further down" : null,
+  ];
+  return parts.filter((part) => part !== null).join(" · ");
+}
+
+/** The line as a screen reader says it: every name shown at the widest, in words. */
+function lineSaid(named: readonly OddsRow[], list: MyList, showNext: boolean): string {
+  const more = list.here.length - named.length;
+  const gone = list.gone.length;
+  const said = [
+    ...named.map((row) => {
+      const chance = listChance(row, showNext);
+      return chance === null ? row.name : `${row.name} ${percent(chance)} to last`;
+    }),
+    ...(more > 0 ? [`${more} more`] : []),
+    ...(gone > 0 ? [`${gone} taken`] : []),
+    ...(named.length + gone === 0 ? ["none in this table"] : []),
+  ];
+  return `My list: ${said.join(", ")}. Open my list.`;
+}
+
+/** One line on the Advice tab: the person's own players most likely to go first, each with
+ * the chance he lasts, and how many are gone. A tap opens the list. It takes one line
+ * whatever it says, so a pick doesn't move what is under it. */
+function ListLine({ odds, finder }: { readonly odds: OddsView; readonly finder: FinderCtx }) {
+  const tags = useContext(TagsContext);
+  if (odds.status !== "ready") return null;
+  const list = myList(tags, odds.rows, finder.board.taken);
+  if (list.size === 0) return null;
+  const named = mostAtRisk(list.here, odds.showNext, LINE_NAMES.full);
+  const rest = (count: number): string => lineRest(list.here.length, count, list.gone.length);
+  return (
+    <button type="button" class="otc-mine-line" onClick={finder.openMine}>
+      <span class="otc-sr">{lineSaid(named, list, odds.showNext)}</span>
+      <span class="otc-mine-label" aria-hidden="true">
+        <StarShape />
+        My list
+      </span>
+      <span class="otc-mine-names" aria-hidden="true">
+        {named.map((row, at) => {
+          const chance = listChance(row, odds.showNext);
+          return (
+            <span
+              class="otc-mine-one"
+              key={row.playerId}
+              data-wide={at >= LINE_NAMES.tight ? "true" : undefined}
+              data-level={chance === null ? undefined : chanceLevel(chance)}
+            >
+              <span>{shortName(row.name, row.position)}</span>
+              {chance === null ? null : <b class="num">{percent(chance)}</b>}
+            </span>
+          );
+        })}
+      </span>
+      <span class="otc-mine-rest" data-wide="false" aria-hidden="true">
+        {rest(LINE_NAMES.tight)}
+      </span>
+      <span class="otc-mine-rest" data-wide="true" aria-hidden="true">
+        {rest(LINE_NAMES.full)}
+      </span>
+    </button>
+  );
+}
+
 function OddsTable(props: {
   readonly odds: OddsView;
   readonly rows: readonly OddsRow[];
@@ -1569,7 +1734,7 @@ function OddsTable(props: {
         </div>
         {props.rows.slice(0, shown).map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
-            <span role="cell">
+            <span role="cell" class="otc-starred">
               <Player
                 playerId={row.playerId}
                 name={row.name}
@@ -1577,7 +1742,9 @@ function OddsTable(props: {
                 injury={row.injury}
                 team={row.nflTeam}
                 sub={row.nflTeam}
+                tagBelow
               />
+              <Star playerId={row.playerId} name={row.name} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
               {row.adp.toFixed(1)}
@@ -1847,8 +2014,13 @@ function isNarrowScreen(): boolean {
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under
  * it and a change of tab, and cleared when a new pick puts the person on the clock: an
  * old filter must not hide the advice. It stays while other teams pick. */
-function useFinder(board: FinderBoard, initial: FinderState | undefined): FinderCtx {
+function useFinder(
+  board: FinderBoard,
+  initial: FinderState | undefined,
+  toOdds: () => void,
+): FinderCtx {
   const [state, set] = useState<FinderState>(initial ?? NO_FINDER);
+  const [mine, setMine] = useState(false);
   const [asked, setAsked] = useState(false);
   const [focusNow, setFocusNow] = useState(false);
   const cursor = useRef(false);
@@ -1886,7 +2058,14 @@ function useFinder(board: FinderBoard, initial: FinderState | undefined): Finder
   const hasCursor = (has: boolean) => {
     cursor.current = has;
   };
-  return { state, set, board, expanded, focusNow, open, close, toggle, hasCursor };
+  const openMine = () => {
+    setMine(true);
+    toOdds();
+  };
+  return {
+    ...{ state, set, board, expanded, focusNow, open, close, toggle, hasCursor },
+    ...{ mine, setMine, openMine },
+  };
 }
 
 /** What the panel shows, from the view and the tab the person chose. */
@@ -1953,7 +2132,7 @@ export function Panel(props: PanelProps): JSX.Element {
   const parts = panelParts(view, chosen, props.board !== undefined);
   const { tabs, tab, hasTabs } = parts;
   const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
-  const finder = useFinder(view.finder, props.initialFinder);
+  const finder = useFinder(view.finder, props.initialFinder, () => setTab("odds"));
   const showsTeam = view.yourTeam !== null && tab === "advice" && view.me !== null;
   const rails = railsFor(view, useRails(props.wholePage === true), showsTeam);
   const now = useBlockNow(view, () => {

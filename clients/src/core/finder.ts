@@ -74,6 +74,9 @@ export function matching<T extends Findable>(rows: readonly T[], state: FinderSt
 /** A player already taken, from the board: who took him and at which pick. */
 export interface GoneHit extends Findable {
   readonly playerId: string;
+  /** Our own key for him (`sleeper:<id>`), which the person's tags go by: `playerId` is the
+   * draft site's id, and on ESPN that can be another player's number. */
+  readonly key?: string;
   /** "Team 7, 6.04". */
   readonly by: string;
 }

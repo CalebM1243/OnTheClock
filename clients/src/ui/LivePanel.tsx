@@ -26,7 +26,8 @@ import {
   type OtherDraftLine,
 } from "./Panel";
 import { SpokenLine } from "./spoken";
-import { TagsContext } from "./tags";
+import { StarContext, TagsContext } from "./tags";
+import { useStars, type SaveTag } from "./useStars";
 
 const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 
@@ -60,6 +61,9 @@ export interface LivePanelProps {
   readonly initialFinder?: FinderState;
   /** The person's prep-board tags, shown as badges next to players. */
   readonly tags?: ReadonlyMap<string, PlayerTag>;
+  /** Saves a tag, for the star that puts a player on "My list". Left out (the panel in a
+   * draft room, a signed-out page): no stars, and the list is what the prep board gave. */
+  readonly saveTag?: SaveTag | undefined;
   /** The keeper page's address, for the hint before a keeper league's draft. */
   readonly keepersPage?: string;
   /** The League page's address, for the way on from the draft report. */
@@ -165,37 +169,40 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
   const folded = Boolean(props.collapsed && onCollapse);
   const { line, fold, unfold } = useFoldFocus(folded, onCollapse);
   const spoken = <SpokenLine view={view} lineRef={line} />;
+  const stars = useStars(props.tags ?? NO_TAGS, props.saveTag);
   // One shape folded or open, so the message line stays the same element across a fold (a
   // new one would be born with its text, and often be skipped).
   return (
-    <TagsContext.Provider value={props.tags ?? NO_TAGS}>
-      {spoken}
-      {folded && unfold ? (
-        <Pill view={view} theme={props.theme} onExpand={unfold} />
-      ) : (
-        <>
-          <Panel
-            view={offerAnother(view, props.ownPage)}
-            theme={props.theme}
-            onChooseSlot={props.onChooseSlot}
-            findingTeam={Boolean(props.findingTeam)}
-            wholePage={Boolean(props.wholePage)}
-            onRetry={props.onRetry}
-            {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
-            {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
-            {...(fold ? { onCollapse: fold } : {})}
-            {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
-            clockExtra={tellMe}
-            {...ownPageProps(props, league, time)}
-            {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
-            {...boardProps(props, state)}
-            {...(props.initialTab ? { initialTab: props.initialTab } : {})}
-            {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
-            {...linkProps(props)}
-          />
-          {props.below?.(view, state)}
-        </>
-      )}
+    <TagsContext.Provider value={stars.tags}>
+      <StarContext.Provider value={stars.onStar}>
+        {spoken}
+        {folded && unfold ? (
+          <Pill view={view} theme={props.theme} onExpand={unfold} />
+        ) : (
+          <>
+            <Panel
+              view={offerAnother(view, props.ownPage)}
+              theme={props.theme}
+              onChooseSlot={props.onChooseSlot}
+              findingTeam={Boolean(props.findingTeam)}
+              wholePage={Boolean(props.wholePage)}
+              onRetry={props.onRetry}
+              {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
+              {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
+              {...(fold ? { onCollapse: fold } : {})}
+              {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+              clockExtra={tellMe}
+              {...ownPageProps(props, league, time)}
+              {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
+              {...boardProps(props, state)}
+              {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+              {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
+              {...linkProps(props)}
+            />
+            {props.below?.(view, state)}
+          </>
+        )}
+      </StarContext.Provider>
     </TagsContext.Provider>
   );
 }

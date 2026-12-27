@@ -3326,6 +3326,7 @@ function finderBoard(snapshot: DraftSnapshot, clock: ClockView | null): FinderBo
     const team = managerName(byId.get(pick.manager.platformId), pick.draftSlot);
     return {
       playerId: pick.player.platformId,
+      key: pick.player.playerKey,
       name: pick.player.name,
       position: pick.player.position,
       by: soldBy(team, pick, auction, teams),
