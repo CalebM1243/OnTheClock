@@ -254,9 +254,31 @@ def test_no_forecast_without_a_score_or_a_lineup_and_none_for_ranked_teams() -> 
     assert (found.ranked[0].projected, found.ranked[0].chance) == (None, None)
 
 
-def test_nothing_before_the_first_kickoff_or_without_a_schedule() -> None:
-    assert _around(PAIRS, THURSDAY - timedelta(minutes=1)) is None
-    assert _around(PAIRS, THURSDAY) is not None
+def test_before_the_first_kickoff_the_games_have_forecasts_and_no_scores() -> None:
+    early = _around(PAIRS, THURSDAY - timedelta(minutes=1))
+    assert early.before
+    assert early.ranked == ()
+    assert early.idle == ("T5",)
+    assert [[(t.team_id, t.points, t.left) for t in g] for g in early.games] == [
+        [("1", None, None), ("4", None, None)],
+        [("2", None, None), ("3", None, None)],
+    ]
+    # Whatever the platform sends as points so far (Sleeper: 0) plus every starter's week.
+    assert [[t.projected for t in g] for g in early.games] == [[20.0, 1.0], [68.0, 49.1]]
+    assert all(a.chance > 0.9 and a.chance + b.chance == pytest.approx(1.0) for a, b in early.games)
+    assert not _around(PAIRS, THURSDAY).before
+
+
+def test_before_the_first_kickoff_only_games_with_a_forecast_are_listed() -> None:
+    at = THURSDAY - timedelta(hours=2)
+    no_score = (_team("2", None, "lat"), _team("3", 0.0, "lat"))
+    assert _around(WeekGames(games=(no_score, PAIRS.games[1])), at) is None  # my game alone
+    assert _around(WeekGames(ranked=PAIRS.games[0]), at) is None  # nothing to rank yet
+    found = _around(WeekGames(games=(no_score, *PAIRS.games)), at)
+    assert [g[0].team_id for g in found.games] == ["1", "2"]
+
+
+def test_nothing_without_a_schedule() -> None:
     assert _around(PAIRS, SUNDAY_1, None) is None
     assert _around(None, SUNDAY_1) is None
 
@@ -264,6 +286,7 @@ def test_nothing_before_the_first_kickoff_or_without_a_schedule() -> None:
 def test_scores_read_before_the_first_kickoff_say_nothing() -> None:
     early = WeekGames(games=PAIRS.games, read_at=THURSDAY - timedelta(hours=1))
     assert _around(early, SUNDAY_4) is None
+    assert _around(early, THURSDAY - timedelta(minutes=5)).before  # still before it now
     later = WeekGames(games=PAIRS.games, read_at=SUNDAY_1 - timedelta(hours=1))
     found = _around(later, AFTER)
     assert found.as_of == later.read_at
@@ -382,10 +405,32 @@ def test_the_lineup_brings_the_league_s_scores_with_no_read_of_its_own(
     assert "Them" not in json.dumps(around)
 
 
-def test_the_lineup_says_nothing_of_the_league_before_the_first_kickoff(
+def test_before_the_first_kickoff_the_lineup_brings_the_league_s_forecasts(
     league: FakeSleeperAPI,
 ) -> None:
     _four(league)
+    matchups = league.responses[f"/league/{LEAGUE}/matchups/9"]
+    matchups[0] |= {"points": 0.0, "starters": ["q1"]}
+    matchups[1] |= {"points": 0.0, "starters": ["q2"]}
+    body, reads = _lineup(league, THURSDAY - timedelta(hours=1))
+    assert reads == 1
+    around = body["around"]
+    assert around["before"] is True
+    mine, other = around["games"]
+    assert [t["name"] for t in other.values()] == ["Team 3", "Team 4"]
+    assert {(t["points"], t["left"]) for g in around["games"] for t in g.values()} == {(None, None)}
+    assert sum(t["chance"] for t in other.values()) == pytest.approx(1.0)
+    assert all(t["projected"] > 0 for t in other.values())
+    assert (mine["first"]["projected"], mine["first"]["chance"]) == (
+        body["pointsSet"],
+        body["oddsSet"],
+    )
+
+
+def test_a_guillotine_league_has_no_forecast_before_the_first_kickoff(
+    league: FakeSleeperAPI,
+) -> None:
+    _four(league, type=3)
     body, _ = _lineup(league, THURSDAY - timedelta(hours=1))
     assert "around" not in body
 

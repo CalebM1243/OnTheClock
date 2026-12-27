@@ -267,7 +267,8 @@ class LeagueGameOut(DomainModel):
 
 
 class AroundOut(DomainModel):
-    """The league's games this week, once the first NFL game has kicked off."""
+    """The league's games this week: their scores once the first NFL game has kicked off,
+    and their forecasts alone before it."""
 
     games: list[LeagueGameOut]
     """My game first, and I am its first side."""
@@ -277,6 +278,8 @@ class AroundOut(DomainModel):
     """Names of the teams without a game this week."""
     as_of: datetime | None = None
     """ESPN: when the scores were read."""
+    before: bool = False
+    """No game of the week has kicked off: ``games`` hold forecasts and no scores."""
 
 
 AVERAGED_NOTE = "This week: average of Sleeper's and ESPN's projections."
@@ -770,7 +773,7 @@ def around_out(
         )
     return AroundOut(
         games=pairs, ranked=[side(t) for t in found.ranked], idle=list(found.idle),
-        as_of=found.as_of,
+        as_of=found.as_of, before=found.before,
     )  # fmt: skip
 
 

@@ -1,5 +1,5 @@
 /** This week's other scores, in a closed card under the jobs (issue #1428), with who is
- * likelier to win each game still open. They came with the lineup, so opening it asks for
+ * likelier to win each game still open; before the first kickoff, the forecasts alone. They came with the lineup, so opening it asks for
  * nothing. */
 import type { JSX } from "preact";
 
@@ -51,7 +51,12 @@ export function callOf(game: LeagueGameOut): { lead: string | null; rest: string
   };
 }
 
-function Game(props: { readonly game: LeagueGameOut; readonly mine: number | null }): JSX.Element {
+function Game(props: {
+  readonly game: LeagueGameOut;
+  readonly mine: number | null;
+  /** Before the week's first kickoff: no scores yet, only the forecast. */
+  readonly before: boolean;
+}): JSX.Element {
   const { game } = props;
   const call = callOf(game);
   return (
@@ -61,8 +66,8 @@ function Game(props: { readonly game: LeagueGameOut; readonly mine: number | nul
           sides={[game.first, game.second].map((side) => ({
             team: Number(side.teamId),
             name: side.name,
-            points: score(side.points),
-            left: leftText(side),
+            points: props.before ? null : score(side.points),
+            left: props.before ? null : leftText(side),
           }))}
           winner={winnerOf(game)}
           mine={props.mine}
@@ -108,9 +113,13 @@ export function AroundLeague(props: {
   const { games, ranked, idle } = props.around;
   const asOf = props.around.asOf ?? null;
   const mine = props.mine ? Number(props.mine) : null;
+  const before = props.around.before ?? false;
   return (
     <details class="ots-card otl-otherscores">
       <summary>Around the league</summary>
+      {before && (
+        <p class="otl-note">How this week's games are projected, with the lineups set now.</p>
+      )}
       {asOf !== null && (
         <p class="otl-note">
           As of {ageText(asOf, props.now).replace(" old", " ago")}, when your league was last read
@@ -120,7 +129,7 @@ export function AroundLeague(props: {
       {games.length > 0 && (
         <ul class="otl-teams otl-games">
           {games.map((game) => (
-            <Game key={game.first.teamId} game={game} mine={mine} />
+            <Game key={game.first.teamId} game={game} mine={mine} before={before} />
           ))}
         </ul>
       )}

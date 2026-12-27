@@ -57,6 +57,8 @@ class Around:
     """Teams without a game this week."""
     as_of: datetime | None
     """When the scores were read; ``None``: just now."""
+    before: bool = False
+    """No game of the week has kicked off: the games have forecasts and no scores."""
 
 
 def _number(value: object) -> float | None:
@@ -212,14 +214,16 @@ def _forecast(
 
 
 def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> Around | None:
-    """The week's scores at ``now``; ``None`` before the first kickoff the read could have
-    seen, and without a schedule to tell."""
+    """The week's scores at ``now``, and before the week's first kickoff its games with
+    their forecasts. ``None`` without a schedule to tell, for scores read before a first
+    kickoff that has passed since, and before it where no other game has a forecast."""
     found = week.around
     if found is None or lines is None:
         return None
     at = found.read_at or now
-    if not any(game.kickoff <= at for game in lines.games.values()):
-        return None
+    before = not any(game.kickoff <= at for game in lines.games.values())
+    if before and any(game.kickoff <= now for game in lines.games.values()):
+        return None  # read before the first kickoff, which has been since
 
     def score(team: WeekTeam) -> TeamScore:
         points = None if team.points is None else round(team.points, 2)
@@ -248,6 +252,17 @@ def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> A
         (score(t) for t in found.ranked), key=lambda t: -math.inf if t.points is None else -t.points
     )
     ranked.sort(key=lambda t: t.points is None)
+    idle = tuple(t.name for t in found.idle)
+    if before:
+        # Nobody has scored, so there is nothing to rank: only games with a forecast.
+        told = [
+            (replace(a, points=None, left=None), replace(b, points=None, left=None))
+            for a, b in games
+            if a.chance is not None
+        ]
+        if not any(a.team_id != mine for a, _ in told):
+            return None
+        return Around(tuple(told), (), idle, found.read_at, before=True)
     if len(games) + len(ranked) < 2:
         return None  # nothing but my own game, which the page already shows
-    return Around(tuple(games), tuple(ranked), tuple(t.name for t in found.idle), found.read_at)
+    return Around(tuple(games), tuple(ranked), idle, found.read_at)

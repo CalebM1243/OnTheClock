@@ -26,6 +26,7 @@ const AROUND: AroundOut = {
   ranked: [],
   idle: [],
   asOf: null,
+  before: false,
 };
 const words = (node: Element | null | undefined): string =>
   (node?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -74,6 +75,36 @@ describe("around the league", () => {
     expect(words(calls[0]?.parentElement?.querySelector(".otl-gameside"))).toBe(
       "Gravy Boat 4 left 88.4",
     );
+  });
+
+  it("shows the forecasts alone before the week's first kickoff", () => {
+    const games = [
+      game(
+        side(1, "Gravy Boat", null, null, 131.2, 0.3),
+        side(2, "Sunday Scaries", null, null, 140, 0.7),
+      ),
+      game(
+        side(3, "Fourth and Long", null, null, null, null),
+        side(4, "Waiver Wolves", null, null, null, null),
+      ),
+    ];
+    const page = around({ games, before: true });
+    expect(words(page.querySelector(".otl-note"))).toBe(
+      "How this week's games are projected, with the lineups set now.",
+    );
+    const rows = [...page.querySelectorAll(".otl-games > li")];
+    expect(rows.map((row) => [...row.querySelectorAll(".otl-gameside")].map(words))).toEqual([
+      ["Gravy Boat", "Sunday Scaries"],
+      ["Fourth and Long", "Waiver Wolves"],
+    ]);
+    expect([...page.querySelectorAll(".otl-gamecall")].map(words)).toEqual([
+      "Sunday Scaries 70% to win, projected 140.0 to 131.2",
+    ]);
+    // An answer kept from before this existed has no such field: scores as ever.
+    const old = { ...AROUND, before: undefined } as unknown as AroundOut;
+    expect(
+      render(<AroundLeague around={old} mine="1" now={NOW} />).container.textContent,
+    ).toContain("4 left");
   });
 
   it("makes no call for a decided game, or without a forecast", () => {
