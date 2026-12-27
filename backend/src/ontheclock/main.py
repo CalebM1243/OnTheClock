@@ -1107,7 +1107,7 @@ def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "phone-alerts",
-        "Phone alerts: your phones and the leagues you turned on, encrypted",
+        "Phone alerts: your phones, your leagues and the last two weeks of messages, encrypted",
         count=alerts_count,
         forget=alerts_forget,
     )
