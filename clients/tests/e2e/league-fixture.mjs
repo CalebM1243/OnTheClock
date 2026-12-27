@@ -294,7 +294,7 @@ export function nflGames() {
         ...over,
     });
     return {
-        week: WEEKS,
+        week: lineupAdvice().week,
         scores: true,
         asOf: null,
         games: [

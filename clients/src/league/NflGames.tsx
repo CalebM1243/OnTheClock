@@ -4,6 +4,7 @@
  * players are those of the lineup answers This week already reads.
  */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
@@ -47,20 +48,32 @@ function useSides(props: TabProps, week: number | null): Sides {
   return sidesOf(both.loaded?.kind === "ok" ? both.loaded.both : null, lineup);
 }
 
+/** The club's logo; its place stays empty where there is none or it doesn't arrive. */
+function Logo({ team }: { readonly team: string }): JSX.Element {
+  const [failed, setFailed] = useState(false);
+  const src = logoUrl(team);
+  if (failed || src === "") return <span class="otl-nfl-nologo" aria-hidden="true" />;
+  return (
+    <img
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      src={src}
+    />
+  );
+}
+
 function Club(props: { readonly game: NflGameOut; readonly side: "away" | "home" }): JSX.Element {
   const { game, side } = props;
   const team = game[side];
   const score = side === "away" ? game.awayScore : game.homeScore;
   const record = side === "away" ? game.awayRecord : game.homeRecord;
   const winner = winnerOf(game);
-  const logo = logoUrl(team);
   return (
     <div class="otl-nfl-club" data-behind={winner !== null && winner !== team}>
-      {logo === "" ? (
-        <span class="otl-nfl-nologo" aria-hidden="true" />
-      ) : (
-        <img alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" src={logo} />
-      )}
+      <Logo team={team} />
       <span class="otl-nfl-name">
         {team} {record !== null && <small>{record}</small>}{" "}
         {side === "home" && <small>at home</small>}{" "}
