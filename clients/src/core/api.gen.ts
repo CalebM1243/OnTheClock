@@ -1078,8 +1078,10 @@ export interface LineupLiveOut {
   readonly known: boolean;
   readonly left: number;
   readonly leftNames?: readonly LineupNameOut[];
+  readonly minutesLeft?: number;
   readonly opponentLeft: number | null;
   readonly opponentLeftNames?: readonly LineupNameOut[];
+  readonly opponentMinutesLeft?: number;
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;

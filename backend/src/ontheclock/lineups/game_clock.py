@@ -83,6 +83,30 @@ def _time(game: Mapping[str, object]) -> str | None:
     return f"Q{number} {left}" if 1 <= number <= 4 else None
 
 
+GAME_MINUTES = 60.0
+QUARTER_MINUTES = 15.0
+
+
+def minutes_left(clock: Clock) -> float | None:
+    """Minutes of play left in a club's game, from :attr:`Clock.time`: 19.2 at "Q3 4:12",
+    30 at "Half", what the clock shows in overtime, 0 once it is over. ``None`` when the
+    time is not one :func:`_time` writes."""
+    if clock.state == "over":
+        return 0.0
+    if clock.time == "Half":
+        return GAME_MINUTES / 2
+    period, _, shown = (clock.time or "").partition(" ")
+    minutes, colon, seconds = shown.partition(":")
+    if not (colon and minutes.isdecimal() and seconds.isdecimal()):
+        return None
+    left = int(minutes) + int(seconds) / 60.0
+    if period == "OT":
+        return left
+    if len(period) == 2 and period[0] == "Q" and period[1] in "1234":
+        return (4 - int(period[1])) * QUARTER_MINUTES + left
+    return None
+
+
 def parse_clocks(raw: object, as_of: datetime) -> dict[str, Clock]:
     """By team code, every game that is on or over. A game that hasn't started, was called
     off, or has a field missing or odd is left out."""

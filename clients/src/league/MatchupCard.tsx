@@ -182,23 +182,59 @@ function namesLine(live: LineupLiveOut): string | null {
   return `You are done. ${stopped(`Theirs still to play: ${theirs}`)}`;
 }
 
+/** How much football each side still has, from the real game clocks: "Minutes left: 142
+ * yours, 300 theirs." Four players in the fourth quarter are not four who haven't kicked
+ * off, and the count alone can't say so. `null` when the server sent no minutes (a clock
+ * it couldn't read, an ESPN league), or nobody has any. */
+export function minutesLine(live: LineupLiveOut): string | null {
+  const mine = live.minutesLeft ?? 0;
+  const theirs = live.opponentMinutesLeft ?? 0;
+  if (live.minutesLeft === undefined && live.left > 0) return null;
+  if (live.opponentMinutesLeft === undefined && Boolean(live.opponentLeft)) return null;
+  if (mine > 0 && theirs > 0) return `Minutes left: ${mine} yours, ${theirs} theirs.`;
+  const only = Math.max(mine, theirs);
+  return only > 0 ? `${only} ${only === 1 ? "minute" : "minutes"} left.` : null;
+}
+
+/** The counts where the names don't say it. With both sides still playing the minutes
+ * stand beside each count, "4 of yours (142 min) and 5 of theirs (300 min) left."; `end`
+ * is the minutes as their own sentence for every other line. */
+function countLine(lineup: LineupOut, live: LineupLiveOut, end: string): string {
+  const yours = `${live.left} of yours`;
+  if (live.opponentLeft === null) return `${yours} left.${end}`;
+  if (live.opponentLeft === 0) return `They are done. ${yours} left.${end}`;
+  if (live.left === 0 && lineup.best.every(({ player }) => player === null))
+    return `Nobody is in your lineup. ${live.opponentLeft} of theirs left.${end}`;
+  if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.${end}`;
+  const { minutesLeft: mine, opponentMinutesLeft: theirs } = live;
+  return mine && theirs
+    ? `${yours} (${mine} min) and ${live.opponentLeft} of theirs (${theirs} min) left.`
+    : `${yours} and ${live.opponentLeft} of theirs left.`;
+}
+
+/** One line on a phone: the minutes where both sides have them, "142 min yours, 300 theirs
+ * left". Without them the counts, and those only beside how the chance has moved (`short`),
+ * as before. `null` where only the long line will do. */
+function briefLine(live: LineupLiveOut, short: boolean): string | null {
+  if (namesLine(live) !== null || !live.opponentLeft || live.left === 0) return null;
+  const { minutesLeft: mine, opponentMinutesLeft: theirs } = live;
+  if (mine && theirs) return `${mine} min yours, ${theirs} theirs left`;
+  return short ? `${live.left} yours, ${live.opponentLeft} theirs left` : null;
+}
+
 /** Who still has some of his game to play: their names once few are left, else "8 of yours and
- * 8 of theirs left"; "" when nobody has, or before games start. */
-export function leftLine(lineup: LineupOut, short = false): string {
+ * 8 of theirs left", with the minutes of play that is; "" when nobody has, or before games
+ * start. `short`: beside how the chance has moved. `phone`: a narrow page, where the line
+ * shares its row with a link. */
+export function leftLine(lineup: LineupOut, short = false, phone = false): string {
   const { live } = lineup;
   if (!live || (live.left === 0 && !live.opponentLeft)) return "";
+  const brief = short || phone ? briefLine(live, short) : null;
+  if (brief !== null) return brief;
+  const minutes = minutesLine(live);
+  const end = minutes === null ? "" : ` ${minutes}`;
   const names = namesLine(live);
-  if (names !== null) return names;
-  const yours = `${live.left} of yours`;
-  if (live.opponentLeft === null) return `${yours} left.`;
-  if (live.opponentLeft === 0) return `They are done. ${yours} left.`;
-  if (live.left === 0 && lineup.best.every(({ player }) => player === null))
-    return `Nobody is in your lineup. ${live.opponentLeft} of theirs left.`;
-  if (live.left === 0) return `You are done. ${live.opponentLeft} of theirs left.`;
-  // Short beside how the chance has moved, so the two share a line on a phone.
-  return short
-    ? `${live.left} yours, ${live.opponentLeft} theirs left`
-    : `${yours} and ${live.opponentLeft} of theirs left.`;
+  return names === null ? countLine(lineup, live, end) : `${names}${end}`;
 }
 
 /** Who is ahead while games are on: "You lead by 1.8". `null` without both scores, or before
@@ -575,7 +611,7 @@ export function MatchupCard(props: {
   const standing = lineup.survive ? standingLine(lineup.survive, props.site) : null;
   const bar = shownBar(lineup, changes);
   const { moved, shown, held } = useMoved(lineup, bar, stage, props.kept === true);
-  const left = leftLine(lineup, moved !== null);
+  const left = leftLine(lineup, moved !== null, useShort());
   return (
     <section
       class="ots-card otl-match"

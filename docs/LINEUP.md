@@ -163,6 +163,15 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   names them ("Still to play: J. Williams. Theirs: J. Gibbs."); the server sends the names
   from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
   the rows still to play first once half the rows are done.
+* **Minutes left** (Sleeper leagues). Four players in the fourth quarter are not four who
+  haven't kicked off, so the card says how much football each side still has: "4 of yours
+  (142 min) and 5 of theirs (300 min) left.", or after the names "Minutes left: 23 yours,
+  60 theirs." On a phone it is one line, "142 min yours, 300 theirs left". A player counts 60 before his kickoff, what the real game clock leaves once
+  his game is on (19 at "Q3 4:12", 30 at the half, the clock itself in overtime) and
+  nothing once it is over (`minutes_left` in `lineups/game_clock.py`, `side_minutes` in
+  `api/lineup.py`; sent as `minutes_left` and `opponent_minutes_left`). A side with a
+  game on and no clock read has no total, and the card then says the counts alone.
+  Shown only: no chance or advice reads it.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
   PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
   "About these numbers" instead of in the card.

@@ -5845,6 +5845,18 @@
       "title": "Leftnames",
       "x-omitted": true
      },
+     "minutesLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minutesleft",
+      "x-omitted": true
+     },
      "opponentLeft": {
       "anyOf": [
        {
@@ -5869,6 +5881,18 @@
        }
       ],
       "title": "Opponentleftnames",
+      "x-omitted": true
+     },
+     "opponentMinutesLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentminutesleft",
       "x-omitted": true
      },
      "opponentPoints": {
