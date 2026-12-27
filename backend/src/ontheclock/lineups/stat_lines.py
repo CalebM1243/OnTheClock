@@ -13,7 +13,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -50,6 +51,29 @@ def _numbers(stats: object) -> dict[str, float]:
     }
 
 
+@dataclass(frozen=True)
+class WeekStats:
+    """One read of the week's stats."""
+
+    lines: dict[str, str] = field(default_factory=dict)
+    """By Sleeper's player number, the line of everyone who has one."""
+    rows: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    """By Sleeper's player number, his row as the feed sent it: what an ESPN league's
+    running count is worked out from (:mod:`ontheclock.lineups.espn_count`)."""
+
+
+def parse_rows(raw: object) -> dict[str, Mapping[str, Any]]:
+    """The feed's rows by player number; anything that isn't a player's row is left out."""
+    rows = raw if isinstance(raw, list) else []
+    if len(rows) > MOST_ROWS:
+        raise ValueError(f"{len(rows)} rows in a week's stats")
+    return {
+        row["player_id"]: row
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("player_id"), str) and row["player_id"]
+    }
+
+
 def parse_lines(raw: object) -> dict[str, str]:
     """By Sleeper's player number, the line of everyone who has one. A row that isn't a
     player's stats, or says nothing a line is made of, is left out."""
@@ -74,11 +98,15 @@ class StatLines:
         self._feed = feed
         self._now = now
         # When it was asked for, when what is held was read, and what is held.
-        self._kept: dict[tuple[int, int], tuple[datetime, datetime, dict[str, str]]] = {}
+        self._kept: dict[tuple[int, int], tuple[datetime, datetime, WeekStats]] = {}
         self._lock = asyncio.Lock()
 
     async def week(self, season: int, week: int) -> dict[str, str]:
         """By player number; empty when the feed can't be read and nothing recent is held."""
+        return (await self.stats(season, week)).lines
+
+    async def stats(self, season: int, week: int) -> WeekStats:
+        """The same read with its rows; empty as :meth:`week` is."""
         async with self._lock:
             now = self._now()
             kept = self._kept.get((season, week))
@@ -86,11 +114,13 @@ class StatLines:
                 return kept[2]
             try:
                 raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
-                read_at, lines = now, parse_lines(raw)
+                read_at, lines = now, WeekStats(parse_lines(raw), parse_rows(raw))
             except Exception:  # an extra line on a row: nothing here may cost the answer
                 _LOG.warning("stat lines: the week's stats couldn't be read", exc_info=True)
                 held = kept is not None and now - kept[1] < STALE
-                read_at, lines = (kept[1], kept[2]) if kept is not None and held else (now, {})
+                read_at, lines = (
+                    (kept[1], kept[2]) if kept is not None and held else (now, WeekStats())
+                )
             if (season, week) not in self._kept and len(self._kept) >= MOST_WEEKS_KEPT:
                 self._kept.clear()
             self._kept[(season, week)] = (now, read_at, lines)

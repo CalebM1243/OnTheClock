@@ -5979,6 +5979,19 @@
       ],
       "title": "Asof"
      },
+     "countedSince": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Countedsince",
+      "x-omitted": true
+     },
      "ended": {
       "default": false,
       "title": "Ended",
@@ -6008,6 +6021,18 @@
       "title": "Leftnames",
       "x-omitted": true
      },
+     "minutesLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minutesleft",
+      "x-omitted": true
+     },
      "opponentLeft": {
       "anyOf": [
        {
@@ -6032,6 +6057,18 @@
        }
       ],
       "title": "Opponentleftnames",
+      "x-omitted": true
+     },
+     "opponentMinutesLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentminutesleft",
       "x-omitted": true
      },
      "opponentPoints": {

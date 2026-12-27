@@ -63,7 +63,7 @@ import { ComparePanel } from "./ComparePanel";
 import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
 import { LineupGains } from "./gain";
-import { livePaceMs, liveWords } from "./live-pace";
+import { counted, livePaceMs, liveWords } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { WhatChanged, lineupItemHolds, swapKey, useNews, whatChanged } from "./what-changed";
 import {
@@ -558,7 +558,9 @@ function AboutLineup(props: {
       {lineup.live?.rough && (
         <p>
           Games are in progress, so these odds are rough
-          {props.platform === "sleeper" ? "; they move with the scores." : ". Refresh to update."}
+          {props.platform === "sleeper" || counted(lineup)
+            ? "; they move with the scores."
+            : ". Refresh to update."}
         </p>
       )}
       <RainNote players={shownPlayers(lineup)} />
@@ -566,8 +568,8 @@ function AboutLineup(props: {
         <p>
           Odds and ranges are estimates from this week's projections and how far real scores have
           landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-          and their scores count{liveWords(props.platform)}. Handcuff never changes your lineup:
-          make changes on your league's site.
+          and their scores count{liveWords(props.platform, counted(lineup))}. Handcuff never changes
+          your lineup: make changes on your league's site.
         </p>
       )}
     </About>

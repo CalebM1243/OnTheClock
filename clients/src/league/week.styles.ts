@@ -60,6 +60,10 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-weeknotice:not(:has(> :not(.otl-sr))) { position: absolute; }
 .otl-weeknotice p { margin: 0; }
 .otl-stage[data-held] { visibility: hidden; }
+/* An ESPN league between two reads: the scores are our own count, said beside the stage. */
+.otl-counted { flex: none; white-space: nowrap; padding: 2px 9px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-sm); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 600; }
+.otl-match-head:has(> .otl-counted) > .otl-stage { margin-left: auto; }
+.otl-match[data-title] .otl-counted { border-color: currentColor; }
 .otl-match[data-stage="live"] .otl-stage { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"] { background: var(--ot-raised); color: var(--ot-text); }
 .otl-match[data-stage="live"] .otl-stage[data-ahead="false"]::before { background: var(--ot-good); }

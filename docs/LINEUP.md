@@ -163,6 +163,33 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   names them ("Still to play: J. Williams. Theirs: J. Gibbs."); the server sends the names
   from the same count (`left_names`, `opponent_left_names`). Both lineups on a phone puts
   the rows still to play first once half the rows are done.
+* **Minutes left** (Sleeper leagues, and ESPN leagues while the scores are our count). Four players in the fourth quarter are not four who
+  haven't kicked off, so the card says how much football each side still has: "4 of yours
+  (142 min) and 5 of theirs (300 min) left.", or after the names "Minutes left: 23 yours,
+  60 theirs." On a phone it is one line, "142 min yours, 300 theirs left". A player counts 60 before his kickoff, what the real game clock leaves once
+  his game is on (19 at "Q3 4:12", 30 at the half, the clock itself in overtime) and
+  nothing once it is over (`minutes_left` in `lineups/game_clock.py`, `side_minutes` in
+  `api/lineup.py`; sent as `minutes_left` and `opponent_minutes_left`). A side with a
+  game on and no clock read has no total, and the card then says the counts alone.
+  Shown only: no chance or advice reads it.
+* **An ESPN league between two reads: our own count.** ESPN's numbers reach the server only
+  when the browser reads the league there, so its scores used to stand still from one visit
+  to the next. Now, once a read is two minutes old and a game has started, the server counts
+  the points itself (`lineups/espn_count.py`, switch `espn_count`): each player is matched to
+  Sleeper's (a defense by its club), his stats of the week come from the same half-minute
+  read the stat lines use, and each stat is multiplied by what the league's own rules pay,
+  with points allowed and yards allowed paid in ESPN's bands from the raw numbers. Only
+  players whose game had not ended at the read are counted; the rest keep ESPN's number.
+  Checked against ESPN's own points for one real league over three weeks of 2026: all 88
+  players who played came out within 0.05. The answer says so (`live.counted_since`, the
+  time ESPN was read), the card carries an "Our count" tag, "About these numbers" opens
+  with the sentence, and the page then reads every half minute as it does for Sleeper, with
+  the stat lines, game clocks and minutes left. Nothing is counted, and the read stands as
+  before, when the count could be wrong without our knowing: the rules weren't in the read,
+  a rule that pays can't be read (other than the one-point safety), a starter on either side
+  has no sure match, or a row can't be read. A game in progress can differ from ESPN for a
+  moment and a stat correction moves both; ESPN's numbers replace ours at the next read.
+  Yahoo leagues are not counted.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
   PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
   "About these numbers" instead of in the card.

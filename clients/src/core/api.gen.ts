@@ -1094,12 +1094,15 @@ export interface LineupKnockedOut {
  */
 export interface LineupLiveOut {
   readonly asOf: string | null;
+  readonly countedSince?: string;
   readonly ended: boolean;
   readonly known: boolean;
   readonly left: number;
   readonly leftNames?: readonly LineupNameOut[];
+  readonly minutesLeft?: number;
   readonly opponentLeft: number | null;
   readonly opponentLeftNames?: readonly LineupNameOut[];
+  readonly opponentMinutesLeft?: number;
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;
