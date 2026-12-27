@@ -4,6 +4,9 @@ import type { PlayoffOdds } from "../src/core/api.gen";
 import type { VersusRow } from "../src/league/rivalry";
 import { cleanName, fit, WIDTH, MARGIN, type Card } from "../src/share/canvas";
 import { rivalryCard, rivalryData, startOpponent } from "../src/share/rivalry-card";
+import { seasonResult } from "../src/league/season-result";
+import type { RecapInput } from "../src/league/recap-text";
+import { seasonCard, seasonData } from "../src/share/season-card";
 import { hasChance } from "../src/share/ShareButton";
 import { titleCard, titleData } from "../src/share/title-card";
 import { fakeContext } from "./share-canvas";
@@ -214,4 +217,112 @@ describe("a long name on the rivalry card", () => {
     expect(all).toContain("Christian");
     expect(all).toContain("McCaffrey Fan Club");
   });
+});
+
+const OTHERS = ["Zebra Rivals", "Yak Attack", "Xenon United"];
+const seasonInput = (over: Partial<RecapInput> = {}, mine = "Gridiron Ghosts"): RecapInput => ({
+  season: 2026,
+  teamName: (t) => (t === 1 ? mine : OTHERS[t - 2]!),
+  records: [
+    { team: 1, wins: 11, losses: 3, ties: 0, pointsFor: 1523.44 },
+    { team: 2, wins: 5, losses: 9, ties: 0, pointsFor: 1100 },
+  ],
+  luck: [
+    { team: mine, teamNo: 1, wins: 11, expectedWins: 8 },
+    { team: OTHERS[0]!, teamNo: 2, wins: 5, expectedWins: 7 },
+  ],
+  bench: [{ team: mine, teamNo: 1, pointsLeft: 90, winsCost: 2 }],
+  draft: [
+    { team: mine, teamNo: 1, player: "Gem Back", round: 9, surplus: 80 },
+    { team: mine, teamNo: 1, player: "Flop End", round: 1, surplus: -60 },
+  ],
+  finish: { champion: { team: 2, name: OTHERS[0]! }, mine: null },
+  ...over,
+});
+const champion = seasonInput({ finish: { champion: { team: 1, name: "x" }, mine: null } });
+const missed = seasonInput({
+  finish: {
+    champion: { team: 2, name: OTHERS[0]! },
+    mine: { team: 1, name: "Gridiron Ghosts", state: "Missed the playoffs" },
+  },
+  luck: [],
+  draft: [{ team: "Gridiron Ghosts", teamNo: 1, player: "Gem Back", round: 9, surplus: 80 }],
+});
+
+function said(input: RecapInput, ticked: readonly string[] = []) {
+  const card = seasonCard(seasonData(seasonResult(input, 1)!, new Set(ticked)));
+  const { context, drawn } = fakeContext();
+  card.draw(context);
+  return { card, words: drawn.map((d) => d.text) };
+}
+
+describe("the season card's words", () => {
+  it("heads a champion's card with the title, the record and awards below", () => {
+    const { card, words } = said(champion);
+    expect(words).toEqual(
+      expect.arrayContaining([
+        "2026 season",
+        "Champions",
+        "Regular season: 11-3, 1523.4 points",
+        "Draft steal",
+      ]),
+    );
+    expect(card.alt).toContain("Gridiron Ghosts: Champions. Regular season: 11-3, 1523.4 points.");
+    expect(card.fileName).toBe("handcuff-season.png");
+    expect(card.kind).toBe("season");
+  });
+
+  it("says a team missed the playoffs, with its one award", () => {
+    const data = seasonData(seasonResult(missed, 1)!, new Set());
+    expect(data.headline).toBe("Missed the playoffs");
+    expect(data.awards.map((a) => [a.title, a.stat])).toEqual([["Draft steal", "+80.0 pts"]]);
+    inside(seasonCard(data));
+  });
+
+  it("leads with the record when there is no finish yet", () => {
+    const data = seasonData(seasonResult(seasonInput({ finish: null }), 1)!, new Set());
+    expect([data.headline, data.line, data.champion]).toEqual(["11-3", "1523.4 points", false]);
+    inside(seasonCard(data));
+  });
+
+  it("names no year it was not told", () => {
+    const input = seasonInput();
+    delete (input as { season?: number }).season;
+    expect(said(input).words).toContain("Season recap");
+  });
+
+  it("has no unflattering award until it is ticked, and then never drops it", () => {
+    const off = said(champion).words.join(" ");
+    expect(off).not.toContain("Draft bust");
+    expect(off).not.toContain("bench");
+    const on = seasonData(seasonResult(champion, 1)!, new Set(["bust", "bench"]));
+    expect(on.awards).toHaveLength(3);
+    expect(on.awards.map((a) => a.title)).toEqual(
+      expect.arrayContaining(["Most bench points wasted", "Draft bust"]),
+    );
+  });
+
+  it("has no card with only unflattering awards and no finish", () => {
+    const input = seasonInput({ finish: null, luck: [], draft: [] });
+    expect(seasonResult(input, 1)).toBeNull();
+    expect(seasonResult(seasonInput({ finish: null }), 4)).toBeNull();
+  });
+
+  it("never names another team, in the picture or its alt text", () => {
+    for (const input of [champion, missed, seasonInput(), seasonInput({ finish: null })]) {
+      const { card, words } = said(input, ["bench", "bust", "worst-trade"]);
+      const all = [card.alt, card.fileName, ...words].join(" ");
+      for (const other of OTHERS) expect(all).not.toContain(other.split(" ")[0]);
+    }
+  });
+
+  it.each(["Thirty Letters Of A Team Name!", "🏈🔥👨‍👩‍👧 Crêpe Fañtasy 🏆🏆", ...HARD])(
+    "keeps %s inside the margins",
+    (name) => {
+      for (const over of [champion, missed, seasonInput({ finish: null })]) {
+        const input = { ...over, teamName: () => name };
+        inside(seasonCard(seasonData(seasonResult(input, 1)!, new Set(["bust"]))));
+      }
+    },
+  );
 });

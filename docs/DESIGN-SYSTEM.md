@@ -180,6 +180,16 @@ for adding players could not be confirmed from a public source, so both links us
 - Sizes, corners and shared pieces: see the visual standard below. `tests/shared-pieces.test.ts`
   fails on a page rule that restyles a shared class, a fixed `font-size` or a fixed `border-radius`.
 
+## Seeing what a change moved
+
+Run `npm run compare:looks -- origin/main` (in `clients/`) before a pull request that touches a
+shared style, and look at every page you didn't mean to change. It builds `origin/main` and your
+working tree, photographs every page of both with the same made-up answers (phone and laptop,
+light and dark), and writes `index.html` with only the pages that differ, the most changed first
+(`--out <folder>` picks where; `--only Waivers` picks pages; a second ref compares two commits).
+It takes a few minutes and is not a check: a wanted change is a difference too. A page one of the
+versions can't show is listed as "could not open".
+
 ## During the season
 
 From 15 August to the end of the fantasy playoffs (week 17), no page, tab or button moves,
@@ -190,7 +200,7 @@ Allowed in those months: mending a fault (also when the mend has to move a butto
 that is covered on a phone for example), wording inside a page, and new things that move
 nothing. A pull request that has to break the rule says why in its description. Outside
 those months a move is fine, with a line in What's new saying where the thing went
-(`clients/src/site/whats-new-list.ts`).
+(a file in `clients/src/site/whats-new/`).
 
 ## The visual standard
 

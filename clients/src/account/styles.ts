@@ -28,11 +28,15 @@ export const ACCOUNT_CSS = `
 .ota-facts.ota-counts dd + dt { margin-top: 0; }
 .ota-facts dt { color: var(--ot-muted); }
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.ota-facts dd a { display: inline-block; padding: 3px 0; }
-@media (pointer: coarse) { .ota-facts dd a { padding: 12px 0; margin: -9px 0; } }
 .ots-card > .ot-btn + p { margin-top: var(--ot-space-3); }
-.ots-card .ota-more { display: flex; flex-wrap: wrap; gap: 0 var(--ot-space-6); margin: 0 0 var(--ot-space-2); }
-.ota-more a { display: inline-flex; align-items: center; min-height: 44px; }
+.ots-card .ota-rows { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; }
+.ota-rows li { border-top: 1px solid var(--ot-line); }
+.ota-rows li:last-child { border-bottom: 1px solid var(--ot-line); }
+.ota-rows a { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 52px; padding: var(--ot-space-2) 0; box-sizing: border-box; color: var(--ot-text); text-decoration: none; font-weight: 600; }
+.ota-rows a span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ota-rows a small { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 400; }
+.ota-rows a svg { flex: none; color: var(--ot-muted); }
+.ota-rows a:hover span { text-decoration: underline; }
 .ota-yahoo-go { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .ota-slot:empty { display: none; }
 .ota-alerts { scroll-margin-top: var(--ot-space-3); }

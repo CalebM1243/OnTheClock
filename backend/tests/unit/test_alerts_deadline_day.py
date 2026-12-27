@@ -27,6 +27,7 @@ from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Slate
+from tests.unit.push_forms import both_forms
 from tests.unit.test_alerts_espn import kept
 from tests.unit.test_espn_injury_news import SNAPSHOT
 
@@ -70,6 +71,7 @@ class Fakes:
     async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
         assert ttl >= 3600
         if self.outcome is Delivery.SENT:
+            both_forms(payload)
             self.sent.append(json.loads(payload))
         return self.outcome
 
@@ -147,6 +149,7 @@ async def test_sleeper_once_at_noon_two_days_before(
             "body": "Alpha: Monday, after the last game of week 11.",
             "url": "/app/league/#trade/sleeper/1/jo",
             "tag": f"deadline-{int(at(20, 12, zone=zone).timestamp())}",
+            "until": int(MONDAY_NIGHT.timestamp()),
         }
     ]
 
@@ -395,6 +398,7 @@ async def test_the_reads_take_the_accounts_turn(store: PushStore, fakes: Fakes) 
     assert fakes.turns == {f"{ALERT}1"}
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_leagues_that_hang_do_not_keep_the_others_from_their_message(
     store: PushStore, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -411,11 +415,15 @@ async def test_leagues_that_hang_do_not_keep_the_others_from_their_message(
         return Deadline(MONDAY_NIGHT, "2027-week-11", 11, "Alpha")
 
     alerts = DeadlineAlerts(store, fakes, fakes, {"sleeper": read}, active=lambda _: True)  # type: ignore[arg-type]
+    clock = asyncio.get_running_loop()
+    began = clock.time()
     for minutes in range(0, 60, 5):
         await alerts.tick(at(20, 12, minutes))
+    assert clock.time() - began < 2  # twelve checks, each over in its 0.12 s
     assert len(fakes.sent) == 1
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_a_send_that_outlasts_the_time_limit_is_still_delivered(
     store: PushStore, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
 ) -> None:

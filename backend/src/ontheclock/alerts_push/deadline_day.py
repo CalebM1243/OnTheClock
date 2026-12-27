@@ -314,6 +314,8 @@ class DeadlineAlerts:
             "body": "\n".join(lines),
             "url": open_link([x for x, _ in due], "trade"),
             "tag": f"deadline-{int(now.timestamp())}",
+            # On the screen until the last deadline it names has passed.
+            "until": int(due[-1][1].closes.timestamp()),
         }
         payload = json.dumps(message, ensure_ascii=False).encode()
         ttl = int((first - now).total_seconds())

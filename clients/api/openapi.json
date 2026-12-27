@@ -15015,6 +15015,18 @@
        }
       ]
      },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season",
+      "x-omitted": true
+     },
      "teamNames": {
       "additionalProperties": {
        "type": "string"

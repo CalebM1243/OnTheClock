@@ -28,6 +28,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api import playoff_odds, rivalries, transactions, waivers
 from ontheclock.api.league_names import own_team
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import bearer, limit_client, require_token, same_origin
 from ontheclock.api.transactions import OMITTED_WHEN_OFF
 from ontheclock.api.waivers import _caller_key, league_place
@@ -545,6 +546,9 @@ async def espn_story(
 ) -> WeekStory:
     caller = _caller_key(request)
     kept = store.get(caller, league_id)
+    # Before week 1 is played there is no history to read: the page says when it starts.
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

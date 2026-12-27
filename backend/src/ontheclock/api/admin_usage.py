@@ -223,6 +223,7 @@ CARD_WORDS = {
     "playoff-chance": "Playoff chance",
     "title-chance": "Title chance",
     "champion": "Champion",
+    "season": "Season recap",
 }
 
 

@@ -47,7 +47,9 @@ def test_a_finished_league_keeps_its_kind_after_a_restart(
     if count is not None:
         sent["keeperCount"] = count
     with server(tmp_path) as api:
-        assert api.post(ROUTES + "transactions", json=sent, headers=jake).status_code == 200
+        answer = api.post(ROUTES + "transactions", json=sent, headers=jake)
+        assert answer.status_code == 200
+        assert answer.json()["season"] == sent["season"]  # the season card's year
     with server(tmp_path) as api:
         listed = api.get("/api/v1/espn/leagues", headers=jake).json()
     assert [(k["seasonOver"], k["leagueKind"]) for k in listed] == [(True, kind)]

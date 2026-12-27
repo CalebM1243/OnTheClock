@@ -18,7 +18,13 @@ import {
   WAIVERS_LABEL,
 } from "../src/account/AlertSettings";
 import type { LeagueFetch } from "../src/league/load";
-import { BLOCKED_ON_A_COMPUTER, TEST_SENT } from "../src/league/phone-alerts";
+import {
+  ARRIVAL_MS,
+  ARRIVED,
+  BLOCKED_ON_A_COMPUTER,
+  NOT_ARRIVED,
+  TEST_SENT,
+} from "../src/league/phone-alerts";
 import type { Device, PushBrowser } from "../src/league/phone-alerts";
 
 afterEach(() => {
@@ -104,6 +110,7 @@ function phone(start: Device | null = DEVICE, over: Partial<PushBrowser> = {}): 
     blocked: () => false,
     current: () => Promise.resolve(held),
     subscribe: () => Promise.resolve((held = DEVICE)),
+    onTestArrived: () => () => undefined,
     unsubscribe: () => {
       held = null;
       return Promise.resolve();
@@ -283,5 +290,77 @@ describe("the account page's phone alerts", () => {
       "Sleeper league",
       "Sleeper league 2",
     ]);
+  });
+});
+
+describe("the account page's test alert", () => {
+  afterEach(() => vi.useRealTimers());
+
+  function listening() {
+    const stop = vi.fn();
+    let heard = (): void => undefined;
+    const push = phone(DEVICE, {
+      onTestArrived: (tell) => {
+        heard = tell;
+        return stop;
+      },
+    });
+    return { push, stop, arrive: () => heard() };
+  }
+  const test = async (): Promise<void> =>
+    press(await screen.findByRole("button", { name: "Send a test alert" }));
+
+  it("says it arrived", async () => {
+    const sent = listening();
+    card(server().fetch, sent.push);
+    await test();
+    await screen.findByText(TEST_SENT);
+    sent.arrive();
+    await screen.findByText(ARRIVED);
+    expect(sent.stop).toHaveBeenCalled();
+  });
+
+  it("says it arrived when the alert beat the server's answer", async () => {
+    const sent = listening();
+    const s = server();
+    card((url, init) => {
+      if (url.endsWith("/test")) sent.arrive();
+      return s.fetch(url, init);
+    }, sent.push);
+    await test();
+    await screen.findByText(ARRIVED);
+  });
+
+  it("says it hasn't, after 15 seconds", async () => {
+    const sent = listening();
+    card(server().fetch, sent.push);
+    const button = await screen.findByRole("button", { name: "Send a test alert" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fireEvent.click(button);
+    await screen.findByText(TEST_SENT);
+    await vi.advanceTimersByTimeAsync(ARRIVAL_MS - 1000);
+    expect(screen.queryByText(NOT_ARRIVED)).toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    await screen.findByText(NOT_ARRIVED);
+  });
+
+  it("stops listening when the page is left", async () => {
+    const sent = listening();
+    const shown = card(server().fetch, sent.push);
+    await test();
+    await screen.findByText(TEST_SENT);
+    expect(sent.stop).not.toHaveBeenCalled();
+    shown.unmount();
+    expect(sent.stop).toHaveBeenCalled();
+  });
+
+  it("stops listening when the server can't send it", async () => {
+    const sent = listening();
+    const s = server();
+    s.refuse.set("/test", "The push service didn't take the alert.");
+    card(s.fetch, sent.push);
+    await test();
+    await screen.findByText("The push service didn't take the alert.");
+    expect(sent.stop).toHaveBeenCalled();
   });
 });

@@ -258,6 +258,22 @@ describe("a name from site search", () => {
     expect(view.getAllByRole("listitem").length).toBe(2);
   });
 
+  it("brings the card onto the screen again once the answer is there", async () => {
+    const shown: string[] = [];
+    const had = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.querySelector("ul") === null ? "asking" : "answered");
+    };
+    try {
+      wishFind("brown");
+      card([several(choice("A.J. Brown", "PHI"), choice("Amon-Ra St. Brown", "DET"))]);
+      await settled();
+      expect(shown.at(-1)).toBe("answered");
+    } finally {
+      Element.prototype.scrollIntoView = had;
+    }
+  });
+
   it("stops listening when the card goes", async () => {
     const view = card([]);
     view.unmount();
