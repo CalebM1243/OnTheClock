@@ -593,6 +593,22 @@ describe("your chance once the playoffs have started", () => {
     expect(own?.spoken).toContain("Your chance to win the title, from the semifinals: 31%.");
   });
 
+  it.each([
+    [0.87, "an 87%"],
+    [0.08, "an 8%"],
+    [0.11, "an 11%"],
+    [0.18, "an 18%"],
+    [0.8, "an 80%"],
+    [0.12, "a 12%"],
+    [0.57, "a 57%"],
+    [0.008, "a <1%"],
+  ])("says %f as %s", (winThis, words) => {
+    const teams = [bt(2, { title: 0.31, opponent: 3, winThis, projected: 128 })];
+    const other = bt(3, { opponent: 2, projected: 121 });
+    const odds = { ...PLAYOFFS, bracket: { ...BRACKET, teams: [...teams, other] } };
+    expect(ownChance(odds, "title", null)?.detail).toContain(`, ${words} chance.`);
+  });
+
   it("does not change with the chart's switch, and says the lineup basis plainly", () => {
     const lineup = { ...PLAYOFFS, bracket: { ...BRACKET, basis: "lineup" as const } };
     expect(ownChance(lineup, "title", null)?.detail).toBe(
