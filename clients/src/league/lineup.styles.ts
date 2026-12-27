@@ -100,7 +100,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-seats .otl-slot .op-pos { display: block; margin-top: 2px; }
 /* What he has done in his game: under his name, in the text's own color, so it reads before his game's score. */
 .otl-seat-did { display: block; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; }
-/* Kept whole where it fits; a long one (a defense's) wraps before it widens the table. */
+/* Each part stays whole on a line; one too long for the row wraps inside itself, never widening the card. */
 .otl-seat-did > span { display: inline-block; white-space: pre-wrap; }
 .otl-seat-under { display: block; color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .otl-best { container-type: inline-size; }

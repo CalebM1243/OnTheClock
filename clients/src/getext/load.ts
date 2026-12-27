@@ -6,6 +6,8 @@
  */
 export const EXTENSION_PAGE = "/app/extension/";
 export const ZIP_NAME = "ontheclock-extension.zip";
+/** What the saved file is called. The address above waits for the rename's later steps. */
+export const DOWNLOAD_NAME = "handcuff-extension.zip";
 export const INFO_NAME = "extension.json";
 
 export interface ExtensionInfo {
