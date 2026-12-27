@@ -206,6 +206,34 @@ describe("a team's players, under its row", () => {
     expect(screen.queryByRole("list", { name: "Team 3's players" })).toBeNull();
   });
 
+  // ESPN numbers a league's teams from 1 with gaps: a row must find its team by its number,
+  // never by its place in the list.
+  it("opens each ESPN team's own players where the team numbers have a gap", async () => {
+    const numbers = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13];
+    const luck: LuckOut = {
+      weeks: [1],
+      teams: numbers.map((id, at) => team(id, at % 2, 1 - (at % 2), 100 + at)),
+    };
+    const league: TradeLeagueOut = {
+      ...LEAGUE,
+      teams: numbers.map((id) => ({
+        ...LEAGUE.teams[0]!,
+        teamId: String(id),
+        label: `Team ${id}`,
+        reserve: [],
+        players: [player(String(1000 + id), `Player of ${id}`, 10)],
+      })),
+    };
+    const ask = { ...asking({ status: 200, body: league }), platform: "espn" as const };
+    render(<StandingsPanel luck={luck} label={label} asking={ask} />);
+    for (const id of numbers) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`Team ${id}(?!\\d)`) }));
+      const players = await screen.findByRole("list", { name: `Team ${id}'s players` });
+      expect(within(players).getByRole("listitem").textContent).toContain(`Player of ${id}`);
+    }
+    expect(String(ask.fetch.mock.calls[0]?.[0])).toContain("/api/v1/espn/leagues/77/trade-league");
+  });
+
   it("offers to try again when the rosters can't be read", async () => {
     const ask = asking({ status: 500, body: {} }, { status: 200, body: LEAGUE });
     render(<StandingsPanel luck={LUCK} label={label} asking={ask} />);

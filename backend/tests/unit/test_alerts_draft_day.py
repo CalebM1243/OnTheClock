@@ -31,6 +31,7 @@ from ontheclock.alerts_push.store import DraftNote, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, Subscription
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.sealing import DataKey
+from tests.unit.push_forms import both_forms
 
 ZONES = [f"Etc/GMT{offset:+d}" for offset in range(-10, 11)]
 """UTC+10 down to UTC-10 (the names' signs are the other way round)."""
@@ -61,6 +62,7 @@ class Fakes:
 
     async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
         if self.outcome is Delivery.SENT:
+            both_forms(payload)
             self.sent.append(json.loads(payload))
         return self.outcome
 
@@ -566,3 +568,14 @@ async def test_a_reminder_that_arrives_is_noted_as_use(store: PushStore) -> None
     fakes.outcome = Delivery.SENT
     await reminders.tick(at(zone, 28, 18, 5))
     assert told == [1]
+
+
+async def test_a_draft_reminder_clears_once_the_last_draft_has_started(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    first, second = at(zone, 28, 18), at(zone, 28, 19)
+    fakes.drafts = [draft(first), draft(second, "2", "Beta")]
+    await run(fakes, at(zone, 27, 19), at(zone, 27, 19))
+    sent: list[dict[str, object]] = [dict(m) for m in fakes.sent]
+    assert [m["until"] for m in sent] == [int(second.timestamp())]
