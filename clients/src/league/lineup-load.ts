@@ -30,7 +30,8 @@ export type LineupFailure = Failure & {
 
 export type LoadedLineup = { readonly kind: "ok"; readonly lineup: LineupOut } | LineupFailure;
 
-/** `username` (Sleeper) says whose team it is. Never throws. */
+/** `username` (Sleeper) says whose team it is. `fresh` (Sleeper): past every kept copy, to
+ * see a change just made there. Never throws. */
 export function loadLineup(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -39,8 +40,10 @@ export function loadLineup(
   leagueId: string,
   username: string | null,
   timeoutMs = LOAD_TIMEOUT_MS,
+  fresh = false,
 ): Promise<LoadedLineup> {
-  const path = lineupPath(platform, leagueId, username);
+  const past = fresh && platform === "sleeper" ? "&refresh=true" : "";
+  const path = `${lineupPath(platform, leagueId, username)}${past}`;
   const ok = (body: unknown): LoadedLineup | null =>
     looksLikeLineup(body) ? { kind: "ok", lineup: body } : null;
   return askLineups(fetchFn, baseUrl, token, platform, path, ok, timeoutMs);

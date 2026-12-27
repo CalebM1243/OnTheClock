@@ -15,7 +15,7 @@ import asyncio
 import logging
 import math
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -69,6 +69,7 @@ from ontheclock.waivers.service import MAX_WEEK, WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.swap import Context, look
 from ontheclock.waivers.swap_sleeper import SwapReads
+from ontheclock.waivers.usage_line import WeekUsage, usage_weeks
 
 _log = logging.getLogger(__name__)
 
@@ -90,6 +91,30 @@ class PlayerGame(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """What he did in that game: "6 rec (8 tgt), 94 yds, 1 TD"."""
+
+
+class PlayerUsage(DomainModel):
+    """How he was used in one game he got into. A number the stats don't have is left out."""
+
+    week: int
+    snaps: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """His share of his team's offensive snaps that week, 0 to 100."""
+    targets: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    carries: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    near_goal: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Targets and carries inside the 20."""
+    passes: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Passes he threw: quarterbacks, who get this and carries only."""
 
 
 class PlayerSeason(DomainModel):
@@ -183,6 +208,10 @@ class PlayerView(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Left out when Sleeper says nothing new about him."""
+    usage: list[PlayerUsage] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """By game played, week 1 first; left out for kickers and defenses, and when not known."""
     opponents: dict[int, str] = Field(default_factory=dict)
     """By week, played or ahead, who his team of that week plays: "vs KC" at home, "@ BUF"
     away. A week is left out on a bye, when the schedule can't be read, or when he changed
@@ -202,6 +231,7 @@ class _Past:
     team: str | None = None
     clubs: Mapping[int, str | None] = field(default_factory=dict)
     """By week behind us, the team he belonged to then."""
+    usage: tuple[WeekUsage, ...] = ()
 
 
 def _past(
@@ -217,7 +247,8 @@ def _past(
     if all(g.points is None for g in games):
         return _Past(team=team)  # nothing to draw: seventeen empty weeks say nothing
     clubs = {g.week: club_in(stats, key, g.week, club_now) for g in games if not g.bye}
-    return _Past(games, season_line(stats, key), team, clubs)
+    usage = usage_weeks(lines or {}, stats.positions.get(key))
+    return _Past(games, season_line(stats, key), team, clubs, usage)
 
 
 def _club(context: Context | None, player_id: str) -> str | None:
@@ -322,6 +353,7 @@ async def _view(
             rank=line.rank,
             ranked=line.ranked,
         ),
+        usage=[PlayerUsage(**asdict(week)) for week in past.usage] or None,
         opponents={} if season is None else await opponents_in(lines, season, clubs),
     )
 

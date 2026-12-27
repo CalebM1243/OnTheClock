@@ -6,6 +6,7 @@ import json
 import math
 from collections.abc import Mapping
 from importlib import resources
+from pathlib import Path
 
 import pytest
 
@@ -363,3 +364,24 @@ def test_habit_wording(value: float, league: float, start: str) -> None:
     assert habit_text("adp_gap", 0.8, 0.5, 2).startswith("Reaches ahead of ADP")
     assert habit_text("adp_gap", 0.2, 0.5, 2).startswith("Lets players fall past ADP")
     assert habit_text("adp_gap", 0.74, 0.5, 2).startswith("Picks close to ADP")
+
+
+_LIMITS = Path(__file__).parents[3] / "clients" / "tests" / "fixtures" / "habit-limits.json"
+_SAYS = {
+    ("first", "earlier"): "earlier than the league",
+    ("first", "later"): "later than the league",
+    ("first", "same"): "about when the league does",
+    ("adp_gap", "reaches"): "Reaches ahead of ADP",
+    ("adp_gap", "falls"): "Lets players fall past ADP",
+    ("adp_gap", "same"): "Picks close to ADP",
+}
+
+
+@pytest.mark.parametrize("case", json.loads(_LIMITS.read_text()))
+def test_habit_limits_match_the_scouting_row(case: dict[str, object]) -> None:
+    """The closed row's short words (clients/src/scouting/short-habit.ts) use these
+    limits too: the shared list is checked on both sides."""
+    key = str(case["key"])
+    kind = "adp_gap" if key == "adp_gap" else "first"
+    text = habit_text(key, float(str(case["value"])), float(str(case["league"])), 1)
+    assert _SAYS[kind, str(case["says"])] in text

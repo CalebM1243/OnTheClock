@@ -1,7 +1,7 @@
 /** The practice page: glue between the browser and `PracticeApp`. */
 import { TAP_CSS } from "../player/Tap";
 import { saveTag } from "../core/save-tag";
-import { fetchTags } from "../core/tags";
+import { fetchPlacedTags } from "../core/list-order";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PicturesFrom } from "../ui/pics";
 import { FROM_TRY_CSS } from "./from-try.styles";
@@ -37,7 +37,7 @@ if (host !== null) {
         leagueFromAddress={new URLSearchParams(location.search).get("league")}
         espnFromAddress={new URLSearchParams(location.search).get("espn")}
         loadTags={(token) =>
-          fetchTags(
+          fetchPlacedTags(
             (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
             location.origin,
             token,
