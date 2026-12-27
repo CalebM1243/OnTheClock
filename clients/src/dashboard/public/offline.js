@@ -22,6 +22,33 @@
     // Storage refused: the device's own choice stands.
   }
 
+  /** A cheat sheet kept on this phone (#1985) gets its own button, with when it was made. */
+  function offerSheet() {
+    if (!window.caches) return;
+    window.caches
+      .open("otc-sheet-v1")
+      .then(function (cache) {
+        return cache.match("/app/kept-sheet.html");
+      })
+      .then(function (kept) {
+        if (!kept) return;
+        var made = new Date(kept.headers.get("x-otc-made") || "");
+        if (!Number.isNaN(made.getTime())) {
+          document.querySelector("[data-sheet-made]").textContent =
+            "made " +
+            made.toLocaleString("en-US", {
+              month: "short",
+              day: "numeric",
+              hour: "numeric",
+              minute: "2-digit",
+            });
+        }
+        document.querySelector("[data-sheet]").hidden = false;
+      })
+      .catch(function () {});
+  }
+  window.addEventListener("load", offerSheet);
+
   function get(url) {
     return fetch(url, { cache: "reload", credentials: "same-origin" });
   }

@@ -189,6 +189,9 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   a rule that pays can't be read (other than the one-point safety), a starter on either side
   has no sure match, or a row can't be read. A game in progress can differ from ESPN for a
   moment and a stat correction moves both; ESPN's numbers replace ours at the next read.
+  Each read checks the count against ESPN's points for games already over (30 minutes or
+  more): two players over 0.5 off, or one among fewer than five, and the league gets no count
+  until a read matches. `/healthz` says how many leagues were checked and off (`espnCount`).
   Yahoo leagues are not counted.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
   PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in

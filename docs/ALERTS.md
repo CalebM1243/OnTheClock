@@ -538,6 +538,14 @@ worker shows `offline.html`, which reloads by itself when the phone is back onli
 server answers again (asked every 15 seconds). Pages are always asked of the network first
 and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
 
+One more page can be kept, only when the person asks: **Keep on this phone** on the cheat
+sheet writes it to its own cache (`otc-sheet-v1`, `site/kept-sheet-store.ts`) at
+`/app/kept-sheet.html`, registering the worker if need be and asking nothing about alerts.
+The worker answers that address from the cache only, with a policy that lets the page load
+and run nothing, and the "No signal" screen then has **Open your cheat sheet**. An update
+of the worker keeps it; **Remove**, signing out, another key and deleting the account
+remove it.
+
 **To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
 its `fetch` listener. The file is served with `no-cache` and is fetched again on each
 opening, so phones pick the change up by themselves. Push alerts are unaffected.
@@ -646,6 +654,30 @@ most one an hour, which counts everything since the last; nothing from 10 PM to 
 Central (it goes at 8). It holds numbers only, never a name or an email. The switch and a
 test button are on `/admin/usage`, and a tap opens that page. It needs the accounts file,
 the data key and `ONTHECLOCK_USAGE_COUNTS` on.
+
+## Reading them again (issue #1981)
+
+An alert swiped away, or sent while the phone was off, can be read on the Account page:
+"Messages from the last two weeks", at the end of the alerts card. It lists the time (in the
+phone's zone), the title and the text, newest first. A tap goes where the alert's tap goes. Once
+the message's `until` has passed it is dim, says what it was for ("before kickoff, Sun 1:00 PM")
+and leads nowhere. **Not delivered** marks one no phone's push service took. "Sent" means the
+push service took it, not that the phone showed it.
+
+This week says "An alert didn't reach your phone. Read it." when one composed today reached no
+phone. It comes with the lineup's answer (`missedAlertAt`), so nothing moves.
+
+* Each of the four senders (the loop, the recap, the draft reminders, the trade deadline) calls
+  `alerts_push/kept_messages.py` once per message. The test alert and the messages to the
+  operator are not kept.
+* Table `messages` in `phone_alerts.sqlite3`: at most 40 an account and 14 days, checked at each
+  write and by the daily clean-up. The words are sealed with the data key and never logged.
+* A message with a tag already kept replaces it, and a later try replaces the one no phone took
+  about the same leagues and kickoffs.
+* A write that fails never stops a message.
+* Nothing Yahoo said is written down ([YAHOO_SEASON.md](YAHOO_SEASON.md)): a message about a
+  Yahoo league is kept with its time and link, without its words.
+* `GET /api/v1/alerts/messages` reads them; `DELETE` on the same path empties the list.
 
 ## Limits that keep it safe
 

@@ -11,6 +11,7 @@ a lineup.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
@@ -28,10 +29,12 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.alerts_push import kept_messages
+from ontheclock.alerts_push.store import PushStore
 from ontheclock.api.espn_count import counted, espn_lined
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.stat_lines import lined
 from ontheclock.api.trades import EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
@@ -346,6 +349,10 @@ class LineupOut(DomainModel):
     """The platform's team numbers, so each team wears the same disc on every page."""
     no_odds: str | None
     notes: list[str]
+    missed_alert_at: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """When an alert that no phone took was last composed, if that was lately."""
     starters_known: bool
     odds_set: float | None
     """Chance to win with the lineup as set now."""
@@ -883,6 +890,16 @@ async def _answer(
     return await _rested(out, now.week, now.lines)
 
 
+async def _missed(request: Request, out: LineupOut) -> LineupOut:
+    """``out`` saying an alert didn't reach a phone, when one didn't."""
+    caller = getattr(request.state, "caller", None)
+    store: PushStore | None = getattr(request.app.state, "alerts_store", None)
+    if store is None or not isinstance(caller, Caller) or caller.account is None:
+        return out
+    at = await asyncio.to_thread(kept_messages.missed_at, store, caller.account.id, time.time())
+    return out if at is None else out.model_copy(update={"missed_alert_at": at})
+
+
 async def _matchup(
     request: Request, week: LineupWeek, listed: Mapping[str, SleeperPlayer]
 ) -> MatchupOut:
@@ -940,7 +957,7 @@ async def sleeper_lineup(
 ) -> LineupOut:
     week = await _sleeper_week(request, league_id, user, service)
     out = await _answer(request, week, listed_players(request.app))
-    out = await lined(request, out, week.season, week.week)
+    out = await _missed(request, await lined(request, out, week.season, week.week))
     notes = news_notes(service.waivers, week.season, week.week)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
@@ -981,7 +998,7 @@ async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
         out = out.model_copy(
             update={"live": out.live.model_copy(update={"counted_since": count.since})}
         )
-    out = await espn_lined(request, out, week, count)
+    out = await _missed(request, await espn_lined(request, out, week, count))
     kept = get_espn_store_of(request.app).get(caller, league_id)
     notes = [] if kept is None else espn_notes(request.app, caller, kept)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out

@@ -23,8 +23,8 @@ kept waivers read (ESPN). Both are `null` when it isn't certain.
 
 This week asks `GET /api/v1/sleeper/leagues/{league_id}/last-week?user=` instead: the same
 two fields, read from that week alone (a few calls, not the whole season's). An ESPN league's
-story is at hand and costs no call. An ESPN league with two-week matchups has no story, so it
-is never told a half result.
+story is at hand and costs no call. An ESPN league whose matchups are too long for the recap
+(below) has no story.
 
 "Share my result" on Week recap makes a picture on the person's device: after a win, or a loss
 with the 2nd or 3rd best score of eight teams or more. A guillotine league has no card.
@@ -81,8 +81,14 @@ recap, with that week's scores. A game carries `half`: in the first week (`1`) t
 `winner`, no swap changes a result, and no "luckiest win" or "toughest loss". In the second
 (`2`) the winner, the margin, the swap and the order of the sides go by both weeks' points
 (`totalFirst`, `totalSecond`), the teams of the two weeks matched by team. Without the first
-week's game there is no winner. An ESPN league with two-week matchups has no recap; the page
-says why.
+week's game there is no winner.
+
+ESPN counts by matchup period and gives one total for all its weeks, so its playoff matchups
+of two weeks are split into a game a week from the starters' points. If the two weeks don't
+add up to ESPN's total within 0.1 (a correction by hand), ESPN's total decides the matchup,
+the game carries `unsure`, and the built-in words give the totals only, with no winner or
+leader for either week. A league with a regular-season matchup longer than a week, or a
+playoff one longer than two, has no recap; the page says why.
 
 ## Guillotine leagues
 
