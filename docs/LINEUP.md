@@ -53,6 +53,20 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## Making the changes on the league's site (#2003)
+
+The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
+button under the changes is "Set it on Sleeper" (or ESPN). It lists the moves in an order
+that can be followed one by one (a swap that needs another starter to move first is split
+into both), with "Copy the moves" and one button that opens the league. The Waivers tab does
+the same for pickups. Code: `clients/src/league/hand-steps.ts`, `HandOff.tsx`.
+
+On coming back to a Sleeper league the page reads again at once and after 5, 15 and 30
+seconds (never while hidden), and ticks what it sees. Those reads add `refresh=true`, which
+reads rosters and matchups past our own kept copy and Sleeper's, and stays on for ten
+minutes after the list is opened so an older copy can't bring back old advice. An ESPN league
+changes only when the extension next reads it, so the list says so.
+
 ## A spot nobody on the bench can fill (issue #943)
 
 "No one on your bench fits" now continues with the free player the Waivers tab
@@ -256,7 +270,18 @@ Once the week's first NFL game has kicked off, the lineup answer carries `around
 game of the league with both teams' names, points and starters left to play (issue #1428).
 Before that kickoff it carries the games that have a forecast (below) with `before` set
 and no points: the card then says how each game is projected, with the lineups set now.
-This week shows it in a closed card under the jobs, my game first (`AroundLeague.tsx`).
+This week shows it, my game first (`AroundLeague.tsx`, issue #1962):
+
+* In one column (a phone) it is a row of small score cards after the starters that scrolls
+  sideways (`ScoreStrip.tsx`), without my own game, which is the matchup card. "All scores",
+  or a tap on a card, swaps the row for the full list. Before the first kickoff with a
+  lineup change to make, the starters are held back and the row follows the changes.
+* In two columns (a computer) the full list stands open under the jobs, two games across.
+* Where teams have no known opponent (guillotine, an ESPN read without pairs), the row has a
+  card a team, by score.
+* With no game but mine and nobody to rank, it is a closed card.
+
+How it is made:
 
 * It is part of the lineup answer, not a route of its own: it is built from the matchups the
   lineup already reads (`lineups/around.py`), so it costs no request and is exactly as old.

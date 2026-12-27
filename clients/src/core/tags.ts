@@ -14,6 +14,8 @@ export interface PlayerTag {
   readonly playerId: string;
   readonly tag: TagKind | null;
   readonly note: string;
+  /** His place in the person's own order of "My list" (list-order.ts); none: not placed. */
+  readonly place?: number;
 }
 
 export const TAG_KINDS: readonly TagKind[] = ["target", "avoid", "sleeper", "watch"];

@@ -38,7 +38,7 @@ export interface ListGone extends GoneHit {
 }
 
 export interface MyList {
-  /** Still on the board, in the order of the table they came from. */
+  /** Still on the board: the person's own order first, then the table's. */
   readonly here: readonly OddsRow[];
   /** Taken, latest first. */
   readonly gone: readonly ListGone[];
@@ -75,6 +75,8 @@ export function myList(tags: Tags, rows: readonly OddsRow[], taken: readonly Gon
     found.add(id);
     return true;
   });
+  const place = (row: OddsRow): number => tagOf(tags, row.playerId)?.place ?? listed.size + 400;
+  here.sort((a, b) => place(a) - place(b));
   return { here, gone: gone.reverse(), unseen: listed.size - found.size, size: listed.size };
 }
 
