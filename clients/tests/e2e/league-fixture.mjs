@@ -285,6 +285,29 @@ export function draftReport(extremes = false) {
     };
 }
 
+/** The NFL's week: one game on, one still to come, one over. Made up. */
+export function nflGames() {
+    const game = (away, home, over) => ({
+        ...{ away, home, kickoff: "2026-12-20T18:00:00Z", state: "before", channel: "FOX" },
+        ...{ awayScore: null, homeScore: null, time: null, ball: null, redZone: false },
+        ...{ awayRecord: "8-6", homeRecord: "4-9-1" },
+        ...over,
+    });
+    return {
+        week: WEEKS,
+        scores: true,
+        asOf: null,
+        games: [
+            game("KC", "BUF", {
+                ...{ state: "on", awayScore: 17, homeScore: 24, time: "Q3 4:12" },
+                ...{ ball: "KC", redZone: true },
+            }),
+            game("PHI", "DAL", { kickoff: "2026-12-20T21:25:00Z", channel: "CBS" }),
+            game("SF", "SEA", { state: "over", awayScore: 31, homeScore: 13 }),
+        ],
+    };
+}
+
 /** This week's power rankings with how each team moved. */
 export function powerRankings(extremes = false) {
     const rnd = random(13);
