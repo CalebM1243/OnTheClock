@@ -773,7 +773,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {summary(playing, first, reading)}
         </p>
       )}
-      {settled && playing.length > 1 && refused === undefined && props.onPlayers && (
+      {playing.length > 1 && refused === undefined && props.onPlayers && (
         <button type="button" class="ot-btn ola-players" onClick={() => props.onPlayers?.(true)}>
           {PLAYERS_LABEL}
         </button>
