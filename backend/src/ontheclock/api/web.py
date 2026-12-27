@@ -213,10 +213,9 @@ def mount_dashboard(
     pages = drawn.DrawnFiles(folder, settings, fills)
     search.add_routes(app, listing, pages)
     # follow_symlink stays off: nothing outside the folder is ever served.
-    if earlier is not None:
-        # Before the whole folder's mount, which would answer 404 itself.
-        scripts = AssetFiles(folder / "assets", earlier)
-        app.mount(DASHBOARD_PATH + "/assets", scripts, name="dashboard-assets")
+    # Before the whole folder's mount: the scripts go out packed, and an earlier one is found.
+    scripts = AssetFiles(folder / "assets", earlier)
+    app.mount(DASHBOARD_PATH + "/assets", scripts, name="dashboard-assets")
     app.mount(DASHBOARD_PATH, drawn.DashboardFiles(pages), name="dashboard")
 
     add_favicon(app, folder)

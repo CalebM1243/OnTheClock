@@ -24,7 +24,7 @@ import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from fastapi.staticfiles import StaticFiles
+from ontheclock.api.packed import PackedScripts
 
 log = logging.getLogger(__name__)
 
@@ -114,16 +114,16 @@ def keep(assets: Path, folder: Path) -> None:
         log.warning("earlier versions' scripts: not kept (%s)", type(exc).__name__)
 
 
-class AssetFiles(StaticFiles):
-    """This build's ``assets/``, then the scripts kept from earlier ones."""
+class AssetFiles(PackedScripts):
+    """This build's ``assets/``, then, with a folder, the scripts kept from earlier ones."""
 
-    def __init__(self, assets: Path, folder: Path) -> None:
+    def __init__(self, assets: Path, folder: Path | None) -> None:
         super().__init__(directory=assets, check_dir=False)
         self._earlier = folder
 
     def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
         full, found = super().lookup_path(path)
-        if found is not None or not is_asset_name(path):
+        if found is not None or self._earlier is None or not is_asset_name(path):
             return full, found
         kept = self._earlier / path
         status = _plain_file(kept)

@@ -249,21 +249,21 @@ function Shot(props: {
     <>
       <img
         class="otf-shot-dark"
-        src={`front-${props.id}-dark.jpg`}
         width={366}
         height={props.height}
         loading="lazy"
         decoding="async"
         alt={props.alt}
+        src={`front-${props.id}-dark.jpg`}
       />
       <img
         class="otf-shot-light"
-        src={`front-${props.id}-light.jpg`}
         width={366}
         height={props.height}
         loading="lazy"
         decoding="async"
         alt={props.alt}
+        src={`front-${props.id}-light.jpg`}
       />
     </>
   );
