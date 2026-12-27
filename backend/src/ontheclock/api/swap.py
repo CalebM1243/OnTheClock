@@ -248,6 +248,15 @@ def _free_of(context: Context, position: FreePosition | None) -> FreePlayersAnsw
     return FreePlayersAnswer.of(free_players(context, asked), context.read_at)
 
 
+async def _free_in_turn(
+    request: Request, context: Context, position: FreePosition | None
+) -> FreePlayersAnswer:
+    """The list priced on a thread, in the caller's turn: pricing a page of players takes
+    a fifth of a second and more, which no other request should wait for (a 429 when the
+    account has too many calculations waiting)."""
+    return await turns_of(request.app).run(_caller_key(request), _free_of, context, position)
+
+
 def _round(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
 
@@ -407,7 +416,7 @@ async def sleeper_free(
     """The league's best free players at ``position`` (left out: a few of each), each with
     what adding him is worth to this team, priced as the Waivers page prices a move."""
     context = await _sleeper(request, league_id, user, service, lines, reads)
-    answer = _free_of(context, position)
+    answer = await _free_in_turn(request, context, position)
     return await _as_pages_print(request, service, league_id, context, lines, answer)
 
 
@@ -471,4 +480,4 @@ async def espn_free(
     request: Request, league_id: EspnLeagueId, lines: Lines, position: PositionQuery = None
 ) -> FreePlayersAnswer:
     """As :func:`sleeper_free`, for a league the extension read on ESPN."""
-    return _free_of(await _espn(request, league_id, lines), position)
+    return await _free_in_turn(request, await _espn(request, league_id, lines), position)

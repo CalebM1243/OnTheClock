@@ -152,3 +152,74 @@ def test_one_position_of_an_espn_league(read: TestClient) -> None:
 
 def test_an_espn_league_not_read_yet_is_a_404(read: TestClient) -> None:
     assert read.get(ESPN_FREE).status_code == 404
+
+
+# ------------------------------------------------------------------- off the event loop
+
+
+def _watch_pricing(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """Notes, each time the list is priced, whether an event loop runs on that thread."""
+    import asyncio
+
+    from ontheclock.waivers.free_list import free_players as priced
+
+    on_loop: list[bool] = []
+
+    def watched(*args: Any, **kwargs: Any) -> Any:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            on_loop.append(False)
+        else:
+            on_loop.append(True)
+        return priced(*args, **kwargs)
+
+    monkeypatch.setattr("ontheclock.api.swap.free_players", watched)
+    return on_loop
+
+
+def test_a_sleeper_list_is_priced_off_the_event_loop(
+    league: FakeSleeperAPI, api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on_loop = _watch_pricing(monkeypatch)
+    with api:
+        _get(api, f"{ROUTE}/free", **USER)
+        _get(api, f"{ROUTE}/free", position="RB", **USER)
+    assert on_loop == [False, False]
+
+
+def test_an_espn_list_is_priced_off_the_event_loop(
+    read: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    espn._send(read)
+    on_loop = _watch_pricing(monkeypatch)
+    _get(read, ESPN_FREE)
+    assert on_loop == [False]
+
+
+def test_the_list_waits_its_turn_like_the_accounts_other_calculations(
+    league: FakeSleeperAPI, api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.api import swap
+    from ontheclock.api.turns import TooManyWaiting, turns_of
+
+    with api:
+        asked: list[Any] = []
+        queue = turns_of(api.app)  # type: ignore[arg-type]
+        run = queue.run
+
+        async def noted(caller: str, work: Any, *args: Any, **kwargs: Any) -> Any:
+            asked.append(work)
+            return await run(caller, work, *args, **kwargs)
+
+        monkeypatch.setattr(queue, "run", noted)
+        _get(api, f"{ROUTE}/free", **USER)
+        assert swap._free_of in asked
+
+        async def full(*_: Any, **__: Any) -> Any:
+            raise TooManyWaiting
+
+        monkeypatch.setattr(queue, "run", full)
+        response = api.get(f"{ROUTE}/free", params=USER)
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "30"
