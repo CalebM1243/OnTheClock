@@ -160,10 +160,11 @@ export const SCREENS = [
         "terms",
     ].map((page) => ({ name: page, path: `/app/${page}/` })),
     { name: "front page", path: "/app/" },
-    ...["Bargains & overpriced", "Moving up & down", "My notes"].map((view) => ({
-        name: `board, ${view}`,
+    // Either name of a view: PR 1956 shortens the first two.
+    ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({
+        name: `board, ${view.source}`,
         path: "/app/board/",
-        act: (page) => page.getByRole("button", { name: view, exact: true }).click(),
+        act: (page) => page.getByRole("button", { name: view }).click(),
     })),
     {
         name: "dynasty, check a trade",
