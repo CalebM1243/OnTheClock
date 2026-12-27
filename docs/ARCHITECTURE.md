@@ -2854,6 +2854,8 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   framing, no `<base>`), a year on hashed assets and `no-cache` on everything else but
   the five pages of the bottom bar: a browser may keep one of those for five minutes
   (`PAGE_CACHE`), so a tap on the bar draws the page it fetched ahead without asking first.
+  A browser that takes brotli gets each script as the build packed it (`api/packed.py`,
+  `NAME.js.br` beside the script); any other gets the script as built.
 * CI builds the image and runs `deploy/smoke-test.sh` against it, the way Railway runs
   it, on every change to `backend/`, `clients/` or `deploy/`.
 

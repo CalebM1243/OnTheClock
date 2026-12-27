@@ -297,6 +297,7 @@ def test_the_switch_off_stops_the_alerts(store: PushStore) -> None:  # noqa: F81
     assert yahoo.reads == 0
 
 
+@pytest.mark.usefixtures("hand_clock")
 @pytest.mark.parametrize("answer", [TimeoutError(), NotFoundError("gone")])
 def test_a_slow_or_missing_yahoo_league_never_holds_up_sleeper(
     store: PushStore,  # noqa: F811
@@ -455,6 +456,7 @@ def test_the_servers_reader_reads_the_persons_league(
     assert read.week.mine.starters
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_yahoo_leagues_that_hang_do_not_keep_the_others_from_their_alert(
     store: PushStore,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,

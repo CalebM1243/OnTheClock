@@ -385,7 +385,9 @@ def test_others_are_answered_while_a_swap_or_a_player_is_priced(
 
     def slow(*args: Any, **kwargs: Any) -> Any:
         started.set()
-        release.wait(0.5)
+        # Only runs out when nothing else can be answered: half a second was also reached
+        # on a loaded test machine, with the pricing off the shared thread as it should be.
+        release.wait(5)
         finished.set()
         return priced(*args, **kwargs)
 
