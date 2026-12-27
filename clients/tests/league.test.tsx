@@ -146,10 +146,23 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
+/** The address the "Best free players" card reads, and a league with nobody free. */
+const FREE_READ = /\/free(\?|$)/;
+const NOBODY_FREE = {
+  week: 6,
+  weeks: 4,
+  position: null,
+  players: [],
+  positions: [],
+  projectionsAt: null,
+};
+
 function server(status = 200) {
   const calls: { url: string; auth: string | undefined }[] = [];
   const fetch: LeagueFetch = (url, init) => {
     const auth = init.headers.Authorization;
+    // The free players card's own read, made with the page, is not one of the page's.
+    if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
     calls.push({ url, auth });
     if (auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
     return Promise.resolve(answer(status, status === 200 ? ADVICE : { detail: "no" }));
@@ -647,7 +660,8 @@ describe("news windows", () => {
     const urls: string[] = [];
     let status = 200;
     const fetch: LeagueFetch = (url) => {
-      // The draft gate's own read and the team pictures aren't counted.
+      // The draft gate's own read, the team pictures and the free players card aren't counted.
+      if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
       if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(status, WINDOW));
     };
@@ -681,7 +695,8 @@ describe("news windows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
-      // The draft gate's own read and the team pictures aren't counted.
+      // The draft gate's own read, the team pictures and the free players card aren't counted.
+      if (FREE_READ.test(url)) return Promise.resolve(answer(200, NOBODY_FREE));
       if (!/\/(format|pictures)$/.test(url)) urls.push(url);
       return Promise.resolve(answer(200, ADVICE));
     };
