@@ -4,7 +4,7 @@ import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
 import { SITE_NAV_CSS } from "../../ui/SiteNav";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
-import { noteSignedIn, PEEK_PARAM } from "./stranger";
+import { noteSignedIn, peekOf } from "./stranger";
 import { mountPage } from "../../site/Guard";
 import { browserStore } from "../../site/browser-store";
 
@@ -43,7 +43,7 @@ export function openFront(host: HTMLElement): void {
   mountPage(
     <Front
       picture="front-panel.jpg"
-      peek={new URLSearchParams(location.search).get(PEEK_PARAM) ?? undefined}
+      peek={peekOf(location.hash) || undefined}
       onSignedIn={() => {
         noteSignedIn(browserStore(), true);
         void toApp();

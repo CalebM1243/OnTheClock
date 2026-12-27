@@ -488,7 +488,7 @@ describe("review fixes", () => {
     fireEvent.click(screen.getByRole("button", { name: "Find my leagues" }));
     await screen.findByLabelText("Access key");
     const link = screen.getByRole("link", { name: "See your league without one" });
-    expect(link.getAttribute("href")).toBe("/app/?peek=me_1");
+    expect(link.getAttribute("href")).toBe("/app/#peek=me_1");
   });
 
   it("makes no such offer to someone with a key that was refused", async () => {

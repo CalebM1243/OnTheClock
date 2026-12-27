@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FrontPage } from "../src/dashboard/front/FrontPage";
-import { isStranger, peekHref } from "../src/dashboard/front/stranger";
+import { isStranger, peekHref, peekOf } from "../src/dashboard/front/stranger";
 import { keptName, Peek, typedProblem } from "../src/dashboard/front/Peek";
 import { PeekCard } from "../src/dashboard/front/peek-card";
 import * as words from "../src/dashboard/front/peek-words";
@@ -157,12 +157,17 @@ describe("See your league", () => {
     // Sent from the League page, where the typed name was saved: still the front page...
     store.setItem("ontheclock.league.sleeperUser", "me_myself");
     expect(isStranger(store, "")).toBe(false);
-    expect(isStranger(store, "?peek=me_myself")).toBe(true);
-    expect(isStranger(store, "?peek=")).toBe(false);
-    expect(peekHref(" a b/c ")).toBe("/app/?peek=a%20b%2Fc");
+    expect(isStranger(store, "", "#peek=me_myself")).toBe(true);
+    expect(isStranger(store, "", "#peek=")).toBe(false);
+    expect(peekHref(" a b/c ")).toBe("/app/#peek=a%20b%2Fc");
+    // The name rides after the #, which a browser never sends to a server.
+    expect(peekOf("#peek=a%20b%2Fc")).toBe("a b/c");
+    expect(peekOf("#peek=%E0%A4%A")).toBe("");
+    expect(peekOf("#week")).toBe("");
+    expect(peekOf("")).toBe("");
     // ...but never for someone with a key or a sign-in seen here.
     store.setItem("ontheclock.dashboard.v1", "{}");
-    expect(isStranger(store, "?peek=me_myself")).toBe(false);
+    expect(isStranger(store, "", "#peek=me_myself")).toBe(false);
     store.removeItem("ontheclock.dashboard.v1");
     clearSavedLeague(store, null);
     expect(store.data.has(FRONT_PEEK_KEY)).toBe(false);

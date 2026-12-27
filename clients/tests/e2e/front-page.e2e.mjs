@@ -317,7 +317,7 @@ async function main() {
         run = await open(
             { signedIn: false, google: false, signup: "invite" },
             sent,
-            "/?peek=me_myself",
+            "/#peek=me_myself",
         );
         await run.page.getByText("1st of 4").waitFor();
         check(
