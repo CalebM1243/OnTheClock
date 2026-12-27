@@ -8,6 +8,8 @@ import { ifHePlays, range, shownPoints } from "./counted";
 import { SlotName } from "./slot-name";
 import { stageOf } from "./MatchupCard";
 import { type ClockLine, clockLine } from "./clock-line";
+import { Gain, useGain } from "./gain";
+import { BEAT, useMove } from "../ui/motion";
 import { notRated, ratedSeats, rowWhen, satOut, seatStage } from "./seat-game";
 
 /** The players the best lineup starts and the set one doesn't. */
@@ -137,6 +139,22 @@ function ClockWords(props: { readonly clock: ClockLine }): JSX.Element {
   );
 }
 
+/** What he has done in his game so far ("6 rec, 84 yds, 1 TD"), on a line of its own between
+ * his name and his game; nothing before his game, or when the stats couldn't be read. */
+export function Did(props: { readonly player: LineupPlayerOut }): JSX.Element | null {
+  const { line } = props.player;
+  if (line === undefined || seatStage(props.player) === "before") return null;
+  // Each part ("3 rec, 23 yds") stays whole when the line wraps.
+  const parts = line.split(" \u00b7 ");
+  return (
+    <span class="otl-seat-did">
+      {parts.map((part, i) => (
+        <span key={part}>{i < parts.length - 1 ? `${part} \u00b7 ` : part}</span>
+      ))}
+    </span>
+  );
+}
+
 /** Who sits in a slot, and what to know about him. */
 function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
@@ -160,7 +178,7 @@ function SeatWho(props: {
     : clockLine(player.team, player.game, seatStage(player), props.current);
   return (
     <span class="otl-seat-who">
-      <strong>{player.name}</strong>{" "}
+      <strong>{player.name}</strong> <Did player={player} />
       <PlayerMeta
         // The score names his club and theirs, so neither is said twice.
         player={{
@@ -191,10 +209,16 @@ function Points(props: {
   if (notRated(player)) return <span class="otl-seat-under">not rated</span>;
   // An unrated player's points stand alone: nothing is expected of him.
   const stage = player.unrated === true ? "done" : seatStage(player);
+  const gain = useGain(player.playerId);
+  // What he has just scored stands where his expected score does, for a few seconds.
+  const figure = useMove<HTMLSpanElement>(gain, gain === null ? null : BEAT);
   return (
     <>
-      {(player.scored ?? shownPoints(player)).toFixed(1)}
-      {stage === "playing" && (
+      <span ref={figure} class="otl-seat-fig" data-gain={gain === null ? undefined : gain > 0}>
+        {(player.scored ?? shownPoints(player)).toFixed(1)}
+      </span>
+      {gain !== null && <Gain by={gain} class="otl-seat-under" />}
+      {gain === null && stage === "playing" && (
         <span class="otl-seat-under"> proj {player.projected.toFixed(1)}</span>
       )}
       {stage === "before" && benched && <span class="otl-seat-under otl-benched"> on bench</span>}

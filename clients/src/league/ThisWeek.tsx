@@ -23,6 +23,8 @@ import type { LastWeek } from "./last-week";
 import { lastShown, useLastWeek } from "./news-day";
 import { WithBoth } from "./WithBoth";
 import { RAIN_RETRY_MS, ReadAt, scoresMissing } from "./lineup-words";
+import { LineupGains } from "./gain";
+import { livePaceMs } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { keptAdvice, keptLineup } from "./kept";
 import { keptLineupLine } from "./stale-lineup";
@@ -89,6 +91,7 @@ export function useAnswers(props: TabProps, leagueId: string) {
     read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
     now,
     replaces: (answer) => answer.kind !== "problem" || answer.gone === true,
+    pace: (shown) => (shown.kind === "ok" ? livePaceMs(shown.lineup, platform, now()) : null),
     kept: keptLineup(whose),
   });
   const advice = useLiveRead<Loaded>({
@@ -912,21 +915,23 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           advice={advice.loaded?.kind === "ok" ? advice.loaded.advice : null}
           now={props.now()}
         >
-          <ThisWeekView
-            lineup={lineup.loaded}
-            advice={advice.loaded}
-            {...lastShown(last, props.now(), mine?.week)}
-            notice={<Notices lineup={lineup} advice={advice} />}
-            read={together(lineup, advice)}
-            kept={lineup.kept === true || advice.kept === true}
-            oldOdds={lineup.kept === true}
-            platform={platform}
-            leagueId={leagueId}
-            keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
-            onOpen={props.onOpenTab ?? (() => undefined)}
-            onAgain={again}
-            now={props.now()}
-          />
+          <LineupGains lineup={mine} current={lineup.kept !== true}>
+            <ThisWeekView
+              lineup={lineup.loaded}
+              advice={advice.loaded}
+              {...lastShown(last, props.now(), mine?.week)}
+              notice={<Notices lineup={lineup} advice={advice} />}
+              read={together(lineup, advice)}
+              kept={lineup.kept === true || advice.kept === true}
+              oldOdds={lineup.kept === true}
+              platform={platform}
+              leagueId={leagueId}
+              keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
+              onOpen={props.onOpenTab ?? (() => undefined)}
+              onAgain={again}
+              now={props.now()}
+            />
+          </LineupGains>
         </MarkedLeague>
       </WithBoth>
     </ChanceContext.Provider>

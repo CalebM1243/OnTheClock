@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
-import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import {
   PHONE_WAIT_MS,
   SIGNED_IN_NOTE,
@@ -200,7 +200,13 @@ describe("every ontheclock.* browser key", () => {
       }
     };
     walk(resolve("src"));
-    const cleared = new Set([...SAVED_LEAGUE_KEYS, REMEMBERED_KEY, SIGNED_IN_NOTE, ...HARMLESS]);
+    const cleared = new Set([
+      ...SAVED_LEAGUE_KEYS,
+      FRONT_PEEK_KEY,
+      REMEMBERED_KEY,
+      SIGNED_IN_NOTE,
+      ...HARMLESS,
+    ]);
     expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);
     expect(found.size).toBeGreaterThan(10);
   });
