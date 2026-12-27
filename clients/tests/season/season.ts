@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { devices, type BrowserContext, type Page, type Request } from "playwright-core";
 
 import { launchBrowser } from "../e2e/browser.mjs";
+import { ESPN_LEAGUE_ID, espnRead } from "./espn.ts";
 import { checkFixed, checkKnown, faultsOnPage, FIXED, isFaultStatus, KNOWN } from "./checks.ts";
 import { SLOTS } from "./league.ts";
 import { makeNfl } from "./nfl.ts";
@@ -32,7 +33,30 @@ interface Moment {
   readonly expect: RegExp;
   /** Set the lineup the page suggests. */
   readonly follow?: true;
+  /** Both leagues are over: their standings and champion must read the same. */
+  readonly compare?: true;
+  /** The league as ESPN: the extension reads it `readAgo` minutes before the pages open. */
+  readonly espn?: { readonly readAgo: number };
 }
+
+const SLEEPER = `sleeper/${LEAGUE_ID}/${USERNAME}`;
+const ESPN = `espn/${ESPN_LEAGUE_ID}`;
+const FRESH = { readAgo: 0 };
+const ESPN_LANES = 3;
+const ESPN_PAGES = [
+  "This week",
+  "Lineup",
+  "Waivers",
+  "Trades",
+  "Standings",
+  "Playoff odds",
+  "Luck",
+  "Power rankings",
+  "Rivalries",
+  "Trades and pickups",
+  "Season recap",
+  "Week recap",
+];
 
 /** What the League page's first tab is called through the year. */
 const FIRST_TAB = ["Your draft", "This week", "Off-season"];
@@ -52,11 +76,25 @@ const MOMENTS: readonly Moment[] = [
     follow: true,
   },
   {
+    name: "ESPN week 1",
+    at: "2027-09-07T10:05:00-05:00",
+    tabs: ESPN_PAGES,
+    expect: /week 1\b/i,
+    espn: FRESH,
+  },
+  {
     name: "week 5, byes",
     at: "2027-10-10T11:20:00-05:00",
     tabs: ["This week", "Lineup", "Waivers"],
     expect: /week 5\b/i,
     follow: true,
+  },
+  {
+    name: "ESPN week 5, byes",
+    at: "2027-10-10T11:25:00-05:00",
+    tabs: ESPN_PAGES,
+    expect: /week 5\b/i,
+    espn: FRESH,
   },
   {
     name: "week 10",
@@ -66,11 +104,25 @@ const MOMENTS: readonly Moment[] = [
     follow: true,
   },
   {
+    name: "ESPN Sunday, games on",
+    at: "2027-11-14T12:40:00-06:00",
+    tabs: ESPN_PAGES,
+    expect: /week 10\b/i,
+    espn: { readAgo: 20 },
+  },
+  {
     name: "first playoff week",
     at: "2027-12-15T10:00:00-06:00",
     tabs: ["This week", "Waivers"],
     expect: /week 15\b/i,
     follow: true,
+  },
+  {
+    name: "ESPN first playoff week",
+    at: "2027-12-15T10:05:00-06:00",
+    tabs: ESPN_PAGES,
+    expect: /week 15\b/i,
+    espn: FRESH,
   },
   {
     name: "title game",
@@ -84,6 +136,14 @@ const MOMENTS: readonly Moment[] = [
     at: "2028-01-05T10:00:00-06:00",
     tabs: ["Off-season", "Lineup"],
     expect: /season is over/,
+  },
+  {
+    name: "ESPN after the final",
+    at: "2028-01-05T10:05:00-06:00",
+    tabs: ["Off-season", ...ESPN_PAGES.slice(1)],
+    expect: /season is over/,
+    espn: FRESH,
+    compare: true,
   },
   {
     name: "off-season",
@@ -158,6 +218,9 @@ async function waitForServer(log: () => string): Promise<void> {
   throw new Error(`the server did not start:\n${log().slice(-3000)}`);
 }
 
+const before = (at: string, minutes: number) =>
+  new Date(Date.parse(at) - minutes * 60_000).toISOString();
+
 async function moveClock(at: string): Promise<void> {
   offset = Date.parse(at) - Date.now();
   const answer = await fetch(`${APP}/_step?at=${encodeURIComponent(at)}`, { method: "POST" });
@@ -190,6 +253,31 @@ async function openTab(page: Page, name: string): Promise<void> {
       .click();
   }
   await sleep(300);
+}
+
+/** What the extension does: check the read against the server's model, then send it as the
+ * signed-in person. */
+async function sendEspn(sleeper: Sleeper, moment: string, cookie: string, run: Run): Promise<void> {
+  for (const [route, snapshot] of espnRead(sleeper, clock())) {
+    const body = JSON.stringify(snapshot);
+    const headers = { "content-type": "application/json", cookie, origin: APP };
+    const checked = await fetch(`${APP}/_model?route=${route}`, { method: "POST", headers, body });
+    if (!checked.ok)
+      throw new Error(
+        `the model check failed: ${checked.status} ${(await checked.text()).slice(0, 300)}`,
+      );
+    const { faults } = (await checked.json()) as { faults: string[] };
+    run.faults.push(...faults.map((fault) => `${moment}: ${route} upload: ${fault}`));
+    const sent = await fetch(`${APP}/api/v1/espn/leagues/${ESPN_LEAGUE_ID}/${route}`, {
+      method: "POST",
+      headers,
+      body,
+    });
+    if (!sent.ok) {
+      const why = (await sent.text()).slice(0, 300);
+      run.faults.push(`${moment}: ${route} upload refused: ${sent.status} ${why}`);
+    }
+  }
 }
 
 /** Start the best lineup the page suggests, in the league model. */
@@ -241,21 +329,15 @@ async function watch(context: BrowserContext, moment: string, run: Run): Promise
   });
 }
 
-async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Promise<void> {
-  await page.goto(`${APP}/app/league/#lineup/sleeper/${LEAGUE_ID}/${USERNAME}`);
-  await settle(page);
-  const signIn = page.getByRole("link", { name: "Sign in with Google" }).first();
-  if (await signIn.count()) {
-    await signIn.click();
-    await page.waitForURL((url) => url.origin === APP && !url.pathname.startsWith("/api/"));
-    await settle(page);
-    // What a signed-out visitor is answered before signing in is planned. Only at this
-    // moment: a 401 from an earlier one, when the person was signed in, stays.
-    const planned = `${moment.name}: 401 `;
-    run.faults.splice(0, run.faults.length, ...run.faults.filter((f) => !f.startsWith(planned)));
-  }
-  const slug = moment.at.slice(0, 10);
-  for (const tab of moment.tabs) {
+/** Open each tab, keep its picture and words, and say what is wrong with it. */
+async function lookAt(
+  page: Page,
+  moment: Moment,
+  tabs: readonly string[],
+  run: Run,
+): Promise<void> {
+  const slug = `${moment.at.slice(0, 10)}${moment.espn ? "-espn" : ""}`;
+  for (const tab of tabs) {
     try {
       await openTab(page, tab);
     } catch {
@@ -281,6 +363,57 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
       }),
     );
   }
+}
+
+/** What one league says of the season: each team's standings row, and the champion. */
+async function outcome(page: Page, league: string): Promise<string[]> {
+  await page.goto(`${APP}/app/league/#lineup/${league}`);
+  await settle(page);
+  await openTab(page, "Standings");
+  await settle(page);
+  const rows = page.locator(".otl-stand-row");
+  await rows.first().waitFor();
+  const teams = (await rows.allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
+  await openTab(page, "Season recap");
+  await settle(page);
+  const recap = await page.locator("body").innerText();
+  const champion = recap.match(/^Champion\n+(.+)$/m)?.[1];
+  return [...teams, `champion: ${champion ?? "not said"}`];
+}
+
+/** The same teams, players and scores went in, so the same season must come out. */
+async function compareLeagues(page: Page, run: Run): Promise<void> {
+  const sleeper = await outcome(page, SLEEPER);
+  const espn = await outcome(page, ESPN);
+  // Twelve teams and the champion, line for line.
+  const differ = sleeper.length !== 13 || sleeper.join("\n") !== espn.join("\n");
+  if (differ) {
+    run.faults.push(
+      `the leagues disagree. Sleeper: ${sleeper.join(" / ")}. ESPN: ${espn.join(" / ")}`,
+    );
+  }
+}
+
+async function visit(
+  page: Page,
+  moment: Moment,
+  tabs: readonly string[],
+  sleeper: Sleeper,
+  run: Run,
+): Promise<void> {
+  await page.goto(`${APP}/app/league/#lineup/${moment.espn ? ESPN : SLEEPER}`);
+  await settle(page);
+  const signIn = page.getByRole("link", { name: "Sign in with Google" }).first();
+  if (await signIn.count()) {
+    await signIn.click();
+    await page.waitForURL((url) => url.origin === APP && !url.pathname.startsWith("/api/"));
+    await settle(page);
+    // What a signed-out visitor is answered before signing in is planned. Only at this
+    // moment: a 401 from an earlier one, when the person was signed in, stays.
+    const planned = `${moment.name}: 401 `;
+    run.faults.splice(0, run.faults.length, ...run.faults.filter((f) => !f.startsWith(planned)));
+  }
+  await lookAt(page, moment, tabs, run);
   for (const known of KNOWN.filter((entry) => entry.moment === moment.name)) {
     await page.goto(APP + known.path);
     await settle(page);
@@ -306,6 +439,38 @@ async function visit(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Pr
   if (moment.follow) await followLineup(page, sleeper);
 }
 
+type Browser = Awaited<ReturnType<typeof launchBrowser>>;
+type SignedIn = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+/** `work` on a new phone at the season's time; what the phone has stored afterwards. */
+async function onPhone(
+  browser: Browser,
+  moment: Moment,
+  signedIn: SignedIn | undefined,
+  run: Run,
+  work: (page: Page) => Promise<void>,
+): Promise<SignedIn> {
+  const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
+  const context = await browser.newContext({
+    ...phone,
+    deviceScaleFactor: 1,
+    timezoneId: "America/Chicago",
+    colorScheme: "dark",
+    ...(signedIn ? { storageState: signedIn } : {}),
+  });
+  context.setDefaultTimeout(8000);
+  await context.clock.install({ time: new Date(clock()) });
+  await watch(context, moment.name, run);
+  try {
+    await work(await context.newPage());
+  } catch (error) {
+    run.faults.push(`${moment.name}: ${String(error).split("\n")[0]}`);
+  }
+  const state = await context.storageState();
+  await context.close();
+  return state;
+}
+
 async function main(): Promise<void> {
   const began = Date.now();
   mkdirSync(OUT, { recursive: true });
@@ -316,33 +481,35 @@ async function main(): Promise<void> {
   const standIn = serve(sleeper, clock, (path) => unknown.add(path));
   await new Promise<void>((done) => standIn.listen(APP_PORT + 1, "127.0.0.1", done));
   const server = startServer(data);
-  let browser: Awaited<ReturnType<typeof launchBrowser>> | undefined;
+  let browser: Browser | undefined;
   try {
     browser = await launchBrowser();
     await waitForServer(server.log);
     if (!(await fetch(`${APP}/_allow`, { method: "POST" })).ok)
       throw new Error("could not invite the person");
-    let signedIn: Awaited<ReturnType<BrowserContext["storageState"]>> | undefined;
+    let signedIn: SignedIn | undefined;
     for (const moment of MOMENTS) {
-      await moveClock(moment.at);
-      const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
-      const context = await browser.newContext({
-        ...phone,
-        deviceScaleFactor: 1,
-        timezoneId: "America/Chicago",
-        colorScheme: "dark",
-        ...(signedIn ? { storageState: signedIn } : {}),
-      });
-      context.setDefaultTimeout(8000);
-      await context.clock.install({ time: new Date(clock()) });
-      await watch(context, moment.name, run);
-      try {
-        await visit(await context.newPage(), moment, sleeper, run);
-      } catch (error) {
-        run.faults.push(`${moment.name}: ${String(error).split("\n")[0]}`);
+      if (moment.espn) {
+        await moveClock(before(moment.at, moment.espn.readAgo));
+        const cookie = signedIn?.cookies.map((c) => `${c.name}=${c.value}`).join("; ") ?? "";
+        sleeper.league.draftIfDue(clock());
+        await sendEspn(sleeper, moment.name, cookie, run);
       }
-      signedIn = await context.storageState();
-      await context.close();
+      await moveClock(moment.at);
+      // ESPN shows many pages at each moment: several phones look at once.
+      const lanes = moment.espn ? ESPN_LANES : 1;
+      const states = await Promise.all(
+        Array.from({ length: lanes }, (_, lane) => {
+          const tabs = moment.tabs.filter((_, i) => i % lanes === lane);
+          return onPhone(browser as Browser, moment, signedIn, run, (page) =>
+            visit(page, moment, tabs, sleeper, run),
+          );
+        }),
+      );
+      signedIn = states[0];
+      if (moment.compare) {
+        await onPhone(browser, moment, signedIn, run, (page) => compareLeagues(page, run));
+      }
       console.log(`seen: ${moment.name}`);
     }
   } finally {
