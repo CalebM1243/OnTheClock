@@ -784,7 +784,7 @@ export function rivalries(extremes = false) {
 /** Champions, all-time records and the best and worst of them, with the same names. */
 export function leagueRules(extremes = false) {
     const row = (label, value) => ({ label, value });
-    const long = extremes ? "W".repeat(60) : "punt_yd_avg_50p";
+    const long = extremes ? "bonus_punt_return_yd_50p" : "punt_yd_avg_50p";
     return {
         different: [
             "Tight ends get 0.5 points extra for a catch.",
