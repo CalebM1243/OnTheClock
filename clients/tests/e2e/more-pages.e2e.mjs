@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { PHONE, WAIT, check, serve } from "./audit.mjs";
+import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
 
 const PAGES = [
     "Playoff odds",
@@ -118,6 +118,67 @@ try {
         }
         check(await opened(page, "Luck"), `${trouble}: the page opens in the end`);
         check(loads === 2, `${trouble}: after one reload (${loads} loads)`);
+        await context.close();
+    }
+    // Your own headlines arrive on the first open (issue #1963): no row moves or changes size.
+    for (const [name, device] of [
+        ["phone", PHONE],
+        ["laptop", DESKTOP],
+    ]) {
+        const context = await browser.newContext(device);
+        await context.addInitScript(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await context.clock.setFixedTime("2026-10-07T18:00:00Z");
+        let release = () => undefined;
+        const held = new Promise((done) => (release = done));
+        await context.route("**/api/v1/**", async (route) => {
+            if (!route.request().url().includes("/transactions"))
+                return route.fulfill({ status: 503, json: { detail: "Not in this test." } });
+            await held;
+            return route.fulfill({
+                json: {
+                    mine: 3,
+                    moves: [],
+                    teams: [],
+                    weeksGraded: 4,
+                    luck: {
+                        teams: [
+                            { team: 3, luck: -1.2, wins: 1, losses: 3, ties: 0, pointsFor: 400 },
+                        ],
+                    },
+                    regret: { teams: [{ team: 3, regret: 37 }] },
+                },
+            });
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(WAIT);
+        await page.goto(`${base}/league/`);
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page.getByRole("button", { name: "Lineup regret", exact: true }).waitFor();
+        await page.waitForTimeout(500);
+        const rows = () =>
+            page.evaluate(() =>
+                [...globalThis.document.querySelectorAll(".otl-menu button")].map((button) => {
+                    const box = button.getBoundingClientRect();
+                    return `${Math.round(box.top)}:${Math.round(box.height)}`;
+                }),
+            );
+        const before = await rows();
+        release();
+        await page.locator(".otl-menu-figure").nth(2).waitFor();
+        const after = await rows();
+        check(
+            after.join() === before.join(),
+            `${name}: no row moves when your headlines arrive (${before} then ${after})`,
+        );
         await context.close();
     }
     console.log("e2e: passed");
