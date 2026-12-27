@@ -180,6 +180,24 @@ for adding players could not be confirmed from a public source, so both links us
 - Sizes, corners and shared pieces: see the visual standard below. `tests/shared-pieces.test.ts`
   fails on a page rule that restyles a shared class, a fixed `font-size` or a fixed `border-radius`.
 
+## Before you ship a screen
+
+These are faults that a look at a page standing still does not find. The browser checks in
+`clients/tests/e2e/` fail on most of them; add the new page to `screens.mjs` so they open it.
+
+- **Keep the keyboard's place.** A button that goes away once it has worked sends focus to what
+  replaced it (`site/AgainButton.tsx` has the pieces). Never leave it on the page's body.
+  (`focus-sweep.e2e.mjs`)
+- **Say when it is ready, once.** A screen reader hears a line that was on the page before the
+  words arrived (`role="status"`), or an alert. A line that appears already filled is often
+  skipped. (`announce.e2e.mjs`)
+- **No text only in a tooltip.** A phone and a keyboard never see it.
+- **3 to 1** against what is behind for field borders, focus rings and any shape that carries
+  meaning; 4.5 to 1 for words.
+- **24 px targets** at least, 40 px high for a thumb in the panel.
+- **The chosen one looks chosen in a contrast theme:** a shadow or a soft fill is dropped there,
+  so give it an outline or `Highlight`. (`every-screen.e2e.mjs`)
+
 ## During the season
 
 From 15 August to the end of the fantasy playoffs (week 17), no page, tab or button moves,

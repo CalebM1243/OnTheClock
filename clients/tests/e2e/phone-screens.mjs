@@ -26,6 +26,7 @@ const PAGES = [
 ];
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
+    "Standings",
     "Playoff odds",
     "Power rankings",
     "Luck",
