@@ -435,7 +435,9 @@ async def deliver(
     # without a sound. The league is named as the store hashes it.
     first = min((note for _, note in due), key=lambda note: note.start)
     told["tag"] += f"-{store.tag_of(first.platform, first.league_id)}"
-    payload = json.dumps(told, ensure_ascii=False).encode()
+    # On the screen until the last draft it names has started.
+    until = int(max(note.start for _, note in due))
+    payload = json.dumps({**told, "until": until}, ensure_ascii=False).encode()
     ttl = max(60, int(min(note.start for _, note in due) - now))
     outcomes = []
     for device in await asyncio.to_thread(store.devices, account):

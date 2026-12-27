@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import json
 from collections.abc import Iterator
 from dataclasses import replace
@@ -36,6 +37,7 @@ from ontheclock.sealing import DataKey
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionsNotReadyError
 from ontheclock.waivers.matchup import Slate
+from tests.unit.push_forms import both_forms
 
 ZONES = [f"Etc/GMT{offset:+d}" for offset in range(-10, 11)]
 """UTC+10 down to UTC-10 (the names' signs are the other way round)."""
@@ -63,6 +65,7 @@ class Fakes:
 
     async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
         if self.outcome is Delivery.SENT:
+            both_forms(payload)
             self.sent.append(json.loads(payload))
         return self.outcome
 
@@ -212,6 +215,7 @@ async def test_a_reads_calls_take_the_accounts_own_turn(store: PushStore) -> Non
     assert fakes.reads == [(1, "alert:1")]
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_reads_that_hang_lose_no_message_and_nobody_behind_them(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -223,8 +227,11 @@ async def test_reads_that_hang_lose_no_message_and_nobody_behind_them(
     fakes = Fakes(store)
     fakes.hangs = {1}
     alerts = fakes.alerts()
+    clock = asyncio.get_running_loop()
+    began = clock.time()
     await alerts.tick(at(zone, 14, 9))
     await alerts.tick(at(zone, 14, 9, 1))
+    assert clock.time() - began < 1  # the run's end stops the read, not only its own limit
     assert len(fakes.sent) == 1
 
 
@@ -283,3 +290,8 @@ def test_every_kind_of_message_notes_the_account_as_used(monkeypatch: pytest.Mon
     for part in (loop.drafts, loop.recaps, loop.deadlines):
         assert isinstance(part, (DraftReminders, RecapAlerts, DeadlineAlerts))
         assert part.delivered is loop.delivered
+
+
+def test_a_recap_never_clears_itself() -> None:
+    """It stays until tapped: there is no moment it stops mattering."""
+    assert "until" not in inspect.getsource(RecapAlerts._deliver)

@@ -465,3 +465,20 @@ def test_draft_reminders_are_switched_on_and_off(api: TestClient, keys: dict[str
     assert api.post(f"{ALERTS}/all", json={"on": True}, headers=jake).json()["draftReminders"]
     off = api.post(f"{ALERTS}/drafts", json={"on": False}, headers=jake)
     assert off.json() == {"draftReminders": False}
+
+
+@pytest.mark.parametrize(
+    ("address", "origin"),
+    [("https://handcuff.example", "https://handcuff.example"), (None, None)],
+)
+def test_the_sender_is_given_this_servers_own_address(
+    accounts_path: Path,
+    keys: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    address: str | None,
+    origin: str | None,
+) -> None:
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+    more = {} if address is None else {"public_url": address}
+    with TestClient(_app(accounts_path, **more)) as client:
+        assert client.app.state.alerts.sender._origin == origin  # type: ignore[attr-defined]

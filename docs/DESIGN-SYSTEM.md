@@ -198,6 +198,16 @@ These are faults that a look at a page standing still does not find. The browser
 - **The chosen one looks chosen in a contrast theme:** a shadow or a soft fill is dropped there,
   so give it an outline or `Highlight`. (`every-screen.e2e.mjs`)
 
+## Seeing what a change moved
+
+Run `npm run compare:looks -- origin/main` (in `clients/`) before a pull request that touches a
+shared style, and look at every page you didn't mean to change. It builds `origin/main` and your
+working tree, photographs every page of both with the same made-up answers (phone and laptop,
+light and dark), and writes `index.html` with only the pages that differ, the most changed first
+(`--out <folder>` picks where; `--only Waivers` picks pages; a second ref compares two commits).
+It takes a few minutes and is not a check: a wanted change is a difference too. A page one of the
+versions can't show is listed as "could not open".
+
 ## During the season
 
 From 15 August to the end of the fantasy playoffs (week 17), no page, tab or button moves,

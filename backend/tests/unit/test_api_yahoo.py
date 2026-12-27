@@ -181,6 +181,9 @@ def test_a_batch_of_too_many_lines_is_refused_and_a_fast_feed_is_slowed(
         started = start(api)
         url = f"{FEEDS}/{started['feedId']}/frames"
         key = started["writeKey"]
+        # The clock stands still, so a slow machine can't win back the allowance between
+        # two batches.
+        api.app.state.yahoo_feeds._monotonic = lambda: 1000.0  # type: ignore[attr-defined]
         assert api.post(url, json={"writeKey": key, "lines": ["C|1"] * 501}).status_code == 422
         seen = {api.post(url, json={"writeKey": key, "lines": []}).status_code for _ in range(60)}
         assert seen == {200, 429}

@@ -25,6 +25,8 @@ export interface PushBrowser {
   /** Ask for permission (call straight from a tap) and subscribe; `null`: refused. */
   subscribe(publicKey: string): Promise<Device | null>;
   unsubscribe(): Promise<void>;
+  /** Calls `heard` each time the worker says a test alert got here; returns the stop. */
+  onTestArrived(heard: () => void): () => void;
 }
 
 export const BROWSER_TIMEOUT_MS = 20_000;
@@ -120,6 +122,15 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
     },
     async unsubscribe() {
       await withTimeout(held().then(async (s) => void (await s?.unsubscribe())));
+    },
+    onTestArrived(heard) {
+      if (workers === undefined) return () => undefined;
+      const listen = (event: MessageEvent): void => {
+        if ((event.data as { type?: unknown } | null)?.type === "ontheclock-test-arrived") heard();
+      };
+      workers.addEventListener("message", listen);
+      workers.startMessages();
+      return () => workers.removeEventListener("message", listen);
     },
   };
 }
@@ -257,4 +268,50 @@ export function blockedText(): string {
 
 export const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
 export const TEST_SENT = "Sent. It should arrive in a few seconds.";
+export const ARRIVED = "It arrived.";
+export const NOT_ARRIVED =
+  "It hasn't arrived yet. Check that notifications for Handcuff are allowed in your phone's " +
+  "settings, and that Focus or Do Not Disturb is off.";
+export const ARRIVAL_MS = 15_000;
 export const SAVED = "Saved.";
+
+export interface TestWatch {
+  /** Whether the test alert got here within `ms` of this call, or before it. */
+  arrived(ms?: number): Promise<boolean>;
+  /** Stop listening (the page is left, or something else was pressed): no answer then. */
+  stop(): void;
+}
+
+/** Listens for the test alert. Start before asking for it: it can beat the answer. */
+export function watchTest(browser: PushBrowser): TestWatch {
+  let got = false;
+  let heard = (): void => undefined;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const unlisten = browser.onTestArrived(() => {
+    got = true;
+    heard();
+  });
+  const stop = (): void => {
+    clearTimeout(timer);
+    heard = () => undefined;
+    unlisten();
+  };
+  return {
+    stop: () => {
+      stopped = true;
+      stop();
+    },
+    arrived: (ms = ARRIVAL_MS) =>
+      new Promise((resolve) => {
+        if (stopped) return;
+        const done = (): void => {
+          stop();
+          resolve(got);
+        };
+        if (got) return void done();
+        heard = done;
+        timer = setTimeout(done, ms);
+      }),
+  };
+}
