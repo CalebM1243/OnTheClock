@@ -3,10 +3,12 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/preac
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HistoryOut, RecordOut } from "../src/core/api.gen";
+import { parseDeepLink } from "../src/league/deep-link";
 import { loadHistory, looksLikeHistory } from "../src/league/history-load";
 import { HistoryView, seasonsIn } from "../src/league/LeagueHistory";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { WHATS_NEW } from "../src/site/whats-new-list";
 import { openTab } from "./more-tabs";
 
 afterEach(cleanup);
@@ -183,5 +185,12 @@ describe("the History tab", () => {
       Promise.resolve(url.includes("/history") ? answer(500) : answer(200, DATA)),
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy());
+  });
+});
+
+describe("the What's new line", () => {
+  it("opens the page", () => {
+    const line = WHATS_NEW.find((entry) => entry.title === "Your league's history");
+    expect(parseDeepLink(line?.href.split("/app/league/")[1] ?? "")?.tab).toBe("league-history");
   });
 });
