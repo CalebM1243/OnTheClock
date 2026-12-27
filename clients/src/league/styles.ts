@@ -215,13 +215,15 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent-mark); }
 .otl-menu-figure { flex: 0 0 auto; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-menu-go { display: inline-flex; flex: 0 0 auto; color: var(--ot-muted); }
+.otl-menu-new { animation: ot-in var(--ot-fast) ease-out; }
 @media ${TWO_FROM} {
   .otl-menu.otl-menu { gap: var(--ot-space-6); padding: var(--ot-space-5); }
   .otl-menu ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
   .ots-frame .otl-menu button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }
   .ots-frame .otl-menu button:hover { background: var(--ot-raised); }
   .otl-menu-go { display: none; }
-  .ots-frame .otl-menu button { align-items: flex-start; }
+  /* As tall with what a page is about as with your figure under the name. */
+  .ots-frame .otl-menu button { align-items: flex-start; min-height: 7rem; }
   .otl-menu-text { justify-content: flex-start; }
   /* The figure under the name: at the tile's far end it would stand by the next tile's icon. */
   .ots-frame .otl-menu button:has(> .otl-menu-figure) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--ot-space-1) var(--ot-space-3); }

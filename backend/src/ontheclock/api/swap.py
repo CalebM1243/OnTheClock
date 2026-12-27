@@ -53,6 +53,8 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.waivers.drop_choices import DropChoice, DropChoices, drop_choices
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.free_list import FreeList, FreePlayer, free_players
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
@@ -370,7 +372,7 @@ async def _look_in_turn(request: Request, context: Context, name: str) -> Player
     return await turns_of(request.app).run(_caller_key(request), _look_of, context, player)
 
 
-async def _as_pages_print[Printed: (PlayerAnswer, FreePlayersAnswer)](
+async def _as_pages_print[Printed: DomainModel](
     request: Request,
     service: WaiverService,
     league_id: str,
@@ -381,7 +383,11 @@ async def _as_pages_print[Printed: (PlayerAnswer, FreePlayersAnswer)](
     """``answer`` with the number the pages print for this week beside the one the advice
     uses, where they differ (issue #1470)."""
     shown = await service.shown_numbers(
-        league_id, context.season, answer.week, lines=lines, owner=feature_on(request, STAND_IN)
+        league_id,
+        context.season,
+        context.view.week,
+        lines=lines,
+        owner=feature_on(request, STAND_IN),
     )
     return with_shown(answer, shown)
 
@@ -513,18 +519,24 @@ async def sleeper_drops(
     return await _drops_in_turn(request, context, add)
 
 
-async def _espn(request: Request, league_id: str, lines: Lines) -> Context:
-    """The kept league worked out as the ESPN Waivers tab works it (a 404 before the
-    extension has read it; a 409 once its week has passed)."""
+async def _espn_kept(request: Request, league_id: str) -> tuple[Kept, EspnWaiverSnapshot]:
+    """The caller's kept league (a 404 before the extension has read it; a 409 once its
+    week has passed)."""
     kept = await current_league(request, league_id)
     if kept is None or kept.snapshot is None:
         raise HTTPException(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
+    return kept, kept.snapshot
+
+
+async def _espn(request: Request, league_id: str, lines: Lines) -> Context:
+    """The kept league worked out as the ESPN Waivers tab works it."""
+    kept, snapshot = await _espn_kept(request, league_id)
     games = await lines.week(kept.season, kept.period)
     byes = await lines.byes(kept.season)
-    settled = await _settled(kept.snapshot, lines)
+    settled = await _settled(snapshot, lines)
     return await turns_of(request.app).run(
         _caller_key(request),
         kept_context,
