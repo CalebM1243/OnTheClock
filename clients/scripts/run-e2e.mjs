@@ -1,8 +1,8 @@
 // Runs the browser checks (tests/e2e/*.e2e.mjs) of one part: `node scripts/run-e2e.mjs <part>`.
 // A new check needs only its file: it joins "rest" by itself. a11y and the League pages'
-// two (league-pages, espn-league) are parts of their own (they are the long ones), and the slowest of the others are "slow";
-// everything else is "rest". When "rest" nears its limit in CI (clients.yml), move its slowest
-// files to "slow".
+// two (league-pages, espn-league) are parts of their own (they are the long ones), and the slowest of the others are "slow"
+// and "walks"; everything else is "rest". When "rest" nears its limit in CI (clients.yml), move
+// its slowest files to whichever of those two has the most room.
 //
 // Files run a few at a time, each in its own process group. A file that fails does not stop
 // the others; a file that outlasts the limit is killed together with the browser it started
@@ -22,6 +22,8 @@ export const OWN_PARTS = {
     league: ["league-pages.e2e.mjs", "espn-league.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
+        // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
+        "focus-sweep.e2e.mjs",
         "boot-guard.e2e.mjs",
         "offline.e2e.mjs",
         "keepers-fill.e2e.mjs",
@@ -33,8 +35,18 @@ export const OWN_PARTS = {
         "by-hand-carry.e2e.mjs",
         "prep-players.e2e.mjs",
     ],
+    // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
+    walks: [
+        "every-screen.e2e.mjs",
+        "player-view.e2e.mjs",
+        "try.e2e.mjs",
+        "my-list.e2e.mjs",
+        "league-tabs.e2e.mjs",
+        "first-row.e2e.mjs",
+        "draft-players.e2e.mjs",
+    ],
 };
-export const PARTS = ["a11y", "league", "slow", "rest"];
+export const PARTS = ["a11y", "league", "slow", "walks", "rest"];
 // The checks that also run in WebKit (Safari's engine) as a part of their own, with
 // OTC_ENGINE=webkit: `node scripts/run-e2e.mjs webkit`. They are also in "rest", which runs
 // them in Chromium. Only checks that need no extension belong here. boot-guard joins once

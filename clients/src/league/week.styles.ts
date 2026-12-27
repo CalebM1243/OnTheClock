@@ -1,3 +1,4 @@
+import { CALM_CSS } from "./calm";
 import { MARKED_CSS } from "./marked.styles";
 import { WIDE_FROM } from "../site/wide";
 
@@ -233,11 +234,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-faces li[data-change="true"] .op-pic { border-radius: 50%; outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
 .otl-faces li[data-change="true"] .otl-nobody { border-color: var(--ot-accent-mark); }
 .ots-card .otl-starters-line { font-weight: 650; font-variant-numeric: tabular-nums; }
-/* Nothing to do: one row, with the starters right under it. */
-.otl-week.otl-flat { display: flex; flex-direction: column; justify-content: center; min-height: 48px; padding-block: var(--ot-space-2); }
-.otl-flat .otl-calm { flex-direction: row; justify-content: flex-start; padding: 0; text-align: left; }
-.otl-flat .otl-calm-mark { width: 32px; height: 32px; }
-.otl-flat .otl-calm-mark svg { width: 18px; height: 18px; }
+${CALM_CSS}
 .otl-underfoot > .otl-foot { margin: 0; padding-inline: var(--ot-space-4); }
 /* A small phone during games: the first row of points stays above the bottom bar. */
 @media (max-width: 520px) { .otl-starters[data-scores="true"] { gap: var(--ot-space-1); padding-top: var(--ot-space-2); } .otl-starters[data-scores="true"] .otl-face-pts { line-height: 1; } }
@@ -276,9 +273,6 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-top: var(--ot-space-2); }
 .otl-foot:empty { display: none; }
 .ots-card .otl-foot > p { margin: 0; }
-.otl-calm { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-5) var(--ot-space-4); text-align: center; }
-.otl-calm h2, .otl-calm p { margin: 0; max-width: 46ch; }
-.otl-calm-mark { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
 .ots-card .otl-week-nothing { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-gone { display: flex; flex-direction: column; gap: var(--ot-space-3); align-items: flex-start; }
 .ots-card .otl-gone-place { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; }

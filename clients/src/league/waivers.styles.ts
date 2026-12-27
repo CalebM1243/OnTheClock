@@ -1,8 +1,13 @@
 import { WIDE_FROM } from "../site/wide";
+import { CALM_CSS } from "./calm";
 import { ALERTS_CSS } from "./NewsAlerts";
 
 /** The Waivers tab's own styles. */
 export const WAIVERS_CSS = `${ALERTS_CSS}
+${CALM_CSS}
+/* The moves card with nothing to claim: the calm row, its tags under the words. */
+.ots-card .otl-calm .otl-calm-words { max-width: none; font-size: var(--ot-text-sm); font-weight: 650; }
+.otl-calm-words > .otl-heading-tags { display: inline; margin: 0; }
 /* The first claim on Waivers, large: his face, then what he adds, then who makes way. */
 .otl-row[data-lead] { gap: var(--ot-space-3); padding-bottom: var(--ot-space-4); }
 .otl-row[data-lead] > .otl-job-main { display: contents; }

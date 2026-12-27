@@ -1,0 +1,181 @@
+// The screens people use, with made-up answers, for the checks that walk all of them
+// (every-screen.e2e.mjs, focus-sweep.e2e.mjs). A new page needs one line in SCREENS.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { answerAll, json, remember } from "./league-answers.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+export const TOKEN = "k".repeat(24);
+const BOARD = {
+    season: "2027",
+    standsInFor: null,
+    unread: false,
+    source: "madeup",
+    teams: 12,
+    ppr: 1,
+    passTd: 4,
+    superflex: false,
+    listField: "adp_ppr",
+    researchUsed: false,
+    adpDays: 7,
+    historyDays: 8,
+    replacement: {},
+    players: Array.from({ length: 16 }, (_, i) => ({
+        playerId: `sleeper:${i + 1}`,
+        name: `Player ${i + 1}`,
+        position: ["QB", "RB", "WR", "TE"][i % 4],
+        team: "KC",
+        points: 300 - i,
+        value: 120 - i * 3,
+        valueRank: i + 1,
+        overallTier: Math.ceil((i + 1) / 4),
+        positionTier: 1,
+        adp: i + 1,
+        adpGap: i === 1 ? 20 : 0,
+        label: i === 1 ? "sleeper" : null,
+        adpChange: i === 1 ? 6 : null,
+        injury: null,
+    })),
+};
+const ACCOUNT = {
+    name: "jake",
+    signIn: "google",
+    email: "jake@example.com",
+    createdAt: "2026-12-01T10:00:00Z",
+    lastSeenAt: "2026-12-14T22:00:00Z",
+    sessions: [
+        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+    ],
+    kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
+};
+const DYNASTY = {
+    format: "1qb",
+    season: "2027",
+    horizon: 3,
+    teams: 12,
+    fittedOn: "ppr startups 2021-2024",
+    players: Array.from({ length: 12 }, (_, i) => ({
+        playerId: `p${i}`,
+        name: `Player Number ${i}`,
+        position: ["QB", "RB", "WR", "TE"][i % 4],
+        team: "KC",
+        place: i + 1,
+        value: 300 - i * 20,
+    })),
+    picks: [{ round: 1, slot: null, value: 100 }],
+    margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+    evenLead: 0.1,
+};
+const scoreboard = readFileSync(
+    join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
+    "utf8",
+);
+
+/** The players' and teams' pictures come from two servers: nothing here goes to them. */
+export const noPictures = (page) =>
+    page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
+
+/** The pages' own server calls, answered: the League pages' answers, and these on top. */
+export async function answers(page) {
+    await answerAll(page, false);
+    await noPictures(page);
+    await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
+    await page.route("**/api/v1/board/notes", (route) => json(route, []));
+    await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
+    await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
+    await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
+    await page.route("**/api/v1/stats", (route) =>
+        route.fulfill({ contentType: "application/json", body: scoreboard }),
+    );
+}
+
+/** The League page's pages: its buttons, and the ones behind More. */
+const TABS = [
+    ["This week", null],
+    ["Waivers", null],
+    ["Lineup", "Best lineup"],
+    ["Trades", null],
+    ["More", null],
+    ["Standings", null],
+    ["Playoff odds", null],
+    ["Power rankings", null],
+    ["Luck", null],
+    ["Rivalries", null],
+    ["Trades and pickups", "League leaderboard"],
+    ["What if", null],
+    ["Lineup regret", "Points left on the bench"],
+    ["Season recap", null],
+    ["Week recap", "Awards"],
+    ["Managers", null],
+    ["Draft vs reality", null],
+];
+
+export async function openTab(page, label) {
+    const bar = page.getByRole("group", { name: "Section" });
+    const direct = bar.getByRole("button", { name: label, exact: true });
+    if ((await direct.count()) > 0) return direct.click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
+    if (label !== "More") await page.getByRole("button", { name: label, exact: true }).click();
+}
+
+/** Choices that show only once something is pressed: pressed here, so they are looked at. */
+const PRESS = {
+    Lineup: async (page) => {
+        const fold = page.locator("details.otl-any");
+        await fold.locator("summary").click();
+        await fold.locator(".otl-any-faces button").first().click();
+    },
+    "Playoff odds": (page) => page.locator(".otl-legend button").first().click(),
+    Luck: (page) => page.locator(".otl-luckpick button").first().click(),
+};
+
+const leagueTab = ([label, heading]) => ({
+    name: `League, ${label}`,
+    path: "/app/league/",
+    async act(page) {
+        await remember(page);
+        await openTab(page, label);
+        if (heading !== null) await page.getByRole("heading", { name: heading }).first().waitFor();
+        await PRESS[label]?.(page);
+    },
+});
+
+export const SCREENS = [
+    ...[
+        "board",
+        "practice",
+        "dynasty",
+        "keepers",
+        "cheatsheet",
+        "scouting",
+        "stats",
+        "strategies",
+        "rewind",
+        "account",
+        "new",
+        "guide",
+        "privacy",
+        "terms",
+    ].map((page) => ({ name: page, path: `/app/${page}/` })),
+    { name: "front page", path: "/app/" },
+    // Either name of a view: PR 1956 shortens the first two.
+    ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({
+        name: `board, ${view.source}`,
+        path: "/app/board/",
+        act: (page) => page.getByRole("button", { name: view }).click(),
+    })),
+    {
+        name: "dynasty, check a trade",
+        path: "/app/dynasty/",
+        act: (page) => page.getByRole("button", { name: "Check a trade" }).click(),
+    },
+    ...TABS.map(leagueTab),
+    // The panel is no page of its own, so it has no h1 to count.
+    ...["advice", "odds", "opponents"].map((tab) => ({
+        name: `draft panel, ${tab}`,
+        path: `/index.html?state=mine&tab=${tab}&frozen=1`,
+        panel: true,
+    })),
+];

@@ -28,7 +28,7 @@ const chosenIn = (setup: LeagueSetup, offer: SpotOffer): LeagueSetup => ({
 export function SpotBoard(props: {
   readonly setup: LeagueSetup;
   /** The setup form's spot choice, while it has one: the board draws it, and a click on a
-   * column chooses that spot (the form's own list is the way for a keyboard). */
+   * column chooses that spot (the form's own buttons are the way for a keyboard). */
   readonly offer?: SpotOffer | null;
 }): JSX.Element | null {
   const { offer } = props;

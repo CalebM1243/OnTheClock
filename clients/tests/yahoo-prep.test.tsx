@@ -20,6 +20,7 @@ import {
 import { loadSetup, saveSetup, setupFromYahoo, type LeagueSetup } from "../src/site/league-setup";
 import { loadReady, rememberFacts } from "../src/site/ready";
 import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { spotValue } from "./spot-buttons";
 
 afterEach(cleanup);
 
@@ -155,7 +156,7 @@ describe("reading the league again", () => {
 describe("Practice with a Yahoo league", () => {
   const open = (kept: ReturnType<typeof store>, fetch: ReturnType<typeof server>["fetch"]) =>
     render(<PracticeApp serverUrl={SERVER} storage={kept} fetch={fetch} />);
-  const spot = () => screen.getByLabelText<HTMLSelectElement>("Draft spot").value;
+  const spot = () => spotValue();
 
   it("starts at the person's own spot once the order is set", async () => {
     const kept = filled(setupAnswer());

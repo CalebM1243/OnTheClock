@@ -1,5 +1,5 @@
-/** The draft spot for one practice draft: chosen above Start on the first screen and beside
- * "Draft again" at the end. It counts for that draft only; "Your league" keeps its own. */
+/** The draft spot for one practice draft: chosen above Start on the first screen (buttons,
+ * SpotButtons.tsx) and beside "Draft again" at the end (the short list here). It counts for that draft only; "Your league" keeps its own. */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -58,6 +58,8 @@ export function SpotChoice(props: {
 export interface SpotRoom {
   readonly teams: number;
   readonly inLeague: boolean;
+  /** The order is the same every round. */
+  readonly linear?: boolean | undefined;
 }
 
 /** What the setup form offers now, for the drawn board beside it. */

@@ -10,6 +10,8 @@ import { PracticeApp } from "../src/practice/PracticeApp";
 import { IDLE_HOURS, SetupForm } from "../src/practice/Setup";
 import { DEFAULT_SETUP, saveSetup, SETUP_KEY, type LeagueSetup } from "../src/site/league-setup";
 
+import { spotGroup, spotNames, spotRadios, spotValue, tapSpot } from "./spot-buttons";
+
 afterEach(cleanup);
 
 const SLEEPER = "1180000000000000001";
@@ -64,8 +66,11 @@ function page(change: Partial<LeagueSetup>, fetch: PracticeFetch, league: string
   return { container, unchanged: () => data[SETUP_KEY] === saved };
 }
 
-const spot = () => screen.getByLabelText<HTMLSelectElement>("Draft spot");
-const choose = (value: number) => fireEvent.change(spot(), { target: { value: String(value) } });
+const picks = () => document.querySelector(".otp-spots-picks")?.textContent;
+const chosen = () =>
+  spotRadios()
+    .find((r) => r.checked)
+    ?.getAttribute("aria-label");
 const start = async (starts: readonly unknown[]) => {
   const before = starts.length;
   fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
@@ -77,9 +82,13 @@ describe("the draft spot above Start", () => {
   it("opens on the saved spot, starts from the chosen one and leaves Your league alone", async () => {
     const { fetch, starts } = server();
     const { unchanged } = page({ teams: 10, slot: 3 }, fetch);
-    expect(spot().value).toBe("3");
-    expect(spot().options).toHaveLength(11);
-    choose(7);
+    expect(spotValue()).toBe("3");
+    // Random, then a button a team; the saved one is marked as the league's.
+    expect(spotRadios()).toHaveLength(11);
+    expect(spotNames().slice(0, 4)).toEqual(["Random spot", "Spot 1", "Spot 2", "Spot 3, yours"]);
+    expect(picks()).toBe("Your picks: 3, 18, 23, 38, 43");
+    tapSpot(7);
+    expect(picks()).toBe("Your picks: 7, 14, 27, 34, 47");
     await start(starts);
     expect(starts[0]).toMatchObject({ teams: 10, slot: 7 });
     expect(unchanged()).toBe(true);
@@ -88,10 +97,10 @@ describe("the draft spot above Start", () => {
   it("is Random when no spot is saved, and Random sends none", async () => {
     const { fetch, starts } = server();
     page({ slot: 0 }, fetch);
-    expect(spot().selectedOptions[0]?.textContent).toBe("Random spot");
-    expect(spot().options[spot().options.length - 1]?.value).toBe("0");
-    choose(4);
-    choose(0);
+    expect(chosen()).toBe("Random spot");
+    expect(picks()).toBe("You'll get a spot when the draft starts.");
+    tapSpot(4);
+    tapSpot(0);
     await start(starts);
     expect(starts[0]?.slot).toBeNull();
     expect(screen.queryByText(/Leave the draft spot empty/)).toBeNull();
@@ -107,10 +116,10 @@ describe("the draft spot above Start", () => {
       />
     );
     const { rerender } = render(form(12));
-    choose(11);
-    expect(spot().value).toBe("11");
+    tapSpot(11);
+    expect(spotValue()).toBe("11");
     rerender(form(10));
-    expect(spot().value).toBe("0");
+    expect(spotValue()).toBe("0");
   });
 
   it("follows a new spot in Your league", () => {
@@ -123,20 +132,31 @@ describe("the draft spot above Start", () => {
       />
     );
     const { rerender } = render(form(2));
-    choose(5);
+    tapSpot(5);
     rerender(form(9));
-    expect(spot().value).toBe("9");
+    expect(spotValue()).toBe("9");
+  });
+
+  it("counts a linear Sleeper league's picks the same way every round", async () => {
+    page({ source: { kind: "sleeper", id: SLEEPER }, slot: 3, linear: true }, server().fetch);
+    await screen.findByText("Which team is yours?");
+    expect(picks()).toBe("Your picks: 3, 13, 23, 33, 43");
+  });
+
+  it("is one radio group: the buttons share a name, for one Tab stop and the arrows", () => {
+    page({ teams: 12, slot: 4 }, server().fetch);
+    expect(new Set(spotRadios().map((r) => r.name))).toEqual(new Set(["otp-spot"]));
   });
 
   it("isn't offered in an auction or by hand, and by hand sends the saved spot", async () => {
     const { fetch, starts } = server();
     page({ auction: true }, fetch);
-    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    expect(spotGroup()).toBeNull();
     cleanup();
     page({ slot: 3 }, fetch);
-    choose(7);
+    tapSpot(7);
     fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
-    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    expect(spotGroup()).toBeNull();
     await start(starts);
     expect(starts[0]).toMatchObject({ mode: "byHand", slot: 3 });
   });
@@ -147,13 +167,11 @@ describe("the draft spot above Start", () => {
     fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
       target: { value: "4" },
     });
-    const chosen = spot().selectedOptions[0];
-    expect(chosen?.textContent).toBe("Spot 3");
-    expect(chosen?.closest("optgroup")?.label).toBe("Your league's spot");
-    expect(spot().options).toHaveLength(10);
+    expect(chosen()).toBe("Spot 3, yours");
+    expect(spotRadios()).toHaveLength(10);
     await start(starts);
     expect(starts[0]).toMatchObject({ sleeperLeague: SLEEPER, team: "4", slot: 3 });
-    choose(9);
+    tapSpot(9);
     await start(starts);
     expect(starts[1]).toMatchObject({ sleeperLeague: SLEEPER, team: "4", slot: 9 });
   });
@@ -164,8 +182,9 @@ describe("the draft spot above Start", () => {
     fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
       target: { value: "4" },
     });
-    expect(spot().selectedOptions[0]?.textContent).toBe("Same as league");
+    expect(chosen()).toBe("Same as league");
     expect(screen.queryByText("Random spot")).toBeNull();
+    expect(picks()).toBe("We'll use your league's order.");
     await start(starts);
     expect(starts[0]?.slot).toBeNull();
   });
@@ -175,21 +194,21 @@ describe("the draft spot above Start", () => {
     fireEvent.change(await screen.findByLabelText("Which team is yours?"), {
       target: { value: "4" },
     });
-    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    expect(spotGroup()).toBeNull();
   });
 
   it("offers an ESPN snake league's spots, and none for its auction", async () => {
     const { fetch, starts } = server();
     page({ source: { kind: "espn", id: "22" } }, fetch);
     await screen.findByRole("heading", { name: "Family" });
-    expect(spot().options).toHaveLength(15);
-    choose(14);
+    expect(spotRadios()).toHaveLength(14 + 1);
+    tapSpot(14);
     await start(starts);
     expect(starts[0]).toMatchObject({ espnLeague: "22", slot: 14 });
     cleanup();
     page({ source: { kind: "espn", id: "22" } }, server({ ...ESPN, draftType: "auction" }).fetch);
     await screen.findByRole("heading", { name: "Family" });
-    expect(screen.queryByLabelText("Draft spot")).toBeNull();
+    expect(spotGroup()).toBeNull();
   });
 
   const named = (id: string, slot: number, fetch: PracticeFetch) => (
@@ -206,14 +225,14 @@ describe("the draft spot above Start", () => {
     const { fetch, starts } = server();
     render(named("44", 3, fetch));
     await screen.findByRole("heading", { name: "Family" });
-    expect(spot().selectedOptions[0]?.textContent).toBe("Same as league");
+    expect(chosen()).toBe("Same as league");
     await start(starts);
     expect(starts[0]).toMatchObject({ espnLeague: "22", slot: null });
     cleanup();
     // The link names Your league itself: its spot counts.
     render(named("22", 3, fetch));
     await screen.findByRole("heading", { name: "Family" });
-    expect(spot().selectedOptions[0]?.textContent).toBe("Spot 3");
+    expect(chosen()).toBe("Spot 3, yours");
   });
 
   it("draws no board for a league from a link that is not Your league", async () => {
@@ -228,12 +247,12 @@ describe("the draft spot above Start", () => {
   it("is what the drawn board shows, and a click on a column there chooses it", () => {
     const { container } = page({ teams: 12, slot: 0 }, server().fetch);
     screen.getByText("Choose a draft spot to see your picks.");
-    choose(5);
+    tapSpot(5);
     screen.getByRole("heading", { name: "From spot 5 of 12" });
     const second = container.querySelectorAll(".otp-spot-grid span")[1];
     if (second === undefined) throw new Error("no board");
     fireEvent.click(second);
-    expect(spot().value).toBe("2");
+    expect(spotValue()).toBe("2");
   });
 });
 
@@ -259,7 +278,7 @@ describe("changing the ESPN league", () => {
     rerender(form("22"));
     await screen.findByRole("heading", { name: "Family" });
     expect(screen.queryByText(/Yours has 20/)).toBeNull();
-    expect(spot().options).toHaveLength(15);
+    expect(spotRadios()).toHaveLength(14 + 1);
     await start(starts);
     expect(starts[0]).toMatchObject({ espnLeague: "22" });
     rerender(form("20"));
