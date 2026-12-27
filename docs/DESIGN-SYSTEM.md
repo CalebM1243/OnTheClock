@@ -200,7 +200,7 @@ Allowed in those months: mending a fault (also when the mend has to move a butto
 that is covered on a phone for example), wording inside a page, and new things that move
 nothing. A pull request that has to break the rule says why in its description. Outside
 those months a move is fine, with a line in What's new saying where the thing went
-(`clients/src/site/whats-new-list.ts`).
+(a file in `clients/src/site/whats-new/`).
 
 ## The visual standard
 
