@@ -498,6 +498,37 @@ The encryption is written on `cryptography` and `httpx`, which the server alread
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added
 `aiohttp`, `requests` and more to the image.
 
+## Reaching the phone, clearing itself, and the test (issue #1924)
+
+**The standard message.** Since iOS 18.4 Safari can show a "declarative" push and open its
+page even when our worker is gone or fails ([W3C Push API](https://www.w3.org/TR/push-api/),
+[WebKit](https://webkit.org/?p=16535)). Without it such an alert is lost, and Apple can stop
+delivery after a push that shows nothing. Every message gets this form where it leaves the
+server (`declared` in `webpush.py`, called by `Sender.send`), beside the fields it had, which
+every other browser reads. It needs the server's https address (`ONTHECLOCK_PUBLIC_URL`,
+else Railway's domain). The text goes twice, so a message over 3,000 bytes that way goes
+without the new part; text is never cut. A recap for very many leagues with long emoji names
+is such a message. Safari hands the worker the notification and no data, and `sw.js` reads
+either.
+
+**Old alerts.** A message carries `until`, the moment it stops mattering: the kickoff, the
+claim run, the last draft's start or the last trade deadline it names. A recap, the test and
+account messages have none. A worker can't wake at a set time, so an alert past its time comes
+down at the next push, or when the app comes to the front (`app-mode.js` tells the worker).
+The kickoff reminder also takes down the messages it repeats: those with the same `thread`
+(one kickoff, the same leagues). Every `tag` stays unique. A line that is never repeated ("No
+one on your bench can fill in") goes with the message the reminder replaces.
+
+**The test alert.** The worker tells our open pages when a push tagged `test` arrives. The
+card and the Account page then say "It arrived.", or after 15 seconds that it hasn't, with
+what to check.
+
+**Only a real iPhone can confirm:** that iOS shows the standard message when the worker fails
+and opens the right page on a tap; that the worker is given `event.notification` as the
+specification says; that closing an alert and the number on the icon behave there; and that
+the test alert's answer reaches the Home Screen app. Alerts also need the server's data key
+(#216).
+
 ## No signal
 
 The app opened from the home screen registers the worker (`boot-guard.js` loads

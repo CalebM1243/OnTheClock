@@ -58,6 +58,7 @@ function held(): PushBrowser {
     blocked: () => false,
     current: () => Promise.resolve(DEVICE),
     subscribe: () => Promise.resolve(DEVICE),
+    onTestArrived: () => () => undefined,
     unsubscribe: () => Promise.resolve(),
   };
 }
