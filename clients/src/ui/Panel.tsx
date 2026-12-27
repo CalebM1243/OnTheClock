@@ -67,21 +67,19 @@ import type {
   OddsRow,
   OddsView,
   OnBlockView,
-  OpponentRow,
-  OpponentsView,
   OptionRow,
   PlanView,
   PanelView,
-  UpcomingView,
 } from "../core/view";
 import { Empty, Logo, Notes, Waiting } from "./common";
-import { LikelyChips, Pos } from "./words";
+import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
-import { TurnRail, beforeYou, useRails, type Rails } from "./Rails";
+import { TurnRail, useRails, type Rails } from "./Rails";
+import { OpponentsTab } from "./Opponents";
 import { ReportTab } from "./ReportTab";
 import { PanelGuard } from "./PanelGuard";
 import { BEAT, RISE, SETTLE, useArrive, useMove } from "./motion";
@@ -1791,183 +1789,6 @@ function OddsTable(props: {
       </div>
       {more}
     </>
-  );
-}
-
-const PRESENCE_CHOICES: readonly {
-  readonly value: Presence;
-  readonly label: string;
-  readonly title: string;
-}[] = [
-  { value: "auto", label: "Auto", title: "We judge from this team's picks" },
-  { value: "autopick", label: "On autopick", title: "Sleeper or ESPN is picking for this team" },
-  { value: "present", label: "Here", title: "This team's manager is picking in person" },
-];
-
-/** Who makes this team's picks, as the person sees it: three buttons, one pressed. */
-function PresenceControl({
-  row,
-  busy,
-  onSay,
-}: {
-  readonly row: OpponentRow;
-  /** A word on some team is on its way: every toggle waits for its answer. */
-  readonly busy: boolean;
-  readonly onSay: SayPresence;
-}) {
-  const slot = row.slot;
-  if (slot === null) return null;
-  // One Tab stop for the group, and the arrow keys move and choose, as a radio group's do.
-  // While an answer is awaited the buttons stay (aria-disabled, not disabled), so focus
-  // is not dropped.
-  const at = PRESENCE_CHOICES.findIndex((choice) => choice.value === row.presence);
-  const choose = (index: number, group: HTMLElement | null): void => {
-    const choice = PRESENCE_CHOICES[index];
-    if (choice === undefined || busy) return;
-    if (choice.value !== row.presence) onSay(slot, choice.value);
-    group?.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus();
-  };
-  const onKeyDown = (event: KeyboardEvent): void => {
-    const count = PRESENCE_CHOICES.length;
-    let to: number | null = null;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") to = (at + 1) % count;
-    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") to = (at - 1 + count) % count;
-    if (to === null) return;
-    event.preventDefault();
-    choose(to, event.currentTarget as HTMLElement | null);
-  };
-  return (
-    <div
-      class="otc-seg"
-      role="radiogroup"
-      aria-label={`Who picks for ${row.name}`}
-      data-busy={row.saying ? "true" : "false"}
-      onKeyDown={onKeyDown}
-    >
-      {PRESENCE_CHOICES.map((choice, index) => {
-        const on = row.presence === choice.value;
-        return (
-          <button
-            type="button"
-            role="radio"
-            class="otc-seg-btn"
-            key={choice.value}
-            aria-checked={on ? "true" : "false"}
-            aria-disabled={busy ? "true" : undefined}
-            tabIndex={on || (at < 0 && index === 0) ? 0 : -1}
-            title={choice.title}
-            onClick={() => {
-              if (!on && !busy) onSay(slot, choice.value);
-            }}
-          >
-            {choice.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Opponent({
-  row,
-  picks,
-  busy,
-  onSay,
-}: {
-  readonly row: OpponentRow;
-  /** This team's picks before the person's next turn, with who it will likely take. */
-  readonly picks: readonly UpcomingView[];
-  readonly busy: boolean;
-  readonly onSay: SayPresence | null;
-}) {
-  return (
-    <article
-      class="otc-opp"
-      aria-label={row.name}
-      data-clock={row.onTheClock ? "true" : "false"}
-      data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
-    >
-      <div class="otc-opp-top">
-        <span class="otc-opp-name" title={row.name}>
-          {row.name}
-        </span>
-        <span class="otc-opp-pick num">
-          {row.budget ?? (row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`)}
-        </span>
-      </div>
-      <div class="otc-opp-sub">
-        {row.onTheClock ? (
-          <span class="otc-badge" data-kind="clock">
-            On the clock
-          </span>
-        ) : null}
-        <span class="num">{row.roster}</span>
-        {row.presence === "auto" && row.autopick !== null && row.autopick >= 0.5 ? (
-          <span class="otc-badge" title={`${percent(row.autopick)} likely`}>
-            Likely autopick
-          </span>
-        ) : null}
-      </div>
-      {row.habits.length > 0 ? (
-        <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
-          {row.habits.map((habit) => (
-            <li key={habit}>{habit}</li>
-          ))}
-        </ul>
-      ) : null}
-      {onSay !== null ? <PresenceControl row={row} busy={busy} onSay={onSay} /> : null}
-      <LikelyChips likely={row.likely} />
-      {picks.map((pick) => (
-        <div class="otc-opp-likely" key={pick.pickNo}>
-          {picks.length > 1 ? <span class="otc-opp-at num">At {pick.pick}</span> : null}
-          <LikelyChips likely={pick.likely} />
-        </div>
-      ))}
-    </article>
-  );
-}
-
-function OpponentsTab({
-  opponents,
-  hasMe,
-  onSayPresence,
-}: {
-  readonly opponents: OpponentsView;
-  readonly hasMe: boolean;
-  readonly onSayPresence: SayPresence | undefined;
-}) {
-  if (opponents.rows.length === 0) return <Empty>No other teams to show.</Empty>;
-  const onSay = opponents.canSay && onSayPresence !== undefined ? onSayPresence : null;
-  const busy = opponents.rows.some((row) => row.saying);
-  const before = opponents.rows.filter((row) => row.beforeMe || row.onTheClock);
-  const after = opponents.rows.filter((row) => !(row.beforeMe || row.onTheClock));
-  return (
-    <div class="otc-fade">
-      {hasMe && before.length > 0 ? (
-        <span class="otc-label">{beforeYou(before.length, opponents.notStarted)}</span>
-      ) : null}
-      {opponents.sayProblem !== null && onSay !== null ? (
-        <div class="otc-notice" data-kind="problem" role="alert">
-          {opponents.sayProblem}
-        </div>
-      ) : null}
-      {before.map((row) => (
-        <Opponent
-          row={row}
-          picks={opponents.upcoming.filter((pick) => pick.managerId === row.managerId)}
-          key={row.managerId}
-          busy={busy}
-          onSay={onSay}
-        />
-      ))}
-      {hasMe && before.length > 0 && after.length > 0 ? (
-        <span class="otc-divider otc-label">After your next turn</span>
-      ) : null}
-      {after.map((row) => (
-        <Opponent row={row} picks={[]} key={row.managerId} busy={busy} onSay={onSay} />
-      ))}
-      {opponents.note ? <Notes notes={[opponents.note]} /> : null}
-    </div>
   );
 }
 

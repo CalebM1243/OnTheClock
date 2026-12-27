@@ -85,6 +85,26 @@ describe("Panel", () => {
     expect(screen.getByText("After your next turn")).toBeTruthy();
   });
 
+  it("counts each team's roster by position, muting one it lacks", () => {
+    show(demoState({ picksMade: 26 }), 7, { initialTab: "opponents" });
+    const rows = screen.getAllByRole("article");
+    const counts = [...rows[0]!.querySelectorAll(".otc-opp-count")];
+    expect(counts.slice(0, 4).map((one) => one.textContent.split(" ")[0])).toEqual([
+      "QB",
+      "RB",
+      "WR",
+      "TE",
+    ]);
+    for (const one of counts) {
+      expect(one.getAttribute("data-none")).toBe(String(one.textContent.endsWith(" 0")));
+    }
+  });
+
+  it("says a team with no picks has none yet", () => {
+    show(demoState({ picksMade: 0 }), 7, { initialTab: "opponents" });
+    expect(screen.getAllByText("No picks yet")).toHaveLength(11);
+  });
+
   it("lists an opponent's habits from past drafts under their name", () => {
     const state = demoState();
     const first = buildView(state, 7, NOW).opponents.rows[0]!;
