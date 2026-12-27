@@ -434,6 +434,11 @@ export interface UpcomingView {
   readonly likely: readonly LikelyView[];
 }
 
+export interface PositionCount {
+  readonly position: string;
+  readonly count: number;
+}
+
 export interface OpponentRow {
   readonly managerId: string;
   readonly name: string;
@@ -444,6 +449,9 @@ export interface OpponentRow {
   readonly beforeMe: boolean;
   /** "RB 2 · WR 1", or "No picks yet". */
   readonly roster: string;
+  /** The same count by position: QB, RB, WR and TE always, in that order, and any other
+   * once the team has one. Empty before its first pick. */
+  readonly counts: readonly PositionCount[];
   /** Chance the team is on autopick; null when unknown. */
   readonly autopick: number | null;
   /** In an auction, "$54 left · bids up to $40"; null otherwise. */
@@ -804,13 +812,20 @@ export function teamChoices(snapshot: DraftSnapshot): TeamChoice[] {
 
 const POSITION_ORDER: readonly string[] = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"];
 
-function rosterSummary(team: TeamState | undefined): string {
-  if (team === undefined) return "No picks yet";
-  const parts: string[] = [];
-  for (const position of POSITION_ORDER) {
-    const count = team.positionCounts[position as Position];
-    if (count !== undefined && count > 0) parts.push(`${position} ${count}`);
-  }
+/** The positions a team's row always names, so that one it lacks stands out. */
+const ALWAYS_COUNTED: readonly string[] = ["QB", "RB", "WR", "TE"];
+
+function rosterCounts(team: TeamState | undefined): PositionCount[] {
+  const counts = POSITION_ORDER.map((position) => ({
+    position,
+    count: team?.positionCounts[position as Position] ?? 0,
+  }));
+  if (counts.every((one) => one.count <= 0)) return [];
+  return counts.filter((one) => one.count > 0 || ALWAYS_COUNTED.includes(one.position));
+}
+
+function rosterSummary(counts: readonly PositionCount[]): string {
+  const parts = counts.filter((one) => one.count > 0).map((one) => `${one.position} ${one.count}`);
   return parts.length === 0 ? "No picks yet" : parts.join(" · ");
 }
 
@@ -2989,13 +3004,15 @@ function opponentRows(
     const onTheClock = upNow && snapshot.status !== "pre_draft";
     const team = snapshot.teams.find((one) => one.managerId === turn.managerId);
     const slot = slots.get(turn.managerId) ?? null;
+    const counts = rosterCounts(team);
     rows.push({
       managerId: turn.managerId,
       name: managerName(names.get(turn.managerId), slot),
       onTheClock,
       nextPick: turn.nextPickNo === null ? null : pickLabel(turn.nextPickNo, teams),
       beforeMe: turn.nextPickNo !== null && myNext !== null && turn.nextPickNo < myNext,
-      roster: rosterSummary(team),
+      roster: rosterSummary(counts),
+      counts,
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
       budget: budgetOf(snapshot, team),
       slot,
