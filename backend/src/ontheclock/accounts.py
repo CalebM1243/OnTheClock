@@ -475,8 +475,7 @@ class AccountStore:
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(
-                    f"{path} was written by a newer Handcuff (schema {version}); "
-                    "upgrade the server"
+                    f"{path} was written by a newer Handcuff (schema {version}); upgrade the server"
                 )
             self._db.executescript(_SCHEMA)
             self._migrate()
