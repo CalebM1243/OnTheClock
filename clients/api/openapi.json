@@ -6308,6 +6308,18 @@
       "title": "Kickoff",
       "x-omitted": true
      },
+     "line": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line",
+      "x-omitted": true
+     },
      "locked": {
       "default": false,
       "title": "Locked",

@@ -5,7 +5,7 @@
  * somebody asks (peek-card.tsx), so a visitor who never does pays a few hundred bytes.
  */
 import type { ComponentChildren, ComponentType, JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import { usernameProblem } from "../../core/username";
 import { FRONT_PEEK_KEY } from "../../site/saved-league";
@@ -50,14 +50,52 @@ function keepName(store: TextStore, name: string): void {
 type Card = ComponentType<PeekCardProps>;
 const loadCard = (): Promise<Card> => import("./peek-card").then((piece) => piece.PeekCard);
 
+/** The username field and its button. */
+function Row(props: {
+  readonly typed: string;
+  readonly busy: boolean;
+  readonly onTyped: (typed: string) => void;
+}): JSX.Element {
+  return (
+    <div class="otf-peek-row">
+      <input
+        id="otf-peek-name"
+        name="sleeper-username"
+        type="text"
+        value={props.typed}
+        placeholder={PEEK_FIELD}
+        aria-describedby="otf-peek-promise"
+        autocomplete="off"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck={false}
+        enterkeyhint="go"
+        maxLength={80}
+        onInput={(event) => {
+          props.onTyped(event.currentTarget.value);
+        }}
+      />
+      <button type="submit" class="otf-primary" aria-busy={props.busy}>
+        {PEEK_BUTTON}
+      </button>
+    </div>
+  );
+}
+
 export function Peek(props: {
   readonly store: TextStore;
+  /** A name handed over in the address (the League page's "without an account" link): its
+   * league is shown at once. */
+  readonly first?: string | undefined;
   /** For tests: where the card comes from. */
   readonly load?: () => Promise<Card>;
   /** The page's way in, shown under the card's last words. */
   readonly children?: ComponentChildren;
 }): JSX.Element {
-  const [typed, setTyped] = useState(() => keptName(props.store));
+  const handed = props.first !== undefined && typedProblem(props.first) === null;
+  const [typed, setTyped] = useState(() =>
+    handed ? (props.first ?? "").trim().replace(/^@/, "") : keptName(props.store),
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** undefined: nothing asked; null: the sample; a string: that username. */
@@ -82,6 +120,10 @@ export function Peek(props: {
       .finally(() => setBusy(false));
   };
 
+  useEffect(() => {
+    if (handed) show(typed);
+  }, []);
+
   const submit = (event: Event): void => {
     event.preventDefault();
     const wrong = typedProblem(typed);
@@ -93,26 +135,7 @@ export function Peek(props: {
     <div class="otf-peek">
       <form onSubmit={submit} noValidate>
         <label for="otf-peek-name">{PEEK_LABEL}</label>
-        <div class="otf-peek-row">
-          <input
-            id="otf-peek-name"
-            name="sleeper-username"
-            type="text"
-            value={typed}
-            placeholder={PEEK_FIELD}
-            aria-describedby="otf-peek-promise"
-            autocomplete="off"
-            autocapitalize="none"
-            autocorrect="off"
-            spellcheck={false}
-            enterkeyhint="go"
-            maxLength={80}
-            onInput={(event) => setTyped(event.currentTarget.value)}
-          />
-          <button type="submit" class="otf-primary" aria-busy={busy}>
-            {PEEK_BUTTON}
-          </button>
-        </div>
+        <Row typed={typed} busy={busy} onTyped={setTyped} />
         {problem === null ? null : (
           <p class="otf-problem" role="alert">
             {problem}

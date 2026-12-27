@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FrontPage } from "../src/dashboard/front/FrontPage";
-import { isStranger } from "../src/dashboard/front/stranger";
+import { isStranger, peekHref, peekOf } from "../src/dashboard/front/stranger";
 import { keptName, Peek, typedProblem } from "../src/dashboard/front/Peek";
 import { PeekCard } from "../src/dashboard/front/peek-card";
 import * as words from "../src/dashboard/front/peek-words";
@@ -154,6 +154,21 @@ describe("See your league", () => {
     // It is not one of the keys that end a stranger's front page, and it is forgotten on sign-out.
     expect(SAVED_LEAGUE_KEYS).not.toContain(FRONT_PEEK_KEY);
     expect(isStranger(store, "")).toBe(true);
+    // Sent from the League page, where the typed name was saved: still the front page...
+    store.setItem("ontheclock.league.sleeperUser", "me_myself");
+    expect(isStranger(store, "")).toBe(false);
+    expect(isStranger(store, "", "#peek=me_myself")).toBe(true);
+    expect(isStranger(store, "", "#peek=")).toBe(false);
+    expect(peekHref(" a b/c ")).toBe("/app/#peek=a%20b%2Fc");
+    // The name rides after the #, which a browser never sends to a server.
+    expect(peekOf("#peek=a%20b%2Fc")).toBe("a b/c");
+    expect(peekOf("#peek=%E0%A4%A")).toBe("");
+    expect(peekOf("#week")).toBe("");
+    expect(peekOf("")).toBe("");
+    // ...but never for someone with a key or a sign-in seen here.
+    store.setItem("ontheclock.dashboard.v1", "{}");
+    expect(isStranger(store, "", "#peek=me_myself")).toBe(false);
+    store.removeItem("ontheclock.dashboard.v1");
     clearSavedLeague(store, null);
     expect(store.data.has(FRONT_PEEK_KEY)).toBe(false);
   });
@@ -262,6 +277,31 @@ describe("See your league", () => {
     ask("me_myself");
     expect(await screen.findByText("2nd of 4")).toBeTruthy();
     expect(screen.queryByText(words.PEEK_SAMPLE_NOTE)).toBeNull();
+  });
+
+  it("shows the league of a name handed over in the address at once", async () => {
+    const made = world();
+    render(
+      <Peek
+        store={new Store()}
+        first=" @me_myself "
+        load={() => Promise.resolve((props) => <PeekCard {...props} fetch={made.fetch} />)}
+      />,
+    );
+    expect(screen.getByLabelText(words.PEEK_LABEL)).toHaveProperty("value", "me_myself");
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+  });
+
+  it("ignores a handed-over name that cannot be a username", () => {
+    const made = world();
+    const load = vi.fn();
+    const store = new Store();
+    store.setItem(FRONT_PEEK_KEY, "kept_name");
+    render(<Peek store={store} first="https://evil.example/<script>" load={load} />);
+    expect(load).not.toHaveBeenCalled();
+    expect(made.asked).toEqual([]);
+    expect(screen.getByLabelText(words.PEEK_LABEL)).toHaveProperty("value", "kept_name");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("tries the card's download once more, then says so", async () => {

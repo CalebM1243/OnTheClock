@@ -44,6 +44,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { EspnSteps, NotRenewed } from "./EspnSteps";
 import { NoLeagueYet, NotNow } from "./StartFoot";
 import { usernameProblem } from "../core/username";
+import { peekHref } from "../dashboard/front/stranger";
 import {
   noLeaguesYet,
   otherPlatform,
@@ -451,7 +452,14 @@ function SearchAnswer(
   const { answer } = props;
   switch (answer?.kind) {
     case "needs-key":
-      return <NeedsSignIn wrongKey={answer.wrongKey} token={props.token} onKey={props.onKey} />;
+      return (
+        <NeedsSignIn
+          wrongKey={answer.wrongKey}
+          token={props.token}
+          user={props.user}
+          onKey={props.onKey}
+        />
+      );
     case "problem":
       return props.problem !== null ? null : (
         <>
@@ -533,17 +541,34 @@ function FoundCount(props: { readonly found: LoadedUserLeagues | null }): JSX.El
 function NeedsSignIn(props: {
   readonly wrongKey: boolean;
   readonly token: string;
+  /** The username searched for. */
+  readonly user: string;
   readonly onKey: (key: string) => void;
 }): JSX.Element {
   const probe = useAccountProbe();
+  // Nobody is signed in and no key is saved: the front page can still show this league,
+  // read by the browser from Sleeper (dashboard/front/Peek.tsx).
+  const peek = props.token === "" && usernameProblem(props.user) === null && (
+    <p class="otl-start-none">
+      No account yet? <a href={peekHref(props.user)}>See your league without one</a>
+    </p>
+  );
   if (props.token === "" && probe?.google === true && !probe.signedIn) {
     return (
-      <p class="ots-status" role="status">
-        Sign in above first, then find your leagues.
-      </p>
+      <>
+        <p class="ots-status" role="status">
+          Sign in above first, then find your leagues.
+        </p>
+        {peek}
+      </>
     );
   }
-  return <KeyForm wrongKey={props.wrongKey} onKey={props.onKey} />;
+  return (
+    <>
+      <KeyForm wrongKey={props.wrongKey} onKey={props.onKey} />
+      {peek}
+    </>
+  );
 }
 
 /** The league link: for a league the list does not show, or when it is down. Under
