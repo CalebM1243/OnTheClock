@@ -58,6 +58,7 @@ class Feature:
 STAND_IN: Final = "stand_in"
 EXPERT_MIX: Final = "expert_mix"
 GAME_CLOCK: Final = "game_clock"
+STAT_LINES: Final = "stat_lines"
 TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
@@ -84,6 +85,13 @@ FEATURES: Final[dict[str, Feature]] = {
         Feature(
             GAME_CLOCK,
             "The real score and game clock beside players whose game is on (#1501).",
+            widest="all",
+            default="all",
+        ),
+        Feature(
+            STAT_LINES,
+            "What each player has done in his game so far, in words, on his row of a Sleeper "
+            "league's lineups.",
             widest="all",
             default="all",
         ),

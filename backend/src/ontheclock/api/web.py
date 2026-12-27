@@ -41,7 +41,7 @@ from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-cQlsG7VSd2g543fOfwdLgiLAwHPryH7fbylyKa9ZWBo="
+THEME_INIT_HASH = "sha256-BkCR75R095fP0yjPmC/3pAX4xTjvAHXxorvcNZL6yy0="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
 before the first paint, so there is no flash, and marks a browser that has used the app
 (``data-known``), whose phone header names the page instead of the product. Its source is
@@ -55,8 +55,10 @@ logos, and on ``g.espncdn.com`` ESPN's ready-made fantasy team pictures."""
 
 
 SLEEPER_API_HOST = "https://api.sleeper.app"
-"""Sleeper's public API. Only the draft page may ask it: it reads a followed draft's
-picks there (issue #1461; ``clients/src/dashboard/page-feed.ts``)."""
+"""Sleeper's public API. Only the draft page's address may ask it: it reads a followed
+draft's picks there (issue #1461; ``clients/src/dashboard/page-feed.ts``), and the front page,
+which a stranger gets at the same address, reads the visitor's own league for "See your own
+league first" (``clients/src/dashboard/front/peek-read.ts``)."""
 
 DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
 

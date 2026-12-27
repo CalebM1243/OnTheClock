@@ -21,11 +21,10 @@ from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
     KNOCKED_OUT,
-    LONG_MATCHUP,
     NO_OPPONENT,
     espn_week,
 )
-from ontheclock.lineups.league import Live
+from ontheclock.lineups.league import LONG_MATCHUP, Live
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.matchup import Game, WeekLines

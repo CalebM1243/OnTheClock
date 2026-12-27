@@ -12,7 +12,10 @@ import { openedInApp } from "../../site/in-app";
 import { GoogleButton } from "../../ui/GoogleButton";
 import { SiteFooter, SiteNav } from "../../ui/SiteNav";
 import { GOOGLE_CSS } from "../../ui/google-button.styles";
+import { browserStore } from "../../site/browser-store";
+import type { TextStore } from "../remembered";
 import { Clip } from "./Clip";
+import { Peek, PEEK_FORM_CSS } from "./Peek";
 import { signInWords } from "./sign-in-words";
 
 export { signInWords };
@@ -369,6 +372,10 @@ export function FrontPage(props: {
   /** The picture of the panel. */
   readonly picture: string;
   readonly onKey: (key: string) => void;
+  /** Where "See your league" keeps the name it found (the browser's own store). */
+  readonly store?: TextStore;
+  /** A Sleeper name in the address whose league is shown at once. */
+  readonly peek?: string | undefined;
 }): JSX.Element {
   const { account } = props;
   const googleOffered = account === null || account.google;
@@ -386,6 +393,9 @@ export function FrontPage(props: {
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
+        <Peek store={props.store ?? browserStore()} first={props.peek}>
+          <SignIn googleOffered={googleOffered} words={words} />
+        </Peek>
         <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} free />
       </div>
       <Clip
@@ -441,6 +451,7 @@ export function Front(props: {
   readonly probe?: () => Promise<AccountProbe | null>;
   readonly onSignedIn: () => void;
   readonly onKey: (key: string) => void;
+  readonly peek?: string | undefined;
 }): JSX.Element {
   const [account, setAccount] = useState<AccountProbe | null>(null);
   const ask = props.probe ?? probeAccount;
@@ -462,6 +473,7 @@ export function Front(props: {
       phone={props.phone ?? onPhone()}
       picture={props.picture}
       onKey={props.onKey}
+      peek={props.peek}
     />
   );
 }
@@ -481,7 +493,7 @@ body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb
 .otf-lede { color: var(--ot-text-2); font-size: var(--ot-text-md); }
 .otf-works { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 ${GOOGLE_CSS}
-.otf-primary, .otf-secondary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 50px; border-radius: var(--ot-radius-md); font: inherit; font-weight: 700; text-decoration: none; text-align: center; box-sizing: border-box; padding: 6px 14px; cursor: pointer; }
+${PEEK_FORM_CSS}.otf-primary, .otf-secondary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 50px; border-radius: var(--ot-radius-md); font: inherit; font-weight: 700; text-decoration: none; text-align: center; box-sizing: border-box; padding: 6px 14px; cursor: pointer; }
 .otf-primary { background: var(--ot-accent); color: var(--ot-accent-ink); border: 0; }
 .otf-secondary { background: var(--ot-surface); color: var(--ot-text); border: 1px solid var(--ot-line-strong); }
 .otf-secondary small { font-weight: 400; color: var(--ot-muted); }

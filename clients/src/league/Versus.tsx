@@ -20,6 +20,8 @@ import { BOTH_CSS } from "./both.styles";
 import { shownPoints } from "./counted";
 import { Loading } from "./Loading";
 import { MatchupCard } from "./MatchupCard";
+import { GainsOf, useGain } from "./gain";
+import { BEAT, useMove } from "../ui/motion";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
@@ -63,9 +65,14 @@ function Score(props: {
   readonly starter: boolean;
 }): JSX.Element {
   const off = props.starter ? against(props.player) : null;
+  // Points that just changed show it for a few seconds, on either side.
+  const gain = useGain(props.player.playerId);
+  const points = useMove<HTMLSpanElement>(gain, gain === null ? null : BEAT);
   return (
     <span class="otvs-score">
-      <span class="otvs-pts">{figure(props.player).toFixed(1)}</span>
+      <span ref={points} class="otvs-pts" data-gain={gain === null ? undefined : gain > 0}>
+        {figure(props.player).toFixed(1)}
+      </span>
       {off !== null && (
         <span class="otvs-off" data-up={off > 0 ? "true" : "false"}>
           <span class="ot-sr">against what we expected: </span>
@@ -168,6 +175,21 @@ function Guessed(props: {
 const expected = (player: LineupPlayerOut, stage: SeatStage): boolean =>
   stage === "playing" && player.unrated !== true;
 
+/** What he has done in his game. Two columns share a phone's width, so there only the part
+ * he did most of is shown ("13 car, 78 yds, 1 TD"); the rest joins it where there is room. */
+export function ManDid({ player }: { readonly player: LineupPlayerOut }): JSX.Element | null {
+  const line = player.line;
+  // Nothing before his game: there is nothing he has done.
+  if (line === undefined || seatStage(player) === "before") return null;
+  const [first, ...rest] = line.split(" \u00b7 ");
+  return (
+    <span class="otvs-did">
+      {first}
+      {rest.length > 0 && <span class="otvs-more">{` \u00b7 ${rest.join(" \u00b7 ")}`}</span>}
+    </span>
+  );
+}
+
 /** One player: his picture at the outer edge, his name, his points and his game. */
 function Man(props: {
   readonly player: LineupPlayerOut | null;
@@ -231,6 +253,7 @@ function Man(props: {
           )}
         </span>
       </span>
+      <ManDid player={player} />
     </span>
   );
 }
@@ -420,6 +443,13 @@ function useBoth(props: VersusProps) {
   };
 }
 
+/** Everyone with a row: both sides' starters and benches. */
+const bothPlayers = (both: MatchupOut): readonly (LineupPlayerOut | null)[] => [
+  ...both.seats.flatMap((seat) => [seat.mine, seat.theirs]),
+  ...both.mine.bench,
+  ...both.theirs.bench,
+];
+
 function Body(props: VersusProps): JSX.Element {
   const { good, failed, again } = useBoth(props);
   const { onOpenTab, lineup, read } = props;
@@ -440,11 +470,18 @@ function Body(props: VersusProps): JSX.Element {
           Couldn't read the newest lineups, so these may be a little old.
         </p>
       )}
-      <Lineups
-        both={good}
-        lineup={lineup}
-        onLineup={onOpenTab && ((): void => onOpenTab("lineup"))}
-      />
+      <GainsOf
+        answer={good}
+        week={good.week}
+        players={bothPlayers(good)}
+        current={good.current && read.kept !== true}
+      >
+        <Lineups
+          both={good}
+          lineup={lineup}
+          onLineup={onOpenTab && ((): void => onOpenTab("lineup"))}
+        />
+      </GainsOf>
     </>
   );
 }
