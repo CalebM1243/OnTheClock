@@ -50,9 +50,16 @@ class SleeperPlayer:
     """For dynasty advice (age); ``None`` when the list gives none or an odd one."""
     yahoo_id: int | None = None
     """Sleeper's record of the player's Yahoo id (``yahoo_id``), for Yahoo drafts."""
+
+
+@dataclass(frozen=True, slots=True)
+class DepthPlayer(SleeperPlayer):
+    """A listed player whose place on his club's depth chart the list gives, for the
+    player view. Apart from :class:`SleeperPlayer`, which the matching reads and which
+    stays as it was."""
+
     depth_spot: str | None = None
-    """His spot on his club's depth chart in Sleeper's letters (``RB``, ``LWR``, ``SWR``),
-    for the player view; ``None`` when the list has none."""
+    """His spot in Sleeper's letters (``RB``, ``LWR``, ``SWR``)."""
     depth_order: int | None = None
     """His place at that spot, 1 for the starter."""
 
@@ -211,7 +218,9 @@ def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer
                 for part in (_text(entry.get("first_name")), _text(entry.get("last_name")))
                 if part
             )
-        yield SleeperPlayer(
+        depth = _depth(entry)
+        made = DepthPlayer if depth else SleeperPlayer
+        yield made(
             player_id=key[:32],
             name=name[:80],
             position=position,
@@ -219,7 +228,7 @@ def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer
             espn_id=_espn_id(entry.get("espn_id")),
             birth_date=_date(entry.get("birth_date")),
             yahoo_id=_espn_id(entry.get("yahoo_id")),
-            **_depth(entry),
+            **depth,
         )
 
 

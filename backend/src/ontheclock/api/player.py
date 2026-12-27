@@ -24,6 +24,7 @@ from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.adapters.espn.players import DepthPlayer
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.lineup import OMITTED, PlayerGameOut, game_out, shown_clocks
 from ontheclock.api.listed import listed_players
@@ -350,7 +351,9 @@ async def _latest(
     found = PlayerLatest(
         news_at=service.news_at(key),
         adds=adds,
-        depth=None if listed is None else depth_words(listed.depth_spot, listed.depth_order),
+        depth=depth_words(listed.depth_spot, listed.depth_order)
+        if isinstance(listed, DepthPlayer)
+        else None,
     )
     if found == PlayerLatest():
         return view

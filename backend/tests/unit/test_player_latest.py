@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.adapters.espn.players import DepthPlayer, SleeperIndex, SleeperPlayer
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
@@ -48,8 +48,10 @@ def _listed(**entry: Any) -> SleeperPlayer:
 
 def test_the_list_gives_his_spot_and_place_together_or_not_at_all() -> None:
     both = _listed(depth_chart_position="rb", depth_chart_order=2)
+    assert isinstance(both, DepthPlayer)
     assert (both.depth_spot, both.depth_order) == ("RB", 2)
     as_text = _listed(depth_chart_position="SWR", depth_chart_order="1")
+    assert isinstance(as_text, DepthPlayer)
     assert (as_text.depth_spot, as_text.depth_order) == ("SWR", 1)
     for odd in (
         {"depth_chart_position": "RB"},
@@ -60,14 +62,13 @@ def test_the_list_gives_his_spot_and_place_together_or_not_at_all() -> None:
         {"depth_chart_position": "R2-D2", "depth_chart_order": 1},
         {"depth_chart_position": 5, "depth_chart_order": 1},
     ):
-        found = _listed(**odd)
-        assert (found.depth_spot, found.depth_order) == (None, None), odd
+        assert type(_listed(**odd)) is SleeperPlayer, odd  # the class the matching reads
 
 
 def test_the_saved_list_keeps_the_depth_chart_and_reads_an_older_copy(tmp_path: Path) -> None:
     copies = KeptCopies(tmp_path)
     now = datetime(2026, 12, 27, tzinfo=UTC)
-    player = SleeperPlayer("1", "A One", Position.RB, "DET", 4, None, 40001, "RB", 2)
+    player = DepthPlayer("1", "A One", Position.RB, "DET", 4, None, 40001, "RB", 2)
     copies.save_players(SleeperIndex([player]), now)
     loaded = copies.load_players()
     assert loaded is not None
@@ -76,7 +77,7 @@ def test_the_saved_list_keeps_the_depth_chart_and_reads_an_older_copy(tmp_path: 
     copies._write("players.json.gz", now, [["1", "A One", "RB", "DET", 4, None, 40001]])
     old = copies.load_players()
     assert old is not None
-    assert (old.players["1"].yahoo_id, old.players["1"].depth_spot) == (40001, None)
+    assert old.players["1"] == SleeperPlayer("1", "A One", Position.RB, "DET", 4, None, 40001)
 
 
 def _api() -> TestClient:
@@ -108,8 +109,8 @@ def test_the_view_says_what_sleeper_knows_is_new(
         {"player_id": "fb", "count": 0},
     ]
     listed = {
-        "fa": SleeperPlayer("fa", "Fay Free", Position.RB, "KC", depth_spot="RB", depth_order=2),
-        "fb": SleeperPlayer("fb", "Fab Free", Position.WR, "KC", depth_spot="LG", depth_order=1),
+        "fa": DepthPlayer("fa", "Fay Free", Position.RB, "KC", depth_spot="RB", depth_order=2),
+        "fb": DepthPlayer("fb", "Fab Free", Position.WR, "KC", depth_spot="LG", depth_order=1),
     }
     with _api() as api:
         api.app.state.sleeper_players = SimpleNamespace(positions=lambda: listed)  # type: ignore[attr-defined]
