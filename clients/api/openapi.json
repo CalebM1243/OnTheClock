@@ -22878,6 +22878,16 @@
        "title": "User",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Refresh",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {

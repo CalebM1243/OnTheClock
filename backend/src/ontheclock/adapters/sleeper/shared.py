@@ -181,10 +181,12 @@ class SharedSleeperClient(SeasonSleeperClient):
         fresh: bool = False,
     ) -> Any:
         rule = None if base_url is not None else rule_for(path)
+        # A Refresh of a league must get past Sleeper's own copy too, kept for minutes.
+        past_cdn = fresh or (_FRESH.get() and path.startswith("/league/"))
 
         async def call() -> Any:
             return await super(SharedSleeperClient, self)._get_json(
-                path, base_url=base_url, max_bytes=max_bytes, off_loop=off_loop, fresh=fresh
+                path, base_url=base_url, max_bytes=max_bytes, off_loop=off_loop, fresh=past_cdn
             )
 
         if rule is None:
