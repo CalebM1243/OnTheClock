@@ -1347,6 +1347,17 @@ function LineupPanel(props: TabProps): JSX.Element {
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
           {...(push ? { alertsLink: true } : {})}
         />
+        {alertsFit && platform !== "yahoo" && props.onOpenTab && (
+          <p class="otl-weeks-ahead">
+            <button
+              type="button"
+              class="otl-weeks-link"
+              onClick={() => props.onOpenTab?.("weeks-ahead")}
+            >
+              Weeks ahead
+            </button>
+          </p>
+        )}
         {push && alertsFit && (
           <div class="otl-under" hidden={both?.shown === true}>
             <PhoneAlerts
