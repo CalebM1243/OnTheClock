@@ -19,6 +19,12 @@ export interface WhatsNew {
 /** Newest first. */
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
+    date: "2026-12-27",
+    title: "Team logos for past weeks",
+    text: "ESPN leagues now show each player's team on the pages about past weeks.",
+    href: "/app/league/#moves",
+  },
+  {
     date: "2026-12-26",
     title: "Both lineups side by side",
     text: "See your team and your opponent's, spot by spot, from the Lineup tab.",
