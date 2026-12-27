@@ -96,7 +96,8 @@ export function useOrder(
   // every drawing: a card still changes height when a later line of its week comes in.
   const noted = useRef("");
   useEffect(() => {
-    if (!settled) return;
+    // Not while the cards are off the page ("Your players"): their heights stay as kept.
+    if (!settled || (list.current === null && keys.length > 0)) return;
     const order = { keys, wide: innerWidth, tall: heights(list.current) };
     const text = JSON.stringify(order);
     if (text !== noted.current) keepOrder(storage, part, order);
