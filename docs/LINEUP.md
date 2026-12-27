@@ -580,6 +580,23 @@ What is on screen stays while asking; only a real answer replaces it. A lost rea
 "Couldn't get a newer lineup. This one is from 9:50 AM." with a Try again button, and tries
 again after 5 and 15 seconds, then at the 5-minute pace.
 
+**While games are on, every half minute.** The scores on Lineup, This week and Both lineups
+should move the way they do in the league's own app, so a Sleeper league's lineup is read again
+every 30 s while its matchup is live (`clients/src/league/live-pace.ts`: the card's stage is
+"live"), and a page left open before a kickoff reads 20 s after it, so it turns live by itself;
+if the answer doesn't count that game yet, it keeps the 30 s pace for five minutes. A wake reads
+at once when the answer is older than that pace. The server keeps a league's rosters and scores
+for 20 s (`LEAGUE_SECONDS`), so a faster pace would get the same numbers; an ESPN league's
+scores are those of the last visit to ESPN and Yahoo's call limit is small, so both keep the 5
+minutes. When a player's points differ from the read before, his row says by how much ("+6.0",
+or "−2.0" for points taken back) for 8 seconds, in place of the small line under his points
+(`clients/src/league/gain.tsx`). Only between two answers of the same week that both arrived
+while the page was open: never against the last visit's kept answer. Cost, estimated from the
+20 s cache and not measured under load: about 5 Sleeper calls a minute for each league someone
+is watching (not for each person), so the 600-a-minute budget carries roughly 100 leagues
+watched at once; past that pages wait their turn (`adapters/fair.py`) and what is on screen
+stays. Measure with the Sunday load tool before many people watch at once.
+
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
