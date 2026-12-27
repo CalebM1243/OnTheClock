@@ -50,6 +50,7 @@ const TABS = [
     ["regret", "Lineup regret", "Points left on the bench"],
     ["luck", "Luck", null],
     ["standings", "Standings", null],
+    ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
@@ -602,6 +603,10 @@ async function searchTheLeague(page) {
 /** Managers, Power rankings and Trades and pickups keep part of a row, or their charts, behind
  * a tap: opened, it has to fit as well. */
 async function openRow(page, id) {
+    if (id === "weeks-ahead") {
+        await page.locator(".otl-wk-list summary").first().click();
+        await page.locator(".otl-wk-seats li").first().waitFor();
+    }
     if (id === "power") {
         const said = page.locator(".otl-power-blurb");
         const before = await said.count();

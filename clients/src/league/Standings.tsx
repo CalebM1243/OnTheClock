@@ -139,6 +139,7 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
           place={own + 1}
           leader={teams[0] as LuckTeamOut}
           of={teams.length}
+          held={shown !== null}
         >
           {held !== null && <HeldLine held={held} now={now} mine={props.mine as number} />}
         </Yours>
@@ -456,13 +457,15 @@ function Yours(props: {
   readonly place: number;
   readonly of: number;
   readonly leader: LuckTeamOut;
+  /** The record and place are what they would be if this week's scores held. */
+  readonly held: boolean;
   readonly children?: ComponentChildren;
 }): JSX.Element {
   const { team, place, leader } = props;
   const games = gamesBehind(team, leader);
   return (
     <section class="ots-card otl-leadcard otl-stand-you" aria-labelledby="otl-stand-you">
-      <h2 id="otl-stand-you">Your place</h2>
+      <h2 id="otl-stand-you">{props.held ? "Your place if scores hold" : "Your place"}</h2>
       <p class="otl-stand-place">
         <strong>{ordinal(place)}</strong> <span>of {props.of}</span>
       </p>

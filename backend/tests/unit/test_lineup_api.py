@@ -437,3 +437,26 @@ def test_espn_answers_are_not_named_from_sleepers_list(monkeypatch: pytest.Monke
         assert api.post(f"{route}/waivers", content=json.dumps(_espn())).status_code == 200
         assert api.get(f"{route}/lineup").status_code == 200
         assert api.get(f"{route}/lineup/matchup").status_code == 200
+
+
+def test_a_refresh_reads_who_plays_where_anew(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page looks for a change just made on Sleeper (issue #2003): the seats are read
+    past every kept copy, Sleeper's own too."""
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "true")  # as the server runs
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(["q1"], ["q2"])
+
+    def past_cdn() -> set[str]:
+        return {
+            call.request.url.path.removeprefix(f"/v1/league/{LEAGUE}/")
+            for call in league.router.calls
+            if "_" in call.request.url.params and f"/league/{LEAGUE}/" in call.request.url.path
+        }
+
+    with _api() as api:
+        asked = {"user": "me_user"}
+        assert api.get(f"{ROUTE}/lineup", params=asked).status_code == 200
+        assert past_cdn() == set()
+        assert api.get(f"{ROUTE}/lineup", params={**asked, "refresh": "true"}).status_code == 200
+    assert past_cdn() == {"rosters", "matchups/9"}

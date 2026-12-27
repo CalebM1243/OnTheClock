@@ -121,6 +121,7 @@ const TABS = [
     ["Trades", null],
     ["More", null],
     ["Standings", null],
+    ["Weeks ahead", null],
     ["Playoff odds", null],
     ["Power rankings", null],
     ["Luck", null],
@@ -144,6 +145,7 @@ export async function openTab(page, label) {
 
 /** Choices that show only once something is pressed: pressed here, so they are looked at. */
 const PRESS = {
+    "Weeks ahead": (page) => page.locator(".otl-wk-list summary").first().click(),
     Lineup: async (page) => {
         const fold = page.locator("details.otl-any");
         await fold.locator("summary").click();

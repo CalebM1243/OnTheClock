@@ -75,6 +75,8 @@ export function GoLink(props: {
   /** No amber: something else on the page is the next step, or the change is a poor one. */
   readonly plain?: boolean;
   readonly onGo?: () => void;
+  /** There are moves to list: the button shows them first, and they lead to the league. */
+  readonly onSet?: (() => void) | undefined;
 }): JSX.Element | null {
   const box = useRef<HTMLDivElement>(null);
   const sticking = useSticking(box);
@@ -89,16 +91,28 @@ export function GoLink(props: {
           {changes} changes to make{props.others === true && ", pickups included"}
         </p>
       )}
-      <a
-        class="ot-btn"
-        data-kind={props.plain === true ? undefined : "primary"}
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={props.onGo}
-      >
-        Open {siteName(props.go.platform)}
-      </a>
+      {props.onSet !== undefined ? (
+        <button
+          type="button"
+          class="ot-btn"
+          data-kind={props.plain === true ? undefined : "primary"}
+          aria-haspopup="dialog"
+          onClick={props.onSet}
+        >
+          Set it on {siteName(props.go.platform)}
+        </button>
+      ) : (
+        <a
+          class="ot-btn"
+          data-kind={props.plain === true ? undefined : "primary"}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={props.onGo}
+        >
+          Open {siteName(props.go.platform)}
+        </a>
+      )}
     </div>
   );
 }
