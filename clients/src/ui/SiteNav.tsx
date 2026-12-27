@@ -162,7 +162,11 @@ export const SITE_NAV_CSS = `
   :root[data-known] .ots-header:not(:has(~ * .otl-headpick)) .ots-here { display: block; margin-left: 8px; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); white-space: nowrap; }
 }
 @media ${PHONE} {
-  .ot-sitenav { display: none; }
+  /* A phone keeps only search from the menu (the bottom bar has the pages): 44 px, at the header's end,
+     clear of a notch when the phone lies on its side. */
+  .ot-sitenav { margin-left: auto; }
+  .ot-sitenav > :not(.ot-jump-open) { display: none; }
+  .ot-sitenav .ot-jump-open { width: 44px; height: 44px; margin: 0 min(0px, env(safe-area-inset-right, 0px) - 10px) 0 0; color: var(--ot-text-2); }
   footer.ot-sitefoot { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); justify-content: center; gap: 0 var(--ot-space-3, 12px); }
   .ot-sitefoot a { justify-content: center; text-align: center; }
   .ot-sitefoot a:last-of-type:nth-of-type(odd), .ot-sitefoot-mark, .ot-theme-foot { grid-column: 1 / -1; }

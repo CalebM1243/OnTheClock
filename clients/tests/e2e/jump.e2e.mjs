@@ -1,4 +1,5 @@
-// Site search on the built pages, in Chromium: the menu's button and Ctrl+K open it with the
+// Site search on the built pages, in Chromium: the menu's button (a phone keeps it in its
+// header) and Ctrl+K open it with the
 // cursor in its field, typing narrows the list, Enter goes there, Escape closes it and gives
 // the focus back, and a person who asked for less motion sees nothing move.
 //
@@ -118,11 +119,21 @@ try {
 
     const narrow = await open(browser, { viewport: { width: 390, height: 664 }, hasTouch: true });
     await narrow.page.goto(`${base}/stats/`, { waitUntil: "load" });
+    const tap = narrow.page.getByRole("button", { name: "Search", exact: true });
+    const size = await tap.boundingBox();
     check(
-        !(await narrow.page.getByRole("button", { name: "Search", exact: true }).isVisible()),
-        "a phone has no Search button in its header",
+        size !== null && size.width >= 44 && size.height >= 44 && size.x + size.width <= 390,
+        "a phone has a Search button in its header, big enough for a thumb",
     );
-    await ask(narrow.page);
+    check(
+        await narrow.page.evaluate(() =>
+            [...globalThis.document.querySelectorAll(".ot-sitenav > :not(.ot-jump-open)")].every(
+                (part) => part.getClientRects().length === 0,
+            ),
+        ),
+        "and nothing else of the laptop's menu",
+    );
+    await tap.tap();
     await still(narrow.page, true);
     const fits = await narrow.page.evaluate(() => {
         const box = globalThis.document.querySelector("dialog.ot-jump").getBoundingClientRect();
@@ -132,7 +143,7 @@ try {
             box.bottom <= globalThis.innerHeight
         );
     });
-    check(fits, "with a keyboard attached, the box fits a phone's screen");
+    check(fits, "the box fits a phone's screen");
     await narrow.context.close();
     console.log("e2e: passed");
 } finally {
