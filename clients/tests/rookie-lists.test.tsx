@@ -160,12 +160,12 @@ describe("the Board before a rookie draft", () => {
     const asked = open({ ...league, rookie: ROOKIE });
     await screen.findByRole("heading", { name: "Rookies for your draft" });
     expect(asked.some((u) => u.includes("pool=rookies"))).toBe(true);
-    expect(screen.queryByRole("button", { name: "Bargains & overpriced" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Bargains" })).toBeNull();
     expect(screen.queryByTitle("Average draft position")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show every player" }));
     await screen.findByRole("heading", { name: "Overall tiers" });
     await waitFor(() => expect(screen.getAllByTitle("Average draft position")).toHaveLength(3));
-    expect(screen.getByRole("button", { name: "Bargains & overpriced" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Bargains" })).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Show rookies only" }));
     await screen.findByRole("heading", { name: "Rookies for your draft" });
   });
