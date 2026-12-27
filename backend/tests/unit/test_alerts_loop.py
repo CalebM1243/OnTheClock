@@ -795,6 +795,7 @@ tests used to count on real time (40 accounts, reads of 0.05 s, a run of 0.2 s):
 runner fewer reads fitted in a run and the last account was never reached."""
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_leagues_that_hang_do_not_keep_the_others_from_their_alert(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -820,6 +821,7 @@ def test_leagues_that_hang_do_not_keep_the_others_from_their_alert(
     assert [body for body in world.bodies if "Player A is out" in body]
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_waiver_reads_that_hang_do_not_keep_the_others_from_their_alert(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
