@@ -107,13 +107,29 @@ function measure() {
     };
 }
 
+/** In Who lasts: the names cut off beside their stars, and the stars out of the panel. */
+function starred() {
+    const panel = document.querySelector("#overlay").getBoundingClientRect();
+    const names = [...document.querySelectorAll(".otc-starred .otc-player-name")];
+    const stars = [...document.querySelectorAll(".otc-star")];
+    return {
+        stars: stars.length,
+        cut: names
+            .filter((n) => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)
+            .map((n) => n.textContent),
+        out: stars.filter((star) => star.getBoundingClientRect().right > panel.right).length,
+        // A name narrower than this breaks inside its words.
+        thin: names.filter((n) => n.getBoundingClientRect().width < 60).length,
+    };
+}
+
 async function look(browser, room, state, scheme, more = "") {
     const { width, height } = room;
     const page = await browser.newPage({ viewport: { width, height }, colorScheme: scheme });
     try {
         const { port } = server.address();
         await page.goto(`http://127.0.0.1:${port}/index.html?state=${state}&frozen=1${more}`);
-        await page.locator(".otc-card, .otc-report-mine").first().waitFor();
+        await page.locator(".otc-card, .otc-report-mine, .otc-star").first().waitFor();
         const place = `#overlay { position: fixed; inset: 4px 4px 4px auto; width: ${room.panel}px !important; }`;
         // After the panel's own sheet, which the demo page draws with the panel.
         await page.evaluate((css) => {
@@ -125,7 +141,8 @@ async function look(browser, room, state, scheme, more = "") {
         await page.waitForTimeout(200);
         const file = `${room.name}-${state}-${scheme}.png`.replaceAll(/[ ]/g, "-");
         if (shots) await page.locator("#overlay").screenshot({ path: join(shots, file) });
-        return await page.evaluate(measure);
+        const seen = await page.evaluate(measure);
+        return more.includes("tab=odds") ? { ...seen, ...(await page.evaluate(starred)) } : seen;
     } finally {
         await page.close();
     }
@@ -136,6 +153,13 @@ if (shots) mkdirSync(shots, { recursive: true });
 try {
     for (const room of ROOMS) {
         const clocks = [];
+        // Who lasts, with its stars ("My list"): every name whole beside its star.
+        const lasts = await look(browser, room, "waiting", "dark", "&tab=odds");
+        const where = `${room.name} (${room.panel} px), who lasts`;
+        check(lasts.stars > 3, `${where}: ${lasts.stars} stars`);
+        check(lasts.cut.length === 0, `${where}: every name is whole beside its star ${lasts.cut}`);
+        check(lasts.thin === 0, `${where}: no name is squeezed (${lasts.thin})`);
+        check(lasts.out === 0, `${where}: the stars are inside the panel`);
         for (const state of ["mine", "checking", "lost", "waiting"]) {
             const seen = await look(browser, room, state, state === "lost" ? "dark" : "light");
             const what = `${room.name} (${room.panel} px), ${state}`;

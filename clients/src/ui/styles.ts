@@ -381,6 +381,7 @@ export const PANEL_CSS = `
    one line on the Advice tab. */
 .otc-starred { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .otc-starred > .otc-player { flex: 1 1 auto; }
+.otc-starred .otc-player-name { -webkit-line-clamp: 3; }
 .otc-star { flex: none; display: grid; place-items: center; width: 36px; height: 40px; margin-right: -6px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
 .otc-star svg { fill: none; }
 .otc-star:hover { color: var(--text); }
@@ -389,6 +390,15 @@ export const PANEL_CSS = `
 .otc-star[data-failed="true"] { color: var(--bad); }
 /* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
 @container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
+/* The tightest panel beside a draft room: the name and its star need the usual pick's place too. Under 16em the numbers stand under the name (above), one place further left. */
+@container (max-width: 17.5em) {
+  .otc-table[data-cols="odds"]:has(.otc-star) :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(34px + 26 * var(--otc-u)) calc(34px + 26 * var(--otc-u)); }
+  .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(2) { display: none; }
+}
+@container (max-width: 16em) {
+  .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(3) { grid-column: 2; }
+  .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(4) { grid-column: 3; }
+}
 .otc-star:focus-visible, .otc-mine-line:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }

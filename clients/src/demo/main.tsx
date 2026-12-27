@@ -368,6 +368,7 @@ function show(): void {
           show();
         }}
         onOpenSettings={() => undefined}
+        saveTag={saved}
         onSayPresence={(team, presence) => {
           // No server here: keep the word as the server would, and answer at once.
           said = { ...said, [team]: presence };
@@ -381,6 +382,12 @@ function show(): void {
     </>,
     host,
   );
+}
+
+/** No server here: a star is kept as the server would keep it. The same function at every
+ * draw, so the stars hold their state. */
+function saved(): Promise<boolean> {
+  return Promise.resolve(true);
 }
 
 if (state === "connecting") {
