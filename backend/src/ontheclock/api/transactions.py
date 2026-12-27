@@ -458,6 +458,10 @@ class TransactionCard(DomainModel):
     )
     """Trades are off or past their deadline: no page then says to find one."""
     read_at: datetime | None = None
+    season: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The NFL season graded."""
     luck: LuckOut | None = None
     """Schedule luck of the regular season; absent when the schedule is not known."""
     whatif: WhatIfOut | None = None
@@ -521,6 +525,7 @@ class TransactionCard(DomainModel):
             trades_closed=card.trades_closed,
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
+            season=card.season,
             luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None
             else WhatIfOut.of(card.whatif, card.whatif_extras),
@@ -775,6 +780,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         luck=luck_of(schedule),
         regret=regret,
         story=story,
+        season=snapshot.season,
     )
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(

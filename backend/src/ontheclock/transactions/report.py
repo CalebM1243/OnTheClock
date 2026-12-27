@@ -94,6 +94,8 @@ class Card:
     """Sleeper user id (owner or co-owner) -> roster id; empty for an ESPN league."""
     long_matchups: Mapping[int, tuple[int, int]] = field(default_factory=dict)
     """Sleeper: each week of a two-week matchup, with both its weeks."""
+    season: int | None = None
+    """The NFL season graded."""
 
 
 def card_of(
@@ -109,6 +111,7 @@ def card_of(
     luck: LuckTable | None = None,
     story: StoryBook | None = None,
     extras: Extras | None = None,
+    season: int | None = None,
 ) -> Card:
     extras = extras or Extras()
     moves = tuple(
@@ -135,6 +138,7 @@ def card_of(
         luck=luck,
         story=story,
         ungraded_trades=extras.ungraded,
+        season=season,
     )
 
 
