@@ -445,6 +445,17 @@ class Jobs(unittest.TestCase):
         github.runs = [("schedule", "failed")]
         self.assertEqual(sa.job_alert(github, "sleeper-leagues", "failed", "r", NOW), "opened")
 
+    def test_front_peek_waits_for_the_second_failure(self) -> None:
+        github = FakeGitHub()
+        github.workflow = "front-peek.yml"
+        github.runs = [("schedule", "ok")]
+        self.assertTrue(
+            sa.job_alert(github, "front-peek", "failed", "r", NOW).startswith("first")
+        )
+        github.runs = [("schedule", "failed")]
+        self.assertEqual(sa.job_alert(github, "front-peek", "failed", "r", NOW), "opened")
+        self.assertEqual(sa.job_alert(github, "front-peek", "ok", "r", NOW), "closed")
+
     def _skipped_nights(self, month: int) -> FakeGitHub:
         github = FakeGitHub()
         github.runs = [("schedule", "skipped")] * 6
