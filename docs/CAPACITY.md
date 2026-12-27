@@ -1,12 +1,56 @@
 # Capacity: how many drafts one server handles
 
 > **In short (25 December 2026): one CPU carries 200 snake drafts at once with advice for the person on the clock in about 2 s (three CPUs: 400, about 5 s), and 300 people opening Lineup and Waivers within five minutes. On a draft evening the CPU gives out first, on a Sunday our own Sleeper call queue. Drafts nobody's extension feeds are the exception: 7 at once, whatever the server.** Settings per size are in the next section.
+>
+> **A live Sunday, with pages left open: 100 people are carried with nothing to wait for; at 200 nothing is refused but one read in twenty takes 4 s or more, and what gives out first is our own Sleeper call queue** (27 December, next section).
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
 and uvicorn options), pinned to **one CPU** like Railway's free plan, with the real
 2025 models (`models-train2025-*`). Each simulated draft had one person following it on
 the live channel with advice on, and made a pick every 30 seconds.
+
+## A live Sunday: pages that read every half minute (issue #1929, measured 2026-12-27)
+
+Since 27 December an open Lineup or This week reads again every 30 s while its matchup is
+live, not every 5 minutes, and each read may need the week's stats, the game clocks and,
+for ESPN leagues, our own count. `python -m tests.load.run --sunday N --stay S --live`
+(in `backend/`; `tests/load/sunday_live.py`) plays that: the early games began an hour
+ago, a third of the accounts are in an ESPN league read 10 minutes ago, and the stand-in
+Sleeper's stats (300 KB) and points change every 30 s. N people arrive within 5 minutes,
+open Lineup and then This week, and keep the page open until 10 minutes after they came,
+so all of them are open at once for about 5 minutes.
+
+Server: main at `1461b260`, one CPU, 600 Sleeper calls a minute, half the people with
+phone alerts on. Two runs a row, one after the other. **Before** is the server at
+`157d66bc`, the last one before the live reads, read every 5 minutes, measured in the
+same sitting. Seconds are p50 / p95.
+
+| People | | Refused | Lineup | This week | Read again | Sleeper calls a minute, average / busiest | Peak memory | CPU (cores) |
+|---|---|---|---|---|---|---|---|---|
+| 50 | now | 0 | 0.18 / 0.34, 0.20 / 0.34 | 0.18 / 0.29, 0.20 / 0.27 | 0.15 / 0.27, 0.15 / 0.27 | 123 / 212 | 419, 337 MB | 0.05 |
+| 100 | before | 0 | 0.18 / 0.49, 0.18 / 0.37 | 0.19 / 0.50, 0.17 / 0.41 | 0.14 / 0.31, 0.14 / 0.28 | 96 / 328 | 392, 354 MB | 0.04 |
+| 100 | now | 0 | 0.17 / 0.44, 0.18 / 0.42 | 0.16 / 0.34, 0.18 / 0.49 | 0.14 / 0.27, 0.15 / 0.27 | 236 / 407 | 357, 354 MB | 0.10 |
+| 200 | before | 0 | 0.19 / 0.81, 0.20 / 0.82 | 0.19 / 0.56, 0.18 / 0.53 | 0.14 / 0.31, 0.14 / 0.27 | 185 / 548 | 387, 350 MB | 0.07 |
+| 200 | now | 0 | 0.19 / **1.4**, 0.19 / **1.4** | 0.20 / 1.2, 0.19 / 1.3 | 0.16 / **3.9**, 0.15 / **4.0** | 456 / **660** | 397, 396 MB | 0.19 |
+
+The slowest single answer at 200 was 6 to 10 s (100 people: 1 s). No run had a path the
+stand-in didn't know, and every ESPN lineup carried our count.
+
+Read: **a page read again now costs its league 2 Sleeper calls (rosters and matchups),
+so 4 a minute**; the week's stats and the scores are one call each for everybody, and an
+ESPN page costs Sleeper nothing of its own. At 200 people, 134 of them on Sleeper, that
+alone is about 540 of the 600 calls a minute, and reads wait for their turn. In each run
+at 200 the week's stats once weren't read in time, so for a short while rows could be
+without their stat line. CPU and memory are not the limit. `tests/load/test_sunday_live.py`
+holds the calls of a read again.
+
+What this does not say: every account had a league of its own (the worst case:
+leaguemates share a read kept 20 s); the pages read the lineup again but not This week's
+pickups; alerts had nothing to send mid-afternoon; Yahoo leagues were left out (they keep
+the 5 minute pace); ESPN's own projections couldn't be read with no internet. **Not
+measured:** more than one CPU, or a higher `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` (840 is
+the most), which is the first thing to try before more than 100 people are on at once.
 
 ## Shared past drafts on disk (measured 2026-12-25)
 
@@ -27,7 +71,8 @@ just now." or "This server has too little disk space to save drafts just now."
 
 ## 100, 300 and 1,000 people (measured 2026-12-25)
 
-Local server and stand-ins only, as in the sections below, real 2025 models. Two things
+Local server and stand-ins only, as in the sections below, real 2025 models. (The pages
+left open here read every 5 minutes, the pace then; the live pace is measured above.) Two things
 changed first, both about what happens when there is more to do than the server can:
 
 * **A Sunday.** A page shown costs about 3 Sleeper calls instead of nearly 5, alerts
