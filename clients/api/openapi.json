@@ -333,7 +333,7 @@
    },
    "AroundOut": {
     "additionalProperties": false,
-    "description": "The league's games this week, once the first NFL game has kicked off.",
+    "description": "The league's games this week: their scores once the first NFL game has kicked off,\nand their forecasts alone before it.",
     "properties": {
      "asOf": {
       "anyOf": [
@@ -346,6 +346,11 @@
        }
       ],
       "title": "Asof"
+     },
+     "before": {
+      "default": false,
+      "title": "Before",
+      "type": "boolean"
      },
      "games": {
       "items": {
@@ -14013,6 +14018,17 @@
    "TeamScoreOut": {
     "additionalProperties": false,
     "properties": {
+     "chance": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chance"
+     },
      "left": {
       "anyOf": [
        {
@@ -14038,6 +14054,17 @@
        }
       ],
       "title": "Points"
+     },
+     "projected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projected"
      },
      "teamId": {
       "title": "Teamid",

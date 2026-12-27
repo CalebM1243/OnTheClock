@@ -60,10 +60,12 @@ export interface AllOut {
 }
 
 /**
- * The league's games this week, once the first NFL game has kicked off.
+ * The league's games this week: their scores once the first NFL game has kicked off,
+ * and their forecasts alone before it.
  */
 export interface AroundOut {
   readonly asOf: string | null;
+  readonly before: boolean;
   readonly games: readonly LeagueGameOut[];
   readonly idle: readonly string[];
   readonly ranked: readonly TeamScoreOut[];
@@ -2557,9 +2559,11 @@ export interface TeamReport {
 }
 
 export interface TeamScoreOut {
+  readonly chance: number | null;
   readonly left: number | null;
   readonly name: string;
   readonly points: number | null;
+  readonly projected: number | null;
   readonly teamId: string;
 }
 

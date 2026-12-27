@@ -6,7 +6,8 @@
  * - on waking (`visibilitychange` to visible, `pageshow`, `online`) the answer is read again
  *   when it arrived 2 minutes ago or more; one request at a time, whichever events fire;
  * - while the page is visible it is read again every 5 minutes (the server's own pace on
- *   Waivers), never while hidden;
+ *   Waivers), never while hidden; a page may set its own pace (`pace`): Lineup and This week
+ *   read every half minute while the matchup is live (live-pace.ts);
  * - what is on screen stays while asking: only a good answer replaces a good answer, and a
  *   failed read says so, with the time of what is shown, and tries again after 5 s and 15 s,
  *   then at the 5-minute pace.
@@ -101,16 +102,24 @@ function hidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
 }
 
+/** How old the answer on screen may be when the page wakes: never older than the pace it is
+ * read at while open (half a minute during games), two minutes at most. */
+function staleAfter<R>(shown: R, pace: ((shown: R) => number | null) | undefined): number {
+  const own = pace?.(shown) ?? null;
+  return own === null ? STALE_AFTER_MS : Math.min(STALE_AFTER_MS, own);
+}
+
 /** Whether a wake should read again: something is shown, it is old, and no read began
  * a moment ago (the wake events come together). */
-function wakeReads(
-  shown: boolean,
+function wakeReads<R>(
+  shown: R | null,
   arrived: number | null,
   startedAt: number,
   now: number,
+  pace: ((shown: R) => number | null) | undefined,
 ): boolean {
-  if (!shown || arrived === null) return false;
-  return now - arrived >= STALE_AFTER_MS && now - startedAt >= SAME_WAKE_MS;
+  if (shown === null || arrived === null) return false;
+  return now - arrived >= staleAfter(shown, pace) && now - startedAt >= SAME_WAKE_MS;
 }
 
 function notFailure(answer: { readonly kind: string }): boolean {
@@ -341,7 +350,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
   useWakeEvents(() => {
     repaint();
     const now = opts.current.now();
-    if (wakeReads(shown.current !== null, arrived.current, startedAt.current, now))
+    if (wakeReads(shown.current, arrived.current, startedAt.current, now, opts.current.pace))
       void ask("loud");
   });
   useMinuteTick(repaint);
