@@ -568,8 +568,8 @@ function AboutLineup(props: {
         <p>
           Odds and ranges are estimates from this week's projections and how far real scores have
           landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
-          and their scores count{liveWords(props.platform, counted(lineup))}. Handcuff never changes your lineup:
-          make changes on your league's site.
+          and their scores count{liveWords(props.platform, counted(lineup))}. Handcuff never changes
+          your lineup: make changes on your league's site.
         </p>
       )}
     </About>
