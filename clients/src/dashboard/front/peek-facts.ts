@@ -49,6 +49,20 @@ export interface AllPlay {
   readonly luck: number;
 }
 
+/** One team in the league's table of schedule luck. */
+export interface LuckRow {
+  readonly rosterId: number;
+  /** Whose team it is, to show the card for them; null for a team without a manager. */
+  readonly userId: string | null;
+  readonly team: TeamFace;
+  readonly wins: number;
+  readonly losses: number;
+  readonly ties: number;
+  /** As AllPlay.luck. */
+  readonly luck: number;
+  readonly mine: boolean;
+}
+
 export interface SeasonFacts {
   readonly me: TeamFace;
   readonly teams: number;
@@ -68,6 +82,8 @@ export interface SeasonFacts {
   readonly topScores: number;
   readonly now: NowFact | null;
   readonly champion: boolean;
+  /** Every team's schedule luck, the luckiest first; empty when it is too early to say. */
+  readonly table: readonly LuckRow[];
 }
 
 export const teamName = (manager: PeekManager | undefined): string =>
@@ -231,6 +247,38 @@ function benchOf(data: PeekLeagueData, mine: PeekRoster): SeasonFacts["bench"] {
   return { left: own, leagueAverage: all.reduce((sum, value) => sum + value, 0) / all.length };
 }
 
+/** A roster's finished weeks, oldest first. */
+function weeksOf(data: PeekLeagueData, finished: readonly number[], rosterId: number): WeekFact[] {
+  return finished
+    .map((week) => weekFact(week, data.weeks.get(week) ?? [], rosterId))
+    .filter((fact): fact is WeekFact => fact !== null);
+}
+
+/** Every team's schedule luck, the luckiest first: the same sum as the visitor's own. */
+function luckTable(
+  data: PeekLeagueData,
+  finished: readonly number[],
+  mine: number,
+): readonly LuckRow[] {
+  const rows: LuckRow[] = [];
+  for (const roster of data.rosters) {
+    const allPlay = allPlayOf(data, weeksOf(data, finished, roster.rosterId), roster.rosterId);
+    if (allPlay === null) continue;
+    rows.push({
+      rosterId: roster.rosterId,
+      userId: roster.ownerId,
+      team: faceOf(roster, data.managers),
+      wins: roster.wins,
+      losses: roster.losses,
+      ties: roster.ties,
+      luck: allPlay.luck,
+      mine: roster.rosterId === mine,
+    });
+  }
+  // A table of one or two teams is no table.
+  return rows.length < 3 ? [] : rows.sort((a, b) => b.luck - a.luck || a.rosterId - b.rosterId);
+}
+
 /** What to say of one league for this visitor; null when they have no team in it. */
 export function seasonFacts(
   data: PeekLeagueData,
@@ -239,9 +287,8 @@ export function seasonFacts(
 ): SeasonFacts | null {
   const mine = rosterOfUser(data.rosters, userId);
   if (mine === null) return null;
-  const weeks = finishedWeeks(data, state)
-    .map((week) => weekFact(week, data.weeks.get(week) ?? [], mine.rosterId))
-    .filter((fact): fact is WeekFact => fact !== null);
+  const finished = finishedWeeks(data, state);
+  const weeks = weeksOf(data, finished, mine.rosterId);
   const best = weeks.reduce<WeekFact | null>(
     (top, week) => (top === null || week.points > top.points ? week : top),
     null,
@@ -266,5 +313,6 @@ export function seasonFacts(
     topScores: weeks.filter((week) => week.top).length,
     now: nowOf(data, state, mine.rosterId),
     champion: data.league.winnerRoster === mine.rosterId,
+    table: luckTable(data, finished, mine.rosterId),
   };
 }

@@ -11,7 +11,18 @@ export { noteSignedIn, SIGNED_IN_NOTE as SIGNED_IN_HINT } from "../../site/signe
 
 /** The front page's address that shows `user`'s league without an account. The name goes
  * after the #, the part of an address a browser never sends, so it reaches Sleeper only. */
-export const peekHref = (user: string): string => `/app/#peek=${encodeURIComponent(user.trim())}`;
+export const peekHref = (user: string): string => `/app/${peekHash(user)}`;
+
+/** The # part itself, naming one of that user's leagues when the link is to share it. */
+export function peekHash(user: string, league?: string): string {
+  const which = league === undefined ? "" : `&league=${encodeURIComponent(league)}`;
+  return `#peek=${encodeURIComponent(user.trim())}${which}`;
+}
+
+/** The league a shared link names: Sleeper's id for it, or "" when there is none. */
+export function peekLeagueOf(hash: string): string {
+  return /^#peek=[^&]+&league=(\d{1,24})$/.exec(hash)?.[1] ?? "";
+}
 
 /** The Sleeper name handed over in the address's # part; "" when there is none. */
 export function peekOf(hash: string): string {
