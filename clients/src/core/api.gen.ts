@@ -2537,9 +2537,11 @@ export interface TeamReport {
 }
 
 export interface TeamScoreOut {
+  readonly chance: number | null;
   readonly left: number | null;
   readonly name: string;
   readonly points: number | null;
+  readonly projected: number | null;
   readonly teamId: string;
 }
 

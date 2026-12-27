@@ -5,15 +5,17 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Annotated, Any
 
 from pydantic import Field
 
 from ontheclock.adapters.sleeper.team_names import team_names_of
-from ontheclock.lineups.league import EMPTY, LineupWeek, WeekGames, WeekTeam
-from ontheclock.lineups.live import share_left
+from ontheclock.domain.enums import Position
+from ontheclock.lineups.league import EMPTY, LONG_MATCHUP, LineupWeek, WeekGames, WeekTeam
+from ontheclock.lineups.live import FEW_LEFT, Remaining, share_left
+from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, win_chance
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.matchup import WeekLines
 
@@ -37,6 +39,11 @@ class TeamScore:
     points: float | None
     left: int | None
     """Starters with some of their game left; ``None`` when one of them isn't known."""
+    projected: float | None = None
+    """Where its score is headed: its points and what its starters have left to score.
+    ``None`` for a team in no game, and wherever the week has no win odds."""
+    chance: float | None = None
+    """Its chance to win its game, with the lineups as they are set."""
 
 
 @dataclass(frozen=True)
@@ -154,6 +161,56 @@ def _left(team: WeekTeam, week: LineupWeek, lines: WeekLines, at: datetime) -> i
     return count
 
 
+Curves = list[tuple[Position | None, Spread]]
+
+
+def _to_come(team: WeekTeam, week: LineupWeek, lines: WeekLines, at: datetime) -> Curves | None:
+    """What each starter has still to score at ``at``, as the lineup's own win odds count
+    it (``advice._Roster.left``): a game that is on counts for the share of it left, and a
+    starter we don't rate counts as nothing. ``None`` without a lineup."""
+    if team.starters is None:
+        return None
+    found: Curves = []
+    for player_id in team.starters:
+        player = week.players.get(player_id)
+        if player is None:
+            continue
+        sits = player.chance == 0.0
+        game = None if player.team is None else lines.games.get(player.team)
+        if game is None:
+            continue  # no game this week: nothing left, as "left" counts him
+        if game.kickoff <= at:
+            # His game is on or over: the doubt about playing is settled.
+            whole = player_spread(player.position, 0.0 if sits else player.this_week)
+            share = share_left(game.kickoff, at)
+            left = Spread(whole.mean * share, whole.variance * share)
+        else:
+            points = 0.0 if sits else max(player.counted, 0.0)
+            left = doubtful_spread(player.position, points, player.plays)
+        if left.mean > 0.0:
+            found.append((player.position, left))
+    return found
+
+
+def _forecast(
+    pair: tuple[WeekTeam, WeekTeam], week: LineupWeek, lines: WeekLines, at: datetime
+) -> tuple[tuple[float, float], float] | None:
+    """(each side's projected score, the first side's chance to win), the way my own game
+    is worked out: a bell curve, or each player's own curve when few are left. ``None``
+    where a side has no score or no lineup."""
+    sides = [(t.points, _to_come(t, week, lines, at)) for t in pair]
+    (a_points, a_left), (b_points, b_left) = sides
+    if a_points is None or b_points is None or a_left is None or b_left is None:
+        return None
+    a = Spread(a_points + math.fsum(s.mean for _, s in a_left), sum(s.variance for _, s in a_left))
+    b = Spread(b_points + math.fsum(s.mean for _, s in b_left), sum(s.variance for _, s in b_left))
+    if len(a_left) + len(b_left) >= FEW_LEFT:
+        chance = win_chance(a, b)
+    else:
+        chance = Remaining().chance(a_left, b_left, a_points - b_points)
+    return (a.mean, b.mean), chance
+
+
 def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> Around | None:
     """The week's scores at ``now``; ``None`` before the first kickoff the read could have
     seen, and without a schedule to tell."""
@@ -168,8 +225,23 @@ def around_league(week: LineupWeek, lines: WeekLines | None, now: datetime) -> A
         points = None if team.points is None else round(team.points, 2)
         return TeamScore(team.team_id, team.name, points, _left(team, week, lines, at))
 
+    def game(pair: tuple[WeekTeam, WeekTeam]) -> tuple[TeamScore, TeamScore]:
+        a, b = score(pair[0]), score(pair[1])
+        # Best ball counts lineups nobody set, and a two-week game has a week we don't have.
+        known = None if week.best_ball or week.no_odds == LONG_MATCHUP else forecast(pair)
+        if known is None:
+            return a, b
+        (a_ends, b_ends), chance = known
+        return (
+            replace(a, projected=round(a_ends, 1), chance=round(chance, 4)),
+            replace(b, projected=round(b_ends, 1), chance=round(1.0 - chance, 4)),
+        )
+
+    def forecast(pair: tuple[WeekTeam, WeekTeam]) -> tuple[tuple[float, float], float] | None:
+        return _forecast(pair, week, lines, at)
+
     mine = week.mine.team_id
-    games = [(score(a), score(b)) for a, b in found.games]
+    games = [game(pair) for pair in found.games]
     games = [(b, a) if b.team_id == mine else (a, b) for a, b in games]
     games.sort(key=lambda pair: pair[0].team_id != mine)
     ranked = sorted(

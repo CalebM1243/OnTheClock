@@ -212,6 +212,14 @@ This week shows it in a closed card under the jobs, my game first (`AroundLeague
   before the first kickoff shows nothing.
 * Guillotine leagues: the teams still in, by score.
 * Players left is left out for a team with a starter whose game isn't known (a defender).
+* Each game still open says who is likelier to win and where both scores are headed
+  (`projected`, `chance` on each side; "Little Lamb 96% to win, projected 121.4 to 68.0").
+  It is worked out as my own game is (`lineups/odds.py`, `lineups/live.py`): a team's points
+  so far plus what its set starters have left, a game that is on counting for the share of
+  it left at the time the scores were read; a bell curve, or each player's own curve when
+  fewer than six are left. A starter we don't rate, or without a game, adds nothing. My own
+  game repeats the matchup card's numbers. There is none for ranked teams, in best ball,
+  in a two-week matchup, or for a team without a score or a set lineup.
 
 ## Data
 

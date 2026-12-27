@@ -1,8 +1,10 @@
-/** This week's other scores, in a closed card under the jobs (issue #1428). They came with
- * the lineup, so opening it asks for nothing. */
+/** This week's other scores, in a closed card under the jobs (issue #1428), with who is
+ * likelier to win each game still open. They came with the lineup, so opening it asks for
+ * nothing. */
 import type { JSX } from "preact";
 
 import type { AroundOut, LeagueGameOut, TeamScoreOut } from "../core/api.gen";
+import { percent } from "../core/format";
 import { ageText } from "./load";
 import { GameRows } from "./GameRows";
 import { Figure, TeamRow } from "./TeamRow";
@@ -11,6 +13,8 @@ export const AROUND_CSS = `
 .ots-frame .otl-otherscores > summary { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-otherscores > .otl-note { margin: 0 0 var(--ot-space-3); }
 .otl-otherscores > :is(h3, .otl-idle) { margin: var(--ot-space-4) 0 0; }
+.otl-gamecall { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-gamecall > b { color: var(--ot-text); font-weight: 600; }
 @media (min-width: 700px) { .otl-otherscores > .otl-games { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--ot-space-6); } .otl-games > li:nth-child(2) { border-top: 0; padding-top: 0; } }
 `;
 
@@ -30,8 +34,26 @@ export function winnerOf(game: LeagueGameOut): number | null {
   return Number((a.points > b.points ? a : b).teamId);
 }
 
+/** Who is likelier to win a game still open and where the scores are headed, the likelier
+ * side first; null once it is decided, and where the server gave no forecast. */
+export function callOf(game: LeagueGameOut): { lead: string | null; rest: string } | null {
+  const { first: a, second: b } = game;
+  const [chance, mine, theirs] = [a.chance ?? null, a.projected ?? null, b.projected ?? null];
+  if (chance === null || mine === null || theirs === null) return null;
+  if ((a.left === 0 && b.left === 0) || chance <= 0 || chance >= 1) return null;
+  const ahead = chance >= 0.5;
+  const ends = ahead ? [mine, theirs] : [theirs, mine];
+  const rest = `projected ${ends.map((points) => points.toFixed(1)).join(" to ")}`;
+  if (Math.abs(chance - 0.5) < 0.005) return { lead: null, rest: `Even, ${rest}` };
+  return {
+    lead: (ahead ? a : b).name,
+    rest: `${percent(ahead ? chance : 1 - chance)} to win, ${rest}`,
+  };
+}
+
 function Game(props: { readonly game: LeagueGameOut; readonly mine: number | null }): JSX.Element {
   const { game } = props;
+  const call = callOf(game);
   return (
     <li>
       <div class="otl-game">
@@ -45,6 +67,11 @@ function Game(props: { readonly game: LeagueGameOut; readonly mine: number | nul
           winner={winnerOf(game)}
           mine={props.mine}
         />
+        {call !== null && (
+          <p class="otl-gamecall">
+            {call.lead !== null && <b>{call.lead}</b>} {call.rest}
+          </p>
+        )}
       </div>
     </li>
   );

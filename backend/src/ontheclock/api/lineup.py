@@ -255,6 +255,10 @@ class TeamScoreOut(DomainModel):
     points: float | None
     left: int | None
     """Starters with some of their game left, where all of them are known."""
+    projected: float | None = None
+    """Where its score is headed, for a team in a game whose win odds can be told."""
+    chance: float | None = None
+    """Its chance to win that game, with the lineups as they are set."""
 
 
 class LeagueGameOut(DomainModel):
@@ -726,16 +730,18 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
 
 
 def around_out(
-    week: LineupWeek, games: WeekLines | None, now: datetime, live: LineupLiveOut | None
+    week: LineupWeek, games: WeekLines | None, now: datetime, out: LineupOut
 ) -> AroundOut | None:
     found = around_league(week, games, now)
     if found is None:
         return None
+    live = out.live
 
     def side(team: TeamScore) -> TeamScoreOut:
         return TeamScoreOut(
-            team_id=team.team_id, name=team.name, points=team.points, left=team.left
-        )
+            team_id=team.team_id, name=team.name, points=team.points, left=team.left,
+            projected=team.projected, chance=team.chance,
+        )  # fmt: skip
 
     pairs = [LeagueGameOut(first=side(a), second=side(b)) for a, b in found.games]
     if live is not None and live.known and pairs and pairs[0].first.team_id == week.mine.team_id:
@@ -745,6 +751,21 @@ def around_out(
             first=ours.model_copy(update={"points": live.points, "left": live.left}),
             second=theirs.model_copy(
                 update={"points": live.opponent_points, "left": live.opponent_left}
+            ),
+        )
+    if pairs and pairs[0].first.team_id == week.mine.team_id:
+        # Its forecast is the matchup card's too, or none where that card has no odds.
+        ours, theirs = pairs[0].first, pairs[0].second
+        odds = out.odds_set if out.opponent_points is not None else None
+        told = {"projected": None, "chance": None}
+        pairs[0] = LeagueGameOut(
+            first=ours.model_copy(
+                update=told if odds is None else {"projected": out.points_set, "chance": odds}
+            ),
+            second=theirs.model_copy(
+                update=told
+                if odds is None
+                else {"projected": out.opponent_points, "chance": round(1.0 - odds, 4)}
             ),
         )
     return AroundOut(
@@ -803,7 +824,7 @@ async def _answer(
     now = await _now(request, week)
     clocks = await _clocks(request, now.week, now.lines.now())
     out = await _worked_out(request.app, partial(lineup_out, now.week, now.ahead, clocks))
-    out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out.live)})
+    out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out)})
     out = with_names(out, listed)
     return await _rested(out, now.week, now.lines)
 

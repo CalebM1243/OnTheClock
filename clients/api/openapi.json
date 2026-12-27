@@ -13850,6 +13850,17 @@
    "TeamScoreOut": {
     "additionalProperties": false,
     "properties": {
+     "chance": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chance"
+     },
      "left": {
       "anyOf": [
        {
@@ -13875,6 +13886,17 @@
        }
       ],
       "title": "Points"
+     },
+     "projected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projected"
      },
      "teamId": {
       "title": "Teamid",

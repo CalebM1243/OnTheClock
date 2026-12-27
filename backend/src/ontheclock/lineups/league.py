@@ -14,6 +14,11 @@ from ontheclock.waivers.roster_size import OverRoster
 
 EMPTY = "0"
 """Sleeper's id for a starting slot left empty."""
+LONG_MATCHUP = (
+    "This matchup lasts more than one week, and the projections cover one, so there are "
+    "no win odds."
+)
+"""``no_odds`` of a league whose games run over two weeks."""
 MAX_PLAYERS_SHOWN = 60
 """Most active players a roster is read for."""
 
