@@ -128,6 +128,12 @@ JOBS = {
         "League pages may be broken or wrong for Sleeper leagues (two checks in a row failed).",
         "Start a Claude thread with this issue's link.",
     ),
+    "front-peek": trouble(
+        "Front page league peek",
+        '"See your own league first" on the front page may not read Sleeper: visitors '
+        "would see that it couldn't (two checks in a row failed).",
+        "Start a Claude thread with this issue's link.",
+    ),
     "audit": trouble(
         "Package audit",
         "Nobody notices yet. A package the app uses has a known security hole, or the "
@@ -647,6 +653,10 @@ def espn_untested(github: GitHub, run: str, now: datetime) -> str:
     return sync(github, CHECK, [ESPN_UNTESTED], f"Run: {run}", now, job="espn-untested")
 
 
+SECOND_FAILURE_ONLY = frozenset({"sleeper-leagues", "front-peek"})
+"""Checks that read real Sleeper: a hiccup of its own is not told."""
+
+
 def job_alert(github: GitHub, name: str, result: str, run: str, now: datetime) -> str:
     """A scheduled check ended. Its one issue opens or closes."""
     if result == "ok":
@@ -655,9 +665,9 @@ def job_alert(github: GitHub, name: str, result: str, run: str, now: datetime) -
     mark = JOB_MARKER.format(name)
     # Strangers' leagues and Sleeper's own hiccups: only the second in a row counts.
     if (
-        name == "sleeper-leagues"
+        name in SECOND_FAILURE_ONLY
         and not any(mark in (i.get("body") or "") for i in open_issues(github, CHECK))
-        and previous_live_result(github, workflow="sleeper-leagues.yml") != "failed"
+        and previous_live_result(github, workflow=f"{name}.yml") != "failed"
     ):
         return "first failure: an issue opens if the next run fails too"
     return sync(github, CHECK, [JOBS[name]], detail, now, job=name)
