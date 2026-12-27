@@ -30,6 +30,13 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "m5 21-2-2",
     "M7.5 16.5 4 20",
   ],
+  scale: [
+    "m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z",
+    "m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z",
+    "M7 21h10",
+    "M12 3v18",
+    "M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2",
+  ],
   "arrow-left-right": ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
   award: [
     "m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526",
@@ -90,6 +97,7 @@ export type IconName =
   | "list-ordered"
   | "clover"
   | "swords"
+  | "scale"
   | "arrow-left-right"
   | "award"
   | "undo-2"
