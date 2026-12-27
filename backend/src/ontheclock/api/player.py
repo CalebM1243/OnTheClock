@@ -24,10 +24,9 @@ from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import defense_team
-from ontheclock.adapters.espn.players import DepthPlayer
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.lineup import OMITTED, PlayerGameOut, game_out, shown_clocks
-from ontheclock.api.listed import listed_players
+from ontheclock.api.listed import listed_depth, listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
     PlayerAnswer,
@@ -342,7 +341,7 @@ async def _latest(
     read that fails leaves it out."""
     if key is None:
         return view
-    listed = listed_players(request.app).get(key)
+    place = listed_depth(request.app, key)
     try:
         adds = await service.added_today(key)
     except (AdapterError, ValueError) as exc:
@@ -351,9 +350,7 @@ async def _latest(
     found = PlayerLatest(
         news_at=service.news_at(key),
         adds=adds,
-        depth=depth_words(listed.depth_spot, listed.depth_order)
-        if isinstance(listed, DepthPlayer)
-        else None,
+        depth=None if place is None else depth_words(*place),
     )
     if found == PlayerLatest():
         return view

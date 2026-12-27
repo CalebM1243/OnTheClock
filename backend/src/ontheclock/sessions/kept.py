@@ -24,7 +24,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from ontheclock.adapters.espn.players import DepthPlayer, SleeperIndex, SleeperPlayer
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position
 
@@ -37,25 +37,6 @@ _SCHEDULE = "schedule.json.gz"
 MIN_SCHEDULE_ROWS = 200
 """A season's file has about 270 games; fewer is a cut-off copy and isn't used."""
 _ROWS = TypeAdapter(list[SleeperStatRow])
-
-
-def _listed(
-    player_id: object, name: object, position: Any, team: Any, espn_id: Any, born: Any, more: Any
-) -> SleeperPlayer:
-    """One saved player. A copy saved before Yahoo was followed has no seventh value, and
-    one saved before the depth chart was kept has no eighth and ninth."""
-    known: dict[str, Any] = {
-        "player_id": str(player_id),
-        "name": str(name),
-        "position": Position(position) if position is not None else None,
-        "team": team,
-        "espn_id": espn_id,
-        "birth_date": date.fromisoformat(born) if born is not None else None,
-        "yahoo_id": more[0] if more else None,
-    }
-    if len(more) > 2 and more[1] is not None and more[2] is not None:
-        return DepthPlayer(**known, depth_spot=str(more[1]), depth_order=int(more[2]))
-    return SleeperPlayer(**known)
 
 
 class KeptCopies:
@@ -111,8 +92,6 @@ class KeptCopies:
                 p.espn_id,
                 p.birth_date.isoformat() if p.birth_date is not None else None,
                 p.yahoo_id,
-                getattr(p, "depth_spot", None),
-                getattr(p, "depth_order", None),
             ]
             for p in index.players.values()
         ]
@@ -124,8 +103,17 @@ class KeptCopies:
             return None
         try:
             return SleeperIndex(
-                _listed(player_id, name, position, team, espn_id, born, more)
-                for player_id, name, position, team, espn_id, born, *more in read[1]
+                SleeperPlayer(
+                    player_id=str(player_id),
+                    name=str(name),
+                    position=Position(position) if position is not None else None,
+                    team=team,
+                    espn_id=espn_id,
+                    birth_date=date.fromisoformat(born) if born is not None else None,
+                    # A copy saved before Yahoo was followed has no sixth value.
+                    yahoo_id=yahoo[0] if yahoo else None,
+                )
+                for player_id, name, position, team, espn_id, born, *yahoo in read[1]
             )
         except Exception as exc:
             _ignored(_PLAYERS, exc)
