@@ -197,7 +197,7 @@ function priceWords(read: Read, setup: LeagueSetup): string {
   return `prices for ${settings.teams} teams with ${money}${budget} each${yours}`;
 }
 
-/** The same words on their own, for the views with no count line to join. */
+/** Whose money the prices are for, over every view. */
 function PriceLine({ words }: { readonly words: string }): JSX.Element {
   return <p class="otb-count">{`${words.charAt(0).toUpperCase()}${words.slice(1)}.`}</p>;
 }
@@ -286,7 +286,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
         )}
         <KeptNotes keeping={keeping} />
-        {auction !== null && shown !== "tiers" && <PriceLine words={auction.words} />}
+        {auction !== null && <PriceLine words={auction.words} />}
         <StarContext.Provider value={notes.star}>
           <DraftSpotContext.Provider value={spot}>
             <AuctionContext.Provider value={auction}>
@@ -389,7 +389,7 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
-      {props.view === "tiers" ? null : <StandIn board={board.value} />}
+      <StandIn board={board.value} />
       <Chosen
         board={board.value}
         view={props.view}
@@ -436,7 +436,8 @@ function Chosen(props: {
   }
 }
 
-/** Said above the other views (the tiers say it in their count), not only in the fold under it, when another season's numbers stand in. */
+/** Said above every view, not only after the list or in the fold under it, when another
+ * season's numbers stand in. */
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;
