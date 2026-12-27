@@ -187,7 +187,7 @@ describe("transactions", () => {
     expect(screen.getAllByRole("list", { name: /Net starting/ }).length).toBe(1);
   });
 
-  const show = (card: TransactionCard): void => {
+  const show = (card: TransactionCard) => {
     const fetch: LeagueFetch = () => Promise.resolve(answer(200, card));
     render(
       <Transactions
@@ -519,6 +519,26 @@ describe("every trade and pickup can be seen", () => {
     // The charts wait under one line on a phone; the table has the same numbers.
     const chart = screen.getByRole("heading", { name: "Net points from moves, by team" });
     expect(chart.closest("details") !== null).toBe(!wide);
+    vi.unstubAllGlobals();
+  });
+
+  // Every trade even and no pickup worth anything leaves only the biggest gap, which a
+  // phone lists first below instead: a heading with nothing under it was left behind.
+  it.each([
+    ["phone", false, 0],
+    ["laptop", true, 1],
+  ])("has no empty leaderboard on a %s when only a trade's gap is left", async (_, wide, cards) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const trade = CARD.moves[0]!;
+    const even = { ...trade, swing: 0, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
+    const { container } = show({ ...CARD, moves: [even] });
+    await screen.findByRole("heading", { name: "Trades, biggest gap first" });
+    expect(container.querySelector(".otl-leadcard") === null).toBe(cards === 0);
+    expect(screen.queryAllByText("League leaderboard")).toHaveLength(cards);
     vi.unstubAllGlobals();
   });
 

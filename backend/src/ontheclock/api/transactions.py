@@ -25,6 +25,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.api import playoff_odds
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import own_team
@@ -34,7 +35,7 @@ from ontheclock.api.my_team import MyUser
 from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key, league_place
+from ontheclock.api.waivers import _caller_account, _caller_key, get_espn_news, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -59,6 +60,7 @@ from ontheclock.transactions.espn import (
     espn_other_positions,
     espn_pairings,
     espn_schedule,
+    espn_teams,
     kept_for_the_winter,
     last_week_in,
     league_last_week,
@@ -680,7 +682,8 @@ async def espn_transactions_from_history(
         async with grading_slot(request.app):
             snapshot = _parse(EspnHistorySnapshot, raw)
             read_at = datetime.now(UTC)
-            graded = await _grade(snapshot, read_at)
+            index = await _player_index(request.app)
+            graded = await _grade(snapshot, read_at, index)
     finally:
         reading.discard(caller)
     newer = get_card_store_of(request.app).get(_caller_key(request), league_id)
@@ -726,7 +729,15 @@ class _Graded:
     """How many teams the league has."""
 
 
-async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
+async def _player_index(app: FastAPI) -> SleeperIndex | None:
+    """Sleeper's players, for ESPN players' NFL teams; ``None``: not to be had now."""
+    news = get_espn_news(app)
+    return None if news is None else await news.player_index()
+
+
+async def _grade(
+    snapshot: EspnHistorySnapshot, read_at: datetime, index: SleeperIndex | None
+) -> _Graded:
     """Everything the League page shows from a history. One at a time: the caller
     holds the grading slot."""
     snapshot = without_later_weeks(snapshot)
@@ -738,13 +749,13 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         raise HTTPException(status_code=409, detail="no week has been played yet")
     report = await asyncio.to_thread(grade_season, data, moves)
     schedule = espn_schedule(snapshot)
+    teams = espn_teams(snapshot, index)
+    about = espn_about(snapshot, teams)
     matchups = espn_matchup_weeks(snapshot)
     whatif = await asyncio.to_thread(
         whatif_of, data, counted_trades(moves, data), schedule, names, matchups
     )
-    regret = await asyncio.to_thread(
-        regret_of, data, names, schedule, matchups, espn_about(snapshot)
-    )
+    regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups, about)
     drafted = await asyncio.to_thread(
         grade_draft,
         data,
@@ -753,6 +764,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         auction=snapshot.draft_auction,
         others=espn_other_positions(snapshot),
     )
+    if drafted is not None:
+        picked = {p.player: teams[p.player] for p in drafted.picks if p.player in teams}
+        drafted = dataclasses.replace(drafted, clubs=picked)
     # The recap is about one NFL week: a league with two-week matchups has none yet.
     story = (
         None
@@ -767,6 +781,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
             finished_through=espn_finished_through(snapshot),
             upcoming=espn_pairings(snapshot),
             by_record=espn_by_record(snapshot),
+            nfl_teams=teams,
         )
     )
     card = card_of(
@@ -775,7 +790,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         len(data.rosters),
         team_names(snapshot),
         data,
-        espn_about(snapshot),
+        about,
         whatif=whatif,
         luck=luck_of(schedule),
         regret=regret,
@@ -857,7 +872,7 @@ def _keep_history_reads(
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnHistorySnapshot.model_validate_json(copy.payload)
     async with grading_slot(app):
-        graded = await _grade(snapshot, copy.read_at)
+        graded = await _grade(snapshot, copy.read_at, await _player_index(app))
     return lambda: _keep_history_reads(app, caller, copy.league_id, graded, copy.read_at, age)
 
 
