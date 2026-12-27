@@ -22,11 +22,14 @@ from ontheclock.waivers.matchup import GameLines
 from tests.conftest import FIXTURES
 from tests.load import sunday, sunday_live
 
-CLIENTS = Path(__file__).parents[3] / "clients" / "src" / "league"
+REPO = Path(__file__).parents[3]
+# Whole paths, so .github/scripts/affected.py's test sees which files are read here.
+LIVE_PACE = "clients/src/league/live-pace.ts"
+KEEP_CURRENT = "clients/src/league/keep-current.tsx"
 
 
 def _milliseconds(file: str, name: str) -> float:
-    found = re.search(rf"export const {name} = ([0-9_ *]+);", (CLIENTS / file).read_text())
+    found = re.search(rf"export const {name} = ([0-9_ *]+);", (REPO / file).read_text())
     assert found is not None, f"{name} is not in {file}"
     product = 1
     for part in found[1].split("*"):
@@ -35,8 +38,8 @@ def _milliseconds(file: str, name: str) -> float:
 
 
 def test_the_tool_reads_at_the_pace_of_the_page() -> None:
-    assert _milliseconds("live-pace.ts", "LIVE_MS") == sunday_live.LIVE_SECONDS * 1000
-    assert _milliseconds("keep-current.tsx", "POLL_MS") == sunday_live.USUAL_SECONDS * 1000
+    assert _milliseconds(LIVE_PACE, "LIVE_MS") == sunday_live.LIVE_SECONDS * 1000
+    assert _milliseconds(KEEP_CURRENT, "POLL_MS") == sunday_live.USUAL_SECONDS * 1000
 
 
 class _Answer:
