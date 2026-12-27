@@ -263,6 +263,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /stats",
         "GET /strategies",
         "GET /handcuffs",
+        "GET /nfl/teams/{team}",
         "GET /problems/about",
         "POST /problems",
         # Reading your own reports is not using a fantasy feature.
