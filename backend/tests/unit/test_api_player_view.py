@@ -3,6 +3,7 @@ week, what he is expected to score) on a made-up Sleeper league and an ESPN snap
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -295,6 +296,47 @@ def test_an_odd_id_is_refused(league: FakeSleeperAPI) -> None:
 
 
 # ----------------------------------------------------------------------------- ESPN
+
+
+def _usage_rows(request: httpx.Request) -> httpx.Response:
+    """Ten weeks of a back (``fa``) and a quarterback with everything the usage line reads."""
+    snaps = {"off_snp": 45.0, "tm_off_snp": 60.0, "rec_tgt": 5.0, "rush_att": 12.0}
+    rows = [_stat("theirs", "RB", 12, "BUF"), _stat("fa", "RB", 10, "KC")]
+    rows.append(_stat("q1", "QB", 0, "KC"))
+    rows[1]["stats"] |= {**snaps, "rec_rz_tgt": 1.0, "rush_rz_att": 2.0, "rec_air_yd": 30.0}
+    rows[2]["stats"] |= {**snaps, "pass_att": 31.0}
+    return httpx.Response(200, json=rows)
+
+
+def test_his_usage_by_week_from_the_stats_already_read(fake_sleeper: FakeSleeperAPI) -> None:
+    install(fake_sleeper)
+    fake_sleeper.router.get(url__regex=STATS).mock(side_effect=_usage_rows)
+    with _api() as api:
+        view = _view(api, "fa")
+        passer = _view(api, "q1")
+        asked = len(fake_sleeper.router.calls)
+        again = _view(api, "fa")
+        more = [c.request.url.path for c in list(fake_sleeper.router.calls)[asked:]]
+    first = {"week": 1, "snaps": 75, "targets": 5, "carries": 12, "nearGoal": 3}
+    assert view["usage"][0] == first
+    assert len(view["usage"]) == 10
+    assert passer["usage"][0] == {"week": 1, "carries": 12, "passes": 31}
+    assert again["usage"] == view["usage"]
+    assert not [path for path in more if "/stats/" in path]  # no request of its own
+    assert len(json.dumps(view["usage"])) < 2048
+
+
+def test_an_espn_player_has_the_same_usage(fake_sleeper: FakeSleeperAPI) -> None:
+    install(fake_sleeper)
+    fake_sleeper.router.get(url__regex=STATS).mock(side_effect=_usage_rows)
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body()).status_code == 200
+        view = _espn_view(api, "8")
+        unmatched = _espn_view(api, "1")
+    assert view["usage"][0]["snaps"] == 75
+    assert "usage" not in unmatched
+
 
 ESPN = "/api/v1/espn/leagues/42"
 WR = 3
