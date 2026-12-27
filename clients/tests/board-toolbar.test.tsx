@@ -9,23 +9,22 @@ import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
 
 afterEach(cleanup);
 
-const player = (n: number, position: string): BoardPlayer =>
-  ({
-    playerId: `sleeper:${n}`,
-    name: `Player ${n}`,
-    position,
-    team: "KC",
-    points: 300 - n,
-    value: 100 - n,
-    valueRank: n,
-    overallTier: n,
-    positionTier: 1,
-    adp: n,
-    adpGap: 0,
-    label: null,
-    adpChange: null,
-    injury: null,
-  }) as BoardPlayer;
+const player = (n: number, position: string): BoardPlayer => ({
+  playerId: `sleeper:${n}`,
+  name: `Player ${n}`,
+  position,
+  team: "KC",
+  points: 300 - n,
+  value: 100 - n,
+  valueRank: n,
+  overallTier: n,
+  positionTier: 1,
+  adp: n,
+  adpGap: 0,
+  label: null,
+  adpChange: null,
+  injury: null,
+});
 
 const board = {
   season: "2027",
@@ -52,18 +51,18 @@ describe("the toolbar over the tiers", () => {
     const count = screen.getByRole("status");
     expect(count.textContent).toBe("2 players in 2 tiers · 2027 projections");
     const rows = container.querySelectorAll(".otb-row");
-    expect(follows(rows[rows.length - 1]!, count)).toBe(true);
+    expect(follows(rows[rows.length - 1] as Element, count)).toBe(true);
   });
 
   it("keeps a dynasty league's line above the list", () => {
     const { container } = show(true);
-    const line = screen.getByRole("link", { name: "Dynasty values" }).closest("p")!;
-    expect(follows(line, container.querySelector(".otb-row")!)).toBe(true);
+    const line = screen.getByRole("link", { name: "Dynasty values" }).closest("p") as Element;
+    expect(follows(line, container.querySelector(".otb-row") as Element)).toBe(true);
   });
 
   it("closes the search, which empties it and returns to the chosen position", () => {
     show();
-    const field = screen.getByRole("searchbox") as HTMLInputElement;
+    const field = screen.getByRole<HTMLInputElement>("searchbox");
     field.focus();
     fireEvent.input(field, { target: { value: "Player 2" } });
     expect(screen.getByRole("status").textContent).toContain("1 players");
@@ -84,7 +83,10 @@ describe("the tier in view", () => {
     ] as const) {
       const tier = document.createElement("div");
       tier.className = "otb-tier";
-      tier.innerHTML = `<h3><span class="otb-tier-badge">${name}</span></h3>`;
+      const badge = document.createElement("span");
+      badge.className = "otb-tier-badge";
+      badge.textContent = name;
+      tier.append(badge);
       tier.getBoundingClientRect = () => ({ top }) as DOMRect;
       section.append(tier);
     }
