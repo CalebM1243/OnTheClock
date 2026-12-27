@@ -141,12 +141,15 @@ async function frontPage(browser, base, scheme) {
     // How far ahead a browser fetches is its own affair (1250 to 2500 px, by the line it
     // thinks it is on), and the real page is about that long: the last picture is put far
     // past any of it, so that whether it waits doesn't hang on the browser's guess.
-    await page.addInitScript(() => {
-        globalThis.document.addEventListener("DOMContentLoaded", () => {
-            const style = globalThis.document.createElement("style");
-            style.textContent = 'li:has(img[src*="front-chances"]) { margin-top: 8000px; }';
-            globalThis.document.head.append(style);
-        });
+    // In the page as it arrives, so it holds before anything is drawn: added by a script
+    // afterwards, a browser may already have looked at the drawn first screen's pictures.
+    await page.route(`${base}/app/`, async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.text()).replace(
+            "</head>",
+            '<style>li:has(img[src*="front-chances"]) { margin-top: 8000px; }</style></head>',
+        );
+        await route.fulfill({ response: answer, body });
     });
     try {
         await page.goto(`${base}/app/`);
