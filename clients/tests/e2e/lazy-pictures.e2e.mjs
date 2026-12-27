@@ -138,6 +138,16 @@ async function frontPage(browser, base, scheme) {
     });
     await page.route("**/auth/me", (route) => route.fulfill(json({ detail: "no" }, 401)));
     await page.route("**/api/v1/**", (route) => route.fulfill(json({})));
+    // How far ahead a browser fetches is its own affair (1250 to 2500 px, by the line it
+    // thinks it is on), and the real page is about that long: the last picture is put far
+    // past any of it, so that whether it waits doesn't hang on the browser's guess.
+    await page.addInitScript(() => {
+        globalThis.document.addEventListener("DOMContentLoaded", () => {
+            const style = globalThis.document.createElement("style");
+            style.textContent = 'li:has(img[src*="front-chances"]) { margin-top: 8000px; }';
+            globalThis.document.head.append(style);
+        });
+    });
     try {
         await page.goto(`${base}/app/`);
         await page.getByRole("heading", { level: 1 }).waitFor();
@@ -150,8 +160,8 @@ async function frontPage(browser, base, scheme) {
             `${scheme} look: no picture of the ${other} look is fetched (${early})`,
         );
         check(
-            early.length < 3,
-            `${scheme} look: the pictures far down the page wait for a scroll (${early.length} of 3 fetched)`,
+            !early.includes(`front-chances-${scheme}.jpg`),
+            `${scheme} look: a picture far down the page waits for a scroll (fetched: ${early})`,
         );
         await toFoot(page);
         await page.waitForFunction(
