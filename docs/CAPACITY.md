@@ -229,6 +229,10 @@ on 25 December, first section; it was 20 and 60 while everyone waited for everyo
 it, so it behaves exactly as before. With the defaults (15 followed drafts, `ONTHECLOCK_MAX_LIVE_DRAFTS`, against 100 places) the limit only bites once `ONTHECLOCK_MAX_LIVE_DRAFTS` is raised, and a place is also held by a draft whose advice then fails for another reason, until the draft ends or two hours pass.
 
 
+The More list reads a league's season card once when a device has none of its standings,
+luck or lineup regret for the week (issue #1963): on a Sleeper league about two Sleeper
+calls a week played, held 10 minutes on the server. That is reasoning, not a measurement.
+
 ## The short answer
 
 | What | Limit on the free plan (1 vCPU, 0.5 GB) | Why |
