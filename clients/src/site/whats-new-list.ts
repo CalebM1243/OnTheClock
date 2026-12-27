@@ -20,6 +20,12 @@ export interface WhatsNew {
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
     date: "2026-12-27",
+    title: "Put My list in order",
+    text: "Move players up and down on My list and see that order in your draft.",
+    href: "/app/board/",
+  },
+  {
+    date: "2026-12-27",
     title: "See your picks in draft order",
     text: "The Board page can list players where they usually go, with your picks marked.",
     href: "/app/board/",

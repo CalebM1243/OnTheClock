@@ -6936,6 +6936,25 @@
     "title": "LineupUpsideOut",
     "type": "object"
    },
+   "ListOrder": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "type": "string"
+      },
+      "maxItems": 400,
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players"
+    ],
+    "title": "ListOrder",
+    "type": "object"
+   },
    "LiveDraft": {
     "additionalProperties": false,
     "description": "A draft the server is following, as of its last look at the platform.",
@@ -17877,6 +17896,68 @@
      }
     },
     "summary": "List Notes",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes/order": {
+   "get": {
+    "description": "The order of the caller's list; empty when none was set.",
+    "operationId": "get_order_api_v1_board_notes_order_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Order",
+    "tags": [
+     "board"
+    ]
+   },
+   "put": {
+    "description": "Replace the order of the caller's list.",
+    "operationId": "put_order_api_v1_board_notes_order_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ListOrder"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Order",
     "tags": [
      "board"
     ]

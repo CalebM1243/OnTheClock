@@ -199,6 +199,9 @@ async function starred(browser, base, width) {
             notes.set(playerId, saved);
             return route.fulfill(json(saved));
         });
+        await page.route("**/api/v1/board/notes/order", (route) =>
+            route.fulfill(json({ players: [] })),
+        );
         await page.reload();
         const star = page.getByRole("button", { name: "Player Number1 on my list", exact: true });
         const box = await star.boundingBox();
