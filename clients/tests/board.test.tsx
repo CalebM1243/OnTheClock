@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { BOARD_CSS } from "../src/board/styles";
@@ -250,6 +250,8 @@ function server(
       const body = JSON.parse(init.body ?? "{}") as { tag: string | null; note: string };
       puts.push(body);
       const id = decodeURIComponent(url.split("/").at(-1) ?? "");
+      // Both empty removes the note, as the server does.
+      if (body.tag === null && body.note === "") return json(null);
       return json({
         playerId: id,
         tag: body.tag,
@@ -587,5 +589,184 @@ describe("a hurt target", () => {
     expect(tagged.map((t) => t?.replace(/Target|Edit$/g, "").replace(/Note$/, ""))).toEqual(
       plain.map((t) => t?.replace(/Note$/, "")),
     );
+  });
+});
+
+describe("the star on the Board page", () => {
+  const note = (tag: NoteOut["tag"], text = ""): NoteOut => ({
+    playerId: "sleeper:1",
+    tag,
+    note: text,
+    updatedAt: "2026-12-16T00:00:00Z",
+  });
+  const star = (): HTMLElement => screen.getByRole("button", { name: "Player 1 on my list" });
+  const pressed = (): string | null => star().getAttribute("aria-pressed");
+  const open = async (fetch: BoardFetch): Promise<void> => {
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
+  };
+  const sent = (puts: unknown[], count: number): Promise<void> =>
+    waitFor(() => expect(puts).toHaveLength(count), { timeout: 3000 });
+  /** A server whose saves answer only when told to. */
+  function held(notes: NoteOut[] = []) {
+    const inner = server(BOARD, notes);
+    const waiting: ((ok: boolean) => void)[] = [];
+    const fetch: BoardFetch = (url, init) => {
+      if (init.method !== "PUT") return inner.fetch(url, init);
+      return new Promise((resolve) => {
+        waiting.push((ok) =>
+          resolve(ok ? inner.fetch(url, init) : { status: 500, json: () => Promise.resolve(null) }),
+        );
+      });
+    };
+    const answer = async (ok: boolean): Promise<void> => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(0), { timeout: 3000 });
+      await act(() => Promise.resolve(waiting.shift()?.(ok)));
+    };
+    return { fetch, puts: inner.puts, waiting, answer };
+  }
+
+  it("puts a player on the list and takes him off, with no badge to repeat it", async () => {
+    const { fetch, puts } = server();
+    await open(fetch);
+    expect(pressed()).toBe("false");
+    fireEvent.click(star());
+    expect(pressed()).toBe("true");
+    await sent(puts, 1);
+    expect(screen.queryByText("Target")).toBeNull();
+    fireEvent.click(star());
+    expect(pressed()).toBe("false");
+    await sent(puts, 2);
+    expect(puts).toEqual([
+      { tag: "target", note: "" },
+      { tag: null, note: "" },
+    ]);
+  });
+
+  it.each([
+    ["target", "true", null],
+    ["sleeper", "true", null],
+    ["watch", "true", null],
+    ["avoid", "false", "target"],
+  ] as const)("starts from the tag %s and keeps the written note", async (tag, shows, sends) => {
+    const { fetch, puts } = server(BOARD, [note(tag, "my guy")]);
+    await open(fetch);
+    await screen.findByText("“my guy”");
+    expect(pressed()).toBe(shows);
+    fireEvent.click(star());
+    await sent(puts, 1);
+    expect(puts).toEqual([{ tag: sends, note: "my guy" }]);
+    expect(screen.getByText("“my guy”")).toBeTruthy();
+  });
+
+  it("waits for the notes before saving, so a note is never written over", async () => {
+    const inner = server(BOARD, [note("watch", "keep me")]);
+    let release = (): void => undefined;
+    const fetch: BoardFetch = (url, init) =>
+      url.endsWith("/notes") && init.method !== "PUT"
+        ? new Promise((resolve) => {
+            release = () => resolve(inner.fetch(url, init));
+          })
+        : inner.fetch(url, init);
+    await open(fetch);
+    fireEvent.click(star());
+    expect(inner.puts).toEqual([]);
+    await act(() => Promise.resolve(void release()));
+    await sent(inner.puts, 1);
+    expect(inner.puts).toEqual([{ tag: "watch", note: "keep me" }]);
+  });
+
+  it("goes back when the save fails, says so, and works on the next tap", async () => {
+    const { fetch, answer, puts } = held();
+    await open(fetch);
+    fireEvent.click(star());
+    expect(pressed()).toBe("true");
+    await answer(false);
+    await waitFor(() => expect(pressed()).toBe("false"));
+    expect(star().title).toBe("Not saved. Tap to try again.");
+    fireEvent.click(star());
+    await answer(true);
+    await sent(puts, 1);
+    expect(pressed()).toBe("true");
+    expect(star().title).toBe("On my list");
+  });
+
+  it("ends in the state of the last of two quick presses", async () => {
+    const { fetch, answer, puts, waiting } = held();
+    await open(fetch);
+    fireEvent.click(star());
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    fireEvent.click(star());
+    expect(pressed()).toBe("false");
+    // The second waits its turn: two saves are never in the air for one player.
+    expect(waiting).toHaveLength(1);
+    await answer(true);
+    await answer(true);
+    await sent(puts, 2);
+    expect(puts.at(-1)).toEqual({ tag: null, note: "" });
+    expect(pressed()).toBe("false");
+  });
+
+  it("says nothing of a failure that a later press has replaced", async () => {
+    const { fetch, answer, waiting } = held();
+    await open(fetch);
+    fireEvent.click(star());
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    fireEvent.click(star());
+    await answer(false);
+    await answer(true);
+    expect(pressed()).toBe("false");
+    expect(star().title).toBe("Add to my list");
+  });
+
+  it("keeps a row in My notes until its removal is saved", async () => {
+    const { fetch, answer } = held([note("target")]);
+    await open(fetch);
+    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    await screen.findByRole("button", { name: "Player 1 on my list" });
+    fireEvent.click(star());
+    expect(pressed()).toBe("false");
+    await answer(false);
+    await waitFor(() => expect(pressed()).toBe("true"));
+    expect(star().title).toBe("Not saved. Tap to try again.");
+    fireEvent.click(star());
+    await answer(true);
+    await screen.findByText(/Press the star beside a player/);
+  });
+
+  it("is in every view", async () => {
+    const { fetch } = server();
+    await open(fetch);
+    for (const name of ["Bargains & overpriced", "Moving up & down"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(screen.getAllByRole("button", { name: / on my list$/ }).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("is not there for a signed-out visitor", async () => {
+    const fetch: BoardFetch = () =>
+      Promise.resolve({ status: 401, json: () => Promise.resolve({}) });
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText(/sign in/i, { selector: "h1, h2" }, { timeout: 3000 });
+    expect(screen.queryByRole("button", { name: / on my list$/ })).toBeNull();
+  });
+});
+
+describe("the star and the pencil's form", () => {
+  it("agree, and a note written after a star keeps the tag", async () => {
+    const { fetch, puts } = server();
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
+    fireEvent.click(screen.getByRole("button", { name: "Player 1 on my list" }));
+    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 3000 });
+    fireEvent.click(screen.getByRole("button", { name: "Edit note on Player 1" }));
+    expect(screen.getByLabelText<HTMLInputElement>("Target").checked).toBe(true);
+    fireEvent.input(screen.getByLabelText("Note (only you see it)"), {
+      target: { value: "my guy" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("“my guy”");
+    expect(puts.at(-1)).toEqual({ tag: "target", note: "my guy" });
+    expect(screen.getByText("Target", { selector: ".otb-badge" })).toBeTruthy();
   });
 });

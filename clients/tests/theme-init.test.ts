@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { rememberCount } from "../src/league/league-count";
 import { browserTabHistory } from "../src/league/tab-history";
-import { SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 import { themeInitHash, themeInitScript, withThemeInit } from "../scripts/theme-init-plugin.mjs";
 
@@ -68,6 +68,13 @@ describe("theme-init.js", () => {
     expect(hash).toBe(mine);
     expect(themeInitHash()).toBe(mine);
     expect(themeInitScript()).toBe(script);
+  });
+
+  it("does not take a visitor who only looked at their league for a known one", () => {
+    expect(attributes({ [FRONT_PEEK_KEY]: "me_myself" }).has("data-known")).toBe(false);
+    expect(asked).toEqual([]);
+    const both = { [FRONT_PEEK_KEY]: "me_myself", [SIGNED_IN_NOTE]: "1" };
+    expect(attributes(both).has("data-known")).toBe(true);
   });
 
   it("names the League tab about to open as the page will: the link's, else the history's", () => {

@@ -1452,6 +1452,8 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.queryByText(/^You give .*, get /)).toBeNull(); // only one side so far
     fireEvent.click(screen.getByLabelText(/Other Back/));
     expect(screen.getByText("You give Star Back, get Other Back")).toBeTruthy();
+    // The class the app bar lifts it over itself by (ui/SiteNav.tsx).
+    expect(document.querySelector(".otl-analyze-bar.otl-picking")).not.toBeNull();
     fireEvent.click(screen.getByLabelText(/Hurt Guy/));
     expect(screen.getByText("You give Star Back, get Other Back, Hurt Guy")).toBeTruthy();
   });

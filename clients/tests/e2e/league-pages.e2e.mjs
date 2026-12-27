@@ -417,6 +417,13 @@ async function phoneTradeFits(page) {
     const height = page.viewportSize()?.height ?? 0;
     if (bar === null || bar.y + bar.height > height + 1 || bar.y < 0)
         throw new Error("the Analyze trade bar is not in view");
+    // In view is not enough: the app bar at the foot of the screen is drawn over the page.
+    const covered = await page.getByRole("button", { name: "Analyze trade" }).evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const over = document.elementFromPoint(box.x + box.width / 2, box.bottom - 4);
+        return button.contains(over) ? null : (over?.closest("nav")?.className ?? "something");
+    });
+    if (covered !== null) throw new Error(`Analyze trade is under ${covered}`);
     await page.getByText(/^You give .*, get /).waitFor();
 }
 

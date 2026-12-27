@@ -17,7 +17,8 @@ import type { TextStore } from "../src/dashboard/remembered";
 import { AdviceView } from "../src/league/Waivers";
 import { LineupView } from "../src/league/Lineup";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { ESPN_CHOICE_KEY, saveChoice, type LeagueFetch } from "../src/league/load";
+import { ESPN_CHOICE_KEY, saveChoice, type LeagueFetch, type Loaded } from "../src/league/load";
+import { waitsForLineup } from "../src/league/ThisWeek";
 import { SEASON_OVER_START } from "../src/league/season-over";
 import { openTab } from "./more-tabs";
 import { MoveRow } from "../src/league/move-row";
@@ -296,21 +297,40 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     expect(rows().some((r) => r.includes("Def A"))).toBe(false);
   });
 
-  it("shows the lineup part first, and holds pickups until it can check them", async () => {
+  it("keeps the opening shapes while only the waiver moves are in, so nothing is pushed down", async () => {
     let release: () => void = () => undefined;
     const wait = new Promise<void>((resolve) => (release = resolve));
-    app(
-      fake({
-        lineup: { status: 200, body: LINEUP, wait },
-        waivers: { status: 200, body: ADVICE },
-      }),
-      platform,
-    );
-    await screen.findByText("Checking pickups against your lineup…");
+    let waivers = 0;
+    const answers = fake({
+      lineup: { status: 200, body: LINEUP, wait },
+      waivers: { status: 200, body: ADVICE },
+    });
+    const counting: LeagueFetch = (url, init) => {
+      if (url.includes("/waivers")) waivers += 1;
+      return answers(url, init);
+    };
+    const { container } = app(counting, platform);
+    await waitFor(() => expect(waivers).toBeGreaterThan(0));
+    // Time for the waiver moves to land and be drawn, if they were going to be.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText("Reading your lineup and waiver moves…")).toBeTruthy();
     expect(rows()).toHaveLength(0);
+    // Neither the jobs' card nor a heading stands where the score card will land.
+    expect(container.querySelector(".otl-weekmain")).toBeNull();
+    expect(container.querySelector(".otl-weekpage")).toBeNull();
     release();
     await waitFor(() => expect(rows()).toHaveLength(4));
-    expect(screen.queryByText("Checking pickups against your lineup…")).toBeNull();
+    expect(screen.queryByText("Reading your lineup and waiver moves…")).toBeNull();
+  });
+
+  it("says at once that the waiver moves failed, while the lineup is still on the way", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    app(fake({ lineup: { status: 200, body: LINEUP, wait }, waivers: { status: 500 } }), platform);
+    await screen.findByText("Waiver moves didn't load.");
+    expect(screen.queryByText("Reading your lineup and waiver moves…")).toBeNull();
+    release();
+    await waitFor(() => expect(rows()).toHaveLength(2));
   });
 
   it("shows the lineup at once while the waiver moves are still on the way", async () => {
@@ -1040,5 +1060,21 @@ describe("This week on a computer: the pickups beside the lineup moves (issue #1
     app(ok(LINEUP, { ...ADVICE, moves: [], streams: [] }));
     await screen.findByText("Your starters");
     expect(headings()).not.toContain("Pickups");
+  });
+});
+
+describe("waiver moves that are in before the lineup", () => {
+  const ok = (advice: object): Loaded => ({ kind: "ok", advice }) as Loaded;
+
+  it("wait for it, unless they say the team is out or are no moves at all", () => {
+    expect(waitsForLineup(ok(ADVICE))).toBe(true);
+    expect(waitsForLineup(ok({ ...ADVICE, addsOff: true }))).toBe(true);
+    // A league that is over shows its week as any other.
+    const out = { youAreOut: true, over: false, outWeek: 9 };
+    expect(waitsForLineup(ok({ ...ADVICE, guillotine: out }))).toBe(false);
+    expect(waitsForLineup(ok({ ...ADVICE, guillotine: { ...out, over: true } }))).toBe(true);
+    expect(waitsForLineup(ok({ ...ADVICE, guillotine: { ...out, youAreOut: false } }))).toBe(true);
+    for (const kind of ["needs-key", "stale", "problem"])
+      expect(waitsForLineup({ kind, message: "x" } as unknown as Loaded)).toBe(false);
   });
 });

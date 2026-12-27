@@ -16,7 +16,7 @@ export const BOARD_CSS = `
 .otb-count { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 6px 0 0 !important; }
 .otb-tier { --tier: var(--ot-accent-mark); margin-top: var(--ot-space-6); }
 /* On a phone a tier off the screen is not laid out or painted until it is scrolled near (257 rows froze a phone for over a second after the list showed). Its height is worked out from its rows meanwhile, so the scroll bar and a jump to a tier land where they should. What is drawn of it is cut at its padding, so the padding holds the rows' shadows and the margins take it back. Not on wider screens: they have the speed, and there it would change how letters are smoothed. */
-@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(34px + var(--n, 8) * 82px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } }
+@media (max-width: 759.98px) { .otb-tier { content-visibility: auto; contain-intrinsic-block-size: auto calc(34px + var(--n, 8) * 82px); padding: 2px 12px 22px; margin: calc(var(--ot-space-6) - 2px) -12px -22px; } [data-jumped] > .otb-tier { content-visibility: visible; } }
 .otb-tier-2, .otb-strip-tier.otb-tier-2 { --tier: color-mix(in srgb, var(--ot-accent-mark) 86%, var(--ot-other)); } .otb-tier-3, .otb-strip-tier.otb-tier-3 { --tier: color-mix(in srgb, var(--ot-accent-mark) 72%, var(--ot-other)); } .otb-tier-4, .otb-strip-tier.otb-tier-4 { --tier: color-mix(in srgb, var(--ot-accent-mark) 58%, var(--ot-other)); }
 .otb-tier-5, .otb-strip-tier.otb-tier-5 { --tier: color-mix(in srgb, var(--ot-accent-mark) 44%, var(--ot-other)); } .otb-tier-6, .otb-strip-tier.otb-tier-6 { --tier: color-mix(in srgb, var(--ot-accent-mark) 30%, var(--ot-other)); } .otb-tier-7, .otb-strip-tier.otb-tier-7 { --tier: color-mix(in srgb, var(--ot-accent-mark) 16%, var(--ot-other)); } .otb-tier-8, .otb-strip-tier.otb-tier-8 { --tier: var(--ot-other); }
 .otb-tier-out { --tier: var(--ot-muted); }
@@ -118,5 +118,19 @@ export const BOARD_CSS = `
 /* Large text on a phone, or in two columns: the value under the player, not over his pick. */
 .otb-rows { container-type: inline-size; }
 @container (max-width: 14em) or ((min-width: 700px) and (max-width: 30em)) { .otb-row.otb-row { grid-template-columns: minmax(18px, max-content) auto minmax(0, 1fr) 34px; gap: 4px 6px; } .otb-row > .otb-val { grid-area: 2 / 3; justify-self: start; min-width: 50px; text-align: left; } .otb-row > .otb-edit { grid-area: 1 / 4; } .otb-meta { margin-right: 0; } }
+.otb-row .otc-star { width: 44px; height: 44px; border-radius: var(--ot-radius-md); color: var(--ot-muted); }
+.otb-row .otc-star[aria-pressed="true"] { color: var(--ot-accent-text); } .otb-row .otc-star[data-failed="true"] { color: var(--ot-bad); }
+.otb-row .otc-star:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otb-row .otc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* A phone, or two columns on a tablet: the star has the pencil's column, and the note is written from the player view. */
+@media (max-width: 999.98px) { .otb-row .otb-edit { display: none; } }
+@media (max-width: 700px) { .otb-row .otc-star { margin: 0 0 0 -10px; } }
+/* With the room, both: the star first, in one more column. */
+@media (min-width: 1000px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 76px 44px 44px; } .otb-tier-top .otb-row { grid-template-columns: 30px auto minmax(0, 1fr) 96px 44px 44px; } }
+/* Narrower rows (two columns on a small laptop, three on a wide screen): closer columns, so no row grows taller for the second button. */
+@media (min-width: 1000px) and (max-width: 1099.98px), (min-width: 1600px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 56px 36px 36px; gap: 0 6px; } .otb-tier-top .otb-row { grid-template-columns: 30px auto minmax(0, 1fr) 72px 36px 36px; gap: 0 8px; } .otb-row .otc-star, .otb-row .otb-edit { width: 36px; } }
+@container (max-width: 14em) or ((min-width: 700px) and (max-width: 30em)) { .otb-row > .otc-star { grid-area: 1 / 4; } }
+@media (min-width: 1000px) { @container (max-width: 30em) { .otb-row.otb-row { grid-template-columns: minmax(18px, max-content) auto minmax(0, 1fr) 44px 34px; } .otb-row > .otb-val { grid-area: 2 / 3; } .otb-row > .otb-edit { grid-area: 1 / 5; } } }
+@media (forced-colors: active) { .otb-row .otc-star[aria-pressed="true"] { color: Highlight; } }
 @media (forced-colors: active) { .otb-bar { border: 1px solid; } .otb-bar i, .otb-strip-bars i { forced-color-adjust: none; background: CanvasText; } }
 `;

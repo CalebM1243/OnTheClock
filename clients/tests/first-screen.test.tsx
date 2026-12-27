@@ -183,6 +183,10 @@ describe("the early script's place", () => {
     expect(nextPages(bundle)).toEqual({
       league: ["assets/league-1.js", "assets/a-1.js", "assets/more-1.js", "assets/b-1.js"],
       main: ["assets/main-1.js", "assets/boot-1.js"],
+      // The bar's other three pages: nothing of them is in this small build.
+      board: [],
+      stats: [],
+      account: [],
     });
   });
 });

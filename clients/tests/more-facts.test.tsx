@@ -52,6 +52,8 @@ const odds = (more: Partial<PlayoffOdds>): PlayoffOdds => ({
   regularWeeks: 14,
   swings: [],
   teamNames: {},
+  ahead: [],
+  medianGame: false,
   teams: [{ team: 3, playoffs: [0.5, 0.72, 0.8], title: [0.1, 0.1, 0.2] }],
   weeks: [1, 2, 3],
   ...more,
