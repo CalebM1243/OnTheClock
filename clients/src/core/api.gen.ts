@@ -728,6 +728,26 @@ export interface FramesApplied {
   readonly picks: number;
 }
 
+export interface FreePlayerOut {
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly ahead: number;
+  readonly clearsFloor: boolean | null;
+  readonly drop: WaiverPlayer | null;
+  readonly gain: number | null;
+  readonly player: WaiverPlayer;
+  readonly thisWeek: number;
+  readonly toIr: WaiverPlayer | null;
+}
+
+export interface FreePlayersAnswer {
+  readonly players: readonly FreePlayerOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K" | "DEF" | null;
+  readonly positions: readonly ("QB" | "RB" | "WR" | "TE" | "K" | "DEF")[];
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 export interface GameOut {
   readonly margin: number;
   readonly pointsA: number;
