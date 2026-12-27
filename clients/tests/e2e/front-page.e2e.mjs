@@ -120,6 +120,18 @@ async function playSleeper(target) {
     );
 }
 
+/** Waits until the page has asked for nothing for half a second, so what the league's own
+ * drawing still loads is not counted against whatever is tapped next. */
+async function quiet({ page, requests }) {
+    const end = Date.now() + WAIT;
+    let seen = -1;
+    while (seen !== requests.length) {
+        if (Date.now() > end) throw new Error("e2e: the page never stopped asking for things");
+        seen = requests.length;
+        await page.waitForTimeout(500);
+    }
+}
+
 async function seeYourLeague(run) {
     const { page, url } = run;
     await playSleeper(page);
@@ -165,6 +177,7 @@ async function seeYourLeague(run) {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.getByRole("button", { name: "See my league" }).tap();
     await page.getByText("1st of 4").waitFor();
+    await quiet(run);
     const beforeShare = run.requests.length;
     await page.getByRole("button", { name: "Share with your league" }).tap();
     await page.getByText(/^Link copied\./).waitFor();
@@ -173,7 +186,7 @@ async function seeYourLeague(run) {
         (await page.evaluate(() => globalThis.navigator.clipboard.readText())) === link &&
             page.url() === link &&
             run.requests.length === beforeShare,
-        "Share copies a link to this league and asks nobody",
+        `Share copies a link to this league and asks nobody (${run.requests.slice(beforeShare).join(" ")})`,
     );
     await page.reload();
     await page.getByText("1st of 4").waitFor();
