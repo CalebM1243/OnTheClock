@@ -184,6 +184,8 @@ describe("looking a player up", () => {
   it.each([
     reply(503, { detail: "Sleeper isn't answering right now." }),
     reply(404, { detail: "League not found" }),
+    // The account has too many calculations waiting (issue #1926).
+    reply(429, { detail: "Your other leagues are still being worked out. Try again in a minute." }),
     reply(200, {}),
   ])("offers Try again after a failed read, keeping the name (%o)", async (failed) => {
     const view = card([failed, reply(200, one())]);
@@ -254,6 +256,22 @@ describe("a name from site search", () => {
     expect(view.field.value).toBe("brown");
     expect(view.asked.length).toBe(1);
     expect(view.getAllByRole("listitem").length).toBe(2);
+  });
+
+  it("brings the card onto the screen again once the answer is there", async () => {
+    const shown: string[] = [];
+    const had = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.querySelector("ul") === null ? "asking" : "answered");
+    };
+    try {
+      wishFind("brown");
+      card([several(choice("A.J. Brown", "PHI"), choice("Amon-Ra St. Brown", "DET"))]);
+      await settled();
+      expect(shown.at(-1)).toBe("answered");
+    } finally {
+      Element.prototype.scrollIntoView = had;
+    }
   });
 
   it("stops listening when the card goes", async () => {

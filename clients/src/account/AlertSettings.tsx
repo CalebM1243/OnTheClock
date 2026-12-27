@@ -6,7 +6,7 @@
  * Every change is followed by a read, so the card shows what the server really holds.
  */
 import type { JSX } from "preact";
-import { useEffect, useId, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { AlertsOut, WatchedOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
@@ -14,17 +14,21 @@ import type { LeagueFetch } from "../league/load";
 import { siteName } from "../league/platform-link";
 import {
   allBody,
+  ARRIVED,
   blockedText,
   FAILED,
   loadAlerts,
   LOST,
+  NOT_ARRIVED,
   phoneKept,
   pushBrowser,
   SAVED,
   sendAlerts,
   TEST_SENT,
+  watchTest,
   type Device,
   type PushBrowser,
+  type TestWatch,
 } from "../league/phone-alerts";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { SLEEPER_USER_KEY } from "../site/league-link";
@@ -124,12 +128,20 @@ function useSettings(props: AlertSettingsProps) {
 
   const send = (path: Parameters<typeof sendAlerts>[3], body: object) =>
     sendAlerts(fetch, serverUrl, token, path, body);
+  const watching = useRef<TestWatch | null>(null);
+  // Leaving the card ends the wait for a test alert.
+  useLayoutEffect(() => () => watching.current?.stop(), []);
 
   /** One change: `work` says why it failed (or `null`), then the server is read again. */
   const change = (
     work: () => Promise<string | null>,
-    { done = SAVED, box }: { done?: string; box?: { key: string; on: boolean } } = {},
+    {
+      done = SAVED,
+      box,
+      after,
+    }: { done?: string; box?: { key: string; on: boolean }; after?: () => void } = {},
   ): void => {
+    watching.current?.stop();
     setBusy(true);
     setNote(null);
     setPressed(box ?? null);
@@ -139,18 +151,39 @@ function useSettings(props: AlertSettingsProps) {
       if (found !== null) setView(found);
       if (problem === LOST) setNote(found === null ? UNSURE_SAVED : null);
       else setNote(problem ?? done);
-      if (problem === null) props.onChange?.();
+      if (problem === null) {
+        props.onChange?.();
+        after?.();
+      }
     })().finally(() => {
       setBusy(false);
       setPressed(null);
     });
+  };
+  const test = (device: Device): void => {
+    let watch: TestWatch | null = null;
+    change(
+      () => {
+        // Listening first: the alert can get here before the server's answer does.
+        watch = watching.current = watchTest(browser);
+        return send("test", { endpoint: device.endpoint }).then((problem) => {
+          if (problem !== null) watch?.stop();
+          return problem;
+        });
+      },
+      {
+        done: TEST_SENT,
+        // After "Sent", so that it has the last word.
+        after: () => void watch?.arrived().then((got) => setNote(got ? ARRIVED : NOT_ARRIVED)),
+      },
+    );
   };
   const retry = (): void => {
     setView("loading");
     setNote(null);
     setAttempt((n) => n + 1);
   };
-  return { view, note, busy, pressed, send, change, retry };
+  return { view, note, busy, pressed, send, change, test, retry };
 }
 
 type Settings = ReturnType<typeof useSettings>;
@@ -299,7 +332,7 @@ function ThisPhone(props: {
   readonly view: View;
 }): JSX.Element {
   const { page, settings, view } = props;
-  const { busy, change, send } = settings;
+  const { busy, test } = settings;
   const { device, status } = view;
   const elsewhere = status.devices - (device === null ? 0 : 1);
   const { turnOn, turnOff, everywhere } = phoneActions(page, settings, view);
@@ -309,12 +342,7 @@ function ThisPhone(props: {
       <p class="ota-alert-actions">
         {device !== null && (
           <>
-            <Button
-              busy={busy}
-              onPress={() =>
-                change(() => send("test", { endpoint: device.endpoint }), { done: TEST_SENT })
-              }
-            >
+            <Button busy={busy} onPress={() => test(device)}>
               Send a test alert
             </Button>
             <Button busy={busy} onPress={() => turnOff(device)}>

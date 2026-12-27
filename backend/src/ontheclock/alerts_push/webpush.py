@@ -43,6 +43,10 @@ SEND_SECONDS = 5.0
 RECORD_SIZE = 4096
 MAX_PAYLOAD = 3000
 """Push services take about 4 KB; a notification is a few hundred bytes."""
+DECLARATIVE = 8030
+"""What marks a message a browser can show by itself (W3C Push API, "declarative")."""
+_KEPT = ("url", "until", "thread", "replaces")
+"""What our worker needs from a message it is only given as a notification."""
 TOKEN_SECONDS = 12 * 3600
 """How long a signature is good for (RFC 8292 allows a day)."""
 _PATH = re.compile(r"[!-~]*")
@@ -117,6 +121,34 @@ class Subscription:
         if len(unb64(auth)) != 16:
             raise PushError("the browser's secret has the wrong length")
         return cls(endpoint, p256dh, auth)
+
+
+def declared(payload: bytes, origin: str | None) -> bytes:
+    """``payload`` with the standard form beside its own fields, which Safari (iOS 18.4
+    on) can show, and open, even when our service worker is gone. It goes unchanged when
+    our https ``origin`` isn't known, when it lacks a title or a page of ours to open, or
+    when saying the text twice would make it too long: text is never cut."""
+    if origin is None or not origin.startswith("https://"):
+        return payload
+    try:
+        message = json.loads(payload)
+    except ValueError:
+        return payload
+    if not isinstance(message, dict):
+        return payload
+    title, url = message.get("title"), message.get("url")
+    if not title or not isinstance(url, str) or not url.startswith("/") or url.startswith("//"):
+        return payload
+    notification = {
+        "title": title,
+        "body": message.get("body", ""),
+        "tag": message.get("tag", ""),
+        "navigate": origin + url,
+        "data": {name: message[name] for name in _KEPT if name in message},
+    }
+    both = {**message, "web_push": DECLARATIVE, "mutable": True, "notification": notification}
+    whole = json.dumps(both, ensure_ascii=False, separators=(",", ":")).encode()
+    return whole if len(whole) <= MAX_PAYLOAD else payload
 
 
 def _expand(secret: bytes, salt: bytes, info: bytes, length: int) -> bytes:
@@ -200,21 +232,25 @@ class Sender:
         *,
         client: httpx.AsyncClient,
         clock: Callable[[], float] = time.time,
+        origin: str | None = None,
     ) -> None:
         """``subject``: who sends, an https or mailto address (push services require
-        one). ``client`` must not follow redirects."""
+        one). ``client`` must not follow redirects. ``origin``: the https address of
+        this server, which the standard form of a message needs (:func:`declared`)."""
         self.key = key
         self._subject = subject
         self._client = client
         self._clock = clock
+        self._origin = origin
 
     async def send(self, subscription: Subscription, payload: bytes, *, ttl: int) -> Delivery:
-        """``ttl``: seconds the push service may hold it for a phone that is off."""
+        """``ttl``: seconds the push service may hold it for a phone that is off. Every
+        message leaves through here, so each gets the standard form too."""
         # Checked again here: nothing read from a file is sent anywhere else.
         if not allowed_endpoint(subscription.endpoint):
             return Delivery.GONE
         try:
-            body = encrypt(payload, subscription)
+            body = encrypt(declared(payload, self._origin), subscription)
             headers = {
                 "Authorization": self.key.authorization(
                     subscription.endpoint, self._subject, self._clock()

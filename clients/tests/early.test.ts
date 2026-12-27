@@ -3,14 +3,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { askEarly, EARLY_MS, fetchEarly, forgetEarly } from "../src/core/early";
+import { files, nextPages } from "../scripts/early-start-plugin.mjs";
 import {
   fetchNext,
   firstPaths,
   hasRoom,
+  NEXT,
   openingPart,
   prepareNext,
   QUIET_MS,
 } from "../src/site/early-start";
+import { SITE_ACCOUNT, SITE_PAGES } from "../src/ui/SiteNav";
 import { startEarly } from "../src/site/early-start";
 
 const HERE = "https://app.example";
@@ -190,16 +193,20 @@ describe("the next page's code", () => {
     expect(hasRoom({ effectiveType: "4g", saveData: true })).toBe(false);
   });
 
-  it("is fetched one file at a time, each once, and stops at the first failure", async () => {
-    const files = { league: ["assets/a.js", "assets/b.js"], main: ["assets/b.js", "assets/c.js"] };
+  const PAGES = ["/app/league/", "/app/", "/app/board/", "/app/stats/", "/app/account/"];
+
+  function serve(files: Record<string, readonly string[]>): void {
     sent.mockImplementation((url) =>
-      url.endsWith("next.json")
-        ? Promise.resolve(new Response(JSON.stringify(files)))
-        : Promise.resolve(new Response("")),
+      Promise.resolve(new Response(url.endsWith("next.json") ? JSON.stringify(files) : "")),
     );
+  }
+
+  it("is fetched one file at a time, each once, and stops at the first failure", async () => {
+    serve({ league: ["assets/a.js", "assets/b.js"], main: ["assets/b.js", "assets/c.js"] });
     await fetchNext("/app/", sent as unknown as typeof fetch);
     expect(asked()).toEqual([
       "/app/next.json",
+      ...PAGES,
       "/app/assets/a.js",
       "/app/assets/b.js",
       "/app/assets/c.js",
@@ -208,6 +215,88 @@ describe("the next page's code", () => {
     sent.mockRejectedValue(new Error("offline"));
     await expect(fetchNext("/app/", sent as unknown as typeof fetch)).resolves.toBeUndefined();
     expect(asked()).toHaveLength(1);
+  });
+
+  it("is the bar's five places and no other, the page a person is on left out", async () => {
+    const bar = [...SITE_PAGES.slice(0, 4).map((section) => section.href), SITE_ACCOUNT.href];
+    expect([...PAGES].sort()).toEqual([...bar].sort());
+    expect(NEXT.map(([address]) => `/app/${address}`)).toEqual(PAGES);
+    for (const here of PAGES) {
+      sent.mockClear();
+      serve({});
+      await fetchNext("/app/", sent as unknown as typeof fetch, here);
+      expect(asked()).toEqual(["/app/next.json", ...PAGES.filter((page) => page !== here)]);
+    }
+    // A page that isn't on the bar (Practice, Keepers) fetches all five.
+    sent.mockClear();
+    await fetchNext("/app/", sent as unknown as typeof fetch, "/app/keepers/");
+    expect(asked()).toEqual(["/app/next.json", ...PAGES]);
+  });
+
+  it("asks for a page the browser's ordinary way, and for code only if it has none", async () => {
+    serve({ board: ["assets/board.js"], stats: ["assets/stats.js"], account: ["assets/acc.js"] });
+    await fetchNext("/app/", sent as unknown as typeof fetch, "/app/league/");
+    const how = new Map(sent.mock.calls.map(([url, init]) => [url, init]));
+    // A fresh copy answers without the server; an old one is asked for again.
+    expect(how.get("/app/board/")).toEqual({ priority: "low" });
+    expect(how.get("/app/")).toEqual({ priority: "low" });
+    for (const file of ["board", "stats", "acc"])
+      expect(how.get(`/app/assets/${file}.js`)).toEqual({ priority: "low", cache: "force-cache" });
+    // The pages come before any code: they are small and each saves a round trip.
+    expect(asked().indexOf("/app/account/")).toBeLessThan(asked().indexOf("/app/assets/board.js"));
+  });
+
+  it("fetches no code after a page that could not be reached", async () => {
+    sent.mockImplementation((url) =>
+      url.endsWith("next.json")
+        ? Promise.resolve(new Response(JSON.stringify({ league: ["assets/a.js"] })))
+        : url.endsWith("/board/")
+          ? Promise.reject(new Error("offline"))
+          : Promise.resolve(new Response("")),
+    );
+    await expect(
+      fetchNext("/app/", sent as unknown as typeof fetch, "/app/stats/"),
+    ).resolves.toBeUndefined();
+    expect(asked()).toEqual(["/app/next.json", "/app/league/", "/app/", "/app/board/"]);
+    sent.mockReset();
+    sent.mockResolvedValue(new Response("", { status: 503 }));
+    await fetchNext("/app/", sent as unknown as typeof fetch);
+    expect(asked()).toEqual(["/app/next.json"]);
+  });
+
+  it("lists each bar page's files, parts only for This week and the draft page", () => {
+    const chunk = (name: string, imports: string[] = [], dynamicImports: string[] = []) => ({
+      type: "chunk",
+      name,
+      fileName: `assets/${name}-1.js`,
+      imports,
+      dynamicImports,
+    });
+    const bundle = Object.fromEntries(
+      [
+        chunk("league", ["assets/shared-1.js"], ["assets/Lineup-1.js", "assets/sheets-1.js"]),
+        chunk("main", ["assets/shared-1.js"], ["assets/live-part-1.js", "assets/FrontPage-1.js"]),
+        chunk("board", ["assets/shared-1.js"], ["assets/compare-1.js"]),
+        chunk("stats", ["assets/chart-1.js"]),
+        chunk("account"),
+        chunk("guide"),
+        ...["shared", "Lineup", "sheets", "live-part", "FrontPage", "compare", "chart"].map(
+          (name) => chunk(name),
+        ),
+      ].map((one) => [one.fileName, one]),
+    );
+    const pages = nextPages(bundle);
+    expect(Object.keys(pages)).toEqual(NEXT.map(([, name]) => name));
+    expect(pages.league).toEqual([
+      "assets/league-1.js",
+      "assets/shared-1.js",
+      "assets/Lineup-1.js",
+    ]);
+    expect(pages.main).toEqual(["assets/main-1.js", "assets/shared-1.js", "assets/live-part-1.js"]);
+    expect(pages.board).toEqual(["assets/board-1.js", "assets/shared-1.js"]);
+    expect(pages.stats).toEqual(["assets/stats-1.js", "assets/chart-1.js"]);
+    expect(pages.account).toEqual(["assets/account-1.js"]);
+    expect(files(bundle, "nothing")).toEqual([]);
   });
 
   function visit(at: { known: boolean; pathname?: string; draftId?: string | null }): void {

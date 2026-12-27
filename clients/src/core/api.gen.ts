@@ -1418,6 +1418,13 @@ export interface NoteOut {
   readonly updatedAt: string;
 }
 
+export interface OddsGameOut {
+  readonly chance: number;
+  readonly opponent: number;
+  readonly team: number;
+  readonly week: number;
+}
+
 export interface OddsSwingOut {
   readonly change: number;
   readonly team: number;
@@ -1660,8 +1667,10 @@ export interface PlayerView {
 }
 
 export interface PlayoffOdds {
+  readonly ahead: readonly OddsGameOut[];
   readonly bracket: BracketOut | null;
   readonly inSeason: boolean;
+  readonly medianGame: boolean;
   readonly mine: number | null;
   readonly playoffTeams: number;
   readonly readAt: string;

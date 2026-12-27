@@ -19,6 +19,7 @@ const phone = (over: Partial<PushBrowser> = {}): PushBrowser => ({
   blocked: () => false,
   current: () => Promise.resolve(null),
   subscribe: () => Promise.resolve(device),
+  onTestArrived: () => () => undefined,
   unsubscribe: () => Promise.resolve(),
   ...over,
 });

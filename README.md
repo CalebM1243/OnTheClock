@@ -1,4 +1,4 @@
-# OnTheClock
+# Handcuff
 
 A live fantasy football draft assistant for **Sleeper** and **ESPN**. When you're on
 the clock it tells you who is likely to still be there at your next pick, and who to

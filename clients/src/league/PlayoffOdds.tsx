@@ -6,6 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
+import { GamesLeft } from "./GamesLeft";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -146,6 +147,7 @@ function OddsView(props: {
         <ShareChance odds={odds} team={subjectOf(odds, picked)} />
       </section>
       <div class="otl-col">
+        <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
         <section class="ots-card" aria-labelledby="otl-oddsline-title">
           <div class="otl-headline">
             <h2 id="otl-oddsline-title">
@@ -189,6 +191,11 @@ function MetricSwitch(props: {
       ))}
     </div>
   );
+}
+
+/** Whose games are listed: the team tapped in the list below, else your own. */
+function chosenTeam(odds: Odds, picked: number | null): number | null {
+  return odds.teams.some((t) => t.team === picked) ? picked : subjectOf(odds, null);
 }
 
 /** The chance behind the big text, from 0 to 1, for its bar; null when there is none to

@@ -18,9 +18,14 @@ import numpy as np
 from ontheclock.backtest.season import seeds
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
-from ontheclock.playoffodds.weekly import SIMULATIONS, SeasonGames, odds_after
+from ontheclock.playoffodds.weekly import (
+    SIMULATIONS,
+    SeasonGames,
+    chances_ahead,
+    odds_after,
+)
 
-__all__ = ["Calibration", "calibrate", "made_playoffs"]
+__all__ = ["Calibration", "calibrate", "calibrate_games", "made_playoffs"]
 
 BINS = (0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.0000001)
 
@@ -94,4 +99,26 @@ def calibrate(seasons: Iterable[LeagueSeason], *, sims: int = SIMULATIONS) -> Ca
         for week in range(1, games.fmt.regular_weeks):
             for team, odds in enumerate(odds_after(games, week, sims=sims)):
                 result.add(week, odds.playoffs, outcome[team], share)
+    return result
+
+
+def calibrate_games(seasons: Iterable[LeagueSeason]) -> Calibration:
+    """Score :func:`~ontheclock.playoffodds.weekly.chances_ahead` against who won: every
+    later regular-season game, from both sides, after each week. The naive guess is a coin.
+    Ties, and seasons that are not complete or can't be read, are skipped."""
+    result = Calibration()
+    for season in seasons:
+        try:
+            games, done, _ = games_of(season)
+        except NotASeasonError:
+            continue
+        if done < games.fmt.regular_weeks:
+            continue
+        result.seasons += 1
+        for week in range(1, games.fmt.regular_weeks):
+            for game in chances_ahead(games, week):
+                mine = games.points[game.team, game.week - 1]
+                theirs = games.points[game.opponent, game.week - 1]
+                if mine != theirs:
+                    result.add(week, game.chance, bool(mine > theirs), 0.5)
     return result

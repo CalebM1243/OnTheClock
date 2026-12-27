@@ -126,6 +126,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         # The broken-page test holds the server's error types to the clients'.
         + re.escape("clients/src/core/reports.ts")
         + "|"
+        # tests/espn_e2e_league.py writes the made-up ESPN league's answers there.
+        + re.escape("clients/tests/e2e/espn-league.json")
+        + "|"
         # The live Sunday load test reads at the page's own pace.
         + r"clients/src/league/(live-pace\.ts|keep-current\.tsx)",
     ),

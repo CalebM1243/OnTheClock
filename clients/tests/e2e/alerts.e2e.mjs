@@ -216,6 +216,18 @@ async function main() {
             asked.some((a) => a.route === "/leagues" && a.body.on === true),
             "the league is switched on",
         );
+        // The server's test alert, delivered as the push service would: the page hears of it.
+        await devtools.send("ServiceWorker.deliverPushMessage", {
+            origin,
+            registrationId,
+            data: JSON.stringify({ title: "Test", body: "Test", tag: "test" }),
+        });
+        await page.getByText("It arrived.").waitFor();
+        check(true, "the page says the test alert arrived");
+        await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration("../");
+            for (const note of await registration.getNotifications()) note.close();
+        });
         if (SHOTS) {
             await page.locator(".otl-alerts").screenshot({ path: join(SHOTS, "alerts-on.png") });
         }

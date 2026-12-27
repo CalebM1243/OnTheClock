@@ -19,6 +19,12 @@ export interface WhatsNew {
 /** Newest first. */
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
+    date: "2026-12-27",
+    title: "See the games you have left",
+    text: "Playoff odds lists who you still play, with your chance in each.",
+    href: "/app/league/#odds",
+  },
+  {
     date: "2026-12-26",
     title: "Both lineups side by side",
     text: "See your team and your opponent's, spot by spot, from the Lineup tab.",

@@ -17,6 +17,7 @@ import {
   shareLink,
   sizeText,
   ZIP_NAME,
+  DOWNLOAD_NAME,
   type ExtensionInfo,
   type InfoFetch,
   type ShareDeps,
@@ -127,7 +128,7 @@ export function GetExtensionApp(props: GetExtensionProps): JSX.Element {
               data-wrap="true"
               data-kind={props.phone || props.chrome === true ? undefined : "primary"}
               href={`./${ZIP_NAME}`}
-              download
+              download={DOWNLOAD_NAME}
             >
               Download the extension
             </a>

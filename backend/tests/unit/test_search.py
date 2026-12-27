@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.api.search import NOINDEX, PAGES, PREVIEWED, SearchListing, with_address
+from ontheclock.api.web import PAGE_CACHE
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
@@ -204,7 +205,8 @@ def test_an_unchanged_page_is_not_sent_twice(dashboard: Path) -> None:
     assert "X-Robots-Tag" not in again.headers
     assert head.status_code == 200
     assert head.content == b""
-    assert first.headers["Cache-Control"] == "no-cache"
+    # A browser told "unchanged" keeps its copy for the same time again.
+    assert first.headers["Cache-Control"] == again.headers["Cache-Control"] == PAGE_CACHE
 
 
 def test_the_bare_address_moves_for_good_only_once_listed(dashboard: Path) -> None:

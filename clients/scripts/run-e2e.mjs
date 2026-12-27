@@ -1,6 +1,6 @@
 // Runs the browser checks (tests/e2e/*.e2e.mjs) of one part: `node scripts/run-e2e.mjs <part>`.
-// A new check needs only its file: it joins "rest" by itself. a11y and league-pages are
-// parts of their own (they are the two long ones), and the slowest of the others are "slow";
+// A new check needs only its file: it joins "rest" by itself. a11y and the League pages'
+// two (league-pages, espn-league) are parts of their own (they are the long ones), and the slowest of the others are "slow";
 // everything else is "rest". When "rest" nears its limit in CI (clients.yml), move its slowest
 // files to "slow".
 //
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 export const OWN_PARTS = {
     a11y: ["a11y.e2e.mjs"],
-    league: ["league-pages.e2e.mjs"],
+    league: ["league-pages.e2e.mjs", "espn-league.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         "boot-guard.e2e.mjs",
@@ -46,6 +46,9 @@ export const WEBKIT_FILES = [
     "site-frame.e2e.mjs",
     "turned.e2e.mjs",
     "sheets-by-touch.e2e.mjs",
+    // Whether Safari's engine draws a bar page from the copy fetched ahead.
+    "bar-ahead.e2e.mjs",
+    "prep-list.e2e.mjs",
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
