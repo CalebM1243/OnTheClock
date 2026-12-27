@@ -1,5 +1,6 @@
 /** The Playoff odds tab: weekly playoff and title chances of the Sleeper league chosen
  * on the Waivers tab, or of the ESPN league the extension last sent. */
+import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub";
 import type { JSX } from "preact";
 
@@ -32,5 +33,5 @@ function OddsPanel(props: TabProps): JSX.Element {
 export const oddsTab: LeagueTab = {
   ...MORE.odds,
   panel: (props) => <OddsPanel {...props} />,
-  css: `${ODDS_CSS}${SCRUB_CSS}`,
+  css: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}`,
 };

@@ -502,6 +502,15 @@ async function playoffsProblems(page, device, extremes) {
         out.push("odds playoffs: the big number breaks across lines");
     if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
         out.push("odds playoffs: the big number does not say it is the title chance");
+    const shown = await page.locator(".otl-br-round:not(.ot-sr)").count();
+    if (shown !== (device.viewport.width < 900 ? 1 : 3))
+        out.push(`odds playoffs: ${shown} bracket rounds are drawn`);
+    if (
+        !(await page
+            .locator(".otl-br-round:not(.ot-sr) .otl-br-game[data-mine] .otl-br-you")
+            .count())
+    )
+        out.push("odds playoffs: your game is not marked on the bracket");
     if ((await page.locator(".otl-bk-row").count()) !== 4)
         out.push("odds playoffs: the teams still in are not listed");
     if (!(await page.locator(".otl-bk-out").textContent())?.includes("out in the quarterfinals"))

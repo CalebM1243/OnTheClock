@@ -5,6 +5,8 @@
   moved. The format comes as plain choices: no league id or name is ever sent.
 * ``GET/PUT/DELETE /api/v1/board/notes``: the caller's own tags and notes on players,
   kept per account (the live panel shows them as badges).
+* ``GET/PUT /api/v1/board/notes/order``: the order the caller put their list in. It is
+  only ever a view: no value, tier or advice reads it.
 """
 
 from __future__ import annotations
@@ -22,7 +24,13 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
-from ontheclock.board.notes import MAX_NOTE, TAGS, NoteLimitError, NoteStore
+from ontheclock.board.notes import (
+    MAX_NOTE,
+    MAX_NOTES_PER_ACCOUNT,
+    TAGS,
+    NoteLimitError,
+    NoteStore,
+)
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.live import rookie_keys
@@ -42,7 +50,8 @@ router = APIRouter(
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
 
-PlayerId = Annotated[str, Path(pattern=r"^sleeper:[A-Za-z0-9_]{1,40}$")]
+PLAYER_ID_PATTERN = r"^sleeper:[A-Za-z0-9_]{1,40}$"
+PlayerId = Annotated[str, Path(pattern=PLAYER_ID_PATTERN)]
 PPR = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 Tag = Literal["target", "avoid", "sleeper", "watch"]
 assert set(TAGS) == {"target", "avoid", "sleeper", "watch"}  # noqa: S101
@@ -106,6 +115,12 @@ class NoteOut(DomainModel):
 class NoteIn(DomainModel):
     tag: Tag | None = None
     note: str = Field(default="", max_length=MAX_NOTE)
+
+
+class ListOrder(DomainModel):
+    players: list[Annotated[str, Field(pattern=PLAYER_ID_PATTERN)]] = Field(
+        max_length=MAX_NOTES_PER_ACCOUNT
+    )
 
 
 def get_history(request: Request) -> AdpHistory:
@@ -260,6 +275,27 @@ async def list_notes(
     """The caller's own notes, newest first."""
     notes = await asyncio.to_thread(store.all, _caller_key(request))
     return [_out(n) for n in notes]
+
+
+# Before the routes with a player's id in their path.
+@router.get("/notes/order", response_model=ListOrder)
+async def get_order(request: Request, store: Annotated[NoteStore, Depends(get_notes)]) -> ListOrder:
+    """The order of the caller's list; empty when none was set."""
+    return ListOrder(players=await asyncio.to_thread(store.order, _caller_key(request)))
+
+
+@router.put("/notes/order", response_model=ListOrder)
+async def put_order(
+    request: Request, body: ListOrder, store: Annotated[NoteStore, Depends(get_notes)]
+) -> ListOrder:
+    """Replace the order of the caller's list."""
+    try:
+        players = await asyncio.to_thread(store.set_order, _caller_key(request), body.players)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # A request let in just before the account was deleted must not leave an order.
+    await forget_if_deleted(request.app, _caller_account(request))
+    return ListOrder(players=players)
 
 
 @router.put("/notes/{player_id}", response_model=NoteOut | None)

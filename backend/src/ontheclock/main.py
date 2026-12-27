@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import secrets
@@ -14,7 +15,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -136,6 +137,7 @@ from ontheclock.damaged import (
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
+from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
 from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
@@ -691,6 +693,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    app.state.value_history = ValueHistory(
+        None if beside is None else beside.with_name(VALUES_FILE)
+    )
     followed_store = app.state.followed = _open_followed(app, beside, key)
     try:
         yield
@@ -700,6 +705,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
+        app.state.value_history = None
         notes.close()
         offers.close()
 
@@ -2634,11 +2640,22 @@ def _advice_parts(
         None
         if projections is None
         else asyncio.create_task(
-            AdpSnapshotLoop(advice, lambda: getattr(app.state, "adp_history", None)).run(),
+            AdpSnapshotLoop(
+                advice,
+                lambda: getattr(app.state, "adp_history", None),
+                dynasty=functools.partial(_keep_dynasty_values, app, projections),
+            ).run(),
             name="adp-snapshots",
         )
     )
     return advice, reports
+
+
+async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today: date) -> None:
+    """The day's dynasty values, beside the ADP copy (:mod:`ontheclock.dynasty.value_history`)."""
+    history: ValueHistory | None = getattr(app.state, "value_history", None)
+    if history is not None:
+        await keep_today(history, projections, today)
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
