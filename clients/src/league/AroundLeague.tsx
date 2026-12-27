@@ -1,12 +1,14 @@
-/** This week's other scores, in a closed card under the jobs (issue #1428), with who is
- * likelier to win each game still open; before the first kickoff, the forecasts alone. They came with the lineup, so opening it asks for
- * nothing. */
+/** This week's other scores (issues #1428 and #1962), with who is likelier to win each game
+ * still open; before the first kickoff, the forecasts alone. On a phone a row of score cards
+ * after the starters (ScoreStrip.tsx), on a computer the full list, open. They came with the
+ * lineup, so showing them asks for nothing. */
 import type { JSX } from "preact";
 
 import type { AroundOut, LeagueGameOut, TeamScoreOut } from "../core/api.gen";
-import { percent } from "../core/format";
+import { callOf, leftText, score, winnerOf } from "./around-words";
 import { ageText } from "./load";
 import { GameRows } from "./GameRows";
+import { ScoreStrip, tilesOf } from "./ScoreStrip";
 import { Figure, TeamRow } from "./TeamRow";
 
 export const AROUND_CSS = `
@@ -18,39 +20,6 @@ export const AROUND_CSS = `
 @media (min-width: 700px) { .otl-otherscores > .otl-games { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--ot-space-6); } .otl-games > li:nth-child(2) { border-top: 0; padding-top: 0; } }
 `;
 
-const score = (points: number | null): string => (points === null ? "–" : points.toFixed(1));
-
-/** "3 left", "Done", or nothing where a starter's game isn't known. */
-function leftText(side: TeamScoreOut): string | null {
-  if (side.left === null) return null;
-  return side.left === 0 ? "Done" : `${side.left} left`;
-}
-
-/** The winner's number once nobody on either side is left to play, else null. */
-export function winnerOf(game: LeagueGameOut): number | null {
-  const { first: a, second: b } = game;
-  if (a.left !== 0 || b.left !== 0 || a.points === null || b.points === null) return null;
-  if (Math.abs(a.points - b.points) < 0.005) return null;
-  return Number((a.points > b.points ? a : b).teamId);
-}
-
-/** Who is likelier to win a game still open and where the scores are headed, the likelier
- * side first; null once it is decided, and where the server gave no forecast. */
-export function callOf(game: LeagueGameOut): { lead: string | null; rest: string } | null {
-  const { first: a, second: b } = game;
-  const [chance, mine, theirs] = [a.chance ?? null, a.projected ?? null, b.projected ?? null];
-  if (chance === null || mine === null || theirs === null) return null;
-  if ((a.left === 0 && b.left === 0) || chance <= 0 || chance >= 1) return null;
-  const ahead = chance >= 0.5;
-  const ends = ahead ? [mine, theirs] : [theirs, mine];
-  const rest = `projected ${ends.map((points) => points.toFixed(1)).join(" to ")}`;
-  if (Math.abs(chance - 0.5) < 0.005) return { lead: null, rest: `Even, ${rest}` };
-  return {
-    lead: (ahead ? a : b).name,
-    rest: `${percent(ahead ? chance : 1 - chance)} to win, ${rest}`,
-  };
-}
-
 function Game(props: {
   readonly game: LeagueGameOut;
   readonly mine: number | null;
@@ -60,7 +29,7 @@ function Game(props: {
   const { game } = props;
   const call = callOf(game);
   return (
-    <li>
+    <li data-game={game.first.teamId} tabIndex={-1}>
       <div class="otl-game">
         <GameRows
           sides={[game.first, game.second].map((side) => ({
@@ -89,7 +58,7 @@ function Ranked(props: {
   return (
     <ol class="otl-teams">
       {props.teams.map((team, i) => (
-        <li key={team.teamId}>
+        <li key={team.teamId} data-game={team.teamId} tabIndex={-1}>
           <TeamRow
             team={Number(team.teamId)}
             name={team.name}
@@ -110,37 +79,95 @@ export function asOfWords(asOf: string, now: number): string {
   return `As of ${age}, when your league was last read on ESPN.`;
 }
 
-export function AroundLeague(props: {
+/** Before the first kickoff, and for an ESPN league, what the scores are. Over the row of
+ * cards in a few words: This week on a phone holds little small print. */
+function Notes(props: {
   readonly around: AroundOut;
-  /** My team's number on the platform. */
-  readonly mine: string | undefined;
   readonly now: number;
+  readonly brief: boolean;
 }): JSX.Element {
-  const { games, ranked, idle } = props.around;
   const asOf = props.around.asOf ?? null;
-  const mine = props.mine ? Number(props.mine) : null;
+  const age = asOf === null ? "" : ageText(asOf, props.now);
+  return (
+    <>
+      {props.around.before && (
+        <p class="otl-note">
+          {props.brief
+            ? "Projected from current lineups."
+            : "How this week's games are projected, with the lineups set now."}
+        </p>
+      )}
+      {asOf !== null && (
+        <p class="otl-note">
+          {props.brief
+            ? `${age.charAt(0).toUpperCase()}${age.slice(1)}.`
+            : asOfWords(asOf, props.now)}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Every game, the teams without a known opponent, and who is off. */
+function Scores(props: { readonly around: AroundOut; readonly mine: number | null }): JSX.Element {
+  const { games, ranked, idle } = props.around;
   const before = props.around.before ?? false;
   return (
-    <details class="ots-card otl-otherscores">
-      <summary>Around the league</summary>
-      {before && (
-        <p class="otl-note">How this week's games are projected, with the lineups set now.</p>
-      )}
-      {asOf !== null && <p class="otl-note">{asOfWords(asOf, props.now)}</p>}
+    <>
       {games.length > 0 && (
         <ul class="otl-teams otl-games">
           {games.map((game) => (
-            <Game key={game.first.teamId} game={game} mine={mine} before={before} />
+            <Game key={game.first.teamId} game={game} mine={props.mine} before={before} />
           ))}
         </ul>
       )}
       {ranked.length > 0 && (
         <>
           {games.length > 0 && <h3 class="otl-group">Other scores</h3>}
-          <Ranked teams={ranked} mine={mine} />
+          <Ranked teams={ranked} mine={props.mine} />
         </>
       )}
       {idle.length > 0 && <p class="otl-note otl-idle">No game this week: {idle.join(", ")}.</p>}
-    </details>
+    </>
+  );
+}
+
+export function AroundLeague(props: {
+  readonly around: AroundOut;
+  /** My team's number on the platform. */
+  readonly mine: string | undefined;
+  readonly now: number;
+  /** One column: the row of score cards, after the starters. */
+  readonly short?: boolean;
+}): JSX.Element {
+  const { around } = props;
+  const mine = props.mine ? Number(props.mine) : null;
+  const scores = <Scores around={around} mine={mine} />;
+  const tiles = tilesOf(around, mine);
+  // Nothing but who is off (or my own game): not worth standing open.
+  const brief = tiles.length > 0 && props.short === true;
+  const notes = <Notes around={around} now={props.now} brief={brief} />;
+  if (tiles.length === 0) {
+    return (
+      <details class="ots-card otl-otherscores">
+        <summary>Around the league</summary>
+        {notes}
+        {scores}
+      </details>
+    );
+  }
+  if (props.short === true) {
+    return (
+      <ScoreStrip tiles={tiles} mine={mine} before={around.before ?? false} notes={notes}>
+        {scores}
+      </ScoreStrip>
+    );
+  }
+  return (
+    <section class="ots-card otl-otherscores" aria-labelledby="otl-around-title">
+      <h2 id="otl-around-title">Around the league</h2>
+      {notes}
+      {scores}
+    </section>
   );
 }
