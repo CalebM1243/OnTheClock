@@ -16,7 +16,10 @@ import {
   type Held,
   type LeagueRoster,
 } from "../src/league/all-players";
+import { parseDeepLink } from "../src/league/deep-link";
+import { PLAYERS_ID } from "../src/league/league-count";
 import { BEFORE_WEEK_ONE } from "../src/league/load";
+import { TABS } from "../src/league/tabs";
 import { forgetBoth, YourPlayers, type YourPlayersProps } from "../src/league/YourPlayers";
 
 afterEach(() => {
@@ -61,6 +64,14 @@ const roster = (of: MyLeague, more: Partial<LeagueRoster> = {}): LeagueRoster =>
 });
 
 const names = (rows: readonly { player: Held }[]) => rows.map((row) => row.player.name);
+
+describe("the address", () => {
+  it("opens this list, under a name no tab has", () => {
+    expect(parseDeepLink("#your-players")?.tab).toBe(PLAYERS_ID);
+    // A tab of the same id would open this list in its place (the All players list).
+    expect(TABS.map((tab) => tab.id)).not.toContain(PLAYERS_ID);
+  });
+});
 
 describe("joining players", () => {
   it("counts one man over three leagues on two sites", () => {

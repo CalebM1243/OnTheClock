@@ -41,7 +41,7 @@ const LINKED_TABS: ReadonlySet<string> = new Set([
   "waivers",
   "trade",
   "leagues",
-  "players",
+  "your-players",
   ...MORE_LINKED.map((page) => MORE[page].id),
 ]);
 
