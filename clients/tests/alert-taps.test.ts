@@ -284,4 +284,145 @@ describe("the page's side (app-mode.js)", () => {
     app.listeners.get("visibilitychange")?.({});
     expect(app.clearAppBadge).toHaveBeenCalledTimes(2);
   });
+
+  it("has the worker clear old alerts when the app comes to the front", () => {
+    const app = page({ standalone: true });
+    const postMessage = vi.fn();
+    Object.assign(app.workers, { controller: { postMessage } });
+    app.listeners.get("visibilitychange")?.({});
+    expect(postMessage).toHaveBeenCalledWith({ type: "ontheclock-tidy" });
+  });
+});
+
+describe("old alerts", () => {
+  /** A worker with a screen: what is shown stays until closed. */
+  function screen(windows: ReturnType<typeof win>[] = []) {
+    const handlers = new Map<string, (event: any) => void>();
+    let shown: { tag: string; title: string; body: string; data: any; close(): void }[] = [];
+    const setAppBadge = vi.fn((_count: number) => Promise.resolve());
+    let broken = false;
+    const self = {
+      registration: {
+        scope: SCOPE,
+        showNotification: (title: string, options: { tag: string; body: string; data: any }) => {
+          const note = {
+            ...options,
+            title,
+            close: () => void (shown = shown.filter((n) => n !== note)),
+          };
+          shown = [...shown.filter((n) => n.tag !== note.tag), note];
+          return Promise.resolve();
+        },
+        getNotifications: () =>
+          broken ? Promise.reject(new Error("no")) : Promise.resolve([...shown]),
+      },
+      clients: { matchAll: () => Promise.resolve(windows) },
+      navigator: { setAppBadge },
+      addEventListener: (type: string, f: (event: any) => void) => void handlers.set(type, f),
+    };
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    new Function("self", read("sw.js"))(self);
+    const fire = (type: string, event: object): Promise<unknown> => {
+      let work: Promise<unknown> = Promise.resolve();
+      handlers.get(type)?.({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
+      return work;
+    };
+    return {
+      setAppBadge,
+      fail: () => void (broken = true),
+      shown: () => shown,
+      tags: () => shown.map((n) => n.tag),
+      push: (told: object) => fire("push", { data: { json: () => told } }),
+      /** As Safari gives a message in the standard form: no data, the notification only. */
+      given: (notification: object) => fire("push", { data: null, notification }),
+      send: (event: object) => fire("push", event),
+      front: (type = "ontheclock-tidy") => fire("message", { data: { type } }),
+    };
+  }
+  const soon = (): number => Math.floor(Date.now() / 1000) + 3600;
+  const gone = (): number => Math.floor(Date.now() / 1000) - 1;
+
+  it("are cleared at the next push, once their time has passed", async () => {
+    const w = screen();
+    await w.push({ tag: "old", until: soon() });
+    await w.push({ tag: "recap" });
+    w.shown()[0]!.data.until = gone();
+    await w.push({ tag: "new", until: soon() });
+    expect(w.tags()).toEqual(["recap", "new"]);
+    expect(w.setAppBadge).toHaveBeenLastCalledWith(2);
+  });
+
+  it("are cleared when the app comes to the front, and only then by a message", async () => {
+    const w = screen();
+    await w.push({ tag: "old", until: gone() });
+    // Late on arrival: it was shown all the same, as every push must be.
+    expect(w.tags()).toEqual(["old"]);
+    await w.front("something-else");
+    expect(w.tags()).toEqual(["old"]);
+    await w.front();
+    expect(w.tags()).toEqual([]);
+  });
+
+  it("lose the message a reminder repeats, and no other", async () => {
+    const w = screen();
+    await w.push({ tag: "first", thread: "kickoff-1-a" });
+    await w.push({ tag: "second-out", thread: "kickoff-1-a" });
+    await w.push({ tag: "other-leagues", thread: "kickoff-1-b" });
+    expect(w.tags()).toEqual(["first", "second-out", "other-leagues"]);
+    await w.push({ tag: "reminder", thread: "kickoff-1-a", replaces: true });
+    expect(w.tags()).toEqual(["other-leagues", "reminder"]);
+  });
+
+  it("never stop an alert from being shown when clearing them fails", async () => {
+    const w = screen();
+    w.fail();
+    await w.push({ tag: "a", until: soon() });
+    await w.front();
+    expect(w.tags()).toEqual(["a"]);
+  });
+
+  it("are read from the notification when Safari sends no data", async () => {
+    const w = screen();
+    await w.given({
+      title: "Fix your lineup",
+      body: "A is out.",
+      tag: "kickoff-1",
+      navigate: `${SCOPE}league/#lineup/espn/1`,
+      data: { url: "/app/league/#lineup/espn/1", until: 5, thread: "t" },
+    });
+    expect(w.shown()[0]).toMatchObject({
+      title: "Fix your lineup",
+      body: "A is out.",
+      tag: "kickoff-1",
+      data: { url: `${SCOPE}league/#lineup/espn/1`, until: 5, thread: "t" },
+    });
+  });
+
+  it("read the data when there is both, and still show something when there is neither", async () => {
+    const w = screen();
+    await w.send({
+      data: { json: () => ({ title: "From data", tag: "d" }) },
+      notification: { title: "From notification", tag: "n" },
+    });
+    expect(w.shown()[0]?.title).toBe("From data");
+    await w.send({ data: null, notification: null });
+    expect(w.shown()[1]).toMatchObject({ title: "Handcuff", body: "Open your lineup." });
+  });
+
+  it("keep another site's address out of the notification Safari gives", async () => {
+    const w = screen();
+    await w.given({ title: "T", tag: "x", navigate: "https://example.com/" });
+    expect(w.shown()[0]?.data.url).toBe(`${SCOPE}league/`);
+  });
+
+  it("tell our open pages that the test alert arrived", async () => {
+    const ours = win("account/");
+    const theirs = { ...win(""), url: "https://s/other/", postMessage: vi.fn() };
+    const w = screen([ours, theirs]);
+    await w.push({ tag: "kickoff-1" });
+    expect(ours.sent).toEqual([]);
+    await w.push({ tag: "test" });
+    expect(ours.sent).toEqual([{ type: "ontheclock-test-arrived" }]);
+    expect(theirs.postMessage).not.toHaveBeenCalled();
+  });
 });
