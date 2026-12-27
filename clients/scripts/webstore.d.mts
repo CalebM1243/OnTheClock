@@ -8,6 +8,7 @@ export const INSTALL_HOSTS: string[];
 export const MAX_NAME: number;
 export const MAX_SHORT_NAME: number;
 export const MAX_DESCRIPTION: number;
+export const STORE_TITLE: string;
 export function forWebStore<M extends object>(manifest: M): M;
 export function validVersion(version: unknown): boolean;
 export function versionAfter(later: string, earlier: string): boolean;

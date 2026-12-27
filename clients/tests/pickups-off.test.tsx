@@ -262,10 +262,10 @@ describe("This week", () => {
     expect(coverTexts(LINEUP.holes, OFF)).toEqual([""]);
   });
 
-  it("does not wait for the lineup to check pickups there are none of", () => {
-    const at = (advice: WaiverAdvice): boolean => workOut(null, { kind: "ok", advice }).waiting;
-    expect(at(OFF)).toBe(false);
-    expect(at(ADVICE)).toBe(true);
+  it("lists no pickup before the lineup is in, and does not call that nothing to do", () => {
+    const at = (advice: WaiverAdvice) => workOut(null, { kind: "ok", advice });
+    expect(at(OFF).adds).toBe(false);
+    expect(at(ADVICE).adds).toBe(false);
     expect(nothingToDo(null, OFF, 0)).toBe(false);
   });
 

@@ -313,14 +313,17 @@ describe("in his view", () => {
     expect(document.querySelector(".otv-help[data-wait]")).toBeNull();
   });
 
-  it.each([500, 404, 409, { odd: true }])("is not there when the read fails (%s)", async (swap) => {
-    const fetch = serve({ swap });
-    open(fetch);
-    await waitFor(() => expect(asked(fetch, "/swap")).toHaveLength(1));
-    await gone();
-    expect(screen.getByText("Free in your league")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open your team on Sleeper" })).toBeTruthy();
-  });
+  it.each([500, 404, 409, 429, { odd: true }])(
+    "is not there when the read fails (%s)",
+    async (swap) => {
+      const fetch = serve({ swap });
+      open(fetch);
+      await waitFor(() => expect(asked(fetch, "/swap")).toHaveLength(1));
+      await gone();
+      expect(screen.getByText("Free in your league")).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Open your team on Sleeper" })).toBeTruthy();
+    },
+  );
 
   it.each<[string, Partial<PlayerView>]>([
     ["yours", { status: "yours" }],

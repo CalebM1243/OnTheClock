@@ -129,11 +129,18 @@ export function startEarly(page: Window & typeof globalThis): void {
   }
 }
 
-/** How long a page has been still before the next page's code is fetched. */
+/** How long a page has been still before the next pages are fetched. */
 export const QUIET_MS = 3000;
 
-/** The pages a person goes to next: This week and the draft page. */
-const NEXT = ["league", "main"];
+/** The places of the bottom bar, This week and the draft page first: each one's address under
+ * the built folder and its name in `next.json` (scripts/early-start-plugin.mjs). */
+export const NEXT: readonly (readonly [address: string, name: string])[] = [
+  ["league/", "league"],
+  ["", "main"],
+  ["board/", "board"],
+  ["stats/", "stats"],
+  ["account/", "account"],
+];
 
 interface Connection {
   readonly saveData?: boolean;
@@ -147,17 +154,24 @@ export function hasRoom(connection: Connection | undefined): boolean {
 }
 
 /**
- * Fetches the code of the pages a person opens next into the browser's own store, so the
- * next tap waits only for the league's numbers. Once the page is up and has been still for a
- * moment, one file at a time, at the lowest priority; the files keep for a year, so a second
- * visit fetches nothing. `app`: the address of the built pages' folder.
+ * Fetches the bar's other pages into the browser's own store, so a tap on the bar waits only
+ * for the league's numbers: first each page itself (a few kilobytes; the server lets a browser
+ * keep one for five minutes, api/web.py), then their code. Once the page is up and has been
+ * still for a moment, one file at a time, at the lowest priority. The code keeps for a year
+ * and a page still fresh is not asked for again, so a second visit fetches next to nothing.
+ * `app`: the address of the built pages' folder; `here`: the page this one is.
  */
-export async function fetchNext(app: string, get: typeof fetch = fetch): Promise<void> {
+export async function fetchNext(app: string, get: typeof fetch = fetch, here = ""): Promise<void> {
   try {
     const answer = await get(`${app}next.json`, { priority: "low" });
     if (!answer.ok) return;
     const pages = (await answer.json()) as Record<string, readonly string[]>;
-    const files = new Set(NEXT.flatMap((page) => pages[page] ?? []));
+    for (const [address] of NEXT) {
+      if (`${app}${address}` === here) continue;
+      const page = await get(`${app}${address}`, { priority: "low" });
+      await page.arrayBuffer();
+    }
+    const files = new Set(NEXT.flatMap(([, name]) => pages[name] ?? []));
     for (const file of files) {
       const got = await get(`${app}${file}`, { priority: "low", cache: "force-cache" });
       await got.arrayBuffer();
@@ -183,7 +197,7 @@ export function prepareNext(page: Window & typeof globalThis): void {
   if (!known || !hasRoom(connection)) return;
   if (drafting && loadRemembered(page.localStorage).draftId !== null) return;
   if (page.location.pathname.startsWith("/app/practice/")) return;
-  whenQuiet(page, () => void fetchNext("/app/"));
+  whenQuiet(page, () => void fetchNext("/app/", fetch, page.location.pathname));
 }
 
 if (typeof window !== "undefined" && window.location.pathname.startsWith("/app/")) {

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const check = process.argv.includes("--check");
 
-/** Backend files whose text a person reads (sign-in pages, alert text, share errors). */
+/** Files outside clients/ whose text a person reads (sign-in pages, alerts, errors, listing). */
 const BACKEND_TEXT = [
     "backend/src/ontheclock/api/auth.py",
     "backend/src/ontheclock/api/alerts.py",
@@ -27,6 +27,11 @@ const BACKEND_TEXT = [
     "backend/src/ontheclock/main.py",
     "backend/tests/unit/test_alerts_espn.py",
     ".github/workflows/clients.yml",
+    "backend/src/ontheclock/accounts.py",
+    "backend/src/ontheclock/imports.py",
+    "backend/src/ontheclock/problems/store.py",
+    "README.md",
+    "docs/STORE_LISTING.md",
 ];
 const TEXT_EXT = /\.(ts|tsx|mjs|js|json|html|md|txt|webmanifest|css|yml)$/;
 const SKIP =

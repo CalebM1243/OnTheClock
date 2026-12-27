@@ -24,10 +24,22 @@ describe("the rename script", () => {
 
   it("is already applied: no page, script or test says OnTheClock except the repository address", () => {
     const root = resolve(__dirname, "..");
-    const files = execFileSync("git", ["ls-files", "src", "scripts", "tests", "README.md"], {
-      cwd: root,
-      encoding: "utf8",
-    })
+    const files = execFileSync(
+      "git",
+      [
+        "ls-files",
+        "src",
+        "scripts",
+        "tests",
+        "README.md",
+        "../README.md",
+        "../docs/STORE_LISTING.md",
+      ],
+      {
+        cwd: root,
+        encoding: "utf8",
+      },
+    )
       .split("\n")
       .filter((f) => /\.(ts|tsx|mjs|html|md|json|webmanifest)$/.test(f))
       .filter((f) => !f.endsWith("rename-handcuff.mjs") && !f.endsWith("rename-handcuff.test.tsx"));
