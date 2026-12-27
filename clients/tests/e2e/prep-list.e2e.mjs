@@ -1,4 +1,5 @@
-// The Prep board's long list in a real Chromium: it comes in a piece at a time without the
+// The Prep board's long list in a real browser (Chromium, or WebKit with
+// OTC_ENGINE=webkit): it comes in a piece at a time without the
 // page standing still, the whole of it ends up in the page, a jump to a tier lands on it, and
 // a second visit asks for the list once, before the page's own code runs (core/early.ts).
 //
@@ -8,9 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
-
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
+import { launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -185,8 +185,7 @@ async function desktop(browser, base) {
 async function main() {
     const server = await serve(site);
     const base = `http://127.0.0.1:${server.address().port}`;
-    const executablePath = process.env.OTC_CHROMIUM;
-    const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
+    const browser = await launchBrowser();
     try {
         await phone(browser, base);
         await desktop(browser, base);
