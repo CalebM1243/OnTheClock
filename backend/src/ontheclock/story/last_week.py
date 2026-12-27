@@ -82,8 +82,12 @@ def _scores(book: StoryBook, weeks: tuple[int, ...], team: int) -> tuple[float, 
         if game is None:
             return None
         me, other = game.first, game.second
+        totals = (game.total_first, game.total_second) if game.unsure else (None, None)
         if me.team != team:
             me, other = other, me
+            totals = totals[::-1]
+        if totals[0] is not None and totals[1] is not None:
+            return totals[0], totals[1]  # the platform's own total of both weeks
         mine += me.points
         theirs += other.points
     return round(mine, 2), round(theirs, 2)

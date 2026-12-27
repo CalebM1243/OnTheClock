@@ -33,6 +33,7 @@ import { FindPlayer } from "./FindPlayer";
 import { DropChoices, DropsLeague } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { FreePlayers } from "./FreePlayers";
+import { CalmMark } from "./calm";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 
 import type {
@@ -482,6 +483,68 @@ const KEEPS_PLAYERS =
 const leads = (move: WaiverMove | undefined): boolean =>
   move !== undefined && move.gain >= SMALL_GAIN;
 
+/** The money left to bid, and how old the numbers are once that matters. */
+function MoveTags(props: {
+  readonly advice: WaiverAdvice;
+  readonly now: number;
+  /** After a sentence, on its last line where there is room. */
+  readonly inline?: boolean;
+}): JSX.Element {
+  const { advice } = props;
+  const Box = props.inline === true ? "span" : "p";
+  return (
+    <Box class="otl-heading-tags">
+      {advice.budgetLeft !== null && (
+        <Tag
+          short={`$${advice.budgetLeft} left to bid`}
+          full={`Waiver money (FAAB) left: $${advice.budgetLeft}.`}
+        />
+      )}
+      {isOld(advice.projectionsAt, props.now) && (
+        <Tag short={ageText(advice.projectionsAt, props.now)} />
+      )}
+    </Box>
+  );
+}
+
+/** Whether the moves card would only say that there is nothing: no move, nobody to move out
+ * of IR, no lock or note to read, no defense to add, not over the limit, and pickups on. */
+function nothingToClaim(advice: WaiverAdvice): boolean {
+  const lists = [
+    advice.moves,
+    streamed(advice),
+    advice.irReturns ?? [],
+    advice.notes ?? [],
+    advice.resting ?? [],
+  ];
+  if (lists.some((list) => list.length > 0)) return false;
+  return !advice.lockHold && !advice.lookAgain && !advice.overRoster && advice.addsOff !== true;
+}
+
+/** The moves card with nothing to claim: one calm row. */
+function QuietMoves(props: {
+  readonly advice: WaiverAdvice;
+  readonly now: number;
+  /** The tab's fold, where no free players card takes it. */
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { advice } = props;
+  return (
+    <section class="ots-card otl-week otl-flat" aria-labelledby="otl-moves-title">
+      <h2 id="otl-moves-title" class="ot-sr" tabIndex={-1} data-page-heading>
+        {movesTitle(advice)}
+      </h2>
+      <div class="otl-calm">
+        <CalmMark />
+        <p class="otl-calm-words">
+          {noMovesText(advice)} <MoveTags advice={advice} now={props.now} inline />
+        </p>
+      </div>
+      {props.children}
+    </section>
+  );
+}
+
 /** This week's claims, with the injured reserve notices that block them. */
 function MovesSection(props: {
   readonly advice: WaiverAdvice;
@@ -498,22 +561,19 @@ function MovesSection(props: {
   const marks = useContext(MarksContext);
   const { moves, marked, all } = useWaiverMarks(advice);
   const list = useSlide<HTMLOListElement>(moves.map((move) => move.add.playerId).join(), true);
+  if (nothingToClaim(advice)) {
+    return (
+      <QuietMoves advice={advice} now={props.now}>
+        {props.children}
+      </QuietMoves>
+    );
+  }
   return (
     <section
       class={leads(moves[0]) ? "ots-card otl-leadcard" : "ots-card"}
       aria-labelledby="otl-moves-title"
     >
-      <p class="otl-heading-tags">
-        {advice.budgetLeft !== null && (
-          <Tag
-            short={`$${advice.budgetLeft} left to bid`}
-            full={`Waiver money (FAAB) left: $${advice.budgetLeft}.`}
-          />
-        )}
-        {isOld(advice.projectionsAt, props.now) && (
-          <Tag short={ageText(advice.projectionsAt, props.now)} />
-        )}
-      </p>
+      <MoveTags advice={advice} now={props.now} />
       <h2 id="otl-moves-title" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
@@ -805,6 +865,7 @@ function PlayingView(props: {
   // On a phone the defense follows the moves; with a second column it stands beside them.
   const beside = useTwoColumns();
   const defense = !out && !quiet && <StreamSection advice={advice} />;
+  const { free, foot, find } = freeCards(props, advice, out, about);
   return (
     <div class="otl-wv">
       <div class="otl-wv-head">
@@ -814,11 +875,18 @@ function PlayingView(props: {
       </div>
       <div class="otl-wv-left">
         {!out && (
-          <MovesColumn advice={advice} now={props.now} go={props.go} about={about} beside={beside}>
+          <MovesColumn
+            advice={advice}
+            now={props.now}
+            go={props.go}
+            about={foot ? null : about}
+            beside={beside}
+          >
             {!beside && defense}
           </MovesColumn>
         )}
         {!out && <AlertsFold advice={advice} alerts={alerts} onOpenTab={props.onOpenTab} />}
+        {beside && free}
       </div>
       <div class="otl-wv-right">
         <WaiverAside
@@ -826,12 +894,8 @@ function PlayingView(props: {
           now={props.now}
           defense={beside && defense}
           guillotine={tableFirst ? null : table}
-          find={
-            lookUp(advice, out) &&
-            props.find &&
-            cloneElement(props.find, { defenders: advice.hasDefenders })
-          }
-          free={freeFor(props.free, advice, out)}
+          find={find}
+          free={!beside && free}
         >
           {later}
           {/* A knocked-out team has no moves card to hold it. */}
@@ -844,6 +908,25 @@ function PlayingView(props: {
       {props.news}
     </div>
   );
+}
+
+/** The free players card (null where there is none), which takes the tab's fold where the
+ * moves card is only its calm row (`foot`); and the look-up's own card where it has no list to
+ * stand in. */
+function freeCards(
+  cards: Parameters<typeof freeFor>[0],
+  advice: WaiverAdvice,
+  out: boolean,
+  about: JSX.Element,
+): {
+  readonly free: JSX.Element | null;
+  readonly foot: boolean;
+  readonly find: JSX.Element | null;
+} {
+  const card = freeFor(cards, advice, out);
+  if (card === null) return { free: null, foot: false, find: findFor(cards.find, advice, out) };
+  const foot = nothingToClaim(advice);
+  return { free: foot ? cloneElement(card, { foot: about }) : card, foot, find: null };
 }
 
 /** The news card and where it goes: news that asks for something leads the tab (`first`),
@@ -926,8 +1009,8 @@ function MovesColumn(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly go: Go | undefined;
-  /** The tab's fold of explanations, last in the moves card. */
-  readonly about: JSX.Element;
+  /** The tab's fold of explanations, last in the moves card; null where it stands elsewhere. */
+  readonly about: JSX.Element | null;
   /** The defense stands in the second column. */
   readonly beside: boolean;
   /** The defense card, where it stands here. */
@@ -1127,14 +1210,27 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
   );
 }
 
-/** The free players' card, told who is suggested above; nothing where nobody is picked up. */
-function freeFor(
+/** The look-up card, where there is anyone to look up; told whether defenders start. */
+function findFor(
   card: JSX.Element | undefined,
   advice: WaiverAdvice,
   out: boolean,
-): ComponentChildren {
+  inside = false,
+): JSX.Element | null {
   if (card === undefined || !lookUp(advice, out)) return null;
-  return cloneElement(card, { suggested: suggestedIds(advice) });
+  return cloneElement(card, { defenders: advice.hasDefenders, inside });
+}
+
+/** The free players' card, told who is suggested above and given the look-up field; nothing
+ * where nobody is picked up. */
+function freeFor(
+  cards: { readonly free?: JSX.Element | undefined; readonly find?: JSX.Element | undefined },
+  advice: WaiverAdvice,
+  out: boolean,
+): JSX.Element | null {
+  if (cards.free === undefined || !lookUp(advice, out)) return null;
+  const find = findFor(cards.find, advice, out, true);
+  return cloneElement(cards.free, { suggested: suggestedIds(advice), find });
 }
 
 /** The players a move or the defense card already suggests. */
