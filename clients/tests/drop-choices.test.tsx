@@ -234,7 +234,8 @@ describe("Drop someone else", () => {
     const view = box([reply(500, null), reply(200, answer())]);
     fireEvent.click(view.button());
     await settled();
-    expect(view.container.textContent).toContain("The other drops");
+    expect(view.container.textContent).toContain("The other drops didn't load.");
+    expect(view.queryByRole("alert")).toBeNull(); // said in place, no second alert
     fireEvent.click(view.getByRole("button", { name: /again/i }));
     await settled();
     expect(view.asked).toHaveLength(2);
