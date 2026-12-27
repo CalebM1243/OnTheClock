@@ -55,6 +55,7 @@ const TABS = [
     ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
+    ["league-history", "League history", null],
     ["power", "Power rankings", null],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
