@@ -623,7 +623,15 @@ def keep(out: dict[str, Any], api: TestClient, what: str, **params: Any) -> Any:
 
 def answers(api: TestClient, season: Season) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    for name in ("lineup", "lineup/matchup", "story", "power", "strengths", "rivalries", "transactions"):
+    for name in (
+        "lineup",
+        "lineup/matchup",
+        "story",
+        "power",
+        "strengths",
+        "rivalries",
+        "transactions",
+    ):
         keep(out, api, name)
     for name in ("draft-report", "trade-league"):
         keep(out, api, name)
