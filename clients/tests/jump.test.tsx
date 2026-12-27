@@ -35,7 +35,7 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(17);
+    expect(league.length).toBe(18);
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));

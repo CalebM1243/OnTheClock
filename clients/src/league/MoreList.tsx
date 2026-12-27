@@ -7,7 +7,7 @@ import { useEffect } from "preact/hooks";
 import { Icon } from "../site/Icon";
 import { loadMorePages } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
-import { splitLine, useFirstLines, useLinesNow } from "./more-facts";
+import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
 import { FIRST_TAB, moreRows } from "./tabs";
 import type { TabProps } from "./types";
 
@@ -39,30 +39,32 @@ export function MoreList(
         <div key={group.title} class="otl-menu-group">
           <h2>{group.title}</h2>
           <ul>
-            {group.items.map(({ tab, page, about, icon }) => (
-              <li key={tab.id}>
-                <button
-                  type="button"
-                  aria-label={tab.label}
-                  aria-describedby={`otl-about-${tab.id}`}
-                  onClick={() => props.onPick(tab.id)}
-                >
-                  <span class="otl-menu-tile">
-                    <Icon name={icon} size={22} />
-                  </span>
-                  <MenuWords
-                    id={`otl-about-${tab.id}`}
-                    label={tab.label}
-                    about={about}
-                    line={lines[page]}
-                    fresh={read}
-                  />
-                  <span class="otl-menu-go">
-                    <Icon name="chevron-right" />
-                  </span>
-                </button>
-              </li>
-            ))}
+            {group.items
+              .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
+              .map(({ tab, page, about, icon }) => (
+                <li key={tab.id}>
+                  <button
+                    type="button"
+                    aria-label={tab.label}
+                    aria-describedby={`otl-about-${tab.id}`}
+                    onClick={() => props.onPick(tab.id)}
+                  >
+                    <span class="otl-menu-tile">
+                      <Icon name={icon} size={22} />
+                    </span>
+                    <MenuWords
+                      id={`otl-about-${tab.id}`}
+                      label={tab.label}
+                      about={about}
+                      line={lines[page]}
+                      fresh={read}
+                    />
+                    <span class="otl-menu-go">
+                      <Icon name="chevron-right" />
+                    </span>
+                  </button>
+                </li>
+              ))}
           </ul>
         </div>
       ))}
