@@ -86,6 +86,21 @@ export const LEAGUE_CSS = `
 @media print { .otl-pull, .otl-leaving { display: none; } }
 /* The stuck tab row is glass: the page shows through it, blurred, as it passes under. Solid
    where the browser can't blur or the person asks for less see-through. */
+/* The score under the stuck tabs once the matchup card is gone (ScorePin.tsx): phones only.
+   Out of the flow, so nothing in the page moves when it comes. */
+.otl-pin { display: none; }
+@media ${PHONE} {
+  .otl-pin { display: block; position: fixed; z-index: 4; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + var(--otl-stick-h, 48px)); }
+  .otl-pinbar { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: 40px; box-sizing: border-box; padding: var(--ot-space-1) var(--ot-space-3); border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; background: var(--ot-bg); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; animation: ot-in var(--ot-fast) ease-out; }
+  .ots-frame .otl-pinbar:active { transform: none; }
+  .otl-pin-score { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .otl-pin-score [data-behind], .otl-pin-to { color: var(--ot-muted); }
+  .otl-pin-ours { color: var(--ot-muted); white-space: nowrap; }
+  .otl-pin-said { margin-left: auto; font-weight: 600; white-space: nowrap; }
+  html:has(.otl-stick:not([data-loose])):has(.otl-pinbar) { scroll-padding-top: calc(var(--otl-stick-h, 48px) + 40px + var(--ot-space-2) + env(safe-area-inset-top, 0px)); }
+}
+@media (max-width: 340px) { .otl-pinbar .ots-team { display: none; } }
+@media (max-width: 300px) { .otl-pin-rest { display: none; } }
 @media ${PHONE} {
   @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .otl-stick[data-stuck], .otl-stick[data-stuck]::before { background: color-mix(in srgb, var(--ot-bg) 72%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
