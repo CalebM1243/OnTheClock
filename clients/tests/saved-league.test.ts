@@ -109,6 +109,8 @@ KEPT.push("ontheclock.turnsignal.v1");
 KEPT.push("ontheclock.add-to-phone.v1");
 /** Which voice the week recap is read in: about the page, not a league (#1106). */
 KEPT.push("ontheclock.recap-voice");
+/** Which order the Board page lists players in: a view choice, not a league. */
+KEPT.push("ontheclock.board.order.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
