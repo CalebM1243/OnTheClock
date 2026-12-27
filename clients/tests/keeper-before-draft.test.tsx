@@ -106,6 +106,14 @@ describe("a keeper league before its draft", () => {
     expect(screen.queryByText("Player 2")).toBeNull();
   });
 
+  it("keeps the mark in draft order", async () => {
+    await tierList({ leagueKind: "keeper", kept: ["2"] });
+    await waitFor(() => expect(screen.getAllByText("Kept")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "In draft order" }));
+    expect(screen.getByText("Draft order")).toBeTruthy();
+    expect(screen.getByText("Player 2").closest("li")?.dataset.kept).toBe("true");
+  });
+
   it("marks nobody and says so while keepers aren't set", async () => {
     await tierList({ leagueKind: "keeper", kept: null, keepersUnset: true });
     await screen.findByText(KEEPERS_UNSET);

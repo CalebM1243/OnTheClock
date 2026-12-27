@@ -20,6 +20,10 @@ export const BOARD_CSS = `
 .otb-tier-2, .otb-strip-tier.otb-tier-2 { --tier: color-mix(in srgb, var(--ot-accent-mark) 86%, var(--ot-other)); } .otb-tier-3, .otb-strip-tier.otb-tier-3 { --tier: color-mix(in srgb, var(--ot-accent-mark) 72%, var(--ot-other)); } .otb-tier-4, .otb-strip-tier.otb-tier-4 { --tier: color-mix(in srgb, var(--ot-accent-mark) 58%, var(--ot-other)); }
 .otb-tier-5, .otb-strip-tier.otb-tier-5 { --tier: color-mix(in srgb, var(--ot-accent-mark) 44%, var(--ot-other)); } .otb-tier-6, .otb-strip-tier.otb-tier-6 { --tier: color-mix(in srgb, var(--ot-accent-mark) 30%, var(--ot-other)); } .otb-tier-7, .otb-strip-tier.otb-tier-7 { --tier: color-mix(in srgb, var(--ot-accent-mark) 16%, var(--ot-other)); } .otb-tier-8, .otb-strip-tier.otb-tier-8 { --tier: var(--ot-other); }
 .otb-tier-out { --tier: var(--ot-muted); }
+.otb-order { margin: var(--ot-space-2) 0 0; }
+.otb-block { margin-top: var(--ot-space-2); }
+.otb-tier h3.otb-yourpick { margin: var(--ot-space-3) 0 var(--ot-space-2); padding: var(--ot-space-2) var(--ot-space-3); align-items: baseline; border-left: 4px solid var(--ot-accent-mark); border-radius: var(--ot-radius-sm); background: var(--ot-accent-bg); color: var(--ot-text); font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
+.otb-yourpick small { color: var(--ot-text-2); font: 500 var(--ot-text-sm)/1.2 var(--ot-font); }
 .otb-tier h3, .otb-group h3 { margin: 0 0 var(--ot-space-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ot-space-3); font-size: var(--ot-text-sm); scroll-margin-top: 72px; }
 .otb-tier h3:focus { outline: none; } .otb-tier h3:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 4px; border-radius: var(--ot-radius-sm); }
 .otb-tier-badge { flex: 0 1 auto; font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-text); }
