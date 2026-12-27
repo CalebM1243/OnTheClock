@@ -106,3 +106,41 @@ export function fetchEarly(url: string, init?: RequestInit): Promise<Response> {
 export function forgetEarly(): void {
   waiting.clear();
 }
+
+/**
+ * The address of the list the Prep board showed last on this device, so the next visit can
+ * ask for it while the page's code is still on its way (site/early-start.ts). It names a
+ * league's shape (scoring, teams, lineup), never a person or a league. Kept here, with the
+ * early answers, so it adds no file to a page's first download. Blocked or full storage is
+ * treated as empty.
+ */
+export const BOARD_ASKED_KEY = "ontheclock.board.asked.v1";
+
+/** The board's own route, and nothing else: the early script sends the access key with it. */
+const ROUTE = "/api/v1/board?";
+const SAFE = /^[\w%=&.,+-]{1,600}$/;
+
+interface AskedStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** The list's address as last shown, or `null`: only ever the board's own route. */
+export function lastBoardPath(store: AskedStore): string | null {
+  try {
+    const path = store.getItem(BOARD_ASKED_KEY) ?? "";
+    return path.startsWith(ROUTE) && SAFE.test(path.slice(ROUTE.length)) ? path : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Called when a list has come in and is shown. */
+export function rememberBoardPath(store: AskedStore, path: string): void {
+  try {
+    const safe = path.startsWith(ROUTE) && SAFE.test(path.slice(ROUTE.length));
+    if (safe && store.getItem(BOARD_ASKED_KEY) !== path) store.setItem(BOARD_ASKED_KEY, path);
+  } catch {
+    // Blocked or full storage: the next visit asks when its code is in, as before.
+  }
+}

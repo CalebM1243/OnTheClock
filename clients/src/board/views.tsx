@@ -109,7 +109,6 @@ export function TiersView(
     const found = visible(board.players, position, query);
     return [found, tiersOf(found, position)] as const;
   }, [board, position, query]);
-  const rows = useGrowing(`${position} ${query}`, shown.length);
   const section = useRef<HTMLElement>(null);
   const choose = (next: PositionFilter): void => {
     setPosition(next);
@@ -153,7 +152,14 @@ export function TiersView(
         ) : (
           <NoPlayers query={query.trim()} position={position} />
         ))}
-      <TierCards tiers={tiers} rows={rows} board={board} notes={notes} searching={searching} />
+      <TierCards
+        tiers={tiers}
+        list={`${position} ${query}`}
+        total={shown.length}
+        board={board}
+        notes={notes}
+        searching={searching}
+      />
     </section>
   );
 }
@@ -187,22 +193,26 @@ function OneSeason(): JSX.Element {
   );
 }
 
-/** The tiers one under the other, as far as `rows` players reach. */
+/** The tiers one under the other, a piece at a time (ui/growing.ts). The count of rows drawn
+ * so far lives here, so a new piece draws its own cards and nothing above the list again. */
 function TierCards(props: {
   readonly tiers: readonly Tier[];
-  readonly rows: number;
+  /** Names the list: another position or search starts from the top. */
+  readonly list: string;
+  readonly total: number;
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly searching: boolean;
 }): JSX.Element {
   const { tiers, board, notes, searching } = props;
+  const rows = useGrowing(props.list, props.total);
   // A drawn card is kept as it is while the next ones come in.
   const drawn = useMemo(() => new Map<Tier, JSX.Element>(), [tiers, board, notes, searching]);
   let before = 0;
   return (
     <>
       {tiers.map((tier, at) => {
-        const inReach = before < props.rows;
+        const inReach = before < rows;
         before += tier.players.length;
         if (!inReach) return null;
         const next = tiers[at + 1];
@@ -233,7 +243,10 @@ function TierCard(props: {
   const { tier, board, notes } = props;
   const kind = tier.number === 0 ? "otb-tier-out" : `otb-tier-${Math.min(tier.number, 8)}`;
   return (
-    <div class={`otb-tier ${kind}${isTop(tier) ? " otb-tier-top" : ""}`}>
+    <div
+      class={`otb-tier ${kind}${isTop(tier) ? " otb-tier-top" : ""}`}
+      style={{ "--n": tier.players.length }}
+    >
       <TierHead tier={tier} next={props.next} searching={props.searching} />
       <ol class="otb-rows">
         {tier.players.map((p) => (
