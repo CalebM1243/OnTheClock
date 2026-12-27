@@ -1074,6 +1074,7 @@ export interface LineupKnockedOut {
  */
 export interface LineupLiveOut {
   readonly asOf: string | null;
+  readonly countedSince?: string;
   readonly ended: boolean;
   readonly known: boolean;
   readonly left: number;

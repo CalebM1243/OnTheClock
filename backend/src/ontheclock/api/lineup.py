@@ -28,6 +28,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.hrrr import Hrrr
+from ontheclock.api.espn_count import counted, espn_lined
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import limit_client, require_token
@@ -253,6 +254,12 @@ class LineupLiveOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """The same for ``opponent_left``."""
+    counted_since: datetime | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """An ESPN league: the scores of games on since this read of ESPN are our own count
+    from the week's live stats (:mod:`ontheclock.lineups.espn_count`). Left out when the
+    scores are the platform's own."""
     rough: bool
     """A game is in progress, so the odds are rough."""
     unscored: bool = False
@@ -968,7 +975,13 @@ async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     brackets = getattr(request.app.state, "espn_playoff_odds", None)
     if brackets is not None:
         week = with_espn_playoffs(week, brackets.get(caller, league_id))
+    week, count = await counted(request, week, caller, league_id, get_game_lines(request))
     out = await _answer(request, week, {})
+    if count is not None and out.live is not None:
+        out = out.model_copy(
+            update={"live": out.live.model_copy(update={"counted_since": count.since})}
+        )
+    out = await espn_lined(request, out, week, count)
     kept = get_espn_store_of(request.app).get(caller, league_id)
     notes = [] if kept is None else espn_notes(request.app, caller, kept)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
@@ -980,4 +993,8 @@ async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_matchup(request: Request, league_id: EspnId) -> MatchupOut:
-    return await _matchup(request, await _espn_week(request, league_id), {})
+    week = await _espn_week(request, league_id)
+    week, count = await counted(
+        request, week, _caller_key(request), league_id, get_game_lines(request)
+    )
+    return await espn_lined(request, await _matchup(request, week, {}), week, count)

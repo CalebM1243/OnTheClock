@@ -487,12 +487,41 @@ export function oldScores(lineup: LineupOut): { words: string; said: string } | 
   };
 }
 
-/** On a phone the stage tag says how old the scores are, and the sentence stands here, at the
- * top of "About these numbers" (issue #1716). */
+/** An ESPN league between two reads of ESPN: the scores are our own count from the week's live
+ * stats, and the page says so. The tag's few words and the whole sentence; `null` when the
+ * scores are the league's own. */
+export function ourCount(lineup: LineupOut): { words: string; said: string } | null {
+  const since = lineup.live?.countedSince;
+  if (typeof since !== "string" || stageOf(lineup) === "before") return null;
+  const read = dayAndTime(since);
+  return {
+    words: "Our count",
+    said:
+      `Scores since ESPN was read (${read}) are our own count from the live stats, in your ` +
+      "league's scoring. ESPN's numbers replace them the next time the league is open on " +
+      "ESPN on your computer. A stat correction can make the two differ for a moment.",
+  };
+}
+
+/** Beside the stage: these scores are ours, not ESPN's. */
+function CountTag({ lineup }: { readonly lineup: LineupOut }): JSX.Element | null {
+  const ours = ourCount(lineup);
+  if (ours === null) return null;
+  return (
+    <span class="otl-counted" data-our-count>
+      <span aria-hidden="true">{ours.words}</span>
+      <span class="ot-sr">{ours.said}</span>
+    </span>
+  );
+}
+
+/** At the top of "About these numbers": whose count the scores are, and on a phone, where the
+ * stage tag only says how old ESPN's scores are, the sentence for that (issue #1716). */
 export function ScoresNote({ lineup }: { readonly lineup: LineupOut | null }): JSX.Element | null {
   const short = useShort();
-  const old = short && lineup !== null ? oldScores(lineup) : null;
-  return old === null ? null : <p>{old.said}</p>;
+  if (lineup === null) return null;
+  const said = ourCount(lineup)?.said ?? (short ? oldScores(lineup)?.said : undefined);
+  return said === undefined ? null : <p data-scores-note>{said}</p>;
 }
 
 /** What stage the games are at; while they are on, who is ahead, which says that they are. */
@@ -577,6 +606,7 @@ function Head(props: {
         </h2>
       )}
       <StageTag lineup={lineup} stage={stage} held={props.held} />
+      <CountTag lineup={lineup} />
       {props.aside}
       <RoundNote of={playoffs} />
     </div>
