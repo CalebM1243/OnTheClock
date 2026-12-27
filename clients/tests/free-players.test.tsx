@@ -1,5 +1,6 @@
 /** "Best free players" on Waivers: what is asked for and when, and what each answer shows. */
 import { cleanup, fireEvent, render } from "@testing-library/preact";
+import type { ComponentChildren } from "preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type {
@@ -185,9 +186,32 @@ describe("what a player is worth to the team", () => {
 });
 
 describe("the line over the list", () => {
-  it("says what the order means when someone helps", () => {
-    const given = answer({ players: [row("A", { gain: 1 }), row("B")] });
-    expect(freeLead(given)).toBe("Those who would help your team most come first.");
+  const drop = player("Keon Coleman");
+  const helps = (name: string, over: Partial<FreePlayerOut> = {}) =>
+    row(name, { gain: 1, drop, clearsFloor: true, ...over });
+
+  it("names the drop once when every helpful row has the same one", () => {
+    const given = answer({ players: [helps("A"), helps("B"), row("C")] });
+    expect(freeLead(given)).toBe("Gains are over the next 4 weeks, after dropping Keon Coleman.");
+  });
+  it("points to the row when the drops differ", () => {
+    const given = answer({ players: [helps("A"), helps("B", { drop: player("Other") })] });
+    expect(freeLead(given)).toBe(
+      "Gains are over the next 4 weeks, after your best drop. Tap one to see it.",
+    );
+  });
+  it("says when none is worth a claim", () => {
+    const small = { gain: 0.4, clearsFloor: false };
+    const given = answer({ weeks: 1, players: [helps("A", small), helps("B", small)] });
+    expect(freeLead(given)).toBe(
+      "Gains are for this week, after dropping Keon Coleman. None is worth a claim yet.",
+    );
+  });
+  it("names a move to IR, and nothing where a spot is open", () => {
+    const ir = answer({ players: [helps("A", { drop: null, toIr: drop })] });
+    expect(freeLead(ir)).toBe("Gains are over the next 4 weeks, after moving Keon Coleman to IR.");
+    const open = answer({ players: [helps("A", { drop: null })] });
+    expect(freeLead(open)).toBe("Gains are over the next 4 weeks.");
   });
   it("says so when nobody helps", () => {
     expect(
@@ -209,7 +233,7 @@ describe("the card", () => {
     expect(view.rows()).toHaveLength(1);
     expect(view.rows()[0]).toContain("Kenny Gainwell");
     expect(view.rows()[0]).toContain("9.4");
-    expect(view.rows()[0]).toContain("pts this week");
+    expect(view.rows()[0]).toContain("points this week");
     expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -263,21 +287,35 @@ describe("the card", () => {
     expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "RB", "K"]);
   });
 
-  it("shows what he adds, whom he replaces and how to get him", async () => {
-    const helps = row("Kenny Gainwell", {
-      gain: 4.2,
-      drop: player("DeMario Douglas"),
-      clearsFloor: true,
-      addable: "claim",
-    });
-    const view = card({ "/free?user=Me_1": reply(200, answer({ players: [helps, row("B")] })) });
+  it("shows a slim row, and opens it on its figures", async () => {
+    const drop = player("DeMario Douglas");
+    const helps = (name: string) =>
+      row(name, { gain: 4.2, drop, clearsFloor: true, addable: "claim" });
+    const players = [helps("Kenny Gainwell"), helps("Tank Bigsby"), row("B", { gain: -1 })];
+    const view = card({ "/free?user=Me_1": reply(200, answer({ players })) });
     await settled();
-    const [first, second] = view.rows();
-    expect(first).toContain("+4.2 pts for you, dropping DeMario Douglas");
+    const [first, , third] = view.rows();
+    expect(first).toContain("+4.2 for you");
     expect(first).toContain("On waivers");
-    expect(second).not.toContain("pts for you");
-    expect(second).not.toContain("Free now");
-    expect(view.getByText("Those who would help your team most come first.")).toBeTruthy();
+    expect(first).not.toContain("dropping");
+    expect(view.queryByRole("button", { name: "Drop someone else for Kenny Gainwell" })).toBeNull();
+    expect(third).not.toContain("for you");
+    // A man who doesn't help has no button.
+    const opens = () => view.getAllByRole("button", { name: /points this week/ });
+    expect(opens()).toHaveLength(2);
+    const [one, two] = opens() as [HTMLElement, HTMLElement];
+    expect(one.textContent?.startsWith("9.4 +4.2 for you")).toBe(true);
+    expect(one.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(one);
+    expect(one.getAttribute("aria-expanded")).toBe("true");
+    expect(view.rows()[0]).toContain("+4.2 pts for you, dropping DeMario Douglas");
+    expect(view.getByRole("button", { name: "Drop someone else for Kenny Gainwell" })).toBeTruthy();
+    fireEvent.click(two);
+    expect(one.getAttribute("aria-expanded")).toBe("false");
+    expect(view.rows()[0]).not.toContain("dropping");
+    expect(view.rows()[1]).toContain("dropping DeMario Douglas");
+    fireEvent.click(two);
+    expect(view.rows()[1]).not.toContain("dropping");
   });
 
   it("points to the move above for a player the page already suggests", async () => {
@@ -290,6 +328,7 @@ describe("the card", () => {
     await settled();
     expect(view.rows()[0]).toContain("Suggested above");
     expect(view.rows()[0]).not.toContain("pts for you");
+    expect(view.rows()[0]).toContain("+4.2 for you");
   });
 
   it("prints the number the other pages print", async () => {
@@ -467,46 +506,78 @@ const advice = (over: Partial<WaiverAdvice> = {}): WaiverAdvice => ({
 });
 
 /** Stands in for the card: says which players it was told are suggested above. */
-function Stand(props: { readonly suggested?: ReadonlySet<string> }) {
-  return <section data-testid="free">{[...(props.suggested ?? [])].join(",")}</section>;
+function Stand(props: {
+  readonly suggested?: ReadonlySet<string>;
+  readonly find?: ComponentChildren;
+  readonly foot?: ComponentChildren;
+}) {
+  return (
+    <section data-testid="free">
+      {props.find}
+      <span data-testid="told">{[...(props.suggested ?? [])].join(",")}</span>
+      <div data-testid="foot">{props.foot}</div>
+    </section>
+  );
 }
 
-const tab = (given: WaiverAdvice) =>
+function Look(props: { readonly inside?: boolean }) {
+  return <div data-testid="find" data-inside={String(props.inside === true)} />;
+}
+
+const tab = (given: WaiverAdvice, free = true) =>
   render(
     <AdviceView
       advice={given}
       now={0}
       onRefresh={() => undefined}
-      find={<section data-testid="find" />}
-      free={<Stand />}
+      find={<Look />}
+      {...(free ? { free: <Stand /> } : {})}
     />,
   );
 
+const move = {
+  add: player("Kenny Gainwell"),
+  drop: player("DeMario Douglas"),
+  gain: 4,
+  bid: null,
+  addable: "now",
+  after: [],
+  dropStarts: false,
+  fromNextWeek: false,
+  overLimit: null,
+  toIr: null,
+  weeksLeft: null,
+} as WaiverAdvice["moves"][number];
+
 describe("where the card stands on Waivers", () => {
-  it("is after the look-up card and before Trending", () => {
+  it("holds the look-up field, and stands before Trending", () => {
     const view = tab(advice());
     const card = view.getByTestId("free");
-    const after = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(view.getByTestId("find").compareDocumentPosition(card) & after).toBeTruthy();
+    expect(card.contains(view.getByTestId("find"))).toBe(true);
+    expect(view.getByTestId("find").dataset.inside).toBe("true");
     const trending = view.getByRole("heading", { name: /Trending/ });
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(card.compareDocumentPosition(trending) & after).toBeTruthy();
   });
 
+  it("leaves the look-up its own card where there is no free list", () => {
+    const view = tab(advice(), false);
+    expect(view.getByTestId("find").dataset.inside).toBe("false");
+  });
+
+  it("stands in the wide column under the moves from two columns up", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const view = tab(advice({ moves: [move] }));
+    expect(view.getByTestId("free").closest(".otl-wv-left")).toBeTruthy();
+  });
+
   it("is told who the moves above already suggest", () => {
-    const move = {
-      add: player("Kenny Gainwell"),
-      drop: player("DeMario Douglas"),
-      gain: 4,
-      bid: null,
-      addable: "now",
-      after: [],
-      dropStarts: false,
-      fromNextWeek: false,
-      overLimit: null,
-      toIr: null,
-      weeksLeft: null,
-    } as WaiverAdvice["moves"][number];
-    expect(tab(advice({ moves: [move] })).getByTestId("free").textContent).toBe("Kenny Gainwell");
+    const view = tab(advice({ moves: [move] }));
+    expect(view.getByTestId("told").textContent).toBe("Kenny Gainwell");
   });
 
   it.each([
@@ -515,5 +586,51 @@ describe("where the card stands on Waivers", () => {
     advice({ guillotine: { youAreOut: true, over: false, teams: [], gone: [] } as never }),
   ])("is not there with nothing to pick up (%#)", (given) => {
     expect(tab(given).queryByTestId("free")).toBeNull();
+  });
+});
+
+describe("the moves card with nothing to claim", () => {
+  const flat = (view: ReturnType<typeof tab>) => view.container.querySelector(".otl-flat");
+
+  it("is one calm row, and its fold goes to the free players card", () => {
+    const view = tab(advice());
+    expect(flat(view)?.textContent).toContain("No add beats your roster");
+    expect(flat(view)?.querySelector("details")).toBeNull();
+    expect(view.getByTestId("foot").textContent).toContain("About these numbers");
+    expect(view.getByRole("heading", { name: "Week 16 waiver moves" })).toBeTruthy();
+  });
+
+  it("keeps the money left to bid", () => {
+    expect(flat(tab(advice({ budgetLeft: 37 })))?.textContent).toContain("$37 left to bid");
+  });
+
+  it("keeps its fold where there is no free list", () => {
+    expect(flat(tab(advice(), false))?.querySelector("details")).toBeTruthy();
+  });
+
+  const stream = {
+    add: player("Steelers", { position: "DEF" }),
+    addPoints: 9,
+    addable: "now",
+    bid: null,
+    current: null,
+    currentPoints: 0,
+    drop: null,
+    needsDrop: false,
+  } as const;
+  const back = { player: player("Back"), drop: null, toIr: null, noRoom: false };
+
+  it.each([
+    ["a move", advice({ moves: [move] })],
+    ["a defense to add", advice({ linesAt: "2026-12-22T00:00:00Z", streams: [stream] })],
+    ["someone to move out of IR", advice({ irReturns: [back] as never })],
+    ["a lock", advice({ lockHold: "ir" })],
+    ["a note", advice({ notes: ["A note."] })],
+    ["a time to look again", advice({ lookAgain: "2026-12-22T18:00:00Z" })],
+    ["pickups switched off", advice({ addsOff: true })],
+  ])("stays a whole card with %s", (_, given) => {
+    const view = tab(given);
+    expect(flat(view)).toBeNull();
+    expect(view.queryByTestId("foot")?.textContent ?? "").toBe("");
   });
 });

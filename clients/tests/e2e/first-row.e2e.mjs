@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { WAIT, check, serve } from "./audit.mjs";
-import { lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
+import { freePlayers, lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
 import { consolationLineup, sawThisMorning } from "./phone-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -282,7 +282,71 @@ async function consolation(settings) {
     await page.close();
 }
 
+/** With no move to make on Waivers the free players are on the first screen: the first one's
+ * row starts at or above 420 px of a 390 x 844 phone, stays slim, and nothing moves under it
+ * (#1961). */
+async function nothingToClaim() {
+    const settings = { ...PHONE, viewport: { width: 390, height: 844 } };
+    const page = await browser.newPage({ ...settings, serviceWorkers: "block" });
+    page.setDefaultTimeout(WAIT);
+    await page.route(/sleepercdn|espncdn/, (route) => route.abort());
+    await page.route("**/api/v1/**", (route) => {
+        const path = new URL(route.request().url()).pathname;
+        const nothing = { moves: [], streams: [], irReturns: [], alerts: [], lockHold: "" };
+        const answer = path.endsWith("/waivers")
+            ? { ...waiverAdvice(), ...nothing, projectionsAt: new Date().toISOString() }
+            : path.endsWith("/free")
+              ? freePlayers()
+              : null;
+        return route.fulfill({
+            status: answer === null ? 503 : 200,
+            contentType: "application/json",
+            body: JSON.stringify(answer ?? { detail: "Not found" }),
+        });
+    });
+    await remember(page);
+    await page.goto(`${base}/league/`);
+    await page
+        .getByRole("group", { name: "Section" })
+        .getByRole("button", { name: "Waivers", exact: true })
+        .click();
+    await page.locator(".otl-slim").first().waitFor();
+    await page.waitForLoadState("networkidle");
+    await settle(page);
+    const found = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll(".otl-slim")];
+        return {
+            top: rows[0].getBoundingClientRect().top,
+            // Rows whose name takes one line: a longer name takes two rather than being cut.
+            tallest: Math.max(
+                ...rows
+                    .filter(
+                        (row) =>
+                            row.querySelector(".otl-job-title").getBoundingClientRect().height < 30,
+                    )
+                    .map((row) => row.getBoundingClientRect().height),
+            ),
+            tall: document.documentElement.scrollHeight,
+            y: globalThis.scrollY,
+        };
+    });
+    check(
+        found.top + found.y <= 420,
+        `with no move on Waivers the first free player starts on the first screen (${Math.round(found.top)} px)`,
+    );
+    check(
+        found.tallest <= 72,
+        `a free player's closed row is slim (${Math.round(found.tallest)} px)`,
+    );
+    await page.evaluate(() => globalThis.scrollTo(0, 400));
+    await settle(page);
+    const later = await page.evaluate(() => document.documentElement.scrollHeight);
+    check(later === found.tall, `Waivers keeps its height (${found.tall} then ${later})`);
+    await page.close();
+}
+
 try {
+    await nothingToClaim();
     await Promise.all([PHONE, TINY, { viewport: { width: 1366, height: 768 } }].map(quiet));
     await Promise.all([PHONE, TINY].map(consolation));
     for (const live of [false, true]) {
