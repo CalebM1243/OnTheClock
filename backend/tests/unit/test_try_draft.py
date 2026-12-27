@@ -331,7 +331,9 @@ def keeper(
 
 
 def making(pack: Pack) -> Callable[..., Awaitable[Pack]]:
-    async def make(_seed: int, _models: str, between: Callable[[], Awaitable[None]]) -> Pack:
+    async def make(
+        _seed: int, _models: str, between: Callable[[], Awaitable[None]], *_: object
+    ) -> Pack:
         await between()
         return pack
 
@@ -397,7 +399,7 @@ def test_waiting_for_a_quiet_server_is_not_counted_in_the_limit(pack: Pack, tmp_
     async def sleep(_seconds: float) -> None:
         await asyncio.sleep(0.05)
 
-    async def make(_s: int, _m: str, between: Callable[[], Awaitable[None]]) -> Pack:
+    async def make(_s: int, _m: str, between: Callable[[], Awaitable[None]], *_: object) -> Pack:
         await between()
         await between()
         return pack
@@ -456,7 +458,7 @@ def test_it_waits_for_a_quiet_server_and_rests_as_long_as_it_worked(
     async def sleep(seconds: float) -> None:
         slept.append(seconds)
 
-    async def make(_s: int, _m: str, between: Callable[[], Awaitable[None]]) -> Pack:
+    async def make(_s: int, _m: str, between: Callable[[], Awaitable[None]], *_: object) -> Pack:
         await between()
         time[0] += 3.0  # a step takes three seconds
         await between()

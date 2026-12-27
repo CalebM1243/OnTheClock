@@ -23,6 +23,7 @@ HEAVY_FILES = {
     "unit/test_try_draft.py": 309,
     "unit/test_unused_accounts.py": 262,
     "unit/test_prediction_seats.py": 170,
+    "unit/test_try_draft_resume.py": 130,
     "unit/test_prediction_pipeline.py": 164,
     "unit/test_prediction_pipeline_splits.py": 144,
     "unit/test_prediction_history_recovery.py": 142,
