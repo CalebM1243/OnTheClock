@@ -912,12 +912,12 @@ tags are counted a day; more go to `other`.
 * **Healthcheck fails / "OOM"**: open the deploy's logs in Railway. Out of memory on
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
-  accounts file (`notes.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
+  accounts file (`notes.sqlite3`, `followed.sqlite3`, `imports.sqlite3`, `trade_offers.sqlite3`, `phone_alerts.sqlite3` or `accounts.sqlite3`) was not a
   database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
   CHECK violation, so a healthy file with one odd row is moved aside too: look in the
   `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
   kept per file, with their `-wal` and `-shm`) and started with a new empty one. Nothing
-  to do for notes, imports or saved trade offers unless someone wants them back (copy the aside file out with
+  to do for notes, followed players, imports or saved trade offers unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A
   locked file or a full disk moves nothing aside: notes then run in memory and imports and
   saved trade offers are off; free the disk or restart. After a damaged phone alerts file,

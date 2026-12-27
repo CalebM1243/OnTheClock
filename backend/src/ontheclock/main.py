@@ -75,6 +75,7 @@ from ontheclock.api import (
     dynasty_roster,
     earlier_assets,
     espn,
+    followed,
     imports,
     keepers,
     lineup,
@@ -134,6 +135,7 @@ from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
+from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
@@ -566,6 +568,7 @@ def create_app(
         waivers.router,
         swap.router,
         weeks_ahead.router,
+        followed.router,
         player.router,
         transactions.router,
         rewind.router,
@@ -644,10 +647,22 @@ def _data_key(settings: Settings) -> DataKey | None:
     return DataKey(settings.data_key.get_secret_value())
 
 
+def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> FollowStore:
+    """Who each person follows in their leagues: a file beside the accounts file, as the
+    notes are kept (else memory only)."""
+    if beside is None:
+        return FollowStore(None, key=key)
+    path = beside.with_name(FOLLOWED_FILE)
+    return opened_or_replaced(
+        lambda: FollowStore(path, key=key), path, "followed players", app.state.data_health
+    ) or FollowStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
-    """The prep board's per-account notes and the public ADP history: files beside the
-    accounts file when there is one (else memory only), open while the server runs."""
+    """The prep board's per-account notes, the followed players, trade offers and the
+    public ADP history: files beside the accounts file when there is one (else memory
+    only), open while the server runs."""
     beside = settings.accounts_db
     key = _data_key(settings)
     notes_path = None if beside is None else beside.with_name(NOTES_FILE)
@@ -673,9 +688,12 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    followed_store = app.state.followed = _open_followed(app, beside, key)
     try:
         yield
     finally:
+        app.state.followed = None
+        followed_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1450,6 +1468,33 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The players a person follows in their leagues (followed.py)."""
+
+    def followed_count(account_id: int) -> int:
+        return followed.get_followed_of(app).count(caller_key(account_id))
+
+    def followed_forget(account_id: int) -> int:
+        gone = followed.get_followed_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "followed-players",
+        "Players you follow in your leagues",
+        count=followed_count,
+        forget=followed_forget,
+    )
+
+
+def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
+    """What a person keeps about players: their notes, and whom they follow."""
+    _register_board_notes(app, holders)
+    _register_followed(app, holders)
+
+
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
     """The trade ideas a person marked offered or turned down (trades/offers.py)."""
 
@@ -1535,7 +1580,7 @@ def _add_account_data(app: FastAPI) -> None:
         forget=power_forget,
     )
 
-    _register_board_notes(app, holders)
+    _register_players_marked(app, holders)
     usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
     holders.register(
