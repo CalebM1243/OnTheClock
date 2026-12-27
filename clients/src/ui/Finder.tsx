@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import type { Position } from "../core/api.gen";
 import { NO_FINDER, isFinding, type FinderState } from "../core/finder";
 import { focusIn } from "./MyTeam";
+import { StarShape } from "./tags";
 
 export interface FinderProps {
   readonly state: FinderState;
@@ -28,6 +29,15 @@ export interface FinderProps {
   readonly onFocusChange?: (has: boolean) => void;
   /** Given where no Find button is near: a way to close the box from here. */
   readonly onClose?: (() => void) | undefined;
+  /** The person's own list as a filter beside the positions, where the list has one. */
+  readonly mine?: MineFilter;
+}
+
+export interface MineFilter {
+  readonly on: boolean;
+  /** How many players the list holds, taken ones too. */
+  readonly count: number;
+  readonly onToggle: (on: boolean) => void;
 }
 
 /** The small "Find" button in a card's top row: the finder takes no room until it is
@@ -57,14 +67,39 @@ export function FindToggle(props: {
 
 const stop = (event: Event): void => event.stopPropagation();
 
+/** "My list": pressed, the table under it holds only the person's own players. */
+function MineButton({ mine }: { readonly mine: MineFilter }): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="otc-find-btn otc-find-mine"
+      aria-pressed={mine.on ? "true" : "false"}
+      aria-label={mine.count === 0 ? "My list" : `My list, ${mine.count}`}
+      onClick={() => mine.onToggle(!mine.on)}
+    >
+      <StarShape />
+      {mine.count === 0 ? "My list" : mine.count}
+    </button>
+  );
+}
+
 function PositionButtons(props: {
   readonly state: FinderState;
   readonly onChange: (state: FinderState) => void;
   readonly positions: readonly Position[];
+  readonly mine: MineFilter | undefined;
 }): JSX.Element | null {
-  const { state, onChange, positions } = props;
-  return positions.length > 1 ? (
+  const { state, onChange, positions, mine } = props;
+  if (positions.length <= 1) {
+    return mine === undefined ? null : (
+      <div class="otc-find-pos">
+        <MineButton mine={mine} />
+      </div>
+    );
+  }
+  return (
     <div class="otc-find-pos" role="group" aria-label="Position">
+      {mine === undefined ? null : <MineButton mine={mine} />}
       <button
         type="button"
         class="otc-find-btn"
@@ -85,7 +120,7 @@ function PositionButtons(props: {
         </button>
       ))}
     </div>
-  ) : null;
+  );
 }
 
 /** The box goes with the button that closed it, or with Back: a keyboard that stood in it
@@ -153,6 +188,7 @@ export function Finder({
   id,
   onFocusChange,
   onClose,
+  mine,
 }: FinderProps): JSX.Element {
   const box = useRef<HTMLInputElement>(null);
   const { part, closing } = useKeptPlace(id, onClose !== undefined);
@@ -212,7 +248,7 @@ export function Finder({
           closing={closing}
         />
       </div>
-      <PositionButtons state={state} onChange={onChange} positions={positions} />
+      <PositionButtons state={state} onChange={onChange} positions={positions} mine={mine} />
     </section>
   );
 }

@@ -9,10 +9,12 @@ import { ESPN_FEED_ID } from "../core/ids";
 import { findPast, type LookPast } from "../core/find-past";
 import type { FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
+import { saveTag } from "../core/save-tag";
 import type { TagsFetch } from "../core/tags";
 import { DraftPlayers } from "../player/draft-players";
 import { LookPastContext } from "../ui/FurtherDown";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
+import type { SaveTag } from "../ui/useStars";
 import { liveBoard } from "./live-board";
 
 export { draftRecordOf } from "./draft-record";
@@ -55,6 +57,20 @@ function useLookUp(
   }, [serverUrl, given, token, draftId, slot]);
 }
 
+/** How a star pressed in the draft is saved: to the person's notes, on this site only.
+ * None on an address that can't carry the key. */
+function useSaveTag(props: LiveApp, token: string): SaveTag | undefined {
+  const { serverUrl, fetch: given } = props;
+  return useMemo(() => {
+    const checked = checkServerUrl(serverUrl);
+    if (!checked.ok) return undefined;
+    const put = (given ?? fetch) as unknown as TagsFetch;
+    const ask: TagsFetch = (url, init) =>
+      put(url, { ...init, credentials: "same-origin" } as typeof init);
+    return (tag) => saveTag(ask, checked.url, token, tag);
+  }, [serverUrl, given, token]);
+}
+
 /** The live draft's place on the page. Gives the panel its way to ask. */
 function LookUp(at: {
   readonly app: LiveApp;
@@ -77,9 +93,10 @@ const SITE_PAGES = { keepersPage: "keepers/", teamPage: "/app/league/" };
 /** The followed draft. */
 export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const { app, token, draftId, ...panel } = props;
+  const save = useSaveTag(app, token);
   return (
     <LookUp app={app} token={token} draftId={draftId} slot={panel.slot}>
-      <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={liveBoard} />
+      <LivePanel wholePage ownPage {...panel} {...SITE_PAGES} board={liveBoard} saveTag={save} />
     </LookUp>
   );
 }
