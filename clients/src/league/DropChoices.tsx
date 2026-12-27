@@ -86,6 +86,12 @@ function Choices(props: { readonly answer: DropChoicesAnswer }): JSX.Element {
   );
 }
 
+/** The button's words, closed and open; fewer where it shares a line. */
+const WORDS = {
+  whole: ["Drop someone else", "Hide the other drops"],
+  brief: ["Other drops", "Hide drops"],
+} as const;
+
 export function DropChoices(
   props: Asking & {
     /** The free player the choices are for. */
@@ -114,6 +120,8 @@ export function DropChoices(
     setAttempt((n) => n + 1);
   };
   const id = `otl-drops-${add.playerId.replace(/\W+/g, "-")}`;
+  // What the button says is how its name starts, for those who speak to press it.
+  const says = WORDS[props.brief === true ? "brief" : "whole"][open ? 1 : 0];
   return (
     <div class="otl-drops-box">
       <button
@@ -121,16 +129,10 @@ export function DropChoices(
         class="otl-drops-open"
         aria-expanded={open}
         aria-controls={id}
-        aria-label={`Drop someone else for ${add.name}`}
+        aria-label={`${says} for ${add.name}`}
         onClick={() => setOpen(!open)}
       >
-        {props.brief === true
-          ? open
-            ? "Hide drops"
-            : "Other drops"
-          : open
-            ? "Hide the other drops"
-            : "Drop someone else"}
+        {says}
       </button>
       <div id={id} hidden={!open} aria-live="polite" aria-busy={open && read === null}>
         {open && read === null && <p class="otl-drops-lead">Working out each drop…</p>}

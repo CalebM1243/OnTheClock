@@ -93,7 +93,8 @@ function box(replies: readonly (Reply | Promise<Reply>)[]) {
   const view = render(
     <DropChoices {...asking(fetch)} add={{ playerId: "77", name: "Kenny Gainwell" }} />,
   );
-  const button = () => view.getByRole("button", { name: "Drop someone else for Kenny Gainwell" });
+  // Its name starts with what it says, closed or open.
+  const button = () => view.getByRole("button", { name: / for Kenny Gainwell$/ });
   const rows = () => [...view.container.querySelectorAll(".otl-drop")].map((li) => li.textContent);
   return { ...view, asked, button, rows };
 }
@@ -397,7 +398,7 @@ describe("under the page's first move", () => {
       />,
     );
     await settled();
-    const buttons = () => view.queryAllByRole("button", { name: /^Drop someone else for/ });
+    const buttons = () => view.queryAllByRole("button", { name: /^(Other|Hide) drops for/ });
     return { ...view, asked, buttons };
   }
 
@@ -417,6 +418,7 @@ describe("under the page's first move", () => {
     expect(view.buttons()[0]!.textContent).toBe("Other drops");
     fireEvent.click(view.buttons()[0]!);
     expect(view.buttons()[0]!.textContent).toBe("Hide drops");
+    expect(view.buttons()[0]!.getAttribute("aria-label")).toBe("Hide drops for Kenny Gainwell");
     expect(view.buttons()[0]!.getAttribute("aria-expanded")).toBe("true");
   });
 
@@ -430,7 +432,7 @@ describe("under the page's first move", () => {
     const moves = [move("Kenny Gainwell", "DeMario Douglas"), move("Second Back", "Other Guy")];
     const view = await tab(advice({ moves }));
     expect(view.buttons().map((b) => b.getAttribute("aria-label"))).toEqual([
-      "Drop someone else for Kenny Gainwell",
+      "Other drops for Kenny Gainwell",
     ]);
   });
 
