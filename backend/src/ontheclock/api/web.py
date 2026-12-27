@@ -41,7 +41,7 @@ from ontheclock.config import Settings
 from ontheclock.usage.tags import link_tag
 
 DASHBOARD_PATH = "/app"
-THEME_INIT_HASH = "sha256-BkCR75R095fP0yjPmC/3pAX4xTjvAHXxorvcNZL6yy0="
+THEME_INIT_HASH = "sha256-hRfMTc8xgWxE0ljFoXeOleDwq1mQD9FSxKjArphR3g4="
 """The one inline script the pages carry: it puts the saved light/dark choice on ``<html>``
 before the first paint, so there is no flash, and marks a browser that has used the app
 (``data-known``), whose phone header names the page instead of the product. Its source is
@@ -94,6 +94,28 @@ _COMMON = {
 }
 
 
+BAR_PAGES = frozenset(
+    DASHBOARD_PATH + page for page in ("/", "/league/", "/board/", "/stats/", "/account/")
+)
+"""The five places of the bottom bar. Each is a file the build made, the same for everybody
+and for as long as this server runs: no setting changes it and nothing of a person is in it."""
+
+PAGE_KEPT_SECONDS = 300
+PAGE_STALE_SECONDS = 86400
+PAGE_CACHE = f"private, max-age={PAGE_KEPT_SECONDS}, stale-while-revalidate={PAGE_STALE_SECONDS}"
+"""How long a browser keeps a bar page: a tap on the bar within five minutes of the last
+look (or of the fetch ahead, clients/src/site/early-start.ts) draws the page without asking
+the server first; for a day after that a browser that knows how draws its copy and asks
+behind it. ``private``: never a shared store between us and the browser. A copy from before
+a deploy still finds its scripts: they are kept a week (``earlier_assets``). A reload always
+asks."""
+
+
+def page_cache(path: str, status: int) -> str:
+    """The ``Cache-Control`` of an answer under the dashboard that isn't a kept asset."""
+    return PAGE_CACHE if path in BAR_PAGES and status in (200, 304) else "no-cache"
+
+
 def _is_dashboard(path: str) -> bool:
     return path == DASHBOARD_PATH or path.startswith(DASHBOARD_PATH + "/")
 
@@ -130,7 +152,7 @@ def add_security_headers(
             if path.startswith(kept) and response.status_code == 200:
                 headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
-                headers["Cache-Control"] = "no-cache"
+                headers["Cache-Control"] = page_cache(path, response.status_code)
         else:
             headers.setdefault("Content-Security-Policy", API_CSP)
             headers.setdefault("Cache-Control", "no-store")

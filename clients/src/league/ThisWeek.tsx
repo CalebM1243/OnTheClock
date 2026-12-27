@@ -247,6 +247,15 @@ function CalmMark(): JSX.Element {
   );
 }
 
+/** Whether the waiver moves, here before the lineup, wait for it. Drawn alone they stand
+ * where the score card then lands, and it pushes them down a third of a phone's screen. The
+ * shapes the page opened with stay instead, so nothing moves when the lineup is in. An answer
+ * that is no moves (a key to enter, an old read) or that says the team is out is shown at
+ * once: neither waits for a score. */
+export function waitsForLineup(advice: Loaded): boolean {
+  return advice.kind === "ok" && outOf(advice.advice.guillotine ?? null) === null;
+}
+
 /** What replaces the whole tab: a key to enter, an old ESPN read, or a finished season. */
 function blocked(
   lineup: LoadedLineup | null,
@@ -254,7 +263,8 @@ function blocked(
   onAgain: () => void,
   leagueId: string | undefined,
 ): JSX.Element | null {
-  if (lineup === null && advice === null) return <FirstLoad onAgain={onAgain} />;
+  if (lineup === null && (advice === null || waitsForLineup(advice)))
+    return <FirstLoad onAgain={onAgain} />;
   const failed = [lineup, advice].filter((r) => r !== null && r.kind !== "ok") as Failure[];
   const key = failed.find((f) => f.kind === "needs-key");
   if (key?.kind === "needs-key") return <NeedsKey wrongKey={key.wrongKey} />;
@@ -647,7 +657,6 @@ function Jobs(
           onOpen={props.onOpen}
           {...goUnder(w.over, go)}
         />
-        {w.waiting && <Loading shape="none">Checking pickups against your lineup…</Loading>}
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />

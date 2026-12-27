@@ -19,12 +19,16 @@ export function files(bundle, name, later = false) {
 /** Drawn only on request, or only for a stranger: not worth fetching ahead. */
 const NOT_AHEAD = /^assets\/(sheets|open|FrontPage)-/;
 
-/** `next.json`: the files of the two pages people open next (src/site/early-start.ts). */
+/** The bar's pages by their name in the build, and whether a page's parts are fetched ahead
+ * too: This week and the draft page with theirs, the other three as they open. */
+const NEXT = { league: true, main: true, board: false, stats: false, account: false };
+
+/** `next.json`: the files of the bottom bar's pages (src/site/early-start.ts). */
 export function nextPages(bundle) {
     return Object.fromEntries(
-        ["league", "main"].map((page) => [
+        Object.entries(NEXT).map(([page, later]) => [
             page,
-            files(bundle, page, true).filter((file) => !NOT_AHEAD.test(file)),
+            files(bundle, page, later).filter((file) => !NOT_AHEAD.test(file)),
         ]),
     );
 }

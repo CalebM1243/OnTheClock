@@ -2,6 +2,10 @@
 // "chromium" (the default) or "webkit" (Safari's engine, which every browser on an iPhone
 // uses). Only checks that work without the extension can run in WebKit: it has no
 // extensions, and cannot go offline for an open live connection.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { chromium, webkit } from "playwright-core";
 
 /** The engine named by OTC_ENGINE; throws on a name that is not one of the two. */
@@ -31,4 +35,21 @@ export async function launchBrowser(options = {}, env = process.env) {
     // In the CI log this shows that a WebKit run really used WebKit.
     console.log(`engine: ${name} ${browser.version()}`);
     return browser;
+}
+
+/**
+ * A context that keeps what it fetched between pages, as a person's browser does. Chromium
+ * keeps a store for a context of `browser` made the usual way. WebKit keeps none for such a
+ * context (it is a private window), so there the context is one with a folder of its own, in
+ * a browser of its own: closing the context closes that browser. `launch` is WebKit's, for
+ * the unit test.
+ */
+export async function contextWithStore(
+    browser,
+    settings = {},
+    env = process.env,
+    launch = (folder, options) => webkit.launchPersistentContext(folder, options),
+) {
+    if (engineName(env) !== "webkit") return browser.newContext(settings);
+    return launch(mkdtempSync(join(tmpdir(), "otc-store-")), settings);
 }
