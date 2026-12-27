@@ -770,3 +770,97 @@ describe("the star and the pencil's form", () => {
     expect(screen.getByText("Target", { selector: ".otb-badge" })).toBeTruthy();
   });
 });
+
+describe("the board in draft order", () => {
+  // Value order is the reverse of the order they usually go.
+  const ORDERED: BoardOut = {
+    ...BOARD,
+    players: Array.from({ length: 6 }, (_, i) =>
+      player(i + 1, { adp: i === 5 ? null : 6 - i, position: i % 2 === 0 ? "RB" : "WR" }),
+    ),
+  };
+  const setup = (extra: object = {}): Memory => {
+    const storage = new Memory();
+    storage.setItem(
+      "ontheclock.setup.v1",
+      JSON.stringify({ source: { kind: "typed" }, teams: 4, slot: 2, ...extra }),
+    );
+    return storage;
+  };
+  const open = async (storage: Memory, board: BoardOut = ORDERED): Promise<void> => {
+    render(
+      <BoardApp serverUrl="https://otc.example" storage={storage} fetch={server(board).fetch} />,
+    );
+    await screen.findByText(/players in \d+ tiers?/, {}, { timeout: 3000 });
+  };
+  const inOrder = (): void => {
+    fireEvent.click(screen.getByRole("button", { name: "In draft order" }));
+  };
+  const read = (): string[] =>
+    [...document.querySelectorAll(".otb-block h3, .otb-block .otb-name")].map(
+      (e) => e.textContent ?? "",
+    );
+
+  it("sorts by the usual pick, marks the picks and keeps the value rank", async () => {
+    await open(setup());
+    expect(screen.getByRole("button", { name: "By value" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    inOrder();
+    expect(read()).toEqual([
+      "Your pick 1.02 2nd overall",
+      "Player 5",
+      "Player 4",
+      "Player 3",
+      "Player 2",
+      "Player 1",
+      "No usual pick",
+      "Player 6",
+    ]);
+    expect(screen.getByText("Where players usually go. It is not our ranking.")).toBeTruthy();
+    expect(screen.queryByText(/Set your draft spot/)).toBeNull();
+    expect(screen.queryByText("Tier 1")).toBeNull();
+    expect(document.querySelector(".otb-rank")?.textContent).toBe("5");
+  });
+
+  it("remembers the choice on this device", async () => {
+    const storage = setup();
+    await open(storage);
+    inOrder();
+    cleanup();
+    render(
+      <BoardApp serverUrl="https://otc.example" storage={storage} fetch={server(ORDERED).fetch} />,
+    );
+    await screen.findByText("Draft order", {}, { timeout: 3000 });
+  });
+
+  it("keeps the lines when one position is shown", async () => {
+    await open(setup());
+    inOrder();
+    fireEvent.click(screen.getByRole("button", { name: "WR" }));
+    expect(screen.getByText("WR draft order")).toBeTruthy();
+    expect(read()).toEqual([
+      "Your pick 1.02 2nd overall",
+      "Player 4",
+      "Player 2",
+      "No usual pick",
+      "Player 6",
+    ]);
+  });
+
+  it("asks for the draft spot when it isn't set, and opens it", async () => {
+    await open(setup({ slot: 0 }));
+    inOrder();
+    expect(screen.queryByText(/Your pick/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Set your draft spot" }));
+    await screen.findByRole("button", { name: "Done" }, { timeout: 3000 });
+  });
+
+  it("is not offered in an auction, or when nobody has a usual pick", async () => {
+    await open(setup({ auction: true }));
+    expect(screen.queryByRole("button", { name: "In draft order" })).toBeNull();
+    cleanup();
+    await open(setup(), { ...ORDERED, players: ORDERED.players.map((p) => ({ ...p, adp: null })) });
+    expect(screen.queryByRole("button", { name: "In draft order" })).toBeNull();
+  });
+});

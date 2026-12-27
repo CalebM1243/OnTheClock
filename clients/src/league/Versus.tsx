@@ -25,6 +25,7 @@ import { BEAT, useMove } from "../ui/motion";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
 import { Pic } from "./pics";
+import { ScorePin } from "./ScorePin";
 import { SlotName } from "./slot-name";
 import { notRated, onHisBye, rowWhen, seatStage, type SeatStage } from "./seat-game";
 import { useShort } from "./two-columns";
@@ -510,6 +511,7 @@ export function Versus(props: VersusProps): JSX.Element {
         kept={props.read.kept === true}
         pickup={props.pickup}
       />
+      <ScorePin lineup={lineup} />
       <Body {...props} />
     </div>
   );

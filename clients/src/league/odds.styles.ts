@@ -25,6 +25,7 @@ export const ODDS_CSS = `
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }
 .ots-frame .otl-legend button[aria-pressed="true"] { background: var(--ot-raised); box-shadow: inset 3px 0 0 var(--ot-series-2); }
 .otl-legend button[aria-pressed="true"] .otl-meter > span { background: var(--ot-series-2); }
+@media (forced-colors: active) { .ots-frame .otl-legend button[aria-pressed="true"] { border: 3px solid Highlight; } }
 .otl-legend .otl-fig-num { min-width: 44px; text-align: right; }
 .ots-card .otl-group + .otl-swings { margin-top: var(--ot-space-2); }
 .otl-swings { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }

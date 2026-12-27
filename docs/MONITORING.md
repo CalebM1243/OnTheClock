@@ -29,6 +29,7 @@ notifications.
 | **Memory nearly full** | memory in use was over 85% of its limit at 4 checks in a row (`memory` is `high`) | same |
 | **Daily captures** | `captures-health.yml` failed ([CAPTURES.md](CAPTURES.md)) | the workflow's last job |
 | **Sleeper league pages** | `sleeper-leagues.yml` failed two runs in a row | same |
+| **Front page league peek** | `front-peek.yml` failed two runs in a row: "See your own league first" can't read Sleeper ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | same |
 | **Package audit** | `audit.yml` failed on main | same |
 | **Monthly build** | `monthly-build.yml` failed. On the 3rd of each month it makes everything a change needs to go out from nothing (no cache, newest base images): the server's image, both test suites, the extension's zip and the deploy tools. GitHub's machines and the base images change also when nobody merges. The live server is not affected, but no change can go out until it is repaired. It deploys nothing | same |
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |

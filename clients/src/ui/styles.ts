@@ -423,14 +423,24 @@ ${STAR_CSS}
 .otc-gonelist li { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 60px; padding: 9px 4px; border-top: 1px solid var(--line-soft); }
 .otc-gone-by { font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--mid); text-align: right; overflow-wrap: anywhere; }
 
-.otc-opp { box-shadow: var(--card-shadow, none); border-radius: 14px; background: var(--raised); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.otc-opps { box-shadow: var(--card-shadow, none); border-radius: 14px; background: var(--raised); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
+.otc-opps[data-after="true"] { background: var(--row); }
+.otc-opps[data-after="true"] .otc-opp-name { color: var(--soft); }
+.otc-opp { padding: 7px 10px; display: flex; flex-direction: column; gap: 4px; }
+.otc-opp + .otc-opp { border-top: 1px solid var(--line-soft); }
 .otc-opp[data-clock="true"] { background: linear-gradient(100deg, var(--accent-bg), var(--raised) 55%); }
-.otc-opp[data-after="true"] { background: var(--row); }
-.otc-opp[data-after="true"] .otc-opp-name { color: var(--soft); }
-.otc-opp-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.otc-opp-top { display: flex; align-items: center; gap: 8px; }
 .otc-opp-name { font-size: calc(15 * var(--otc-u)); font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
-.otc-opp-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); flex-shrink: 0; }
-.otc-opp-sub { font-size: calc(13 * var(--otc-u)); color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.otc-opp-top .otc-badge { flex-shrink: 0; white-space: nowrap; }
+.otc-opp-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); margin-left: auto; text-align: right; }
+.otc-opp-sub { display: flex; align-items: center; gap: 6px; font-size: calc(13 * var(--otc-u)); min-height: 28px; }
+.otc-opp-roster { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 6px; line-height: calc(16 * var(--otc-u)); color: var(--muted); }
+.otc-opp-count { white-space: nowrap; color: var(--text); }
+.otc-opp-count[data-none="true"], .otc-opp-count[data-none="true"] .otc-pos { color: var(--muted); }
+/* The button is as tall as a finger needs; what is drawn in it keeps the row short. */
+.otc-opp-who { flex-shrink: 0; display: inline-flex; align-items: center; height: 28px; padding: 0; border: 0; background: none; color: var(--soft); font: inherit; font-size: calc(12 * var(--otc-u)); font-weight: 600; cursor: pointer; }
+.otc-opp-who > span:not(.otc-sr) { display: inline-flex; align-items: center; gap: 3px; height: 26px; padding: 0 5px 0 7px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; }
+.otc-opp-who:hover > span { color: var(--text); border-color: var(--faint); }
 .otc-opp-habits { margin: 0; padding: 0; list-style: none; font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-opp-habits li::before { content: "• "; }
 .otc-badge { font-size: calc(12 * var(--otc-u)); font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--soft); }
@@ -450,7 +460,8 @@ ${STAR_CSS}
 .otc-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .otc-chip { font-size: calc(13 * var(--otc-u)); padding: 4px 8px; border-radius: 6px; background: var(--chip-2); color: var(--soft); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .otc-chip b { font-weight: 700; color: var(--text); margin-left: 2px; }
-.otc-opp-likely { display: flex; flex-direction: column; gap: 6px; }
+.otc-opp-likely { display: flex; align-items: center; gap: 6px; }
+.otc-opp-likely .otc-chips { min-width: 0; }
 .otc-opp-at { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-divider { display: flex; align-items: center; gap: 12px; }
 .otc-findings { margin: 2px 0 0; padding: 12px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
@@ -673,6 +684,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc-star { width: 44px; height: 44px; margin: 0 -10px 0 -8px; }
   .otc-icon-btn { width: 44px; height: 44px; }
   .otc-seg-btn { height: 40px; }
+  .otc-opp-who { height: 40px; margin: -6px 0; }
   .otc-why summary { line-height: 40px; }
   .otc-why { margin-top: -4px; margin-bottom: -8px; }
   .otc-why[data-named="true"] { margin-top: 0; padding-top: 0; }
