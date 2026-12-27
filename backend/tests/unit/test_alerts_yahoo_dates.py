@@ -516,6 +516,7 @@ def test_the_switches_work_for_a_yahoo_league(
     assert not replace(kept, muted=False).title
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_a_yahoo_reminder_still_being_sent_at_the_time_limit_is_delivered(
     store: PushStore,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,

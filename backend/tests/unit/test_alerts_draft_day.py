@@ -467,6 +467,7 @@ async def test_a_look_from_the_card_and_the_round_do_not_overwrite_each_other(
     assert len(fakes.sent) == 1  # and the reminder just told is not told again
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_a_reminder_still_being_sent_at_the_time_limit_is_delivered(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -486,6 +487,7 @@ async def test_a_reminder_still_being_sent_at_the_time_limit_is_delivered(
     assert len(fakes.sent) == 1
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_the_reads_stop_at_the_time_limit(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
