@@ -136,6 +136,8 @@ def sleeper(rows: int = 300, calendar: Any = None) -> tuple[SleeperClient, list[
             if calendar == 404:
                 return httpx.Response(404)
             return httpx.Response(200, json=calendar)
+        if "research" in path:
+            return httpx.Response(200, json={str(n): {"owned": 1.0} for n in range(rows)})
         row = {"player_id": "1", "stats": {"pts_ppr": 3.5}}
         return httpx.Response(200, content=json.dumps([row] * rows))
 
@@ -155,7 +157,8 @@ def test_in_season_the_weeks_projections_are_asked_for_and_must_be_full() -> Non
     assert state(keeper, NUMBERS) == state(keeper) == "ok"
     assert asked[0].endswith("/state/nfl")
     assert asked[1].endswith("/2027/5")
-    assert len(asked) == 2
+    assert asked[2].endswith("/research/regular/2027/5")
+    assert len(asked) == 3
     assert state(ask(10, rows=12)[0], NUMBERS) == "failed"
 
 

@@ -31,12 +31,15 @@ log = logging.getLogger(__name__)
 SLEEPER = "sleeper"
 NUMBERS = "sleeperNumbers"
 """Sleeper's calendar and projections say what they must (:mod:`ontheclock.outside_ask`)."""
+OWNED = "sleeperOwned"
+"""Sleeper's ownership list, shown on free players and the player view
+(:mod:`ontheclock.waivers.ownership`)."""
 SCHEDULE = "schedule"
 ESPN = "espnProjections"
 RAIN = "rain"
 YAHOO = "yahoo"
 GOOGLE = "googleSignIn"
-SOURCES = (SLEEPER, NUMBERS, SCHEDULE, ESPN, RAIN, YAHOO, GOOGLE)
+SOURCES = (SLEEPER, NUMBERS, OWNED, SCHEDULE, ESPN, RAIN, YAHOO, GOOGLE)
 
 FILE = "outside.json"
 NOT_TRIED = "not tried yet"

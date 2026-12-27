@@ -280,6 +280,12 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         f"If it is still there tomorrow, {_START}.",
         6,
     ),
+    "sleeperOwned": (
+        "Sleeper ownership list",
+        "Nobody notices much: free players and player views lack the owned percentage.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
     "schedule": (
         "NFL schedule file",
         "Nobody notices much yet: Sleeper's kickoff times stand in.",

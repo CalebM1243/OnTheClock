@@ -13,6 +13,7 @@ import { injuryView } from "../core/injury";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
 import { clockLine } from "../league/clock-line";
+import { ownedNotes, percent } from "../league/owned";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
@@ -304,6 +305,7 @@ function Tiles(props: {
   readonly view: PlayerView;
   readonly team: string | null;
   readonly position: string | null;
+  readonly platform: SheetProps["platform"];
 }): JSX.Element | null {
   const { view, position } = props;
   const { ahead, season } = view;
@@ -326,6 +328,15 @@ function Tiles(props: {
         name="This season"
         value={`${position ?? "No. "}${season.rank}`}
         under={[`${season.perGame.toFixed(1)} a game`]}
+      />
+    ),
+    view.owned !== undefined && (
+      <Tile
+        key="owned"
+        // Sleeper's numbers: another site's league is told whose they are.
+        name={props.platform === "sleeper" ? "Owned" : "Owned on Sleeper"}
+        value={percent(view.owned)}
+        under={ownedNotes(view.started, view.ownedChange)}
       />
     ),
   ].filter((tile) => tile !== false);
@@ -476,6 +487,7 @@ function Body(props: {
         view={view}
         team={known(props.place.player, view).team ?? null}
         position={view.ahead?.player.position ?? props.place.player.position}
+        platform={props.place.platform}
       />
       {latest.length > 0 && (
         <p class="otv-latest">
