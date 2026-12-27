@@ -8,6 +8,10 @@ the slowest 10%, Sleeper calls per account, and when the last alert went out.
 
 Nothing leaves the machine: the server is a process of its own (``sunday_serve``), the
 push service and Sleeper are stand-ins on local ports.
+
+With ``--stay S`` each page then stays open for S seconds and reads its lineup again, every
+five minutes. With ``--live`` the games are on (:mod:`tests.load.sunday_live`): an open
+page reads every half minute, as the site does then, and a third of the leagues are ESPN.
 """
 
 from __future__ import annotations
@@ -326,6 +330,8 @@ class SundaySleeper(FakeSleeper):
         self.by_account: Counter[int] = Counter()
         self.by_kind: Counter[str] = Counter()
         self.unknown: Counter[str] = Counter()
+        self.times: list[float] = []
+        """When each call came."""
         self._cache: dict[str, bytes] = {}
         t = self.template
         self.responses["/state/nfl"] = {
@@ -348,6 +354,7 @@ class SundaySleeper(FakeSleeper):
     def _answer(self, path: str) -> tuple[int, bytes]:
         with self._lock:
             self.calls += 1
+            self.times.append(time.monotonic())
             delay = max(0.01, self._rng.lognormvariate(0, 0.5) * self.latency)
         time.sleep(delay)
         clean = path.split("?")[0].rstrip("/")
@@ -501,55 +508,127 @@ def address(n: int) -> str:
     return f"10.20.{n // 250}.{n % 250 + 1}"
 
 
+async def _ask(
+    http: Any, n: int, headers: dict[str, str], path: str, step: str, t0: float
+) -> tuple[dict[str, Any], Any]:
+    """One read: what to note of it, and the answer's body when it was a good one."""
+    began = time.monotonic()
+    body = None
+    try:
+        answer = await http.get(path, headers=headers, timeout=60)
+        code, note = answer.status_code, ""
+        if code == 200:
+            body = answer.json()
+        else:
+            note = answer.text[:140]
+    except Exception as exc:  # a timeout or a dropped connection is a refusal too
+        code, note = 0, type(exc).__name__
+    row = {
+        "account": n,
+        "step": step,
+        "code": code,
+        "seconds": time.monotonic() - began,
+        "at": began - t0,
+        "note": note,
+    }
+    return row, body
+
+
+def _paths(n: int, espn: bool) -> dict[str, str]:
+    if espn:
+        base = "/api/v1/espn/leagues"
+        league = f"{base}/{2_000_000 + n}"
+        return {"leagues": base, "lineup": f"{league}/lineup", "waivers": f"{league}/waivers"}
+    league, who = f"/api/v1/sleeper/leagues/{league_id(n)}", username(n)
+    return {
+        "leagues": f"/api/v1/sleeper/users/{who}/leagues",
+        "lineup": f"{league}/lineup?user={who}",
+        "waivers": f"{league}/waivers?user={who}",
+    }
+
+
+def _seen(row: dict[str, Any], body: Any) -> None:
+    """What of the live pieces a lineup answer held."""
+    live = body.get("live") if isinstance(body, dict) else None
+    if not isinstance(live, dict):
+        return
+    row["counted"] = "countedSince" in live
+    row["minutes"] = "minutesLeft" in live
+    seats = body.get("best") or []
+    row["lines"] = any((s.get("player") or {}).get("line") for s in seats)
+
+
 async def _person(
-    http: Any, n: int, key: str, start_in: float, t0: float, out: list[dict[str, Any]]
+    http: Any,
+    n: int,
+    key: str,
+    start_in: float,
+    t0: float,
+    out: list[dict[str, Any]],
+    *,
+    stay: float = 0.0,
+    pace: float = 300.0,
+    espn: bool = False,
+    this_week: bool = False,
 ) -> None:
-    """One account opens Lineup, then Waivers (what a person does on a Sunday)."""
+    """One account opens Lineup, then Waivers (what a person does on a Sunday), and then,
+    with ``stay``, leaves a page open that reads its lineup again every ``pace`` seconds.
+    ``this_week``: the second page is This week, which asks for both at once."""
     import asyncio
 
     await asyncio.sleep(start_in)
     headers = {"Authorization": f"Bearer {key}", "X-Real-IP": address(n)}
-    league, who = league_id(n), username(n)
-    steps = [
-        ("leagues", f"/api/v1/sleeper/users/{who}/leagues"),
-        ("lineup", f"/api/v1/sleeper/leagues/{league}/lineup?user={who}"),
-        ("waivers", f"/api/v1/sleeper/leagues/{league}/waivers?user={who}"),
-    ]
-    for name, path in steps:
-        began = time.monotonic()
-        try:
-            answer = await http.get(path, headers=headers, timeout=60)
-            code, note = (
-                answer.status_code,
-                ("" if answer.status_code == 200 else answer.text[:140]),
-            )
-        except Exception as exc:  # a timeout or a dropped connection is a refusal too
-            code, note = 0, type(exc).__name__
-        out.append(
-            {
-                "account": n,
-                "step": name,
-                "code": code,
-                "seconds": time.monotonic() - began,
-                "at": began - t0,
-                "note": note,
-            }
-        )
-        if name != "leagues" and code != 200:
-            break  # the page would show its error; the person does not go on
+    paths = _paths(n, espn)
+    opened = time.monotonic()
+
+    async def ask(name: str, step: str | None = None) -> tuple[dict[str, Any], Any]:
+        row, body = await _ask(http, n, headers, paths[name], step or name, t0)
+        if name == "lineup":
+            _seen(row, body)
+        out.append(row)
+        return row, body
+
+    await ask("leagues")
+    first, _ = await ask("lineup")
+    if first["code"] != 200:
+        return  # the page would show its error; the person does not go on
+    if not this_week:
+        await ask("waivers")
+    else:
+        rows: list[dict[str, Any]] = []
+        both = [_ask(http, n, headers, paths[x], x, t0) for x in ("lineup", "waivers")]
+        for row, _ in await asyncio.gather(*both):
+            rows.append(row)
+        worst = next((r for r in rows if r["code"] != 200), rows[0])
+        out.append({**worst, "step": "thisWeek", "seconds": max(r["seconds"] for r in rows)})
+    while time.monotonic() + pace < opened + stay:
+        await asyncio.sleep(pace)
+        await ask("lineup", "again")
 
 
 def _spread(values: list[float]) -> dict[str, float | None]:
     if not values:
-        return {"p50": None, "p90": None, "max": None, "slowest10mean": None}
+        return {"p50": None, "p90": None, "p95": None, "max": None, "slowest10mean": None}
     ordered = sorted(values)
+    p95 = ordered[min(len(ordered) - 1, int(0.95 * len(ordered)))]
     top = ordered[int(0.9 * len(ordered)) :] or ordered[-1:]
     return {
         "p50": round(ordered[len(ordered) // 2], 2),
         "p90": round(ordered[min(len(ordered) - 1, int(0.9 * len(ordered)))], 2),
+        "p95": round(p95, 2),
         "max": round(ordered[-1], 2),
         "slowest10mean": round(sum(top) / len(top), 2),
     }
+
+
+def _busiest_minute(times: list[float]) -> int:
+    """The most calls in any 60 seconds."""
+    most, first = 0, 0
+    for i, at in enumerate(times):
+        while at - times[first] >= 60.0:
+            first += 1
+        most = max(most, i - first + 1)
+    return most
 
 
 async def run_sunday(args: Any) -> dict[str, Any]:
@@ -558,18 +637,24 @@ async def run_sunday(args: Any) -> dict[str, Any]:
     import shutil
     import signal
     import sys
+    from datetime import UTC, datetime
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
     import httpx
 
     from tests.chaos.harness import Server
+    from tests.load import sunday_live
     from tests.load.run import Usage
     from tests.load.sunday_serve import ADMIN_TOKEN
 
     accounts = int(args.sunday)
     alerted = accounts // 2
-    with TemporaryDirectory() as tmp_dir, SundaySleeper(accounts) as fake, PushService() as push:
+    started = datetime.now(UTC)
+    pace = args.pace or (sunday_live.LIVE_SECONDS if args.live else sunday_live.USUAL_SECONDS)
+    espn = {n for n in range(accounts) if args.live and sunday_live.plays_espn(n)}
+    stand_in = sunday_live.LiveSleeper(accounts, started) if args.live else SundaySleeper(accounts)
+    with TemporaryDirectory() as tmp_dir, stand_in as fake, PushService() as push:
         tmp = Path(tmp_dir)
         (tmp / "data").mkdir()
         (tmp / "models").mkdir()
@@ -580,6 +665,8 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             "ONTHECLOCK_ADVICE_WORKERS": str(args.advice_workers),
             "ONTHECLOCK_MAX_ADVISED_DRAFTS": str(args.max_advised),
         }
+        if args.live:
+            env["ONTHECLOCK_SUNDAY_LIVE"] = started.isoformat()
         if args.cpus:
             env["OTC_CHAOS_SERVER_CPUS"] = args.cpus
         server = Server(
@@ -606,6 +693,16 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                     made.raise_for_status()
                     keys[n] = made.json()["key"]
                 setup_problems: list[str] = []
+                upload = sunday_live.espn_upload(fake.template) if espn else {}
+                for n in sorted(espn):
+                    headers = {"Authorization": f"Bearer {keys[n]}", "X-Real-IP": address(n)}
+                    sent = await http.post(
+                        f"/api/v1/espn/leagues/{sunday_live.espn_league_id(n)}/waivers",
+                        json=upload,
+                        headers=headers,
+                    )
+                    if sent.status_code != 200:
+                        setup_problems.append(f"espn: {sent.status_code} {sent.text[:100]}")
                 for n in range(alerted):
                     headers = {"Authorization": f"Bearer {keys[n]}", "X-Real-IP": address(n)}
                     device = {"endpoint": f"http://127.0.0.1:{push.port}/{n}", "keys": ALERT_KEYS}
@@ -628,12 +725,24 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                 setup_calls = fake.calls
                 fake.by_account.clear()
                 fake.by_kind.clear()
+                fake.times.clear()
                 cpu_before, t0 = usage.cpu_seconds(), time.monotonic()
                 rng = random.Random(5)  # noqa: S311
                 results: list[dict[str, Any]] = []
                 await asyncio.gather(
                     *(
-                        _person(http, n, keys[n], rng.uniform(0, args.window), t0, results)
+                        _person(
+                            http,
+                            n,
+                            keys[n],
+                            rng.uniform(0, args.window),
+                            t0,
+                            results,
+                            stay=args.stay,
+                            pace=pace,
+                            espn=n in espn,
+                            this_week=args.live,
+                        )
                         for n in range(accounts)
                     )
                 )
@@ -661,8 +770,13 @@ async def run_sunday(args: Any) -> dict[str, Any]:
         pages = [r for r in results if r["step"] != "leagues"]
         refused = [r for r in pages if r["code"] != 200]
         by_account = [fake.by_account[n] for n in range(accounts)]
+        lineups = [r for r in pages if r["code"] == 200 and r["account"] in espn]
         return {
             "sunday": accounts,
+            "live": args.live,
+            "staySeconds": args.stay,
+            "paceSeconds": pace if args.stay else None,
+            "espnAccounts": len(espn),
             "withAlerts": alerted,
             "windowSeconds": args.window,
             "cpus": args.cpus,
@@ -677,7 +791,19 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                 step: _spread(
                     [r["seconds"] for r in pages if r["step"] == step and r["code"] == 200]
                 )
-                for step in ("lineup", "waivers")
+                for step in (
+                    ("lineup", "thisWeek", "again") if args.live else ("lineup", "waivers", "again")
+                )
+            },
+            "answersWith": {
+                "statLines": sum(1 for r in pages if r.get("lines")),
+                "minutesLeft": sum(1 for r in pages if r.get("minutes")),
+                "espnCounted": sum(1 for r in lineups if r.get("counted")),
+                "espnLineups": sum(1 for r in lineups if "counted" in r),
+            },
+            "callsPerMinute": {
+                "mean": round(len(fake.times) * 60 / elapsed),
+                "busiest": _busiest_minute(sorted(fake.times)),
             },
             "sleeperCallsSetup": setup_calls,
             "sleeperCalls": sum(by_account),
@@ -687,6 +813,7 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             },
             "sleeperCallsByKind": dict(fake.by_kind.most_common(12)),
             "unknownPaths": dict(fake.unknown.most_common(8)),
+            "statsBytes": getattr(fake, "stats_bytes", None),
             "alertsSent": len(arrivals),
             "alertAccountsReached": len(push.arrivals),
             "lastAlertAfterStart": None if not arrivals else round(arrivals[-1] - t0, 1),
