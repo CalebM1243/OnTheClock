@@ -51,6 +51,8 @@ export interface DraftPickResult {
 }
 
 export interface RecapInput {
+  /** The NFL season graded, when the server said. */
+  readonly season?: number;
   readonly transactions?: TransactionCard;
   readonly bench?: readonly BenchRegret[];
   readonly luck?: readonly Luck[];
