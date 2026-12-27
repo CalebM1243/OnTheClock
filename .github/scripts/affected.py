@@ -116,6 +116,9 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         + re.escape("clients/tests/fixtures/name-search-cases.json")
         + "|"
+        # The limits of a manager's habit, which the Scouting rows share with the server.
+        + re.escape("clients/tests/fixtures/habit-limits.json")
+        + "|"
         + re.escape("clients/src/site/theme-init.js")
         + "|"
         # A listed page must be a page of the build: its folder's index.html.
@@ -127,7 +130,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         + re.escape("clients/src/core/reports.ts")
         + "|"
         # tests/espn_e2e_league.py writes the made-up ESPN league's answers there.
-        + re.escape("clients/tests/e2e/espn-league.json"),
+        + re.escape("clients/tests/e2e/espn-league.json")
+        + "|"
+        # The live Sunday load test reads at the page's own pace.
+        + r"clients/src/league/(live-pace\.ts|keep-current\.tsx)",
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (
