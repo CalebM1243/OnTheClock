@@ -143,7 +143,9 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
     close: () => open(view),
     gone: () => show(view),
   };
-  return { view, open, show, pick, both };
+  /** Leaves the page where it is: what was asked for scrolls itself into view. */
+  const stay = (): void => move(() => null);
+  return { view, open, show, pick, both, stay };
 }
 
 /** What the first tab is called until the league has drafted. */
@@ -492,6 +494,8 @@ function useAlertLinks(
   handedOver: (hash: string) => boolean,
   show: (tab: string) => void,
   changed: () => void,
+  /** Ends the tab's scroll to its top: a looked-up player's card scrolls itself. */
+  stay: () => void,
 ): void {
   const { storage, links, tabHistory } = props;
   useEffect(() => {
@@ -502,9 +506,12 @@ function useAlertLinks(
       // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
       if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
-      if (link.find !== undefined) wishFind(link.find);
       show(link.tab);
       changed();
+      if (link.find !== undefined) {
+        stay();
+        wishFind(link.find);
+      }
     };
     return links?.(opened);
   }, [links, storage, tabHistory]);
@@ -755,7 +762,7 @@ function LeaguePage(
   const { platform, pickPlatform, choice, setChoice, named, reload } = useSavedLeague(storage);
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(platform !== "espn" && choice === null);
-  const { view, open, show, pick, both } = useOpenTab(props, startLink?.tab ?? null);
+  const { view, open, show, pick, both, stay } = useOpenTab(props, startLink?.tab ?? null);
   const [epoch, setEpoch] = useState(0); // league changes and tapped alerts: tabs read again
   const page = usePageBehaviour(view, open, `${platform}|${epoch}`, { both, pick, setEpoch });
   const { frame, openPage, readAgain, first } = page;
@@ -766,7 +773,7 @@ function LeaguePage(
     setStarting(false);
     setEpoch((n) => n + 1);
   };
-  useAlertLinks(props, handedOver, show, changed);
+  useAlertLinks(props, handedOver, show, changed, stay);
   const account = useAccountLeague(props, token, changed);
   useLeagueName(props, token, choice, setChoice, platform);
 
