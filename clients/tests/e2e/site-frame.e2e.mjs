@@ -40,14 +40,13 @@ const NARROW_PHONE = { viewport: { width: 320, height: 640 }, hasTouch: true, is
 const running = (page) =>
     page.waitForFunction(() => document.querySelector("#app [data-boot]") === null);
 
-/** The links in the row of pages under the header (Prep: 6, How it did: 3), by page. */
+/** The links in the row of pages under the header (Prep: 5, How it did: 3), by page. */
 const ROWS = {
-    "/board/": 6,
-    "/practice/": 6,
-    "/keepers/": 6,
-    "/scouting/": 6,
-    "/cheatsheet/": 6,
-    "/teams/": 6,
+    "/board/": 5,
+    "/practice/": 5,
+    "/keepers/": 5,
+    "/scouting/": 5,
+    "/cheatsheet/": 5,
     "/stats/": 3,
     "/strategies/": 3,
     "/rewind/": 3,

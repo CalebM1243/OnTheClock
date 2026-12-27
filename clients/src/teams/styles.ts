@@ -1,12 +1,12 @@
 /** The NFL teams page's own styles. */
 export const TEAMS_CSS = `
-.ont-divisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--ot-space-3); }
+.ont-divisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--ot-space-3); }
 .ont-division h2, .ont-group h2, .ont-games h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .ont-division ul, .ont-group ol, .ont-group ul, .ont-games ul { list-style: none; margin: 0; padding: 0; }
-.ont-division ul { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ot-space-2); }
-.ont-club { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-1); border-radius: var(--ot-radius-md); color: inherit; text-decoration: none; }
+.ont-division ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%), 1fr)); gap: var(--ot-space-2); }
+.ont-club { min-width: 0; display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-1); border-radius: var(--ot-radius-md); color: inherit; text-decoration: none; }
 .ont-club:hover { background: var(--ot-bg); }
-.ont-club span:last-child { min-width: 0; font-weight: 600; }
+.ont-club > span:last-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .ont-club small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; }
 .ont-logo { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--team); color: var(--team-ink); font-size: var(--ot-text-xs); font-weight: 700; overflow: hidden; }
 .ont-logo img { width: 28px; height: 28px; object-fit: contain; }

@@ -75,13 +75,12 @@ const SECTION: Record<string, string> = {
   keepers: "Prep",
   scouting: "Prep",
   cheatsheet: "Prep",
-  teams: "Prep",
   strategies: "How it did",
   rewind: "How it did",
 };
 
 const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
-  label: p.page === "cheatsheet" ? "Cheat sheet" : p.page === "teams" ? "NFL teams" : p.label,
+  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
   where: SECTION[p.page] ?? "Page",
   icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
   href: p.href,
