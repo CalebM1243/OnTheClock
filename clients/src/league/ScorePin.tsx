@@ -64,7 +64,7 @@ function useGone(anchor: { readonly current: HTMLElement | null }, wanted: boole
 /** To the card, with focus, since the bar that had it goes away. */
 function backTo(card: Element | null | undefined): void {
   if (!(card instanceof HTMLElement)) return;
-  const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   card.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
   card.tabIndex = -1;
   card.focus({ preventScroll: true });
