@@ -3,6 +3,7 @@
 //  - the score card keeps the two scores together at the left, and the chance to win is its
 //    second figure at the right (40 px or more), with its bar under it;
 //  - with nothing to do, the card is as tall as its one line and Around the league follows it;
+//  - every game of a 12-team league stands open there, without a tap (issue #1962);
 //  - once games have started, the chart column of Best lineup draws each player's points so
 //    far, with a tick at the score they point to while he plays, and keeps its scale.
 //
@@ -45,6 +46,22 @@ const QUIET = answered({
     "/lineup": { ...lineupAdvice(false, false, true), startersKnown: true },
     "/waivers": { ...waiverAdvice(), moves: [], irReturns: [], lockHold: "" },
 });
+
+/** A quiet week in a 12-team league. */
+function twelveTeams() {
+    const side = (id) => ({
+        teamId: String(id),
+        name: `Gridiron Gurus ${id}`,
+        points: 60 + id,
+        left: 3,
+    });
+    const games = [1, 3, 5, 7, 9, 11].map((id) => ({ first: side(id), second: side(id + 1) }));
+    return {
+        ...lineupAdvice(false, false, true),
+        startersKnown: true,
+        around: { games, ranked: [], idle: [], asOf: null, before: false },
+    };
+}
 
 /** A Sunday afternoon: four of your games over, three on, the rest to come; nothing to change,
  * so Best lineup has the card's whole width. */
@@ -165,6 +182,25 @@ try {
         check(
             quiet.starters.height > quiet.card.height * 2,
             `${at}: the starters keep their height`,
+        );
+        await page.close();
+
+        // A 12-team league: six games, all on the screen.
+        page = await open(context, url, answered({ "/lineup": twelveTeams() }));
+        await page.locator(".otl-games > li").nth(5).waitFor();
+        const games = await page.evaluate(() =>
+            [...document.querySelectorAll(".otl-games > li")].map((one) => {
+                const box = one.getBoundingClientRect();
+                return box.height > 0 && box.width > 0;
+            }),
+        );
+        check(
+            games.length === 6 && games.every(Boolean),
+            `${at}: all six games show without a tap (${games})`,
+        );
+        check(
+            (await page.locator(".otl-strip, .otl-allscores").count()) === 0,
+            `${at}: no row of cards and no button`,
         );
         await page.close();
 
