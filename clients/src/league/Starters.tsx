@@ -14,6 +14,7 @@ import { StatusTag } from "../ui/StatusTag";
 import { shownPoints } from "./counted";
 import { stageOf } from "./MatchupCard";
 import { clockLine } from "./clock-line";
+import { Gain, useGain } from "./gain";
 import { onHisBye, ratedSeats, satOut, seatStage, seatWhen } from "./seat-game";
 
 /** One slot of the set lineup. */
@@ -165,23 +166,34 @@ export function faceScore(player: LineupPlayerOut, current: boolean): FaceScore 
   };
 }
 
-function Score(props: { readonly score: FaceScore }): JSX.Element {
+function Score(props: { readonly score: FaceScore; readonly playerId: string }): JSX.Element {
   const { points, scored, tag, when, live } = props.score;
+  // What he has just scored stands where his game's clock does, for a few seconds.
+  const gain = useGain(props.playerId);
   // New points rise into place; they never count up.
   const figure = useMove<HTMLSpanElement>(points, RISE);
   return (
     <span class="otl-face-score">
       {tag !== null && <StatusTag status={tag} />}
       {points !== null && (
-        <span ref={figure} class="otl-face-pts" data-scored={scored}>
+        <span
+          ref={figure}
+          class="otl-face-pts"
+          data-scored={scored}
+          data-gain={gain === null ? undefined : gain > 0}
+        >
           {!scored && <span class="ot-sr">projected </span>}
           {points.toFixed(1)}
           {scored && <span class="ot-sr"> so far</span>}
         </span>
       )}
-      <span class="otl-face-when" data-live={live}>
-        {when}
-      </span>
+      {gain === null ? (
+        <span class="otl-face-when" data-live={live}>
+          {when}
+        </span>
+      ) : (
+        <Gain by={gain} class="otl-face-when" />
+      )}
     </span>
   );
 }
@@ -212,7 +224,7 @@ function Face(props: {
     <li data-change={change}>
       <Tap player={player} alone />
       {said !== "" && <span class="ot-sr">{said}</span>}
-      {score !== null && <Score score={score} />}
+      {score !== null && <Score score={score} playerId={player.playerId} />}
     </li>
   );
 }

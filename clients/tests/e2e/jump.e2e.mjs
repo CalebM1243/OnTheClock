@@ -66,7 +66,7 @@ try {
     check((await rows(page).count()) > 25, "every place is listed before anything is typed");
     check((await axeProblems(page)).length === 0, "the open box passes the accessibility rules");
 
-    await page.keyboard.type("standings");
+    await page.keyboard.type("strongest");
     check((await marked(page)) === "Power rankings", "another word for a place finds it");
     await field.fill("li");
     check((await marked(page)) === "Lineup", "a name that starts with the letters comes first");
