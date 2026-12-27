@@ -114,9 +114,9 @@ describe("the League page's buttons and the More list", () => {
     expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
     expect(within(list).getAllByRole("button")).toHaveLength(12);
     const luck = within(list).getByRole("button", { name: "Luck" });
-    expect(luck.textContent).toContain("wins they didn't earn");
+    expect(luck.textContent).toContain("Wins that luck gave or took");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");
-    expect(document.getElementById("otl-about-luck")?.textContent).toContain("wins");
+    expect(document.getElementById("otl-about-luck")?.textContent).toContain("luck");
   });
 
   it("opens a page from the list with More still marked, and a way back", async () => {

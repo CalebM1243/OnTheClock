@@ -14,6 +14,7 @@ import {
   TEAMS,
   weekAt,
 } from "./league.ts";
+import { espnId } from "./espn.ts";
 import { points, random, SEASON, WEEKS, type Nfl, type Player, type Stats } from "./nfl.ts";
 
 export const USERNAME = "casey_plays";
@@ -108,6 +109,8 @@ export class Sleeper {
       injury_body_part: status === null ? null : "Hamstring",
       news_updated: news,
       years_exp: 1 + (Number.parseInt(player.id, 10) % 9 || 3),
+      // ESPN's number for him, by which the server matches an ESPN league's players.
+      ...(player.position === "DEF" ? {} : { espn_id: espnId(player) }),
     };
   }
 
@@ -209,7 +212,7 @@ export class Sleeper {
     return team === MINE ? USER_ID : `7800000000000001${String(team).padStart(2, "0")}`;
   }
 
-  private users() {
+  users() {
     return Array.from({ length: TEAMS }, (_, team) => ({
       user_id: this.owner(team),
       display_name: team === MINE ? USERNAME : `${NAMES[team] as string}${team}`,

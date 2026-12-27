@@ -1,7 +1,10 @@
 /**
  * What's new, in plain words: the one list behind /app/new/. A change people will notice adds
- * its line here, at the top (docs/BACKLOG.md); one that is `big` also puts its day in
- * `BIG_NEWS` (whats-new.ts), which is all that the other pages load of it.
+ * its own file in whats-new/ (docs/BACKLOG.md), so two pull requests never write to the same
+ * place. The file is named `YYYY-MM-DD-HHMM-a-few-words.json`, the day it went in and the
+ * time (UTC) it was written, and holds `title`, `text`, `href` and `big` if it is. One that
+ * is `big` also puts its day in `BIG_NEWS` (whats-new.ts), which is all that the other pages
+ * load of it.
  * Every line follows docs/CLAIMS.md. No version numbers and no fixes nobody noticed.
  */
 export interface WhatsNew {
@@ -16,115 +19,26 @@ export interface WhatsNew {
   readonly big?: boolean;
 }
 
+/** One file of whats-new/: the day comes from its name. */
+export type WhatsNewFile = Omit<WhatsNew, "date">;
+
+export const FILE_NAME = /\/(\d{4}-\d{2}-\d{2})-\d{4}-[a-z0-9-]+\.json$/;
+
+/** The files as the list: newest first by their names. */
+export function newestFirst(files: Readonly<Record<string, WhatsNewFile>>): readonly WhatsNew[] {
+  return Object.entries(files)
+    .sort(([a], [b]) => (a < b ? 1 : -1))
+    .map(([path, held]) => {
+      const date = FILE_NAME.exec(path)?.[1];
+      if (date === undefined) throw new Error(`not a What's new file name: ${path}`);
+      return { date, ...held };
+    });
+}
+
+export const WHATS_NEW_FILES = import.meta.glob<WhatsNewFile>("./whats-new/*.json", {
+  eager: true,
+  import: "default",
+});
+
 /** Newest first. */
-export const WHATS_NEW: readonly WhatsNew[] = [
-  {
-    date: "2026-12-27",
-    title: "Free players at a glance",
-    text: "Waivers lists free players as slim rows; tap a player's numbers for the details.",
-    href: "/app/league/#moves",
-  },
-  {
-    date: "2026-12-27",
-    title: "Share your season",
-    text: "Season recap makes a picture of your finish, record and awards.",
-    href: "/app/league/#recap",
-  },
-  {
-    date: "2026-12-27",
-    title: "Team logos for past weeks",
-    text: "ESPN leagues now show each player's team on the pages about past weeks.",
-    href: "/app/league/#moves",
-  },
-  {
-    date: "2026-12-27",
-    title: "See the games you have left",
-    text: "Playoff odds lists who you still play, with your chance in each.",
-    href: "/app/league/#odds",
-  },
-  {
-    date: "2026-12-26",
-    title: "Both lineups side by side",
-    text: "See your team and your opponent's, spot by spot, from the Lineup tab.",
-    href: "/app/league/#lineup",
-  },
-  {
-    date: "2026-12-26",
-    title: "Choose your phone alerts",
-    text: "Pick the messages you want, with reminders before your drafts.",
-    href: "/app/account/#alerts",
-  },
-  {
-    date: "2026-12-26",
-    title: "All your leagues together",
-    text: "One page shows what each of your leagues needs from you this week.",
-    href: "/app/league/",
-  },
-  {
-    date: "2026-12-26",
-    title: "Your draft, counted down",
-    text: "Before the draft, the League page lists what is left to do.",
-    href: "/app/league/",
-  },
-  {
-    date: "2026-12-26",
-    title: "A page for guillotine leagues",
-    text: "See your chance of lasting another week when the lowest score goes out.",
-    href: "/app/guillotine/",
-  },
-  {
-    date: "2026-12-24",
-    title: "A new name and look",
-    text: "We have a new name, a new logo and clearer pages.",
-    href: "/app/guide/",
-    big: true,
-  },
-  {
-    date: "2026-12-24",
-    title: "Light and dark colors",
-    text: "Pick light, dark or the same as your device, and every page follows.",
-    href: "/app/account/",
-  },
-  {
-    date: "2026-12-24",
-    title: "Player pictures on the Board",
-    text: "Faces and team colors make the list quicker to scan.",
-    href: "/app/board/",
-  },
-  {
-    date: "2026-12-24",
-    title: "A clearer week page",
-    text: "Your matchup, what to do before kickoff and your best lineup come first.",
-    href: "/app/league/",
-  },
-  {
-    date: "2026-12-24",
-    title: "A simpler Trades tab",
-    text: "Both sides of a trade sit together with the answer in one line.",
-    href: "/app/league/",
-  },
-  {
-    date: "2026-12-24",
-    title: "Report a problem",
-    text: "If something went wrong, the short form linked from every page tells us.",
-    href: "/app/problem/",
-  },
-  {
-    date: "2026-12-23",
-    title: "Phone alerts before kickoff",
-    text: "Turn them on and your phone tells you when your lineup needs a look.",
-    href: "/app/league/#lineup",
-  },
-  {
-    date: "2026-12-22",
-    title: "Matchup odds in your lineup",
-    text: "See your chance this week and any open spot in your lineup.",
-    href: "/app/league/#lineup",
-  },
-  {
-    date: "2026-12-11",
-    title: "Practice drafts",
-    text: "Draft against computer teams before the real one.",
-    href: "/app/practice/",
-  },
-];
+export const WHATS_NEW: readonly WhatsNew[] = newestFirst(WHATS_NEW_FILES);
