@@ -393,6 +393,11 @@ export const PANEL_CSS = `
 /* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
 @container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
 .otc-star:focus-visible, .otc-mine-line:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+.otc-going { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; color: var(--muted); }
+.otc-going-head { font-weight: 600; }
+.otc-going-one { white-space: nowrap; }
+.otc-going-one b { font-weight: 700; color: var(--soft); }
+.otc-going-one[data-chosen="true"], .otc-going-one[data-chosen="true"] b { color: var(--text); font-weight: 700; }
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }

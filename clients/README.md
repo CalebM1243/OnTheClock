@@ -12,7 +12,9 @@ The panel shows, for your team in a live draft:
 - **Advice**: the best pick now with plain-word reasons, the other options with how far
   behind they are, and the chance each one is still there at your next pick.
 - **Who lasts**: every player's chance to still be on the board at your next pick and
-  the one after.
+  the one after. Above the table, "Likely gone by 3.07: 4 RB · 3 WR · 1 QB": the chances
+  added up by position (`src/core/going.ts`), in whole players that sum to the picks the
+  chances expect before yours. On your own turn it counts to the pick after. Only shown.
 - **Since your pick** (the website's Draft page; `src/core/since.ts`): beside "Just taken"
   the line under the clock counts the picks made since your last one ("8 since your pick",
   with "RB run" in front when three of the last five were one position). It opens the Board

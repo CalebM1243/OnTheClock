@@ -40,6 +40,7 @@ import {
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
 import { listChance, mostAtRisk, myList, type MyList } from "../core/my-list";
+import { goingBy, goingHead } from "../core/going";
 import { shortName } from "../core/short-name";
 import {
   DIAGNOSTICS_AFTER_SECONDS,
@@ -1562,6 +1563,7 @@ function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: F
         what="who lasts"
         {...(mine ? { mine: { on: finder.mine, count: list.size, onToggle: finder.setMine } } : {})}
       />
+      <GoingLine odds={odds} chosen={finder.state.position} />
       {mine && finder.mine ? (
         <MineList odds={odds} list={list} state={finder.state} canStar={canStar} />
       ) : (
@@ -1569,6 +1571,27 @@ function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: F
       )}
       <Notes notes={odds.notes} />
     </div>
+  );
+}
+
+/** How many of each position the room is expected to take before the person's pick, the
+ * chosen position's count in the text's own color. Not announced: it changes with every pick. */
+function GoingLine(props: { readonly odds: OddsView; readonly chosen: string | null }) {
+  const going = goingBy(props.odds);
+  if (going === null) return null;
+  return (
+    <p class="otc-going">
+      <span class="otc-going-head">{goingHead(going)}</span>
+      {going.positions.map((one) => (
+        <span
+          class="otc-going-one"
+          key={one.position}
+          data-chosen={one.position === props.chosen ? "true" : undefined}
+        >
+          <b class="num">{one.count}</b> {one.position}
+        </span>
+      ))}
+    </p>
   );
 }
 
