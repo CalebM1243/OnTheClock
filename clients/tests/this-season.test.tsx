@@ -163,9 +163,10 @@ describe("the tiers of a dynasty league", () => {
   } as unknown as BoardOut;
   const notes = { byId: new Map() } as never;
 
-  it("end the count line with the way to the values that look further", () => {
+  it("say over the list, with the way to the values that look further", () => {
     render(<TiersView board={board} notes={notes} onSeeNotes={() => undefined} dynasty />);
-    expect(screen.getByRole("status").textContent).toMatch(/one season only · Dynasty values$/);
+    const line = screen.getByRole("link", { name: "Dynasty values" }).closest("p");
+    expect(line?.textContent).toBe("One season only · Dynasty values");
     const link = screen.getByRole("link", { name: "Dynasty values" });
     expect(link.getAttribute("href")).toBe("/app/dynasty/");
   });
