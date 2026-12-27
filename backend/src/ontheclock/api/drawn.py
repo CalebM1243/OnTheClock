@@ -19,10 +19,10 @@ from pathlib import Path
 from typing import Final
 
 from fastapi import Response
-from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 from starlette.types import Scope
 
+from ontheclock.api.packed import PackedFiles
 from ontheclock.config import Settings
 from ontheclock.features import TRY_DRAFT
 
@@ -113,7 +113,7 @@ class DrawnFiles:
         return None
 
 
-class DashboardFiles(StaticFiles):
+class DashboardFiles(PackedFiles):
     """The built dashboard's folder, with the drawn pages as :class:`DrawnFiles` has them."""
 
     def __init__(self, drawn: DrawnFiles) -> None:
