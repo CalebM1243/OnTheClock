@@ -19,6 +19,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { accountWords } from "../dashboard/front/account-words";
 import { startHref, useAccountProbe } from "../site/account-probe";
 import type { LeagueFetch } from "../league/load";
+import { Icon } from "../site/Icon";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
@@ -350,6 +351,25 @@ function phoneAlertsText(alerts: LoadedAlerts | null): string {
   return alerts.available ? "off" : "not available here";
 }
 
+/** A way onward, the whole line to tap: what it does, where things stand, and an arrow. */
+function DeviceRow(props: {
+  readonly href: string;
+  readonly label: string;
+  readonly note?: string;
+}): JSX.Element {
+  return (
+    <li>
+      <a href={props.href}>
+        <span>
+          {props.label}
+          {props.note !== undefined && <small>{props.note}</small>}
+        </span>
+        <Icon name="chevron-right" size={18} />
+      </a>
+    </li>
+  );
+}
+
 /** Where this account is signed in and what else it can be used on. */
 function OnYourDevices(props: {
   readonly data: AccountDataOut;
@@ -369,17 +389,16 @@ function OnYourDevices(props: {
             ? "no browser or extension"
             : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
         </dd>
-        <dt>Phone alerts</dt>
-        <dd>
-          {phoneAlertsText(props.alerts)}
-          {" · "}
-          <a href="#alerts">Choose what you get</a>
-        </dd>
       </dl>
-      <p class="ota-more">
-        <a href={EXTENSION_PAGE}>Get the Chrome extension</a>
-        <a href="/app/guide/#add-to-phone">Put it on your phone</a>
-      </p>
+      <ul class="ota-rows">
+        <DeviceRow
+          href="#alerts"
+          label="Choose what you get"
+          note={`Phone alerts: ${phoneAlertsText(props.alerts)}`}
+        />
+        <DeviceRow href={EXTENSION_PAGE} label="Get the Chrome extension" />
+        <DeviceRow href="/app/guide/#add-to-phone" label="Put it on your phone" />
+      </ul>
       {props.onOthers !== null && (
         <SignOutOthers onOthers={props.onOthers} onDone={() => setAlone(true)} />
       )}
