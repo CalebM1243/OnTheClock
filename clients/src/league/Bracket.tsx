@@ -45,7 +45,12 @@ export function Bracket(props: { readonly odds: Odds }): JSX.Element | null {
           ))}
         </div>
       )}
-      <ol aria-label="Playoff bracket" class="otl-br-rounds" data-wide={wide ? "" : undefined} data-reseed={reseed || undefined}>
+      <ol
+        aria-label="Playoff bracket"
+        class="otl-br-rounds"
+        data-wide={wide ? "" : undefined}
+        data-reseed={reseed || undefined}
+      >
         {rounds.map((round, i) => (
           <Round
             key={round.name}
