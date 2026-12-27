@@ -278,7 +278,7 @@ def test_pickups_locked_is_said_before_him(store: PushStore) -> None:
 def _over() -> Any:
     from ontheclock.api.over_roster import OverRosterOut
 
-    return OverRosterOut.model_construct(by=1, drops=[])
+    return OverRosterOut(count=1, drop=[], ir=[], taxi=[], pickups_only=False)
 
 
 def test_a_midweek_look_says_him_when_he_comes_free_and_again_after_a_team_had_him(

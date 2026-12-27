@@ -18,10 +18,17 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Collection,
+    Coroutine,
+    Sequence,
+)
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import quote
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -216,7 +223,7 @@ class WaiverRead:
     """Who has whom, from this same read, for the followed players (issue #1987)."""
 
 
-PoolReader = Callable[[Collection[str]], Awaitable[Pool]]
+PoolReader = Callable[[Collection[str]], Coroutine[Any, Any, Pool]]
 """The players who may be named: a claim's run is looked up for these."""
 
 WaiverReader = Callable[[int, League, Slate], Awaitable[WaiverRead]]
