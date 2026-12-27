@@ -92,6 +92,8 @@ class KeptCopies:
                 p.espn_id,
                 p.birth_date.isoformat() if p.birth_date is not None else None,
                 p.yahoo_id,
+                p.depth_spot,
+                p.depth_order,
             ]
             for p in index.players.values()
         ]
@@ -110,10 +112,13 @@ class KeptCopies:
                     team=team,
                     espn_id=espn_id,
                     birth_date=date.fromisoformat(born) if born is not None else None,
-                    # A copy saved before Yahoo was followed has no sixth value.
-                    yahoo_id=yahoo[0] if yahoo else None,
+                    # A copy saved before Yahoo was followed has no seventh value, and one
+                    # saved before the depth chart was kept has no eighth and ninth.
+                    yahoo_id=more[0] if more else None,
+                    depth_spot=more[1] if len(more) > 2 else None,
+                    depth_order=more[2] if len(more) > 2 else None,
                 )
-                for player_id, name, position, team, espn_id, born, *yahoo in read[1]
+                for player_id, name, position, team, espn_id, born, *more in read[1]
             )
         except Exception as exc:
             _ignored(_PLAYERS, exc)

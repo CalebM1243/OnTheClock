@@ -22,6 +22,7 @@ import { sourceOf } from "../ui/pics";
 import { teamWash } from "../ui/team-colors";
 import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
+import { latestWords } from "./latest";
 import { SHEET_CSS } from "./styles";
 import type { Facts, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
@@ -446,6 +447,7 @@ function Body(props: {
   const { view } = props.loaded;
   const weeks = weeksOf(view);
   const empty = view.ahead === null && view.season === null;
+  const latest = latestWords(view.latest);
   return (
     <div class="otv-body" data-came>
       {view.closed !== null && <p class="otv-note">{notReady({ detail: view.closed }).message}</p>}
@@ -454,6 +456,13 @@ function Body(props: {
         team={known(props.place.player, view).team ?? null}
         position={view.ahead?.player.position ?? props.place.player.position}
       />
+      {latest.length > 0 && (
+        <p class="otv-latest">
+          {latest.map((part) => (
+            <span key={part}>{part}</span>
+          ))}
+        </p>
+      )}
       <Help place={props.place} loaded={props.loaded} />
       {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}

@@ -24,6 +24,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, nfl_team
 from ontheclock.adapters.espn.schemas import EspnPlayer
@@ -49,6 +50,11 @@ class SleeperPlayer:
     """For dynasty advice (age); ``None`` when the list gives none or an odd one."""
     yahoo_id: int | None = None
     """Sleeper's record of the player's Yahoo id (``yahoo_id``), for Yahoo drafts."""
+    depth_spot: str | None = None
+    """His spot on his club's depth chart in Sleeper's letters (``RB``, ``LWR``, ``SWR``),
+    for the player view; ``None`` when the list has none."""
+    depth_order: int | None = None
+    """His place at that spot, 1 for the starter."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +182,22 @@ def _position(entry: Mapping[object, object]) -> Position | None:
     return listed
 
 
+MAX_DEPTH = 9
+"""Places on a depth chart worth telling; a higher number is not a place anyone means."""
+
+
+def _depth(entry: Mapping[object, object]) -> dict[str, Any]:
+    """His spot and place on the depth chart, both or neither."""
+    spot, order = _text(entry.get("depth_chart_position")), entry.get("depth_chart_order")
+    if isinstance(order, str) and order.isdecimal():
+        order = int(order)
+    if not spot or not spot.isalpha() or len(spot) > 4 or isinstance(order, bool):
+        return {}
+    if not isinstance(order, int) or not 1 <= order <= MAX_DEPTH:
+        return {}
+    return {"depth_spot": spot.upper(), "depth_order": order}
+
+
 def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer]:
     for key, entry in payload.items():
         if not isinstance(key, str) or not isinstance(entry, Mapping):
@@ -197,6 +219,7 @@ def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer
             espn_id=_espn_id(entry.get("espn_id")),
             birth_date=_date(entry.get("birth_date")),
             yahoo_id=_espn_id(entry.get("yahoo_id")),
+            **_depth(entry),
         )
 
 

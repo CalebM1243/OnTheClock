@@ -1533,6 +1533,15 @@ export interface PlayerGameOut {
 }
 
 /**
+ * What is new about him, as far as Sleeper says. No headline: Sleeper gives none.
+ */
+export interface PlayerLatest {
+  readonly adds: number | null;
+  readonly depth: string | null;
+  readonly newsAt: string | null;
+}
+
+/**
  * His team's game this week.
  */
 export interface PlayerMatchup {
@@ -1596,6 +1605,7 @@ export interface PlayerView {
   readonly byeWeek: number | null;
   readonly closed: string | null;
   readonly games: readonly PlayerGame[];
+  readonly latest?: PlayerLatest;
   readonly matchup: PlayerMatchup | null;
   readonly opponents: Readonly<Partial<Record<string, string>>>;
   readonly owner: string | null;

@@ -8,6 +8,7 @@ import { Half } from "../src/league/PlayerRow";
 import { browserTabHistory, type TabHistory } from "../src/league/tab-history";
 import { PlayerOpener, Tap } from "../src/player/Tap";
 import { takeTradeWish } from "../src/player/trade-wish";
+import { agoWords, latestWords } from "../src/player/latest";
 import { weeksOf } from "../src/player/WeekBars";
 
 const HIM = { playerId: "77", name: "Ann Runner", position: "RB", team: "DET", injury: null };
@@ -446,6 +447,47 @@ describe("the weeks", () => {
       .map((item) => item.textContent);
     expect(list).toContain(`Week 1: 21.4 points. ${DID}`);
     expect(list).toContain("Week 3: bye week");
+  });
+});
+
+describe("what is new about him", () => {
+  const NOW = Date.parse("2026-12-27T12:00:00Z");
+
+  it("says how long ago, to the hour and then the day", () => {
+    expect(agoWords("2026-12-27T11:40:00Z", NOW)).toBe("just now");
+    expect(agoWords("2026-12-27T12:20:00Z", NOW)).toBe("just now"); // a clock a little behind
+    expect(agoWords("2026-12-27T09:00:00Z", NOW)).toBe("3h ago");
+    expect(agoWords("2026-12-25T11:00:00Z", NOW)).toBe("2d ago");
+    expect(agoWords("2026-12-13T11:00:00Z", NOW)).toBeNull(); // no longer news
+    expect(agoWords("2026-12-27T14:00:00Z", NOW)).toBeNull();
+    expect(agoWords("soon", NOW)).toBeNull();
+    expect(agoWords(null, NOW)).toBeNull();
+  });
+
+  it("puts each fact in a few words and leaves out what is not known", () => {
+    const all = { newsAt: "2026-12-27T09:00:00Z", adds: 112400, depth: "2nd RB" };
+    expect(latestWords(all, NOW)).toEqual([
+      "Depth chart: 2nd RB",
+      "Added 112,400 times today",
+      "News 3h ago",
+    ]);
+    expect(latestWords({ newsAt: null, adds: 1, depth: null }, NOW)).toEqual([
+      "Added 1 time today",
+    ]);
+    expect(latestWords({ newsAt: null, adds: 0, depth: null }, NOW)).toEqual([]);
+    expect(latestWords(undefined, NOW)).toEqual([]);
+  });
+
+  it("stands under his tiles, and not at all when there is nothing", async () => {
+    const latest = { newsAt: null, adds: 5200, depth: "1st slot WR" };
+    const { sheet } = await open({ fetch: answers({ ...VIEW, latest }) });
+    await within(sheet).findByRole("group", { name: "Points each week" });
+    const parts = [...sheet.querySelectorAll(".otv-latest span")].map((s) => s.textContent);
+    expect(parts).toEqual(["Depth chart: 1st slot WR", "Added 5,200 times today"]);
+    cleanup();
+    const plain = await open();
+    await within(plain.sheet).findByRole("group", { name: "Points each week" });
+    expect(plain.sheet.querySelector(".otv-latest")).toBeNull();
   });
 });
 

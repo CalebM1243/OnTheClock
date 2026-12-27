@@ -43,7 +43,10 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-help-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); line-height: 1.6; overflow-wrap: anywhere; }
 .otv-help[data-wait] { border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 /* A short phone still shows the button to the site under it. */
-@media (max-width: 699px) and (max-height: 720px) { .otv-body:has(.otv-help) { gap: var(--ot-space-3); } .otv-body:has(.otv-help) .otv-plot { height: 90px; } .otv-body:has(.otv-help):has(.otv-did) .otv-plot { height: 72px; } }
+@media (max-width: 699px) and (max-height: 720px) { .otv-body:has(.otv-help) { gap: var(--ot-space-3); } .otv-body:has(.otv-help) .otv-plot { height: 90px; } .otv-body:has(.otv-help):has(.otv-did) .otv-plot { height: 72px; } .otv-body:has(.otv-help):has(.otv-latest) .otv-key { display: none; } .otv-body:has(.otv-help):has(.otv-latest) .otv-plot { height: 68px; } }
+.otv .otv-latest { display: flex; flex-wrap: wrap; gap: 0 0.35em; margin: calc(-1 * var(--ot-space-2)) 0; color: var(--ot-text-2); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+/* The dot ends the part before it, so a second line never starts with one. */
+.otv-latest span:not(:last-child)::after { content: " \\00b7"; color: var(--ot-muted); }
 .otv-chart-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--ot-space-3); }
 .otv-chart h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; }
 .otv .otv-read { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }

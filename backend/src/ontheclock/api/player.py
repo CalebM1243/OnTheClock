@@ -59,6 +59,7 @@ from ontheclock.waivers.player_games import (
     PlayedWeek,
     SeasonLine,
     club_in,
+    depth_words,
     opponent_of,
     opponents_in,
     played_weeks,
@@ -128,6 +129,18 @@ class PlayerMatchup(DomainModel):
     """Once it has started, and only while the score could be read just now."""
 
 
+class PlayerLatest(DomainModel):
+    """What is new about him, as far as Sleeper says. No headline: Sleeper gives none."""
+
+    news_at: datetime | None = None
+    """When Sleeper's news about him last changed."""
+    adds: int | None = None
+    """How many times he was added across Sleeper in the last day, when he is among the
+    most added."""
+    depth: str | None = None
+    """His place on his club's depth chart: "2nd RB", "1st slot WR"."""
+
+
 class PlayerView(DomainModel):
     player_id: str
     status: Literal["yours", "free", "taken"] | None
@@ -155,6 +168,10 @@ class PlayerView(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Set for a rostered player we have no numbers for at all (a defender, say)."""
+    latest: PlayerLatest | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Left out when Sleeper says nothing new about him."""
     opponents: dict[int, str] = Field(default_factory=dict)
     """By week, played or ahead, who his team of that week plays: "vs KC" at home, "@ BUF"
     away. A week is left out on a bye, when the schedule can't be read, or when he changed
@@ -317,6 +334,29 @@ async def _with_game(
     return view.model_copy(update={"matchup": found})
 
 
+async def _latest(
+    request: Request, service: WaiverService, key: str | None, view: PlayerView
+) -> PlayerView:
+    """``view`` with what is new about the player Sleeper knows as ``key``. An extra: a
+    read that fails leaves it out."""
+    if key is None:
+        return view
+    listed = listed_players(request.app).get(key)
+    try:
+        adds = await service.added_today(key)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("a player's adds could not be read (%s)", type(exc).__name__)
+        adds = None
+    found = PlayerLatest(
+        news_at=service.news_at(key),
+        adds=adds,
+        depth=None if listed is None else depth_words(listed.depth_spot, listed.depth_order),
+    )
+    if found == PlayerLatest():
+        return view
+    return view.model_copy(update={"latest": found})
+
+
 # -------------------------------------------------------------------------- Sleeper
 
 
@@ -394,6 +434,7 @@ async def sleeper_player_view(
         where = None if listed.position is None else listed.position.value
         view = view.model_copy(update={"unrated": PlayerUnrated(position=where, team=listed.team)})
     view = await _with_game(request, view, context, season, lines, None)
+    view = await _latest(request, service, player_id, view)
     if view.ahead is None or context is None:
         return view
     shown = await service.shown_numbers(
@@ -436,6 +477,32 @@ async def _sleeper_scored(
 # ----------------------------------------------------------------------------- ESPN
 
 
+async def _sleeper_key(request: Request, player: Any) -> str | None:
+    """The id Sleeper knows an ESPN league's player by; ``None`` without a sure match."""
+    key = defense_team(player.id)
+    if key is None:
+        advice = getattr(request.app.state, "advice", None)
+        index = None if advice is None else await advice.players.index()
+        key = None if index is None else sleeper_id(player, index)
+    return key
+
+
+async def _espn_latest(
+    request: Request, service: WaiverService, kept: Kept | None, view: PlayerView
+) -> PlayerView:
+    snapshot = None if kept is None else kept.snapshot
+    players = () if snapshot is None else snapshot.players
+    player = next((p for p in players if str(p.id) == view.player_id), None)
+    if player is None:
+        return view
+    try:
+        key = await _sleeper_key(request, player)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("an ESPN player's news could not be read (%s)", type(exc).__name__)
+        return view
+    return await _latest(request, service, key, view)
+
+
 async def _espn_past(
     request: Request, service: WaiverService, kept: Kept, player_id: str, club_now: str | None
 ) -> _Past:
@@ -454,11 +521,7 @@ async def _espn_past(
         state = await service.nfl_week()
         if state is None or state[0] != str(snapshot.season) or snapshot.period > state[1]:
             return _Past()
-        key = defense_team(player.id)
-        if key is None:
-            advice = getattr(request.app.state, "advice", None)
-            index = None if advice is None else await advice.players.index()
-            key = None if index is None else sleeper_id(player, index)
+        key = await _sleeper_key(request, player)
         if key is None:
             return _Past()
         stats = await service.season_stats(state[0], state[1], scoring)
@@ -498,7 +561,8 @@ async def espn_player_view(
     season = None if kept is None else kept.season
     view = await _view(player_id, context, closed, past, season, lines, scored)
     read_at = None if kept is None else kept.read_at
-    return await _with_game(request, view, context, season, lines, read_at)
+    view = await _with_game(request, view, context, season, lines, read_at)
+    return await _espn_latest(request, service, kept, view)
 
 
 def _espn_scored(kept: Kept, week: int, player_id: str) -> float | None:
