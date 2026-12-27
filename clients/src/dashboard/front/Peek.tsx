@@ -87,6 +87,8 @@ export function Peek(props: {
   /** A name handed over in the address (the League page's "without an account" link): its
    * league is shown at once. */
   readonly first?: string | undefined;
+  /** With `first`, from a shared link: which of their leagues to open on. */
+  readonly firstLeague?: string | undefined;
   /** For tests: where the card comes from. */
   readonly load?: () => Promise<Card>;
   /** The page's way in, shown under the card's last words. */
@@ -146,7 +148,11 @@ export function Peek(props: {
         </p>
       </form>
       {card !== null && asked !== undefined ? (
-        <card.Card username={asked} onFound={(name) => keepName(props.store, name)}>
+        <card.Card
+          username={asked}
+          league={props.firstLeague}
+          onFound={(name) => keepName(props.store, name)}
+        >
           {props.children}
         </card.Card>
       ) : null}

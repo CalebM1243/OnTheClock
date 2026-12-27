@@ -376,6 +376,8 @@ export function FrontPage(props: {
   readonly store?: TextStore;
   /** A Sleeper name in the address whose league is shown at once. */
   readonly peek?: string | undefined;
+  /** With `peek`: the one of their leagues a shared link names. */
+  readonly peekLeague?: string | undefined;
 }): JSX.Element {
   const { account } = props;
   const googleOffered = account === null || account.google;
@@ -393,7 +395,11 @@ export function FrontPage(props: {
         <h1>{HEADLINE}</h1>
         <p class="otf-lede">{LEDE}</p>
         <p class="otf-works">{WORKS_WITH}</p>
-        <Peek store={props.store ?? browserStore()} first={props.peek}>
+        <Peek
+          store={props.store ?? browserStore()}
+          first={props.peek}
+          firstLeague={props.peekLeague}
+        >
           <SignIn googleOffered={googleOffered} words={words} />
         </Peek>
         <SignIn googleOffered={googleOffered} words={words} tryDraft={tryDraft} free />
@@ -452,6 +458,8 @@ export function Front(props: {
   readonly onSignedIn: () => void;
   readonly onKey: (key: string) => void;
   readonly peek?: string | undefined;
+  /** With `peek`: the one of their leagues a shared link names. */
+  readonly peekLeague?: string | undefined;
 }): JSX.Element {
   const [account, setAccount] = useState<AccountProbe | null>(null);
   const ask = props.probe ?? probeAccount;
@@ -474,6 +482,7 @@ export function Front(props: {
       picture={props.picture}
       onKey={props.onKey}
       peek={props.peek}
+      peekLeague={props.peekLeague}
     />
   );
 }
