@@ -4,13 +4,24 @@ export const STANDINGS_CSS = `
 .otl-stand-place strong { font-family: var(--ot-font-head); font-size: var(--ot-text-giant); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .otl-stand-place span { color: var(--ot-text-2); }
 .otl-stand-you .otl-team-sub { margin: var(--ot-space-1) 0 0; }
+.ots-frame .otl-stand-held { margin: var(--ot-space-2) 0 0; font-weight: 600; }
+.otl-stand-switch { display: flex; flex-direction: column; gap: var(--ot-space-1); margin: var(--ot-space-2) 0 var(--ot-space-3); }
+.otl-stand-switch > p { margin: 0; }
+.otl-stand-move { font-family: var(--ot-font); font-size: var(--ot-text-xs); line-height: 1.1; white-space: nowrap; }
+.otl-stand-move[data-move="up"] { color: var(--ot-good); }
+.otl-stand-move[data-move="down"] { color: var(--ot-bad); }
 /* Under the last playoff place. */
 .otl-stand > li[data-cut="true"] { box-shadow: 0 2px 0 var(--ot-accent-mark); }
 .otl-stand-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px .9em; }
 .otl-stand-pts { display: flex; flex-wrap: wrap; gap: 0 .7em; font-variant-numeric: tabular-nums; }
+/* With two views, a row's height must not hang on how wide this week's numbers are. */
+@media (max-width: 899.9px) {
+  .otl-stand[data-views] .otl-stand-pts { flex-direction: column; }
+  .otl-stand[data-views] .otl-fig { min-width: 4.5rem; }
+}
 /* The last five results: a letter each, so the color is never the only sign. */
-.otl-stand-form { display: inline-flex; gap: 3px; }
-.otl-stand-form span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1; }
+.otl-stand-form { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.otl-stand-form span { display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: var(--ot-radius-sm); background: var(--ot-raised); color: var(--ot-text-2); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1; }
 .otl-stand-form span[data-result="W"] { background: var(--ot-good-bg); color: var(--ot-good); }
 .otl-stand-form span[data-result="L"] { background: var(--ot-bad-bg); color: var(--ot-bad); }
 .otl-stand-games { margin: 0 0 var(--ot-space-3); padding: 0; list-style: none; }
@@ -38,6 +49,15 @@ export const STANDINGS_CSS = `
   .otl-stand-heads span:last-child { width: 6.5rem; }
   /* The mark that a row opens stands after the record. */
   .otl-stand-heads[data-opens="true"] { padding-right: calc(16px + var(--ot-space-3)); }
+}
+/* Large text on a phone (#1018): a narrow row, in the text's own units. The record goes
+ * under the team, the points may break, and the name keeps a line's worth of room. */
+@container (max-width: 15em) {
+  .ots-frame .otl-stand-row, .otl-stand > li { flex-wrap: wrap; }
+  .otl-stand .otl-team-words { flex-basis: 8em; }
+  .otl-stand .otl-team-right { flex: 1 0 calc(100% - 3em); align-items: flex-start; text-align: left; }
+  .otl-stand .otl-fig { text-align: left; }
+  .otl-stand-pts span { white-space: normal; }
 }
 /* A row that opens: the button is the line, the players come under it. */
 .otl-stand > li[data-opens] { display: block; padding: 0; }
