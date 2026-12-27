@@ -4035,6 +4035,148 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FollowedAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/FollowedPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     },
+     "weeks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weeks"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "players",
+     "projectionsAt"
+    ],
+    "title": "FollowedAnswer",
+    "type": "object"
+   },
+   "FollowedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
+     "ahead": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ahead"
+     },
+     "listed": {
+      "title": "Listed",
+      "type": "boolean"
+     },
+     "owner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "enum": [
+         "free",
+         "taken"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "thisWeek": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thisweek"
+     }
+    },
+    "required": [
+     "player",
+     "listed",
+     "status",
+     "owner",
+     "addable",
+     "thisWeek",
+     "ahead"
+    ],
+    "title": "FollowedPlayer",
+    "type": "object"
+   },
    "FoundPlayer": {
     "additionalProperties": false,
     "properties": {
@@ -15009,6 +15151,18 @@
        }
       ]
      },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season",
+      "x-omitted": true
+     },
      "teamNames": {
       "additionalProperties": {
        "type": "string"
@@ -18476,6 +18630,142 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/followed": {
+   "get": {
+    "description": "As :func:`sleeper_followed`, for a league the extension read on ESPN.",
+    "operationId": "espn_followed_api_v1_espn_leagues__league_id__followed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FollowedAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Followed",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/followed/{player_id}": {
+   "delete": {
+    "description": "Stop following him.",
+    "operationId": "espn_unfollow_api_v1_espn_leagues__league_id__followed__player_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Unfollow",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "put": {
+    "description": "As :func:`sleeper_follow`, for a league the extension read on ESPN.",
+    "operationId": "espn_follow_api_v1_espn_leagues__league_id__followed__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Follow",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/free": {
    "get": {
     "description": "As :func:`sleeper_free`, for a league the extension read on ESPN.",
@@ -21661,6 +21951,166 @@
     "summary": "Dynasty Roster",
     "tags": [
      "dynasty"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/followed": {
+   "get": {
+    "description": "The players you follow in this league, where each one is and what he is expected\nto score.",
+    "operationId": "sleeper_followed_api_v1_sleeper_leagues__league_id__followed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FollowedAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Followed",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/followed/{player_id}": {
+   "delete": {
+    "description": "Stop following him.",
+    "operationId": "sleeper_unfollow_api_v1_sleeper_leagues__league_id__followed__player_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Unfollow",
+    "tags": [
+     "waivers"
+    ]
+   },
+   "put": {
+    "description": "Follow a player of this league (at most 30 a league).",
+    "operationId": "sleeper_follow_api_v1_sleeper_leagues__league_id__followed__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Follow",
+    "tags": [
+     "waivers"
     ]
    }
   },

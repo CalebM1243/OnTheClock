@@ -578,7 +578,20 @@ def main() -> None:
         "--stay",
         type=float,
         default=0.0,
-        help="--sunday: seconds each page stays open, reading again every 5 minutes",
+        help="--sunday: seconds each page stays open, reading again every 5 minutes "
+        "(every half minute with --live)",
+    )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="--sunday: the games are on; open pages read at the live pace, a third of the "
+        "leagues are ESPN (tests/load/sunday_live.py)",
+    )
+    parser.add_argument(
+        "--pace",
+        type=float,
+        default=0.0,
+        help="--sunday: seconds between an open page's reads, in place of the page's own",
     )
     parser.add_argument(
         "--alert-wait",

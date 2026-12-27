@@ -44,6 +44,7 @@ function recapInput(
     ...(draft === undefined ? {} : { draft }),
     finish: finish ?? null,
     records: card.luck?.teams ?? [],
+    ...(card.season === undefined ? {} : { season: card.season }),
     bench: (card.regret?.teams ?? []).map((t) => ({
       team: label(t.team),
       teamNo: t.team,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { COLOR, light, type Ctx } from "../src/share/canvas";
+import { seasonCard } from "../src/share/season-card";
 import { titleCard } from "../src/share/title-card";
 
 /** A context that notes which lamps were lit and what color each thing was written in. */
@@ -29,6 +30,22 @@ describe("the cards' lamp", () => {
     titleCard({ kind: "champion", season: 2026, team: "Gridiron Ghosts", low: null }).draw(context);
     expect(lamps).toEqual(["glow", "beams"]);
     expect(colors.get("Gridiron Ghosts")).toBe(COLOR.ink);
+  });
+
+  it("keeps a champion's season card dark, with the title in gold", () => {
+    const { context, lamps, colors } = watched();
+    seasonCard({
+      season: "2026 season",
+      team: 1,
+      name: "Gridiron Ghosts",
+      headline: "Champions",
+      champion: true,
+      line: "11-3",
+      awards: [],
+    }).draw(context);
+    expect(lamps).toEqual(["glow", "beams"]);
+    expect(colors.get("Champions")).toBe(COLOR.gold);
+    expect(colors.get("Gridiron Ghosts")).toBe(COLOR.text);
   });
 
   it("is lit without beams where the browser has no such gradient", () => {

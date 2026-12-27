@@ -156,6 +156,7 @@ def _numbers_in(db: sqlite3.Connection, sql: str) -> set[int]:
 
 _QUERIES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("notes.sqlite3", ("SELECT DISTINCT account FROM notes",)),
+    ("followed.sqlite3", ("SELECT DISTINCT account FROM followed",)),
     ("imports.sqlite3", ("SELECT DISTINCT account FROM imports",)),
     (
         "phone_alerts.sqlite3",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
@@ -16,10 +17,12 @@ from ontheclock.api.lineup import get_lineups
 from ontheclock.backtest.season import SeasonFormat
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.lineups.advice import set_lineup_points
-from ontheclock.lineups.league import LineupTeam, LineupWeek
+from ontheclock.lineups.advice import advise, set_lineup_points
+from ontheclock.lineups.league import LineupTeam, LineupWeek, Live
+from ontheclock.lineups.live import side_chance
+from ontheclock.lineups.odds import player_spread
 from ontheclock.main import create_app
-from ontheclock.playoffodds.bracket import Field, Game
+from ontheclock.playoffodds.bracket import Field, Game, title_odds, win_this_round
 from ontheclock.playoffodds.lineup_basis import (
     HURT_SHARES,
     TeamLine,
@@ -303,8 +306,6 @@ def test_one_bench_man_fills_one_gap_and_a_filler_of_nothing_fills_none() -> Non
 
 
 def _live_week(scored: dict[str, float], started: set[str], share: dict[str, float]) -> LineupWeek:
-    from ontheclock.lineups.league import Live
-
     players = [pl("q", QB, 20.0, 20.0), pl("rb", RB, 15.0, 15.0)]
     base = week(players, ["q", "rb"])
     return LineupWeek(
@@ -316,27 +317,30 @@ def _live_week(scored: dict[str, float], started: set[str], share: dict[str, flo
     )
 
 
-def test_a_week_not_started_has_all_its_variance_to_play() -> None:
-    assert set_lineup_points(week(STAR, ["q", "sub"])).left == 1.0
+def test_a_week_not_started_has_each_players_own_spread_to_play() -> None:
+    side = set_lineup_points(week(STAR, ["q", "sub"])).side
+    assert (side.points, side.scores) == (0.0, False)
+    whole = player_spread(QB, 20.0).variance + player_spread(RB, 5.0).variance
+    assert side.total().variance == pytest.approx(whole)
 
 
 def test_a_week_half_played_counts_its_points_and_half_the_variance() -> None:
     now = set_lineup_points(_live_week({"q": 10.0, "rb": 7.0}, {"q", "rb"}, {"q": 0.5, "rb": 0.5}))
-    assert 0.3 < now.left < 0.7
-    assert now.mean == pytest.approx(10.0 + 7.0 + 0.5 * 20.0 + 0.5 * 15.0, abs=1.0)
+    whole = player_spread(QB, 20.0).variance + player_spread(RB, 15.0).variance
+    assert now.side.points == 17.0
+    assert now.side.total().variance == pytest.approx(whole / 2)
+    assert now.mean == pytest.approx(17.0 + 0.5 * 20.0 + 0.5 * 15.0)
 
 
 def test_a_week_all_played_is_its_points_and_no_variance() -> None:
     done = set_lineup_points(
         _live_week({"q": 31.0, "rb": 24.0}, {"q", "rb"}, {"q": 0.0, "rb": 0.0})
     )
-    assert done.left == 0.0
+    assert done.side.total().variance == 0.0
     assert done.mean == pytest.approx(55.0)
 
 
 def test_a_starter_who_scored_and_then_left_hurt_is_no_gap() -> None:
-    from ontheclock.lineups.league import Live
-
     players = [pl("q", QB, 20.0, 20.0), pl("star", RB, 0.0, 15.0, "Out"), pl("sub", RB, 5.0, 5.0)]
     base = week(players, ["q", "star"])
     scored = {"q": 31.0, "star": 24.0}
@@ -355,16 +359,105 @@ def test_a_starter_who_scored_and_then_left_hurt_is_no_gap() -> None:
     got = set_lineup_points(live)
     assert got.holes == ()
     assert got.mean == pytest.approx(55.0)
-    assert got.left == 0.0
+    assert got.side.total().variance == 0.0
 
 
-def test_the_forecast_shrinks_this_weeks_variance_with_what_is_played() -> None:
+def _pair(live: bool, few: bool) -> tuple[LineupWeek, LineupWeek]:
+    """One game from each side: six starters a side, or two."""
+    per_side = 2 if few else 6
+    seats = (RosterSlot.QB, *(RosterSlot.RB,) * (per_side - 1))
+    names = {t: [f"{t}{i}" for i in range(per_side)] for t in "ab"}
+    players = {
+        p: pl(p, RB if i else QB, 18.0 - i - 2.0 * (t == "b"), 12.0)
+        for t, ids in names.items()
+        for i, p in enumerate(ids)
+    }
+    scored = {names["a"][0]: 9.0, names["b"][0]: 25.0}
+    now = None
+    if live:
+        now = Live(
+            started=frozenset(scored), share=dict.fromkeys(scored, 0.4), points=scored, scores=True
+        )
+    a, b = (
+        LineupTeam(t, t, tuple(ids), tuple(ids), in_slot_order=True) for t, ids in names.items()
+    )
+    first = LineupWeek(
+        week=4,
+        seats=seats,
+        players=players,
+        mine=a,
+        opponent=b,
+        live=now,
+        scored=scored if live else None,
+    )
+    return first, replace(first, mine=b, opponent=a)
+
+
+FINAL = Field((Game(1, 2),), 1, 2, {1: 0, 2: 1}, week_counts=(1, 1))
+
+
+@pytest.mark.parametrize("live", [False, True])
+@pytest.mark.parametrize("few", [False, True])
+def test_the_round_being_played_has_the_lineup_tabs_chance(live: bool, few: bool) -> None:
+    """Issue #1952: the two pages gave one game two chances (12% and 33%)."""
+    mine, theirs = _pair(live, few)
+    fmt = SeasonFormat(regular_weeks=2, playoff_teams=4, round_weeks=(1, 1))
     g = _games()
-    field = Field((Game(4, 1), Game(3, 2)), 0, 2, {4: 0, 3: 1, 2: 2, 1: 3}, week_counts=(1, 2))
-    lines = {**LINES, 4: TeamLine(150.0, 150.0, (140.0, 130.0), (), 0.25)}
+    g = replace(g, opponent=g.opponent[:2], fmt=fmt)
+    lines = {1: team_line(mine), 2: team_line(theirs)}
+    forecast = lineup_forecast(g, [1, 2, 3, 4], FINAL, 3, lines)
+    this = win_this_round(FINAL, forecast)
+    tab, other = advise(mine).odds_set, advise(theirs).odds_set
+    assert tab is not None
+    assert 0.05 < tab < 0.95
+    assert this[1][1] == pytest.approx(tab, abs=1e-6)
+    assert this[2][1] == pytest.approx(other, abs=1e-6)
+    # in a final, the title is the same event
+    assert title_odds(FINAL, forecast)[1] == pytest.approx(tab, abs=1e-6)
+
+
+def test_a_two_week_round_adds_the_week_played_to_the_lineup_tabs_chance() -> None:
+    mine, theirs = _pair(True, True)
+    fmt = SeasonFormat(regular_weeks=2, playoff_teams=2, round_weeks=(2,))
+    g = _games()
+    g.points[:2, 2] = [110.0, 90.0]
+    g = replace(g, opponent=g.opponent[:2], fmt=fmt)
+    final = Field((Game(1, 2),), 0, 1, {1: 0, 2: 1}, week_counts=(2,))
+    sides = team_line(mine), team_line(theirs)
+    lines = dict(zip((1, 2), sides, strict=True))
+    first, second = sides[0].side, sides[1].side
+    assert first is not None
+    assert second is not None
+    second_week = lineup_forecast(g, [1, 2, 3, 4], final, 3, lines)
+    expected = side_chance(replace(first, points=first.points + 20.0), second)
+    assert win_this_round(final, second_week)[1][1] == pytest.approx(expected)
+    # In its first week the round has a week more to play: two bell curves.
+    opening = lineup_forecast(g, [1, 2, 3, 4], final, 2, lines)
+    assert opening.beats(1, 2, 0) is None
+    usual = (0.22 * float(g.points[:, :2].mean())) ** 2
+    assert opening(1, 0)[1] == pytest.approx(first.total().variance + usual)
+
+
+def test_a_later_round_and_a_team_without_a_lineup_keep_the_leagues_spread() -> None:
+    mine, theirs = _pair(False, False)
+    g = _games()
+    field = Field((Game(1, 2), Game(3, 4)), 0, 2, {1: 0, 2: 1, 3: 2, 4: 3}, week_counts=(1, 2))
+    lines = {**LINES, 1: team_line(mine), 2: team_line(theirs)}
     forecast = lineup_forecast(g, [1, 2, 3, 4], field, 3, lines)
-    assert forecast(4, 0)[1] == pytest.approx(0.25 * (0.22 * 105.0) ** 2)
-    assert forecast(4, 1)[1] == pytest.approx(2 * (0.22 * 105.0) ** 2)
+    assert forecast.beats(1, 2, 0) is not None
+    assert forecast.beats(1, 3, 0) is None  # team 3's players aren't known
+    assert forecast.beats(1, 2, 1) is None
+    assert forecast(1, 1)[1] == pytest.approx(2 * (0.22 * 105.0) ** 2)
+
+
+def test_a_filled_gap_counts_with_the_bench_mans_spread() -> None:
+    line = team_line(week(STAR, ["q", "star"]))
+    filled = fill_all({1: line})[1]
+    assert line.side is not None
+    assert filled.side is not None
+    assert filled.side.total().mean == pytest.approx(filled.this_week)
+    more = filled.side.total().variance - line.side.total().variance
+    assert more == pytest.approx(player_spread(RB, 5.0).variance)
 
 
 async def test_scores_that_could_not_be_read_say_the_chances_are_from_before_kickoff(
@@ -503,7 +596,8 @@ async def test_a_game_that_is_over_counts_its_points_and_its_variance_is_gone() 
     assert week_read == 4
     assert lines[1].this_week == pytest.approx(55.0)
     assert lines[1].holes == ()
-    assert lines[1].left == 0.0
+    assert lines[1].side is not None
+    assert lines[1].side.total().variance == 0.0
     assert note is None
 
 
