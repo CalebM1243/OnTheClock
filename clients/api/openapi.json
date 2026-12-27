@@ -13205,6 +13205,12 @@
       ],
       "title": "Totalsecond"
      },
+     "unsure": {
+      "default": false,
+      "title": "Unsure",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "week": {
       "title": "Week",
       "type": "integer"

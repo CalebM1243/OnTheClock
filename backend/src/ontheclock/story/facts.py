@@ -116,6 +116,9 @@ class GameFacts:
     """``first``'s points of both weeks, in a second half; ``None`` when the first week has
     no game of these two."""
     total_second: float | None = None
+    unsure: bool = False
+    """A two-week matchup whose platform total is not what its two weeks add up to (a
+    correction by hand): neither week alone says who did better."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -458,6 +461,7 @@ def week_facts(
     knockout: Knockout | None = None,
     long_matchups: Mapping[int, tuple[int, int]] | None = None,
     by_record: bool = True,
+    official: Mapping[tuple[int, int], float] | None = None,
 ) -> WeekFacts | None:
     """The facts of one finished ``week``; ``None`` when nobody has a score that week.
 
@@ -544,7 +548,7 @@ def week_facts(
         )
 
     played = [
-        _game(g, week, playoff, half, _first_week(schedule, span, half, g), side)
+        _game(g, week, playoff, half, _first_week(schedule, span, half, g), side, official or {})
         for g in games
         if not {g.home, g.away} <= emptied  # a tie in the records, and no news
     ]
@@ -657,9 +661,13 @@ def _game(
     half: Literal[1, 2] | None,
     before: Mapping[int, float] | None,
     side: Callable[[int, float, float | None], SideFacts],
+    official: Mapping[tuple[int, int], float],
 ) -> GameFacts:
     a, b = game.home, game.away
     now = {a: game.home_score, b: game.away_score}
+    unsure = (week, a) in official
+    if unsure and before is not None:
+        before = {t: round(official[week, t] - now[t], 2) for t in (a, b)}
     total = None if before is None else {t: round(now[t] + before[t], 2) for t in (a, b)}
     by = now if total is None else total
     if by[b] > by[a] + TIE or (abs(by[a] - by[b]) <= TIE and b < a):
@@ -684,6 +692,7 @@ def _game(
         half=half,
         total_first=None if total is None else total[a],
         total_second=None if total is None else total[b],
+        unsure=unsure,
     )
 
 
@@ -938,6 +947,7 @@ def story_of(
     long_matchups: Mapping[int, tuple[int, int]] | None = None,
     by_record: bool = True,
     nfl_teams: Mapping[str, str] | None = None,
+    official: Mapping[tuple[int, int], float] | None = None,
 ) -> StoryBook:
     """Facts for every played week up to ``finished_through``. Weeks after it (a game
     still being played) are left out of the schedule too, so they cannot leak into a
@@ -963,6 +973,7 @@ def story_of(
             knockout=knockout,
             long_matchups=long_matchups,
             by_record=by_record,
+            official=official,
         )
         if facts is not None:
             out[w] = _with_teams(facts, nfl_teams) if nfl_teams else facts

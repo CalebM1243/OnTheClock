@@ -2423,6 +2423,7 @@ export interface StoryGameOut {
   readonly series: StorySeriesOut | null;
   readonly totalFirst: number | null;
   readonly totalSecond: number | null;
+  readonly unsure?: boolean;
   readonly week: number;
   readonly winner: number | null;
 }
