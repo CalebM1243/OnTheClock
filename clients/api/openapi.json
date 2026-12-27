@@ -4016,6 +4016,169 @@
     "title": "FramesApplied",
     "type": "object"
    },
+   "FreePlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
+     "ahead": {
+      "title": "Ahead",
+      "type": "number"
+     },
+     "clearsFloor": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clearsfloor"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "gain": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Gain"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "thisWeek": {
+      "title": "Thisweek",
+      "type": "number"
+     },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "player",
+     "thisWeek",
+     "ahead",
+     "addable",
+     "gain",
+     "drop",
+     "toIr",
+     "clearsFloor"
+    ],
+    "title": "FreePlayerOut",
+    "type": "object"
+   },
+   "FreePlayersAnswer": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/FreePlayerOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "enum": [
+         "QB",
+         "RB",
+         "WR",
+         "TE",
+         "K",
+         "DEF"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "positions": {
+      "items": {
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K",
+        "DEF"
+       ],
+       "type": "string"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "position",
+     "players",
+     "positions",
+     "projectionsAt"
+    ],
+    "title": "FreePlayersAnswer",
+    "type": "object"
+   },
    "GameOut": {
     "additionalProperties": false,
     "properties": {
@@ -18086,6 +18249,76 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/free": {
+   "get": {
+    "description": "As :func:`sleeper_free`, for a league the extension read on ESPN.",
+    "operationId": "espn_free_api_v1_espn_leagues__league_id__free_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Leave out for a few of each",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Leave out for a few of each",
+       "title": "Position"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreePlayersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Free",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/lineup": {
    "get": {
     "operationId": "espn_lineup_api_v1_espn_leagues__league_id__lineup_get",
@@ -21195,6 +21428,88 @@
      }
     },
     "summary": "Sleeper League Format",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/free": {
+   "get": {
+    "description": "The league's best free players at ``position`` (left out: a few of each), each with\nwhat adding him is worth to this team, priced as the Waivers page prices a move.",
+    "operationId": "sleeper_free_api_v1_sleeper_leagues__league_id__free_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Leave out for a few of each",
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Leave out for a few of each",
+       "title": "Position"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FreePlayersAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Free",
     "tags": [
      "waivers"
     ]

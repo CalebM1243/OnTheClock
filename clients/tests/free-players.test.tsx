@@ -1,0 +1,450 @@
+/** "Best free players" on Waivers: what is asked for and when, and what each answer shows. */
+import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type {
+  FreePlayerOut,
+  FreePlayersAnswer,
+  WaiverAdvice,
+  WaiverPlayer,
+} from "../src/core/api.gen";
+import { freeLead, FreePlayers, freeWorth } from "../src/league/FreePlayers";
+import { freePath, loadFree } from "../src/league/free-load";
+import type { LeagueFetch } from "../src/league/load";
+import { AdviceView } from "../src/league/Waivers";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const player = (name: string, over: Partial<WaiverPlayer> = {}): WaiverPlayer => ({
+  playerId: name,
+  name,
+  position: "RB",
+  team: "PIT",
+  injury: null,
+  perGame: 8,
+  projected: 9.4,
+  counted: null,
+  averaged: false,
+  statusChanged: false,
+  updatedAt: null,
+  ...over,
+});
+
+const row = (name: string, over: Partial<FreePlayerOut> = {}): FreePlayerOut => ({
+  player: player(name),
+  thisWeek: 9.4,
+  ahead: 36,
+  addable: "now",
+  gain: null,
+  drop: null,
+  toIr: null,
+  clearsFloor: null,
+  ...over,
+});
+
+const answer = (over: Partial<FreePlayersAnswer> = {}): FreePlayersAnswer => ({
+  week: 4,
+  weeks: 4,
+  position: null,
+  players: [row("Kenny Gainwell")],
+  positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
+  projectionsAt: null,
+  ...over,
+});
+
+const reply = (status: number, body: unknown) => ({
+  ok: status === 200,
+  status,
+  json: () => Promise.resolve(body),
+});
+type Reply = ReturnType<typeof reply>;
+
+const settled = () => new Promise((done) => setTimeout(done, 0));
+
+/** The card with a server that answers by address; unknown addresses fail. */
+function card(
+  replies: Record<string, Reply | Promise<Reply>>,
+  platform: "sleeper" | "espn" = "sleeper",
+  suggested?: ReadonlySet<string>,
+) {
+  const asked: string[] = [];
+  const fetch = ((url: string) => {
+    asked.push(url);
+    const key = Object.keys(replies).find((end) => url.endsWith(end));
+    return Promise.resolve(key === undefined ? reply(500, null) : replies[key]);
+  }) as unknown as LeagueFetch;
+  const view = render(
+    <FreePlayers
+      fetch={fetch}
+      serverUrl="https://s"
+      token="t"
+      platform={platform}
+      leagueId="12"
+      username={platform === "sleeper" ? "Me_1" : null}
+      {...(suggested === undefined ? {} : { suggested })}
+    />,
+  );
+  const tab = (name: string) => view.getByRole("button", { name });
+  const rows = () => view.queryAllByRole("listitem").map((item) => item.textContent ?? "");
+  return { ...view, asked, tab, rows };
+}
+
+describe("the address asked", () => {
+  const asking = {
+    fetch: (() => undefined) as unknown as LeagueFetch,
+    serverUrl: "https://s",
+    token: "",
+    leagueId: "1 2",
+  };
+  it("names the Sleeper user and the position", () => {
+    const sleeper = { ...asking, platform: "sleeper" as const, username: " Me_1 " };
+    expect(freePath(sleeper, null)).toBe("/api/v1/sleeper/leagues/1%202/free?user=Me_1");
+    expect(freePath(sleeper, "TE")).toBe(
+      "/api/v1/sleeper/leagues/1%202/free?user=Me_1&position=TE",
+    );
+  });
+  it("needs no user on ESPN", () => {
+    const espn = { ...asking, platform: "espn" as const, username: null };
+    expect(freePath(espn, null)).toBe("/api/v1/espn/leagues/1%202/free");
+    expect(freePath(espn, "K")).toBe("/api/v1/espn/leagues/1%202/free?position=K");
+  });
+});
+
+describe("reading the answer", () => {
+  const ask = (said: Reply) =>
+    loadFree(
+      {
+        fetch: () => Promise.resolve(said),
+        serverUrl: "https://s",
+        token: "t",
+        platform: "sleeper",
+        leagueId: "12",
+        username: "me",
+      },
+      null,
+    );
+  it("takes a list", async () => {
+    expect(await ask(reply(200, answer()))).toEqual({ kind: "ok", answer: answer() });
+  });
+  it.each([
+    reply(200, { players: "no" }),
+    reply(200, null),
+    reply(404, { detail: "League not found" }),
+    reply(409, { detail: "not ready" }),
+    reply(500, null),
+    reply(401, { detail: "key" }),
+  ])("fails on anything else (%#)", async (said) => {
+    expect((await ask(said)).kind).toBe("failed");
+  });
+  it("fails when the server can't be reached", async () => {
+    const fetch = (() => Promise.reject(new Error("offline"))) as unknown as LeagueFetch;
+    const read = await loadFree(
+      { fetch, serverUrl: "https://s", token: "", platform: "espn", leagueId: "1", username: null },
+      "QB",
+    );
+    expect(read.kind).toBe("failed");
+  });
+});
+
+describe("what a player is worth to the team", () => {
+  const drop = player("DeMario Douglas");
+  it.each([
+    [row("A"), ""],
+    [row("A", { gain: 0 }), ""],
+    [row("A", { gain: 0.04, clearsFloor: false }), ""],
+    [row("A", { gain: -2, drop }), ""],
+    [
+      row("A", { gain: 3.26, drop, clearsFloor: true }),
+      "+3.3 pts for you, dropping DeMario Douglas",
+    ],
+    [row("A", { gain: 3.2, clearsFloor: true }), "+3.2 pts for you"],
+    [
+      row("A", { gain: 3.2, toIr: drop, clearsFloor: true }),
+      "+3.2 pts for you, moving DeMario Douglas to IR",
+    ],
+    [
+      row("A", { gain: 3.2, drop, clearsFloor: null }),
+      "+3.2 pts for you, dropping DeMario Douglas",
+    ],
+    [
+      row("A", { gain: 0.9, drop, clearsFloor: false }),
+      "+0.9 pts for you over the next 4 weeks, dropping DeMario Douglas. Not worth a claim yet",
+    ],
+  ])("%#", (given, words) => {
+    expect(freeWorth(given, 4)).toBe(words);
+  });
+  it("says this week when only one counts", () => {
+    expect(freeWorth(row("A", { gain: 0.9, clearsFloor: false }), 1)).toBe(
+      "+0.9 pts for you this week. Not worth a claim yet",
+    );
+  });
+});
+
+describe("the line over the list", () => {
+  it("says what the order means when someone helps", () => {
+    const given = answer({ players: [row("A", { gain: 1 }), row("B")] });
+    expect(freeLead(given)).toBe("Those who would help your team most come first.");
+  });
+  it("says so when nobody helps", () => {
+    expect(
+      freeLead(answer({ players: [row("A", { gain: 0.01 }), row("B", { gain: -1 })] })),
+    ).toMatch(/^None of these would improve your lineup/);
+  });
+  it("says so when nobody is free", () => {
+    expect(freeLead(answer({ players: [] }))).toMatch(/^Nobody we have numbers for/);
+    expect(freeLead(answer({ players: [], position: "K" }))).toBe("Nobody free at this position.");
+  });
+});
+
+describe("the card", () => {
+  it("asks for a few of each position with the page, wherever the card stands", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer()) });
+    expect(view.getByText("Reading the free players…")).toBeTruthy();
+    await settled();
+    expect(view.asked).toEqual(["https://s/api/v1/sleeper/leagues/12/free?user=Me_1"]);
+    expect(view.rows()).toHaveLength(1);
+    expect(view.rows()[0]).toContain("Kenny Gainwell");
+    expect(view.rows()[0]).toContain("9.4");
+    expect(view.rows()[0]).toContain("pts this week");
+    expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("asks for a position when its button is pressed, once", async () => {
+    const backs = answer({ position: "RB", players: [row("Kareem Hunt"), row("Rico Dowdle")] });
+    const view = card({
+      "/free?user=Me_1": reply(200, answer()),
+      "position=RB": reply(200, backs),
+    });
+    await settled();
+    fireEvent.click(view.tab("RB"));
+    expect(view.tab("RB").getAttribute("aria-pressed")).toBe("true");
+    expect(view.tab("All").getAttribute("aria-pressed")).toBe("false");
+    await settled();
+    expect(view.rows().map((text) => text.includes("Kareem Hunt"))).toEqual([true, false]);
+    fireEvent.click(view.tab("All"));
+    expect(view.rows()).toHaveLength(1); // kept: shown at once
+    fireEvent.click(view.tab("RB"));
+    expect(view.rows()).toHaveLength(2);
+    await settled();
+    expect(view.asked).toHaveLength(2);
+  });
+
+  it("shows the first eight of a position, and the rest when asked", async () => {
+    const many = Array.from({ length: 25 }, (_, n) => row(`Back ${n}`));
+    const view = card({
+      "/free?user=Me_1": reply(200, answer({ players: many.slice(0, 18) })),
+      "position=RB": reply(200, answer({ position: "RB", players: many })),
+    });
+    await settled();
+    expect(view.rows()).toHaveLength(18); // a few of each position: never cut
+    fireEvent.click(view.tab("RB"));
+    await settled();
+    expect(view.rows()).toHaveLength(8);
+    fireEvent.click(view.getByRole("button", { name: "Show all 25 players" }));
+    expect(view.rows()).toHaveLength(25);
+  });
+
+  it("offers only the positions with someone free", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer({ positions: ["RB", "K"] })) });
+    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "All",
+      "QB",
+      "RB",
+      "WR",
+      "TE",
+      "K",
+      "DEF",
+    ]);
+    await settled();
+    expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual(["All", "RB", "K"]);
+  });
+
+  it("shows what he adds, whom he replaces and how to get him", async () => {
+    const helps = row("Kenny Gainwell", {
+      gain: 4.2,
+      drop: player("DeMario Douglas"),
+      clearsFloor: true,
+      addable: "claim",
+    });
+    const view = card({ "/free?user=Me_1": reply(200, answer({ players: [helps, row("B")] })) });
+    await settled();
+    const [first, second] = view.rows();
+    expect(first).toContain("+4.2 pts for you, dropping DeMario Douglas");
+    expect(first).toContain("On waivers");
+    expect(second).not.toContain("pts for you");
+    expect(second).not.toContain("Free now");
+    expect(view.getByText("Those who would help your team most come first.")).toBeTruthy();
+  });
+
+  it("points to the move above for a player the page already suggests", async () => {
+    const helps = row("Kenny Gainwell", { gain: 4.2, clearsFloor: true });
+    const view = card(
+      { "/free?user=Me_1": reply(200, answer({ players: [helps] })) },
+      "sleeper",
+      new Set(["Kenny Gainwell"]),
+    );
+    await settled();
+    expect(view.rows()[0]).toContain("Suggested above");
+    expect(view.rows()[0]).not.toContain("pts for you");
+  });
+
+  it("prints the number the other pages print", async () => {
+    const shown = row("A", {
+      player: { ...player("A", { projected: 4.4 }), shown: { projected: 5.1, counted: null } },
+    });
+    const doubt = row("B", {
+      player: player("B", { projected: 12, counted: 7.2, injury: "Questionable" }),
+    });
+    const view = card({ "/free?user=Me_1": reply(200, answer({ players: [shown, doubt] })) });
+    await settled();
+    expect(view.rows()[0]).toContain("5.1");
+    expect(view.rows()[0]).not.toContain("4.4");
+    expect(view.rows()[1]).toContain("7.2");
+    expect(view.rows()[1]).toContain("12.0 if he plays");
+  });
+
+  it("says so when nobody is free at a position", async () => {
+    const view = card({
+      "/free?user=Me_1": reply(200, answer()),
+      "position=K": reply(200, answer({ position: "K", players: [] })),
+    });
+    await settled();
+    fireEvent.click(view.tab("K"));
+    await settled();
+    expect(view.rows()).toEqual([]);
+    expect(view.getByText("Nobody free at this position.")).toBeTruthy();
+  });
+
+  it("offers to try again when the read fails, and reads again", async () => {
+    const replies: Record<string, Reply> = { "/free": reply(500, null) };
+    const view = card(replies, "espn");
+    await settled();
+    // Said in place, in the card's own polite region: the page goes on without the list,
+    // so it is no alert beside one the page itself may show.
+    const lost = view.getByText(/The free players didn't load\./).closest(".ots-problem-row")!;
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(lost.closest("[aria-live='polite']")).toBeTruthy();
+    replies["/free"] = reply(200, answer());
+    fireEvent.click(lost.querySelector("button") as HTMLButtonElement);
+    expect(view.getByText("Reading the free players…")).toBeTruthy();
+    await settled();
+    expect(view.asked).toEqual([
+      "https://s/api/v1/espn/leagues/12/free",
+      "https://s/api/v1/espn/leagues/12/free",
+    ]);
+    expect(view.rows()).toHaveLength(1);
+  });
+
+  it("shows only the last position asked for, however late an earlier answer comes", async () => {
+    let late: (said: Reply) => void = () => undefined;
+    const slow = new Promise<Reply>((done) => (late = done));
+    const view = card({
+      "/free?user=Me_1": reply(200, answer()),
+      "position=QB": slow,
+      "position=TE": reply(200, answer({ position: "TE", players: [row("Juwan Johnson")] })),
+    });
+    await settled();
+    fireEvent.click(view.tab("QB"));
+    fireEvent.click(view.tab("TE"));
+    await settled();
+    late(reply(200, answer({ position: "QB", players: [row("Baker Mayfield")] })));
+    await settled();
+    expect(view.rows()).toHaveLength(1);
+    expect(view.rows()[0]).toContain("Juwan Johnson");
+  });
+
+  it("is named, and its list is announced when it changes", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer()) });
+    expect(view.getByRole("region", { name: "Best free players" })).toBeTruthy();
+    expect(view.getByRole("group", { name: "Position" })).toBeTruthy();
+    const live = view.container.querySelector("[aria-live]") as HTMLElement;
+    expect(live.getAttribute("aria-busy")).toBe("true");
+    await settled();
+    expect(live.getAttribute("aria-busy")).toBe("false");
+  });
+});
+
+const advice = (over: Partial<WaiverAdvice> = {}): WaiverAdvice => ({
+  week: 16,
+  season: 2026,
+  played: [],
+  lookAgain: null,
+  guillotine: null,
+  starters: [],
+  roster: [],
+  moves: [],
+  budgetLeft: null,
+  projectionsAt: null,
+  resting: [],
+  trending: [],
+  trendingAt: "2026-12-22T00:00:00Z",
+  newsWindow: null,
+  refreshSeconds: null,
+  alerts: [],
+  irReturns: [],
+  weeklySource: "sleeper",
+  smallMoves: false,
+  wednesdayForecast: false,
+  lockHold: "",
+  keepsPlayers: false,
+  streams: [],
+  linesAt: null,
+  injuriesAt: null,
+  hasDefenders: false,
+  ...over,
+});
+
+/** Stands in for the card: says which players it was told are suggested above. */
+function Stand(props: { readonly suggested?: ReadonlySet<string> }) {
+  return <section data-testid="free">{[...(props.suggested ?? [])].join(",")}</section>;
+}
+
+const tab = (given: WaiverAdvice) =>
+  render(
+    <AdviceView
+      advice={given}
+      now={0}
+      onRefresh={() => undefined}
+      find={<section data-testid="find" />}
+      free={<Stand />}
+    />,
+  );
+
+describe("where the card stands on Waivers", () => {
+  it("is after the look-up card and before Trending", () => {
+    const view = tab(advice());
+    const card = view.getByTestId("free");
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(view.getByTestId("find").compareDocumentPosition(card) & after).toBeTruthy();
+    const trending = view.getByRole("heading", { name: /Trending/ });
+    expect(card.compareDocumentPosition(trending) & after).toBeTruthy();
+  });
+
+  it("is told who the moves above already suggest", () => {
+    const move = {
+      add: player("Kenny Gainwell"),
+      drop: player("DeMario Douglas"),
+      gain: 4,
+      bid: null,
+      addable: "now",
+      after: [],
+      dropStarts: false,
+      fromNextWeek: false,
+      overLimit: null,
+      toIr: null,
+      weeksLeft: null,
+    } as WaiverAdvice["moves"][number];
+    expect(tab(advice({ moves: [move] })).getByTestId("free").textContent).toBe("Kenny Gainwell");
+  });
+
+  it.each([
+    advice({ bestBall: true }),
+    advice({ addsOff: true }),
+    advice({ guillotine: { youAreOut: true, over: false, teams: [], gone: [] } as never }),
+  ])("is not there with nothing to pick up (%#)", (given) => {
+    expect(tab(given).queryByTestId("free")).toBeNull();
+  });
+});
