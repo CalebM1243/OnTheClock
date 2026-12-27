@@ -5,7 +5,8 @@
 //   npm run build:dashboard && node tests/e2e/my-list.e2e.mjs
 //
 // OTC_SHOTS=<folder> also saves a screenshot of each. Nothing reaches the internet.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -103,6 +104,9 @@ async function tour(browser, base, device, settings, scheme) {
                 json: { ...body, playerId, updatedAt: "2027-08-28T18:00:00Z" },
             });
         });
+        await page.route("**/api/v1/board/notes/order", (route) =>
+            route.fulfill({ json: { players: [] } }),
+        );
         await page.routeWebSocket(/\/channel$/, (ws) => {
             socket = ws;
             ws.onMessage(() => {
@@ -181,6 +185,139 @@ async function tour(browser, base, device, settings, scheme) {
     return problems.map((problem) => `${device} ${scheme}: ${problem}`);
 }
 
+const BOARD = {
+    season: "2027",
+    standsInFor: null,
+    unread: false,
+    source: "madeup",
+    teams: 12,
+    ppr: 1,
+    passTd: 4,
+    superflex: false,
+    listField: "adp_ppr",
+    researchUsed: false,
+    adpDays: 7,
+    historyDays: 8,
+    replacement: {},
+    players: ["p000", "p003", "p005"].map((id, i) => ({
+        playerId: `sleeper:${id}`,
+        name: `Player ${Number(id.slice(1))}`,
+        position: "RB",
+        team: "KC",
+        points: 300 - i,
+        value: 200 - i,
+        valueRank: i + 1,
+        overallTier: 1,
+        positionTier: 1,
+        adp: i + 1,
+        adpGap: 0,
+        label: null,
+        adpChange: null,
+        injury: null,
+    })),
+};
+
+/** One draft opened on a phone: the names on My list, and what the page sent the server
+ * about the draft. */
+async function draftSays(context, base) {
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT);
+    const sent = [];
+    await page.routeWebSocket(/\/channel$/, (ws) => {
+        ws.onMessage((message) => {
+            sent.push(String(message));
+            for (const answer of WAITING) ws.send(JSON.stringify(answer));
+        });
+    });
+    await page.goto(`${base}/app/?draft=900001`);
+    await page.locator(".otc-mine-line").click();
+    await page.locator('[role="table"] .otc-row').nth(1).waitFor();
+    const names = await page.locator('[role="table"] .otc-player-name').allTextContents();
+    await page.close();
+    return { names, sent };
+}
+
+/** The order set on the Board page shows in the draft, and changes nothing the draft asks. */
+async function ownOrder(browser, base) {
+    const context = await browser.newContext(NARROW);
+    let order = [];
+    try {
+        await context.route("**/auth/me", (route) =>
+            route.fulfill({ json: { google: false, signedIn: false, email: null } }),
+        );
+        await context.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+        await context.route("**/api/v1/board?**", (route) => route.fulfill({ json: BOARD }));
+        await context.route("**/api/v1/board/notes", (route) => route.fulfill({ json: NOTES }));
+        await context.route("**/api/v1/board/notes/order", (route) => {
+            if (route.request().method() === "PUT") order = route.request().postDataJSON().players;
+            return route.fulfill({ json: { players: order } });
+        });
+        await context.addInitScript(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: { 900001: 2 } }),
+            );
+        });
+        const before = await draftSays(context, base);
+
+        const board = await context.newPage();
+        board.setDefaultTimeout(WAIT);
+        await board.goto(`${base}/app/board/`);
+        await board.getByRole("button", { name: "My notes", exact: true }).click();
+        const down = board.getByRole("button", { name: "Move down: Player 0" });
+        await down.waitFor();
+        const box = await down.boundingBox();
+        check(box.width >= 44 && box.height >= 44, "order: the move button is 44 px to touch");
+        const saved = board.waitForResponse(
+            (response) =>
+                response.url().endsWith("/notes/order") && response.request().method() === "PUT",
+        );
+        await down.click();
+        await saved;
+        const wide = await board.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        check(wide <= 0, `order: no sideways scroll at 320 px (${wide} px)`);
+        for (const line of await pageProblems(board, null, NARROW)) check(false, `order: ${line}`);
+
+        // Dragged back by the handle, with a mouse.
+        await board.setViewportSize({ width: 320, height: 1600 });
+        const handle = board.locator(".otb-mylist .otb-handle").nth(1);
+        await handle.scrollIntoViewIfNeeded();
+        const from = await handle.boundingBox();
+        const first = await board.locator(".otb-mylist li").first().boundingBox();
+        const dragged = board.waitForResponse(
+            (response) =>
+                response.url().endsWith("/notes/order") && response.request().method() === "PUT",
+        );
+        await board.mouse.move(from.x + 20, from.y + 20);
+        await board.mouse.down();
+        await board.mouse.move(first.x + 20, first.y + 5, { steps: 5 });
+        await board.mouse.up();
+        await dragged;
+        check(order[0] === "sleeper:p000", `order: a drag moves him first (${order})`);
+        const again = board.waitForResponse(
+            (response) =>
+                response.url().endsWith("/notes/order") && response.request().method() === "PUT",
+        );
+        await board.getByRole("button", { name: "Move down: Player 0" }).click();
+        await again;
+        await board.close();
+
+        const after = await draftSays(context, base);
+        check(
+            before.names[0] === "Player 0" && after.names[0] === "Player 3",
+            `order: the draft lists ${before.names.join()} then ${after.names.join()}`,
+        );
+        check(
+            JSON.stringify(before.sent) === JSON.stringify(after.sent),
+            "order: the draft asks the server the same with and without one",
+        );
+    } finally {
+        await context.close();
+    }
+}
+
 async function main() {
     const server = await serve(join(root, "dist/dashboard"));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -197,6 +334,17 @@ async function main() {
     } finally {
         await browser.close();
         server.close();
+    }
+    const site = mkdtempSync(join(tmpdir(), "otc-my-list-"));
+    symlinkSync(join(root, "dist/dashboard"), join(site, "app"));
+    writeFileSync(join(site, "index.html"), "");
+    const own = await serve(site);
+    const second = await launchBrowser();
+    try {
+        await ownOrder(second, `http://127.0.0.1:${own.address().port}`);
+    } finally {
+        await second.close();
+        own.close();
     }
     for (const line of problems) console.error(line);
     check(problems.length === 0, `the list reads well everywhere (${problems.length} faults)`);

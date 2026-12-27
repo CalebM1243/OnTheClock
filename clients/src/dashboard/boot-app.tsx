@@ -3,7 +3,7 @@
  * live-draft code. */
 import { fetchEarly } from "../core/early";
 import { TAP_CSS } from "../player/Tap";
-import { fetchTags } from "../core/tags";
+import { fetchPlacedTags } from "../core/list-order";
 import { loadSleeperLeague } from "../league/draft-state";
 import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
 import { readDraftReadings } from "../site/draft-reading";
@@ -135,7 +135,7 @@ function openApp(host: HTMLElement): void {
         loadAccount={loadAccount}
         signOut={signOut}
         loadTags={(token) =>
-          fetchTags(
+          fetchPlacedTags(
             (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
             location.origin,
             token,

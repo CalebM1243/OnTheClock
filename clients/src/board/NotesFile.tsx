@@ -12,6 +12,7 @@ import {
   MAX_FILE_BYTES,
   notesFileName,
   notesFileText,
+  orderToLoad,
   parseNotesFile,
   planLoad,
   planText,
@@ -48,9 +49,22 @@ const UNREAD =
 type State =
   | { readonly kind: "idle" }
   | { readonly kind: "message"; readonly text: string }
-  | { readonly kind: "confirm"; readonly plan: Plan; readonly text: string }
+  | {
+      readonly kind: "confirm";
+      readonly plan: Plan;
+      readonly order: readonly string[] | null;
+      readonly text: string;
+    }
   | { readonly kind: "working" }
   | { readonly kind: "waiting" };
+
+/** What the person is asked to confirm; empty when the file would change nothing. */
+function askText(plan: Plan, order: readonly string[] | null): string {
+  const notes = planText(plan);
+  if (order === null || plan.tooMany) return notes;
+  if (notes === "") return "Loading will set the order of My list.";
+  return `${notes} It will also set the order of My list.`;
+}
 
 function useFileActions(board: BoardOut, notes: NoteActions) {
   const [state, setState] = useState<State>({ kind: "idle" });
@@ -67,7 +81,8 @@ function useFileActions(board: BoardOut, notes: NoteActions) {
       return;
     }
     const at = new Date();
-    const text = notesFileText(all.values(), (id) => names.get(id), at);
+    const order = notes.listOrder?.players ?? [];
+    const text = notesFileText(all.values(), (id) => names.get(id), at, order);
     const how = await offerFile(notesFileName(at), text);
     setState({ kind: "message", text: SAVED_TEXT[how] });
   };
@@ -79,7 +94,7 @@ function useFileActions(board: BoardOut, notes: NoteActions) {
       setState({ kind: "message", text: parsed.message });
       return;
     }
-    if (parsed.notes.length === 0) {
+    if (parsed.notes.length === 0 && parsed.order === undefined) {
       setState({ kind: "message", text: "This file has no notes in it." });
       return;
     }
@@ -89,20 +104,24 @@ function useFileActions(board: BoardOut, notes: NoteActions) {
       return;
     }
     const plan = planLoad(all, parsed.notes);
-    const text = planText(plan);
+    const now = notes.listOrder?.players;
+    const order = now ? orderToLoad(now, parsed.order ?? []) : null;
+    const text = askText(plan, order);
     if (text === "")
       return void setState({
         kind: "message",
         text: "Everything in this file is already in your notes.",
       });
     if (plan.tooMany) return void setState({ kind: "message", text });
-    setState({ kind: "confirm", plan, text });
+    setState({ kind: "confirm", plan, order, text });
   };
 
-  const apply = async (plan: Plan): Promise<void> => {
+  const apply = async (plan: Plan, order: readonly string[] | null): Promise<void> => {
     setState({ kind: "working" });
     const list = [...plan.add, ...plan.change];
     const result = await notes.restore(list, () => setState({ kind: "waiting" }));
+    // After the notes: a tag changed by the file can take a player's old place away.
+    if (result.failed === null && order !== null) notes.listOrder?.set(order);
     const text =
       result.failed === null
         ? `Loaded ${list.length} ${list.length === 1 ? "note" : "notes"}.`
@@ -127,9 +146,9 @@ export function NotesFile(props: {
       loadButton.current?.focus();
     }
   });
-  const finish = (plan: Plan): void => {
+  const finish = (plan: Plan, order: readonly string[] | null): void => {
     refocus.current = true;
-    void apply(plan);
+    void apply(plan, order);
   };
 
   return (
@@ -178,7 +197,7 @@ export function NotesFile(props: {
 
 function Status(props: {
   readonly state: State;
-  readonly onLoad: (plan: Plan) => void;
+  readonly onLoad: (plan: Plan, order: readonly string[] | null) => void;
   readonly onCancel: () => void;
 }): JSX.Element | null {
   const { state } = props;
@@ -200,7 +219,7 @@ function Status(props: {
       >
         <p>{state.text}</p>
         <div class="otb-editor-buttons">
-          <button type="button" onClick={() => props.onLoad(state.plan)}>
+          <button type="button" onClick={() => props.onLoad(state.plan, state.order)}>
             Load them
           </button>
           <button type="button" class="otb-quiet" onClick={props.onCancel}>

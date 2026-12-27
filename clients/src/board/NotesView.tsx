@@ -1,10 +1,12 @@
-/** The person's own tagged players, grouped by tag, newest note first in each group. */
+/** The person's own tagged players: "My list" in their order, then Avoid and the untagged. */
 import type { JSX } from "preact";
 import { useContext } from "preact/hooks";
 
-import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { NotesFile } from "./NotesFile";
-import { TAG_LABEL, TAGS, type Tag } from "./model";
+import { TAG_LABEL, type Tag } from "./model";
+import { LIST_TAGS } from "../core/my-list";
+import { MyListGroup } from "./MyListGroup";
 import { HurtTargetsNotice, PlayerRow, RookiesContext, type NoteActions } from "./views";
 
 export function NotesView(props: {
@@ -41,7 +43,7 @@ export function NotesView(props: {
       </section>
     );
   const groups: { tag: Tag | null; label: string }[] = [
-    ...TAGS.map((tag) => ({ tag, label: TAG_LABEL[tag] })),
+    { tag: "avoid", label: TAG_LABEL.avoid },
     { tag: null, label: "Notes without a tag" },
   ];
   const offBoard = noted.filter((n) => !players.has(n.playerId)).length;
@@ -50,6 +52,7 @@ export function NotesView(props: {
       <h2 id="otb-mine-title">My notes</h2>
       <NotesFile board={board} notes={notes} />
       <HurtTargetsNotice board={board} notes={notes} />
+      <Mine board={board} notes={notes} noted={noted} players={players} />
       {groups.map(({ tag, label }) => {
         const rows = noted
           .filter((n) => n.tag === tag)
@@ -77,5 +80,25 @@ export function NotesView(props: {
         </p>
       )}
     </section>
+  );
+}
+
+/** "My list": everyone with one of the list's tags, in the person's order. */
+function Mine(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly noted: readonly NoteOut[];
+  readonly players: ReadonlyMap<string, BoardPlayer>;
+}): JSX.Element | null {
+  const listed = props.noted.filter((n) => n.tag !== null && LIST_TAGS.includes(n.tag));
+  const rows = listed.flatMap((n) => props.players.get(n.playerId) ?? []);
+  if (rows.length === 0) return null;
+  return (
+    <MyListGroup
+      board={props.board}
+      notes={props.notes}
+      rows={rows}
+      listed={listed.map((n) => n.playerId)}
+    />
   );
 }

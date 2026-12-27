@@ -9,7 +9,7 @@ import type { MORE } from "./more-meta";
 
 /** "Who's left" and "NFL games" are not here: they read this week, not the weeks played. Nor is a
  * dynasty roster: its value holds all year. */
-type LookBack = Exclude<keyof typeof MORE, "nfl" | "who" | "roster">;
+type LookBack = Exclude<keyof typeof MORE, "nfl" | "who" | "roster" | "weeks">;
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   standings: "This page will show every team's record and points.",
