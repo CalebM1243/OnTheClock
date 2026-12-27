@@ -31,6 +31,7 @@ const PAGES = [
     ["Trades", /Find a trade/],
     // A week is being played: the page opens on the standings if its scores hold.
     ["Standings", /Week 11, if scores hold/],
+    ["Weeks ahead", /usual game/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],
@@ -217,6 +218,8 @@ const MORE_ON = {
         }
         // A free defense's view: ESPN numbers it below zero. No games: it is nobody's yet.
         faults.push(...(await playerView(page, free.locator(".ot-tap").first(), width, false)));
+        // A man who would help opens on his figures, with the other drops inside.
+        await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();
         await page.waitForLoadState("networkidle");
         return faults;

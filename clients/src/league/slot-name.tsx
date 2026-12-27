@@ -12,6 +12,9 @@ const SHORT_SLOT: Readonly<Record<string, string>> = {
   IDP_FLEX: "IDP",
 };
 
+/** The same short name as one piece of text, for a picture. */
+export const shortSlot = (slot: string): string => SHORT_SLOT[slot] ?? seatName(slot);
+
 export function SlotName(props: { readonly slot: string }): JSX.Element {
   const name = seatName(props.slot);
   const short = SHORT_SLOT[props.slot];

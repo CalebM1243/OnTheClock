@@ -626,6 +626,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
     for name in (
         "lineup",
         "lineup/matchup",
+        "weeks-ahead",
         "story",
         "power",
         "strengths",

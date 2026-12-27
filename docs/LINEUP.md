@@ -53,6 +53,20 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## Making the changes on the league's site (#2003)
+
+The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
+button under the changes is "Set it on Sleeper" (or ESPN). It lists the moves in an order
+that can be followed one by one (a swap that needs another starter to move first is split
+into both), with "Copy the moves" and one button that opens the league. The Waivers tab does
+the same for pickups. Code: `clients/src/league/hand-steps.ts`, `HandOff.tsx`.
+
+On coming back to a Sleeper league the page reads again at once and after 5, 15 and 30
+seconds (never while hidden), and ticks what it sees. Those reads add `refresh=true`, which
+reads rosters and matchups past our own kept copy and Sleeper's, and stays on for ten
+minutes after the list is opened so an older copy can't bring back old advice. An ESPN league
+changes only when the extension next reads it, so the list says so.
+
 ## A spot nobody on the bench can fill (issue #943)
 
 "No one on your bench fits" now continues with the free player the Waivers tab
@@ -189,6 +203,9 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
   a rule that pays can't be read (other than the one-point safety), a starter on either side
   has no sure match, or a row can't be read. A game in progress can differ from ESPN for a
   moment and a stat correction moves both; ESPN's numbers replace ours at the next read.
+  Each read checks the count against ESPN's points for games already over (30 minutes or
+  more): two players over 0.5 off, or one among fewer than five, and the league gets no count
+  until a read matches. `/healthz` says how many leagues were checked and off (`espnCount`).
   Yahoo leagues are not counted.
 * **An old ESPN read on a phone** (issue #1716): the card's tag says "Scores from Sat 7:20
   PM" ("Last read Sat 7:20 PM" when nothing had scored by then), and the full sentence is in
@@ -253,7 +270,18 @@ Once the week's first NFL game has kicked off, the lineup answer carries `around
 game of the league with both teams' names, points and starters left to play (issue #1428).
 Before that kickoff it carries the games that have a forecast (below) with `before` set
 and no points: the card then says how each game is projected, with the lineups set now.
-This week shows it in a closed card under the jobs, my game first (`AroundLeague.tsx`).
+This week shows it, my game first (`AroundLeague.tsx`, issue #1962):
+
+* In one column (a phone) it is a row of small score cards after the starters that scrolls
+  sideways (`ScoreStrip.tsx`), without my own game, which is the matchup card. "All scores",
+  or a tap on a card, swaps the row for the full list. Before the first kickoff with a
+  lineup change to make, the starters are held back and the row follows the changes.
+* In two columns (a computer) the full list stands open under the jobs, two games across.
+* Where teams have no known opponent (guillotine, an ESPN read without pairs), the row has a
+  card a team, by score.
+* With no game but mine and nobody to rank, it is a closed card.
+
+How it is made:
 
 * It is part of the lineup answer, not a route of its own: it is built from the matchups the
   lineup already reads (`lineups/around.py`), so it costs no request and is exactly as old.
@@ -651,6 +679,14 @@ stays. Measure with the Sunday load tool before many people watch at once.
 An ESPN league list that fails to load (#1002) is a failure, never "your last ESPN visit is more
 than a week old": with a league this browser chose, the tab goes on with it; without one, it
 shows the message and a Try again button (`clients/src/league/espn-choice.ts`).
+
+## The lineup as a picture (#2009)
+
+"Share my lineup", under the lineup's table, draws my starters as one picture
+(`clients/src/share/lineup-card.ts`): the set lineup (`setSeats`, else `best`), each man's
+points marked "expected", "so far" or "scored", and one total. Before the first kickoff the
+total is what is expected; after it, only points already scored are added up. A rival may see
+the picture, so it holds no other team, no league name, no advice and no chance to win.
 
 ## Best ball leagues
 

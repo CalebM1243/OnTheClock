@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, opened_push_store
+from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, Message, Setting, opened_push_store
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
 from ontheclock.damaged import DataHealth
@@ -482,3 +482,39 @@ def test_the_sender_is_given_this_servers_own_address(
     more = {} if address is None else {"public_url": address}
     with TestClient(_app(accounts_path, **more)) as client:
         assert client.app.state.alerts.sender._origin == origin  # type: ignore[attr-defined]
+
+
+def test_the_messages_can_be_read_and_emptied_by_their_owner_only(
+    api: TestClient, app: FastAPI, keys: dict[str, dict[str, str]]
+) -> None:
+    mine, theirs = list(keys.values())[:2]
+    path = "/api/v1/alerts/messages"
+    assert api.get(path, headers=mine).json() == {"messages": []}
+    account = api.get("/api/v1/account", headers=mine)
+    assert account.status_code == 200
+    store = app.state.alerts.store
+    for number in (1, 2):
+        store.save_setting(number, Setting(chosen=True))
+        store.keep_message(
+            number,
+            Message(f"waivers-{number}", "Title", f"Body {number}", "/app/x", 50, sent=False),
+        )
+    [told] = api.get(path, headers=mine).json()["messages"]
+    assert {**told, "at": 0} == {
+        "at": 0,
+        "kind": "waivers",
+        "title": "Title",
+        "body": told["body"],
+        "url": "/app/x",
+        "until": 50,
+        "sent": False,
+    }
+    [other] = api.get(path, headers=theirs).json()["messages"]
+    assert other["body"] != told["body"]
+    assert api.delete(path, headers=mine).json() == {"messages": []}
+    assert api.get(path, headers=mine).json() == {"messages": []}
+    assert len(api.get(path, headers=theirs).json()["messages"]) == 1
+
+
+def test_the_messages_need_an_account(api: TestClient) -> None:
+    assert api.get("/api/v1/alerts/messages").status_code == 401

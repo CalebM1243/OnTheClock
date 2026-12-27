@@ -27,10 +27,12 @@ const PAGES = [
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "Standings",
+    "Weeks ahead",
     "Playoff odds",
     "Power rankings",
     "Luck",
     "Rivalries",
+    "League history",
     "Trades and pickups",
     "What if",
     "Lineup regret",
@@ -47,7 +49,9 @@ const ANSWERS = {
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
     "/strengths": made.strengths,
+    "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
+    "/history": made.history,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,
     "/trade-ideas": made.tradeIdeas,

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.weeks import NO_MATCHUPS
 from ontheclock.rivalry.compute import Game, Rivalries, rivalries
+from ontheclock.rivalry.history import Champion
 from ontheclock.rivalry.sleeper import read_games
 from ontheclock.shared_read import SharedReads
 
@@ -36,6 +37,8 @@ class LeagueRivalries:
     games: tuple[Game, ...] = ()
     """The regular-season games added up (scores by team number only), for the week recap's
     head-to-head lines."""
+    champions: tuple[Champion, ...] = ()
+    """Sleeper's finished seasons, newest first (ESPN's page doesn't say who won)."""
 
 
 @dataclass(frozen=True)
@@ -79,4 +82,5 @@ class RivalryService:
             found.left_out,
             team_names=found.team_names,
             games=found.games,
+            champions=found.champions,
         )

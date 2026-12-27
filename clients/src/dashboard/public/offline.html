@@ -55,6 +55,17 @@
                 max-width: 34ch;
                 color: var(--muted);
             }
+            a[hidden] {
+                display: none;
+            }
+            a.sheet {
+                flex-direction: column;
+                justify-content: center;
+                padding: 4px 24px;
+            }
+            a.sheet small {
+                font-weight: 400;
+            }
             a {
                 display: inline-flex;
                 align-items: center;
@@ -83,6 +94,9 @@
         </svg>
         <h1>No signal</h1>
         <p>We can't reach Handcuff right now. This page opens by itself when you're back online.</p>
+        <a class="sheet" href="/app/kept-sheet.html" data-sheet hidden
+            >Open your cheat sheet<small data-sheet-made></small
+        ></a>
         <a href="" data-retry>Try again</a>
     </body>
 </html>

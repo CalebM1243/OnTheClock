@@ -3,10 +3,12 @@
 export const MORE = {
   who: { id: "whos-left", label: "Who's left" },
   standings: { id: "standings", label: "Standings", needsOpponents: true },
+  weeks: { id: "weeks-ahead", label: "Weeks ahead" },
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
   power: { id: "power", label: "Power rankings", needsOpponents: true },
   luck: { id: "luck", label: "Luck", needsOpponents: true },
   rivalries: { id: "rivalries", label: "Rivalries", needsOpponents: true },
+  history: { id: "league-history", label: "League history", needsOpponents: true },
   story: { id: "week-recap", label: "Week recap" },
   moves: { id: "moves", label: "Trades and pickups" },
   whatif: { id: "whatif", label: "What if", needsOpponents: true },

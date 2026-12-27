@@ -9,7 +9,7 @@ import type { MORE } from "./more-meta";
 
 /** "Who's left" is not here: it reads this week's pickups, not the weeks played. Nor is a
  * dynasty roster: its value holds all year. */
-type LookBack = Exclude<keyof typeof MORE, "who" | "roster">;
+type LookBack = Exclude<keyof typeof MORE, "who" | "roster" | "weeks">;
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   standings: "This page will show every team's record and points.",
@@ -17,6 +17,7 @@ const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   power: "This page will rank your league's teams by how they have played.",
   luck: "This page will show which teams the schedule has helped and hurt.",
   rivalries: "This page will show every pair of teams' head-to-head record.",
+  history: "This page will list your league's champions and all-time records.",
   moves: "This page will grade your league's trades and pickups.",
   whatif: "This page will show the standings as if the trades never happened.",
   story: "This page will tell the story of each week, with a text for your group chat.",

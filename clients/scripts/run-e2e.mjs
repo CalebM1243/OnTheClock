@@ -54,6 +54,7 @@ export const PARTS = ["a11y", "league", "slow", "walks", "rest"];
 export const WEBKIT_FILES = [
     "dashboard.e2e.mjs",
     "prep-league.e2e.mjs",
+    "kept-sheet.e2e.mjs",
     "practice-top.e2e.mjs",
     "site-frame.e2e.mjs",
     "turned.e2e.mjs",
@@ -65,8 +66,13 @@ export const WEBKIT_FILES = [
     "lazy-pictures.e2e.mjs",
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
-// a11y walks every screen in dark and in light (about 3.5 minutes on four cores).
-const LONGER_LIMITS_MS = { "a11y.e2e.mjs": 8 * 60 * 1000, "league-pages.e2e.mjs": 8 * 60 * 1000 };
+// a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
+// presses every control on every screen (3 minutes on a slow runner) and stops itself at 5.
+const LONGER_LIMITS_MS = {
+    "a11y.e2e.mjs": 8 * 60 * 1000,
+    "league-pages.e2e.mjs": 8 * 60 * 1000,
+    "focus-sweep.e2e.mjs": 5.5 * 60 * 1000,
+};
 const AT_ONCE = 2;
 
 /** The check files of `part` (names, in the order they run), from the file names in `names`. */

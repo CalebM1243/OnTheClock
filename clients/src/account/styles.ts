@@ -51,6 +51,14 @@ export const ACCOUNT_CSS = `
 .ota-alerts .ot-btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
 .ota-alerts .otl-steps { padding-left: 1.4rem; }
 .ota-alerts .otl-more summary { min-height: 44px; display: flex; align-items: center; color: var(--ot-muted); }
+.ota-message-list { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; }
+.ota-message-list li { border-top: 1px solid var(--ot-line); padding: var(--ot-space-3) 0; }
+.ota-message { display: flex; flex-direction: column; gap: 2px; color: var(--ot-text); text-decoration: none; overflow-wrap: anywhere; }
+.ota-message small, .ota-message-list li > small { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ota-message-body { white-space: pre-line; color: var(--ot-text-2); }
+a.ota-message strong { text-decoration: underline; text-underline-offset: 3px; }
+.ota-message-list li[data-past] .ota-message, .ota-message-list li[data-past] .ota-message span { color: var(--ot-muted); }
+.ots-card .ota-message-list p.ota-undelivered { margin: var(--ot-space-2) 0 0; color: var(--ot-bad); }
 .ota-news { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 56px; box-sizing: border-box; margin-bottom: var(--ot-space-3); color: var(--ot-text); text-decoration: none; }
 .ota-news span:nth-child(2) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .ota-news small { color: var(--ot-text-2); font-size: var(--ot-text-sm); }

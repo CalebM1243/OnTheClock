@@ -37,6 +37,10 @@ LOOK_EVERY_SECONDS = 24 * 3600.0
 RETRY_SECONDS = 3600.0
 """When a look-up failed, the next one is due this long after."""
 SENT_KEEP_SECONDS = 14 * 24 * 3600.0
+MESSAGE_KEEP_SECONDS = 14 * 24 * 3600.0
+"""How long a message can be read again in the app."""
+MAX_MESSAGES = 40
+"""Per account; the oldest goes first."""
 BUSY_TIMEOUT_MS = 2000
 
 _SCHEMA = """
@@ -69,6 +73,13 @@ CREATE TABLE IF NOT EXISTS drafts (
     draft TEXT NOT NULL,
     data BLOB NOT NULL,
     PRIMARY KEY (account, draft)
+);
+CREATE TABLE IF NOT EXISTS messages (
+    account INTEGER NOT NULL,
+    at REAL NOT NULL,
+    tag TEXT NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (account, tag)
 );
 """
 _KEY_CONTEXT = "phone-alerts\nsigning-key"
@@ -215,6 +226,24 @@ class Told:
     """The free players a message said to add, so the Sunday waiver alert doesn't again."""
 
 
+@dataclass(frozen=True)
+class Message:
+    """A message as it was sent to the account's phones."""
+
+    tag: str
+    title: str = field(repr=False)
+    body: str = field(repr=False)
+    url: str = field(default="", repr=False)
+    until: int = 0
+    """The moment it stops mattering (epoch seconds); 0: it doesn't."""
+    sent: bool = False
+    """Whether at least one phone's push service took it."""
+    about: frozenset[str] = frozenset()
+    """What it is about, so that a later try of one that no phone took replaces it."""
+    at: float = 0.0
+    """When it was composed; set by the store."""
+
+
 Kind = Literal["kickoff", "waivers", "recap"]
 """One kind of league alert (draft reminders are their own switch)."""
 
@@ -311,7 +340,7 @@ class PushStore:
             except SealError:
                 pass
             phones = int(db.execute("SELECT COUNT(*) FROM devices").fetchone()[0])
-            for table in ("devices", "leagues", "sent", "account_alerts", "drafts"):
+            for table in ("devices", "leagues", "sent", "account_alerts", "drafts", "messages"):
                 db.execute(f"DELETE FROM {table}")  # noqa: S608
             self._new_key(db)
         self._erase()
@@ -678,11 +707,14 @@ class PushStore:
             return Told(count=99, checked=True)
 
     def drop_old_sent(self) -> None:
-        """Sent records past their time go. :meth:`tell` drops them too, but says nothing
-        from February to August."""
+        """Sent records and kept messages past their time go. :meth:`tell` and
+        :meth:`keep_message` drop them too, but say nothing from February to August."""
         with self._writing() as db:
             gone = db.execute(
                 "DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,)
+            ).rowcount
+            gone += db.execute(
+                "DELETE FROM messages WHERE at < ?", (self._clock() - MESSAGE_KEEP_SECONDS,)
             ).rowcount
         if gone:
             self._erase()
@@ -718,6 +750,94 @@ class PushStore:
                     tag,
                 ),
             )
+
+    # ------------------------------------------------ messages, to read them again
+
+    @staticmethod
+    def _message_context(account: int, tag: str) -> str:
+        return f"phone-alerts-message\n{account}\n{tag}"
+
+    def _opened_message(self, account: int, tag: str, at: float, data: bytes) -> Message | None:
+        try:
+            told = json.loads(self._key.open_bytes(data, self._message_context(account, tag)))
+            return Message(
+                tag,
+                str(told["title"]),
+                str(told["body"]),
+                str(told.get("url", "")),
+                int(told.get("until", 0)),
+                bool(told.get("sent", False)),
+                frozenset(str(x) for x in told.get("about", [])),
+                at,
+            )
+        except (SealError, ValueError, KeyError, TypeError):
+            log.warning("phone alerts: a kept message can't be opened")
+            return None
+
+    def keep_message(self, account: int, message: Message) -> None:
+        """Keep ``message``, in place of one with its tag, and of any that no phone took
+        and that is about nothing else. Nothing is kept for an account with no league and
+        no setting: it may have been deleted while the message was on its way."""
+        now = self._clock()
+        fields = {
+            "title": message.title,
+            "body": message.body,
+            "url": message.url,
+            "until": message.until,
+            "sent": message.sent,
+            "about": sorted(message.about),
+        }
+        sealed = self._key.seal_bytes(
+            json.dumps(fields).encode(), self._message_context(account, message.tag)
+        )
+        with self._writing() as db:
+            known = db.execute(
+                "SELECT 1 FROM leagues WHERE account = ? UNION ALL "
+                "SELECT 1 FROM account_alerts WHERE account = ? LIMIT 1",
+                (account, account),
+            ).fetchone()
+            if known is None:
+                return
+            gone = 0
+            for tag, at, data in db.execute(
+                "SELECT tag, at, data FROM messages WHERE account = ?", (account,)
+            ).fetchall():
+                old = self._opened_message(account, tag, at, data)
+                if old is not None and not old.sent and old.about and old.about <= message.about:
+                    gone += db.execute(
+                        "DELETE FROM messages WHERE account = ? AND tag = ?", (account, tag)
+                    ).rowcount
+            db.execute(
+                "INSERT OR REPLACE INTO messages VALUES (?, ?, ?, ?)",
+                (account, now, message.tag, sealed),
+            )
+            gone += db.execute(
+                "DELETE FROM messages WHERE account = ? AND at < ?",
+                (account, now - MESSAGE_KEEP_SECONDS),
+            ).rowcount
+            gone += db.execute(
+                "DELETE FROM messages WHERE account = ? AND tag NOT IN (SELECT tag FROM messages "
+                "WHERE account = ? ORDER BY at DESC, rowid DESC LIMIT ?)",
+                (account, account, MAX_MESSAGES),
+            ).rowcount
+        if gone:
+            self._erase()
+
+    def messages(self, account: int) -> list[Message]:
+        """The account's messages of the last two weeks, newest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT tag, at, data FROM messages WHERE account = ? AND at >= ? "
+                "ORDER BY at DESC, rowid DESC",
+                (account, self._clock() - MESSAGE_KEEP_SECONDS),
+            ).fetchall()
+        opened = (self._opened_message(account, tag, at, data) for tag, at, data in rows)
+        return [message for message in opened if message is not None]
+
+    def clear_messages(self, account: int) -> None:
+        with self._writing() as db:
+            db.execute("DELETE FROM messages WHERE account = ?", (account,))
+        self._erase()
 
     # ------------------------------------------------ "Alert me for all my leagues"
 
@@ -1030,8 +1150,12 @@ class PushStore:
         self._erase()
 
     def kept(self, account: int) -> int:
-        """Phones and leagues kept for the account."""
-        return self.count(account) + len(self.leagues(account))
+        """Phones, leagues and messages kept for the account."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT COUNT(*) FROM messages WHERE account = ?", (account,)
+            ).fetchone()
+        return self.count(account) + len(self.leagues(account)) + int(row[0])
 
     def count(self, account: int) -> int:
         with self._lock:
@@ -1047,6 +1171,7 @@ class PushStore:
             gone += db.execute("DELETE FROM account_alerts WHERE account = ?", (account,)).rowcount
             db.execute("DELETE FROM sent WHERE account = ?", (account,))
             db.execute("DELETE FROM drafts WHERE account = ?", (account,))
+            gone += db.execute("DELETE FROM messages WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone
 

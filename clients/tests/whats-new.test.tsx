@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { monthName, NewApp } from "../src/new/NewApp";
+import { NEW_CSS } from "../src/new/styles";
+import { TWO_FROM } from "../src/site/wide";
 import { noteSignedIn, SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 import { BIG_NEWS, DOT_DAYS, hasNews, markNewsSeen, SEEN_KEY } from "../src/site/whats-new";
 import {
@@ -159,6 +161,15 @@ describe("the page", () => {
     expect(screen.getByRole("link", { name: /^Phone alerts before kickoff/ })).toBeTruthy();
     await new Promise((done) => setTimeout(done, 50));
     expect(store.getItem(SEEN_KEY)).toBe(WHATS_NEW[0]?.date);
+  });
+});
+
+describe("the page on a computer", () => {
+  it("lays each month out as two columns, and keeps the one-column cap below that", () => {
+    render(<NewApp storage={memory()} />);
+    for (const list of document.querySelectorAll(".otn-list"))
+      expect(list.classList.contains("ots-list2")).toBe(true);
+    expect(NEW_CSS).toContain(`@media not all and ${TWO_FROM}`);
   });
 });
 

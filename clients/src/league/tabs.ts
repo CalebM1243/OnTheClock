@@ -33,6 +33,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     title: "The race",
     items: [
       { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
+      { ...more("weeks"), about: "Byes and open spots in the weeks to come.", icon: "clock" },
       {
         ...more("odds"),
         about: "Playoff and title chances.",
@@ -50,6 +51,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     title: "Looking back",
     items: [
       { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
+      { ...more("history"), about: "Champions and all-time records.", icon: "clock" },
       {
         ...more("story"),
         about: "Every game and award, to share.",
@@ -101,12 +103,13 @@ export function moreGroups(play: Play | null): readonly MoreGroup[] {
   if (play === "usual") return MORE_GROUPS;
   if (play === "best" || play === "settled") return MORE_GROUPS.map(withoutLineups);
   const guillotine = play === "guillotine";
+  const weeks = MORE_GROUPS[0]?.items.filter((item) => item.page === "weeks") ?? [];
   return MORE_GROUPS.map((group, i) => ({
     title: group.title,
     items:
       i === 0
         ? guillotine
-          ? [WHOS_LEFT]
+          ? [WHOS_LEFT, ...weeks]
           : []
         : (guillotine ? group : withoutRegret(group)).items.filter(
             (item) => item.tab.needsOpponents !== true,

@@ -2043,6 +2043,13 @@ code gave before the split.
   moves the page names. The roster's worth and the free agents' level are read once per
   list (`_Pricer`), not once per player as `Helper.add_value` does, so a list of 25
   answers in about 0.2 seconds; the helper itself is untouched.
+  On the page (`clients/src/league/FreePlayers.tsx`, #1961) each is a slim row: his points this
+  week and "+0.9 for you". What the gains share (the weeks, the drop, "None is worth a claim
+  yet") is said once over the list, and the figures of a player who helps open his row, one at
+  a time, with the whole sentence and "Drop someone else". The look-up field stands in this
+  card (Yahoo, with no list, keeps it as a card of its own). With no move to make, the moves
+  card above is one calm row and its "About these numbers" fold moves to the foot of this
+  card. From two columns up the card stands under the moves, in the wide column.
 - `GET .../leagues/{id}/drops?user=&add=` (Sleeper) and `.../drops?add=` (ESPN): what adding
   one free player is worth with each player of the roster dropped in turn, for "Drop someone
   else" under a player of that card (`waivers/drop_choices.py`). Each line is the swap
@@ -2178,3 +2185,19 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   **Untested on real data:** no backtest of ours covers these days, so the advice before week 1
   is untested; the day Sleeper's calendar turns, and whether Sleeper serves week 1 projections
   in `pre`, are checks in #244. If Sleeper serves none, the pages keep today's sentence.
+
+## Weeks ahead (issue #1978)
+
+`GET /api/v1/{sleeper|espn}/leagues/{league}/weeks-ahead` (and the page of that name under
+More) shows every week left after this one: the best lineup by expected points, who is on a
+bye, and the starting slots nobody on the roster with more than 0 expected points can fill.
+It is worked out by `waivers/weeks_ahead.py` from the same `Context` the pickup pages use,
+so it reads nothing new and changes no advice number.
+
+- A later week's points are `outlook`: each player's usual game, with byes and injuries
+  counted, not that week's own projection.
+- Players in an injured reserve slot are not in the lineups and are named in no week.
+- A slot that no player in the league's numbers could ever fill (a Sleeper league's
+  defensive slots) is left out.
+- A team that has been knocked out gets no weeks, with the reason.
+

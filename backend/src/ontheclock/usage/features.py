@@ -115,6 +115,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/free", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/followed", Feature.WAIVERS),
     **_both("PUT", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
     **_both("DELETE", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
@@ -133,6 +134,12 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_all("GET", f"{_LEAGUE}/power", Feature.POWER_RANKINGS),
     **_both("GET", f"{_LEAGUE}/strengths", Feature.POWER_RANKINGS),
     **_all("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
+    # No Yahoo twin: the champions and records are read for Sleeper and ESPN only.
+    **_each(
+        Feature.RIVALRIES,
+        f"GET /sleeper{_LEAGUE}/history",
+        f"GET /espn{_LEAGUE}/history",
+    ),
     **_all("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
     **_all("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
     **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
@@ -250,6 +257,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/leagues/leave",
         "POST /alerts/off",
         "POST /alerts/test",
+        "GET /alerts/messages",
+        "DELETE /alerts/messages",
     ),
     **_not(
         "about the app, not a part of it",
