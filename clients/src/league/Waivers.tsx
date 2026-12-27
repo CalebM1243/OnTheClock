@@ -141,12 +141,7 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
       onOpenTab={props.onOpenTab}
       go={{ platform, leagueId: choice.leagueId }}
       find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
-      // Yahoo has no list of free players to read.
-      free={
-        platform === "yahoo" ? undefined : (
-          <FreePlayers key={choice.leagueId} {...props} platform={platform} {...choice} />
-        )
-      }
+      free={freeCard(props, platform, choice.leagueId, choice.username)}
       marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
       onAgain={read.restart}
       // So there "new" can't be told either.
@@ -155,6 +150,25 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
           ? undefined
           : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
       }
+    />
+  );
+}
+
+/** The card that lists a league's free players; none for Yahoo, which has no list to read. */
+function freeCard(
+  props: PanelProps,
+  platform: ServerRead | "espn",
+  leagueId: string,
+  username: string | null,
+): JSX.Element | undefined {
+  if (platform === "yahoo") return undefined;
+  return (
+    <FreePlayers
+      key={leagueId}
+      {...props}
+      platform={platform}
+      leagueId={leagueId}
+      username={username}
     />
   );
 }
@@ -267,15 +281,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
           username={null}
         />
       }
-      free={
-        <FreePlayers
-          key={league.leagueId}
-          {...props}
-          platform="espn"
-          leagueId={league.leagueId}
-          username={null}
-        />
-      }
+      free={freeCard(props, "espn", league.leagueId, null)}
       onAgain={read.restart}
       seen={{ storage, key: `espn:${league.leagueId}` }}
       marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
@@ -758,11 +764,7 @@ function PlayingView(props: {
             props.find &&
             cloneElement(props.find, { defenders: advice.hasDefenders })
           }
-          free={
-            lookUp(advice, out) &&
-            props.free &&
-            cloneElement(props.free, { suggested: suggestedIds(advice) })
-          }
+          free={freeFor(props.free, advice, out)}
         >
           {later}
           {/* A knocked-out team has no moves card to hold it. */}
@@ -1026,6 +1028,16 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
       {streamed(props.advice).map((stream) => ` By the line: ${lineTotals(stream)}.`)}
     </p>
   );
+}
+
+/** The free players' card, told who is suggested above; nothing where nobody is picked up. */
+function freeFor(
+  card: JSX.Element | undefined,
+  advice: WaiverAdvice,
+  out: boolean,
+): ComponentChildren {
+  if (card === undefined || !lookUp(advice, out)) return null;
+  return cloneElement(card, { suggested: suggestedIds(advice) });
 }
 
 /** The players a move or the defense card already suggests. */

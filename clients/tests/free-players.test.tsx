@@ -283,6 +283,21 @@ describe("the card", () => {
     expect(view.asked).toHaveLength(2);
   });
 
+  it("shows the first eight of a position, and the rest when asked", async () => {
+    const many = Array.from({ length: 25 }, (_, n) => row(`Back ${n}`));
+    const view = card({
+      "/free?user=Me_1": reply(200, answer({ players: many.slice(0, 18) })),
+      "position=RB": reply(200, answer({ position: "RB", players: many })),
+    });
+    await settled();
+    expect(view.rows()).toHaveLength(18); // a few of each position: never cut
+    fireEvent.click(view.tab("RB"));
+    await settled();
+    expect(view.rows()).toHaveLength(8);
+    fireEvent.click(view.getByRole("button", { name: "Show all 25 players" }));
+    expect(view.rows()).toHaveLength(25);
+  });
+
   it("offers only the positions with someone free", async () => {
     const view = card({ "/free?user=Me_1": reply(200, answer({ positions: ["RB", "K"] })) });
     expect(view.getAllByRole("button").map((b) => b.textContent)).toEqual([

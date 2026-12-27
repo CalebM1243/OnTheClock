@@ -14,11 +14,15 @@ import type { Asking } from "./find-player";
 import { loadFree, type FreePosition, type FreeRead } from "./free-load";
 import { howToAdd } from "./move-row";
 import { Half, PlayerRow, type RowTag } from "./PlayerRow";
+import { ShowAll } from "./ShowAll";
 import { nextWeeks } from "./weeks";
 
 /** The tabs in their order; the server says which have anyone free. */
 const TABS: readonly FreePosition[] = ["QB", "RB", "WR", "TE", "K", "DEF"];
 const ALL = "All";
+
+/** How many of one position stand there before "Show all". */
+const FIRST = 8;
 
 /** A gain under this prints as 0.0: he would not help. */
 const HELPS = 0.05;
@@ -170,16 +174,26 @@ export function FreePlayers(
           <>
             <p class="otl-free-lead">{freeLead(read.answer)}</p>
             {read.answer.players.length > 0 && (
-              <ol class="otl-jobs">
-                {read.answer.players.map((row) => (
-                  <Row
-                    key={row.player.playerId}
-                    row={row}
-                    weeks={read.answer.weeks}
-                    suggested={props.suggested?.has(row.player.playerId) === true}
-                  />
-                ))}
-              </ol>
+              // One position is a long list: its first rows, then the rest on request.
+              <ShowAll
+                key={position ?? ALL}
+                items={read.answer.players}
+                what="players"
+                first={position === null ? read.answer.players.length : FIRST}
+              >
+                {(shown) => (
+                  <ol class="otl-jobs">
+                    {shown.map((row) => (
+                      <Row
+                        key={row.player.playerId}
+                        row={row}
+                        weeks={read.answer.weeks}
+                        suggested={props.suggested?.has(row.player.playerId) === true}
+                      />
+                    ))}
+                  </ol>
+                )}
+              </ShowAll>
             )}
           </>
         )}
