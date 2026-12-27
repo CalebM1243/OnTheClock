@@ -98,6 +98,7 @@ from ontheclock.api import (
     waivers,
     watching,
     web,
+    weeks_ahead,
     yahoo,
     yahoo_season,
 )
@@ -564,6 +565,7 @@ def create_app(
         dynasty_roster.router,
         waivers.router,
         swap.router,
+        weeks_ahead.router,
         player.router,
         transactions.router,
         rewind.router,

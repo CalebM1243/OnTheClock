@@ -30,6 +30,7 @@ const PAGES = [
     ["Waivers", /waiver moves/i],
     ["Trades", /Find a trade/],
     ["Standings", /Standings after 10 weeks/],
+    ["Weeks ahead", /usual game/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],

@@ -29,6 +29,7 @@ export const LEAGUE_TAB_NAMES = [
   "draft",
   "whos-left",
   "dynasty-roster",
+  "weeks-ahead",
   "more",
 ] as const;
 
