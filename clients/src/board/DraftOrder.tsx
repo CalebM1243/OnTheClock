@@ -66,7 +66,8 @@ export function OrderChoice(props: {
           type="button"
           class="otb-chip"
           aria-pressed={props.order === order}
-          onClick={() => props.onOrder(order)}
+          // A phone shows the draft's button alone (styles.ts): pressing it again goes back.
+          onClick={() => props.onOrder(props.order === order ? "value" : order)}
         >
           {order === "value" ? "By value" : "In draft order"}
         </button>

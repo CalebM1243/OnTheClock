@@ -610,10 +610,14 @@ function Underfoot(props: ViewProps): JSX.Element | null {
 function Others(props: {
   readonly lineup: LineupOut | null;
   readonly now: number;
+  /** As the row of score cards under the starters, not the list under the jobs. */
+  readonly short: boolean;
+  readonly here: boolean;
 }): JSX.Element | null {
   const { lineup } = props;
-  if (!lineup?.around) return null;
-  return <AroundLeague around={lineup.around} mine={lineup.teamId} now={props.now} />;
+  if (!props.here || !lineup?.around) return null;
+  const { around, teamId } = lineup;
+  return <AroundLeague around={around} mine={teamId} now={props.now} short={props.short} />;
 }
 
 /** What there is to do. With nothing, and starters to show, it is one flat row, so their
@@ -623,6 +627,8 @@ function Jobs(
     readonly go: Go | undefined;
     readonly withStarters: boolean;
     readonly beside: boolean;
+    /** One column: the league's scores stand after the starters, not here. */
+    readonly short: boolean;
   },
 ): JSX.Element {
   const { w, go, lineup, advice } = props;
@@ -658,7 +664,7 @@ function Jobs(
         )}
         {!flat && <WeekFoot {...props} />}
       </section>
-      <Others lineup={w.mine} now={props.now} />
+      <Others lineup={w.mine} now={props.now} short={false} here={!props.short} />
     </div>
   );
 }
@@ -799,8 +805,9 @@ export function ThisWeekView(props: {
       )}
       <MissedAlert lineup={w.mine} now={props.now} />
       <ClaimsLine results={adviceIn(advice)?.claims} now={props.now} />
-      <Jobs {...props} w={w} go={go} withStarters={best !== null} beside={beside} />
+      <Jobs {...props} {...{ w, go, beside, short }} withStarters={best !== null} />
       {best !== null && <Side {...props} w={w} best={best} beside={beside} />}
+      <Others lineup={w.mine} now={props.now} short here={short} />
       {best !== null && <Underfoot {...props} w={w} />}
       {props.keep}
     </Page>
