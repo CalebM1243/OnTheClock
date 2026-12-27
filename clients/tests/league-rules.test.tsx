@@ -67,9 +67,9 @@ describe("the League rules page", () => {
 
   it("asks the server and refuses an answer that isn't one", async () => {
     const asked: string[] = [];
-    const answering = (body: unknown) => async (url: string) => {
+    const answering = (body: unknown) => (url: string) => {
       asked.push(url);
-      return new Response(JSON.stringify(body), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     };
     const good = await loadRules(answering(rules()), "https://x.test", "key", "sleeper", "123");
     expect(good.kind).toBe("ok");
