@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from ontheclock.domain.enums import Position
 from ontheclock.lineups.around import (
     Around,
     EspnWeekUpload,
@@ -16,7 +18,9 @@ from ontheclock.lineups.around import (
     espn_games,
     sleeper_games,
 )
-from ontheclock.lineups.league import LineupTeam, LineupWeek, WeekGames, WeekTeam
+from ontheclock.lineups.league import LONG_MATCHUP, LineupTeam, LineupWeek, WeekGames, WeekTeam
+from ontheclock.lineups.live import Remaining
+from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, win_chance
 from ontheclock.waivers.matchup import WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_league_copies import (
@@ -149,9 +153,132 @@ def test_my_game_leads_and_players_left_follow_the_clock() -> None:
     assert [t.left for g in over.games for t in g] == [0, None, 0, 0]
 
 
-def test_nothing_before_the_first_kickoff_or_without_a_schedule() -> None:
-    assert _around(PAIRS, THURSDAY - timedelta(minutes=1)) is None
-    assert _around(PAIRS, THURSDAY) is not None
+# ----------------------------------------------------------------------------- forecasts
+
+
+def _told(found: Any) -> list[list[tuple[Any, Any]]]:
+    return [[(t.projected, t.chance) for t in g] for g in found.games]
+
+
+def test_each_other_game_says_where_it_is_headed_and_who_is_likelier_to_win() -> None:
+    # Sunday's late games kick off: THU is over, EAR nearly (3% of 9 left), LAT has all 9.
+    found = _around(PAIRS, SUNDAY_4)
+    (mine, other), (two, three) = _told(found)
+    assert (two[0], three[0]) == (50.3, 49.1)  # the man without a game adds nothing
+    assert two[1] + three[1] == pytest.approx(1.0)
+    assert 0.5 < two[1] < 0.7
+    # A starter we don't rate counts as nothing left, as in my own game.
+    assert (mine[0], other[0]) == (11.3, 1.0)
+    assert mine[1] > 0.99
+
+
+def test_a_game_that_is_over_is_settled_and_a_tie_is_even() -> None:
+    assert _told(_around(PAIRS, AFTER)) == [
+        [(2.0, 1.0), (1.0, 0.0)],
+        [(50.0, 1.0), (40.1, 0.0)],
+    ]
+    level = WeekGames(games=((_team("2", 7.0), _team("3", 7.0)), PAIRS.games[1]))
+    assert _told(_around(level, AFTER))[1] == [(7.0, 0.5), (7.0, 0.5)]
+
+
+def test_the_forecast_is_as_old_as_the_scores_it_stands_on() -> None:
+    read = WeekGames(games=PAIRS.games, read_at=SUNDAY_1 - timedelta(hours=1))
+    fresh, stale = _around(PAIRS, AFTER), _around(read, AFTER)
+    assert _told(fresh)[1][1] == (40.1, 0.0)
+    assert _told(stale)[1][0][0] == 59.0  # EAR hadn't kicked off at the read
+    assert _told(stale)[1][1][0] == 49.1
+
+
+def test_many_players_left_use_the_bell_curve_and_few_each_player_s_own() -> None:
+    names = [f"p{i}" for i in range(8)]
+    players = {n: _player(n, "LAT", 10.0) for n in names}
+    week = LineupWeek(
+        week=9, seats=(), players=players, mine=LineupTeam("1", "Mine", (), ()), opponent=None,
+        around=WeekGames(
+            games=(
+                (_team("2", 0.0, *names[:4]), _team("3", 12.0, *names[4:])),
+                (_team("4", 30.0, "p0"), _team("5", 20.0, "p1", "p2")),
+            )
+        ),
+    )  # fmt: skip
+    found = around_league(week, GAMES, SUNDAY_1)
+    assert found is not None
+    many, few = _told(found)
+    spread = Spread(40.0, 4 * player_spread(Position.WR, 10.0).variance)
+    assert many[0] == (40.0, round(win_chance(spread, Spread(52.0, spread.variance)), 4))
+    assert (few[0][0], few[1][0]) == (40.0, 40.0)
+    assert 0.45 < few[0][1] < 0.55  # level on points, not on shape
+    assert few[0][1] != 0.5
+    assert few[0][1] + few[1][1] == pytest.approx(1.0)
+
+
+def test_a_starter_who_cannot_play_or_is_in_doubt_counts_as_my_own_game_counts_him() -> None:
+    out = replace(_player("out", "LAT", 9.0), injury="Out")
+    doubt = replace(_player("doubt", "LAT", 10.0), share=0.6, plays=0.6)
+    week = LineupWeek(
+        week=9, seats=(), players={"out": out, "doubt": doubt, "ear": _player("ear", "EAR", 9.0)},
+        mine=LineupTeam("1", "Mine", (), ()), opponent=None,
+        around=WeekGames(
+            games=((_team("2", 5.0, "out"), _team("3", 5.0, "doubt")), PAIRS.games[1])
+        ),
+    )  # fmt: skip
+    found = around_league(week, GAMES, SUNDAY_1)
+    assert found is not None
+    left = doubtful_spread(Position.WR, 6.0, 0.6)  # the doubt stays in his curve
+    own = Remaining().chance([], [(Position.WR, left)], 0.0)
+    assert _told(found)[1] == [(5.0, round(own, 4)), (11.0, round(1.0 - own, 4))]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"best_ball": True}, {"no_odds": LONG_MATCHUP}],
+)
+def test_no_forecast_where_the_set_lineups_or_one_week_do_not_decide(change: Any) -> None:
+    players = {"lat": _player("lat", "LAT", 9.0), "ear": _player("ear", "EAR", 9.0)}
+    week = LineupWeek(
+        week=9, seats=(), players=players, mine=LineupTeam("1", "Mine", (), ()),
+        opponent=None, around=PAIRS, **change,
+    )  # fmt: skip
+    found = around_league(week, GAMES, SUNDAY_4)
+    assert found is not None
+    assert {t for g in _told(found) for t in g} == {(None, None)}
+
+
+def test_no_forecast_without_a_score_or_a_lineup_and_none_for_ranked_teams() -> None:
+    games = (
+        (_team("2", None, "lat"), _team("3", 4.0, "lat")),
+        (WeekTeam("4", "T4", 3.0, None), _team("5", 4.0, "lat")),
+    )
+    found = _around(WeekGames(games=games, ranked=(_team("6", 9.0, "lat"),)), SUNDAY_1)
+    assert {t for g in _told(found) for t in g} == {(None, None)}
+    assert (found.ranked[0].projected, found.ranked[0].chance) == (None, None)
+
+
+def test_before_the_first_kickoff_the_games_have_forecasts_and_no_scores() -> None:
+    early = _around(PAIRS, THURSDAY - timedelta(minutes=1))
+    assert early.before
+    assert early.ranked == ()
+    assert early.idle == ("T5",)
+    assert [[(t.team_id, t.points, t.left) for t in g] for g in early.games] == [
+        [("1", None, None), ("4", None, None)],
+        [("2", None, None), ("3", None, None)],
+    ]
+    # Whatever the platform sends as points so far (Sleeper: 0) plus every starter's week.
+    assert [[t.projected for t in g] for g in early.games] == [[20.0, 1.0], [68.0, 49.1]]
+    assert all(a.chance > 0.9 and a.chance + b.chance == pytest.approx(1.0) for a, b in early.games)
+    assert not _around(PAIRS, THURSDAY).before
+
+
+def test_before_the_first_kickoff_only_games_with_a_forecast_are_listed() -> None:
+    at = THURSDAY - timedelta(hours=2)
+    no_score = (_team("2", None, "lat"), _team("3", 0.0, "lat"))
+    assert _around(WeekGames(games=(no_score, PAIRS.games[1])), at) is None  # my game alone
+    assert _around(WeekGames(ranked=PAIRS.games[0]), at) is None  # nothing to rank yet
+    found = _around(WeekGames(games=(no_score, *PAIRS.games)), at)
+    assert [g[0].team_id for g in found.games] == ["1", "2"]
+
+
+def test_nothing_without_a_schedule() -> None:
     assert _around(PAIRS, SUNDAY_1, None) is None
     assert _around(None, SUNDAY_1) is None
 
@@ -159,6 +286,7 @@ def test_nothing_before_the_first_kickoff_or_without_a_schedule() -> None:
 def test_scores_read_before_the_first_kickoff_say_nothing() -> None:
     early = WeekGames(games=PAIRS.games, read_at=THURSDAY - timedelta(hours=1))
     assert _around(early, SUNDAY_4) is None
+    assert _around(early, THURSDAY - timedelta(minutes=5)).before  # still before it now
     later = WeekGames(games=PAIRS.games, read_at=SUNDAY_1 - timedelta(hours=1))
     found = _around(later, AFTER)
     assert found.as_of == later.read_at
@@ -265,14 +393,44 @@ def test_the_lineup_brings_the_league_s_scores_with_no_read_of_its_own(
     mine, theirs = around["games"][0]["first"], around["games"][0]["second"]
     assert (mine["points"], mine["left"]) == (body["live"]["points"], body["live"]["left"])
     assert theirs["points"] == body["live"]["opponentPoints"]
+    # My game's forecast is the matchup card's; the other game is over, so it is settled.
+    assert (mine["projected"], mine["chance"]) == (body["pointsSet"], body["oddsSet"])
+    assert (theirs["projected"], theirs["chance"]) == (
+        body["opponentPoints"],
+        round(1.0 - body["oddsSet"], 4),
+    )
+    other = around["games"][1]
+    assert [(t["projected"], t["chance"]) for t in other.values()] == [(71.0, 1.0), (64.5, 0.0)]
     assert (around["ranked"], around["idle"], around["asOf"]) == ([], [], None)
     assert "Them" not in json.dumps(around)
 
 
-def test_the_lineup_says_nothing_of_the_league_before_the_first_kickoff(
+def test_before_the_first_kickoff_the_lineup_brings_the_league_s_forecasts(
     league: FakeSleeperAPI,
 ) -> None:
     _four(league)
+    matchups = league.responses[f"/league/{LEAGUE}/matchups/9"]
+    matchups[0] |= {"points": 0.0, "starters": ["q1"]}
+    matchups[1] |= {"points": 0.0, "starters": ["q2"]}
+    body, reads = _lineup(league, THURSDAY - timedelta(hours=1))
+    assert reads == 1
+    around = body["around"]
+    assert around["before"] is True
+    mine, other = around["games"]
+    assert [t["name"] for t in other.values()] == ["Team 3", "Team 4"]
+    assert {(t["points"], t["left"]) for g in around["games"] for t in g.values()} == {(None, None)}
+    assert sum(t["chance"] for t in other.values()) == pytest.approx(1.0)
+    assert all(t["projected"] > 0 for t in other.values())
+    assert (mine["first"]["projected"], mine["first"]["chance"]) == (
+        body["pointsSet"],
+        body["oddsSet"],
+    )
+
+
+def test_a_guillotine_league_has_no_forecast_before_the_first_kickoff(
+    league: FakeSleeperAPI,
+) -> None:
+    _four(league, type=3)
     body, _ = _lineup(league, THURSDAY - timedelta(hours=1))
     assert "around" not in body
 
