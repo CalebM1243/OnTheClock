@@ -644,8 +644,17 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         adds |= {p["player"]["playerId"] for p in listed["players"][:3]}
     for add in sorted(listed_free):
         keep(out, api, "drops", add=add)
+    # "Players you follow": two free players and one on another team.
+    theirs = str(season.rosters[season.opponent(MINE)][0])
+    following = [*sorted(listed_free)[:2], theirs]
+    for pid in following:
+        followed = api.put(f"/api/v1/espn/leagues/{LEAGUE}/followed/{pid}")
+        assert followed.status_code == 204, followed.text
+    keep(out, api, "followed")
+    adds |= set(following[:2])
     for pid in sorted({str(p) for p in season.rosters[MINE]} | adds):
         keep(out, api, f"players/{pid}")
+    keep(out, api, f"players/{theirs}")
     # A free player's view also asks what he would change.
     for add in sorted(adds):
         keep(out, api, "swap", add=add)

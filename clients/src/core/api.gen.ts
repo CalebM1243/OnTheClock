@@ -742,6 +742,7 @@ export interface FollowedAnswer {
 export interface FollowedPlayer {
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
   readonly ahead: number | null;
+  readonly claimRuns?: string;
   readonly listed: boolean;
   readonly owner: string | null;
   readonly player: WaiverPlayer;

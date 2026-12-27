@@ -10,10 +10,12 @@ your team leaves the list."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.api import swap as swap_api
@@ -21,12 +23,14 @@ from ontheclock.api.player import PlayerId
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
+    OMITTED,
     AddState,
     EspnLeagueId,
     Lines,
     WaiverPlayer,
     _caller_account,
     _caller_key,
+    _espn_claim_runs,
     get_waivers,
     league_place,
     waiver_player,
@@ -58,6 +62,10 @@ class FollowedPlayer(DomainModel):
     owner: str | None
     """The team that has him, by the name its manager gave it."""
     addable: AddState | None
+    claim_runs: datetime | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """When a claim for him runs; left out when he needs none, or it isn't sure."""
     this_week: float | None
     """Expected points this week (0 on a bye or ruled out)."""
     ahead: float | None
@@ -164,6 +172,23 @@ async def _listed(
     return await turns_of(request.app).run(_caller_key(request), _answer, context, others)
 
 
+def _claimed(answer: FollowedAnswer) -> dict[str, str | None]:
+    """Who of them can only be claimed, by the NFL team he plays for."""
+    return {
+        row.player.player_id: row.player.team for row in answer.players if row.addable == "claim"
+    }
+
+
+def _with_claim_runs(answer: FollowedAnswer, runs: Mapping[str, datetime]) -> FollowedAnswer:
+    players = [
+        row.model_copy(update={"claim_runs": runs.get(row.player.player_id)})
+        if row.addable == "claim"
+        else row
+        for row in answer.players
+    ]
+    return answer.model_copy(update={"players": players})
+
+
 async def _follow(
     request: Request,
     store: FollowStore,
@@ -216,6 +241,11 @@ async def sleeper_followed(
         return _NOBODY
     context = await swap_api._sleeper(request, league_id, user, service, lines, reads)
     answer = await _listed(request, store, "sleeper", league_id, followed, context)
+    if context.season is not None:
+        runs = await service.claim_runs_of(
+            league_id, _claimed(answer), context.season, context.view.week, lines
+        )
+        answer = _with_claim_runs(answer, runs)
     return await swap_api._as_pages_print(request, service, league_id, context, lines, answer)
 
 
@@ -265,7 +295,9 @@ async def espn_followed(
         await swap_api._espn_kept(request, league_id)  # still a 404 for no league read
         return _NOBODY
     context = await swap_api._espn(request, league_id, lines)
-    return await _listed(request, store, "espn", league_id, followed, context)
+    answer = await _listed(request, store, "espn", league_id, followed, context)
+    _, snapshot = await swap_api._espn_kept(request, league_id)
+    return _with_claim_runs(answer, _espn_claim_runs(snapshot, lines.now()))
 
 
 @router.put(
