@@ -126,6 +126,7 @@ function Race(props: {
       mine={card.mine}
       playoffTeams={card.whatif?.playoffTeams}
       asking={props.asking}
+      regret={card.regret}
     />
   );
 }

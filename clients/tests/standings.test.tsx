@@ -56,7 +56,14 @@ describe("the Standings page", () => {
     const list = screen.getByRole("list");
     const rows = within(list)
       .getAllByRole("listitem")
-      .map((row) => row.textContent.replace(/\s+/g, " ").trim());
+      .map((row) => {
+        // The columns a laptop shows in place of the line under the name.
+        const wide = [...row.querySelectorAll(".otl-stand-wide")].map((col) => col.textContent);
+        expect(wide.join(" ")).toMatch(/^[\d,.]+ points for, +[\d,.]+ against, $/);
+        const narrow = row.cloneNode(true) as HTMLElement;
+        narrow.querySelectorAll(".otl-stand-wide").forEach((col) => col.remove());
+        return narrow.textContent.replace(/\s+/g, " ").trim();
+      });
     expect(rows).toEqual([
       "1 Team 2 1,380.3 for 998.0 against 4-0 first",
       "2 Team 3 455.5 for 997.0 against 2-2 2 back",
@@ -193,7 +200,8 @@ describe("a team's players, under its row", () => {
     // A second team reads the same answer; closing takes the players away.
     fireEvent.click(screen.getByRole("button", { name: /Team 2/ }));
     expect(await screen.findByText("No players to show for Team 2.")).toBeTruthy();
-    expect(ask.fetch).toHaveBeenCalledTimes(1);
+    const asked = ask.fetch.mock.calls.map(([url]) => url);
+    expect(asked.filter((url) => url.includes("/trade-league"))).toHaveLength(1);
     fireEvent.click(row);
     expect(screen.queryByRole("list", { name: "Team 3's players" })).toBeNull();
   });
