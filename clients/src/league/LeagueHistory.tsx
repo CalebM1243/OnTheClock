@@ -1,0 +1,229 @@
+/**
+ * League history (issue #1410): every champion, everyone's all-time record, and the best and
+ * worst of it, from the same games as Rivalries. ESPN doesn't say who won, so an ESPN
+ * league has no champions.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { ChampionOut, HistoryOut, RecordOut, RunOut } from "../core/api.gen";
+import { Empty } from "../site/Empty";
+import { Problem } from "../site/Problem";
+import { BeforeWeekOne } from "./BeforeWeekOne";
+import { loadHistory, type LoadedHistory } from "./history-load";
+import { usernameFor, type Platform } from "./load";
+import { Loading } from "./Loading";
+import { useMoreLines } from "./more-facts";
+import { MORE } from "./more-meta";
+import { seasonsLine } from "./more-lines";
+import { NoLeague, useChosenLeague } from "./Moves";
+import { markMine, teamLabel, type TeamNames } from "./names";
+import { NeedsKey } from "./NeedsKey";
+import { Stale } from "./Stale";
+import { Figure, TeamRow } from "./TeamRow";
+import type { LeagueTab, TabProps } from "./types";
+import { HISTORY_CSS } from "./history.styles";
+
+function useHistory(props: TabProps, leagueId: string) {
+  const { serverUrl, fetch, token, platform, storage } = props;
+  const [loaded, setLoaded] = useState<LoadedHistory | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    const username = usernameFor(storage, leagueId);
+    void loadHistory(fetch, serverUrl, token, platform, leagueId, username).then((result) => {
+      if (live) setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
+  return { loaded, retry: () => setAttempt((n) => n + 1) };
+}
+
+/** How many seasons the answer holds anything of. */
+export function seasonsIn(data: HistoryOut): number {
+  const years = [data.firstSeason, data.lastSeason, ...data.champions.map((c) => c.season)];
+  return new Set(years.filter((year) => year !== null && year !== undefined)).size;
+}
+
+function LeagueHistory(props: TabProps & { readonly leagueId: string }): JSX.Element {
+  const { loaded, retry } = useHistory(props, props.leagueId);
+  useMoreLines(
+    props.leagueId,
+    loaded?.kind === "ok" ? { history: seasonsLine(seasonsIn(loaded.history)) } : undefined,
+  );
+  if (loaded === null) return <Loading>Reading your league's games…</Loading>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  if (loaded.kind === "stale") {
+    return loaded.waiting === true ? (
+      <BeforeWeekOne page="history" message={loaded.message} />
+    ) : (
+      <Stale message={loaded.message} />
+    );
+  }
+  if (loaded.kind !== "ok") {
+    return <Problem page what="the league history" message={loaded.message} onRetry={retry} />;
+  }
+  return <HistoryView data={loaded.history} platform={props.platform} />;
+}
+
+export function HistoryView(props: {
+  readonly data: HistoryOut;
+  readonly platform: Platform;
+}): JSX.Element {
+  const { data, platform } = props;
+  if (seasonsIn(data) < 2) {
+    return (
+      <Empty heading="This page needs a second season.">
+        It will list champions and everyone's all-time record once there are two.
+      </Empty>
+    );
+  }
+  const names = markMine(data.teamNames, data.myTeam);
+  return (
+    <div class="otl-page otlh" data-cols="">
+      <Champions data={data} names={names} platform={platform} />
+      <AllTime data={data} names={names} />
+      <Marks data={data} names={names} />
+    </div>
+  );
+}
+
+interface PartProps {
+  readonly data: HistoryOut;
+  readonly names: TeamNames;
+}
+
+function Champions(props: PartProps & { readonly platform: Platform }): JSX.Element {
+  const { data, names, platform } = props;
+  return (
+    <section class="ots-card otl-leadcard" aria-labelledby="otlh-champions">
+      <h2 id="otlh-champions" data-page-heading>
+        Champions
+      </h2>
+      {platform === "espn" ? (
+        <p class="otl-note">ESPN doesn't say who won each season, so champions aren't listed.</p>
+      ) : data.champions.length === 0 ? (
+        <p class="otl-note">No season of this league has finished yet.</p>
+      ) : (
+        <ol class="otl-teams">
+          {data.champions.map((champion) => (
+            <li key={champion.season}>
+              <ChampionRow champion={champion} names={names} />
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+function ChampionRow(props: {
+  readonly champion: ChampionOut;
+  readonly names: TeamNames;
+}): JSX.Element {
+  const { season, team, former } = props.champion;
+  const year = <span class="otlh-year">{season}</span>;
+  if (team === null || team === undefined) {
+    return (
+      <>
+        {year} <span class="otl-team-words">{former ? "A former manager" : "Not known"}</span>
+      </>
+    );
+  }
+  return (
+    <>
+      {year} <TeamRow team={team} name={teamLabel(props.names, team)} />
+    </>
+  );
+}
+
+/** "12-4", or "12-4-1" with ties. */
+const tally = (r: RecordOut): string => `${r.wins}-${r.losses}${r.ties > 0 ? `-${r.ties}` : ""}`;
+
+const counted = (data: HistoryOut): string =>
+  data.firstSeason === data.lastSeason
+    ? `Regular season ${data.firstSeason}, managers still in the league.`
+    : `Regular seasons ${data.firstSeason} to ${data.lastSeason}, managers still in the league.`;
+
+function AllTime({ data, names }: PartProps): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otlh-all">
+      <h2 id="otlh-all">All-time</h2>
+      <p class="otl-note">{counted(data)}</p>
+      <ol class="otl-teams">
+        {data.records.map((record, i) => (
+          <li key={record.team} data-mine={record.team === data.myTeam ? "" : undefined}>
+            <TeamRow
+              team={record.team}
+              name={teamLabel(names, record.team)}
+              place={i + 1}
+              right={<Figure>{tally(record)}</Figure>}
+            >
+              <span class="otl-team-sub">
+                {record.seasons} {record.seasons === 1 ? "season" : "seasons"},{" "}
+                {record.pointsPerGame.toFixed(1)} a game
+              </span>
+            </TeamRow>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const seasonSentence = (names: TeamNames, r: RecordOut): string =>
+  `${teamLabel(names, r.team)} went ${tally(r)} in ${r.season}, ` +
+  `scoring ${r.pointsPerGame.toFixed(1)} points a game.`;
+
+const runSentence = (names: TeamNames, run: RunOut, what: string): string =>
+  `${teamLabel(names, run.team)} ${what} ${run.games} in a row in ${run.season}.`;
+
+/** The best season, the worst one and the longest runs, a sentence each. */
+function Marks({ data, names }: PartProps): JSX.Element {
+  const { best, worst, winningRun, losingRun } = data;
+  const marks: readonly (readonly [string, string | null])[] = [
+    ["Best season", best ? seasonSentence(names, best) : null],
+    ["Worst season", worst ? seasonSentence(names, worst) : null],
+    ["Longest winning run", winningRun ? runSentence(names, winningRun, "won") : null],
+    ["Longest losing run", losingRun ? runSentence(names, losingRun, "lost") : null],
+  ];
+  return (
+    <section class="ots-card" aria-labelledby="otlh-marks">
+      <h2 id="otlh-marks">For the record</h2>
+      <dl class="otlh-marks">
+        {marks.map(([label, sentence]) =>
+          sentence === null ? null : (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{sentence}</dd>
+            </div>
+          ),
+        )}
+      </dl>
+    </section>
+  );
+}
+
+function HistoryPanel(props: TabProps): JSX.Element {
+  const leagueId = useChosenLeague(props);
+  if (typeof leagueId !== "string") {
+    return (
+      <NoLeague
+        leagueId={leagueId}
+        platform={props.platform}
+        storage={props.storage}
+        token={props.token}
+      />
+    );
+  }
+  return <LeagueHistory {...props} leagueId={leagueId} />;
+}
+
+export const historyTab: LeagueTab = {
+  ...MORE.history,
+  panel: (props) => <HistoryPanel {...props} />,
+  css: HISTORY_CSS,
+};

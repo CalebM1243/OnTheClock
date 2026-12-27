@@ -302,6 +302,12 @@ export interface CardTeamOut {
   readonly waivers: number;
 }
 
+export interface ChampionOut {
+  readonly former: boolean;
+  readonly season: number;
+  readonly team: number | null;
+}
+
 export interface ClaimPlayerOut {
   readonly name: string;
   readonly playerId: string;
@@ -836,6 +842,19 @@ export interface Highlight {
   readonly source: string;
   readonly title: string;
   readonly value: string;
+}
+
+export interface HistoryOut {
+  readonly best: RecordOut | null;
+  readonly champions: readonly ChampionOut[];
+  readonly firstSeason: number | null;
+  readonly lastSeason: number | null;
+  readonly losingRun: RunOut | null;
+  readonly myTeam: number | null;
+  readonly records: readonly RecordOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly winningRun: RunOut | null;
+  readonly worst: RecordOut | null;
 }
 
 /**
@@ -1870,6 +1889,16 @@ export interface RecentPickOut {
   readonly team: string;
 }
 
+export interface RecordOut {
+  readonly losses: number;
+  readonly pointsPerGame: number;
+  readonly season: number | null;
+  readonly seasons: number;
+  readonly team: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
 export interface RegretBlunderOut {
   readonly benched: readonly string[];
   readonly benchedPlayers?: readonly RegretPlayerOut[];
@@ -2043,6 +2072,12 @@ export const RosterSlot_VALUES = [
   "BN",
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
+
+export interface RunOut {
+  readonly games: number;
+  readonly season: number;
+  readonly team: number;
+}
 
 /**
  * What has been said about the draft's teams; teams left to the model are not

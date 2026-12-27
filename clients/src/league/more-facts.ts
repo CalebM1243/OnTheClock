@@ -17,6 +17,9 @@ import type { TabProps } from "./types";
 
 const WHAT = "more";
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** The line kept for a page with nothing to show yet; the More list leaves it out. */
+export const ONE_SEASON = "one season";
+
 /** Longer than any headline: what is longer was not written by a page. */
 const LONGEST = 120;
 

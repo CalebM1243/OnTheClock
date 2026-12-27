@@ -43,6 +43,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("power", "list-ordered", "rank strongest teams"),
   more("luck", "clover", "schedule lucky robbed"),
   more("rivalries", "swords", "head to head record against"),
+  more("history", "clock", "champions all time record past seasons"),
   more("story", "book-open", "last week results awards group chat"),
   more("moves", "arrow-left-right", "transactions graded report card"),
   more("whatif", "undo-2", "without trades"),

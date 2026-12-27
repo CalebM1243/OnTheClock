@@ -20,6 +20,12 @@ export interface WhatsNew {
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
     date: "2026-12-27",
+    title: "Your league's history",
+    text: "League history under More lists champions and all-time records.",
+    href: "/app/league/#history",
+  },
+  {
+    date: "2026-12-27",
     title: "Share your season",
     text: "Season recap makes a picture of your finish, record and awards.",
     href: "/app/league/#recap",
