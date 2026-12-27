@@ -53,6 +53,7 @@ import {
   type Platform,
 } from "./load";
 import { Loading } from "./Loading";
+import { FRONT_PEEK_KEY } from "../site/saved-league";
 import { KeyContext, LockContext } from "./NeedsKey";
 import { StartPage } from "./StartPage";
 import { OFF_SEASON } from "./off-season";
@@ -411,7 +412,8 @@ function rememberedUser(storage: TextStore): {
   readonly onUserTyped: (user: string) => void;
 } {
   return {
-    savedUser: storage.getItem(TYPED_USER_KEY) ?? undefined,
+    // Typed here before, or found on the front page before signing in (front/Peek.tsx).
+    savedUser: storage.getItem(TYPED_USER_KEY) ?? storage.getItem(FRONT_PEEK_KEY) ?? undefined,
     onUserTyped: (user) => {
       try {
         storage.setItem(TYPED_USER_KEY, user.slice(0, 40));

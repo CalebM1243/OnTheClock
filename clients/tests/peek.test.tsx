@@ -1,0 +1,302 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { FrontPage } from "../src/dashboard/front/FrontPage";
+import { isStranger } from "../src/dashboard/front/stranger";
+import { keptName, Peek, typedProblem } from "../src/dashboard/front/Peek";
+import { PeekCard } from "../src/dashboard/front/peek-card";
+import * as words from "../src/dashboard/front/peek-words";
+import { clearSavedLeague, FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { LEAGUE, league, ME, world, type World } from "./peek-kit";
+
+afterEach(cleanup);
+
+class Store {
+  readonly data = new Map<string, string>();
+  fail = false;
+  getItem(key: string): string | null {
+    if (this.fail) throw new Error("storage is off");
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    if (this.fail) throw new Error("storage is full");
+    this.data.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+/** The box with a card that asks the made-up Sleeper. */
+function box(made: World, store = new Store()): Store {
+  render(
+    <Peek
+      store={store}
+      load={() => Promise.resolve((props) => <PeekCard {...props} fetch={made.fetch} />)}
+    >
+      <p>the way in</p>
+    </Peek>,
+  );
+  return store;
+}
+
+function ask(name: string): void {
+  fireEvent.input(screen.getByLabelText(words.PEEK_LABEL), { target: { value: name } });
+  fireEvent.click(screen.getByRole("button", { name: words.PEEK_BUTTON }));
+}
+
+describe("what was typed", () => {
+  it("takes a username, with or without @", () => {
+    expect(typedProblem("me_myself")).toBeNull();
+    expect(typedProblem(" @me_myself ")).toBeNull();
+  });
+
+  it("says what is wrong with anything else", () => {
+    expect(typedProblem("")).toBe("Enter your Sleeper username.");
+    expect(typedProblem("me@example.com")).toBe("That's an email, not a username.");
+    expect(typedProblem("My Team Name")).toMatch(/no spaces/);
+    expect(typedProblem("https://fantasy.espn.com/football/league?leagueId=1")).toBe(
+      words.ESPN_TYPED,
+    );
+    expect(typedProblem("sleeper.com/leagues/123")).toBe(words.LINK_TYPED);
+  });
+});
+
+describe("See your league", () => {
+  it("asks nothing of Sleeper until somebody asks", () => {
+    const made = world();
+    box(made);
+    expect(made.asked).toEqual([]);
+    expect(screen.queryByText(words.BRIDGE_TITLE)).toBeNull();
+  });
+
+  it("draws the visitor's own league from Sleeper's numbers", async () => {
+    const made = world();
+    box(made);
+    ask("@me_myself");
+    expect(await screen.findByRole("heading", { name: "Your season so far" })).toBeTruthy();
+    expect(screen.getByText("Test League")).toBeTruthy();
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+    expect(screen.getByText("2-2-1")).toBeTruthy();
+    expect(screen.getByText("525.0 points, the most in the league.")).toBeTruthy();
+    expect(
+      screen.getByText(/Against every team, every week: 11-3-1, the best in the league\./),
+    ).toBeTruthy();
+    expect(screen.getByText("Your schedule cost you about 1.3 wins.")).toBeTruthy();
+    expect(
+      screen.getByText(/76 points left on your bench\. The league average is 40\./),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Best week: week 3, 130.0 points. You had the league's top score twice."),
+    ).toBeTruthy();
+    // This week's game, and the starters without the empty spot.
+    const now = screen.getByRole("region", { name: "Week 6" });
+    expect(within(now).getByText("40.0")).toBeTruthy();
+    expect(within(now).getByText("30.0")).toBeTruthy();
+    expect(within(now).getByText("SFLX")).toBeTruthy();
+    expect(within(now).getAllByRole("listitem")).toHaveLength(3);
+    // The chart is a picture with its numbers in words.
+    expect(
+      screen.getByRole("img", { name: "Your score each week, 5 weeks. Won 2 of 5." }),
+    ).toBeTruthy();
+    // What Handcuff adds, then the page's own way in.
+    expect(screen.getByRole("heading", { name: words.BRIDGE_TITLE })).toBeTruthy();
+    expect(screen.getByText("the way in")).toBeTruthy();
+  });
+
+  it("asks only Sleeper, and never our own server", async () => {
+    const made = world();
+    const ours = vi.fn();
+    vi.stubGlobal("fetch", ours);
+    box(made);
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    expect(ours).not.toHaveBeenCalled();
+    expect(made.asked).toContain("/user/me_myself");
+    vi.unstubAllGlobals();
+  });
+
+  it("loads pictures only from Sleeper's picture server, by checked ids", async () => {
+    const made = world();
+    box(made);
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    const sources = [...document.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+    expect(sources.length).toBeGreaterThan(0);
+    for (const src of sources)
+      expect(src).toMatch(
+        /^https:\/\/sleepercdn\.com\/(avatars\/thumbs|content\/nfl\/players\/thumb)\/[A-Za-z0-9_]+(\.jpg)?$/,
+      );
+  });
+
+  it("draws names typed by strangers as plain text", async () => {
+    const made = world({
+      [`/user/${ME}/leagues/nfl/2026`]: [league({ name: "<img src=x onerror=alert(1)>" })],
+    });
+    box(made);
+    ask("me_myself");
+    expect(await screen.findByText("<img src=x onerror=alert(1)>")).toBeTruthy();
+    expect(document.querySelector("img[src='x']")).toBeNull();
+  });
+
+  it("keeps the name for after sign-in once leagues were found, and not before", async () => {
+    const made = world();
+    const store = box(made);
+    ask("nobody_here");
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      words.PROBLEM_WORDS["unknown-user"],
+    );
+    expect(store.data.has(FRONT_PEEK_KEY)).toBe(false);
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    expect(store.data.get(FRONT_PEEK_KEY)).toBe("me_myself");
+    // It is not one of the keys that end a stranger's front page, and it is forgotten on sign-out.
+    expect(SAVED_LEAGUE_KEYS).not.toContain(FRONT_PEEK_KEY);
+    expect(isStranger(store, "")).toBe(true);
+    clearSavedLeague(store, null);
+    expect(store.data.has(FRONT_PEEK_KEY)).toBe(false);
+  });
+
+  it("puts a kept name back in the box, and ignores a kept value that is not a name", () => {
+    const store = new Store();
+    store.setItem(FRONT_PEEK_KEY, "me_myself");
+    box(world(), store);
+    expect(screen.getByLabelText(words.PEEK_LABEL)).toHaveProperty("value", "me_myself");
+    store.setItem(FRONT_PEEK_KEY, "<script>");
+    expect(keptName(store)).toBe("");
+    store.fail = true;
+    expect(keptName(store)).toBe("");
+  });
+
+  it("works with storage switched off", async () => {
+    const store = new Store();
+    store.fail = true;
+    box(world(), store);
+    ask("me_myself");
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+  });
+
+  it("says what is wrong with the name without asking Sleeper", () => {
+    const made = world();
+    box(made);
+    ask("me@example.com");
+    expect(screen.getByRole("alert").textContent).toBe("That's an email, not a username.");
+    expect(made.asked).toEqual([]);
+  });
+
+  it("says so when the name has no leagues in either season", async () => {
+    box(world({ [`/user/${ME}/leagues/nfl/2026`]: [] }));
+    ask("me_myself");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "me_myself has no Sleeper leagues this season or last.",
+    );
+    expect(screen.queryByText(words.BRIDGE_TITLE)).toBeNull();
+  });
+
+  it("says so when Sleeper cannot be reached, for the name and for the league", async () => {
+    box(world({ "/state/nfl": new Error("down") }));
+    ask("me_myself");
+    expect((await screen.findByRole("alert")).textContent).toBe(words.PROBLEM_WORDS.offline);
+    cleanup();
+    box(world({ [`/league/${LEAGUE}/rosters`]: 503 }));
+    ask("me_myself");
+    expect((await screen.findByRole("alert")).textContent).toBe(words.PROBLEM_WORDS.busy);
+    expect(screen.queryByText(words.BRIDGE_TITLE)).toBeNull();
+  });
+
+  it("lets someone with several leagues choose between them", async () => {
+    const other = "444444444444444444";
+    const made = world({
+      [`/user/${ME}/leagues/nfl/2026`]: [
+        league(),
+        league({ league_id: other, name: "Second League", status: "pre_draft" }),
+      ],
+      "/draft/333333333333333333": {
+        status: "pre_draft",
+        type: "snake",
+        start_time: null,
+        settings: { teams: 10, rounds: 16 },
+        draft_order: { [ME]: 3 },
+      },
+    });
+    box(made);
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    const chips = within(screen.getByRole("group", { name: "Your leagues" })).getAllByRole(
+      "button",
+    );
+    expect(chips.map((chip) => chip.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    fireEvent.click(chips[1] as HTMLElement);
+    expect(await screen.findByRole("heading", { name: "Your draft" })).toBeTruthy();
+    expect(await screen.findByText("No date yet")).toBeTruthy();
+    expect(screen.getByText("Snake draft, 16 rounds, 10 teams.")).toBeTruthy();
+    expect(screen.getByText("You pick 3rd.")).toBeTruthy();
+    expect(screen.getByText(/On draft night Handcuff sits beside your draft/)).toBeTruthy();
+    expect(made.asked.filter((path) => path.startsWith(`/league/${other}/matchups`))).toEqual([]);
+  });
+
+  it("has no chooser for a single league", async () => {
+    box(world());
+    ask("me_myself");
+    await screen.findByText("2nd of 4");
+    expect(screen.queryByRole("group", { name: "Your leagues" })).toBeNull();
+  });
+
+  it("says so when the visitor has no team in the league", async () => {
+    box(world({ [`/league/${LEAGUE}/rosters`]: [] }));
+    ask("me_myself");
+    expect(await screen.findByText(words.PEEK_NO_TEAM)).toBeTruthy();
+  });
+
+  it("shows a labelled sample league without asking anybody", async () => {
+    const made = world();
+    box(made);
+    fireEvent.click(screen.getByRole("button", { name: words.PEEK_SAMPLE }));
+    expect(await screen.findByText(words.PEEK_SAMPLE_NOTE)).toBeTruthy();
+    expect(screen.getByText("6th of 12")).toBeTruthy();
+    expect(screen.getByText(/Your schedule cost you about 2\.4 wins\./)).toBeTruthy();
+    expect(made.asked).toEqual([]);
+    // The sample's own button goes once it is showing; a real name replaces the sample.
+    expect(screen.queryByRole("button", { name: words.PEEK_SAMPLE })).toBeNull();
+    ask("me_myself");
+    expect(await screen.findByText("2nd of 4")).toBeTruthy();
+    expect(screen.queryByText(words.PEEK_SAMPLE_NOTE)).toBeNull();
+  });
+
+  it("tries the card's download once more, then says so", async () => {
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockRejectedValueOnce(new Error("offline"));
+    render(<Peek store={new Store()} load={load} />);
+    ask("me_myself");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Couldn't load/);
+    expect(load).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: words.PEEK_BUTTON }).getAttribute("aria-busy"),
+      ).toBe("false"),
+    );
+  });
+});
+
+describe("the front page", () => {
+  it("offers the box before any sign-in, to invited and uninvited alike", () => {
+    for (const google of [true, false]) {
+      render(
+        <FrontPage
+          account={{ google, signedIn: false, signup: "invite", frontResults: false }}
+          phone
+          picture="p.jpg"
+          onKey={vi.fn()}
+          store={new Store()}
+        />,
+      );
+      const field = screen.getByLabelText(words.PEEK_LABEL);
+      expect(field.getAttribute("placeholder")).toBe(words.PEEK_FIELD);
+      expect(screen.getByText(words.PEEK_PROMISE)).toBeTruthy();
+      cleanup();
+    }
+  });
+});

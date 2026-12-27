@@ -55,8 +55,10 @@ logos, and on ``g.espncdn.com`` ESPN's ready-made fantasy team pictures."""
 
 
 SLEEPER_API_HOST = "https://api.sleeper.app"
-"""Sleeper's public API. Only the draft page may ask it: it reads a followed draft's
-picks there (issue #1461; ``clients/src/dashboard/page-feed.ts``)."""
+"""Sleeper's public API. Only the draft page's address may ask it: it reads a followed
+draft's picks there (issue #1461; ``clients/src/dashboard/page-feed.ts``), and the front page,
+which a stranger gets at the same address, reads the visitor's own league for "See your own
+league first" (``clients/src/dashboard/front/peek-read.ts``)."""
 
 DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
 

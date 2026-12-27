@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.lineups.around import espn_games
-from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.league import EMPTY, LONG_MATCHUP, Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
 from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
@@ -27,10 +27,6 @@ from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.replay import lineup_seats
 
 NO_OPPONENT = "No opponent found for this week."
-LONG_MATCHUP = (
-    "This matchup lasts more than one week, and the projections cover one, so there are "
-    "no win odds."
-)
 GUILLOTINE = (
     "A guillotine league has no opponent: this is the lineup with the most projected points."
 )
