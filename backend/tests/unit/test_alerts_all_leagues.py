@@ -369,6 +369,7 @@ def test_refresh_takes_the_username_from_a_league_ticked_by_hand(store: PushStor
     assert store.setting(1).username == "handname"
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_five_accounts_with_ten_slow_leagues_each_get_their_first_read(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -393,6 +394,7 @@ def test_five_accounts_with_ten_slow_leagues_each_get_their_first_read(
     assert all(v[0].endswith("00") for v in per_account.values())
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_a_big_account_cannot_starve_a_small_one(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -410,11 +412,12 @@ def test_a_big_account_cannot_starve_a_small_one(
         store.watch(1, League("sleeper", f"1{n:02d}", "jo"))
     store.add(2, device("p2"))
     store.watch(2, League("sleeper", "200", "jo"))
-    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.12)
+    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.08)  # two turns of four reads
     asyncio.run(world.loop.tick())
     assert (2, "200") in seen
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_what_was_read_before_the_time_ran_out_is_still_sent(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -273,7 +273,7 @@ function OwnPick(props: {
     playerId: pick.playerId ?? "",
     name: pick.name,
     position: pick.position,
-    team: null,
+    team: pick.club ?? null,
   };
   return (
     <li>

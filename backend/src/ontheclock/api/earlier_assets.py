@@ -24,7 +24,7 @@ import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from fastapi.staticfiles import StaticFiles
+from ontheclock.api.packed import PackedFiles
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +114,7 @@ def keep(assets: Path, folder: Path) -> None:
         log.warning("earlier versions' scripts: not kept (%s)", type(exc).__name__)
 
 
-class AssetFiles(StaticFiles):
+class AssetFiles(PackedFiles):
     """This build's ``assets/``, then the scripts kept from earlier ones."""
 
     def __init__(self, assets: Path, folder: Path) -> None:

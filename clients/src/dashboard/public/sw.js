@@ -52,12 +52,43 @@ function page(url) {
   return allowed ? asked.href : fallback;
 }
 
-function read(data) {
+const object = (value) => (typeof value === "object" && value !== null ? value : {});
+
+/** What was pushed. Safari, given a message in the standard form (webpush.py), hands over
+ * no data but the notification it would show itself: read it from there. */
+function read(event) {
   try {
-    const told = data.json();
-    return typeof told === "object" && told !== null ? told : {};
+    if (event.data) return object(event.data.json());
+    const given = object(event.notification);
+    const data = object(given.data);
+    const { title, body, tag, navigate } = given;
+    return { ...data, title, body, tag, url: navigate || data.url };
   } catch {
     return {};
+  }
+}
+
+/** Takes down our alerts whose time has passed, and those `told` repeats. A worker can't
+ * wake at a set time, so this runs at a push and when the app comes to the front. */
+async function tidy(told = {}) {
+  const shown = await self.registration.getNotifications();
+  const now = Date.now() / 1000;
+  for (const alert of shown) {
+    if (told.tag !== undefined && alert.tag === told.tag) continue; // the one just shown
+    const data = object(alert.data);
+    const past = typeof data.until === "number" && data.until <= now;
+    const repeated = told.replaces === true && !!told.thread && data.thread === told.thread;
+    if (past || repeated) alert.close();
+  }
+}
+
+/** Tells our open pages that the test alert got here. */
+async function arrived() {
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of windows) {
+    if (client.url.startsWith(self.registration.scope)) {
+      client.postMessage({ type: "ontheclock-test-arrived" });
+    }
   }
 }
 
@@ -123,7 +154,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   // A push must always show something, or the phone stops accepting them.
-  const told = read(event.data);
+  const told = read(event);
   const title = typeof told.title === "string" ? told.title : "Handcuff";
   const tag = typeof told.tag === "string" ? told.tag : "ontheclock";
   const shown = self.registration.showNotification(title, {
@@ -132,11 +163,23 @@ self.addEventListener("push", (event) => {
     icon: new URL("icons/icon-192.png", self.registration.scope).href,
     // Android's status bar draws only this shape; without it, a white square.
     badge: new URL("icons/badge-96.png", self.registration.scope).href,
-    data: { url: page(told.url) },
+    data: { url: page(told.url), until: told.until, thread: told.thread },
   });
-  // The number is extra: whatever goes wrong with it, the alert itself has been shown.
-  const numbered = tag === "test" ? shown : shown.then(number).catch(() => undefined);
-  event.waitUntil(Promise.all([shown, numbered]));
+  // All that follows is extra: whatever goes wrong with it, the alert has been shown.
+  const tidied = shown.then(() => tidy({ ...told, tag })).catch(() => undefined);
+  const after =
+    tag === "test"
+      ? shown.then(arrived).catch(() => undefined)
+      : tidied.then(number).catch(() => undefined);
+  event.waitUntil(Promise.all([shown, tidied, after]));
+});
+
+/** app-mode.js asks when the app comes to the front. It clears the icon's number there,
+ * so none is set here. */
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "ontheclock-tidy") {
+    event.waitUntil(tidy().catch(() => undefined));
+  }
 });
 
 /** The number on the home-screen icon (iPhone; Android shows its own dot): our alerts
