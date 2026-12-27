@@ -11,9 +11,14 @@ from fastapi.testclient import TestClient
 
 from ontheclock.api.web import (
     API_CSP,
+    BAR_PAGES,
     DASHBOARD_CSP,
+    PAGE_CACHE,
+    PAGE_KEPT_SECONDS,
+    PAGE_STALE_SECONDS,
     THEME_INIT_HASH,
     dashboard_csp,
+    page_cache,
 )
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -79,7 +84,7 @@ def test_the_dashboard_is_served_with_its_own_policy(dashboard: Path) -> None:
         assert page.status_code == 200
         assert "OnTheClock" in page.text
         assert page.headers["Content-Security-Policy"] == dashboard_csp(draft_page=True)
-        assert page.headers["Cache-Control"] == "no-cache"
+        assert page.headers["Cache-Control"] == PAGE_CACHE
         assert page.headers["Referrer-Policy"] == "no-referrer"
         script = client.get("/app/assets/index-abc123.js")
         assert script.status_code == 200
@@ -90,6 +95,68 @@ def test_the_dashboard_is_served_with_its_own_policy(dashboard: Path) -> None:
         assert missing.headers["Cache-Control"] == "no-cache"
         with_query = client.get("/app/?draft=1180000000000000101")
         assert with_query.status_code == 200
+
+
+def test_only_the_bar_pages_are_kept_and_only_for_a_short_while(dashboard: Path) -> None:
+    pages = ("league", "board", "stats", "account", "strategies", "guide", "practice")
+    for name in pages:
+        (dashboard / name).mkdir()
+        (dashboard / name / "index.html").write_text(f"<!doctype html><title>{name}</title>")
+    (dashboard / "sw.js").write_text("// worker")
+    (dashboard / "next.json").write_text("{}")
+    with api(dashboard_dir=dashboard) as client:
+        kept = {path: client.get(path) for path in sorted(BAR_PAGES)}
+        asked_each_time = {
+            path: client.get(path)
+            for path in (
+                # Drawn from settings, or not a place of the bar.
+                "/app/strategies/",
+                "/app/guide/",
+                "/app/practice/",
+                # Other spellings of a bar page: the bar never links to them.
+                "/app/index.html",
+                "/app/league/index.html",
+                # What tells a browser of a new version must never be old.
+                "/app/sw.js",
+                "/app/next.json",
+            )
+        }
+        gone = client.get("/app/league/nothing/")
+        unchanged = client.get(
+            "/app/league/", headers={"If-None-Match": kept["/app/league/"].headers["etag"]}
+        )
+        with_query = client.get("/app/?draft=123")
+    assert set(kept) == {"/app/", "/app/league/", "/app/board/", "/app/stats/", "/app/account/"}
+    for path, answer in kept.items():
+        assert answer.status_code == 200, path
+        assert answer.headers["Cache-Control"] == PAGE_CACHE, path
+    for path, answer in asked_each_time.items():
+        assert answer.status_code == 200, path
+        assert answer.headers["Cache-Control"] == "no-cache", path
+    assert gone.status_code == 404
+    assert gone.headers["Cache-Control"] == "no-cache"
+    assert unchanged.status_code == 304
+    assert unchanged.headers["Cache-Control"] == PAGE_CACHE
+    assert with_query.headers["Cache-Control"] == PAGE_CACHE
+
+
+def test_a_kept_page_is_private_and_older_scripts_outlive_it() -> None:
+    from ontheclock.api.earlier_assets import KEEP_SECONDS
+
+    assert PAGE_CACHE == "private, max-age=300, stale-while-revalidate=86400"
+    assert "public" not in PAGE_CACHE
+    assert "immutable" not in PAGE_CACHE
+    # A page drawn from a copy made before a deploy must still find its scripts.
+    assert PAGE_KEPT_SECONDS + PAGE_STALE_SECONDS < KEEP_SECONDS
+
+
+@pytest.mark.parametrize("status", [301, 307, 403, 404, 500, 503])
+def test_an_answer_that_is_not_the_page_is_never_kept(status: int) -> None:
+    for path in BAR_PAGES:
+        assert page_cache(path, status) == "no-cache"
+        assert page_cache(path, 200) == page_cache(path, 304) == PAGE_CACHE
+    assert page_cache("/app/assets/missing.js", 200) == "no-cache"
+    assert page_cache("/app/account", 200) == "no-cache"
 
 
 @pytest.mark.parametrize(
