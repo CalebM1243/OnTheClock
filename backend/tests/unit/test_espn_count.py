@@ -552,13 +552,13 @@ GOOD = Check(8, 0, 0.0)
 
 def test_the_off_mark_stands_until_a_later_read_matches_and_is_for_that_week() -> None:
     checks = Checks()
-    assert checks.note("L", 2026, 14, None, frozenset()) is False
-    assert checks.note("L", 2026, 14, BAD, frozenset({3})) is True
-    assert checks.note("L", 2026, 14, None, frozenset()) is True  # nothing to compare
-    assert checks.note("L", 2026, 15, None, frozenset()) is False  # another week
-    assert checks.note("M", 2026, 14, None, frozenset()) is False  # another league
-    assert checks.note("L", 2026, 14, GOOD, frozenset({3})) is False
-    assert checks.note("L", 2026, 14, None, frozenset()) is False
+    assert checks.note("me", "L", 2026, 14, None, frozenset()) is False
+    assert checks.note("me", "L", 2026, 14, BAD, frozenset({3})) is True
+    assert checks.note("me", "L", 2026, 14, None, frozenset()) is True  # nothing to compare
+    assert checks.note("me", "L", 2026, 15, None, frozenset()) is False  # another week
+    assert checks.note("me", "M", 2026, 14, None, frozenset()) is False  # another league
+    assert checks.note("me", "L", 2026, 14, GOOD, frozenset({3})) is False
+    assert checks.note("me", "L", 2026, 14, None, frozenset()) is False
 
 
 def test_one_warning_line_per_league_and_week_with_no_id(
@@ -567,9 +567,9 @@ def test_one_warning_line_per_league_and_week_with_no_id(
     checks = Checks()
     with caplog.at_level(logging.WARNING):
         for found in (BAD, BAD, GOOD, BAD):
-            checks.note("league-9871", 2026, 14, found, frozenset())
+            checks.note("me", "league-9871", 2026, 14, found, frozenset())
         assert len(caplog.records) == 1
-        checks.note("league-9871", 2026, 15, BAD, frozenset())
+        checks.note("me", "league-9871", 2026, 15, BAD, frozenset())
     assert len(caplog.records) == 2
     assert "2 of 8 off" in caplog.text
     assert "9871" not in caplog.text
@@ -578,9 +578,9 @@ def test_one_warning_line_per_league_and_week_with_no_id(
 def test_the_summary_counts_leagues_and_the_rules_only_off_leagues_pay() -> None:
     checks = Checks()
     assert checks.summary() == {"checked": 0, "off": 0, "rules": {}}
-    checks.note("right", 2026, 14, GOOD, frozenset({3, 53}))
-    checks.note("off1", 2026, 14, BAD, frozenset({3, 92, 209}))
-    checks.note("off2", 2026, 14, BAD, frozenset({53, 92}))
+    checks.note("me", "right", 2026, 14, GOOD, frozenset({3, 53}))
+    checks.note("me", "off1", 2026, 14, BAD, frozenset({3, 92, 209}))
+    checks.note("me", "off2", 2026, 14, BAD, frozenset({53, 92}))
     assert checks.summary() == {"checked": 3, "off": 2, "rules": {"92": 2, "209": 1}}
 
 
@@ -588,9 +588,9 @@ def test_only_so_many_leagues_are_remembered(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr("ontheclock.lineups.espn_count.KEPT_LEAGUES", 2)
     checks = Checks()
     for league in ("a", "b", "c"):
-        checks.note(league, 2026, 14, BAD, frozenset())
+        checks.note("me", league, 2026, 14, BAD, frozenset())
     assert checks.summary()["checked"] == 2
-    assert checks.note("a", 2026, 14, None, frozenset()) is False
+    assert checks.note("me", "a", 2026, 14, None, frozenset()) is False
 
 
 def test_the_paying_rules_leave_out_rules_that_pay_nothing() -> None:
@@ -687,3 +687,23 @@ def test_healthz_says_nothing_of_the_count_to_a_reader_without_the_token() -> No
         assert api.get("/healthz").json() == {"status": "ok"}
         sent = {"Authorization": "Bearer " + "s" * 20}
         assert api.get("/healthz", headers=sent).json()["espnCount"]["checked"] == 0
+
+
+def test_one_accounts_bad_read_leaves_anothers_count_on() -> None:
+    checks = Checks()
+    assert checks.note("me", "L", 2026, 14, GOOD, frozenset({3})) is False
+    assert checks.note("other", "L", 2026, 14, BAD, frozenset({3, 92})) is True
+    # Nothing to compare in my next read: the other account's bad one doesn't count.
+    assert checks.note("me", "L", 2026, 14, None, frozenset()) is False
+    assert checks.note("other", "L", 2026, 14, None, frozenset()) is True
+    # One league, off for somebody; no account is named.
+    assert checks.summary() == {"checked": 1, "off": 1, "rules": {"3": 1, "92": 1}}
+
+
+def test_a_deleted_accounts_checks_are_forgotten() -> None:
+    checks = Checks()
+    checks.note("me", "L", 2026, 14, BAD, frozenset())
+    checks.note("other", "L", 2026, 14, BAD, frozenset())
+    assert (checks.count("me"), checks.forget("me"), checks.count("me")) == (1, 1, 0)
+    assert checks.note("me", "L", 2026, 14, None, frozenset()) is False
+    assert checks.note("other", "L", 2026, 14, None, frozenset()) is True

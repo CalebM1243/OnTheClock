@@ -1100,10 +1100,12 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
     app.state.espn_lineups = LineupStore()
 
     def count(account_id: int) -> int:
-        return get_lineup_store_of(app).count(caller_key(account_id))
+        key = caller_key(account_id)
+        return get_lineup_store_of(app).count(key) + checks_of(app).count(key)
 
     def forget(account_id: int) -> int:
         gone = get_lines_store_of(app).forget(caller_key(account_id))
+        gone += checks_of(app).forget(caller_key(account_id))
         return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(

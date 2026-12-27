@@ -70,7 +70,7 @@ async def counted(
         rules = paying_rules(snapshot)
     except Exception:  # without a check the count goes on
         _LOG.warning("espn count: the check couldn't be made", exc_info=True)
-    if checks_of(request.app).note(league_id, week.season, week.week, found, rules):
+    if checks_of(request.app).note(caller, league_id, week.season, week.week, found, rules):
         return week, None
     try:
         count = running_count(week, snapshot, index, stats.rows, games, now)

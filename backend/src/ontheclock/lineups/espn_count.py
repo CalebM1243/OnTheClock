@@ -59,7 +59,7 @@ CLOSE = 0.5
 FEW_COMPARED = 5
 """Among fewer players than this, one that is off is enough to leave the count out."""
 KEPT_LEAGUES = 10_000
-"""The most leagues whose last check is remembered."""
+"""The most checks remembered (one for each account's league)."""
 DEFENSE_SLOT = "16"
 POINTS_BANDS: tuple[tuple[int, int | None, int | None], ...] = (
     (89, None, 0), (90, 1, 6), (91, 7, 13), (92, 14, 17), (121, 18, 21), (122, 22, 27),
@@ -291,50 +291,81 @@ class _Seen:
     week: int
     off: bool
     rules: frozenset[int]
-    warned: bool = False
 
 
 class Checks:
-    """What each league's last check said, since this server started. In memory only, by
-    league: nothing about an account, a team or a player."""
+    """What the last check of each account's read of a league said, since this server
+    started. In memory only, and kept apart by account like the reads themselves, so one
+    account's read never switches the count off for another. Nothing about a team or a
+    player, and no account or league is ever said in the summary or the log."""
 
     def __init__(self) -> None:
-        self._seen: dict[str, _Seen] = {}
+        self._seen: dict[tuple[str, str], _Seen] = {}
+        """By account and league."""
+        self._warned: dict[tuple[str, int, int], None] = {}
+        """The leagues and weeks a warning line was written for."""
 
     def note(
-        self, league_id: str, season: int, week: int, found: Check | None, rules: frozenset[int]
+        self,
+        caller: str,
+        league_id: str,
+        season: int,
+        week: int,
+        found: Check | None,
+        rules: frozenset[int],
     ) -> bool:
-        """Takes in one read's check and says whether this league's week is off. With
-        nothing compared, what was last found for the week stands."""
-        seen = self._seen.get(league_id)
-        same = seen is not None and (seen.season, seen.week) == (season, week)
+        """Takes in one read's check and says whether this account's week of the league is
+        off. With nothing compared, what was last found for the week stands."""
+        key = (caller, league_id)
+        seen = self._seen.get(key)
         if found is None:
-            return same and seen is not None and seen.off
+            return seen is not None and (seen.season, seen.week) == (season, week) and seen.off
         if seen is None and len(self._seen) >= KEPT_LEAGUES:
             del self._seen[next(iter(self._seen))]
-        warned = same and seen is not None and seen.warned
-        if found.league_off and not warned:
-            _LOG.warning(
-                "espn count: a league's finished games don't match ESPN's (%d of %d off, "
-                "up to %.2f points); its count is left out",
-                found.off,
-                found.compared,
-                found.largest,
-            )
-        self._seen[league_id] = _Seen(
-            season, week, found.league_off, rules, warned or found.league_off
-        )
+        self._seen[key] = _Seen(season, week, found.league_off, rules)
+        if found.league_off:
+            self._warn((league_id, season, week), found)
         return found.league_off
 
+    def _warn(self, league_week: tuple[str, int, int], found: Check) -> None:
+        if league_week in self._warned:
+            return
+        if len(self._warned) >= KEPT_LEAGUES:
+            del self._warned[next(iter(self._warned))]
+        self._warned[league_week] = None
+        _LOG.warning(
+            "espn count: a league's finished games don't match ESPN's (%d of %d off, "
+            "up to %.2f points); its count is left out",
+            found.off,
+            found.compared,
+            found.largest,
+        )
+
+    def count(self, caller: str) -> int:
+        return sum(kept == caller for kept, _ in self._seen)
+
+    def forget(self, caller: str) -> int:
+        """Drop everything kept for ``caller`` (their account was deleted)."""
+        gone = [key for key in self._seen if key[0] == caller]
+        for key in gone:
+            del self._seen[key]
+        return len(gone)
+
     def summary(self) -> dict[str, Any]:
-        """Leagues checked, leagues off, and by rule number how many off leagues pay for a
-        rule that no matching league pays for."""
-        seen = list(self._seen.values())
-        right = frozenset().union(*(s.rules for s in seen if not s.off))
-        only = Counter(rule for s in seen if s.off for rule in s.rules - right)
+        """Leagues checked, leagues off (for any account), and by rule number how many off
+        leagues pay for a rule that no matching league pays for."""
+        checked = {league for _, league in self._seen}
+        off: dict[str, frozenset[int]] = {}
+        for (_, league), seen in self._seen.items():
+            if seen.off:
+                off[league] = off.get(league, frozenset()) | seen.rules
+        right = frozenset().union(
+            *(seen.rules for (_, league), seen in self._seen.items() if league not in off)
+        )
+        only = Counter(rule for rules in off.values() for rule in rules - right)
         return {
-            "checked": len(seen),
-            "off": sum(s.off for s in seen),
+            "checked": len(checked),
+            "off": len(off),
             "rules": {str(rule): only[rule] for rule in sorted(only)},
         }
 
