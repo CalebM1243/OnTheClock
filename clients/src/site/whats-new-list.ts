@@ -20,6 +20,12 @@ export interface WhatsNew {
 export const WHATS_NEW: readonly WhatsNew[] = [
   {
     date: "2026-12-27",
+    title: "Read your alerts again",
+    text: "Account keeps the last two weeks of messages, also those no phone got.",
+    href: "/app/account/#alert-messages",
+  },
+  {
+    date: "2026-12-27",
     title: "Share your season",
     text: "Season recap makes a picture of your finish, record and awards.",
     href: "/app/league/#recap",
