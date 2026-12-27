@@ -894,6 +894,13 @@ describe.each([
   ["espn", "ESPN", `https://fantasy.espn.com/football/team?leagueId=${ESPN_LEAGUE}`],
 ] as const)("the link to where the change is made, on %s", (platform, site, href) => {
   const link = (name: string) => screen.queryByRole("link", { name });
+  const setIt = () => screen.queryByRole("button", { name: `Set it on ${site}` });
+  /** The tab's button lists the moves first (issue #2003); the link is in that sheet. */
+  const throughSheet = async (): Promise<string | null | undefined> => {
+    expect(link(`Open ${site}`)).toBeNull();
+    fireEvent.click(setIt() as HTMLElement);
+    return (await screen.findByRole("link", { name: `Open ${site}` })).getAttribute("href");
+  };
   const quiet = { ...LINEUP, holes: [], changes: [] };
   const nothing = { ...ADVICE, moves: [], streams: [] };
 
@@ -921,13 +928,14 @@ describe.each([
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Lineup");
     await screen.findByRole("heading", { name: "Changes to make" });
-    expect(link(`Open ${site}`)?.getAttribute("href")).toBe(href);
+    expect(await throughSheet()).toBe(href);
     cleanup();
     app(ok(quiet, nothing), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Lineup");
     await screen.findByText(/already has the most projected points|Your lineup is fine/);
     expect(link(`Open ${site}`)).toBeNull();
+    expect(setIt()).toBeNull();
   });
 
   it("is shown on the Waivers tab under the moves, and not without any", async () => {
@@ -935,13 +943,14 @@ describe.each([
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
-    expect(link(`Open ${site}`)?.getAttribute("href")).toBe(href);
+    expect(await throughSheet()).toBe(href);
     cleanup();
     app(ok(LINEUP, nothing), platform);
     await screen.findByRole("heading", { name: "Do now, week 16" });
     await openTab("Waivers");
     await screen.findByRole("heading", { name: /waiver moves/ });
     expect(link(`Open ${site}`)).toBeNull();
+    expect(setIt()).toBeNull();
   });
 });
 

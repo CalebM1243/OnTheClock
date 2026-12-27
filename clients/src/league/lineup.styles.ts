@@ -214,4 +214,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-frame .otl-options details.otl-any > summary { min-height: 52px; font-size: var(--ot-text-md); font-weight: 650; }
 .ots-frame details.otl-alerts > summary h2 { flex: 1; margin: 0; }
 .otl-alerts-on { color: var(--ot-good); font-weight: 650; }
+.otl-weeks-ahead { margin: 0; }
+:is(#app, .ots-frame) .otl-weeks-link { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.otl-weeks-link::after { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin-left: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 `;

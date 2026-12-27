@@ -30,6 +30,20 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AheadSeat {
+  readonly player: WaiverPlayer;
+  readonly points: number;
+  readonly slot: string;
+}
+
+export interface AheadWeek {
+  readonly byes: readonly WaiverPlayer[];
+  readonly lineup: readonly AheadSeat[];
+  readonly open: readonly string[];
+  readonly points: number;
+  readonly week: number;
+}
+
 export interface AlertsOut {
   readonly allKickoff: boolean;
   readonly allLeagues: boolean | null;
@@ -3034,6 +3048,14 @@ export interface WeekStory {
   readonly teamsLeft: number | null;
   readonly week: number;
   readonly written: WrittenOut | null;
+}
+
+export interface WeeksAheadAnswer {
+  readonly byesKnown: boolean;
+  readonly out: string | null;
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: readonly AheadWeek[];
 }
 
 export interface WhatIfByeOut {
