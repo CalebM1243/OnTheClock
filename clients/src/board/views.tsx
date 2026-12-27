@@ -13,6 +13,8 @@ import { MAX_NOTE } from "./load";
 import type { Prices } from "./prices";
 import { bareId } from "../core/player-id";
 import { NO_ROOKIES } from "../core/no-rookies";
+import { STAR_TAG } from "../core/my-list";
+import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import {
   changeText,
@@ -38,6 +40,8 @@ import {
 
 export interface NoteActions {
   readonly byId: ReadonlyMap<string, NoteOut>;
+  /** What the server has, where it differs from what is shown (use-notes.ts). */
+  readonly saved?: ReadonlyMap<string, NoteOut>;
   /** Save (both empty: remove); whether it worked. */
   readonly save: (playerId: string, tag: Tag | null, note: string) => Promise<boolean>;
   /** The first read of the notes failed, and none has worked since. */
@@ -109,6 +113,8 @@ export function TiersView(
     const found = visible(board.players, position, query);
     return [found, tiersOf(found, position)] as const;
   }, [board, position, query]);
+  // Its bar for every player is not drawn again for a note.
+  const strip = useMemo(() => <TierStrip tiers={tiers} />, [tiers]);
   const section = useRef<HTMLElement>(null);
   const choose = (next: PositionFilter): void => {
     setPosition(next);
@@ -143,7 +149,7 @@ export function TiersView(
         query={query}
         onQuery={setQuery}
       />
-      {!searching && <TierStrip tiers={tiers} />}
+      {!searching && strip}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
       {tiers.some((t) => t.number === 0) && <InjuredNote />}
       {shown.length === 0 &&
@@ -193,6 +199,12 @@ function OneSeason(): JSX.Element {
   );
 }
 
+interface Drawn {
+  readonly card: JSX.Element;
+  /** The notes on the tier's players as it was drawn. */
+  readonly noted: readonly (NoteOut | undefined)[];
+}
+
 /** The tiers one under the other, a piece at a time (ui/growing.ts). The count of rows drawn
  * so far lives here, so a new piece draws its own cards and nothing above the list again. */
 function TierCards(props: {
@@ -206,8 +218,9 @@ function TierCards(props: {
 }): JSX.Element {
   const { tiers, board, notes, searching } = props;
   const rows = useGrowing(props.list, props.total);
-  // A drawn card is kept as it is while the next ones come in.
-  const drawn = useMemo(() => new Map<Tier, JSX.Element>(), [tiers, board, notes, searching]);
+  // A drawn card is kept as it is while the next ones come in, and until a note on one of
+  // its players changes: a star must not draw every tier again.
+  const drawn = useMemo(() => new Map<Tier, Drawn>(), [tiers, board, searching]);
   let before = 0;
   return (
     <>
@@ -216,7 +229,11 @@ function TierCards(props: {
         before += tier.players.length;
         if (!inReach) return null;
         const next = tiers[at + 1];
-        const card = drawn.get(tier) ?? (
+        const noted = tier.players.map((p) => notes.byId.get(p.playerId));
+        const kept = drawn.get(tier);
+        if (kept !== undefined && kept.noted.every((note, i) => note === noted[i]))
+          return kept.card;
+        const card = (
           <TierCard
             key={at}
             tier={tier}
@@ -226,7 +243,7 @@ function TierCards(props: {
             searching={searching}
           />
         );
-        drawn.set(tier, card);
+        drawn.set(tier, { card, noted });
         return card;
       })}
     </>
@@ -673,6 +690,7 @@ export function PlayerRow(props: {
           <i style={{ width: `${barPercent(player.value, top)}%` }} />
         </span>
       </span>
+      <RowStar player={player} note={note} />
       <NoteButton
         player={player}
         noted={note !== undefined}
@@ -709,9 +727,32 @@ function Badges(props: {
           {rising ? "↑" : "↓"} {move}
         </span>
       )}
-      {note?.tag && <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>}
+      <TagChip note={note} />
     </span>
   );
+}
+
+/** The star, told of this player's note alone: a press elsewhere draws nothing here. */
+function RowStar(props: {
+  readonly player: BoardPlayer;
+  readonly note: NoteOut | undefined;
+}): JSX.Element {
+  const { player, note } = props;
+  const mine = useMemo(
+    () => new Map(note === undefined ? [] : [[player.playerId, note]]),
+    [player.playerId, note],
+  );
+  return (
+    <TagsContext.Provider value={mine}>
+      <Star playerId={player.playerId} name={player.name} />
+    </TagsContext.Provider>
+  );
+}
+
+/** The note's tag, said on the row. A plain Target is what the pressed star already says. */
+function TagChip({ note }: { readonly note: NoteOut | undefined }): JSX.Element | null {
+  if (!note?.tag || (note.tag === STAR_TAG && note.note === "")) return null;
+  return <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>;
 }
 
 export function NoteEditor(props: {
