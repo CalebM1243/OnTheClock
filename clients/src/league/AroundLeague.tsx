@@ -73,6 +73,12 @@ function Ranked(props: {
   );
 }
 
+/** How old an ESPN league's other scores are. */
+export function asOfWords(asOf: string, now: number): string {
+  const age = ageText(asOf, now).replace(" old", " ago");
+  return `As of ${age}, when your league was last read on ESPN.`;
+}
+
 /** Before the first kickoff, and for an ESPN league, what the scores are. Over the row of
  * cards in a few words: This week on a phone holds little small print. */
 function Notes(props: {
@@ -95,7 +101,7 @@ function Notes(props: {
         <p class="otl-note">
           {props.brief
             ? `${age.charAt(0).toUpperCase()}${age.slice(1)}.`
-            : `As of ${age.replace(" old", " ago")}, when your league was last read on ESPN.`}
+            : asOfWords(asOf, props.now)}
         </p>
       )}
     </>
