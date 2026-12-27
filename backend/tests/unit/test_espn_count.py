@@ -4,28 +4,38 @@ in the league's own scoring. Made-up reads and stats only."""
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from ontheclock.config import Settings
 from ontheclock.lineups.espn import espn_week
 from ontheclock.lineups.espn_count import (
     FRESH,
     POINTS_BANDS,
     YARDS_BANDS,
+    Check,
+    Checks,
     Pay,
+    check,
     counted_week,
     league_pay,
     matched_ids,
+    paying_rules,
     row_points,
     running_count,
 )
 from ontheclock.lineups.game_clock import GameClock
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.live import OVER
 from ontheclock.lineups.stat_lines import StatLines, parse_rows
+from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.unit.test_game_clock import ON
@@ -416,3 +426,264 @@ def test_before_the_kickoff_and_without_stats_the_read_stands() -> None:
     assert "countedSince" not in lineup["live"]
     assert lineup["live"]["unscored"] is True  # as before: the read is older than the game
     assert not [p for p in _players(lineup) if "line" in p]
+
+
+# The check against ESPN's finished games
+
+OVER_AT_READ = READ - timedelta(hours=5)
+"""A kickoff whose game was long over when ESPN was read."""
+RIGHT = {1: 17.2, 2: 19.0, 3: 0.0, 4: 0.0, 5: 0.0}
+"""By ESPN id, what ROWS count for in these rules."""
+
+
+def _scored(
+    actual: dict[int, float], rules: list[dict[str, Any]] | None = None, **extra: Any
+) -> EspnWaiverSnapshot:
+    raw = _raw(rules, **extra)
+    for player in raw["players"]:
+        if player["id"] in actual:
+            player["actual"] = actual[player["id"]]
+    return EspnWaiverSnapshot.model_validate(raw)
+
+
+def _check(
+    snapshot: EspnWaiverSnapshot,
+    *,
+    kickoff: datetime = OVER_AT_READ,
+    now: datetime = NOW,
+    rows: Any = ROWS,
+    index: Any = None,
+) -> Check | None:
+    return check(
+        _week(snapshot),
+        snapshot,
+        cast("SleeperIndex", _Index() if index is None else index),
+        rows,
+        _games(kickoff),
+        now,
+    )
+
+
+def test_a_league_whose_finished_players_match_is_not_off() -> None:
+    found = _check(_scored(RIGHT))
+    assert found == Check(5, 0, 0.0)
+    assert found.league_off is False
+
+
+def test_half_a_point_apart_still_matches() -> None:
+    assert _check(_scored({1: 17.7})) == Check(1, 0, 0.5)
+
+
+@pytest.mark.parametrize(
+    ("actual", "compared", "off", "league_off"),
+    [
+        ({**RIGHT, 5: 3.0}, 5, 1, False),  # one among many: a stat correction
+        ({1: 17.2, 2: 19.0, 3: 0.0, 4: 3.0}, 4, 1, True),  # one among few
+        ({**RIGHT, 4: 3.0, 5: 3.0}, 5, 2, True),  # two
+    ],
+)
+def test_how_many_off_players_leave_the_count_out(
+    actual: dict[int, float], compared: int, off: int, league_off: bool
+) -> None:
+    found = _check(_scored(actual))
+    assert found is not None
+    assert (found.compared, found.off, found.league_off) == (compared, off, league_off)
+
+
+def test_a_player_espn_shows_no_score_for_is_left_out_not_taken_as_nothing() -> None:
+    assert _check(_scored({1: 17.2})) == Check(1, 0, 0.0)
+    assert _check(_scored({})) is None
+
+
+def test_a_player_without_a_sure_match_is_left_out() -> None:
+    found = _check(_scored({1: 17.2, 2: 99.0}), index=_Index(frozenset({2})))
+    assert found == Check(1, 0, 0.0)
+
+
+def test_a_defense_band_read_wrongly_shows() -> None:
+    def with_defense(rules: list[dict[str, Any]]) -> EspnWaiverSnapshot:
+        raw = _raw(rules)
+        raw["teams"][0]["players"] = [*raw["teams"][0]["players"], DEFENSE]
+        next(p for p in raw["players"] if p["id"] == DEFENSE)["actual"] = 9.0
+        return EspnWaiverSnapshot.model_validate(raw)
+
+    assert _check(with_defense(RULES)) == Check(1, 0, 0.0)
+    wrong = [{**r, "pointsOverrides": {"16": 7}} if r["statId"] == 92 else r for r in RULES]
+    found = _check(with_defense(wrong))
+    assert found == Check(1, 1, 6.0)
+    assert found.league_off
+
+
+@pytest.mark.parametrize(
+    ("kickoff", "now"),
+    [
+        (READ - timedelta(hours=1), NOW),  # on when ESPN was read
+        (READ + timedelta(hours=3), NOW),  # not started
+        (READ - OVER - timedelta(minutes=5), READ + timedelta(minutes=10)),  # just over
+    ],
+)
+def test_only_games_over_at_the_read_and_settled_are_compared(
+    kickoff: datetime, now: datetime
+) -> None:
+    assert _check(_scored(RIGHT), kickoff=kickoff, now=now) is None
+
+
+def test_a_game_over_thirty_minutes_is_compared() -> None:
+    kickoff = READ - OVER - timedelta(minutes=5)
+    now = kickoff + OVER + timedelta(minutes=30)
+    assert _check(_scored(RIGHT), kickoff=kickoff, now=now) == Check(5, 0, 0.0)
+
+
+def test_no_check_without_the_stats_the_rules_the_scores_or_a_schedule() -> None:
+    snapshot = _scored(RIGHT)
+    assert _check(snapshot, rows={}) is None
+    assert _check(_scored(RIGHT, rules=[])) is None
+    assert _check(_scored(RIGHT).model_copy(update={"actuals": False})) is None
+    assert check(_week(snapshot), snapshot, _Index(), ROWS, None, NOW) is None  # type: ignore[arg-type]
+    unread = replace(_week(snapshot), scored_at=None)
+    assert check(unread, snapshot, _Index(), ROWS, _games(OVER_AT_READ), NOW) is None  # type: ignore[arg-type]
+
+
+# What is remembered
+
+BAD = Check(8, 2, 6.0)
+GOOD = Check(8, 0, 0.0)
+
+
+def test_the_off_mark_stands_until_a_later_read_matches_and_is_for_that_week() -> None:
+    checks = Checks()
+    assert checks.note("L", 2026, 14, None, frozenset()) is False
+    assert checks.note("L", 2026, 14, BAD, frozenset({3})) is True
+    assert checks.note("L", 2026, 14, None, frozenset()) is True  # nothing to compare
+    assert checks.note("L", 2026, 15, None, frozenset()) is False  # another week
+    assert checks.note("M", 2026, 14, None, frozenset()) is False  # another league
+    assert checks.note("L", 2026, 14, GOOD, frozenset({3})) is False
+    assert checks.note("L", 2026, 14, None, frozenset()) is False
+
+
+def test_one_warning_line_per_league_and_week_with_no_id(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    checks = Checks()
+    with caplog.at_level(logging.WARNING):
+        for found in (BAD, BAD, GOOD, BAD):
+            checks.note("league-9871", 2026, 14, found, frozenset())
+        assert len(caplog.records) == 1
+        checks.note("league-9871", 2026, 15, BAD, frozenset())
+    assert len(caplog.records) == 2
+    assert "2 of 8 off" in caplog.text
+    assert "9871" not in caplog.text
+
+
+def test_the_summary_counts_leagues_and_the_rules_only_off_leagues_pay() -> None:
+    checks = Checks()
+    assert checks.summary() == {"checked": 0, "off": 0, "rules": {}}
+    checks.note("right", 2026, 14, GOOD, frozenset({3, 53}))
+    checks.note("off1", 2026, 14, BAD, frozenset({3, 92, 209}))
+    checks.note("off2", 2026, 14, BAD, frozenset({53, 92}))
+    assert checks.summary() == {"checked": 3, "off": 2, "rules": {"92": 2, "209": 1}}
+
+
+def test_only_so_many_leagues_are_remembered(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ontheclock.lineups.espn_count.KEPT_LEAGUES", 2)
+    checks = Checks()
+    for league in ("a", "b", "c"):
+        checks.note(league, 2026, 14, BAD, frozenset())
+    assert checks.summary()["checked"] == 2
+    assert checks.note("a", 2026, 14, None, frozenset()) is False
+
+
+def test_the_paying_rules_leave_out_rules_that_pay_nothing() -> None:
+    rules: list[dict[str, Any]] = [
+        {"statId": 3, "points": 0.04},
+        {"statId": 4, "points": 0},
+        {"statId": 99, "points": 0, "pointsOverrides": {"16": 1}},
+    ]
+    assert paying_rules(_snapshot(rules)) == frozenset({3, 99})
+
+
+# The routes with a check
+
+
+def _reads(actuals: list[float], *, broken: bool = False) -> tuple[list[Any], Any]:
+    """The Lineup answer after each of several reads of a league whose Kansas City game is
+    long over (ESPN says ``actual`` for player 1) and whose Buffalo game is on (their
+    starter's)."""
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    read = datetime.now(UTC)
+    games = WeekLines(
+        {
+            "KC": Game(None, None, True, read - timedelta(hours=5)),
+            "BUF": Game(None, None, True, read + timedelta(minutes=30)),
+        },
+        read,
+    )
+
+    async def clocks(season: int, week: int) -> object:
+        return [{"metadata": {**ON, "away_team": "BUF", "home_team": "DEN"}}]
+
+    answers: list[Any] = []
+    with _api() as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        state.game_clock = GameClock(clocks)
+        state.stat_lines = _stats(FEED)
+        for actual in actuals:
+            raw = _raw()
+            for player in raw["players"]:
+                if player["id"] == 11:
+                    player["proTeamId"] = 2
+                if player["id"] == 1:
+                    player["actual"] = actual
+            state.game_lines = _Lines(games, read)
+            assert api.post(f"{route}/waivers", content=json.dumps(raw)).status_code == 200
+            state.game_lines = _Lines(games, read + timedelta(minutes=90))
+            response = api.get(f"{route}/lineup")
+            assert response.status_code == 200, response.text
+            answers.append(response.json())
+        del state.game_lines  # the made-up schedule has no status for healthz to show
+        health = api.get("/healthz").json()
+    return answers, health
+
+
+def test_an_off_league_shows_no_count_and_the_next_right_read_brings_it_back(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="ontheclock.lineups.espn_count"):
+        (off, right), health = _reads([3.0, 17.2])
+    assert "countedSince" not in off["live"]
+    assert not [p for p in _players(off) if "line" in p]
+    assert right["live"]["countedSince"]
+    assert right["live"]["opponentPoints"] == pytest.approx(18.4)
+    assert health["espnCount"] == {"checked": 1, "off": 0, "rules": {}}
+    assert "finished games don't match" in caplog.text
+    assert str(ESPN_LEAGUE) not in caplog.text
+
+
+def test_health_says_how_many_leagues_were_off() -> None:
+    _, health = _reads([3.0])
+    assert health["espnCount"]["checked"] == 1
+    assert health["espnCount"]["off"] == 1
+    assert health["espnCount"]["rules"]["53"] == 1
+
+
+def test_an_error_in_the_check_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(*args: object) -> None:
+        raise ValueError("made up")
+
+    monkeypatch.setattr("ontheclock.api.espn_count.check", broken)
+    (answer,), health = _reads([3.0])
+    assert answer["live"]["countedSince"]
+    assert health["espnCount"] == {"checked": 0, "off": 0, "rules": {}}
+    assert "the check couldn't be made" in caplog.text
+
+
+def test_healthz_says_nothing_of_the_count_to_a_reader_without_the_token() -> None:
+    settings = Settings(
+        environment="test", api_token=SecretStr("t" * 20), status_token=SecretStr("s" * 20)
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/healthz").json() == {"status": "ok"}
+        sent = {"Authorization": "Bearer " + "s" * 20}
+        assert api.get("/healthz", headers=sent).json()["espnCount"]["checked"] == 0

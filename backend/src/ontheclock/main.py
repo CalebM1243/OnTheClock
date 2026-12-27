@@ -104,6 +104,7 @@ from ontheclock.api import (
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
+from ontheclock.api.espn_count import checks_of
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
@@ -1733,6 +1734,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "storyWriting": _story_writing(request.app),
             **captured,
             **_monitor_health(request.app),
+            # Leagues whose ESPN count was checked, and how many were off (docs/LINEUP.md).
+            "espnCount": checks_of(request.app).summary(),
             # The weekly files (#859): off, ok, or late when the last full refresh is
             # over 36 hours old. A fact about the server only; names no one.
             "weeklyFiles": _weekly_files(request.app),
