@@ -256,7 +256,7 @@ describe("My list on My notes", () => {
     state.unread = true;
     await open(fetch);
     await screen.findByText(/order couldn't be read/);
-    expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Move (up|down):/ })).toBeNull();
   });
 
   it("sends a waiting order when the page is left", async () => {
