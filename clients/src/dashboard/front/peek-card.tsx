@@ -74,12 +74,12 @@ function Starter(props: { readonly starter: NowFact["starters"][number] }): JSX.
           )
         ) : (
           <img
-            src={src}
             alt=""
             loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
+            src={src}
           />
         )}
       </span>

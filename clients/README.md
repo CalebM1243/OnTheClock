@@ -229,7 +229,7 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   carries the title, description and share picture; the backend serves `/robots.txt`, which lists
   only the front page, guide, privacy and terms. The share picture's address is relative
   (`/app/share.png`) because no web address is in the repo yet: once there is one, make it absolute.
-- **Opening fast on a phone.** Four parts, each of which the page works without. (1) The build
+- **Opening fast on a phone.** Five parts, each of which the page works without. (1) The build
   draws every page's header, title and grey shapes into its HTML (`src/site/first-screen.tsx`,
   `scripts/first-screen-plugin.mjs`): change a page's title and `tests/e2e/first-screen.e2e.mjs`
   asks for the same change there. (2) `src/site/early-start.ts`, a small script ahead of the
@@ -243,7 +243,9 @@ loaded from, so there is nothing to configure in it and no cross-origin request.
   the pages themselves first and then their code (`next.json`), never on a weak signal or
   during a draft; the server lets a browser keep a bar page for five minutes (`PAGE_CACHE` in
   `backend/src/ontheclock/api/web.py`), so a tap on the bar asks the server for nothing but
-  the league's numbers (`tests/e2e/bar-ahead.e2e.mjs`).
+  the league's numbers (`tests/e2e/bar-ahead.e2e.mjs`). (5) The build leaves a
+  brotli-packed copy beside each script (`scripts/packed-plugin.mjs`) and the server sends
+  that copy to browsers that take it: an eighth less to download on a first open.
 - It opens on a form: the draft's link (or number) and the server's access token.
   `?draft=<number>` in the address skips the form, so a link can be sent to a phone.
 - The token, the last draft and the team chosen per draft are kept in that browser's
