@@ -69,7 +69,8 @@ import { yahooAsk } from "./yahoo-ask";
 import { forgetYahooDates, useYahooDates } from "./yahoo-dates";
 import type { TextStore } from "../dashboard/remembered";
 import { keepDrafts } from "./draft-note";
-import { LEAGUES_LABEL, myUsername, rememberCount } from "./league-count";
+import { LEAGUES_LABEL, myUsername, PLAYERS_LABEL, rememberCount } from "./league-count";
+import { forgetBoth, YourPlayers } from "./YourPlayers";
 
 export { ALL_LEAGUES_CSS } from "./all-leagues.styles";
 export { loadMyLeagues } from "./all-leagues";
@@ -91,6 +92,7 @@ export function forgetWeeks(): void {
   keptLists.clear();
   forgetFinishes();
   forgetYahooDates();
+  forgetBoth();
 }
 
 interface Reading {
@@ -252,6 +254,10 @@ export interface AllLeaguesProps {
   readonly chooser: ChooserProps;
   /** Make it the chosen league and open its This week. */
   readonly onOpen: (league: OpenedLeague) => void;
+  /** "Your players" is open in place of the cards (issue #2036). */
+  readonly players?: boolean;
+  /** Open it, or go back to the cards. */
+  readonly onPlayers?: (open: boolean) => void;
   /** A Yahoo league to name as the source of the list's data, `null` without one. */
   readonly onFromYahoo?: (leagueId: string | null) => void;
 }
@@ -748,6 +754,17 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
       tall={waits(league) ? keptHeight(kept, leagueKey(league), innerWidth) : null}
     />
   );
+  if (props.players) {
+    return (
+      <YourPlayers
+        {...props}
+        leagues={playing}
+        weekOf={read.weekOf}
+        read={read.read}
+        onBack={() => props.onPlayers?.(false)}
+      />
+    );
+  }
   return (
     <>
       {refused?.kind === "needs-key" && <NeedsKey wrongKey={refused.wrongKey} />}
@@ -755,6 +772,11 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
         <p class="ola-sum" role="status">
           {summary(playing, first, reading)}
         </p>
+      )}
+      {settled && playing.length > 1 && refused === undefined && props.onPlayers && (
+        <button type="button" class="ot-btn ola-players" onClick={() => props.onPlayers?.(true)}>
+          {PLAYERS_LABEL}
+        </button>
       )}
       {shown.length > 0 && (
         <ul class="ola-list" ref={list}>
@@ -900,16 +922,16 @@ export function AllLeagues(props: AllLeaguesProps): JSX.Element {
   useFromYahoo(mine, props.onFromYahoo);
   return (
     <div class="ola">
-      <PageTitle id="ola-title">{LEAGUES_LABEL}</PageTitle>
+      <PageTitle id="ola-title">{props.players ? PLAYERS_LABEL : LEAGUES_LABEL}</PageTitle>
       {mine === null && <Loading shape="rows">Finding your leagues…</Loading>}
       {none && <NoneListed mine={mine} onAgain={again} />}
-      <LastUsed {...props} mine={mine} />
+      {!props.players && <LastUsed {...props} mine={mine} />}
       {mine !== null && mine.leagues.length > 0 && <Cards {...props} mine={mine} />}
       {mine !== null && mine.leagues.length > 0 && mine.failed.length > 0 && (
         <Again onAgain={again}>{`Your ${sites(mine.failed)} leagues didn't load.`}</Again>
       )}
       {mine?.yahooEnded === true && <Reconnect text={YAHOO_AGAIN} />}
-      {mine !== null && <Other chooser={props.chooser} />}
+      {mine !== null && !props.players && <Other chooser={props.chooser} />}
     </div>
   );
 }

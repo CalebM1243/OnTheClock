@@ -6,6 +6,11 @@ import type { TextStore } from "../dashboard/remembered";
 import { loadChoice, TYPED_USER_KEY, validUsername, type Platform } from "./load";
 
 export const LEAGUES_ID = "leagues";
+/** "Your players": the same leagues' players in one list (issue #2036). */
+export const PLAYERS_ID = "players";
+export const PLAYERS_LABEL = "Your players";
+/** The pages about all leagues, not one. */
+export const isAllLeagues = (view: unknown): boolean => view === LEAGUES_ID || view === PLAYERS_ID;
 export const LEAGUES_LABEL = "Your leagues";
 
 /** What a read of both sites' lists says of the count. */
