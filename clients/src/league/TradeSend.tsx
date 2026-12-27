@@ -5,10 +5,11 @@
  * never sends or answers a trade itself.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type { OfferOut, TradeAnalysisOut, TradePlayerOut, TradeSideOut } from "../core/api.gen";
 import { headingOnceKept } from "../site/AgainButton";
+import { CopyText } from "./CopyText";
 import { GoLink, type Go } from "./GoLink";
 import { siteName } from "./platform-link";
 import type { OffersState } from "./TradeOffers";
@@ -65,7 +66,11 @@ export function SendRow(props: {
       <p class="otl-team-sub">Is it their offer? Answer it in {siteName(go.platform)}.</p>
       <div class="otl-send-row">
         <GoLink go={go} plain={worse || offered} onGo={back.left} />
-        <CopyOffer sentence={offerSentence(you)} />
+        <CopyText
+          label="Copy the offer"
+          name="The offer, ready to copy"
+          text={offerSentence(you)}
+        />
         {canMark && (
           <button
             type="button"
@@ -123,41 +128,4 @@ function useReturn(): { readonly returned: boolean; readonly left: () => void } 
     return () => document.removeEventListener("visibilitychange", look);
   }, [away]);
   return { returned: away === "back", left: () => setAway("left") };
-}
-
-/** "Copy the offer". Where the clipboard is blocked the sentence is shown, selected. */
-function CopyOffer(props: { readonly sentence: string }): JSX.Element {
-  const { sentence } = props;
-  const [done, setDone] = useState<"copied" | "shown" | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (done === "shown") box.current?.select();
-  }, [done]);
-  const copy = (): void => {
-    const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
-    if (clipboard === undefined) {
-      setDone("shown");
-      return;
-    }
-    clipboard.writeText(sentence).then(
-      () => setDone("copied"),
-      () => setDone("shown"),
-    );
-  };
-  return (
-    <>
-      <button type="button" class="ot-btn" onClick={copy}>
-        {done === "copied" ? "Copied" : "Copy the offer"}
-      </button>
-      {done === "shown" && (
-        <textarea
-          ref={box}
-          readOnly
-          rows={3}
-          aria-label="The offer, ready to copy"
-          value={sentence}
-        />
-      )}
-    </>
-  );
 }

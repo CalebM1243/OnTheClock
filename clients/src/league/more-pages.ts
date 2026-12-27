@@ -14,6 +14,7 @@ import { rivalriesTab } from "./RivalriesTab";
 import { standingsTab } from "./StandingsTab";
 import { storyTab } from "./StoryTab";
 import type { LeagueTab } from "./types";
+import { weeksTab } from "./WeeksAhead";
 import { whatifTab } from "./WhatIfTab";
 import { whosLeftTab } from "./WhosLeft";
 
@@ -21,6 +22,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   players: playersTab,
   who: whosLeftTab,
   standings: standingsTab,
+  weeks: weeksTab,
   odds: oddsTab,
   power: powerTab,
   luck: luckTab,

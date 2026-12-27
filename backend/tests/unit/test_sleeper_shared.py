@@ -404,3 +404,22 @@ async def test_a_list_asked_before_a_refresh_does_not_undo_it(router: respx.Mock
         await listing
         league = await client.get_raw(f"/league/{LEAGUE}")
     assert league["settings"]["waiver_type"] == 2
+
+
+async def test_a_league_refresh_gets_past_sleepers_own_copy(router: respx.MockRouter) -> None:
+    route = router.get(url__startswith=f"{BASE}/league/{LEAGUE}/rosters").mock(
+        return_value=httpx.Response(200, json=[{"roster_id": 1, "players": []}])
+    )
+    state = router.get(url__startswith=f"{BASE}/players/nfl").mock(
+        return_value=httpx.Response(200, json={"1": {}})
+    )
+    clock = Clock()
+    async with _client(clock) as client:
+        await client.get_raw(f"/league/{LEAGUE}/rosters")
+        with reading_fresh():
+            await client.get_raw(f"/league/{LEAGUE}/rosters")
+            await client.get_raw("/players/nfl")
+    plain, refreshed = (call.request.url.query for call in route.calls)
+    assert plain == b""
+    assert refreshed.startswith(b"_=")
+    assert state.calls.last.request.url.query == b""  # only a league's own reads
