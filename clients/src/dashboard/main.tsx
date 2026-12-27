@@ -21,7 +21,7 @@ function loading<T>(host: HTMLElement, piece: Promise<T>): Promise<T> {
 
 const host = document.getElementById("app");
 if (host !== null) {
-  if (isStranger(browserStore(), location.search)) {
+  if (isStranger(browserStore(), location.search, location.hash)) {
     void loading(host, import("./front/open")).then(({ openFront }) => openFront(host));
   } else {
     void loading(host, import("./boot-app")).then(({ bootApp }) => bootApp(host));

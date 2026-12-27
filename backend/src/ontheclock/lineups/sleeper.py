@@ -18,8 +18,15 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.adapters.sleeper.whole import check_lineups
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups.around import sleeper_games
-from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT, LONG_MATCHUP
-from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek, Playoffs
+from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
+from ontheclock.lineups.league import (
+    EMPTY,
+    LONG_MATCHUP,
+    Knockout,
+    LineupTeam,
+    LineupWeek,
+    Playoffs,
+)
 from ontheclock.lineups.playoffs import Brackets, PlayoffWeek
 from ontheclock.lineups.subs import valid_max_subs
 from ontheclock.trades.league import TradeLeague, TradeTeam

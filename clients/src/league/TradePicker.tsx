@@ -16,6 +16,7 @@ import { Pic } from "./pics";
 import { plural } from "./plural";
 import type { NamedPlayer } from "./trade-load";
 import { teamNumber } from "./TradePieces";
+import { FINDABLE } from "./TradeTheirLoss";
 
 export interface TeamCardProps {
   readonly title: string;
@@ -432,8 +433,6 @@ function Tile(props: {
 function status(p: TradePlayerOut, reserve: boolean): string | null {
   return p.injury ?? (reserve ? "IR" : null);
 }
-
-const FINDABLE = new Set(["QB", "RB", "WR", "TE"]);
 
 function FindButton(props: {
   readonly player: TradePlayerOut;
