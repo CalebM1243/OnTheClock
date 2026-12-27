@@ -163,6 +163,11 @@ browser's cache, `offline.html` and `offline.js`, the "No signal" screen, and, o
 app is on the home screen, a record holding only the word `installed`. Never a league,
 a lineup, an API answer or a normal page.
 
+The one exception is asked for: **Keep on this phone** on the cheat sheet writes that sheet
+(player names and numbers, the league's name, the person's own marks) to the cache
+`otc-sheet-v1`, on the device only. **Remove**, signing out, saving another key and deleting
+the account delete it.
+
 While the League page shows an iPhone or iPad the steps to add it to the Home Screen, it
 keeps one cookie, `otc_carry` (that page's path only, `Secure`, `SameSite=Strict`, one
 day): the chosen league as an alert's link writes it, `lineup/sleeper/{league}/{username}`

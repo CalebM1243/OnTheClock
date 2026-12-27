@@ -357,6 +357,8 @@ describe("the screen itself", () => {
     // Nothing but the one script, and no other file of ours.
     expect([...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1])).toEqual([
       "/app/offline.js",
+      // Shown only when a cheat sheet is kept (offline.js).
+      "/app/kept-sheet.html",
     ]);
   });
 });

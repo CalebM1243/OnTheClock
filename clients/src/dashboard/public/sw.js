@@ -1,20 +1,27 @@
-/* global caches, fetch, Request, MessageChannel */
+/* global caches, fetch, Request, Response, MessageChannel */
 // The service worker (docs/ALERTS.md). It shows what the server pushes, opens the page a
 // tap asks for, and shows our own "No signal" screen when a page can't be fetched. A page
 // is always asked of the network first, and the cache holds only that screen and its script
 // (and, apart, the word "installed", which app-mode.js writes once the app is on the home
-// screen), so a deploy still reaches phones at once and nothing personal is kept here.
+// screen), so a deploy still reaches phones at once. One personal page can be kept, only
+// when the person asks: their cheat sheet (#1985), in a cache of its own, answered at one
+// address and never asked of the network. Signing out removes it.
 // To switch the screen off, ship this file without its `fetch` listener.
 
 const HOME = "league/";
 // The name carries a hash of the two files (tests/offline.test.ts works it out).
-const CACHE = "otc-offline-2c0eff8f7348";
+const CACHE = "otc-offline-20d35f345e91";
 const PREFIX = "otc-offline-";
 const SCREEN = "offline.html";
 const FILES = [SCREEN, "offline.js"];
 const PATIENCE = 12_000;
 const AWAY = [502, 503, 504]; // the server is restarting (a deploy)
 const RECORD = "otc-installed"; // app-mode.js writes it; see there
+// The kept cheat sheet (site/kept-sheet-store.ts). Not under PREFIX: an update keeps it.
+const SHEETS = "otc-sheet-v1";
+const SHEET = "kept-sheet.html";
+// It is a page of words: it may load and run nothing.
+const SHEET_RULES = "default-src 'none'; style-src 'unsafe-inline'";
 // A browser allows a window to be opened only shortly after the tap.
 const ANSWER = 300;
 const LOOKUP = 200;
@@ -135,10 +142,38 @@ async function opened(event) {
   return (await kept(SCREEN)) || network;
 }
 
+/** The kept sheet; with none, the No signal screen (as "not found", so it doesn't reload
+ * itself for ever at an address the server has nothing at). */
+async function sheet() {
+  let copy;
+  try {
+    copy = await (await caches.open(SHEETS)).match(at(SHEET));
+  } catch {
+    // No storage: as with none kept.
+  }
+  if (copy) {
+    return new Response(copy.body, {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": SHEET_RULES,
+      },
+    });
+  }
+  const screen = await kept(SCREEN);
+  return new Response(screen ? screen.body : "No cheat sheet is kept on this phone.", {
+    status: 404,
+    headers: { "Content-Type": `text/${screen ? "html" : "plain"}; charset=utf-8` },
+  });
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   // Anything else (the API, sign-in, scripts, pictures) goes past the worker untouched.
   if (request.method !== "GET") return;
+  if (request.url.split(/[?#]/)[0] === at(SHEET)) {
+    event.respondWith(sheet());
+    return;
+  }
   if (request.url === at(FILES[1])) {
     // The screen waits for its script, so the kept copy comes first: asked of the network,
     // a silent server leaves the screen blank and a 503 leaves it without the script. The

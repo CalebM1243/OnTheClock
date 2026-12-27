@@ -538,6 +538,14 @@ worker shows `offline.html`, which reloads by itself when the phone is back onli
 server answers again (asked every 15 seconds). Pages are always asked of the network first
 and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
 
+One more page can be kept, only when the person asks: **Keep on this phone** on the cheat
+sheet writes it to its own cache (`otc-sheet-v1`, `site/kept-sheet-store.ts`) at
+`/app/kept-sheet.html`, registering the worker if need be and asking nothing about alerts.
+The worker answers that address from the cache only, with a policy that lets the page load
+and run nothing, and the "No signal" screen then has **Open your cheat sheet**. An update
+of the worker keeps it; **Remove**, signing out, another key and deleting the account
+remove it.
+
 **To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
 its `fetch` listener. The file is served with `no-cache` and is fetched again on each
 opening, so phones pick the change up by themselves. Push alerts are unaffected.
