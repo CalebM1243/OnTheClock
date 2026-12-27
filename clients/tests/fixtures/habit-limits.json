@@ -1,0 +1,206 @@
+[
+  {
+    "key": "first_qb",
+    "value": 3.0,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_qb",
+    "value": 9.0,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_qb",
+    "value": 6.0,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_qb",
+    "value": 5.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_qb",
+    "value": 6.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_qb",
+    "value": 5.49,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_qb",
+    "value": 6.51,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_te",
+    "value": 3.0,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_te",
+    "value": 9.0,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_te",
+    "value": 6.0,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_te",
+    "value": 5.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_te",
+    "value": 6.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_te",
+    "value": 5.49,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_te",
+    "value": 6.51,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_k",
+    "value": 3.0,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_k",
+    "value": 9.0,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_k",
+    "value": 6.0,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_k",
+    "value": 5.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_k",
+    "value": 6.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_k",
+    "value": 5.49,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_k",
+    "value": 6.51,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_def",
+    "value": 3.0,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_def",
+    "value": 9.0,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "first_def",
+    "value": 6.0,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_def",
+    "value": 5.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_def",
+    "value": 6.5,
+    "league": 6.0,
+    "says": "same"
+  },
+  {
+    "key": "first_def",
+    "value": 5.49,
+    "league": 6.0,
+    "says": "earlier"
+  },
+  {
+    "key": "first_def",
+    "value": 6.51,
+    "league": 6.0,
+    "says": "later"
+  },
+  {
+    "key": "adp_gap",
+    "value": 1.0,
+    "league": 0.0,
+    "says": "reaches"
+  },
+  {
+    "key": "adp_gap",
+    "value": -1.0,
+    "league": 0.0,
+    "says": "falls"
+  },
+  {
+    "key": "adp_gap",
+    "value": 0.25,
+    "league": 0.0,
+    "says": "same"
+  },
+  {
+    "key": "adp_gap",
+    "value": -0.25,
+    "league": 0.0,
+    "says": "same"
+  },
+  {
+    "key": "adp_gap",
+    "value": 0.26,
+    "league": 0.0,
+    "says": "reaches"
+  },
+  {
+    "key": "adp_gap",
+    "value": -0.26,
+    "league": 0.0,
+    "says": "falls"
+  }
+]

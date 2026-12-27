@@ -1724,6 +1724,18 @@ export interface PlayerUnrated {
   readonly team: string | null;
 }
 
+/**
+ * How he was used in one game he got into. A number the stats don't have is left out.
+ */
+export interface PlayerUsage {
+  readonly carries?: number;
+  readonly nearGoal?: number;
+  readonly passes?: number;
+  readonly snaps?: number;
+  readonly targets?: number;
+  readonly week: number;
+}
+
 export interface PlayerView {
   readonly ahead: PlayerAnswer | null;
   readonly bodyPart: string | null;
@@ -1740,6 +1752,7 @@ export interface PlayerView {
   readonly season: PlayerSeason | null;
   readonly status: "yours" | "free" | "taken" | null;
   readonly unrated?: PlayerUnrated;
+  readonly usage?: readonly PlayerUsage[];
 }
 
 export interface PlayoffOdds {
