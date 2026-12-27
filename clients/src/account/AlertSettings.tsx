@@ -32,6 +32,7 @@ import {
 } from "../league/phone-alerts";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { SLEEPER_USER_KEY } from "../site/league-link";
+import { Messages } from "./Messages";
 
 export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
 export const WAIVERS_LABEL = "Waivers and trade deadline";
@@ -550,6 +551,7 @@ export function AlertSettings(props: AlertSettingsProps): JSX.Element {
               <Leagues page={props} settings={settings} status={view.status} />
             </>
           )}
+          <Messages serverUrl={props.serverUrl} fetch={props.fetch} token={props.token} />
         </>
       )}
       <div role="status">

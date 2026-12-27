@@ -297,7 +297,8 @@ describe("the Week recap page", () => {
     render(<Story {...props(() => Promise.resolve(answer(409)))} />);
     expect(await screen.findByText(NOTHING_YET)).toBeTruthy();
     cleanup();
-    const long = "The recap covers one week, and some of this league's matchups last two.";
+    const long =
+      "The recap covers one week (two in the playoffs), and some of this league's matchups last longer.";
     render(<Story {...props(() => Promise.resolve(answer(409, { detail: long })))} />);
     expect(await screen.findByText(long)).toBeTruthy();
     cleanup();
@@ -392,6 +393,13 @@ describe("the Week recap page", () => {
     cleanup();
     render(<Story {...props(() => Promise.resolve(answer(200, withHalf(1, null, null))))} />);
     expect(await screen.findByText("Week 1 of 2")).toBeTruthy();
+    cleanup();
+    // ESPN's total isn't the two weeks added up (issue #1931): this week's own aren't shown.
+    const decided = withHalf(2, 338.4, 292.9);
+    const unsure = { ...decided, games: decided.games.map((g) => ({ ...g, unsure: true })) };
+    render(<Story {...props(() => Promise.resolve(answer(200, unsure)))} />);
+    expect(await screen.findByText("Week 2 of 2")).toBeTruthy();
+    expect(screen.queryByText(week)).toBeNull();
   });
 
   it("leads a guillotine week with who was knocked out", async () => {

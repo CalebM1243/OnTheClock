@@ -26,6 +26,7 @@ const MORE_LINKED = [
   "power",
   "luck",
   "rivalries",
+  "history",
   "story",
   "moves",
   "whatif",

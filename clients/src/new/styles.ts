@@ -1,6 +1,10 @@
-/** The What's new page's own styles, over the shared site look and the stats page's. */
+import { TWO_FROM } from "../site/wide";
+
+/** The What's new page's own styles, over the shared site look and the stats page's. From
+ * a computer's width the list is two columns across the page (`.ots-list2`); under it, one
+ * column held to a readable line. */
 export const NEW_CSS = `
-.ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; }
+@media not all and ${TWO_FROM} { .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: 760px; } }
 .otn-list { list-style: none; margin: 0; padding: 0; }
 .otn-list li { border-top: 1px solid var(--ot-line); }
 .otn-list li:first-child { border-top: 0; }

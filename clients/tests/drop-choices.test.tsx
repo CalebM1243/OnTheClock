@@ -297,6 +297,9 @@ describe("in the free players card", () => {
     const { asked, fetch } = server([reply(200, list), reply(200, answer())]);
     const view = render(<FreePlayers {...asking(fetch)} />);
     await settled();
+    // His figures open the row, where he helps at all.
+    const open = view.queryByRole("button", { name: /points this week/ });
+    if (open !== null) fireEvent.click(open);
     return { ...view, asked };
   }
 

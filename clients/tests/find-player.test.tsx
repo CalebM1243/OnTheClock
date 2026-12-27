@@ -344,3 +344,24 @@ describe("where the card stands on Waivers", () => {
     expect(tab(given).queryByTestId("find")).toBeNull();
   });
 });
+
+describe("inside the free players card", () => {
+  it("is a field with no card or heading, named for screen readers", () => {
+    const fetch = (() => Promise.resolve(NOBODY)) as unknown as LeagueFetch;
+    const view = render(
+      <FindPlayer
+        inside
+        fetch={fetch}
+        serverUrl="https://s"
+        token="t"
+        platform="sleeper"
+        leagueId="12"
+        username="Me_1"
+      />,
+    );
+    expect(view.queryByRole("heading")).toBeNull();
+    expect(view.container.querySelector("section")).toBeNull();
+    const field = view.getByRole("searchbox", { name: "Look up a player" }) as HTMLInputElement;
+    expect(field.placeholder).toBe("Look up any player");
+  });
+});

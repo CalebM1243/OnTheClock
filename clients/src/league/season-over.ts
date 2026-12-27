@@ -66,7 +66,7 @@ export function twoWeekOddsSentence(json: unknown): string | null {
   return plainSentence(json, "Playoff odds are not");
 }
 
-/** An ESPN league whose matchups last two weeks has no Week recap (start of
+/** An ESPN league with matchups too long for the Week recap has none (start of
  * `TWO_WEEK_RECAP` in `backend/src/ontheclock/api/story.py`). */
 export function noRecapSentence(json: unknown): string | null {
   return plainSentence(json, "The recap covers one week");
