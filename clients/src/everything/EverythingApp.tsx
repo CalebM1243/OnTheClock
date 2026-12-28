@@ -3,7 +3,9 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { TextStore } from "../dashboard/remembered";
+import { loadRemembered, type TextStore } from "../dashboard/remembered";
+import { sampleAddress } from "../sample/pages";
+import { useProbeState } from "../site/account-probe";
 import { Icon } from "../site/Icon";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
@@ -18,9 +20,11 @@ const OPEN = 2;
 interface Shared {
   readonly now: Date;
   readonly onOpen: (href: string) => void;
+  /** Known to be signed out: the pages that need no account say so. */
+  readonly signedOut: boolean;
 }
 
-function Row({ entry, now, onOpen }: Shared & { readonly entry: Entry }): JSX.Element {
+function Row({ entry, now, onOpen, signedOut }: Shared & { readonly entry: Entry }): JSX.Element {
   return (
     <li>
       <a class="ota-row" href={entry.href} onClick={() => onOpen(entry.href)}>
@@ -31,6 +35,7 @@ function Row({ entry, now, onOpen }: Shared & { readonly entry: Entry }): JSX.El
           <span class="ota-name">
             {entry.label}
             {isNew(entry, now) && <span class="ota-new">New</span>}
+            {signedOut && entry.open && <span class="ota-new">No account needed</span>}
           </span>
           <span class="ota-line">{entry.line}</span>
         </span>
@@ -59,7 +64,7 @@ function Titled(props: Shared & { readonly title: string; readonly hrefs: readon
   return (
     <section class="ots-card" aria-label={props.title}>
       <h2>{props.title}</h2>
-      <List entries={entries} now={props.now} onOpen={props.onOpen} />
+      <List entries={entries} now={props.now} onOpen={props.onOpen} signedOut={props.signedOut} />
     </section>
   );
 }
@@ -75,7 +80,15 @@ function Groups(shared: Shared): JSX.Element {
               <h2>{group}</h2>
             </summary>
             {entries.some((e) => e.league) && (
-              <p class="ota-note">The League pages need your league connected.</p>
+              <p class="ota-note">
+                The League pages need your league connected.
+                {shared.signedOut && (
+                  <>
+                    {" "}
+                    <a href={sampleAddress(null)}>Look around on a sample league.</a>
+                  </>
+                )}
+              </p>
             )}
             <List entries={entries} {...shared} />
           </details>
@@ -105,7 +118,10 @@ export function EverythingApp(props: {
   const [now] = useState(() => props.now ?? new Date());
   const [lately] = useState(() => opened(props.storage));
   const [typed, setTyped] = useState("");
-  const shared = { now, onOpen: (href: string) => noteOpened(props.storage, href) };
+  const [keyed] = useState(() => loadRemembered(props.storage).token !== "");
+  const probe = useProbeState();
+  const signedOut = !keyed && probe?.google === true && !probe.signedIn;
+  const shared = { now, signedOut, onOpen: (href: string) => noteOpened(props.storage, href) };
   return (
     <div class="ots-frame">
       <PageHeader

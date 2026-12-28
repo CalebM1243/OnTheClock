@@ -37,7 +37,8 @@ export const searchRows = (pages) =>
             p.search.words,
         ]);
 
-/** `[folder, label, group, question, icon, date added]` of the pages on Everything. */
+/** `[folder, label, group, question, icon, date added, open signed out]` of the pages on
+ * Everything. */
 export const everythingRows = (pages) =>
     pages
         .filter((p) => p.everything !== null)
@@ -48,6 +49,7 @@ export const everythingRows = (pages) =>
             p.everything.line,
             p.everything.icon ?? p.search?.icon ?? "circle",
             p.everything.added ?? "",
+            p.open === true,
         ]);
 
 /** `[folder, name]`: what a problem report calls each page. */

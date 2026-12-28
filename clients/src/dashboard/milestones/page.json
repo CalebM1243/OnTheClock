@@ -17,5 +17,6 @@
     "order": 100,
     "reads": ["/api/v1/milestones"]
   },
-  "description": "NFL milestones this week: who is close to 1,000 yards, a career number or their best season, plus birthdays and former clubs."
+  "description": "NFL milestones this week: who is close to 1,000 yards, a career number or their best season, plus birthdays and former clubs.",
+  "open": true
 }
