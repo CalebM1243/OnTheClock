@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import httpx
@@ -245,6 +246,48 @@ async def test_weeks_that_ran_out_are_dropped_from_memory(clock: list[float]) ->
     clock[0] = weeks.KEEP_SECONDS + 1
     await _read(client, clock, 2)
     assert list(weeks._KEPT[client].weeks) == [f"/league/{LEAGUE}/matchups/2"]
+
+
+async def test_a_seasons_weeks_are_asked_a_few_at_a_time_and_come_back_in_order() -> None:
+    under_way: list[int] = []
+    most = 0
+
+    async def read(week: int) -> int:
+        nonlocal most
+        under_way.append(week)
+        most = max(most, len(under_way))
+        await asyncio.sleep(0.02 if week % 2 else 0.01)
+        under_way.remove(week)
+        return week
+
+    assert await weeks.in_week_order(read(w) for w in range(1, 18)) == list(range(1, 18))
+    assert most == weeks.WEEK_READS_AT_ONCE
+
+
+async def test_the_first_week_that_fails_ends_the_asking() -> None:
+    asked: list[int] = []
+
+    async def read(week: int) -> int:
+        asked.append(week)
+        await asyncio.sleep(0.01 * week)
+        if week in (2, 3):
+            raise PlatformUnavailableError(f"week {week}")
+        return week
+
+    with pytest.raises(PlatformUnavailableError, match="week 2"):
+        await weeks.in_week_order(read(w) for w in range(1, 18))
+    assert len(asked) < 2 * weeks.WEEK_READS_AT_ONCE
+
+
+@pytest.mark.parametrize("order", [TABS, tuple(reversed(TABS))])
+def test_every_tab_answers_the_same_as_when_weeks_were_read_one_at_a_time(
+    sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch, order: tuple[str, ...]
+) -> None:
+    together, calls = _tabs(sleeper, order)
+    monkeypatch.setattr(weeks, "WEEK_READS_AT_ONCE", 1)
+    one_by_one, calls_before = _tabs(sleeper, order)
+    assert together == one_by_one
+    assert sorted(calls) == sorted(calls_before)  # no call more, none fewer
 
 
 # As Sleeper sends it: the commissioner set team 1's score to 0 (an illegal lineup).

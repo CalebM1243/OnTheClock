@@ -23,6 +23,7 @@ from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import (
     NO_MATCHUPS,
+    in_week_order,
     read_week,
     with_set_scores,
     without_matchups,
@@ -253,16 +254,22 @@ class OddsService:
         if through is not None:
             last_read = min(last_read, max(through + 1, playoff_start))
         weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(start, last_read):
+
+        async def listed(number: int) -> tuple[int, Any] | None:
             try:
-                matchups = await read_week(
+                return number, await read_week(
                     self._client, league_id, "matchups", number,
                     league=league, state=state, monotonic=self._monotonic,
                 )  # fmt: skip
             except NotFoundError:
                 if number < playoff_start:
                     raise
-                continue  # a playoff week the platform doesn't list: not played
+                return None  # a playoff week the platform doesn't list: not played
+
+        for found in await in_week_order(listed(n) for n in range(start, last_read)):
+            if found is None:
+                continue
+            number, matchups = found
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (with_set_scores(matchups), [])

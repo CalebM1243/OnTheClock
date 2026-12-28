@@ -18,11 +18,12 @@ its own.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import zlib
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -36,6 +37,10 @@ MAX_KEPT_BYTES = 8_000_000
 """Compressed weeks held per client, the oldest going first: some 100 to 200 leagues'
 whole seasons (one League page is ~30 weeks of a league)."""
 SWEEP_SECONDS = 60.0
+WEEK_READS_AT_ONCE = 6
+"""A season's weeks one page asks for at the same time. Each still waits its turn at the
+server's Sleeper budget: this only stops a page from waiting for one answer before it
+asks for the next."""
 
 
 class _Kept:
@@ -79,6 +84,30 @@ def week_is_over(league: Mapping[str, Any], state: Mapping[str, Any] | None, wee
     if str(state.get("season")) != str(league.get("season")) or not isinstance(current, int):
         return False
     return week < current
+
+
+async def in_week_order[T](
+    reads: Iterable[Coroutine[Any, Any, T]],
+) -> list[T]:
+    """The answers of ``reads``, :data:`WEEK_READS_AT_ONCE` of them under way at a time, in
+    the order given. As one after another: the first that fails in that order is raised, and what
+    has not been asked yet is then not asked."""
+    limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
+
+    async def one(read: Coroutine[Any, Any, T]) -> T:
+        try:
+            async with limit:
+                return await read
+        finally:
+            read.close()  # one that never started leaves no warning behind
+
+    tasks = [asyncio.ensure_future(one(read)) for read in reads]
+    try:
+        return [await task for task in tasks]
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def with_set_scores(rows: list[Any]) -> list[Any]:
