@@ -223,7 +223,7 @@ describe("the record page's header", () => {
       const titles = [...document.querySelectorAll("h1")].map((h) => h.textContent);
       expect(titles).toEqual(["Lineup record"]);
       expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0);
-      expect(document.querySelector(".ots-header .ots-logoline a")).not.toBeNull();
+      expect(document.querySelector(".ots-header .ots-logoline")?.textContent).toContain("Handcuff");
     },
   );
 });
