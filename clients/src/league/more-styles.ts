@@ -23,7 +23,6 @@ import { TRADES_CSS } from "./trades.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
-import { ALLOWED_CSS } from "./allowed.styles";
 import type { MoreId } from "./more-meta";
 
 /** Each page's own, by the page (more-meta.ts), in the order they are joined. */
