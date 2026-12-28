@@ -1,11 +1,13 @@
 {
-  "board+later": 1300,
-  "board": 870,
-  "dynasty+later": 1310,
-  "handcuffs+later": 1300,
-  "keepers+later": 1310,
-  "rewind+later": 1300,
-  "roles+later": 1310,
-  "scoring+later": 1310,
-  "scouting+later": 1310
+  "account+later": 520,
+  "board+later": 1310,
+  "dynasty+later": 1320,
+  "handcuffs+later": 1320,
+  "keepers+later": 1320,
+  "new": 560,
+  "practice+later": 1310,
+  "rewind+later": 1320,
+  "roles+later": 1320,
+  "scoring+later": 1330,
+  "scouting+later": 1320
 }
