@@ -24,7 +24,10 @@ export interface GradeCardData {
 
 /** The report's row for the person's own team, as the report view hands it over. */
 export interface OwnGrade {
-  readonly team: TeamReport;
+  readonly team: Pick<
+    TeamReport,
+    "name" | "grade" | "powerRank" | "playoffs" | "winRate" | "lineup"
+  >;
   readonly teams: number;
   readonly draftId: string;
 }

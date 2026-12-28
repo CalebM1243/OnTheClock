@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import threading
 from collections.abc import AsyncIterator
 from typing import Any, Literal
 
@@ -17,10 +18,13 @@ from ontheclock.adapters.sleeper.source import SleeperDraftSource
 from ontheclock.api import grade
 from ontheclock.api.grade import GradeError, GradeRequest, GradeService
 from ontheclock.config import Settings
+from ontheclock.domain.events import PickMade
 from ontheclock.engine import DraftEngine
 from ontheclock.main import create_app
+from ontheclock.report.build import report_draft
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.report import ReportService
+from ontheclock.valuation.value import Baseline
 from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.unit.test_sessions_advice import Clock, Sleeper, service_with
 from tests.unit.test_sessions_report import SIM
@@ -120,7 +124,7 @@ async def test_the_grades_are_those_of_the_draft_followed_live(
     assert engine is not None
     assert engine.is_complete()
     inputs = await advice.grading_inputs(engine.context)
-    live = await ReportService(advice, sim=SIM).grade(engine, inputs)
+    live = await ReportService(advice, sim=SIM).grade(engine, inputs, seconds=30)
     out = await GradeService(client, advice, ReportService(advice, sim=SIM)).grade(
         asked(), "1.1.1.1"
     )
@@ -224,6 +228,61 @@ async def test_nothing_is_calculated_while_busy_or_too_slow(
     await refused(service(client), asked(), 429, grade.TOO_MANY)
     monkeypatch.setattr(grade, "READ_SECONDS", 0.0)
     await refused(service(client), asked(), 503, grade.TOO_MANY)
+
+
+async def finished(client: SleeperClient) -> DraftEngine:
+    source = SleeperDraftSource(client, DRAFT_ID)
+    context = await source.load_context()
+    engine = DraftEngine(context)
+    engine.apply_all(PickMade(pick=pick) for pick in await source.fetch_picks(context))
+    return engine
+
+
+async def test_a_grade_has_its_own_worker_and_stops_at_its_deadline(
+    sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    advice = made_advice()
+    reports = ReportService(advice, sim=SIM)
+    engine = await finished(client)
+    inputs = await advice.grading_inputs(engine.context)
+    # The followed drafts' worker is taken: a pasted draft's grade doesn't wait for it,
+    # and doesn't stand in its queue.
+    taken = threading.Event()
+    held = reports._pool.submit(taken.wait, 30)
+    try:
+        assert (await reports.grade(engine.copy(), inputs, seconds=30)).report.teams
+        assert not held.done()
+    finally:
+        taken.set()
+    with pytest.raises(TimeoutError):
+        await reports.grade(engine.copy(), inputs, seconds=0)
+    await reports.close()
+
+
+async def test_the_calculation_itself_is_stopped(
+    sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    engine = await finished(client)
+    calls = 0
+
+    def check() -> None:
+        nonlocal calls
+        calls += 1
+        if calls > 40:
+            raise TimeoutError
+
+    baselines = [
+        Baseline(
+            player_id=p.player.platform_id,
+            name=p.player.name or "",
+            position=p.player.position,
+            points=200.0,
+        )
+        for p in engine.picks
+    ]
+    with pytest.raises(TimeoutError):
+        report_draft(engine, baselines, sim=SIM, check=check)
+    assert calls == 41  # in the middle of the seasons, and nothing after it
 
 
 def app_with(features: str = "") -> Any:
