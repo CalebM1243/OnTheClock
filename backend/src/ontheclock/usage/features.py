@@ -113,6 +113,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_each(Feature.WAIVERS, "GET /time-out"),
     **_all("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
+    **_each(Feature.LINEUP, f"GET /sleeper{_LEAGUE}/preview", f"GET /espn{_LEAGUE}/preview"),
     **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/waiver-money", Feature.WAIVERS),
@@ -270,6 +271,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/players/names",
         "GET /sleeper/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
         "GET /espn/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
+        "GET /players/{player_id}",
         "GET /sleeper/leagues/{league_id}/players/{player_id}/seasons",
         "GET /espn/leagues/{league_id}/players/{player_id}/seasons",
         "GET /players/{player_id}/seasons",
@@ -338,6 +340,12 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/outlook",
         "GET /injuries",
     ),
+    **_not(
+        "the playoff pool: the whole NFL, no league in it, and no feature bit of its own",
+        "GET /playoff-pool",
+        "GET /nfl/playoffs",
+        "GET /nfl/playoffs/mine",
+    ),
     **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
     **_not("the week's best players: no league in it", "GET /week-leaders"),
     **_not(
@@ -355,6 +363,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /picks/{season}/{week}",
         "PUT /picks/{season}/{week}",
     ),
+    **_not("the NFL's own standings: no league in it", "GET /nfl/standings"),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

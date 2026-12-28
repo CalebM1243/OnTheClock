@@ -536,6 +536,27 @@ export interface ClubSeasonOut {
   readonly weeks: readonly (FixtureOut | null)[];
 }
 
+export interface ClubStandingOut {
+  readonly away: StandingRecordOut;
+  readonly conference: "AFC" | "NFC";
+  readonly conferenceLevel: boolean;
+  readonly conferencePlace: number;
+  readonly division: "East" | "North" | "South" | "West";
+  readonly home: StandingRecordOut;
+  readonly inConference: StandingRecordOut;
+  readonly inDivision: StandingRecordOut;
+  readonly last: readonly ("W" | "L" | "T")[];
+  readonly level: boolean;
+  readonly next: NextGameOut | null;
+  readonly place: number;
+  readonly playing: boolean;
+  readonly pointsAgainst: number;
+  readonly pointsFor: number;
+  readonly record: StandingRecordOut;
+  readonly run: string | null;
+  readonly team: string;
+}
+
 export interface ComingGameOut {
   readonly home: boolean;
   readonly kickoff: string;
@@ -2032,6 +2053,13 @@ export interface NewTeamOut {
   readonly team: string;
 }
 
+export interface NextGameOut {
+  readonly home: boolean;
+  readonly kickoff: string | null;
+  readonly opponent: string;
+  readonly week: number;
+}
+
 export interface NflBoxOut {
   readonly asOf: string | null;
   readonly clubs: readonly BoxClubOut[];
@@ -2071,6 +2099,15 @@ export interface NflGamesOut {
   readonly week: number | null;
 }
 
+export interface NflPlayoffsOut {
+  readonly champion: string | null;
+  readonly current: number;
+  readonly rounds: readonly PlayoffRoundOut[];
+  readonly season: number;
+  readonly status: "waiting" | "open" | "over";
+  readonly weekOff: readonly string[];
+}
+
 export interface NflRolesOut {
   readonly enough: boolean;
   readonly newTeam: readonly NewTeamOut[];
@@ -2083,6 +2120,13 @@ export interface NflScheduleOut {
   readonly clubs: readonly ClubSeasonOut[];
   readonly season: number;
   readonly week: number | null;
+}
+
+export interface NflStandingsOut {
+  readonly behind: boolean;
+  readonly clubs: readonly ClubStandingOut[];
+  readonly final: boolean;
+  readonly season: number;
 }
 
 export interface NflTeamOut {
@@ -2504,6 +2548,32 @@ export interface PlayerWho {
   readonly team: string | null;
 }
 
+export interface PlayoffGameOut {
+  readonly away: string;
+  readonly awayScore: number | null;
+  readonly channel: string | null;
+  readonly conference: string | null;
+  readonly home: string;
+  readonly homeScore: number | null;
+  readonly kickoff: string | null;
+  readonly players: readonly PlayoffStarOut[];
+  readonly state: "before" | "on" | "over" | "postponed" | "canceled";
+  readonly time: string | null;
+  readonly winner: string | null;
+}
+
+export interface PlayoffMineOut {
+  readonly leagues: readonly string[];
+  readonly name: string;
+  readonly position: string;
+  readonly team: string;
+}
+
+export interface PlayoffMyPlayersOut {
+  readonly failed: boolean;
+  readonly players: readonly PlayoffMineOut[];
+}
+
 export interface PlayoffOdds {
   readonly ahead: readonly OddsGameOut[];
   readonly bestBall?: boolean;
@@ -2521,6 +2591,28 @@ export interface PlayoffOdds {
   readonly weeks: readonly number[];
 }
 
+export interface PlayoffPoolOut {
+  readonly champion: string | null;
+  readonly clubs: readonly PoolClubOut[];
+  readonly players: readonly PoolPlayerOut[];
+  readonly season: number;
+  readonly status: "waiting" | "open" | "over";
+}
+
+export interface PlayoffRoundOut {
+  readonly games: readonly PlayoffGameOut[];
+  readonly name: string;
+  readonly toBeDecided: number;
+}
+
+export interface PlayoffStarOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly team: string;
+}
+
 export interface PointsFrom {
   readonly differs: boolean;
   readonly parts: readonly PointsPart[];
@@ -2531,6 +2623,32 @@ export interface PointsFrom {
 export interface PointsPart {
   readonly points: number;
   readonly what: string;
+}
+
+export interface PoolClubOut {
+  readonly champion: number;
+  readonly conference: string;
+  readonly conferenceFinal: number;
+  readonly divisional: number;
+  readonly gamesLeft: number;
+  readonly out: boolean;
+  readonly seed: number;
+  readonly superBowl: number;
+  readonly team: string;
+}
+
+export interface PoolPlayerOut {
+  readonly expected: number;
+  readonly final: number;
+  readonly games: number;
+  readonly gamesLeft: number;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly out: boolean;
+  readonly perGame: number;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string;
 }
 
 /**
@@ -2669,6 +2787,35 @@ export interface PredictionScores {
  */
 export const Presence_VALUES = ["auto", "autopick", "present"] as const;
 export type Presence = (typeof Presence_VALUES)[number];
+
+export interface PreviewGameOut {
+  readonly away: string;
+  readonly home: string;
+  readonly kickoff: string;
+}
+
+export interface PreviewOut {
+  readonly first: PreviewGameOut | null;
+  readonly headline: string;
+  readonly last: PreviewGameOut | null;
+  readonly late: boolean;
+  readonly madeAt: string;
+  readonly me: string;
+  readonly others: readonly string[];
+  readonly positions: readonly PreviewPositionOut[];
+  readonly sentences: readonly string[];
+  readonly started: boolean;
+  readonly state: "preview" | "over" | "none";
+  readonly swapOpen: boolean;
+  readonly them: string | null;
+  readonly week: number;
+}
+
+export interface PreviewPositionOut {
+  readonly mine: number;
+  readonly position: string;
+  readonly theirs: number;
+}
 
 /**
  * What the report page sends: the same object its list "Sent with your report"
@@ -3461,6 +3608,13 @@ export interface SpotsIn {
   readonly superflex: number;
   readonly te: number;
   readonly wr: number;
+}
+
+export interface StandingRecordOut {
+  readonly losses: number;
+  readonly percent: number;
+  readonly ties: number;
+  readonly wins: number;
 }
 
 /**
