@@ -128,6 +128,11 @@ function Scores(props: { readonly around: AroundOut; readonly mine: number | nul
         </>
       )}
       {idle.length > 0 && <p class="otl-note otl-idle">No game this week: {idle.join(", ")}.</p>}
+      <p class="otl-note">
+        <a class="ot-btn" href="../sunday/">
+          Put these games on a TV
+        </a>
+      </p>
     </>
   );
 }

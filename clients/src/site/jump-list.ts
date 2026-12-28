@@ -38,6 +38,13 @@ const LEAGUE_PLACES: readonly Place[] = [
   tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  {
+    label: "Sunday on the TV",
+    where: "League",
+    icon: "swords",
+    href: "/app/sunday/",
+    words: "big screen scoreboard matchups live full",
+  },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("allowed", "list-ordered", "matchup points allowed defense against position"),
   more("players", "users", "every position free owned points stats"),

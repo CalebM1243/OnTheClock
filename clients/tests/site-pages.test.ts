@@ -120,6 +120,7 @@ describe("every page's header", () => {
     // /app/new/; the 19th is What your scoring changes).
     // /app/new/; the 19th is "Who to start", /app/start/, reached from search and the League
     // page of someone with no league).
+    // /app/new/; the 19th is Sunday on the TV, /app/sunday/, before it has scores).
     expect(seen).toHaveLength(19);
   });
 });
