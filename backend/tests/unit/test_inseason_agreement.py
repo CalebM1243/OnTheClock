@@ -81,6 +81,7 @@ MUST_BE_TOLD_TWICE = {
 renamed field would pass by saying nothing."""
 
 
+@pytest.mark.timeout(90)  # a whole league on every route: up to 17 s unloaded
 @pytest.mark.parametrize("moment", list(one_fact.MOMENTS))
 @pytest.mark.parametrize("platform", PLATFORMS)
 def test_every_page_tells_the_same_facts(
