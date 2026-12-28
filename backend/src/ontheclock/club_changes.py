@@ -82,6 +82,11 @@ class ClubChanges:
         with self._lock:
             return list(self._state.rows)
 
+    def last_look(self) -> str | None:
+        """The day of the newest look, ``None`` before the first."""
+        with self._lock:
+            return self._state.day or None
+
     def looked(self, today: date) -> bool:
         with self._lock:
             return self._state.day == today.isoformat()

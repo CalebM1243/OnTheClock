@@ -1,0 +1,8 @@
+{
+  "name": "Strategies",
+  "href": "/app/strategies/",
+  "answers": "Whether a draft strategy, such as taking no running back early, does better than our advice.",
+  "read": "A number below zero means the strategy did worse than the advice in the same drafts.",
+  "source": "Replays of past drafts, scored on the season that followed.",
+  "limits": "It can't say what suits your league this year."
+}

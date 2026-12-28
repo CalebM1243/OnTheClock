@@ -9,6 +9,7 @@ import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -227,9 +228,25 @@ def test_counting_off_notes_nothing_to_tell(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def server(tmp_path: Path) -> Iterator[tuple[FastAPI, TestClient, Sender]]:
+def server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[FastAPI, TestClient, Sender]]:
+    """A running server that has had its first look for someone to tell of. On a busy
+    machine that look could still be under way when a test signs someone up: it had found
+    no owner yet, so it dropped the sign-up (issue #2423)."""
+    looked = threading.Event()
+    look = api_usage._tick
+
+    async def noted(*args: Any) -> datetime | None:
+        try:
+            return await look(*args)
+        finally:
+            looked.set()
+
+    monkeypatch.setattr(api_usage, "_tick", noted)
     app = create_app(settings(tmp_path, data_key="k" * 43))
     with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
+        assert looked.wait(timeout=10)
         sender = Sender()
         app.state.alerts.sender.send = sender.send
         client.cookies.set(SESSION_COOKIE, signed_in(app.state.accounts, ADMIN_EMAIL, "sub-boss"))

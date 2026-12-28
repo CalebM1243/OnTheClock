@@ -66,6 +66,9 @@ Saved searches (bookmark them):
    change its name or go away? Not between 15 August and the end of week 17
    ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#during-the-season)); otherwise that line says
    where it went.
+   A reviewer joining many branches into one first asks which fit:
+   `python3 .github/scripts/merge_together.py` tries every open PR against main and against
+   each other in about a minute, and `--with <number>` says what one clashes with and where.
 3. **Not worth it**: if the measurement says no gain, close the item with a comment
    giving the numbers (and remove any experiment flag, per the scope rule). A result
    that says "don't do this" is a finished item.

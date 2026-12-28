@@ -589,6 +589,13 @@
                         >
                     </li>
                     <li>
+                        <a href="#pages"
+                            ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                <path d="M8 6h12M8 12h12M8 18h12M4 6h.5M4 12h.5M4 18h.5" /></svg
+                            ><span><b>Every page</b></span></a
+                        >
+                    </li>
+                    <li>
                         <a href="#trouble"
                             ><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                                 <path
@@ -753,13 +760,10 @@
                         <summary>Injuries, news, My team and Find a player</summary>
                         <div>
                             <p>
-                                An injury tag doesn't change any number or the order of the advice;
-                                tap it to see what it means. A <b class="ui">News</b> badge shows
-                                fresh news on a player; these checks cost money, so they are usually
-                                off. <b class="ui">My team</b>, at the bottom, shows your roster;
+                                An injury tag doesn't change any number or the order of the advice.
+                                <b class="ui">My team</b>, at the bottom, shows your roster;
                                 <b class="ui">Not my team?</b> there switches it.
-                                <b class="ui">Find a player</b> looks someone up without moving the
-                                best pick.
+                                <b class="ui">Find a player</b> looks someone up.
                             </p>
                         </div>
                     </details>
@@ -867,39 +871,22 @@
                         <h2 id="before-title">Before the draft</h2>
                         <a href="#topics">All topics</a>
                     </div>
-                    <ul class="pages">
-                        <li>
-                            <a href="/app/board/">Board</a>
-                            <p>
-                                Every player in tiers, with your own tags, notes and
-                                <b class="ui">My list</b> in your own order.
-                                <b class="ui">Save my notes to a file</b> keeps a copy.
-                            </p>
-                        </li>
-
-                        <li><a href="/app/rookies/">Rookies</a>: new players.</li>
-                        <li>
-                            <a href="/app/practice/">Practice</a>: a whole snake or auction draft
-                            against computer teams. A reload keeps your draft, and finished ones
-                            stay in a list.
-                        </li>
-                        <li><a href="/app/keepers/">Keepers</a>.</li>
-                        <li><a href="/app/scouting/">Scouting</a>: draft habits.</li>
-                        <li>
-                            <a href="/app/cheatsheet/">Cheat sheet</a>: your league's list on one
-                            page. <b class="ui">Keep on this phone</b> opens it with no signal.
-                        </li>
-                        <li><a href="/app/draft-order/">Draw the order</a>.</li>
-                        <li><a href="/app/scoring/">Scoring</a>.</li>
-                    </ul>
+                    <p>
+                        Set your tags on the <a href="/app/board/">Board</a>, play a
+                        <a href="/app/practice/">Practice</a> draft, check
+                        <a href="/app/keepers/">Keepers</a> and
+                        <a href="/app/scouting/">Scouting</a>, and on draft day keep the
+                        <a href="/app/cheatsheet/">Cheat sheet</a> on your phone.
+                        <a href="/app/stats/">How it did</a>,
+                        <a href="/app/strategies/">Strategies</a>,
+                        <a href="/app/rewind/">Your past draft</a>,
+                        <a href="/app/dynasty/">Dynasty trades</a> and
+                        <a href="/app/team-names/">Team names</a> are there too.
+                    </p>
                     <details class="more">
                         <summary>Your league: set it once</summary>
                         <div>
-                            <p>
-                                These pages share one league, shown at the top of each. Press
-                                <b class="ui">Change</b> to edit it or fill it in from an ESPN or
-                                Sleeper league.
-                            </p>
+                            <p>These pages share one league; <b class="ui">Change</b> edits it.</p>
                             <figure>
                                 <img
                                     loading="lazy"
@@ -929,49 +916,11 @@
                             </p>
                         </div>
                     </details>
-                    <details class="more">
-                        <summary>How it did, dynasty and your past draft</summary>
-                        <div>
-                            <ul>
-                                <li>
-                                    <a href="/app/stats/">How it did</a>: the advice and guesses on
-                                    real past drafts.
-                                </li>
-                                <li>
-                                    <a href="/app/strategies/">Strategies</a>: popular draft
-                                    strategies, each tested against the advice.
-                                </li>
-                                <li>
-                                    <a href="/app/rewind/">Your past draft</a>: replay it with
-                                    Handcuff picking for you.
-                                </li>
-                                <li>
-                                    <a href="/app/dynasty/">Dynasty trades</a>: values, a trade
-                                    checker and <b class="ui">Movers</b>, who rose and fell. A value
-                                    is the points above a starter over three seasons. Untested.
-                                </li>
-                                <li>
-                                    <a href="/app/teams/">Depth charts</a>,
-                                    <a href="/app/schedule/">schedule</a>.
-                                </li>
-                                <li><a href="/app/outlook/">Game weather</a>: rain, points.</li>
-                            </ul>
-                        </div>
-                    </details>
-                    <details class="more">
-                        <summary>Menus and signing in</summary>
-                        <div>
-                            <p>
-                                The menu has <b class="ui">League</b>, <b class="ui">Draft</b>,
-                                <b class="ui">Prep</b>, <b class="ui">How it did</b> and
-                                <b class="ui">Account</b>, at the bottom on a phone. Use your
-                                Handcuff Google account, or
-                                <b class="ui">Use an access key instead</b>. A sign-in ends after 30
-                                days unused. Lost a phone?
-                                <b class="ui">Sign out everywhere else</b> on your Account page.
-                            </p>
-                        </div>
-                    </details>
+                    <p>
+                        A dynasty value has not been checked against real trades. A sign-in ends
+                        after 30 days unused. Lost a phone?
+                        <b class="ui">Sign out everywhere else</b> on your Account page.
+                    </p>
                 </section>
                 <section id="league" aria-labelledby="league-title">
                     <div class="topic">
@@ -1073,116 +1022,37 @@
                                 extension signed in.
                             </p>
                             <p>
-                                Rosters and projections are from the last read; injury news is
-                                newer. While Chrome runs, the extension reads your leagues again
-                                every half hour (every quarter hour on game days). Open each league
-                                once a season, or when the extension's settings say it stopped. Its
-                                settings have a Stop button for each league, and a switch, off at
-                                first, that keeps this going when Chrome is closed.
+                                While Chrome runs, the extension reads your leagues again every half
+                                hour (every quarter hour on game days). Open each league once a
+                                season, or when the extension's settings say it stopped.
                             </p>
                         </div>
                     </details>
                     <ul class="plain">
+                        <li><strong>This week:</strong> what to change now.</li>
                         <li>
-                            <strong>This week:</strong> what to change now, with the kickoff to
-                            beat, and your starters.
+                            <strong>Lineup:</strong> the changes to make.
+                            <b class="ui">See both lineups</b> puts teams side by side. Handcuff
+                            never changes your lineup.
                         </li>
                         <li>
-                            <strong>Lineup:</strong> your chance to win and the changes to make.
-                            <b class="ui">See both lineups</b> puts teams side by side,
-                            <b class="ui">Share my lineup</b> makes a picture of your starters and
-                            <b class="ui">Set it on</b> Sleeper (or ESPN) lists your moves in order
-                            and ticks them off when you come back. Handcuff never changes your
-                            lineup.
-                            <details class="more">
-                                <summary>Live scores, rain and auto-subs</summary>
-                                <div>
-                                    <p>
-                                        Once games start, each row shows the player's real points.
-                                        With rain forecast, quarterbacks, receivers and tight ends
-                                        count for 10% less (running backs 5%). In a Sleeper league
-                                        with auto-subs, it names whom to put in for a Questionable
-                                        starter. You set that in Sleeper's app, and Handcuff can't
-                                        see which subs you have named.
-                                    </p>
-                                </div>
-                            </details>
+                            <strong>Waivers:</strong> who to add or drop. Nothing is claimed for
+                            you. Star a player for <b class="ui">Players you follow</b>.
                         </li>
                         <li>
-                            <strong>Waivers:</strong> who to add or drop, when claims run, and a
-                            weekly defense. <strong>All players:</strong> every player, sorted by
-                            what he has scored in your league, by position or free only. Nothing is
-                            claimed for you. Owned counts Sleeper leagues.
-                        </li>
-                        <li>
-                            <strong>Trades:</strong> what a trade is worth to each team over the
-                            rest of the regular season. <b class="ui">Find a trade</b> lists offers
-                            worth making. Nothing is sent to your league.
+                            <strong>Trades:</strong> what a trade is worth to each team.
+                            <b class="ui">Find a trade</b> lists offers worth making. Nothing is
+                            sent to your league. <b class="ui">Lately</b>: newest moves.
                         </li>
                     </ul>
-                    <p><a href="/app/roles/">Playing time</a>.</p>
+                    <p>A title's ? explains it.</p>
 
-                    <details class="more">
-                        <summary>The pages under More</summary>
-                        <div>
-                            <ul>
-                                <li>
-                                    <strong>Week recap:</strong> last week, to copy into your group
-                                    chat or AI (names included).
-                                </li>
-                                <li><strong>Trades and pickups:</strong> each one graded.</li>
-                                <li><strong>What if:</strong> the standings without trades.</li>
-                                <li>
-                                    <strong>Weeks ahead:</strong> byes, spots nobody can fill and
-                                    your best lineup, every week left.
-                                </li>
-                                <li><strong>Lineup regret:</strong> points left on the bench.</li>
-                                <li>
-                                    <strong>Luck:</strong> real wins minus the wins the scores
-                                    earned.
-                                </li>
-                                <li>
-                                    <strong>Season recap:</strong> season awards.
-                                    <b class="ui">Share my season</b> makes a picture of yours.
-                                </li>
-                                <li><strong>Managers:</strong> each manager's habits.</li>
-                                <li>
-                                    <strong>Rivalries:</strong> your record against leaguemates.
-                                </li>
-                                <li><strong>League history:</strong> champions, records.</li>
-                                <li><strong>NFL games:</strong> scores and your players.</li>
-                                <li><strong>What defenses give up:</strong> positions.</li>
-                                <li>
-                                    <strong>Standings:</strong> records, points and, while a week is
-                                    being played, your place <b class="ui">If scores hold</b>.
-                                </li>
-                                <li>
-                                    <strong>League rules:</strong> scoring, lineup spots, pickups
-                                    and playoffs in plain words, with what is unusual on top.
-                                </li>
-                                <li>
-                                    <strong>Playoff odds:</strong> chances of the playoffs and the
-                                    title, and the bracket once the playoffs start.
-                                </li>
-                                <li>
-                                    <strong>Draft vs reality:</strong> drafts graded on the season.
-                                </li>
-                                <li>
-                                    <strong>Power rankings:</strong> record against everyone, recent
-                                    weeks counting more, and each team's strength by position.
-                                </li>
-                                <li>
-                                    <strong>Your dynasty roster:</strong> its worth over coming
-                                    seasons (Sleeper only).
-                                </li>
-                            </ul>
-                            <p>
-                                Press <b class="ui">Share</b> on Rivalries or Playoff odds, or
-                                <b class="ui">Share my result</b> on the Week recap, for a picture.
-                                Nothing leaves your device until then.
-                            </p>
-                        </div>
-                    </details>
+                    <p>
+                        Press <b class="ui">Share</b> on Rivalries or Playoff odds, or
+                        <b class="ui">Share my result</b> on the Week recap, for a picture. Press
+                        <b class="ui">Share my season</b> on Season recap. Nothing leaves your
+                        device until then.
+                    </p>
                     <details class="more">
                         <summary>Before the draft, and after the season</summary>
                         <div>
@@ -1199,9 +1069,7 @@
                         <summary>Guillotine leagues</summary>
                         <div id="guillotine">
                             <p>
-                                For ESPN Knockout and Sleeper Chopped leagues. More has
-                                <strong>Who's left:</strong> every team and the week it went out.
-                                Once you're out, This week says how it ended. A league whose
+                                For ESPN Knockout and Sleeper Chopped leagues. A league whose
                                 commissioner runs the rules by hand is not recognized.
                             </p>
                             <p>
@@ -1234,11 +1102,9 @@
                             <b class="ui">Lineup</b> tab has the same card.
                         </li>
                         <li>
-                            iPhone or iPad only: Apple only allows alerts from an app on your Home
-                            Screen. Sign in first, then add it: your sign-in comes along. The
-                            <b class="ui">Phone alerts</b> card shows the steps: Share, Add to Home
-                            Screen, then open Handcuff from there. If asked, sign in (or enter your
-                            key) again, then open Account.
+                            iPhone or iPad only: sign in, add Handcuff to your Home Screen (steps
+                            above, or on the <b class="ui">Phone alerts</b> card), open it there and
+                            open Account again.
                         </li>
                         <li>
                             Press <b class="ui">Turn on alerts</b>. That one tap also covers every
@@ -1365,9 +1231,7 @@
                             <b class="ui">Ready</b> means you're set.
                         </li>
                     </ol>
-                    <p>
-                        To be sure that a draft room works too, join a mock draft for a few picks.
-                    </p>
+                    <p>To test a draft room, join a mock draft.</p>
                     <details class="more">
                         <summary>The Needs a look box</summary>
                         <div>
@@ -1451,11 +1315,8 @@
                         <div>
                             <p>
                                 No panel: click Handcuff's toolbar button on the draft page, press
-                                Check my setup and reload. Not signed in: open the settings (the
-                                sliders button in the panel) and sign in again. Reconnecting or
-                                Offline: check your internet, or press Try again. Reload needed:
-                                reload the draft page. Not found: use the draft's own link, not the
-                                league's. Wrong team: tap the My team bar, then
+                                Check my setup and reload. Not found: use the draft's own link, not
+                                the league's. Wrong team: tap the My team bar, then
                                 <b class="ui">Not my team?</b>.
                             </p>
                         </div>
@@ -1495,6 +1356,18 @@
                         page: it shows what it sends first. <b class="ui">Copy diagnostics</b>
                         copies the panel's details for whoever is helping you.
                     </p>
+                </section>
+                <section id="pages" aria-labelledby="pages-title">
+                    <div class="topic">
+                        <h2 id="pages-title">Every page</h2>
+                        <a href="#topics">All topics</a>
+                    </div>
+                    <details class="more">
+                        <summary>What each page answers</summary>
+                        <div>
+                            <!-- page-list -->
+                        </div>
+                    </details>
                 </section>
                 <section id="your-data" aria-labelledby="your-data-title">
                     <div class="topic">

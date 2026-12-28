@@ -20,6 +20,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
+  "ontheclock.moneyplan.v1",
   "ontheclock.keepers.format.v1",
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",
@@ -55,8 +56,10 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.practice.last.v1",
   "ontheclock.practice.past.v1",
   "ontheclock.draft-record.v1",
+  "ontheclock.pick-notes.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
+  "ontheclock.practice.kept.v1",
   TAB_LEAGUE_KEY,
 ];
 

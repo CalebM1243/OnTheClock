@@ -140,6 +140,7 @@ class _Hanging(_Client):
         return rows
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_a_slow_re_read_shows_the_kept_copy_and_the_next_ask_the_new_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
