@@ -1115,7 +1115,8 @@ function useWas(
     const read = card.read;
     if (!settled || read === null) return;
     card.read = null;
-    if (read.id === best.playerId || taken.has(read.id)) return;
+    // Nor one still level with this one: the change between them means nothing.
+    if (read.id === best.playerId || taken.has(read.id) || best.level.includes(read.id)) return;
     setWas(read.name);
     timer.current = setTimeout(() => setWas(null), SAID_MS);
   }, [turn, best.playerId, settled]);
@@ -1300,11 +1301,14 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
           <NewsBadge news={best.news} />
         </div>
       </div>
-      <div class="otc-lead-band">
-        <div class="otc-best-value">
-          <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
-        </div>
+      <div class="otc-lead-band" data-band={best.band?.kind ?? "role"}>
+        {best.band === null ? null : (
+          <div class="otc-best-value">
+            <b class="display num">{best.band.big}</b>
+            <span>{best.band.words}</span>
+            {best.band.small === null ? null : <small>{best.band.small}</small>}
+          </div>
+        )}
         <span class="otc-card-role">{best.role}</span>
       </div>
     </>
@@ -1364,8 +1368,12 @@ function BestCard(props: {
       <div class="otc-best otc-lead" ref={lead}>
         <LeadPick best={best} working={working} />
       </div>
-      {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
-      <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+      {best.tossUp === null || best.band?.kind === "toss" ? null : (
+        <p class="otc-tossup">{best.tossUp}</p>
+      )}
+      {best.reasons.length === 0 && !(mine && best.findings.length > 0) ? null : (
+        <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+      )}
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>

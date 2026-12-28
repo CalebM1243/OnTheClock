@@ -101,7 +101,8 @@ function measure() {
             .map((tab) => tab.textContent),
         sideways: content.scrollWidth - content.clientWidth,
         name: whole(panel.querySelector(".otc-best-name")),
-        number: whole(panel.querySelector(".otc-lead-band b")),
+        // Before the whole-draft answer the band has no number, only the role.
+        number: whole(panel.querySelector(".otc-lead-band b, .otc-lead-band .otc-card-role")),
         others: [...panel.querySelectorAll(".otc-table .otc-row")].filter(whole).length,
         plan: [...panel.querySelectorAll(".otc-plan-row")].filter(whole).length,
         rows: [...panel.querySelectorAll(".otc-opp")].map((row) =>
