@@ -292,13 +292,7 @@ class TransactionService:
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
-        weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(1, upto + 1):
-            matchups = await self._week(league_id, "matchups", number, league, state)
-            moves = await self._week(league_id, "transactions", number, league, state)
-            if not isinstance(matchups, list) or not isinstance(moves, list):
-                raise UnexpectedPayloadError("a week is not a list")
-            weeks[number] = (with_set_scores(matchups), moves)
+        weeks = await self._weeks_of(league_id, upto, league, state)
         coming = await self._coming(league_id, upto + 1, league, state)
         draft, picks = await self._draft_of(league_id)
         try:
@@ -373,6 +367,19 @@ class TransactionService:
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
+
+    async def _weeks_of(
+        self, league_id: str, upto: int, league: Any, state: Any
+    ) -> dict[int, tuple[Any, Any]]:
+        """Each finished week's matchups and transactions."""
+        weeks: dict[int, tuple[Any, Any]] = {}
+        for number in range(1, upto + 1):
+            matchups = await self._week(league_id, "matchups", number, league, state)
+            moves = await self._week(league_id, "transactions", number, league, state)
+            if not isinstance(matchups, list) or not isinstance(moves, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = (with_set_scores(matchups), moves)
+        return weeks
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
         return await read_week(
