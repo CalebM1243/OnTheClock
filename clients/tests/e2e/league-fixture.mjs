@@ -903,6 +903,61 @@ export function rivalries(extremes = false) {
 }
 
 /** Champions, all-time records and the best and worst of them, with the same names. */
+export function leagueRules(extremes = false) {
+    const row = (label, value) => ({ label, value });
+    const long = extremes ? "bonus_punt_return_yd_50p" : "punt_yd_avg_50p";
+    return {
+        different: [
+            "Tight ends get 0.5 points extra for a catch.",
+            "Two quarterbacks can start.",
+            "A passing touchdown is worth 6 points.",
+        ],
+        groups: [
+            {
+                title: "Lineup",
+                closed: false,
+                rows: [
+                    row("Quarterback", "1"),
+                    row("Running back", "2"),
+                    row("Wide receiver", "2"),
+                    row("Super flex (QB, RB, WR or TE)", "1"),
+                    row("Bench", "6"),
+                ],
+            },
+            {
+                title: "Passing",
+                closed: false,
+                rows: [
+                    row("Passing yards", "1 point for each 25 passing yards"),
+                    row("Passing touchdown", "6 points"),
+                    row("Interception thrown", "-2 points"),
+                ],
+            },
+            {
+                title: "Defense",
+                closed: false,
+                rows: [
+                    row("Sack", "1 point"),
+                    row(
+                        "By points allowed",
+                        "0: 10, 1 to 6: 7, 7 to 13: 4, 14 to 20: 1, 21 to 27: 0, 35 or more: -4",
+                    ),
+                ],
+            },
+            { title: "Defenders", closed: true, rows: [row("Solo tackle", "1.5 points")] },
+            { title: "Other", closed: false, rows: [row(long, "2 points")] },
+            {
+                title: "Season",
+                closed: false,
+                rows: [row("Playoffs start", "Week 15"), row("Playoff teams", "6")],
+            },
+        ],
+        partial: false,
+        bestBall: false,
+        readAt: null,
+    };
+}
+
 export function history(extremes = false) {
     const names = rivalries(extremes).teamNames;
     const record = (team, wins, losses, season = null) => ({

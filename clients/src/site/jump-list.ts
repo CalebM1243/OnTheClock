@@ -40,6 +40,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
   more("players", "users", "every position free owned points stats"),
   more("odds", "trending-up", "playoffs chances title championship"),
+  more("rules", "book-open", "scoring settings points ppr deadline spots"),
   more("standings", "trophy", "table record wins losses points for against place"),
   more("power", "list-ordered", "rank strongest teams"),
   more("luck", "clover", "schedule lucky robbed"),

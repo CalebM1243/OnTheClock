@@ -38,6 +38,7 @@ const PAGES = [
     ["Trades and pickups", /League leaderboard/],
     ["Season recap", /The season's awards/],
     ["Week recap", /Awards/],
+    ["League rules", /Different from most leagues|Your league's rules/],
 ];
 
 /** What no page may show: an unfinished word, or an ESPN number where a name belongs. */
