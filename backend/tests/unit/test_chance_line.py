@@ -8,13 +8,14 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, Request
 
 from ontheclock.alerts_push.store import League
 from ontheclock.api import chance_line as api_chance
+from ontheclock.api.lineup import LineupOut
 from ontheclock.api.security import Caller
 from ontheclock.lineups.advice import Scoreboard, advise
 from ontheclock.lineups.chance_line import (
@@ -187,13 +188,7 @@ def test_the_lineup_answer_keeps_it_only_for_ones_own_team(
     )
     background = BackgroundTasks()
     api_chance.chance_after(
-        request,
-        background,
-        "sleeper",
-        "9",
-        _game(),
-        out,
-        user,  # type: ignore[arg-type]
+        cast("Request", request), background, "sleeper", "9", _game(), cast("LineupOut", out), user
     )
     asyncio.run(background())
     assert lines.count("local" if account is None else "account:7") == rows
