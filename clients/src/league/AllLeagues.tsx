@@ -40,6 +40,8 @@ import {
 import { lastShown } from "./news-day";
 import type { LastWeek } from "./last-week";
 import { isOld } from "./age";
+import { keepLeagues } from "../site/app-badge";
+import { useLeagueBadges } from "./badge-jobs";
 import { keptHeight, useOrder } from "./card-order";
 import { Finished, forgetFinishes } from "./FinishedLeagues";
 import { chance, RAIN_RETRY_MS } from "./lineup-words";
@@ -724,7 +726,10 @@ export function useMyLeagues(
       if (!live) return;
       rememberCount(storage, found, now());
       keepDrafts(storage, found, now());
-      if (found.failed.length === 0 && found.needsKey === null) keptLists.set(who, found);
+      if (found.failed.length === 0 && found.needsKey === null) {
+        keptLists.set(who, found);
+        keepLeagues(storage, found.leagues.map(leagueKey), now());
+      }
       setMine((was) => (JSON.stringify(was) === JSON.stringify(found) ? was : found));
     });
     return () => {
@@ -742,6 +747,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
     weekOf: (league) => unmarked(read.weekOf(league), league, props),
   };
   const first = readFirst(mine.leagues);
+  useLeagueBadges(props.storage, mine.leagues, reading.weekOf, props.now);
   const refused = mine.leagues.map(reading.weekOf).find((week) => week?.kind === "needs-key");
   const over = (league: MyLeague): boolean =>
     league.over || reading.weekOf(league)?.kind === "over";
