@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, TransactionCard, WeekStory } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
+import { browserTabHistory } from "../src/league/tab-history";
 import { teamMoves, weekGame } from "../src/league/TeamSheet";
 import { TeamOpener, TeamTap, useLeaveTeam } from "../src/league/TeamTap";
 import { takeTradeTeam } from "../src/player/trade-wish";
@@ -194,8 +195,14 @@ const storage = {
   removeItem: (key: string): void => void STORE.delete(key),
 };
 
-function Page(props: { readonly fetch: LeagueFetch; readonly onOpenTab?: (id: string) => void }) {
-  const leave = useLeaveTeam(() => undefined);
+const HISTORY = browserTabHistory(window);
+
+function Page(props: {
+  readonly fetch: LeagueFetch;
+  readonly onOpenTab?: (id: string) => void;
+  readonly view?: string;
+}) {
+  const leave = useLeaveTeam(props.onOpenTab ?? (() => undefined));
   return (
     <TeamOpener
       fetch={props.fetch}
@@ -204,10 +211,15 @@ function Page(props: { readonly fetch: LeagueFetch; readonly onOpenTab?: (id: st
       platform="sleeper"
       storage={storage}
       now={() => 0}
-      view="standings"
+      view={props.view ?? "standings"}
+      tabHistory={HISTORY}
       onOpenTab={props.onOpenTab ?? (() => undefined)}
       leave={leave.leave}
     >
+      {/* As a player's view asks for a tab. */}
+      <button type="button" onClick={() => leave.open("waivers")}>
+        Elsewhere
+      </button>
       <ul>
         <li class="ot-taps">
           <TeamTap team={2} name="Sunday Scaries" />
@@ -291,6 +303,25 @@ describe("the team view", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Trade with this team" }));
     await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("trade"));
     expect(takeTradeTeam()).toBe("2");
+  });
+
+  it("lets a tab open after Back or a tab change closed the view", async () => {
+    const onOpenTab = vi.fn();
+    const fetch = server(ALL);
+    const { rerender } = render(<Page fetch={fetch} onOpenTab={onOpenTab} />);
+    const gone = () => waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    for (const closed of [
+      () => window.history.back(),
+      () => rerender(<Page fetch={fetch} onOpenTab={onOpenTab} view="luck" />),
+    ]) {
+      open("Sunday Scaries");
+      await screen.findByRole("dialog", { name: "Sunday Scaries" });
+      closed();
+      await gone();
+      onOpenTab.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
+      expect(onOpenTab).toHaveBeenCalledWith("waivers");
+    }
   });
 
   it("leaves out a part that fails, and keeps the others", async () => {
