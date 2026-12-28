@@ -1535,6 +1535,15 @@ export interface MyReports {
   readonly reports: readonly MyReport[];
 }
 
+export interface NewTeamOut {
+  readonly espnId: number | null;
+  readonly games: number;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string;
+}
+
 export interface NflGameOut {
   readonly away: string;
   readonly awayRecord: string | null;
@@ -1555,6 +1564,14 @@ export interface NflGamesOut {
   readonly games: readonly NflGameOut[];
   readonly scores: boolean;
   readonly week: number | null;
+}
+
+export interface NflRolesOut {
+  readonly enough: boolean;
+  readonly newTeam: readonly NewTeamOut[];
+  readonly rows: readonly RoleOut[];
+  readonly startersRest: boolean;
+  readonly through: number | null;
 }
 
 export interface NoteIn {
@@ -2204,6 +2221,23 @@ export interface RivalriesOut {
 
 export const Role_VALUES = ["starter", "bench"] as const;
 export type Role = (typeof Role_VALUES)[number];
+
+export interface RoleOut {
+  readonly carriesBefore: number | null;
+  readonly carriesNow: number | null;
+  readonly espnId: number | null;
+  readonly leftEarly: readonly number[];
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly snapsBefore: number | null;
+  readonly snapsNow: number | null;
+  readonly targetsBefore: number | null;
+  readonly targetsNow: number | null;
+  readonly team: string;
+  readonly way: "up" | "down";
+  readonly weeks: readonly number[];
+}
 
 export interface RookiePickValue {
   readonly round: number;

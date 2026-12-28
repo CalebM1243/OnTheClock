@@ -50,6 +50,8 @@ export const DESCRIPTIONS = {
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
     "/try/index.html":
         "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
+    "/roles/index.html":
+        "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
     "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
 };
 

@@ -115,6 +115,37 @@ const ACCOUNT_STATES = {
     "shared-key": answering(409, { detail: "This key isn't an account." }),
 };
 
+/** The playing time page: one riser, one faller, one with a new team. */
+const ROLE = {
+    playerId: "1",
+    espnId: null,
+    name: "Alexander Example-Longname",
+    position: "WR",
+    team: "SEA",
+    way: "up",
+    weeks: [11, 12],
+    snapsBefore: 38,
+    snapsNow: 71,
+    targetsBefore: 3,
+    targetsNow: 8.5,
+    carriesBefore: 1,
+    carriesNow: 2.5,
+    leftEarly: [10],
+};
+const ROLES = {
+    through: 12,
+    enough: true,
+    startersRest: false,
+    rows: [ROLE, { ...ROLE, playerId: "2", name: "Sam Sample", position: "RB", way: "down" }],
+    newTeam: [
+        { playerId: "3", espnId: null, name: "Cal Moved", position: "TE", team: "NYG", games: 1 },
+    ],
+};
+const withRoles = (page) =>
+    page.route("**/api/v1/nfl/roles", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(ROLES) }),
+    );
+
 /** The account page with the alerts card's list of messages open: one that no phone took and
  * one past. */
 const MESSAGE = {
@@ -1234,6 +1265,14 @@ async function main(colorScheme) {
                 const { prepare, act } = boardShown(view);
                 screen(`dashboard /board/ ${view} ${name}`, url, device, null, prepare, act);
             }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/roles/`;
+            const listed = (page) => page.getByText("Cal Moved").waitFor();
+            screen(`dashboard /roles/ ${name}`, url, device, null, withRoles, listed);
+        }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
             for (const [name, device] of [
