@@ -59,6 +59,7 @@ const TABS = [
     ["league-history", "League history", null],
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
+    ["nfl-games", "NFL games", "On now"],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
 ];
