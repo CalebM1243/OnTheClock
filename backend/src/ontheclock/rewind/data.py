@@ -209,20 +209,13 @@ def rewind_tables(tables: dict[str, Any], season: str) -> dict[str, Any]:
 
 
 def ready_seasons(root: Path | None) -> list[str]:
-    """The seasons whose files are all in place for a rewind (the draft-position pack and
-    the season's projections and stats), oldest first. Nothing is read or checked beyond
-    that the files exist, so this is cheap; :func:`load_season` still does the leak check."""
+    """The seasons a rewind can be asked for, oldest first: those whose draft-position pack
+    is in place. Sleeper's projections and stats are not waited for: the first rewind reads
+    them (:func:`ensure_season`), and the page asks for none while this is empty. Nothing is
+    read here, so this is cheap; :func:`load_season` still does the leak check."""
     if root is None:
         return []
-    ready = []
-    for season in sorted(CLEAN_SEASONS):
-        folder = season_dir(root, season)
-        if all(
-            path.is_file()
-            for path in (folder / PACK / BOOK, folder / "projections.json", folder / "stats.json")
-        ):
-            ready.append(season)
-    return ready
+    return [s for s in sorted(CLEAN_SEASONS) if (season_dir(root, s) / PACK / BOOK).is_file()]
 
 
 def load_season(root: Path, season: str) -> SeasonData:

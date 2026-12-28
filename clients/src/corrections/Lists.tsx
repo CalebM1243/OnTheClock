@@ -21,8 +21,13 @@ export function Players({
           <li key={player.playerId} class="ot-taps">
             <Tap player={player} />
             <span class="osc-who">
-              <strong>{player.name}</strong>
-              <small>{[player.position, player.team].filter(Boolean).join(" · ")}</small>
+              <strong class="ot-keep">{player.name}</strong>
+              <small>
+                <span class="op-pos" data-pos={player.position}>
+                  {player.position}
+                </span>{" "}
+                {player.team}
+              </small>
               {statLines(player).map((line) => (
                 <span key={line} class="osc-stat">
                   {line}

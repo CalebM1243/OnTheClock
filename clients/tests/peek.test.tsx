@@ -276,6 +276,9 @@ describe("See your league", () => {
     fireEvent.click(screen.getByRole("button", { name: words.PEEK_SAMPLE }));
     expect(await screen.findByText(words.PEEK_SAMPLE_NOTE)).toBeTruthy();
     expect(screen.getByText("6th of 12")).toBeTruthy();
+    // The sample card goes on to the whole app on a made-up league (#2533).
+    const walk = screen.getByRole("link", { name: words.WALK_SAMPLE });
+    expect(walk.getAttribute("href")).toBe("sample/");
     expect(screen.getByText(/Your schedule cost you about 2\.4 wins\./)).toBeTruthy();
     expect(made.asked).toEqual([]);
     // The sample's own button goes once it is showing; a real name replaces the sample.
@@ -283,6 +286,7 @@ describe("See your league", () => {
     ask("me_myself");
     expect(await screen.findByText("2nd of 4")).toBeTruthy();
     expect(screen.queryByText(words.PEEK_SAMPLE_NOTE)).toBeNull();
+    expect(screen.queryByRole("link", { name: words.WALK_SAMPLE })).toBeNull();
   });
 
   it("shows the league of a name handed over in the address at once", async () => {

@@ -13,6 +13,7 @@
     "phone": false,
     "a11y": false
   },
+  "sharePicture": "share-host.png",
   "everything": {
     "group": "Getting ready to draft",
     "line": "Can we draft around the TV?"

@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { OpponentRow, OpponentsView } from "../core/view";
+import { Notes } from "./common";
 import { LikelyChips } from "./words";
 
 /** From these widths there is room for the team, and then for the other teams too. */
@@ -37,10 +38,24 @@ export function useRails(wanted: boolean): Rails {
   return wanted ? rails : "none";
 }
 
-/** "3 teams pick before your next turn"; before the draft, "3 teams pick before you". */
-export function beforeYou(teams: number, notStarted = false): string {
-  const when = notStarted ? "before you" : "before your next turn";
+/** "3 teams pick before your next turn"; before the draft, "3 teams pick before you";
+ * on the first of two turns in a row, "3 teams pick after your two picks". */
+export function beforeYou(teams: number, notStarted = false, twice = false): string {
+  let when = notStarted ? "before you" : "before your next turn";
+  if (twice) when = "after your two picks";
   return teams === 1 ? `1 team picks ${when}` : `${teams} teams pick ${when}`;
+}
+
+/** The divider before the teams that pick later still. */
+export function laterTeams(opponents: OpponentsView): string {
+  return opponents.onMyTurn === "twice" ? "After that" : "After your next turn";
+}
+
+/** On the person's turn, what the likely picks suppose. */
+export function AsIf({ opponents }: { readonly opponents: OpponentsView }) {
+  return opponents.onMyTurn === undefined ? null : (
+    <Notes notes={["Counted as if you take nobody they want."]} />
+  );
 }
 
 function Team({
@@ -63,7 +78,13 @@ function Team({
         {row.onTheClock ? <b>On the clock</b> : null}
         {row.budget ?? (/\d/.test(row.roster) ? `Has ${row.roster}` : row.roster)}
       </span>
-      <LikelyChips likely={(picks[0]?.likely ?? row.likely).slice(0, 2)} />
+      {picks.length === 0 ? <LikelyChips likely={row.likely.slice(0, 2)} /> : null}
+      {picks.map((pick) => (
+        <div key={pick.pickNo}>
+          {picks.length > 1 ? <span class="otc-turn-sub num">At {pick.pick}</span> : null}
+          <LikelyChips likely={pick.likely.slice(0, 2)} />
+        </div>
+      ))}
     </li>
   );
 }
@@ -78,7 +99,10 @@ export function TurnRail({ opponents }: { readonly opponents: OpponentsView }): 
     <aside class="otc-rail otc-rail-turns" aria-label="Other teams" tabIndex={0}>
       {before.length > 0 ? (
         <>
-          <p class="otc-rail-title">{beforeYou(before.length, opponents.notStarted)}</p>
+          <p class="otc-rail-title">
+            {beforeYou(before.length, opponents.notStarted, opponents.onMyTurn === "twice")}
+          </p>
+          <AsIf opponents={opponents} />
           <ol class="otc-turns">
             {before.map((row) => (
               <Team row={row} opponents={opponents} key={row.managerId} />
@@ -88,7 +112,7 @@ export function TurnRail({ opponents }: { readonly opponents: OpponentsView }): 
       ) : null}
       {after.length > 0 ? (
         <>
-          <p class="otc-rail-title">{auction ? "Other teams" : "After your next turn"}</p>
+          <p class="otc-rail-title">{auction ? "Other teams" : laterTeams(opponents)}</p>
           <ol class="otc-turns" data-after={String(!auction)}>
             {after.map((row) => (
               <Team row={row} opponents={opponents} key={row.managerId} />

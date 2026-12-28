@@ -30,11 +30,18 @@ export const ODDS_CSS = `
 .otl-picks-games svg { flex-shrink: 0; }
 .otl-picks-acts { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: 0 0 var(--ot-space-3); }
 .ots-frame .otl-picks-acts button { max-width: 100%; margin: 0; white-space: normal; }
-.otl-picks-table li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto auto; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; }
+.otl-picks-table li { display: grid; grid-template-columns: 1.6rem auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; }
 .otl-picks-table li[data-cut] { border-bottom: 2px solid var(--ot-text-2); }
-.otl-picks-table li[data-mine] .otl-team-name { color: var(--ot-accent-mark); }
+.otl-picks-table li[data-mine] .otl-team-name { color: var(--ot-accent-text); }
 .otl-picks-table .otl-team-sub { display: block; }
 .otl-picks-move { color: var(--ot-muted); font-size: var(--ot-text-sm); white-space: nowrap; }
+@media (max-width: 480px) {
+  /* A phone: the move and record go under the name, which keeps the row's width. */
+  .otl-picks-table li { grid-template-columns: 1.6rem auto minmax(0, 1fr) auto; row-gap: 0; }
+  .otl-picks-table .otl-team-words { grid-column: 3 / -1; }
+  .otl-picks-move { grid-column: 3; grid-row: 2; }
+  .otl-picks-table .otl-fig-num { grid-column: 4; grid-row: 2; }
+}
 .otl-legend { display: flex; flex-direction: column; }
 .ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: calc(100% + 2 * var(--ot-space-2)); min-height: 48px; padding: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-2)); box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }

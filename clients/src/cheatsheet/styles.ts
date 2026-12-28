@@ -81,6 +81,8 @@ export const CHEATSHEET_CSS = `
   .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 8px; border: 0; border-bottom: 1px solid #e6e1d8; font-size: calc(13 * var(--ot-u)); } .ots-frame .cs-windows thead th { background: #f4f0e8; }
   .cs-foot { font-size: calc(12 * var(--ot-u)); }
 }
+/* A name is a thing to tap: a full 24 px line of its own, so two lines' never overlap. */
+@media screen { .cs-sheet .ot-tapname { display: inline-block; min-width: 24px; padding: 0; line-height: 24px; } }
 @media screen and (max-width: 720px) { .cs-sheet { padding: var(--ot-space-4); } .cs-head p { flex: 1 0 100%; } .cs-head button { flex: 1 1 0; } .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 5px; } }
 /* The names of the positions, to jump by: a phone only. */
 .cs-jump { display: none; }
@@ -104,6 +106,26 @@ export const CHEATSHEET_CSS = `
   .cs-price { color: var(--ot-text) !important; }
   .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: var(--ot-text); border-bottom-color: var(--ot-line); }
   .ots-frame .cs-windows thead th { background: var(--ot-raised); }
+}
+.cs-mine { margin-bottom: 8px; break-inside: avoid; }
+.cs-mine h3 { margin: 0 0 2px; font-size: 13px; border-bottom: 1px solid #111; }
+.cs-mine ol { list-style: none; margin: 0; padding: 0; }
+.cs-mine[data-two] ol { columns: 2; column-gap: 20px; }
+.cs-mine li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; break-inside: avoid; }
+.cs-mine-n { min-width: 1.6em; text-align: right; font-weight: 700; }
+.cs-tick { align-self: center; box-sizing: border-box; width: .9em; height: .9em; border: 1px solid #111; }
+.cs-mine small { color: #444; }
+.cs-mine-note { font-style: italic; overflow-wrap: anywhere; }
+.cs-mine p { margin: 2px 0; }
+.cs-mine-switch { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; font-weight: 600; cursor: pointer; }
+.cs-mine-switch input { width: 20px; height: 20px; margin: 0; }
+@media screen { .cs-mine h3 { padding-bottom: 3px; border-bottom-width: 3px; font: 700 calc(20 * var(--ot-u))/1.1 var(--ot-font-head); } .cs-mine li { padding: 4px 0; } }
+@media screen and (max-width: 720px) {
+  .cs-mine h3 { border-bottom-color: var(--ot-text); }
+  .cs-mine[data-two] ol { columns: 1; }
+  .cs-mine small { color: var(--ot-muted); }
+  .cs-mine-note { flex-basis: 100%; padding-left: 2.8em; }
+  .cs-tick { border-color: var(--ot-text); }
 }
 .cs-money { break-inside: avoid; margin-top: 10px; }
 .cs-money h3 { margin: 0; font-size: 13px; border-bottom: 1px solid #111; }
@@ -129,11 +151,20 @@ export const CHEATSHEET_CSS = `
   body * { visibility: hidden; }
   .cs-sheet, .cs-sheet * { visibility: visible; }
   .cs-noprint { display: none !important; }
+  .cs-sheet .ot-tapname { padding: 0; color: inherit; text-decoration: none; }
   .cs-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; padding: 0; border-radius: 0; font-size: 8.5pt; line-height: 1.2; }
   .cs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }
   .ots-frame .cs-windows { font-size: 8.5pt; page-break-inside: avoid; }
   .cs-money ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
   .cs-money li small { min-width: 0; }
   .cs-tier b { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* A sheet with "My list" prints tighter, so up to 15 names add no page (#2538). */
+  .cs-sheet:has(.cs-mine) { line-height: 1.08; }
+  .cs-sheet:has(.cs-mine) .cs-tier { margin: 0; }
+  .ots-frame .cs-sheet:has(.cs-mine) .cs-windows th, .ots-frame .cs-sheet:has(.cs-mine) .cs-windows td { padding: 0 4px; font-size: 8pt; }
+  .cs-sheet:has(.cs-mine) :is(.cs-marks, .cs-mine) { margin-bottom: 3px; }
+  .cs-sheet:has(.cs-mine) .cs-foot { margin-top: 3px; }
+  .cs-mine li { padding: 0; font-size: 8pt; line-height: 1.08; }
+  .cs-tick { width: .8em; height: .8em; }
 }
 `;

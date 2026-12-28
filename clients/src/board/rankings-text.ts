@@ -70,17 +70,20 @@ function bare(cell: string): Omit<Ranked, "line"> {
   const take = (word: string): boolean => {
     if (POSITION.test(word)) position ??= positionOf(word);
     else if (TEAMS.has(word)) team ??= teamOf(word);
-    else return /^(\d+|bye|[-–|*])$/i.test(word);
+    else return /^(\$?\d+|bye:?|[-–|*])$/i.test(word);
     return true;
   };
   const words = cell
-    .replace(/^\s*\d+\s*[.):-]?\s+|^\s*\d+[.):]\s*/, "")
+    // "1.01" is a pick as drafts write it: round, then place in it.
+    .replace(/^\s*\d+\.\d+\s+|^\s*\d+\s*[.):-]?\s+|^\s*\d+[.):]\s*/, "")
     .replace(/[([]([^)\]]*)[)\]]/g, (_, inside: string) => {
       inside.split(/[\s,/|–-]+/).forEach(take);
       return " ";
     })
     .split(/\s+/)
     .filter((word) => word !== "");
+  // A position before the name ("RB1 Bijan Robinson"), then what follows it.
+  while (words.length > 1 && POSITION.test(words[0] as string)) take(words.shift() as string);
   // From the end, and never the last word: "SF" alone is a defense's name.
   while (words.length > 1 && take(words.at(-1) as string)) words.pop();
   return { name: words.join(" "), position, team };

@@ -1,16 +1,21 @@
 {
-  ". +boot-app": 840,
+  ". +boot-app": 850,
   ". +open": 480,
   ".": 460,
-  "board": 820,
+  "account": 450,
+  "cheatsheet+later": 700,
   "draft-order": 440,
   "dynasty": 800,
   "extension": 440,
+  "guillotine": 440,
   "handcuffs": 800,
-  "rewind": 800,
-  "roles": 800,
+  "league": 900,
+  "problem": 440,
+  "rankings+later": 700,
+  "rewind": 810,
   "schedule+later": 700,
-  "schedule": 800,
-  "stats": 440,
-  "sunday+later": 700
+  "schedule": 810,
+  "stats": 450,
+  "sunday+later": 700,
+  "team-names": 440
 }

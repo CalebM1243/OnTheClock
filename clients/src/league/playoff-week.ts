@@ -16,7 +16,7 @@ const ROUND_TITLES: Readonly<Partial<Record<string, string>>> = {
 };
 
 /** "Semifinal", "Title game", "Playoffs, round 1". */
-function roundTitle(round: string): string {
+export function roundTitle(round: string): string {
   return ROUND_TITLES[round] ?? `Playoffs, ${round}`;
 }
 

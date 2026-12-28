@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -13,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.client import DEFAULT_WEEKLY_PROJECTIONS_URL
+from ontheclock.api import rankings as rankings_api
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
@@ -177,6 +180,35 @@ def test_one_read_for_many_visitors_and_one_position_at_a_time(
     assert [p["name"] for p in again["players"]] == ["Quinn Alpha", "Quinn Bench"]
 
 
+async def test_a_kept_scoring_does_not_wait_while_others_are_worked_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[str] = []
+    slow = asyncio.Event()
+
+    async def make(request: Any, service: Any, scoring: str, premium: float, span: str) -> Any:
+        made.append(f"{scoring} {span}")
+        if scoring != "ppr":
+            await slow.wait()
+        return SimpleNamespace(at=time.monotonic(), scoring=scoring)
+
+    monkeypatch.setattr(rankings_api, "_made", make)
+    service: Any = None
+    request: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+
+    async def ask(scoring: Any, span: Any = "week") -> Any:
+        return await asyncio.wait_for(rankings_api._kept(request, service, scoring, 0.0, span), 5)
+
+    await ask("ppr")
+    others = [asyncio.create_task(ask(s)) for s in ("std", "std", "half")]
+    await asyncio.sleep(0)
+    assert (await asyncio.wait_for(ask("ppr"), 0.5)).scoring == "ppr"
+    assert (await asyncio.wait_for(ask("ppr", "rest"), 0.5)).scoring == "ppr"
+    slow.set()
+    assert [k.scoring for k in await asyncio.gather(*others)] == ["std", "std", "half"]
+    assert sorted(made) == ["half week", "ppr rest", "ppr week", "std week"]
+
+
 def test_a_tight_end_premium_counts(fake_sleeper: FakeSleeperAPI) -> None:
     install(fake_sleeper)
     end = row("t1", "Tom", "End", "TE", 8)
@@ -197,3 +229,30 @@ def test_out_of_season_it_says_when_it_opens_again(fake_sleeper: FakeSleeperAPI)
         found = api.get("/api/v1/rankings").json()
     assert found["players"] == []
     assert found["closed"].startswith("Rankings open again")
+
+
+def test_four_positions_at_once_are_the_single_lists(fake_sleeper: FakeSleeperAPI) -> None:
+    install(fake_sleeper)
+    with _api() as api:
+        four = api.get("/api/v1/rankings", params={"position": "four"}).json()["players"]
+        asked = _settled(fake_sleeper)
+        alone = [
+            p
+            for position in ("QB", "RB", "WR", "TE")
+            for p in api.get("/api/v1/rankings", params={"position": position}).json()["players"][
+                : rankings_api.FOUR_ROWS
+            ]
+        ]
+        assert len(fake_sleeper.router.calls) == asked
+    assert four == alone
+    assert [p["rank"] for p in four if p["position"] == "QB"] == [1, 2]
+
+
+def test_each_of_the_four_stops_at_its_most(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rankings_api, "FOUR_ROWS", 1)
+    install(fake_sleeper)
+    with _api() as api:
+        four = api.get("/api/v1/rankings", params={"position": "four"}).json()["players"]
+    assert [(p["position"], p["rank"]) for p in four][:3] == [("QB", 1), ("RB", 1), ("WR", 1)]

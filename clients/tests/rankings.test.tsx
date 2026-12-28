@@ -2,13 +2,16 @@
 /** The rankings page (issue #2196): signed out, the list, its picks and "Show more", a game
  * that is over, a closed season, and who has each player in the chosen league. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RankedPlayer, Rankings } from "../src/core/api.gen";
 import { rankingsPath } from "../src/rankings/load";
 import { RankingsApp, PAGE } from "../src/rankings/RankingsApp";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const player = (n: number, more: Partial<RankedPlayer> = {}): RankedPlayer => ({
   rank: n,
@@ -88,8 +91,12 @@ describe("the rankings page", () => {
     page(server(rankings({ players: [over] })));
     await screen.findByText("Test Player 1");
     expect(screen.getByRole("listitem").textContent).toContain("Final vs DEN, scored 12.3");
+    // On its own line, so every row puts it in the same place.
+    expect(document.querySelector(".otrk-game")?.textContent).toContain("Final vs DEN");
     expect(screen.getByRole("listitem").textContent).toContain("up 3");
     expect(screen.getByRole("listitem").dataset["state"]).toBe("over");
+    // Position in its color, then the club, as on every other page.
+    expect(document.querySelector(".op-meta .op-pos")?.getAttribute("data-pos")).toBeTruthy();
   });
 
   it("says how many weeks the rest of the season is", async () => {
@@ -118,5 +125,66 @@ describe("the rankings page", () => {
     expect(rankingsPath({ position: "TE", span: "week", scoring: "ppr", tePremium: "0.5" })).toBe(
       "/api/v1/rankings?scoring=ppr&te_premium=0.5&position=TE&span=week",
     );
+  });
+});
+
+/** A window of this width, which can be made narrow again. */
+function screenOf(wide: boolean) {
+  let matches = wide;
+  const heard = new Set<() => void>();
+  vi.stubGlobal("matchMedia", () => ({
+    get matches() {
+      return matches;
+    },
+    addEventListener: (_: string, call: () => void) => heard.add(call),
+    removeEventListener: (_: string, call: () => void) => heard.delete(call),
+  }));
+  return (next: boolean) => {
+    matches = next;
+    heard.forEach((call) => call());
+  };
+}
+
+const four = rankings({
+  players: ["QB", "RB", "WR", "TE"].map((position, i) =>
+    player(1, { playerId: `q${i}`, name: `Best ${position}`, position }),
+  ),
+});
+
+describe("four positions side by side", () => {
+  it("is where a wide screen starts, one column a position", async () => {
+    screenOf(true);
+    const asked: string[] = [];
+    page(server(four, asked));
+    await screen.findByText("Best QB");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("position=four&span=week");
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Quarterbacks",
+      "Running backs",
+      "Wide receivers",
+      "Tight ends",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "All running backs" }));
+    await waitFor(() => expect(asked.at(-1)).toContain("position=RB&"));
+  });
+
+  it("is not there on a narrow screen", async () => {
+    screenOf(false);
+    const asked: string[] = [];
+    page(server(rankings(), asked));
+    await screen.findByText("Test Player 1");
+    expect(screen.queryByRole("button", { name: "All" })).toBeNull();
+    expect(asked[0]).toContain("position=FLEX&");
+  });
+
+  it("goes back to the narrow start when the window is made narrower", async () => {
+    const resize = screenOf(true);
+    const asked: string[] = [];
+    page(server(four, asked));
+    await screen.findByText("Best QB");
+    resize(false);
+    await waitFor(() => expect(asked.at(-1)).toContain("position=FLEX&"));
+    expect(screen.queryByRole("button", { name: "All" })).toBeNull();
   });
 });

@@ -30,8 +30,10 @@ import {
     transactionsCard,
     waiverAdvice,
     weekStory,
+    weekPreview,
     nflGames,
     allowedByDefense,
+    whoIsHurt,
     nflBox,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
@@ -85,8 +87,10 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                 return json(route, freePlayers(url.searchParams.get("position")));
             if (path.endsWith("/weeks-ahead")) return json(route, weeksAhead(extremes));
             if (path.endsWith("/story")) return json(route, weekStory(extremes));
+            if (path.endsWith("/preview")) return json(route, weekPreview());
             if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/hurt")) return json(route, whoIsHurt(extremes));
             if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));

@@ -286,6 +286,289 @@
     "title": "Advice",
     "type": "object"
    },
+   "AdviceManOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "AdviceManOut",
+    "type": "object"
+   },
+   "AdviceRecordOut": {
+    "additionalProperties": false,
+    "properties": {
+     "missing": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Missing",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "total": {
+      "$ref": "#/components/schemas/AdviceTotalOut"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/AdviceWeekOut"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "weeks",
+     "missing",
+     "total"
+    ],
+    "title": "AdviceRecordOut",
+    "type": "object"
+   },
+   "AdviceSwapOut": {
+    "additionalProperties": false,
+    "properties": {
+     "difference": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Difference"
+     },
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "made": {
+      "title": "Made",
+      "type": "boolean"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "sit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AdviceManOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sitPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sitpoints"
+     },
+     "start": {
+      "$ref": "#/components/schemas/AdviceManOut"
+     },
+     "startPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Startpoints"
+     },
+     "verdict": {
+      "enum": [
+       "right",
+       "wrong",
+       "level",
+       "unknown"
+      ],
+      "title": "Verdict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "sit",
+     "expected",
+     "out",
+     "made",
+     "startPoints",
+     "sitPoints",
+     "difference",
+     "verdict"
+    ],
+    "title": "AdviceSwapOut",
+    "type": "object"
+   },
+   "AdviceTotalOut": {
+    "additionalProperties": false,
+    "properties": {
+     "advised": {
+      "title": "Advised",
+      "type": "integer"
+     },
+     "level": {
+      "title": "Level",
+      "type": "integer"
+     },
+     "made": {
+      "title": "Made",
+      "type": "integer"
+     },
+     "outPoints": {
+      "title": "Outpoints",
+      "type": "number"
+     },
+     "outReplaced": {
+      "title": "Outreplaced",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "right": {
+      "title": "Right",
+      "type": "integer"
+     },
+     "unknown": {
+      "title": "Unknown",
+      "type": "integer"
+     },
+     "wrong": {
+      "title": "Wrong",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "advised",
+     "right",
+     "wrong",
+     "level",
+     "unknown",
+     "made",
+     "points",
+     "outReplaced",
+     "outPoints"
+    ],
+    "title": "AdviceTotalOut",
+    "type": "object"
+   },
+   "AdviceWeekOut": {
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "graded",
+       "waiting",
+       "unread"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "swaps": {
+      "items": {
+       "$ref": "#/components/schemas/AdviceSwapOut"
+      },
+      "title": "Swaps",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "state",
+     "swaps"
+    ],
+    "title": "AdviceWeekOut",
+    "type": "object"
+   },
+   "AheadFact": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "kind": {
+      "const": "ahead",
+      "default": "ahead",
+      "title": "Kind",
+      "type": "string"
+     },
+     "of": {
+      "title": "Of",
+      "type": "integer"
+     },
+     "way": {
+      "enum": [
+       "most",
+       "fewest"
+      ],
+      "title": "Way",
+      "type": "string"
+     }
+    },
+    "required": [
+     "way",
+     "count",
+     "of"
+    ],
+    "title": "AheadFact",
+    "type": "object"
+   },
    "AheadSeat": {
     "additionalProperties": false,
     "properties": {
@@ -376,6 +659,12 @@
       "title": "Allrecap",
       "type": "boolean"
      },
+     "allScores": {
+      "default": false,
+      "title": "Allscores",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "allStatus": {
       "default": false,
       "title": "Allstatus",
@@ -435,6 +724,18 @@
        }
       ],
       "title": "Reason"
+     },
+     "scoreTens": {
+      "default": false,
+      "title": "Scoretens",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "scoreTheirs": {
+      "default": false,
+      "title": "Scoretheirs",
+      "type": "boolean",
+      "x-omitted": true
      }
     },
     "required": [
@@ -2544,6 +2845,11 @@
       ],
       "title": "Name"
      },
+     "older": {
+      "default": 0,
+      "title": "Older",
+      "type": "integer"
+     },
      "read": {
       "default": 0,
       "title": "Read",
@@ -3303,6 +3609,131 @@
      "weeks"
     ],
     "title": "ClubSeasonOut",
+    "type": "object"
+   },
+   "ClubStandingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "conference": {
+      "enum": [
+       "AFC",
+       "NFC"
+      ],
+      "title": "Conference",
+      "type": "string"
+     },
+     "conferenceLevel": {
+      "title": "Conferencelevel",
+      "type": "boolean"
+     },
+     "conferencePlace": {
+      "title": "Conferenceplace",
+      "type": "integer"
+     },
+     "division": {
+      "enum": [
+       "East",
+       "North",
+       "South",
+       "West"
+      ],
+      "title": "Division",
+      "type": "string"
+     },
+     "home": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "inConference": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "inDivision": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "last": {
+      "items": {
+       "enum": [
+        "W",
+        "L",
+        "T"
+       ],
+       "type": "string"
+      },
+      "title": "Last",
+      "type": "array"
+     },
+     "level": {
+      "title": "Level",
+      "type": "boolean"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextGameOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playing": {
+      "title": "Playing",
+      "type": "boolean"
+     },
+     "pointsAgainst": {
+      "title": "Pointsagainst",
+      "type": "integer"
+     },
+     "pointsFor": {
+      "title": "Pointsfor",
+      "type": "integer"
+     },
+     "record": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "run": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Run"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "conference",
+     "division",
+     "record",
+     "home",
+     "away",
+     "inDivision",
+     "inConference",
+     "pointsFor",
+     "pointsAgainst",
+     "last",
+     "run",
+     "playing",
+     "next",
+     "place",
+     "level",
+     "conferencePlace",
+     "conferenceLevel"
+    ],
+    "title": "ClubStandingOut",
     "type": "object"
    },
    "ComingGameOut": {
@@ -5540,6 +5971,59 @@
     "title": "EndedByHand",
     "type": "object"
    },
+   "EspnCareer": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/EspnCareerLeague"
+      },
+      "title": "Leagues",
+      "type": "array"
+     }
+    },
+    "title": "EspnCareer",
+    "type": "object"
+   },
+   "EspnCareerLeague": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "leftOut": {
+      "title": "Leftout",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "seasons": {
+      "items": {
+       "$ref": "#/components/schemas/EspnSeason"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "leftOut",
+     "seasons"
+    ],
+    "title": "EspnCareerLeague",
+    "type": "object"
+   },
    "EspnHindsightOut": {
     "additionalProperties": false,
     "properties": {
@@ -5873,6 +6357,13 @@
       ],
       "title": "Tepremium"
      },
+     "teamNames": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "array"
+     },
      "teams": {
       "title": "Teams",
       "type": "integer"
@@ -6013,6 +6504,56 @@
     "title": "EspnRewindOut",
     "type": "object"
    },
+   "EspnSeason": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "pointsPerGame": {
+      "title": "Pointspergame",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "wins",
+     "losses",
+     "ties",
+     "pointsPerGame",
+     "games"
+    ],
+    "title": "EspnSeason",
+    "type": "object"
+   },
    "EveryoneOut": {
     "additionalProperties": false,
     "properties": {
@@ -6079,6 +6620,12 @@
       },
       "title": "Teams",
       "type": "array"
+     },
+     "unmatched": {
+      "default": 0,
+      "title": "Unmatched",
+      "type": "integer",
+      "x-omitted": true
      }
     },
     "required": [
@@ -6180,6 +6727,61 @@
      "taken"
     ],
     "title": "FeedTaken",
+    "type": "object"
+   },
+   "FirstPick": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "pickNo",
+     "round",
+     "playerId",
+     "name"
+    ],
+    "title": "FirstPick",
     "type": "object"
    },
    "FirstRoundsOut": {
@@ -7968,6 +8570,182 @@
     "title": "ImportedLeagueOut",
     "type": "object"
    },
+   "InjuredPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "title": "Injury",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "practice": {
+      "items": {
+       "enum": [
+        "full",
+        "limited",
+        "none",
+        "resting",
+        "unknown",
+        "later"
+       ],
+       "type": "string"
+      },
+      "title": "Practice",
+      "type": "array"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     },
+     "tag": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tag"
+     },
+     "tagAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tagat"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "team",
+     "position",
+     "injury",
+     "practice",
+     "status",
+     "tag",
+     "tagAt"
+    ],
+    "title": "InjuredPlayer",
+    "type": "object"
+   },
+   "Injuries": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/InjuryGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "published": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Published"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "published",
+     "games"
+    ],
+    "title": "Injuries",
+    "type": "object"
+   },
+   "InjuryGame": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "days": {
+      "items": {
+       "format": "date",
+       "type": "string"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/InjuredPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "kickoff",
+     "days",
+     "players"
+    ],
+    "title": "InjuryGame",
+    "type": "object"
+   },
    "Interval": {
     "additionalProperties": false,
     "description": "A measured value with its 95% interval.",
@@ -8582,7 +9360,8 @@
        "kickoff",
        "waivers",
        "recap",
-       "status"
+       "status",
+       "scores"
       ],
       "title": "Kind",
       "type": "string"
@@ -9354,6 +10133,14 @@
        "type": "string"
       },
       "title": "Nopattern",
+      "type": "array"
+     },
+     "pastFirsts": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/FirstPick"
+      },
+      "title": "Pastfirsts",
       "type": "array"
      },
      "seasons": {
@@ -11085,6 +11872,34 @@
      "mine": {
       "$ref": "#/components/schemas/MatchupSideOut"
      },
+     "moments": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MomentOut"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Moments",
+      "x-omitted": true
+     },
+     "momentsSince": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Momentssince",
+      "x-omitted": true
+     },
      "seats": {
       "items": {
        "$ref": "#/components/schemas/MatchupSeatOut"
@@ -11221,7 +12036,9 @@
        "draft",
        "deadline",
        "recap",
-       "status"
+       "status",
+       "final",
+       "touchdown"
       ],
       "title": "Kind",
       "type": "string"
@@ -11277,6 +12094,45 @@
      "messages"
     ],
     "title": "MessagesOut",
+    "type": "object"
+   },
+   "MomentOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "side": {
+      "enum": [
+       "mine",
+       "theirs"
+      ],
+      "title": "Side",
+      "type": "string"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "playerId",
+     "side",
+     "words",
+     "points"
+    ],
+    "title": "MomentOut",
     "type": "object"
    },
    "MyFeed": {
@@ -11491,6 +12347,43 @@
      "games"
     ],
     "title": "NewTeamOut",
+    "type": "object"
+   },
+   "NextGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "opponent",
+     "home",
+     "kickoff"
+    ],
+    "title": "NextGameOut",
     "type": "object"
    },
    "NflBoxOut": {
@@ -11789,6 +12682,63 @@
     "title": "NflGamesOut",
     "type": "object"
    },
+   "NflPlayoffsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "current": {
+      "title": "Current",
+      "type": "integer"
+     },
+     "rounds": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffRoundOut"
+      },
+      "title": "Rounds",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "waiting",
+       "open",
+       "over"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "weekOff": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Weekoff",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "status",
+     "champion",
+     "weekOff",
+     "rounds",
+     "current"
+    ],
+    "title": "NflPlayoffsOut",
+    "type": "object"
+   },
    "NflRolesOut": {
     "additionalProperties": false,
     "properties": {
@@ -11868,6 +12818,38 @@
      "clubs"
     ],
     "title": "NflScheduleOut",
+    "type": "object"
+   },
+   "NflStandingsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "behind": {
+      "title": "Behind",
+      "type": "boolean"
+     },
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/ClubStandingOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "final": {
+      "title": "Final",
+      "type": "boolean"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "final",
+     "behind",
+     "clubs"
+    ],
+    "title": "NflStandingsOut",
     "type": "object"
    },
    "NflTeamOut": {
@@ -13165,6 +14147,139 @@
     "title": "PicksOut",
     "type": "object"
    },
+   "PickupGradedOut": {
+    "additionalProperties": false,
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/AdviceManOut"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "By"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AdviceManOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "lost": {
+      "title": "Lost",
+      "type": "boolean"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "add",
+     "drop",
+     "points",
+     "weeks",
+     "by",
+     "lost"
+    ],
+    "title": "PickupGradedOut",
+    "type": "object"
+   },
+   "PickupRecordOut": {
+    "additionalProperties": false,
+    "properties": {
+     "pickups": {
+      "items": {
+       "$ref": "#/components/schemas/PickupGradedOut"
+      },
+      "title": "Pickups",
+      "type": "array"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "boolean"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "total": {
+      "$ref": "#/components/schemas/PickupTotalOut"
+     }
+    },
+    "required": [
+     "season",
+     "scored",
+     "pickups",
+     "total"
+    ],
+    "title": "PickupRecordOut",
+    "type": "object"
+   },
+   "PickupTotalOut": {
+    "additionalProperties": false,
+    "properties": {
+     "advised": {
+      "title": "Advised",
+      "type": "integer"
+     },
+     "allPoints": {
+      "title": "Allpoints",
+      "type": "number"
+     },
+     "lost": {
+      "title": "Lost",
+      "type": "integer"
+     },
+     "made": {
+      "title": "Made",
+      "type": "integer"
+     },
+     "madePoints": {
+      "title": "Madepoints",
+      "type": "number"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "advised",
+     "made",
+     "madePoints",
+     "scored",
+     "allPoints",
+     "lost"
+    ],
+    "title": "PickupTotalOut",
+    "type": "object"
+   },
    "Platform": {
     "enum": [
      "sleeper",
@@ -13427,6 +14542,18 @@
      "more": {
       "title": "More",
       "type": "boolean"
+     },
+     "over": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Over",
+      "x-omitted": true
      },
      "page": {
       "title": "Page",
@@ -14212,6 +15339,18 @@
       "title": "Games",
       "type": "array"
      },
+     "injuryPart": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injurypart",
+      "x-omitted": true
+     },
      "latest": {
       "anyOf": [
        {
@@ -14303,6 +15442,31 @@
         "type": "null"
        }
       ]
+     },
+     "standsOut": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/TouchdownsFact"
+          },
+          {
+           "$ref": "#/components/schemas/RoleFact"
+          },
+          {
+           "$ref": "#/components/schemas/AheadFact"
+          }
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standsout",
+      "x-omitted": true
      },
      "started": {
       "anyOf": [
@@ -14425,6 +15589,184 @@
     "title": "PlayerWho",
     "type": "object"
    },
+   "PlayoffGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "awayScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayscore"
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Channel"
+     },
+     "conference": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conference"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "homeScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homescore"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffStarOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "state": {
+      "enum": [
+       "before",
+       "on",
+       "over",
+       "postponed",
+       "canceled"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "time": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time"
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "conference",
+     "kickoff",
+     "state",
+     "channel",
+     "awayScore",
+     "homeScore",
+     "time",
+     "winner",
+     "players"
+    ],
+    "title": "PlayoffGameOut",
+    "type": "object"
+   },
+   "PlayoffMineOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Leagues",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "position",
+     "team",
+     "leagues"
+    ],
+    "title": "PlayoffMineOut",
+    "type": "object"
+   },
+   "PlayoffMyPlayersOut": {
+    "additionalProperties": false,
+    "properties": {
+     "failed": {
+      "title": "Failed",
+      "type": "boolean"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffMineOut"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players",
+     "failed"
+    ],
+    "title": "PlayoffMyPlayersOut",
+    "type": "object"
+   },
    "PlayoffOdds": {
     "additionalProperties": false,
     "properties": {
@@ -14532,6 +15874,119 @@
     "title": "PlayoffOdds",
     "type": "object"
    },
+   "PlayoffPoolOut": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/PoolClubOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PoolPlayerOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "waiting",
+       "open",
+       "over"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "status",
+     "champion",
+     "clubs",
+     "players"
+    ],
+    "title": "PlayoffPoolOut",
+    "type": "object"
+   },
+   "PlayoffRoundOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/PlayoffGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "toBeDecided": {
+      "title": "Tobedecided",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "games",
+     "toBeDecided"
+    ],
+    "title": "PlayoffRoundOut",
+    "type": "object"
+   },
+   "PlayoffStarOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points"
+    ],
+    "title": "PlayoffStarOut",
+    "type": "object"
+   },
    "PointsFrom": {
     "additionalProperties": false,
     "properties": {
@@ -14588,6 +16043,131 @@
      "points"
     ],
     "title": "PointsPart",
+    "type": "object"
+   },
+   "PoolClubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "title": "Champion",
+      "type": "number"
+     },
+     "conference": {
+      "title": "Conference",
+      "type": "string"
+     },
+     "conferenceFinal": {
+      "title": "Conferencefinal",
+      "type": "number"
+     },
+     "divisional": {
+      "title": "Divisional",
+      "type": "number"
+     },
+     "gamesLeft": {
+      "title": "Gamesleft",
+      "type": "number"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "seed": {
+      "title": "Seed",
+      "type": "integer"
+     },
+     "superBowl": {
+      "title": "Superbowl",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "conference",
+     "seed",
+     "out",
+     "gamesLeft",
+     "divisional",
+     "conferenceFinal",
+     "superBowl",
+     "champion"
+    ],
+    "title": "PoolClubOut",
+    "type": "object"
+   },
+   "PoolPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "final": {
+      "title": "Final",
+      "type": "number"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "gamesLeft": {
+      "title": "Gamesleft",
+      "type": "number"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "perGame": {
+      "title": "Pergame",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "perGame",
+     "games",
+     "gamesLeft",
+     "expected",
+     "injury",
+     "final",
+     "out"
+    ],
+    "title": "PoolPlayerOut",
     "type": "object"
    },
    "Position": {
@@ -15261,6 +16841,168 @@
     ],
     "title": "Presence",
     "type": "string"
+   },
+   "PreviewGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "kickoff"
+    ],
+    "title": "PreviewGameOut",
+    "type": "object"
+   },
+   "PreviewOut": {
+    "additionalProperties": false,
+    "properties": {
+     "first": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PreviewGameOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "last": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PreviewGameOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "late": {
+      "title": "Late",
+      "type": "boolean"
+     },
+     "madeAt": {
+      "format": "date-time",
+      "title": "Madeat",
+      "type": "string"
+     },
+     "me": {
+      "title": "Me",
+      "type": "string"
+     },
+     "others": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Others",
+      "type": "array"
+     },
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PreviewPositionOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "sentences": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Sentences",
+      "type": "array"
+     },
+     "started": {
+      "title": "Started",
+      "type": "boolean"
+     },
+     "state": {
+      "enum": [
+       "preview",
+       "over",
+       "none"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "swapOpen": {
+      "title": "Swapopen",
+      "type": "boolean"
+     },
+     "them": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Them"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "state",
+     "me",
+     "them",
+     "headline",
+     "sentences",
+     "positions",
+     "others",
+     "first",
+     "last",
+     "madeAt",
+     "started",
+     "late",
+     "swapOpen"
+    ],
+    "title": "PreviewOut",
+    "type": "object"
+   },
+   "PreviewPositionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "mine": {
+      "title": "Mine",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "theirs": {
+      "title": "Theirs",
+      "type": "number"
+     }
+    },
+    "required": [
+     "position",
+     "mine",
+     "theirs"
+    ],
+    "title": "PreviewPositionOut",
+    "type": "object"
    },
    "ProblemIn": {
     "additionalProperties": false,
@@ -16785,6 +18527,102 @@
     "title": "Role",
     "type": "string"
    },
+   "RoleFact": {
+    "additionalProperties": false,
+    "properties": {
+     "carriesBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriesbefore"
+     },
+     "carriesNow": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriesnow"
+     },
+     "kind": {
+      "const": "role",
+      "default": "role",
+      "title": "Kind",
+      "type": "string"
+     },
+     "snapsBefore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapsbefore"
+     },
+     "snapsNow": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapsnow"
+     },
+     "targetsBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targetsbefore"
+     },
+     "targetsNow": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targetsnow"
+     },
+     "way": {
+      "enum": [
+       "up",
+       "down"
+      ],
+      "title": "Way",
+      "type": "string"
+     }
+    },
+    "required": [
+     "way",
+     "snapsBefore",
+     "snapsNow",
+     "targetsBefore",
+     "targetsNow",
+     "carriesBefore",
+     "carriesNow"
+    ],
+    "title": "RoleFact",
+    "type": "object"
+   },
    "RoleOut": {
     "additionalProperties": false,
     "properties": {
@@ -17496,6 +19334,44 @@
      "speed"
     ],
     "title": "Scoreboard",
+    "type": "object"
+   },
+   "ScoresIn": {
+    "additionalProperties": false,
+    "properties": {
+     "tens": {
+      "title": "Tens",
+      "type": "boolean"
+     },
+     "theirs": {
+      "title": "Theirs",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "theirs",
+     "tens"
+    ],
+    "title": "ScoresIn",
+    "type": "object"
+   },
+   "ScoresOut": {
+    "additionalProperties": false,
+    "properties": {
+     "scoreTens": {
+      "title": "Scoretens",
+      "type": "boolean"
+     },
+     "scoreTheirs": {
+      "title": "Scoretheirs",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "scoreTheirs",
+     "scoreTens"
+    ],
+    "title": "ScoresOut",
     "type": "object"
    },
    "ScoringSettings": {
@@ -19625,6 +21501,35 @@
     "title": "SpotsIn",
     "type": "object"
    },
+   "StandingRecordOut": {
+    "additionalProperties": false,
+    "properties": {
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "percent": {
+      "title": "Percent",
+      "type": "number"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "wins",
+     "losses",
+     "ties",
+     "percent"
+    ],
+    "title": "StandingRecordOut",
+    "type": "object"
+   },
    "StartOut": {
     "additionalProperties": false,
     "description": "A player whose starts change with the trade.",
@@ -20040,6 +21945,25 @@
         "type": "null"
        }
       ]
+     },
+     "titleRace": {
+      "anyOf": [
+       {
+        "enum": [
+         "final",
+         "semifinal",
+         "quarterfinal",
+         "round",
+         "out"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titlerace",
+      "x-omitted": true
      },
      "totalFirst": {
       "anyOf": [
@@ -21827,6 +23751,36 @@
     "title": "TouchdownLuckOut",
     "type": "object"
    },
+   "TouchdownsFact": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "kind": {
+      "const": "touchdowns",
+      "default": "touchdowns",
+      "title": "Kind",
+      "type": "string"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "integer"
+     },
+     "thrown": {
+      "title": "Thrown",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "scored",
+     "expected",
+     "thrown"
+    ],
+    "title": "TouchdownsFact",
+    "type": "object"
+   },
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
@@ -22270,6 +24224,18 @@
       "type": "array",
       "x-omitted": true
      },
+     "over": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Over",
+      "x-omitted": true
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -22354,6 +24320,18 @@
      "rosPoints": {
       "title": "Rospoints",
       "type": "number"
+     },
+     "seasonPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seasonpoints",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [
@@ -24102,6 +26080,12 @@
       "title": "Recap",
       "type": "boolean"
      },
+     "scores": {
+      "default": false,
+      "title": "Scores",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "status": {
       "default": false,
       "title": "Status",
@@ -24401,6 +26385,17 @@
        }
       ],
       "title": "Teamsleft"
+     },
+     "titleWinner": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StoryChopTeamOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "week": {
       "title": "Week",
@@ -25861,6 +27856,47 @@
     ]
    }
   },
+  "/api/v1/alerts/scores": {
+   "post": {
+    "operationId": "score_choices_api_v1_alerts_scores_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScoresIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScoresOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Score Choices",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
   "/api/v1/alerts/test": {
    "post": {
     "operationId": "send_test_api_v1_alerts_test_post",
@@ -26636,6 +28672,28 @@
     ]
    }
   },
+  "/api/v1/espn/career": {
+   "get": {
+    "description": "Your seasons in the ESPN leagues whose games are saved for your account. Nothing\nis asked of ESPN, and nobody else's saved copy is read.",
+    "operationId": "espn_career_api_v1_espn_career_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EspnCareer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Career",
+    "tags": [
+     "career"
+    ]
+   }
+  },
   "/api/v1/espn/feeds": {
    "post": {
     "description": "Start following an ESPN draft for the extension in its draft room.",
@@ -26993,6 +29051,49 @@
     "summary": "Espn Activity",
     "tags": [
      "transactions"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/advice-record": {
+   "get": {
+    "operationId": "espn_advice_record_api_v1_espn_leagues__league_id__advice_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdviceRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Advice Record",
+    "tags": [
+     "advice record"
     ]
    }
   },
@@ -27533,6 +29634,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/pickup-record": {
+   "get": {
+    "operationId": "espn_pickup_record_api_v1_espn_leagues__league_id__pickup_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickupRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Pickup Record",
+    "tags": [
+     "pickup record"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/player": {
    "get": {
     "description": "As :func:`sleeper_player`, for a league the extension read on ESPN.",
@@ -27752,7 +29896,7 @@
   },
   "/api/v1/espn/leagues/{league_id}/players/{player_id}": {
    "get": {
-    "description": "As :func:`sleeper_player_view`, for a league the extension read on ESPN.",
+    "description": "As :func:`sleeper_player_view`, for a league the extension read on ESPN.\n``from=sleeper``: ``player_id`` is Sleeper's id, from a page that has no ESPN one.",
     "operationId": "espn_player_view_api_v1_espn_leagues__league_id__players__player_id__get",
     "parameters": [
      {
@@ -27772,6 +29916,20 @@
       "schema": {
        "pattern": "^-?[A-Za-z0-9]{1,20}$",
        "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "from",
+      "required": false,
+      "schema": {
+       "default": "espn",
+       "enum": [
+        "espn",
+        "sleeper"
+       ],
+       "title": "From",
        "type": "string"
       }
      }
@@ -28069,6 +30227,49 @@
     "summary": "Espn Practice Snapshot",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/preview": {
+   "get": {
+    "operationId": "espn_preview_api_v1_espn_leagues__league_id__preview_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Preview",
+    "tags": [
+     "lineup"
     ]
    }
   },
@@ -28867,6 +31068,7 @@
   },
   "/api/v1/espn/leagues/{league_id}/trade-league": {
    "get": {
+    "description": "``rosters``: the asker only wants who is on which team, so a finished season's\nteams are given too.",
     "operationId": "espn_trade_league_api_v1_espn_leagues__league_id__trade_league_get",
     "parameters": [
      {
@@ -28877,6 +31079,16 @@
        "pattern": "^\\d{1,12}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "rosters",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Rosters",
+       "type": "boolean"
       }
      }
     ],
@@ -29374,6 +31586,28 @@
     ]
    }
   },
+  "/api/v1/injuries": {
+   "get": {
+    "description": "The week's injury report by game.",
+    "operationId": "injuries_api_v1_injuries_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Injuries"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Injuries",
+    "tags": [
+     "players"
+    ]
+   }
+  },
   "/api/v1/keepers": {
    "post": {
     "description": "Which of these players to keep: each one's surplus (what he brings over the pick\nor the money he costs) and the best set together. Snake players cost a round,\nauction players a price.",
@@ -29411,6 +31645,80 @@
      }
     },
     "summary": "Keeper Plan",
+    "tags": [
+     "keepers"
+    ]
+   }
+  },
+  "/api/v1/keepers/espn/{league_id}/everyone": {
+   "get": {
+    "description": "The same for an ESPN keeper league, from what the extension sent: the rosters of its\nlast read and the costs from the last finished draft. Nothing is kept.",
+    "operationId": "espn_everyone_keeps_api_v1_keepers_espn__league_id__everyone_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "roundsEarlier",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 5,
+       "minimum": 0,
+       "title": "Roundsearlier",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxKeepers",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 6,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Maxkeepers"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EveryoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Everyone Keeps",
     "tags": [
      "keepers"
     ]
@@ -29828,6 +32136,105 @@
     ]
    }
   },
+  "/api/v1/nfl/playoffs": {
+   "get": {
+    "operationId": "nfl_playoffs_route_api_v1_nfl_playoffs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflPlayoffsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Nfl Playoffs Route",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/playoffs/mine": {
+   "get": {
+    "description": "The players on the caller's own rosters, from the leagues this browser follows.",
+    "operationId": "nfl_playoffs_mine_api_v1_nfl_playoffs_mine_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "username",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Username"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffMyPlayersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Nfl Playoffs Mine",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/nfl/roles": {
    "get": {
     "description": "Whose snaps, targets and carries changed most in his last two games.",
@@ -29919,6 +32326,27 @@
      }
     },
     "summary": "Nfl Schedule",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/standings": {
+   "get": {
+    "operationId": "nfl_standings_api_v1_nfl_standings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflStandingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Standings",
     "tags": [
      "nfl"
     ]
@@ -30144,6 +32572,65 @@
     ]
    }
   },
+  "/api/v1/players/{player_id}": {
+   "get": {
+    "description": "What he has done this season, in usual scoring, and his next game.",
+    "operationId": "plain_player_view_api_v1_players__player_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Plain Player View",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/players/{player_id}/seasons": {
    "get": {
     "description": "In standard scoring with these settings, for a page with no league.",
@@ -30226,6 +32713,54 @@
     "summary": "Player Seasons",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/playoff-pool": {
+   "get": {
+    "operationId": "playoff_pool_route_api_v1_playoff_pool_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffPoolOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Playoff Pool Route",
+    "tags": [
+     "nfl"
     ]
    }
   },
@@ -30923,7 +33458,8 @@
         "TE",
         "FLEX",
         "K",
-        "DEF"
+        "DEF",
+        "four"
        ],
        "title": "Position",
        "type": "string"
@@ -32334,6 +34870,49 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/advice-record": {
+   "get": {
+    "operationId": "sleeper_advice_record_api_v1_sleeper_leagues__league_id__advice_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdviceRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Advice Record",
+    "tags": [
+     "advice record"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/allowed": {
    "get": {
     "operationId": "sleeper_allowed_api_v1_sleeper_leagues__league_id__allowed_get",
@@ -33216,6 +35795,49 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/pickup-record": {
+   "get": {
+    "operationId": "sleeper_pickup_record_api_v1_sleeper_leagues__league_id__pickup_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickupRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Pickup Record",
+    "tags": [
+     "pickup record"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/pictures": {
    "get": {
     "description": "The league's team pictures, for the circles beside team names. A read that fails\ngives none: the circles keep their letters.",
@@ -33806,6 +36428,59 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/preview": {
+   "get": {
+    "operationId": "sleeper_preview_api_v1_sleeper_leagues__league_id__preview_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Preview",
+    "tags": [
+     "lineup"
     ]
    }
   },

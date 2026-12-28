@@ -1,5 +1,7 @@
+import { NARROW_CSS } from "../site/narrow.styles";
+
 /** The best-of-the-week page's own styles. */
-export const LEADERS_CSS = `
+export const LEADERS_CSS = `${NARROW_CSS}
 .onl-weeks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .onl-weeks h2 { flex: 1 1 100%; margin: 0; font-size: var(--ot-text-lg); }
 .onl-weeks .ots-cardshare-open { margin: 0; }
@@ -10,6 +12,9 @@ export const LEADERS_CSS = `
 .onl-face { display: contents; }
 .onl-lead { flex: none; width: 2.6em; font-size: var(--ot-text-xs); font-weight: 700; color: var(--ot-muted); }
 .onl-who { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+.onl-under { display: flex; gap: 6px; min-width: 0; }
+.onl-under > :first-child { flex: none; }
+@media (max-width: 17em) { .onl-under { flex-wrap: wrap; } }
 .onl-who small { display: block; font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .onl-end { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 .onl-holder[data-status="yours"] { color: var(--ot-text); font-weight: 700; }

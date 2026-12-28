@@ -289,6 +289,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
   "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
+  "/record/index.html": titled(
+    null,
+    "Lineup record",
+    "Every swap we advised, and how it came out.",
+    {
+      shape: "rows",
+    },
+  ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,
@@ -357,7 +365,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/career/index.html": gated(
     "career",
-    plain("career", "Your career", "Every league and season you have played.", "card"),
+    plain("career", "Your career", "Your leagues, season by season.", "card"),
   ),
   "/schedule/index.html": gated(
     "schedule",
@@ -388,6 +396,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/standings/index.html": gated(
+    "standings",
+    plain("standings", "Standings", "The NFL's eight divisions.", "rows"),
+  ),
   "/stats/index.html": titled(
     "stats",
     "How it did",
@@ -405,6 +417,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
     ),
   ),
+  "/nfl-playoffs/index.html": gated(
+    "nfl-playoffs",
+    plain("nfl-playoffs", "Playoffs", "Every round, its scores and its best players.", "rows"),
+  ),
+  "/playoff-pool/index.html": gated(
+    "playoff-pool",
+    plain(
+      "playoff-pool",
+      "Playoff pool",
+      "Who will score most over the whole NFL playoffs.",
+      "rows",
+    ),
+  ),
   "/draft-order/index.html": plain(
     "draft-order",
     "Draft order",
@@ -419,6 +444,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Rain, temperature and the points each club is expected to score.",
       "rows",
     ),
+  ),
+  "/injuries/index.html": gated(
+    "injuries",
+    plain(null, "Practice report", "Who practiced on which day, and who plays.", "rows"),
   ),
   "/dynasty/index.html": gated(
     "dynasty",
@@ -451,6 +480,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/sample/index.html": plain(null, null, undefined, "card"),
   "/recap/index.html": {
     ...plain(null, "Week recap", undefined, "card"),
     css: SITE_CSS + RECAP_CSS,

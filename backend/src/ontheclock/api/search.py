@@ -36,7 +36,7 @@ from ontheclock.pages import DashboardPage
 
 NOINDEX: Final = "noindex, nofollow"
 NAME: Final = "Handcuff"
-SHARE_PICTURE: Final = "/app/share.png"
+SHARE_TAG: Final = re.compile(r'(<meta property="og:image" content=")(/app/[^"]*")')
 FRONT_PAGE: Final = "/app/"
 
 HARMLESS_QUERY: Final = re.compile(r"from|ref|utm_[a-z]+|fbclid|gclid|msclkid")
@@ -165,9 +165,10 @@ def about_the_app(origin: str) -> str:
 
 
 def with_picture(html: str, origin: str) -> str:
-    """The page with a full share picture address."""
-    picture = escape(f"{origin}{SHARE_PICTURE}", quote=True)
-    return html.replace(f'content="{SHARE_PICTURE}"', f'content="{picture}"')
+    """The page with a full share picture address: whichever picture under ``/app/`` its
+    ``og:image`` tag names, and nothing else in the page."""
+    address = escape(origin, quote=True)
+    return SHARE_TAG.sub(lambda tag: f"{tag[1]}{address}{tag[2]}", html)
 
 
 def with_address(html: str, path: str, origin: str) -> str:

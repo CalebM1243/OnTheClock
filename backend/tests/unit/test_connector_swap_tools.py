@@ -91,7 +91,7 @@ async def test_both_tools_are_listed_read_only_with_one_sentence(
 ) -> None:
     async with open_env() as env, connected(env) as client:
         listed = {t.name: t for t in (await client.list_tools()).tools}
-        assert len(listed) == 14
+        assert len(listed) == 18
         for name in ("compare_swap", "player_outlook"):
             tool = listed[name]
             assert tool.annotations is not None

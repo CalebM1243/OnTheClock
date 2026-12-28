@@ -1,0 +1,16 @@
+{
+  "label": "Practice report",
+  "report": "Practice report",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 147,
+    "icon": "clock",
+    "words": "injuries practice hurt questionable doubtful out who plays"
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who practiced this week?"
+  },
+  "description": "Who practiced on which day this week, and who is listed for each NFL game."
+}
