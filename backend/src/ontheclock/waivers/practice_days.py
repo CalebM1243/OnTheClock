@@ -36,7 +36,9 @@ EVERY_S = 2 * 60 * 60
 AFTER_FAILURE_S = 30 * 60
 FILE = "practice_days.json"
 POSITIONS = frozenset({"QB", "RB", "FB", "WR", "TE", "K"})
-WEEKS_KEPT = 4
+SEASONS_KEPT = 2
+"""This one and the last: past days can't be fetched again, and two come to a few
+megabytes."""
 MAX_PLAYERS = 800
 """A week."""
 MAX_SEEN = 40
@@ -77,8 +79,10 @@ class Week:
 @dataclass(frozen=True)
 class Kept:
     season: int = 0
+    """The newest season read; ``etag`` is its file's."""
     etag: str = ""
-    weeks: Mapping[int, Week] = field(default_factory=dict)
+    seasons: Mapping[int, Mapping[int, Week]] = field(default_factory=dict)
+    """Weeks by season."""
 
 
 @dataclass(frozen=True)
@@ -142,7 +146,7 @@ def newest_week(rows: Iterable[Mapping[str, str]]) -> tuple[int, dict[str, tuple
 def with_version(kept: Kept, season: int, version: Version) -> Kept:
     """``kept`` with what ``version`` says; raises on a file that can't be believed."""
     number, rows = newest_week(csv.DictReader(io.StringIO(version.text)))
-    weeks = dict(kept.weeks) if kept.season == season else {}
+    weeks = dict(kept.seasons.get(season, {}))
     held = weeks.get(number, Week())
     at = version.published.isoformat()
     if held.published and at <= held.published[-1]:
@@ -158,26 +162,35 @@ def with_version(kept: Kept, season: int, version: Version) -> Kept:
             reports = (*reports, Report(at, practice, injury, status))[-MAX_SEEN:]
         players[player_id] = Player(name, team, position, reports)
     weeks[number] = Week((*held.published, at)[-MAX_SEEN:], players)
-    return Kept(season, version.etag, {n: weeks[n] for n in sorted(weeks)[-WEEKS_KEPT:]})
+    seasons = {
+        year: held_weeks
+        for year, held_weeks in {**kept.seasons, season: weeks}.items()
+        if year > season - SEASONS_KEPT
+    }
+    return Kept(season, version.etag, seasons)
+
+
+def _week(week: Mapping[str, object]) -> Week:
+    return Week(
+        tuple(week["published"]),  # type: ignore[arg-type]
+        {
+            player_id: Player(
+                p["name"],
+                p["team"],
+                p["position"],
+                tuple(Report(**r) for r in p["reports"]),
+            )
+            for player_id, p in week["players"].items()  # type: ignore[attr-defined]
+        },
+    )
 
 
 def _from_json(data: Mapping[str, object]) -> Kept:
-    weeks = {
-        int(number): Week(
-            tuple(week["published"]),
-            {
-                player_id: Player(
-                    p["name"],
-                    p["team"],
-                    p["position"],
-                    tuple(Report(**r) for r in p["reports"]),
-                )
-                for player_id, p in week["players"].items()
-            },
-        )
-        for number, week in data["weeks"].items()  # type: ignore[attr-defined]
+    seasons = {
+        int(year): {int(number): _week(week) for number, week in weeks.items()}
+        for year, weeks in data["seasons"].items()  # type: ignore[attr-defined]
     }
-    return Kept(int(data["season"]), str(data["etag"]), weeks)  # type: ignore[call-overload]
+    return Kept(int(data["season"]), str(data["etag"]), seasons)  # type: ignore[call-overload]
 
 
 class PracticeDays:

@@ -47,7 +47,7 @@ def test_each_changed_value_is_kept_with_when_it_was_published() -> None:
     kept = with_version(Kept(), 2026, _version(23, _row("a", NONE)))
     kept = with_version(kept, 2026, _version(24, _row("a", NONE)))
     kept = with_version(kept, 2026, _version(25, _row("a", SOME, "Questionable")))
-    week = kept.weeks[16]
+    week = kept.seasons[2026][16]
     assert [r.practice for r in week.players["a"].reports] == [NONE, SOME]
     assert [r.at[:10] for r in week.players["a"].reports] == ["2026-12-23", "2026-12-25"]
     assert [at[:10] for at in week.published] == ["2026-12-23", "2026-12-24", "2026-12-25"]
@@ -56,24 +56,30 @@ def test_each_changed_value_is_kept_with_when_it_was_published() -> None:
 
 def test_two_of_one_name_stay_apart_and_other_positions_are_left_out() -> None:
     rows = (_row("a", NONE), _row("b", SOME), _row("c", NONE, position="G"))
-    players = with_version(Kept(), 2026, _version(23, *rows)).weeks[16].players
+    players = with_version(Kept(), 2026, _version(23, *rows)).seasons[2026][16].players
     assert sorted(players) == ["a", "b"]
 
 
-def test_only_the_newest_week_of_a_file_is_taken_and_four_are_kept() -> None:
+def test_only_the_newest_week_of_a_file_is_taken_and_every_week_stays() -> None:
     kept = Kept()
     for number in range(10, 16):
         both = (_row("a", NONE, week=str(number - 1)), _row("a", SOME, week=str(number)))
         kept = with_version(kept, 2026, _version(number + 1, *both))
-    assert sorted(kept.weeks) == [12, 13, 14, 15]
-    assert [r.practice for r in kept.weeks[15].players["a"].reports] == [SOME]
+    assert sorted(kept.seasons[2026]) == [10, 11, 12, 13, 14, 15]
+    assert [r.practice for r in kept.seasons[2026][15].players["a"].reports] == [SOME]
 
 
-def test_an_older_copy_changes_nothing_and_a_new_season_starts_over() -> None:
+def test_an_older_copy_changes_nothing() -> None:
     kept = with_version(Kept(), 2026, _version(25, _row("a", SOME)))
-    assert with_version(kept, 2026, _version(24, _row("a", NONE))).weeks == kept.weeks
-    later = with_version(kept, 2027, _version(26, _row("b", NONE, week="1")))
-    assert (later.season, sorted(later.weeks)) == (2027, [1])
+    assert with_version(kept, 2026, _version(24, _row("a", NONE))).seasons == kept.seasons
+
+
+def test_last_season_is_kept_and_the_one_before_is_not() -> None:
+    kept = with_version(Kept(), 2026, _version(25, _row("a", SOME)))
+    kept = with_version(kept, 2027, _version(26, _row("b", NONE, week="1")))
+    assert (kept.season, sorted(kept.seasons)) == (2027, [2026, 2027])
+    kept = with_version(kept, 2028, _version(27, _row("c", NONE, week="1")))
+    assert sorted(kept.seasons) == [2027, 2028]
 
 
 @pytest.mark.parametrize("text", ["", "<html>no</html>", _file(_row("a", NONE, position="G"))])
@@ -98,7 +104,7 @@ def test_a_restart_keeps_the_days_and_asks_with_the_last_tag(tmp_path: Path) -> 
     today = lambda: date(2027, 1, 2)  # noqa: E731
     assert PracticeDays(tmp_path, fetch=fetch, today=today).refresh()
     again = PracticeDays(tmp_path, fetch=fetch, today=today)
-    assert again.kept.weeks[16].players["a"].name == "Sam Jones"
+    assert again.kept.seasons[2026][16].players["a"].name == "Sam Jones"
     assert again.refresh()
     assert asked == [(2026, ""), (2026, "t1")]
 
