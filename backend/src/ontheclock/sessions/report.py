@@ -12,7 +12,9 @@ takes about a second of processor time for a twelve-team league, so:
   end gets the same calculation, and the result is kept (the last ``max_kept`` drafts)
   until the board or the projections change;
 * a request waits at most ``timeout_seconds``; a calculation under way finishes, and
-  its result is there for the retry.
+  its result is there for the retry;
+* a pasted draft (:meth:`ReportService.grade`) has its own worker thread, so it never
+  stands in front of a followed draft's report, and is stopped at its deadline.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import asyncio
 import logging
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -89,6 +92,7 @@ class ReportService:
         self._pool = ThreadPoolExecutor(
             max_workers=self.limits.workers, thread_name_prefix="report"
         )
+        self._grades = ThreadPoolExecutor(max_workers=1, thread_name_prefix="grade")
         self._kept: OrderedDict[str, _Kept] = OrderedDict()
         self._closed = False
         self.calculations = 0
@@ -131,12 +135,21 @@ class ReportService:
                 "the draft report is still being worked out; try again in a moment"
             ) from None
 
-    async def grade(self, engine: DraftEngine, inputs: Inputs) -> ServedReport:
-        """The report on a finished draft nobody follows (#2108), worked out on the
-        same worker. Its id is not logged. The caller limits how many it asks for."""
+    async def grade(self, engine: DraftEngine, inputs: Inputs, *, seconds: float) -> ServedReport:
+        """The report on a finished draft nobody follows (#2108), worked out on a
+        worker of its own. Its id is not logged. The caller limits how many it asks for.
+
+        Raises :class:`TimeoutError` when ``seconds`` pass first, waiting for the worker
+        included: the calculation stops there and doesn't run on."""
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
-        work = self._pool.submit(self._work, engine, inputs, self._sim, quiet=True)
+        deadline = time.monotonic() + seconds
+
+        def check() -> None:
+            if self._closed or time.monotonic() >= deadline:
+                raise TimeoutError("the grade took too long")
+
+        work = self._grades.submit(self._work, engine, inputs, self._sim, quiet=True, check=check)
         self.calculations += 1
         return await asyncio.wrap_future(work)
 
@@ -161,9 +174,16 @@ class ReportService:
 
     @staticmethod
     def _work(
-        engine: DraftEngine, inputs: Inputs, sim: SimSettings | None, *, quiet: bool = False
+        engine: DraftEngine,
+        inputs: Inputs,
+        sim: SimSettings | None,
+        *,
+        quiet: bool = False,
+        check: Callable[[], None] | None = None,
     ) -> ServedReport:
         """On a worker thread: touches only its own engine copy and rows nobody changes."""
+        if check is not None:
+            check()
         started = time.monotonic()
         store, payload, researched = inputs
         board = store.board(payload, engine.context.scoring)
@@ -178,6 +198,7 @@ class ReportService:
             findings,
             adp=format_list(engine.context, payload.rows),
             sim=sim,
+            check=check,
         )
         log.info(
             "draft report for %s (%d teams): %.2f s",
@@ -196,6 +217,7 @@ class ReportService:
         await stop_tasks(*(kept.task for kept in self._kept.values()))
         self._kept.clear()
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self._grades.shutdown(wait=False, cancel_futures=True)
 
 
 async def _result_of(work: Future[ServedReport]) -> ServedReport:

@@ -287,6 +287,7 @@ export interface BoardPlayer {
   readonly adp: number | null;
   readonly adpChange: number | null;
   readonly adpGap: number | null;
+  readonly bye: number | null;
   readonly injury: string | null;
   readonly label: "sleeper" | "overvalued" | null;
   readonly name: string;
@@ -295,6 +296,7 @@ export interface BoardPlayer {
   readonly points: number;
   readonly position: string | null;
   readonly positionTier: number;
+  readonly rookie?: boolean;
   readonly team: string | null;
   readonly value: number;
   readonly valueRank: number;
@@ -1086,10 +1088,13 @@ export interface GradeRequest {
 
 export interface GradeTeam {
   readonly grade: string;
+  readonly lineup: readonly SlotStrength[];
   readonly name: string;
   readonly place: number;
   readonly players: readonly GradePlayer[];
+  readonly playoffs: number | null;
   readonly points: number;
+  readonly winRate: number;
 }
 
 export interface GroupOut {
@@ -1139,10 +1144,12 @@ export interface HandcuffOut {
 export interface HandcuffTeam {
   readonly backup: string;
   readonly backupId: string | null;
+  readonly backupSleeperId: string | null;
   readonly logo: string;
   readonly name: string;
   readonly starter: string;
   readonly starterId: string | null;
+  readonly starterSleeperId: string | null;
   readonly team: string;
 }
 
