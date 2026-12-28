@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -23,6 +24,7 @@ from ontheclock.waivers.matchup import GameLines, LinesError
 from tests import offline
 from tests.hand_clock import hand_clock  # noqa: F401  (a fixture)
 from tests.heavy_first import HEAVY_FILES, shard_of
+from tests.temp_folders import ON_DISK, use_memory
 
 # From import, not a fixture: a server's background read can start after its test ended.
 offline.no_outside_connections()
@@ -40,6 +42,19 @@ def few_players_are_enough(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(whole, "MIN_PROJECTED", 0)
     monkeypatch.setattr(whole, "MIN_INJURED", 0)
     monkeypatch.setattr(espn_whole, "MIN_TEAMS", 99)
+
+
+use_memory()
+
+
+@pytest.fixture
+def tmp_path(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Path]:
+    """pytest's own, except for the files about the disk (tests/temp_folders.py)."""
+    if request.path.name not in ON_DISK:
+        yield tmp_path
+        return
+    with tempfile.TemporaryDirectory() as folder:  # the system's, on the disk
+        yield Path(folder)
 
 
 def load_sleeper(scenario: str, name: str) -> Any:
@@ -343,7 +358,8 @@ def private_files_stay_in_the_test(
 ) -> None:
     """The exclusion list and its salt default to files in the home folder. Tests must
     neither read the developer's own nor leave any behind."""
-    folder = tmp_path_factory.mktemp("ontheclock-home")
+    # Not ``mktemp``, which reads the whole folder to number each new one.
+    folder = Path(tempfile.mkdtemp(prefix="ontheclock-home-", dir=tmp_path_factory.getbasetemp()))
     monkeypatch.setattr(privacy, "DEFAULT_EXCLUSIONS_FILE", folder / "profile_exclusions")
     monkeypatch.setattr(privacy, "DEFAULT_SALT_FILE", folder / "profile_salt")
     monkeypatch.delenv(privacy.SALT_ENV, raising=False)

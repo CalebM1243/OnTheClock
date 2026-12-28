@@ -24,12 +24,15 @@ export type SitePage =
   | "board"
   | "league"
   | "scouting"
+  | "teams"
   | "dynasty"
   | "stats"
   | "strategies"
   | "cheatsheet"
   | "rewind"
   | "playoffpool"
+  | "roles"
+  | "scoring"
   | "nflplayoffs"
   | "guide"
   | "account";
@@ -104,6 +107,7 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/nfl-playoffs/", label: "Playoffs" },
+  { href: "/app/teams/", label: "NFL teams" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
@@ -111,12 +115,15 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: PROBLEM_HREF, label: "Report a problem" },
 ];
 
-/** Every page of the site that has a SitePage name: the menu's pages, then Dynasty. */
+/** Every page of the site that has a SitePage name: the menu's pages, then those kept out
+ * of it (Dynasty, the depth charts). */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "nflplayoffs", href: "/app/nfl-playoffs/", label: "Playoffs" },
   { page: "playoffpool", href: "/app/playoff-pool/", label: "Playoff pool" },
+  { page: "teams", href: "/app/teams/", label: "NFL teams" },
+  { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
   SITE_ACCOUNT,
 ];
 

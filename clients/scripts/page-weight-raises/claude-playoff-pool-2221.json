@@ -1,8 +1,5 @@
 {
-  ". +boot-app": 80,
-  "keepers+later": 30,
-  "playoff-pool+later": 6970,
-  "playoff-pool": 65350,
-  "rewind+later": 30,
-  "scouting+later": 30
+  ". +boot-app": 830,
+  "playoff-pool+later": 7270,
+  "playoff-pool": 65820
 }
