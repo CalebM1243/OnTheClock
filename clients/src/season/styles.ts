@@ -17,5 +17,6 @@ export const SEASON_CSS = `
 .otss-dots i[data-on] { background: var(--ot-accent-mark); }
 .otss-controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--ot-space-2); }
 .otss-controls .ot-btn:disabled { opacity: 0.4; }
+@media (max-width: 380px) { .otss-controls > .ots-cardshare-open { order: -1; flex-basis: 100%; } }
 @media (orientation: landscape) and (max-height: 500px) { .otss-stage { min-height: 160px; } .otss-card { padding-block: var(--ot-space-3); gap: var(--ot-space-2); } }
 `;
