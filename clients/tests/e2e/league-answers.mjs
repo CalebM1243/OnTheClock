@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 import {
     bothLineups,
     draftReport,
+    followedPlayers,
     freePlayers,
     keeperLeague,
     keeperPlan,
     guillotineLeague,
+    leagueActivity,
     lineupAdvice,
     playoffOdds,
     powerRankings,
@@ -34,6 +36,7 @@ import {
     weekStory,
     nflGames,
     allowedByDefense,
+    nflBox,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -81,6 +84,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                     knockedOut: { week: 8 },
                 });
             }
+            if (path.endsWith("/followed")) return json(route, followedPlayers());
             if (path.endsWith("/free"))
                 return json(route, freePlayers(url.searchParams.get("position")));
             if (path.endsWith("/weeks-ahead")) return json(route, weeksAhead(extremes));
@@ -105,12 +109,14 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/scouting"))
                 return json(route, { detail: "Not in this test." }, 503);
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
+            if (path.endsWith("/activity")) return json(route, leagueActivity(extremes));
             if (!guillotine) return json(route, waiverAdvice());
             if (path.endsWith("/format")) return json(route, { guillotine: true });
             const league = guillotineLeague(extremes, guillotine === "out");
             return json(route, { ...waiverAdvice(), guillotine: league });
         }
         if (path === "/api/v1/nfl/games") return json(route, nflGames());
+        if (path.startsWith("/api/v1/nfl/games/")) return json(route, nflBox());
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
         if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));

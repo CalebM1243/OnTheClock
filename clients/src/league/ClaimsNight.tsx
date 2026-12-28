@@ -14,7 +14,6 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { highlights, otherText, runDay, teamName, wonText } from "./claims-words";
 import { loadClaims, type LoadedClaims } from "./claims-load";
-import { CLAIMS_CSS } from "./claims.styles";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
 import { MORE } from "./more-meta";
@@ -212,5 +211,4 @@ function ClaimsPanel(props: TabProps): JSX.Element {
 export const claimsTab: LeagueTab = {
   ...MORE.claims,
   panel: (props) => <ClaimsPanel {...props} />,
-  css: CLAIMS_CSS,
 };

@@ -21,13 +21,17 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores, without_matchups
+from ontheclock.adapters.sleeper.weeks import (
+    WEEK_READS_AT_ONCE,
+    read_week,
+    with_set_scores,
+    without_matchups,
+)
 from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.history import Champion
 
 MAX_SEASONS = 6
 MAX_WEEK = 18
-WEEK_READS_AT_ONCE = 6
 _NUMBER = (int, float)
 _SEASON = re.compile(r"[0-9]{4}")
 
@@ -92,19 +96,52 @@ def owners(rosters: Any) -> dict[int, str]:
     return out
 
 
+def final_winner(bracket: Any) -> int | None:
+    """The roster that won the winners bracket's game for first place (``p`` 1)."""
+    for raw in bracket if isinstance(bracket, list) else []:
+        if _whole(obj(raw).get("p")) == 1:
+            return _whole(obj(raw).get("w"))
+    return None
+
+
 def champion(
-    season: int, league: Mapping[str, Any], rosters: Any, by_owner: Mapping[str, int]
+    season: int,
+    league: Mapping[str, Any],
+    rosters: Any,
+    by_owner: Mapping[str, int],
+    bracket: Any = None,
 ) -> Champion:
     """Who won a finished season: its league names the winner's roster, and the winner is
     that roster's manager (a roster number means another person in another season)."""
     said = obj(league.get("metadata")).get("latest_league_winner_roster_id")
     winner = int(said) if isinstance(said, str) and said.isdecimal() else _whole(said)
+    if winner is None or winner < 1:  # older leagues don't say: their final does
+        winner = final_winner(bracket)
     known = {_whole(obj(raw).get("roster_id")) for raw in rosters} if rosters else set()
     if winner is None or winner < 1 or winner not in known:
         return Champion(season, None)
     owner = owners(rosters).get(winner)
     team = None if owner is None else by_owner.get(owner)
     return Champion(season, team, former=team is None)
+
+
+async def _champion_of(
+    client: SleeperClient,
+    league_id: str,
+    season: int,
+    league: Mapping[str, Any],
+    rosters: Any,
+    by_owner: Mapping[str, int],
+) -> Champion:
+    """``champion``, reading the season's bracket only where the league doesn't say."""
+    found = champion(season, league, rosters, by_owner)
+    if found.team is not None or found.former:
+        return found
+    try:
+        bracket = await client.get_raw(f"/league/{league_id}/winners_bracket")
+    except NotFoundError:
+        return found
+    return champion(season, league, rosters, by_owner, bracket)
 
 
 def regular_weeks(league: Mapping[str, Any], state: Mapping[str, Any]) -> int:
@@ -261,7 +298,9 @@ async def read_games(
         elif _rules(league) != rules:
             other_rules.append(int(season_text))
         if league.get("status") == "complete":
-            champions.append(champion(int(season_text), league, rosters, by_owner))
+            champions.append(
+                await _champion_of(client, next_id, int(season_text), league, rosters, by_owner)
+            )
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
         if state is None:
             state = obj(await client.get_raw_nfl_state())

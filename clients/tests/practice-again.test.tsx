@@ -36,6 +36,7 @@ const pick = (round: number, name: string): RecentPickOut => ({
   round,
   team: "You",
   isYou: true,
+  kept: false,
   name,
   position: "WR",
   price: null,
@@ -140,6 +141,12 @@ describe("try it differently", () => {
     tap(/Round 1 *Ann/);
     await screen.findByText(/Practice is full right now/);
     expect(screen.getByRole("button", { name: /Round 1 *Ann/ })).toHaveProperty("disabled", false);
+  });
+
+  it("leaves out a kept player: his pick was never a turn", () => {
+    render(end({ mine: [{ ...pick(1, "Ann"), kept: true }, ...MINE.slice(1)] }));
+    expect(screen.queryByRole("button", { name: /Round 1/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /^Round/ })).toHaveLength(2);
   });
 
   it("isn't offered after an auction", () => {

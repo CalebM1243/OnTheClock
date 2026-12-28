@@ -21,20 +21,21 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import position_of
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.weeks import in_week_order, read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
+from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, newest, sleeper_moves
 from ontheclock.transactions.built import built_of
 from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
 from ontheclock.transactions.regret import regret_of
-from ontheclock.transactions.report import Card, card_of, counted_trades
+from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.season import (
     pairings_as_read,
     season_input,
@@ -51,6 +52,10 @@ MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 """A graded league is kept this long (a read is about 35 Sleeper calls)."""
 MAX_KEPT = 50
+BIDDING = 2
+"""Sleeper's ``waiver_type`` for waivers that go to the highest bid."""
+LATEST_SECONDS = 120.0
+"""How long "Lately" keeps the running week's moves."""
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -62,6 +67,18 @@ class TransactionsNotReadyError(ValueError):
 class _Kept:
     card: Card
     at: float
+
+
+@dataclass(frozen=True)
+class _Seen:
+    """What the report card read of a league's moves, for "Lately"."""
+
+    finished: tuple[Activity, ...]
+    """The newest moves of the finished weeks."""
+    upto: int
+    bids: bool
+    """Whether waivers go to the highest bid."""
+    season: str
 
 
 def _standings(season: LeagueSeason) -> dict[int, Standing]:
@@ -108,6 +125,8 @@ class TransactionService:
         self._listed = listed
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
+        self._seen: dict[str, _Seen] = {}
+        self._latest: dict[str, tuple[tuple[Activity, ...], float]] = {}
         self._lock = asyncio.Lock()
         self._reading = SharedReads[Card]()
         self._names: tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]] | None = (
@@ -125,9 +144,53 @@ class TransactionService:
     async def _read_and_keep(self, league_id: str) -> Card:
         card = await self._read(league_id)
         if len(self._kept) >= MAX_KEPT:
-            self._kept.pop(next(iter(self._kept)))
+            oldest = next(iter(self._kept))
+            self._kept.pop(oldest)
+            self._seen.pop(oldest, None)
+            self._latest.pop(oldest, None)
         self._kept[league_id] = _Kept(card, self._monotonic())
         return card
+
+    async def activity(self, league_id: str) -> tuple[Activity, ...]:
+        """The league's newest moves (:mod:`.activity`): the finished weeks as the report
+        card read them, and the running week, which the card does not grade, read here."""
+        await self.report(league_id)
+        seen = self._seen[league_id]
+        if seen.upto >= MAX_WEEK:
+            return seen.finished
+        return newest(await self._running_week(league_id, seen), seen.finished)
+
+    async def _running_week(self, league_id: str, seen: _Seen) -> tuple[Activity, ...]:
+        found = self._latest.get(league_id)
+        if found is not None and self._monotonic() < found[1]:
+            return found[0]
+        week = seen.upto + 1
+        payload = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
+        if not isinstance(payload, list):
+            raise UnexpectedPayloadError("a week is not a list")
+        about = await self._about(seen.season)
+        moves = sleeper_moves({week: payload}, about, bids=seen.bids)
+        self._latest[league_id] = (moves, self._monotonic() + LATEST_SECONDS)
+        return moves
+
+    async def _about(self, season: str) -> Callable[[str], CardPlayer]:
+        names, positions, teams = await self._named(season)
+        positions = {**positions, **self._defenders()}
+        return lambda player: self._player(player, names, positions, teams)
+
+    def _player(
+        self,
+        player: str,
+        names: Mapping[str, str],
+        positions: Mapping[str, Position],
+        teams: Mapping[str, str],
+    ) -> CardPlayer:
+        """A player of a move: the running week can name one the card has not met."""
+        listed = self._listed().get(player)
+        name = names.get(player) or (listed and listed.name) or self._name_of(player)
+        position = positions.get(player) or (listed and listed.position)
+        team = teams.get(player) or (listed and listed.team)
+        return CardPlayer(player, name or UNKNOWN_PLAYER, position or None, team or None)
 
     async def draft(self, league_id: str) -> DraftCard | None:
         """The league's draft graded against its season (read with the report card, so
@@ -230,13 +293,7 @@ class TransactionService:
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
-        weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(1, upto + 1):
-            matchups = await self._week(league_id, "matchups", number, league, state)
-            moves = await self._week(league_id, "transactions", number, league, state)
-            if not isinstance(matchups, list) or not isinstance(moves, list):
-                raise UnexpectedPayloadError("a week is not a list")
-            weeks[number] = (with_set_scores(matchups), moves)
+        weeks = await self._weeks_of(league_id, upto, league, state)
         coming = await self._coming(league_id, upto + 1, league, state)
         draft, picks = await self._draft_of(league_id)
         try:
@@ -260,6 +317,11 @@ class TransactionService:
 
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)
+
+        bids = obj(league.get("settings")).get("waiver_type") == BIDDING
+        transactions = {number: moves for number, (_, moves) in weeks.items()}
+        finished = sleeper_moves(transactions, await self._about(season), bids=bids)
+        self._seen[league_id] = _Seen(finished, upto, bids, season)
 
         schedule = sleeper_schedule(league_season)
         extras = extras_of(league_season)
@@ -317,6 +379,25 @@ class TransactionService:
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
         )
+
+    async def _weeks_of(
+        self, league_id: str, upto: int, league: Any, state: Any
+    ) -> dict[int, tuple[Any, Any]]:
+        """Each finished week's matchups and transactions."""
+        weeks: dict[int, tuple[Any, Any]] = {}
+        got = await in_week_order(
+            self._client,
+            (
+                self._week(league_id, kind, number, league, state)
+                for number in range(1, upto + 1)
+                for kind in ("matchups", "transactions")
+            ),
+        )
+        for number, matchups, moves in zip(range(1, upto + 1), got[::2], got[1::2], strict=True):
+            if not isinstance(matchups, list) or not isinstance(moves, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = (with_set_scores(matchups), moves)
+        return weeks
 
     async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
         return await read_week(

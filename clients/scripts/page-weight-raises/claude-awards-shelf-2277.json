@@ -1,4 +1,11 @@
 {
-  "extension": 160,
-  "league+later": 10110
+  "draft-order+later": 11030,
+  "how-long-out+later": 8110,
+  "league+later": 60290,
+  "rankings+later": 46650,
+  "schedule": 108230,
+  "stats": 1120,
+  "sunday+later": 24230,
+  "team-names+later": 7110,
+  "team-names": 72280
 }

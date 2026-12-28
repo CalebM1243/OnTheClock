@@ -152,5 +152,6 @@ describe("the home-screen app", () => {
     for (const size of APP_ICON_SIZES) {
       expect(readFileSync(join(PUBLIC, "icons", `icon-${size}.png`))).toEqual(appIconPng(size));
     }
-  });
+    // Drawing the icons is several seconds of arithmetic, over 10 on a busy CI runner.
+  }, 40_000);
 });

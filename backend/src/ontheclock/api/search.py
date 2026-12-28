@@ -24,13 +24,15 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from html import escape
-from typing import Final
+from typing import Any, Final
 from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import FastAPI, Request, Response
 
 from ontheclock.api.drawn import DrawnFiles, html_answer
 from ontheclock.config import Settings
+from ontheclock.pages import PAGES as DASHBOARD_PAGES
+from ontheclock.pages import DashboardPage
 
 NOINDEX: Final = "noindex, nofollow"
 NAME: Final = "Handcuff"
@@ -63,39 +65,24 @@ class Page:
     """The API answers it is drawn from: a crawler needs them to see the page."""
 
 
-PAGES: Final = (
-    Page(FRONT_PAGE, "index.html"),
-    Page("/app/guide/", "guide/index.html"),
-    Page("/app/privacy/", "privacy/index.html"),
-    Page("/app/terms/", "terms/index.html"),
-    Page("/app/new/", "new/index.html"),
-    Page("/app/guillotine/", "guillotine/index.html"),
-    Page("/app/stats/", "stats/index.html", _stats_open, ("/api/v1/stats",)),
-    Page("/app/strategies/", "strategies/index.html", _stats_open, ("/api/v1/strategies",)),
-    Page("/app/handcuffs/", "handcuffs/index.html", reads=("/api/v1/handcuffs",)),
-)
-"""Every page that may ever be listed. A new page is unlisted until it is added here."""
+def _listed(page: DashboardPage, listed: dict[str, Any]) -> Page:
+    readable = _stats_open if listed.get("when") == "stats_public" else _always
+    path = f"{FRONT_PAGE}{page.file.removesuffix('index.html')}"
+    return Page(path, page.file, readable, tuple(listed.get("reads", ())))
 
-PREVIEWED: Final = tuple(
-    f"{name}/index.html"
-    for name in (
-        "account",
-        "board",
-        "cheatsheet",
-        "dynasty",
-        "extension",
-        "hindsight",
-        "keepers",
-        "league",
-        "practice",
-        "problem",
-        "rewind",
-        "scoring",
-        "scouting",
-        "teams",
-        "trade-check",
+
+PAGES: Final = tuple(
+    _listed(page, listed)
+    for _order, page, listed in sorted(
+        (page.listed["order"], page, page.listed)
+        for page in DASHBOARD_PAGES
+        if page.listed is not None
     )
 )
+"""Every page that may ever be listed, in the sitemap's order. A new page is unlisted until
+its ``page.json`` says ``listed``."""
+
+PREVIEWED: Final = tuple(page.file for page in DASHBOARD_PAGES if page.preview and not page.listed)
 """Pages that are never listed but whose links get sent to friends. A chat app shows the
 picture only when its address is in full, so the server writes it into these too."""
 
@@ -215,6 +202,25 @@ def _body(drawn: DrawnFiles, file: str, addressed: Callable[[str], str]) -> Call
     return made
 
 
+RECAP_PAGE: Final = "recap/index.html"
+_RECAP_TITLE: Final = b'property="og:title" content="Week recap \xc2\xb7 Handcuff"'
+
+
+def _add_recap_page(app: FastAPI, body: Callable[[], bytes]) -> None:
+    """The shared recap page. A chat app's preview says which week (``?w=14``) and shows
+    our picture: never a team's name, and nothing is looked up."""
+
+    async def answer(request: Request) -> Response:
+        html = body()
+        week = request.query_params.get("w", "")
+        if re.fullmatch(r"[1-9]|1\d|2[0-2]", week):
+            title = f'property="og:title" content="Week {week} recap"'.encode()
+            html = html.replace(_RECAP_TITLE, title)
+        return html_answer(html, request.headers)
+
+    app.add_api_route("/app/recap/", answer, methods=["GET", "HEAD"], include_in_schema=False)
+
+
 def add_routes(app: FastAPI, search: SearchListing, drawn: DrawnFiles) -> None:
     """``/robots.txt``, ``/sitemap.xml`` (only while listed) and the pages with their
     address. Call it before the dashboard's folder is mounted, which would answer first."""
@@ -244,3 +250,5 @@ def add_routes(app: FastAPI, search: SearchListing, drawn: DrawnFiles) -> None:
             continue
         body = _body(drawn, file, lambda html: with_picture(html, origin))
         _add_page(app, f"/app/{file.removesuffix('index.html')}", body)
+    if (drawn.folder / RECAP_PAGE).is_file():
+        _add_recap_page(app, _body(drawn, RECAP_PAGE, lambda html: with_picture(html, origin)))

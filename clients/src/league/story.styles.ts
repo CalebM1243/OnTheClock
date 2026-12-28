@@ -1,6 +1,6 @@
 /** The Week recap tab's own styles (the cards and buttons come from the shared ones). */
 
-import { LEAD_CSS } from "./LeadGame";
+import { LEAD_CSS } from "./lead.styles";
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
 import { UPRIGHT } from "../ui/SiteNav";
 
@@ -49,6 +49,9 @@ export const STORY_CSS = `${LEAD_CSS}
 .otw-copy .otl-refresh { min-height: 44px; }
 .otw-copy .ots-cardshare-open { margin: 0; }
 .otw-copy { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
+.otl-game .otw-open { align-self: flex-start; min-height: 44px; }
+/* Paper keeps the recap as it was: no lineups, opened or not. */
+@media print { .otl-game :is(.otw-open, .otw-past) { display: none; } }
 .otw-chat { white-space: pre-wrap; background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: var(--ot-space-3) 0; overflow-wrap: anywhere; }
 /* Next week's games are two names each: beside each other where there is one column. */
 @media (max-width: 899.98px) {
@@ -56,4 +59,7 @@ export const STORY_CSS = `${LEAD_CSS}
   .otw-ahead .otl-game { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); align-items: center; gap: var(--ot-space-3); }
   .otw-ahead .otl-team-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 }
+.otw-link { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.otw-link input[type="text"] { width: 100%; min-height: 44px; box-sizing: border-box; }
+.otw-link label { display: flex; align-items: center; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
 `;

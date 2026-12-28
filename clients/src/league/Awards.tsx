@@ -8,11 +8,10 @@ import { useEffect, useState } from "preact/hooks";
 import type { AwardsOut, ShelfOut } from "../core/api.gen";
 import { ShareButton } from "../share/ShareButton";
 import { Problem } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
 import { askForWeek } from "./asked-week";
 import { AWARD_KINDS, finding, totalSaid, weeksSaid } from "./award-words";
 import { loadAwards, type LoadedAwards } from "./awards-load";
-import { AWARDS_CSS } from "./awards.styles";
+import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
@@ -47,7 +46,7 @@ function Shelf(props: { readonly shelf: ShelfOut; readonly mine: boolean }): JSX
   return (
     <section class="ots-card" aria-labelledby={`otla-${shelf.team}`}>
       <div class="otl-half-team">
-        <TeamDisc team={shelf.team} name={shelf.name} mine={mine} size={mine ? "l" : "m"} />
+        <TeamTap team={shelf.team} name={shelf.name} mine={mine} size={mine ? "l" : "m"} />
         <span class="otl-team-words">
           <span class="otl-kicker">{mine ? "Your shelf" : totalSaid(shelf)}</span>
           <h3 id={`otla-${shelf.team}`} class="otla-name">
@@ -157,5 +156,4 @@ function AwardsPanel(props: TabProps): JSX.Element {
 export const awardsTab: LeagueTab = {
   ...MORE.awards,
   panel: (props) => <AwardsPanel {...props} />,
-  css: AWARDS_CSS,
 };

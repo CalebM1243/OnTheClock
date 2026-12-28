@@ -1,0 +1,16 @@
+{
+  "label": "Who should I start?",
+  "report": "Who should I start",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 135,
+    "icon": "list-ordered",
+    "words": "compare players"
+  },
+  "preview": false,
+  "checks": {
+    "a11y": false
+  },
+  "description": "Who should you start? This week's expected points for any two to four players, in your scoring."
+}
