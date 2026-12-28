@@ -16,8 +16,8 @@ when the Lineup tab is closed:
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
-  deadline**, **Week recap**, **Before my drafts**. The first three set every league, and
-  what a league added later starts with. When leagues differ, the line under the switch
+  deadline**, **Week recap**, **When my player's status changes**, **Before my drafts**. The
+  first four set every league, and what a league added later starts with. When leagues differ, the line under the switch
   says for how many it is on;
 - **All my leagues** (below), and a tick for each league, to leave one out. A league left
   out is kept, sends nothing, and can be ticked again. Draft reminders are not per league.
@@ -426,6 +426,29 @@ Sleeper's newer injury news, ending with that read's age. A read more than 24 ho
 from an earlier week, or none, names nobody: "Open your league on ESPN to see Sunday's
 waiver moves.", once a week. A news outage with a read more than 15 minutes old is the
 "Couldn't check your waivers" message.
+
+## When a player's status changes (issue #2106)
+
+"When my player's status changes", a switch on the Account page. It is off for people who had
+alerts before it existed, and on when someone turns alerts on for the first time. Sleeper and
+ESPN leagues; Yahoo's have none, since what was last seen has to be kept.
+
+* **Told:** a player on your team becomes doubtful, out, on IR, on the PUP list or suspended,
+  or comes back from one of those. **Not told:** questionable by itself, or a changed body part.
+* **When:** Tuesday to Saturday (Eastern), looked at every half hour, never between 10 PM and
+  8 AM your time (it waits, and says only what still holds). From 90 minutes before his kickoff
+  the news is the kickoff alert's. A bye, a team that is out, best ball: nothing.
+* **One message** for everything found together, starters first. A starter gets the Lineup
+  tab's fill-in from your bench, else "See free agents" and a tap opens Waivers.
+* **Never twice:** what was told is kept by player, status and week, saved before the message
+  goes; a player is spoken of at most once a day; two leagues with him make one line. A change
+  a message of the last 3 hours already named is not repeated.
+* The first look sets the starting point and says nothing. An ESPN read more than 3 days old
+  says "if you still have him".
+
+The code is `alerts_push/status_news.py` (what is news) and `alerts_push/status_alerts.py`.
+Kept per account in the table `statuses` of `phone_alerts.sqlite3`, sealed; switching the
+alert off or deleting the account removes it.
 
 ## Before the trade deadline (issue #1356)
 
