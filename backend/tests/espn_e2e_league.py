@@ -816,6 +816,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "transactions",
         "activity",
         "history",
+        "awards",
     ):
         keep(out, api, name)
     # "All players": as it opens, and what the check chooses after that.

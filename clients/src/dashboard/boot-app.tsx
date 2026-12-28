@@ -5,7 +5,8 @@ import { fetchEarly } from "../core/early";
 import { TAP_CSS } from "../player/Tap";
 import { fetchPlacedTags } from "../core/list-order";
 import { loadSleeperLeague } from "../league/draft-state";
-import { loadChoice, loadEspnLeagues, loadUserLeagues } from "../league/load";
+import { loadChoice, loadUserLeagues } from "../league/load";
+import { loadListedEspn } from "../league/espn-listed";
 import { readDraftReadings } from "../site/draft-reading";
 import { PicturesFrom } from "../ui/pics";
 import { endSession } from "../site/sign-out";
@@ -117,7 +118,7 @@ function openApp(host: HTMLElement): void {
           loadUserLeagues((url, init) => fetch(url, init), location.origin, token, username)
         }
         loadEspn={(token) =>
-          loadEspnLeagues((url, init) => fetch(url, init), location.origin, token)
+          loadListedEspn((url, init) => fetch(url, init), location.origin, token)
         }
         loadDay={(league, token) =>
           import("../league/draft-day").then(({ loadDraftDay }) =>

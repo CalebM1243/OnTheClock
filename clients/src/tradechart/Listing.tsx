@@ -45,7 +45,7 @@ export function Listing(props: {
   }
   return (
     <section class="ots-card" aria-label="The chart">
-      <div class="ot-seg" role="group" aria-label="Position">
+      <div class="ot-seg ottb-filters" role="group" aria-label="Position">
         {FILTERS.map((f) => (
           <button key={f} type="button" aria-pressed={shown === f} onClick={() => setShown(f)}>
             {f}

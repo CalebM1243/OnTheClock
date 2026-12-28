@@ -83,7 +83,7 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
       </section>
       {result === null && <Loading shape="rows">Reading the season…</Loading>}
       {result?.kind === "problem" && (
-        <Problem what="the touchdown numbers" message={result.message} onRetry={retry} />
+        <Problem page what="the touchdown numbers" message={result.message} onRetry={retry} />
       )}
       {result?.kind === "ok" && <Both out={result.value} weeks={weeks} rosters={rosters} />}
       <p class="otl-note">

@@ -21,6 +21,11 @@ import {
     weeksAhead,
     rivalries,
     history,
+    injuryLuck,
+    records,
+    claimsNight,
+    built,
+    awardShelves,
     leagueRules,
     practicePlayers,
     practiceState,
@@ -94,7 +99,12 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
+            if (path.endsWith("/injury-luck")) return json(route, injuryLuck(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
+            if (path.endsWith("/records")) return json(route, records(extremes));
+            if (path.endsWith("/claims")) return json(route, claimsNight(extremes));
+            if (path.endsWith("/built")) return json(route, built(extremes));
+            if (path.endsWith("/awards")) return json(route, awardShelves(extremes));
             if (path.endsWith("/rules")) return json(route, leagueRules(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());

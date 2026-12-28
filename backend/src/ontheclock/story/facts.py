@@ -23,6 +23,7 @@ from ontheclock.luck.compute import LuckInputError, TeamLuck, luck_table
 from ontheclock.powerrank.rank import rank_through
 from ontheclock.rivalry.compute import EPS
 from ontheclock.rivalry.compute import Game as HistoryGame
+from ontheclock.rivalry.records import fallen
 from ontheclock.transactions.defenders import seated_as
 from ontheclock.transactions.grade import SeasonData
 from ontheclock.transactions.regret import NOT_REGRET, RegretCard, WeekRegret, lineup_regret
@@ -235,6 +236,8 @@ class WeekFacts:
     """The last team standing, in the league's last week."""
     finishes: tuple[ChopFinish, ...] = ()
     """In the league's last week: every team whose place is known."""
+    records_fell: tuple[tuple[str, int, float], ...] = ()
+    """The league records set this week, as ``(key, team, value)`` (rivalry.records)."""
 
 
 # ---------------------------------------------------------------- lineups
@@ -877,7 +880,8 @@ def with_history(facts: WeekFacts, history: Sequence[HistoryGame]) -> WeekFacts:
         g if g.playoff else replace(g, series=_game_series(g, history, facts)) for g in facts.games
     )
     nxt = tuple(replace(n, series=_next_series(n, history, facts)) for n in facts.next_games)
-    return replace(facts, games=games, next_games=nxt)
+    fell = tuple(fallen(history, facts.season, facts.week))
+    return replace(facts, games=games, next_games=nxt, records_fell=fell)
 
 
 def _game_series(g: GameFacts, history: Sequence[HistoryGame], facts: WeekFacts) -> Series | None:

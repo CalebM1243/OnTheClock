@@ -255,6 +255,27 @@ export const NFL_SCHEDULE = {
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
 
+/** Made-up seasons for the best seasons page: a long name, and a place that is unknown. */
+export const SEASONS = {
+    first: 1999,
+    last: 2025,
+    season: 2025,
+    withoutBonuses: true,
+    closed: null,
+    rows: ["Alpha Back", "Bartholomew Featheringstonehaugh-Worthington", "Cy"].map((name, i) => ({
+        rank: i === 2 ? null : i + 1,
+        playerId: `00-000000${i + 1}`,
+        name,
+        position: "RB",
+        team: "SD",
+        year: 2006,
+        games: 16,
+        points: 481.1 - 40 * i,
+        perGame: 30.1 - 2 * i,
+        line: "348 car, 1815 yds, 28 TD · 56 rec, 508 yds, 3 TD",
+    })),
+};
+
 /** The pages' own server calls, answered: the League pages' answers, and these on top. */
 /** A made-up season's steals, busts and undrafted players. */
 export const SEASON_VALUES = {
@@ -291,6 +312,7 @@ export async function answers(page) {
     await page.route("**/api/v1/week-leaders?**", (route) => json(route, LEADERS));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
+    await page.route("**/season-leaders?**", (route) => json(route, SEASONS));
     await page.route("**/api/v1/nfl/standings", (route) => json(route, NFL_STANDINGS));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
@@ -440,6 +462,7 @@ export const SCREENS = [
         "strategies",
         "team-names",
         "rewind",
+        "seasons",
         "draft-order",
         "season",
         "account",
