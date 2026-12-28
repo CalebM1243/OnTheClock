@@ -42,6 +42,7 @@ const boardPlayer = (n) => ({
     label: null,
     adpChange: null,
     injury: null,
+    bye: 5 + (n % 10),
 });
 const BOARD = {
     season: "2027",
@@ -104,6 +105,20 @@ const PAGES = [
                     .filter((heights) => heights.length > 1),
             );
             check(uneven.length === 0, `tier list: rows of one height ${JSON.stringify(uneven)}`);
+            // A bye (#2105) never adds a line to a row.
+            const grown = await page.evaluate(() => {
+                const heights = () =>
+                    [...document.querySelectorAll(".otb-row")].map((row) =>
+                        Math.round(row.getBoundingClientRect().height),
+                    );
+                const shown = heights();
+                const byes = [...document.querySelectorAll(".otb-bye")];
+                for (const bye of byes) bye.style.display = "none";
+                const without = heights();
+                for (const bye of byes) bye.style.display = "";
+                return shown.filter((height, at) => height > without[at]).length;
+            });
+            check(grown === 0, `tier list: ${grown} rows grow for the bye`);
         },
         // Before the season the view also places him among his position (#1967).
         async inside(sheet, problems) {
@@ -131,6 +146,18 @@ const PAGES = [
             "**/api/v1/board/notes": json([]),
         },
         compare: true,
+    },
+    {
+        // Pasting your own rankings (#2069), from My notes: the text, then what was found.
+        name: "paste",
+        path: "board/",
+        tap: ".otb-row .ot-tap",
+        routes: {
+            "**/api/v1/board?**": json(BOARD),
+            "**/api/v1/board/notes": json([]),
+            "**/api/v1/board/notes/order": json({ players: [] }),
+        },
+        paste: true,
     },
     {
         name: "keepers",
@@ -176,7 +203,7 @@ async function compare(page, { device, settings, scheme, problems }) {
     const sheet = page.locator("dialog.otb-cmp");
     await sheet.getByRole("button", { name: "Add a third" }).click();
     await sheet.getByRole("searchbox").fill("player");
-    await sheet.locator(".otb-cmp-search li button").first().click();
+    await sheet.locator(".otb-find li button").first().click();
     await sheet.locator('[role="columnheader"]').nth(2).waitFor();
     await page.waitForTimeout(500);
     problems.push(...(await pageProblems(page, "dialog.otb-cmp", settings)));
@@ -199,6 +226,34 @@ async function compare(page, { device, settings, scheme, problems }) {
     const back = await page.evaluate(() => globalThis.document.activeElement?.className);
     if (back !== "ot-tap") problems.push(`focus went to ${back}, not the row`);
     if (!page.url().endsWith("/app/board/")) problems.push(`Escape left the page: ${page.url()}`);
+}
+
+/** Open the sheet from My notes, paste three lines, look over both steps and close it. */
+async function paste(page, { device, settings, scheme, problems }) {
+    await page.getByRole("button", { name: /My notes/ }).click();
+    const open = page.getByRole("button", { name: "Paste your own rankings" });
+    await open.click();
+    const sheet = page.locator("dialog.otb-paste");
+    const look = async (step) => {
+        await page.waitForTimeout(500);
+        problems.push(...(await pageProblems(page, "dialog.otb-paste", settings)));
+        const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+        if (wide > 1) problems.push(`${step} scrolls sideways by ${wide}px`);
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `paste-${step}-${device}-${scheme}.png`) });
+    };
+    await sheet.locator("textarea").waitFor();
+    await look("text");
+    await sheet.locator("textarea").fill("1. Jo Li1\n2. Player Number4\n3. Nobody Anyone, RB - KC");
+    await sheet.getByRole("button", { name: "Find the players" }).click();
+    await sheet.getByRole("button", { name: "Save" }).waitFor();
+    await look("found");
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await look("large");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    if (!(await open.evaluate((button) => button === globalThis.document.activeElement)))
+        problems.push("focus did not return to the button");
 }
 
 async function tour(browser, base, spec, device, settings, scheme) {
@@ -230,6 +285,10 @@ async function tour(browser, base, spec, device, settings, scheme) {
         await spec.act?.(page);
         const tap = page.locator(spec.tap).first();
         await tap.waitFor();
+        if (spec.paste) {
+            await paste(page, { device, scheme, settings, problems });
+            return problems.map((line) => `${spec.name} ${device} ${scheme}: ${line}`);
+        }
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `${spec.name}-${device}-${scheme}.png`) });
         if ((await page.locator(":is(button, a, label, summary) :is(button, a)").count()) > 0)
@@ -289,7 +348,7 @@ async function main() {
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
                 // Three players share 320 px (#2065).
-                ...(spec.compare ? [["narrow", NARROW]] : []),
+                ...(spec.compare || spec.paste ? [["narrow", NARROW]] : []),
             ])
                 for (const scheme of ["dark", "light"])
                     problems.push(...(await tour(browser, base, spec, device, settings, scheme)));

@@ -29,6 +29,12 @@ export const ACCOUNT_CSS = `
 .ota-facts dt { color: var(--ot-muted); }
 .ota-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .ots-card > .ot-btn + p { margin-top: var(--ot-space-3); }
+.ota-signed { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); }
+.ots-card .ota-sessions { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; }
+.ota-sessions li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-3); min-height: 52px; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
+.ota-session { display: flex; flex-direction: column; font-weight: 600; }
+.ota-session small { color: var(--ot-muted); font-weight: 400; font-size: var(--ot-text-sm); }
+.ota-ask { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .ots-card .ota-rows { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; }
 .ota-rows li { border-top: 1px solid var(--ot-line); }
 .ota-rows li:last-child { border-bottom: 1px solid var(--ot-line); }

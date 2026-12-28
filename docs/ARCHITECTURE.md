@@ -2653,6 +2653,16 @@ CI regenerates both files from the backend in the same commit and fails when the
 differ, and runs the clients' contract tests on a fresh recording of the channel. A
 response shape can therefore not change without the clients' type-check seeing it.
 
+**Renaming a field.** A page that was open before an update keeps its old scripts, and an
+installed extension can be weeks old, so CI also compares the document with main's
+(`clients/scripts/api-kept.mjs`) and fails when an answer drops or changes something, or a
+request asks for more. Rename in two steps: send both names and have the pages read the
+new one, then drop the old one in a later pull request with a file
+`clients/api/dropped/<name>.json` (`name` as the check prints it, `reason`, and
+`safeFrom`, the first day the drop is safe). The file is removed 30 days after that day;
+the check says when. A new word in a fixed list only warns, and the admin addresses, which
+only the owner's own pages read, are left out.
+
 ### Beyond the draft room (Built): the other pages and the League page
 
 The same server and dashboard build serve pages around the draft. Each has its own doc
