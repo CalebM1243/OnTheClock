@@ -9,6 +9,7 @@ import { managersTab, movesTab, recapTab } from "./MovesPanel";
 import { playersTab } from "./AllPlayers";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
+import { rulesTab } from "./LeagueRules";
 import { regretTab } from "./RegretTab";
 import { rosterTab } from "./RosterTab";
 import { rivalriesTab } from "./RivalriesTab";
@@ -23,6 +24,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   nfl: nflTab,
   players: playersTab,
   who: whosLeftTab,
+  rules: rulesTab,
   standings: standingsTab,
   weeks: weeksTab,
   odds: oddsTab,

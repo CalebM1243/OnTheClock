@@ -31,6 +31,7 @@ const WHAT: Record<MoreId, string> = {
   nfl: "NFL games",
   players: "the players",
   who: "who's left",
+  rules: "the league's rules",
   roster: "your dynasty roster",
   standings: "the standings",
   weeks: "the weeks ahead",

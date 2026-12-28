@@ -2,7 +2,9 @@
 nothing about any league is read or kept.
 
 * ``GET /api/v1/dynasty/trade-values?format=1qb|sf``: every player on the platform's
-  current dynasty list with his value, and the rookie picks' values.
+  current dynasty list with his value, how he moved, and the rookie picks' values.
+* ``GET /api/v1/dynasty/values/{player_id}/history?format=``: his value and place on the
+  days the server kept (:mod:`ontheclock.dynasty.value_history`).
 * ``POST /api/v1/dynasty/trade-check``: value two sides of a trade.
 
 Players are placed by Sleeper's current dynasty list, which comes with the season
@@ -12,9 +14,10 @@ beyond those, which are held for hours and shared).
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import Field
 
 from ontheclock.api.security import limit_client, require_token
@@ -33,6 +36,7 @@ from ontheclock.dynasty.trade_value import (
     check_trade,
     load_chart_file,
 )
+from ontheclock.dynasty.value_history import ValueHistory, changes, comparable
 from ontheclock.sessions.advice import (
     ProjectionStore,
     ProjectionsUnavailableError,
@@ -47,6 +51,14 @@ router = APIRouter(
 NOT_READY = "the dynasty list can't be read right now; try again in a minute"
 
 
+class DynastyValueChange(DomainModel):
+    places: int | None = None
+    """Places gained on the list (positive: higher now); ``None`` for a new player."""
+    value: float | None = None
+    new: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """He wasn't among the players kept then."""
+
+
 class DynastyValuedPlayer(DomainModel):
     player_id: str
     name: str
@@ -58,6 +70,9 @@ class DynastyValuedPlayer(DomainModel):
     """Points above a starter's replacement level over the next three seasons."""
     rookie: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A rookie of the season the next drafts are for."""
+    change: DynastyValueChange | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
 
 
 class RookiePickValue(DomainModel):
@@ -86,6 +101,27 @@ class DynastyTradeValues(DomainModel):
     """How often the favored side of a made-up trade really scored more, by its lead,
     on seasons the curves never saw."""
     even_lead: float
+    change_days: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """How many days back each player's ``change`` looks; left out until a week is kept."""
+    counting_since: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The first day (ISO) a change can be counted from; left out where none is kept."""
+
+
+class DynastyValuePoint(DomainModel):
+    day: str
+    value: float
+    place: int
+
+
+class DynastyValueLine(DomainModel):
+    player_id: str
+    format: TradeFormat
+    points: list[DynastyValuePoint]
+    """Oldest first; only days that can be compared with today."""
 
 
 class DynastyTradePickIn(DomainModel):
@@ -138,6 +174,14 @@ async def chart_of(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
     return found
 
 
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+def _history(request: Request) -> ValueHistory | None:
+    return getattr(request.app.state, "value_history", None)
+
+
 async def _rookies(request: Request) -> set[str]:
     """This draft season's rookies by player id; none while its players can't be read."""
     store: ProjectionStore = request.app.state.projections
@@ -156,6 +200,12 @@ async def trade_values(
     chart, season = await chart_of(request, format)
     file = load_chart_file()
     rookies = await _rookies(request)
+    history = _history(request)
+    today = _today()
+    kept = [] if history is None else comparable(history, format, season, file.fitted_on)
+    found = changes(kept, chart, today)
+    moved = {} if found is None else found[1]
+    since = kept[0][0] if kept else None if history is None else today
     picks = [
         RookiePickValue(round=r, slot=s, value=round(chart.pick_value(r, s), 1))
         for r in range(1, ROUNDS + 1)
@@ -176,12 +226,38 @@ async def trade_values(
                 place=p.place,
                 value=p.value,
                 rookie=p.player_id in rookies,
+                change=None
+                if (c := moved.get(p.player_id)) is None
+                else DynastyValueChange(places=c.places, value=c.value, new=c.places is None),
             )
             for p in chart.players
         ],
         picks=picks,
         margins=[DynastyTradeMargin(**m.model_dump()) for m in chart.curves.margins],
         even_lead=EVEN_LEAD,
+        change_days=None if found is None else found[0],
+        counting_since=None if since is None else since.isoformat(),
+    )
+
+
+@router.get("/values/{player_id}/history", response_model=DynastyValueLine)
+async def value_history_of(
+    request: Request,
+    player_id: Annotated[str, Path(min_length=1, max_length=40)],
+    format: Annotated[TradeFormat, Query()] = TradeFormat.ONE_QB,
+) -> DynastyValueLine:
+    _, season = await chart_of(request, format)
+    history = _history(request)
+    fitted_on = load_chart_file().fitted_on
+    kept = [] if history is None else comparable(history, format, season, fitted_on)
+    return DynastyValueLine(
+        player_id=player_id,
+        format=format,
+        points=[
+            DynastyValuePoint(day=day.isoformat(), value=held[0], place=held[1])
+            for day, values in kept
+            if (held := values.players.get(player_id)) is not None
+        ],
     )
 
 

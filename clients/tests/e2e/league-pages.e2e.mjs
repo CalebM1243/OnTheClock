@@ -57,6 +57,7 @@ const TABS = [
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
     ["league-history", "League history", null],
+    ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
     ["week-recap", "Week recap", "Awards"],

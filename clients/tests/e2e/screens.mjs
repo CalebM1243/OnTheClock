@@ -102,6 +102,7 @@ const TABS = [
     ["Weeks ahead", null],
     ["Playoff odds", null],
     ["Power rankings", null],
+    ["League rules", null],
     ["Luck", null],
     ["Rivalries", null],
     ["Trades and pickups", "League leaderboard"],

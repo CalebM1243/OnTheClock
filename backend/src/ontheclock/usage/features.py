@@ -165,6 +165,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_each(
         Feature.DYNASTY,
         "GET /dynasty/trade-values",
+        "GET /dynasty/values/{player_id}/history",
         "POST /dynasty/trade-check",
         "GET /sleeper/leagues/{league_id}/dynasty-roster",
     ),
@@ -188,6 +189,11 @@ def _not(reason: str, *routes: str) -> dict[tuple[str, str], str]:
 _UPLOAD = "sent by the extension, which also does it by itself"
 
 NOT_COUNTED: Mapping[tuple[str, str], str] = {
+    **_not(
+        "a page to look something up on, with no part of its own in the totals",
+        f"GET /sleeper{_LEAGUE}/rules",
+        f"GET /espn{_LEAGUE}/rules",
+    ),
     **_not(
         "the try without an account: counted on its own (usage.note_try, #1188)",
         "GET /try",
