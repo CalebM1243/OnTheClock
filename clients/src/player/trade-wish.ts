@@ -13,3 +13,16 @@ export function takeTradeWish(): NamedPlayer | null {
   wish = null;
   return taken;
 }
+
+let team: string | null = null;
+
+/** The team to trade with, handed from All rosters to the Trades tab the same way. */
+export function wishTeam(teamId: string): void {
+  team = teamId;
+}
+
+export function takeTeamWish(): string | null {
+  const taken = team;
+  team = null;
+  return taken;
+}

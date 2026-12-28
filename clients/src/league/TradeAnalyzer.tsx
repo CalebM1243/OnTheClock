@@ -6,7 +6,7 @@
  * sent on the platform.
  */
 import { Icon } from "../site/Icon";
-import { takeTradeWish } from "../player/trade-wish";
+import { takeTeamWish, takeTradeWish } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -116,7 +116,12 @@ interface TradeAsked {
 function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
   const mine = league.teams.find((t) => t.mine) ?? league.teams[0];
   const [teamA, setTeamA] = useState(mine?.teamId ?? "");
-  const [teamB, setTeamB] = useState(() => otherTeam(league, mine?.teamId ?? ""));
+  const [teamB, setTeamB] = useState(() => {
+    const wished = takeTeamWish();
+    return league.teams.some((t) => t.teamId === wished && t !== mine)
+      ? (wished ?? "")
+      : otherTeam(league, mine?.teamId ?? "");
+  });
   const [givesA, setGivesA] = useState<ReadonlySet<string>>(new Set());
   const [givesB, setGivesB] = useState<ReadonlySet<string>>(new Set());
   const [filled, setFilled] = useState(0);
@@ -602,7 +607,7 @@ function pickedLine(
   return a.mine ? `You give ${gives}, get ${gets}` : `${a.label} gives ${gives}, gets ${gets}`;
 }
 
-const DEADLINE_PASSED = "Your league's trade deadline has passed.";
+export const DEADLINE_PASSED = "Your league's trade deadline has passed.";
 
 const WEEK_MS = 7 * 86_400_000;
 

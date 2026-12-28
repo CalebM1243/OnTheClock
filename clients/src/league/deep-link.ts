@@ -23,6 +23,7 @@ import { MORE } from "./more-meta";
 const MORE_LINKED = [
   "nfl",
   "players",
+  "rosters",
   "standings",
   "odds",
   "power",

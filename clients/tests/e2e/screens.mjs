@@ -99,6 +99,7 @@ const TABS = [
     ["Trades", null],
     ["More", null],
     ["Standings", null],
+    ["All rosters", null],
     ["Weeks ahead", null],
     ["Playoff odds", null],
     ["Power rankings", null],

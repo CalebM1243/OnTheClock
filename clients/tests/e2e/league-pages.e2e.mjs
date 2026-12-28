@@ -50,6 +50,7 @@ const TABS = [
     ["regret", "Lineup regret", "Points left on the bench"],
     ["luck", "Luck", null],
     ["standings", "Standings", null],
+    ["all-rosters", "All rosters", "Every team's players"],
     ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
     ["managers", "Managers", null],
