@@ -311,6 +311,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "both",
     <LeagueLine />,
   ),
+  "/picks/index.html": gated(
+    "picks",
+    plain(
+      null,
+      "Pick the winners",
+      "Pick every NFL game. A pick can change until kickoff.",
+      "rows",
+    ),
+  ),
   "/trade-check/index.html": plain(
     null,
     "Trade check",
@@ -327,6 +336,28 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
       <LeagueLine />,
     ),
+  ),
+  "/leaders/index.html": gated(
+    "leaders",
+    plain(
+      "leaders",
+      "Best of the week",
+      "The best team anyone could have started, and the leaders.",
+      "rows",
+    ),
+  ),
+  "/corrections/index.html": gated(
+    "corrections",
+    plain(
+      "corrections",
+      "Score corrections",
+      "What the NFL changed after a week was over.",
+      "card",
+    ),
+  ),
+  "/career/index.html": gated(
+    "career",
+    plain("career", "Your career", "Every league and season you have played.", "card"),
   ),
   "/schedule/index.html": gated(
     "schedule",
@@ -407,6 +438,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
   "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
+  "/trending/index.html": gated(
+    "trending",
+    plain("trending", "Trending", "Whom everybody is adding and dropping today.", "card"),
+  ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,

@@ -124,6 +124,7 @@ export function DraftClassApp(props: {
     <div class="ots-frame">
       <PageHeader
         page={null}
+        help="draftclass"
         heading="Draft class"
         line={`Combine numbers and draft places${read?.year ? `, ${read.year}` : ""}.`}
       />
