@@ -19248,6 +19248,25 @@
        }
       ]
      },
+     "titleRace": {
+      "anyOf": [
+       {
+        "enum": [
+         "final",
+         "semifinal",
+         "quarterfinal",
+         "round",
+         "out"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titlerace",
+      "x-omitted": true
+     },
      "totalFirst": {
       "anyOf": [
        {
@@ -23289,6 +23308,17 @@
        }
       ],
       "title": "Teamsleft"
+     },
+     "titleWinner": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StoryChopTeamOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "week": {
       "title": "Week",
