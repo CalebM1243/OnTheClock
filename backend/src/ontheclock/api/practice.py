@@ -100,6 +100,8 @@ class RecentPickOut(DomainModel):
     player_id: str | None = None
     """The platform's player id, for his picture."""
     nfl_team: str | None = None
+    kept: bool = False
+    """A kept player on the pick he cost: nobody chose him in this draft."""
 
 
 class LeaguemateOut(DomainModel):
@@ -230,11 +232,23 @@ class PracticeTeam(DomainModel):
     name: str
 
 
+class PracticeKept(DomainModel):
+    """A kept player a practice draft of the league would start with."""
+
+    team_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None = None
+    round: int | None = None
+    """The round of the pick they cost; ``None``: they cost none."""
+
+
 class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
     defenders: int = 0
     """Starting spots for individual defenders (DL, LB, DB, IDP flex); 0: none. A league
     that starts any: the page offers the settings instead, as we don't predict its draft."""
+    kept: list[PracticeKept] = Field(default_factory=list)
 
 
 class EspnPracticeLeague(DomainModel):
@@ -566,11 +580,22 @@ async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
 async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
     """A Sleeper league's teams, to choose which is yours."""
     try:
-        teams, defenders = await drafts.peek_league_lineup(league_id)
+        teams, defenders, kept = await drafts.peek_league_lineup(league_id)
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
     return PracticeTeams(
-        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams], defenders=defenders
+        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams],
+        defenders=defenders,
+        kept=[
+            PracticeKept(
+                team_id=team,
+                name=player.name,
+                position=player.position,
+                nfl_team=player.nfl_team,
+                round=round_no,
+            )
+            for team, player, round_no in kept
+        ],
     )
 
 

@@ -320,7 +320,7 @@ async def test_the_persons_own_seat_never_gets_a_computer_prior(
     league = league.model_copy(update={"league_id": "1180000000000000001"})
 
     async def league_context(
-        _settings: object, draft_id: str, *_rest: object
+        _settings: object, draft_id: str, *_rest: object, **_named: object
     ) -> tuple[DraftContext, Manager]:
         mine = league.model_copy(update={"draft_id": draft_id})
         return mine, mine.manager("m2")
@@ -356,7 +356,7 @@ async def test_a_league_practice_keeps_whose_history_is_the_leagues_own(
     league = league.model_copy(update={"league_id": "1180000000000000001"})
 
     async def league_context(
-        _settings: object, draft_id: str, *_rest: object
+        _settings: object, draft_id: str, *_rest: object, **_named: object
     ) -> tuple[DraftContext, Manager]:
         mine = league.model_copy(update={"draft_id": draft_id})
         return mine, mine.manager("m2")

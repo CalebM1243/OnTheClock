@@ -305,6 +305,7 @@ describe("the end of a draft", () => {
       round: n,
       team: "Mine",
       isYou: true,
+      kept: false,
       price,
     });
     const mine = [own(1, "RB", 40), own(2, "WR", 60), own(3, "RB", 30), own(4, null, 1)];
