@@ -2237,3 +2237,20 @@ with an injury status, and the hurt free players who matter. It is worked out by
   Sleeper's where its news is newer. The body part is Sleeper's and is often missing.
 - Practice reports are not in the lists we hold, so none are shown.
 - A starting running back's handcuff comes from the Handcuffs page's list.
+
+## Earlier seasons (issue #2076)
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/players/{player_id}/seasons` gives a player's
+last five finished seasons in the league's scoring: club, games, points, points a game,
+place at his position and the main stats. `GET /api/v1/players/{player_id}/seasons`
+(`scoring`, `passTd`, `tePremium`) does the same without a league. The page part is not
+built yet.
+
+Each finished season is read once from Sleeper's season results, a while after a start
+(`waivers/past_seasons.py`), kept packed in `kept_dir/past_seasons/` and never read again;
+a file that can't be read is fetched once more. Five seasons take about 1 MB on disk and
+3 MB in memory. Requests only read what is held. No advice reads it.
+
+Sleeper's season totals count single-game bonuses (`bonus_rec_yd_100` is the number of
+100-yard games, and matched the weeks for 2021 and 2025), so they are paid. A season is
+marked "without bonuses" only when the league pays a `bonus_` stat no player of it has.
