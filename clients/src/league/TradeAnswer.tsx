@@ -10,6 +10,7 @@ import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
 import { listed, unratedWords } from "../core/idp";
+import { ShareTrade } from "../share/ShareTrade";
 import { TeamDisc } from "../site/TeamDisc";
 import type { Go } from "./GoLink";
 import { More } from "./More";
@@ -75,6 +76,7 @@ export function Result(props: {
           )}
         </p>
       )}
+      <ShareTrade analysis={analysis} you={you} />
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView

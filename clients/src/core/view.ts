@@ -26,6 +26,7 @@ import type {
   TeamState,
   UpcomingPick,
 } from "./api.gen";
+import { steadied, waitWords } from "./wait-time";
 import type { AuctionBlock, BlockNews } from "./auction-block";
 import type { ChannelStatus, StopReason } from "./channel";
 import {
@@ -494,6 +495,8 @@ export interface RosterLine {
 }
 
 export interface MyTeamView {
+  /** The draft's season, which a list of byes must match. */
+  readonly season: string;
   readonly slot: number;
   readonly name: string;
   readonly roster: readonly RosterLine[];
@@ -841,6 +844,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
     if (open > 0) needs.push(open === 1 ? slotName(slotKey) : `${open} ${slotName(slotKey)}`);
   }
   return {
+    season: snapshot.context.season,
     slot,
     name: managerName(managers(snapshot).get(managerId), slot),
     roster: (team?.entries ?? []).map((entry) => ({
@@ -1097,14 +1101,23 @@ function pickClock(
     };
   }
   const before = mine.picksBefore;
+  // Not at night: the picks stand still, and the line says until when.
+  const wait = night === "" ? waitFor(snapshot, mine.nextPickNo, before, nowMs) : "";
   return {
     mode: "waiting",
     headline: before === 1 ? "You're up next" : `You're up in ${before} picks`,
     // What matters first: on a phone the line ends where the screen does (#1490).
-    sub: `${night}Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
+    sub: `${night}${wait}Yours is ${pickLabel(mine.nextPickNo, teams)} · ${picking}`,
     secondsLeft,
     picksBefore: before,
   };
+}
+
+/** "About 5 minutes · ", or "" where no time should be said. */
+function waitFor(snapshot: DraftSnapshot, pickNo: number, before: number, nowMs: number) {
+  const turn = `${snapshot.context.draftId} ${pickNo}`;
+  const words = steadied(turn, waitWords(snapshot, before, nowMs), nowMs);
+  return words === null ? "" : `${words} · `;
 }
 
 function turnOf(snapshot: DraftSnapshot, managerId: string) {

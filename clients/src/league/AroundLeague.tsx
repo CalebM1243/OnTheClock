@@ -3,9 +3,11 @@
  * after the starters (ScoreStrip.tsx), on a computer the full list, open. They came with the
  * lineup, so showing them asks for nothing. */
 import type { JSX } from "preact";
+import { useContext } from "preact/hooks";
 
 import type { AroundOut, LeagueGameOut, TeamScoreOut } from "../core/api.gen";
 import { callOf, leftText, score, winnerOf } from "./around-words";
+import { BothContext } from "./both";
 import { ageText } from "./load";
 import { GameRows } from "./GameRows";
 import { ScoreStrip, tilesOf } from "./ScoreStrip";
@@ -17,6 +19,7 @@ export const AROUND_CSS = `
 .otl-otherscores > :is(h3, .otl-idle) { margin: var(--ot-space-4) 0 0; }
 .otl-gamecall { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
 .otl-gamecall > b { color: var(--ot-text); font-weight: 600; }
+.ots-frame .otl-seelineups { align-self: flex-start; min-height: 44px; margin-block: -8px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (min-width: 700px) { .otl-otherscores > .otl-games { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--ot-space-6); } .otl-games > li:nth-child(2) { border-top: 0; padding-top: 0; } }
 `;
 
@@ -28,6 +31,10 @@ function Game(props: {
 }): JSX.Element {
   const { game } = props;
   const call = callOf(game);
+  const both = useContext(BothContext);
+  const own = [game.first, game.second].some((side) => Number(side.teamId) === props.mine);
+  // My own game is read as mine; any other by its first team.
+  const team = own ? undefined : game.first.teamId;
   return (
     <li data-game={game.first.teamId} tabIndex={-1}>
       <div class="otl-game">
@@ -45,6 +52,17 @@ function Game(props: {
           <p class="otl-gamecall">
             {call.lead !== null && <b>{call.lead}</b>} {call.rest}
           </p>
+        )}
+        {both !== null && (
+          <button
+            type="button"
+            class="otl-seelineups"
+            data-both-lineups={team ?? undefined}
+            aria-label={`See lineups: ${game.first.name} and ${game.second.name}`}
+            onClick={() => both.open(team)}
+          >
+            See lineups
+          </button>
         )}
       </div>
     </li>
@@ -74,9 +92,9 @@ function Ranked(props: {
 }
 
 /** How old an ESPN league's other scores are. */
-export function asOfWords(asOf: string, now: number): string {
+export function asOfWords(asOf: string, now: number, league = "your league"): string {
   const age = ageText(asOf, now).replace(" old", " ago");
-  return `As of ${age}, when your league was last read on ESPN.`;
+  return `As of ${age}, when ${league} was last read on ESPN.`;
 }
 
 /** Before the first kickoff, and for an ESPN league, what the scores are. Over the row of

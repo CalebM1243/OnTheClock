@@ -103,6 +103,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "GET /practice/{draft_id}/players",
         "POST /practice/{draft_id}/pick",
         "POST /practice/{draft_id}/undo",
+        "POST /practice/{draft_id}/again",
         "POST /practice/{draft_id}/nominate",
         "POST /practice/{draft_id}/bid",
         "DELETE /practice/by-hand",
@@ -248,6 +249,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "the account and its settings",
         "GET /access",
         "GET /account",
+        "GET /account/data",
         "GET /account/draft-reading",
         "DELETE /account",
         "GET /account/league",
@@ -288,9 +290,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /usage/shared",
     ),
     **_not(
-        "the NFL's own numbers: no league in it, and no feature bit of its own",
+        "the NFL's own numbers: no league in them, and no feature bit of their own",
         "GET /nfl/games",
         "GET /nfl/roles",
+        "GET /nfl/byes",
     ),
 }
 

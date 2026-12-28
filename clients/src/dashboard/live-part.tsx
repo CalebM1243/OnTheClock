@@ -82,7 +82,10 @@ function LookUp(at: {
 }): JSX.Element {
   const look = useLookUp(at.app, at.token, at.draftId, at.slot);
   return (
-    <DraftPlayers place="rail">
+    <DraftPlayers
+      place="rail"
+      byes={{ serverUrl: at.app.serverUrl, token: at.token, fetch: at.app.fetch }}
+    >
       <h1 class="ot-sr">Live draft</h1>
       <LookPastContext.Provider value={look}>{at.children}</LookPastContext.Provider>
     </DraftPlayers>
