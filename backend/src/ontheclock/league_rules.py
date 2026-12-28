@@ -68,14 +68,14 @@ def per_yard(rate: float, unit: str) -> str:
     100 yards"."""
     each = 1 / abs(rate)
     sign = -1 if rate < 0 else 1
+    head, past, start = unit.partition(" past ")  # "yards past 30", not "yard past 30s"
+    many = f"{head}s{past}{start}"
     if abs(each - round(each)) < 0.01 and round(each) >= 1:
         n = round(each)
         return (
-            f"{points(sign)} for each {unit}"
-            if n == 1
-            else (f"{points(sign)} for each {n} {unit}s")
+            f"{points(sign)} for each {unit}" if n == 1 else (f"{points(sign)} for each {n} {many}")
         )
-    return f"{points(rate * 100)} for each 100 {unit}s"
+    return f"{points(rate * 100)} for each 100 {many}"
 
 
 SPOTS = (

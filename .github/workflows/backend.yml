@@ -77,6 +77,11 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_check_merged.py
+      - name: The which-merge-together script's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_merge_together.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .

@@ -17,7 +17,7 @@ from fastapi import BackgroundTasks, FastAPI, Request
 
 from ontheclock.account_data import caller_key, forget_if_deleted
 from ontheclock.alerts_push.store import League
-from ontheclock.api.advice_record import kept_under, own_sleeper_team
+from ontheclock.api.own_team import kept_under, own_sleeper_team
 from ontheclock.api.security import Caller
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.lineups.advice import Advice

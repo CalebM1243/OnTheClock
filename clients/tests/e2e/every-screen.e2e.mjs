@@ -14,7 +14,8 @@
 //
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/every-screen.e2e.mjs
 //
-// Nothing reaches the internet. Every wait has a limit and the run stops after three minutes.
+// Nothing reaches the internet. Every wait has a limit and the run stops after five minutes (it took three on a slow CI runner,
+// 12-28).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,9 +31,9 @@ import { standInServer } from "./server.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after three minutes, giving up");
+    console.error("e2e: still running after five minutes, giving up");
     process.exit(2);
-}, 180_000);
+}, 300_000);
 
 /** Waits for the page to have what it asked for, and for fades and slides to end. */
 async function settled(page) {

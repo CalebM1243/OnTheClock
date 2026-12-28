@@ -1,0 +1,8 @@
+{
+  "name": "Trade check",
+  "href": "/app/trade-check/",
+  "answers": "Who gets more in a trade, with no league needed.",
+  "read": "Name the players on each side. Add your team to see the change to your best lineup.",
+  "source": "Player projections and a league like the one you describe.",
+  "limits": "The other manager may value players differently. It never sends a trade."
+}

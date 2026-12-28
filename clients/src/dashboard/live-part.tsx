@@ -19,6 +19,7 @@ import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
 
 export { draftRecordOf } from "./draft-record";
+export { noteMyPicks } from "./pick-note-taker";
 export { PAGE_PANEL_CSS as PANEL_CSS } from "./sideways.styles";
 
 /** What the page itself was given and the panel asks with. */

@@ -22,13 +22,14 @@ from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.status_news import Memory
 from ontheclock.alerts_push.store import League, Message
 from ontheclock.alerts_push.webpush import Subscription
-from ontheclock.api import advice_record, board, chance_line, followed, trades
+from ontheclock.api import advice_record, board, chance_line, followed, picks, trades
 from ontheclock.config import Settings
 from ontheclock.connector.store import ConnectorStore
 from ontheclock.followed import Followed
 from ontheclock.lineups.chance_line import Line, Point
 from ontheclock.lineups.record import KeptWeek
 from ontheclock.main import create_app
+from ontheclock.picks import WeekPicks
 from ontheclock.problems.store import NewReport
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.sealing import DataKey
@@ -111,6 +112,9 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     followed.get_followed_of(app).add(
         mine, "sleeper", "123", Followed("4046", f"{who} Passer", "QB", "KC")
     )
+    picks.get_picks_of(app).change(
+        mine, 2027, 1, lambda _: WeekPicks({"DAL@NYG": "DAL"}, "DAL@NYG")
+    )
     trades.get_offers_of(app).mark(
         mine, "123", team_id="2", label=f"{who} rivals", gives=["1"], gets=["2"], week=9,
         yours=2.0, theirs=1.0, status=Status.OFFERED, names={"1": ("Given Man", "RB")},
@@ -125,6 +129,7 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
         NewReport("broken", f"{who} report", "/app/", "1", "", "Chrome", 1, "Linux", 1, 1, False),
         account,
     )
+    app.state.shared_recaps.put(mine, json.dumps({"season": 2026, "leagueName": f"{who} League"}))
     saved = LeagueChoice(platform="sleeper", league_id=SLEEPER_LEAGUE, username=f"{who}_user")
     SavedLeagues(app.state.accounts).save(account, saved)
     connector = app.state.connector_store = app.state.connector_store or ConnectorStore(None, key)
@@ -133,6 +138,8 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     yahoo = app.state.yahoo_store = app.state.yahoo_store or YahooStore(None, key)
     yahoo.connect(account, f"{YAHOO_TOKEN}-{who}", datetime.now(UTC).timestamp())
     app.state.espn_waivers.put(mine, "555", 2026, object(), datetime.now(UTC))
+    record = {"leagueId": "1", "season": "2025", "name": f"{who} Club", "wins": 9, "taken": []}
+    app.state.career.save(account, {"username": f"{who}_user", "leagues": {"1": record}})
     return [pair.access, pair.refresh, f"{PUSH_ADDRESS}-{who}", f"{YAHOO_TOKEN}-{who}"]
 
 
@@ -171,6 +178,8 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert answer.headers["content-disposition"].startswith("attachment;")
     body = answer.json()
     assert body["account"]["name"] == "jake"
+    assert "jake Club" in answer.text
+    assert "sam Club" not in answer.text
     assert len(body["kept"]) == len(app.state.account_data.names)
     assert not [p for p in body["kept"] if "missing" in p]
 
@@ -180,6 +189,8 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert data["board-notes"]["myList"][0]["playerId"] == "4046"
     assert data["followed-players"][0]["players"][0]["name"] == "jake Passer"
     assert data["advice-record"][0]["starters"] == ["jake-starter"]
+    assert data["game-picks"][0]["picks"] == {"DAL@NYG": "DAL"}
+    assert data["shared-recaps"][0]["leagueName"] == "jake League"
     assert data["trade-offers"][0]["otherTeam"] == "jake rivals"
     assert data["trade-offers"][0]["youGive"] == ["Given Man"]
     assert data["phone-alerts"]["phones"] == 1

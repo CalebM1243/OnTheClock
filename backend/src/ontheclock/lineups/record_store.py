@@ -16,12 +16,16 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
 
 from ontheclock.damaged import verify
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.record import Advised, KeptWeek, Man, seen_week
 from ontheclock.sealing import DataKey, SealError, is_sealed
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 RECORD_FILE = "advice_record.sqlite3"
 MAX_WEEKS_PER_ACCOUNT = 600
@@ -44,8 +48,13 @@ CREATE TABLE IF NOT EXISTS weeks (
 _ONE = "SELECT data, size FROM weeks WHERE account = ? AND league = ? AND season = ? AND week = ?"
 
 
-class RecordStore:
-    """Kept weeks in one SQLite file (``None``: in memory). Safe from any thread."""
+class WeekStore[K: DataclassInstance]:
+    """Kept weeks in one SQLite file (``None``: in memory). Safe from any thread. ``K`` is
+    what a week holds: the lineup advice here, the pickups in
+    :mod:`ontheclock.waivers.record_store`."""
+
+    label: ClassVar[str]
+    """Sets this store's rows apart from another's under the same data key."""
 
     def __init__(self, path: Path | None = None, key: DataKey | None = None) -> None:
         self._key = key
@@ -72,7 +81,7 @@ class RecordStore:
 
     def _league(self, platform: str, league_id: str) -> str:
         plain = f"{platform}:{league_id}"
-        return plain if self._key is None else self._key.tag(f"advice-record\n{plain}")
+        return plain if self._key is None else self._key.tag(f"{self.label}\n{plain}")
 
     def update(
         self,
@@ -81,7 +90,7 @@ class RecordStore:
         league_id: str,
         season: int,
         week: int,
-        change: Callable[[KeptWeek | None], KeptWeek | None],
+        change: Callable[[K | None], K | None],
         today: date,
     ) -> None:
         """Replace a week's row with what ``change`` makes of it, as one step. ``change``
@@ -92,7 +101,7 @@ class RecordStore:
             return
         league = self._league(platform, league_id)
         row = (account, league, season, week)
-        context = "advice-record:" + ":".join(map(str, row))
+        context = f"{self.label}:" + ":".join(map(str, row))
         with self._lock:
             found = self._db.execute(_ONE, row).fetchone()
             kept = None if found is None else self._open(context, found[0])
@@ -111,6 +120,81 @@ class RecordStore:
                 "DO UPDATE SET size = excluded.size, data = excluded.data",
                 (*row, len(text), text),
             )
+
+    def _too_big(self, account: str, more: int) -> bool:
+        """Whether ``more`` bytes would pass a limit; writing less is always allowed. The
+        caller holds the lock."""
+        if more <= 0:
+            return False
+        mine = "SELECT COALESCE(SUM(size), 0) FROM weeks WHERE account = ?"
+        if self._db.execute(mine, (account,)).fetchone()[0] + more > MAX_BYTES_PER_ACCOUNT:
+            return True
+        every = "SELECT COALESCE(SUM(size), 0) FROM weeks"
+        return bool(self._db.execute(every).fetchone()[0] + more > MAX_BYTES)
+
+    def weeks(self, account: str, platform: str, league_id: str, season: int) -> dict[int, K]:
+        """A league's kept weeks of one season, by week."""
+        league = self._league(platform, league_id)
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT week, data FROM weeks WHERE account = ? AND league = ? AND season = ? "
+                "ORDER BY week",
+                (account, league, season),
+            ).fetchall()
+        opened = (
+            (week, self._open(f"{self.label}:{account}:{league}:{season}:{week}", data))
+            for week, data in rows
+        )
+        return {week: kept for week, kept in opened if kept is not None}
+
+    def everything(self, account: str) -> list[tuple[int, int, K]]:
+        """Every kept week of an account, as season, week and what was kept."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, season, week, data FROM weeks WHERE account = ? "
+                "ORDER BY season, week, league",
+                (account,),
+            ).fetchall()
+        opened = (
+            (season, week, self._open(f"{self.label}:{account}:{league}:{season}:{week}", data))
+            for league, season, week, data in rows
+        )
+        return [(season, week, kept) for season, week, kept in opened if kept is not None]
+
+    def _open(self, context: str, data: str) -> K | None:
+        """``None`` for a row this server can't open (sealed under another key)."""
+        if is_sealed(data):
+            if self._key is None:
+                return None
+            try:
+                data = self._key.open(data, context)
+            except SealError:
+                return None
+        return self._read(json.loads(data))
+
+    def _read(self, data: dict[str, object]) -> K:
+        raise NotImplementedError
+
+    def _count(self, account: str) -> int:
+        row = self._db.execute("SELECT COUNT(*) FROM weeks WHERE account = ?", (account,))
+        return int(row.fetchone()[0])
+
+    def count(self, account: str) -> int:
+        with self._lock:
+            return self._count(account)
+
+    def delete_account(self, account: str) -> int:
+        with self._lock:
+            return self._db.execute("DELETE FROM weeks WHERE account = ?", (account,)).rowcount
+
+
+class RecordStore(WeekStore[KeptWeek]):
+    """The kept lineup advice."""
+
+    label = "advice-record"
+
+    def _read(self, data: dict[str, object]) -> KeptWeek:
+        return _week(data)
 
     def keep(
         self,
@@ -135,71 +219,6 @@ class RecordStore:
             lambda kept: seen_week(kept, week, swaps, kickoffs, now),
             now.date(),
         )
-
-    def _too_big(self, account: str, more: int) -> bool:
-        """Whether ``more`` bytes would pass a limit; writing less is always allowed. The
-        caller holds the lock."""
-        if more <= 0:
-            return False
-        mine = "SELECT COALESCE(SUM(size), 0) FROM weeks WHERE account = ?"
-        if self._db.execute(mine, (account,)).fetchone()[0] + more > MAX_BYTES_PER_ACCOUNT:
-            return True
-        every = "SELECT COALESCE(SUM(size), 0) FROM weeks"
-        return bool(self._db.execute(every).fetchone()[0] + more > MAX_BYTES)
-
-    def weeks(
-        self, account: str, platform: str, league_id: str, season: int
-    ) -> dict[int, KeptWeek]:
-        """A league's kept weeks of one season, by week."""
-        league = self._league(platform, league_id)
-        with self._lock:
-            rows = self._db.execute(
-                "SELECT week, data FROM weeks WHERE account = ? AND league = ? AND season = ? "
-                "ORDER BY week",
-                (account, league, season),
-            ).fetchall()
-        opened = (
-            (week, self._open(f"advice-record:{account}:{league}:{season}:{week}", data))
-            for week, data in rows
-        )
-        return {week: kept for week, kept in opened if kept is not None}
-
-    def everything(self, account: str) -> list[tuple[int, int, KeptWeek]]:
-        """Every kept week of an account, as season, week and what was kept."""
-        with self._lock:
-            rows = self._db.execute(
-                "SELECT league, season, week, data FROM weeks WHERE account = ? "
-                "ORDER BY season, week, league",
-                (account,),
-            ).fetchall()
-        opened = (
-            (season, week, self._open(f"advice-record:{account}:{league}:{season}:{week}", data))
-            for league, season, week, data in rows
-        )
-        return [(season, week, kept) for season, week, kept in opened if kept is not None]
-
-    def _open(self, context: str, data: str) -> KeptWeek | None:
-        """``None`` for a row this server can't open (sealed under another key)."""
-        if is_sealed(data):
-            if self._key is None:
-                return None
-            try:
-                data = self._key.open(data, context)
-            except SealError:
-                return None
-        return _week(json.loads(data))
-
-    def _count(self, account: str) -> int:
-        row = self._db.execute("SELECT COUNT(*) FROM weeks WHERE account = ?", (account,))
-        return int(row.fetchone()[0])
-
-    def count(self, account: str) -> int:
-        with self._lock:
-            return self._count(account)
-
-    def delete_account(self, account: str) -> int:
-        with self._lock:
-            return self._db.execute("DELETE FROM weeks WHERE account = ?", (account,)).rowcount
 
 
 def season_of(today: date) -> int:
