@@ -2952,6 +2952,16 @@ function followingTurns(
   return following !== null && first.pickNo > following ? "twice" : "once";
 }
 
+/** The pick "before me" is measured against while the person is on the clock: the one
+ * after this turn, or after two in a row the one after both. */
+function measuredAgainst(
+  onMyTurn: OpponentsView["onMyTurn"],
+  report: AvailabilityReport | null,
+  followingPickNo: number | null,
+): number | null {
+  return onMyTurn === "twice" ? (report?.afterPickNo ?? null) : followingPickNo;
+}
+
 /** What the person has said, and is saying, about who makes the teams' picks. */
 interface Words {
   readonly said: Readonly<Record<number, Presence>> | null;
@@ -2976,10 +2986,8 @@ function opponentsView(
       ? likelyViews(report.currentPickLikely, nflTeams)
       : [];
   const onMyTurn = mineReport ? followingTurns(snapshot, report, managerId) : undefined;
-  const myNext =
-    onMyTurn === "twice"
-      ? (report?.afterPickNo ?? null)
-      : myNextPickNo(snapshot, managerId, followingPickNo);
+  const measured = measuredAgainst(onMyTurn, report, followingPickNo);
+  const myNext = myNextPickNo(snapshot, managerId, measured);
   const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
   const habits = new Map(
     (report?.history?.managers ?? []).map((m) => [m.managerId, m.habits ?? []]),
