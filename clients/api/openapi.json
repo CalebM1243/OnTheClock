@@ -376,6 +376,12 @@
       "title": "Allrecap",
       "type": "boolean"
      },
+     "allScores": {
+      "default": false,
+      "title": "Allscores",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "allStatus": {
       "default": false,
       "title": "Allstatus",
@@ -435,6 +441,18 @@
        }
       ],
       "title": "Reason"
+     },
+     "scoreTens": {
+      "default": false,
+      "title": "Scoretens",
+      "type": "boolean",
+      "x-omitted": true
+     },
+     "scoreTheirs": {
+      "default": false,
+      "title": "Scoretheirs",
+      "type": "boolean",
+      "x-omitted": true
      }
     },
     "required": [
@@ -2452,6 +2470,11 @@
        }
       ],
       "title": "Name"
+     },
+     "older": {
+      "default": 0,
+      "title": "Older",
+      "type": "integer"
      },
      "read": {
       "default": 0,
@@ -5739,6 +5762,13 @@
       ],
       "title": "Tepremium"
      },
+     "teamNames": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "array"
+     },
      "teams": {
       "title": "Teams",
       "type": "integer"
@@ -5945,6 +5975,12 @@
       },
       "title": "Teams",
       "type": "array"
+     },
+     "unmatched": {
+      "default": 0,
+      "title": "Unmatched",
+      "type": "integer",
+      "x-omitted": true
      }
     },
     "required": [
@@ -8448,7 +8484,8 @@
        "kickoff",
        "waivers",
        "recap",
-       "status"
+       "status",
+       "scores"
       ],
       "title": "Kind",
       "type": "string"
@@ -11116,7 +11153,8 @@
        "deadline",
        "recap",
        "status",
-       "final"
+       "final",
+       "touchdown"
       ],
       "title": "Kind",
       "type": "string"
@@ -18136,6 +18174,44 @@
     "title": "Scoreboard",
     "type": "object"
    },
+   "ScoresIn": {
+    "additionalProperties": false,
+    "properties": {
+     "tens": {
+      "title": "Tens",
+      "type": "boolean"
+     },
+     "theirs": {
+      "title": "Theirs",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "theirs",
+     "tens"
+    ],
+    "title": "ScoresIn",
+    "type": "object"
+   },
+   "ScoresOut": {
+    "additionalProperties": false,
+    "properties": {
+     "scoreTens": {
+      "title": "Scoretens",
+      "type": "boolean"
+     },
+     "scoreTheirs": {
+      "title": "Scoretheirs",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "scoreTheirs",
+     "scoreTens"
+    ],
+    "title": "ScoresOut",
+    "type": "object"
+   },
    "ScoringSettings": {
     "additionalProperties": false,
     "description": "League scoring. ``raw`` keeps every platform key; the named fields are the ones\nthat move player value the most and that every platform can provide.",
@@ -24769,6 +24845,12 @@
       "title": "Recap",
       "type": "boolean"
      },
+     "scores": {
+      "default": false,
+      "title": "Scores",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "status": {
       "default": false,
       "title": "Status",
@@ -26523,6 +26605,47 @@
      }
     },
     "summary": "All Off",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/scores": {
+   "post": {
+    "operationId": "score_choices_api_v1_alerts_scores_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScoresIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScoresOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Score Choices",
     "tags": [
      "alerts"
     ]
@@ -29540,6 +29663,7 @@
   },
   "/api/v1/espn/leagues/{league_id}/trade-league": {
    "get": {
+    "description": "``rosters``: the asker only wants who is on which team, so a finished season's\nteams are given too.",
     "operationId": "espn_trade_league_api_v1_espn_leagues__league_id__trade_league_get",
     "parameters": [
      {
@@ -29550,6 +29674,16 @@
        "pattern": "^\\d{1,12}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "rosters",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Rosters",
+       "type": "boolean"
       }
      }
     ],
@@ -30084,6 +30218,80 @@
      }
     },
     "summary": "Keeper Plan",
+    "tags": [
+     "keepers"
+    ]
+   }
+  },
+  "/api/v1/keepers/espn/{league_id}/everyone": {
+   "get": {
+    "description": "The same for an ESPN keeper league, from what the extension sent: the rosters of its\nlast read and the costs from the last finished draft. Nothing is kept.",
+    "operationId": "espn_everyone_keeps_api_v1_keepers_espn__league_id__everyone_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "roundsEarlier",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 5,
+       "minimum": 0,
+       "title": "Roundsearlier",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxKeepers",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 6,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Maxkeepers"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EveryoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Everyone Keeps",
     "tags": [
      "keepers"
     ]

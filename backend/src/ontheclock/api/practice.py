@@ -291,6 +291,8 @@ class EspnPracticeLeague(DomainModel):
     your_team_id: str | None = None
     rounds: int = 0
     keeper_league: bool = False
+    team_names: list[str] = Field(default_factory=list)
+    """Every team's name, in ESPN's order (known before the season has any rosters)."""
 
 
 MAX_ESPN_NAME = 60
@@ -330,6 +332,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
         draft_date=espn_draft_date(kept),
         read_age_seconds=max(0, int(age)),
         drafted=kept.league.draft_detail.drafted or kept.league.draft_detail.in_progress,
+        team_names=[(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME] for t in kept.league.teams],
     )
 
 

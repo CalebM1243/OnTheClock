@@ -8,6 +8,7 @@
 import type { IconName } from "./Icon";
 import { MORE } from "../league/more-meta";
 import { addressOf } from "./page-address";
+import { WHY_DIFFER } from "./why-differ";
 import { SEARCH } from "./page-search-rows";
 
 export interface Place {
@@ -56,6 +57,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("allowed", "list-ordered", "matchup points allowed defense against position"),
+  more("hurt", "users", "injury injured out questionable ir"),
   more("players", "users", "every position free owned points stats"),
   more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
@@ -99,6 +101,7 @@ const INSIDE_PLACES: readonly Place[] = [
     href: "/app/account/#alert-messages",
     words: "alerts again read missed notifications",
   },
+  { where: "Guide", icon: "book-open", ...WHY_DIFFER },
 ];
 
 const OTHER_PLACES: readonly Place[] = [

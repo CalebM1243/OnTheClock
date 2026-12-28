@@ -68,8 +68,9 @@ export function useMyLeague(props: YoursProps): MyState {
     ]).then(([read, list]) => {
       if (!live) return;
       const retry = () => setAttempt((n) => n + 1);
-      // A finished season, or a key the server no longer takes: no card.
-      if (read.kind === "over" || read.kind === "needs-key") setState(NONE);
+      // A finished season, one not begun, or a key the server no longer takes: no card.
+      const early = read.kind === "problem" && read.waiting === true;
+      if (read.kind === "over" || read.kind === "needs-key" || early) setState(NONE);
       else if (read.kind !== "ok") setState({ kind: "problem", message: read.message, retry });
       else if (list === null) setState(NONE);
       else setState({ kind: "ok", platform, league: read.league, teams: list.teams });
