@@ -27,7 +27,11 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
-from fastapi.exception_handlers import http_exception_handler
+from fastapi.exception_handlers import (
+    http_exception_handler,
+    request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import HTTPConnection
@@ -127,6 +131,7 @@ def add_security_headers(
     app: FastAPI, *, hsts: bool, listing: search.SearchListing, pictures: bool = True
 ) -> None:
     add_missing_page(app)
+    add_refusals(app)
     # The body ceiling first, so it runs inside the headers and a 413 carries them too.
     dashboard_policy = dashboard_csp(pictures=pictures)
     draft_policy = dashboard_csp(pictures=pictures, draft_page=True)
@@ -245,6 +250,19 @@ def add_missing_page(app: FastAPI) -> None:
             request.state.server_page = True
             return missing_page()
         return await http_exception_handler(request, exc)
+
+
+def add_refusals(app: FastAPI) -> None:
+    """A request that doesn't fit gets FastAPI's own 422, or a shorter one (where, what
+    and why) if the full one can't be made."""
+
+    @app.exception_handler(RequestValidationError)
+    async def refused(request: Request, exc: RequestValidationError) -> Response:
+        try:
+            return await request_validation_exception_handler(request, exc)
+        except (ValueError, RecursionError):
+            detail = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+            return JSONResponse({"detail": detail}, status_code=422)
 
 
 FAVICON_FILE = "icons/icon-180.png"

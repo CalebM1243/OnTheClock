@@ -189,6 +189,7 @@ describe("the page before a draft", () => {
     expect(screen.getByText("3rd")).toBeTruthy();
     expect(screen.getByText("pick of 12")).toBeTruthy();
     expect(amber()).toEqual(["Practice in this league"]);
+    expect(screen.getByRole("button", { name: "Add to calendar" })).toBeTruthy();
     const around = await screen.findByRole("region", {
       name: "Who usually goes around your pick",
     });
@@ -245,6 +246,8 @@ describe("the page before a draft", () => {
   it("without a date, or with nothing read, still leads to practice", async () => {
     page(server({ draftDate: null }).fetch);
     expect(await screen.findByText("No date set on Sleeper yet.")).toBeTruthy();
+    await screen.findByRole("link", { name: "Practice in this league" });
+    expect(screen.queryByRole("button", { name: "Add to calendar" })).toBeNull();
     cleanup();
     page(() => reply({}, 503));
     await screen.findByRole("heading", { name: "Not drafted yet" });

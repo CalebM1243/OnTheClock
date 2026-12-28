@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 
 import type { ClubSeasonOut } from "../core/api.gen";
+import { ClubLink } from "../site/ClubLink";
 import { ClubLogo } from "../teams/ClubLogo";
 import { teamHref, type Club } from "../teams/clubs";
 import type { Mine } from "./mine";
@@ -19,7 +20,9 @@ export function ClubWeeks(props: {
   return (
     <section class="ots-card ons-card" aria-label={`${club.city} ${club.name}`}>
       <h2>
-        <ClubLogo code={club.code} /> {club.city} {club.name}
+        <ClubLink code={club.code}>
+          <ClubLogo code={club.code} /> {club.city} {club.name}
+        </ClubLink>
       </h2>
       <Names players={props.mine.get(club.code)} />
       <ul class="ons-weeks">

@@ -231,13 +231,14 @@ describe("the what-if table", () => {
     const line = (extra: Partial<WhatIfOut["trades"][number]>): string => {
       const trade = { week: 1, sides: sold, ...extra };
       render(<WhatIf whatif={{ ...WHATIF, trades: [trade] }} names={{}} />);
-      const text = document.querySelector(".otw-got")?.textContent ?? "";
+      // The second side: what came back to team 2.
+      const text = document.querySelectorAll(".otl-side")[1]?.textContent ?? "";
       cleanup();
       return text;
     };
-    expect(line({ picks: 2 })).toContain("Team 2 got draft picks");
-    expect(line({ money: true })).toContain("Team 2 got waiver money");
+    expect(line({ picks: 2 })).toBe("Draft picksto Team 2");
+    expect(line({ money: true })).toBe("Waiver moneyto Team 2");
     // An answer saved before the fields existed.
-    expect(line({})).toContain("Team 2 got nothing");
+    expect(line({})).toBe("Nothingto Team 2");
   });
 });

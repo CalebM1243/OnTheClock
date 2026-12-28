@@ -30,6 +30,7 @@ async def restore_read(app: FastAPI, caller: str, copy: Copy, age: float) -> App
         Kind.SCOUTING: scouting.restore_scouting,
         Kind.SCOUTING_PRE: scouting.restore_scouting,
         Kind.PRACTICE: practice.restore_practice,
+        Kind.SCORES: transactions.restore_scores,
         Kind.RULES: waivers.restore_rules,
     }[copy.kind]
     return await work(app, caller, copy, age)
@@ -53,6 +54,8 @@ def release_league(app: FastAPI, caller: str, league_id: str, kinds: frozenset[K
         rivalries.get_rivalry_store_of(app).drop_league(caller, league_id)
     if Kind.SCOUTING in kinds:
         scouting.get_report_store_of(app).drop_league(caller, league_id)
+    if Kind.SCORES in kinds:
+        transactions.get_change_store_of(app).drop_league(caller, league_id)
     if Kind.RULES in kinds:
         waivers.get_espn_store_of(app).drop_rules(caller, league_id)
     if Kind.PRACTICE in kinds:
