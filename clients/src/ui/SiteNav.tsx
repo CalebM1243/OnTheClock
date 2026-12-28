@@ -28,6 +28,7 @@ export type SitePage =
   | "stats"
   | "strategies"
   | "cheatsheet"
+  | "seasonvalues"
   | "rewind"
   | "guide"
   | "account";
@@ -71,6 +72,7 @@ export const SITE_PAGES: readonly SiteSection[] = [
       { page: "keepers", href: "/app/keepers/", label: "Keepers" },
       { page: "scouting", href: "/app/scouting/", label: "Scouting" },
       { page: "cheatsheet", href: "/app/cheatsheet/", label: "Sheet" },
+      { page: "seasonvalues", href: "/app/season-values/", label: "Steals" },
     ],
   },
   {

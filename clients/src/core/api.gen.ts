@@ -2415,6 +2415,29 @@ export interface SeasonSettings {
   readonly roundWeeks: readonly number[];
 }
 
+export interface SeasonValueOut {
+  readonly finishedRank: number;
+  readonly gave: number;
+  readonly missed: number;
+  readonly name: string;
+  readonly over: number;
+  readonly pick: number | null;
+  readonly pickedRank: number | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly round: number | null;
+  readonly team: string | null;
+}
+
+export interface SeasonValuesOut {
+  readonly players: readonly SeasonValueOut[];
+  readonly readOn: string;
+  readonly season: string;
+  readonly teams: number;
+  readonly weeks: number;
+}
+
 export interface Seasons {
   readonly meaning: string;
   readonly notes: readonly string[];

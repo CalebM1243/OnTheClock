@@ -75,6 +75,7 @@ describe("SiteNav", () => {
       "Keepers",
       "Scouting",
       "Sheet",
+      "Steals",
     ]);
     expect(SITE_PAGES.find((s) => s.label === "How it did")?.pages.map((p) => p.label)).toEqual([
       "How it did",
@@ -96,6 +97,7 @@ describe("PageHeader", () => {
       "Keepers",
       "Scouting",
       "Sheet",
+      "Steals",
     ]);
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
     expect(links.find((a) => a.getAttribute("aria-current") === "page")?.textContent).toBe(

@@ -63,6 +63,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   keepers: { icon: "check", words: "keep" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
+  seasonvalues: { icon: "trending-up", words: "steals busts best worst picks season" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
   strategies: { icon: "trending-up", words: "zero rb hero" },
   rewind: { icon: "undo-2", words: "replay rewind" },
@@ -77,12 +78,19 @@ const SECTION: Record<string, string> = {
   keepers: "Prep",
   scouting: "Prep",
   cheatsheet: "Prep",
+  seasonvalues: "Prep",
   strategies: "How it did",
   rewind: "How it did",
 };
 
+/** Names longer than the menu has room for. */
+const LONG: Partial<Record<string, string>> = {
+  cheatsheet: "Cheat sheet",
+  seasonvalues: "Steals and busts",
+};
+
 const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
-  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
+  label: LONG[p.page] ?? p.label,
   where: SECTION[p.page] ?? "Page",
   icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
   href: p.href,

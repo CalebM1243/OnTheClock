@@ -79,6 +79,7 @@ export default defineConfig({
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
+        seasonValues: resolve(root, "season-values/index.html"),
         scouting: resolve(root, "scouting/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
