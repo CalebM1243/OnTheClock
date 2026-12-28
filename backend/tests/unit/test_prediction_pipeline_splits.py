@@ -22,9 +22,11 @@ from ontheclock.prediction.pipeline import (
     run_pipeline,
 )
 from tests.prediction_helpers import (
+    EVERY_DRAFT,
     FAST_PIPELINE,
     fast_pipeline,
     nothing_sealed,
+    quick_command_fits,
     small_drafts,
 )
 
@@ -32,6 +34,12 @@ FAST = FAST_PIPELINE
 
 
 FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def quick_fits() -> Iterator[None]:
+    with quick_command_fits():
+        yield
 
 
 def _config(**changes: object) -> PipelineConfig:
@@ -53,7 +61,7 @@ def result() -> PipelineResult:
 
 def test_one_season_is_split_by_draft_hash() -> None:
     drafts = [d for d in small_drafts(60) if d.season == "2026"]
-    result = run_pipeline(lambda: drafts, _config(test_share=0.4))
+    result = run_pipeline(lambda: drafts, _config(test_share=0.4, max_eval_drafts=EVERY_DRAFT))
     assert result.info["split"] == "same season, by draft id hash"
     assert result.info["train_drafts"] > 0
     assert result.info["test_drafts"] > 0
@@ -75,8 +83,10 @@ def test_fit_latest_fits_every_earlier_season_and_most_of_the_latest() -> None:
     """The model for next season's drafts: the latest season is split by draft id and
     every earlier one is fitted whole, where the usual run never fits the latest."""
     drafts = small_drafts(80)
-    usual = run_pipeline(lambda: drafts, _config())
-    result = run_pipeline(lambda: drafts, _config(fit_latest=True, test_share=0.4))
+    usual = run_pipeline(lambda: drafts, _config(max_eval_drafts=EVERY_DRAFT))
+    result = run_pipeline(
+        lambda: drafts, _config(fit_latest=True, test_share=0.4, max_eval_drafts=EVERY_DRAFT)
+    )
     info = result.info
     assert info["test_season"] == "2026"
     assert info["split"] == "every season; part of the latest held out by draft id hash"
