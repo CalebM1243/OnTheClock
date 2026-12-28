@@ -193,7 +193,7 @@ class Corrections:
 
     def latest_season(self) -> int | None:
         """The newest season with a file."""
-        found = [int(p.stem) for p in self._dir.glob("[0-9]*.json") if p.stem.isdigit()]
+        found = [int(p.stem) for p in self._dir.glob("[0-9]*.json") if p.stem.isdecimal()]
         return max(found, default=None)
 
     async def tick(self) -> None:
@@ -211,7 +211,7 @@ class Corrections:
         found = []
         for path in self._dir.glob("copy-*.json.gz"):
             parts = path.name.removesuffix(".json.gz").split("-")
-            if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            if len(parts) == 3 and parts[1].isdecimal() and parts[2].isdecimal():
                 found.append((int(parts[1]), int(parts[2]), path))
         return sorted(found)
 
@@ -235,7 +235,7 @@ class Corrections:
             weeks = [week, week - 1]
         else:
             return None
-        if not season.isdigit():
+        if not season.isdecimal():
             return None
         for candidate in (w for w in weeks if 1 <= w <= LAST_WEEK):
             read = await self._games(int(season), candidate)
@@ -295,7 +295,7 @@ class Corrections:
         _write(self._dir / f"{season}.json", json.dumps(record, separators=(",", ":")).encode())
         for old in self._dir.glob("[0-9]*.json"):
             # The season before stays: it can't be fetched again.
-            if old.stem.isdigit() and int(old.stem) < season - 1:
+            if old.stem.isdecimal() and int(old.stem) < season - 1:
                 old.unlink(missing_ok=True)
 
     async def run(self) -> None:
