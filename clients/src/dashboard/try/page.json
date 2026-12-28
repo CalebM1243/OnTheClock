@@ -4,6 +4,7 @@
   "menu": null,
   "footer": null,
   "search": null,
+  "everything": null,
   "preview": false,
   "checks": {
     "phone": false,

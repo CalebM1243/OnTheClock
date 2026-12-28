@@ -37,5 +37,18 @@ export const searchRows = (pages) =>
             p.search.words,
         ]);
 
+/** `[folder, label, group, question, icon, date added]` of the pages on Everything. */
+export const everythingRows = (pages) =>
+    pages
+        .filter((p) => p.everything !== null)
+        .map((p) => [
+            p.folder,
+            p.label,
+            p.everything.group,
+            p.everything.line,
+            p.everything.icon ?? p.search?.icon ?? "circle",
+            p.everything.added ?? "",
+        ]);
+
 /** `[folder, name]`: what a problem report calls each page. */
 export const reportRows = (pages) => pages.map((p) => [p.folder, p.report]);

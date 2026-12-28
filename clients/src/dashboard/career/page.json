@@ -11,5 +11,9 @@
     "icon": "trending-up",
     "words": "history titles trophies record seasons"
   },
+  "everything": {
+    "group": "Your league",
+    "line": "How have I done over all my seasons?"
+  },
   "description": "Every fantasy football season you have played on Sleeper, on one page: titles, record and favorites."
 }

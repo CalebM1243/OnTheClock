@@ -13,6 +13,7 @@ import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
 import { HelpButton } from "../site/help-button";
+import { SeeAlsoSlot } from "../site/see-also-slot";
 import { addressOf } from "../site/page-address";
 import { FOOTER, MENU } from "../site/page-menu-rows";
 import { wasSignedIn } from "../site/signed-in-note";
@@ -63,6 +64,8 @@ export const SITE_ACCOUNT: SiteLink = {
   href: "/app/account/",
   label: "Account",
 };
+/** The page that lists all of them, linked after the sections. */
+export const SITE_ALL = { href: "/app/all/", label: "Everything" };
 /** The report page: the footer's last link goes to it with `?from=` the page it is on. */
 export const PROBLEM_HREF = "/app/problem/";
 
@@ -192,6 +195,8 @@ export const SITE_NAV_CSS = `
  * jump away when the answer comes. */
 .ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
+/* Body size where it fits (not on the narrowest phone with large text). */
+@media (min-width: 360px) { .ot-sitefoot a[href="/app/all/"] { font-size: var(--ot-text-base); color: var(--ot-text-2); } }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */
 @media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }
 @media (max-width: 374px) { .ot-sitefoot { display: grid; grid-template-columns: 1fr 1fr; } .ot-sitefoot a { justify-content: center; } }
@@ -306,6 +311,7 @@ export function SiteFooter({
         aria-label="More Handcuff pages"
       >
         {lead ? <p class="ot-sitefoot-lead">{lead}</p> : null}
+        <SeeAlsoSlot />
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>
@@ -355,6 +361,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
             {item.label}
           </a>
         ))}
+        <a href={SITE_ALL.href}>{SITE_ALL.label}</a>
         <a
           href={SITE_ACCOUNT.href}
           class="ot-sitenav-account"
