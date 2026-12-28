@@ -132,7 +132,11 @@ describe("the grade page", () => {
 
 describe("the grade page before it is open", () => {
   it("shows no form, only that grades aren't open and where to go", async () => {
-    render(<GradeApp get={vi.fn<GradeFetch>(async () => json(404, { detail: "Not Found" }))} />);
+    render(
+      <GradeApp
+        get={vi.fn<GradeFetch>(() => Promise.resolve(json(404, { detail: "Not Found" })))}
+      />,
+    );
     await screen.findByText("Draft grades aren't open yet.");
     const practice = screen.getByRole("link", { name: "Try a practice draft" });
     expect(practice.getAttribute("href")).toBe("/app/practice/");
@@ -145,7 +149,7 @@ describe("the grade page before it is open", () => {
     ["a fault", () => Promise.resolve(json(500, {}))],
   ])("after %s offers to try again, and opens when it works", async (_name, first) => {
     const get = vi
-      .fn<GradeFetch>(async () => json(200, { season: "2027" }))
+      .fn<GradeFetch>(() => Promise.resolve(json(200, { season: "2027" })))
       .mockImplementationOnce(first);
     render(<GradeApp get={get} />);
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
