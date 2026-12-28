@@ -36,6 +36,7 @@ export const PLAYERS_CSS = `
   .otl-all tbody th:first-child { flex: 1 0 100%; }
   .otl-all .otl-all-wide { display: none; }
   .otl-all td[data-label]::before { content: attr(data-label) " "; color: var(--ot-muted); }
+  .otl-all td { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .otl-all-who { flex-wrap: wrap; }
   .otl-all-name { max-width: 100%; }
   .otl-all-name > * { min-width: 0; max-width: 100%; }
