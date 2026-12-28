@@ -380,16 +380,25 @@ class RewindService:
         self, caller: str, draft_id: str, *, username: str | None = None, seat: int | None = None
     ) -> DraftRewind:
         draft, seat = await self._draft(draft_id, username, seat)
+        return await self.rewind_of(caller, draft_id, draft, seat)
+
+    async def rewind_of(self, caller: str, key: str, draft: CorpusDraft, seat: int) -> DraftRewind:
+        """:meth:`rewind` of a draft already read (an ESPN league's, #2263)."""
         reason = refusal(draft, seat)
         if reason is not None:
             raise RewindRefusedError(reason)
         await self._ensure(draft.season)
-        return await self._answer(caller, "sleeper", draft_id, draft, seat, DraftRewind)
+        return await self._answer(caller, "sleeper", key, draft, seat, DraftRewind)
 
     async def hindsight(self, caller: str, draft_id: str, username: str) -> Hindsight:
         """The best team ``username`` could have drafted (#2149), once the season's last
         week has been played. Same worker and limits as a rewind."""
         draft, seat = await self._draft(draft_id, username, None)
+        return await self.hindsight_of(caller, draft_id, draft, seat)
+
+    async def hindsight_of(self, caller: str, key: str, draft: CorpusDraft, seat: int) -> Hindsight:
+        """:meth:`hindsight` of a draft already read (an ESPN league's, #2263). ``key``
+        names it in this caller's cache."""
         reason = hindsight_refusal(draft, seat)
         if reason is not None:
             raise RewindRefusedError(reason)
@@ -397,7 +406,7 @@ class RewindService:
         played, finished = _nfl_weeks(await self._client.get_raw_nfl_state(), draft.season)
         if not finished and played < WEEKS:
             raise RewindRefusedError(f"This opens after the {draft.season} season's last week.")
-        return await self._answer(caller, "hindsight", draft_id, draft, seat, Hindsight)
+        return await self._answer(caller, "hindsight", key, draft, seat, Hindsight)
 
     async def _answer[A: (DraftRewind, Hindsight)](
         self, caller: str, kind: str, draft_id: str, draft: CorpusDraft, seat: int, shape: type[A]

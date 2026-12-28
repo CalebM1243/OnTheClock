@@ -2035,8 +2035,13 @@ code gave before the split.
   league, fifty a page, for "All players" (`api/player_list.py`, issue #2008). `who` is `all`,
   `free`, `taken` or `mine`; `over` is `season`, `4` or `1` (the weeks behind us); `sort` is
   `points`, `per_game`, `ahead` (this week, as the Waivers page shows it) or `name`. The points
-  are added up as the player view adds them. It gives no advice. One league is worked out once
-  and kept a minute. ESPN players with no sure match are left out and counted (`hidden`).
+  are added up as the player view adds them. With `show=use` each row also carries `use`
+  (issue #2080): snap share (his snaps over his team's in the games he played), touches,
+  targets, carries, touches inside the 20, catches, yards, touchdowns and, for quarterbacks,
+  passes, passing yards and touchdowns and interceptions, each a sum over the weeks asked for
+  (`waivers/use_totals.py`, read as the player view reads them). `sort` takes each of those
+  names too. A number the stats don't have is null, never 0, and sorts last. It gives no
+  advice. One league is worked out once and kept a minute. ESPN players with no sure match are left out and counted (`hidden`).
 - `GET .../leagues/{id}/free?user=&position=` (Sleeper) and `.../free?position=` (ESPN): the
   league's free players to browse, for the "Best free players" card on the Waivers tab
   (`waivers/free_list.py`). With `position` (QB, RB, WR, TE, K or DEF) the 25 free players
@@ -2207,3 +2212,20 @@ so it reads nothing new and changes no advice number.
   defensive slots) is left out.
 - A team that has been knocked out gets no weeks, with the reason.
 
+
+## Earlier seasons (issue #2076)
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/players/{player_id}/seasons` gives a player's
+last five finished seasons in the league's scoring: club, games, points, points a game,
+place at his position and the main stats. `GET /api/v1/players/{player_id}/seasons`
+(`scoring`, `passTd`, `tePremium`) does the same without a league. The page part is not
+built yet.
+
+Each finished season is read once from Sleeper's season results, a while after a start
+(`waivers/past_seasons.py`), kept packed in `kept_dir/past_seasons/` and never read again;
+a file that can't be read is fetched once more. Five seasons take about 1 MB on disk and
+3 MB in memory. Requests only read what is held. No advice reads it.
+
+Sleeper's season totals count single-game bonuses (`bonus_rec_yd_100` is the number of
+100-yard games, and matched the weeks for 2021 and 2025), so they are paid. A season is
+marked "without bonuses" only when the league pays a `bonus_` stat no player of it has.
