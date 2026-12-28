@@ -219,6 +219,25 @@ def _body(drawn: DrawnFiles, file: str, addressed: Callable[[str], str]) -> Call
     return made
 
 
+RECAP_PAGE: Final = "recap/index.html"
+_RECAP_TITLE: Final = b'property="og:title" content="Week recap \xc2\xb7 Handcuff"'
+
+
+def _add_recap_page(app: FastAPI, body: Callable[[], bytes]) -> None:
+    """The shared recap page. A chat app's preview says which week (``?w=14``) and shows
+    our picture: never a team's name, and nothing is looked up."""
+
+    async def answer(request: Request) -> Response:
+        html = body()
+        week = request.query_params.get("w", "")
+        if re.fullmatch(r"[1-9]|1\d|2[0-2]", week):
+            title = f'property="og:title" content="Week {week} recap"'.encode()
+            html = html.replace(_RECAP_TITLE, title)
+        return html_answer(html, request.headers)
+
+    app.add_api_route("/app/recap/", answer, methods=["GET", "HEAD"], include_in_schema=False)
+
+
 def add_routes(app: FastAPI, search: SearchListing, drawn: DrawnFiles) -> None:
     """``/robots.txt``, ``/sitemap.xml`` (only while listed) and the pages with their
     address. Call it before the dashboard's folder is mounted, which would answer first."""
@@ -248,3 +267,5 @@ def add_routes(app: FastAPI, search: SearchListing, drawn: DrawnFiles) -> None:
             continue
         body = _body(drawn, file, lambda html: with_picture(html, origin))
         _add_page(app, f"/app/{file.removesuffix('index.html')}", body)
+    if (drawn.folder / RECAP_PAGE).is_file():
+        _add_recap_page(app, _body(drawn, RECAP_PAGE, lambda html: with_picture(html, origin)))
