@@ -300,9 +300,18 @@ async def _sleeper(request: Request, service: TransactionService, league_id: str
     return _League(teams, names, card.story, places_of_bracket(bracket), over=over)
 
 
+def _this_season(request: Request, league_id: str, season: int) -> bool:
+    """Before week 1 the other pages say when they start; prizes are set up then, so last
+    season's history is only left aside."""
+    try:
+        return history_is_current(request, league_id, season)
+    except HTTPException:
+        return False
+
+
 def _espn(request: Request, store: CardStore, league_id: str) -> _League:
     kept = store.get(_caller_key(request), league_id)
-    if kept is not None and history_is_current(request, league_id, kept.season):
+    if kept is not None and _this_season(request, league_id, kept.season):
         names = dict(kept.card.team_names)
         story = kept.card.story
         table = [] if story is None else [t for w in story.weeks.values() for t in w.table]
