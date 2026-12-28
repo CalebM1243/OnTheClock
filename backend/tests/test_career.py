@@ -169,3 +169,11 @@ def test_the_route() -> None:
         {"playerId": "99", "name": "Al", "position": "WR", "times": 2}
     ]
     assert found["leagues"][0]["season"] == "2025"
+
+
+def test_the_route_says_how_many_older_leagues_are_not_read() -> None:
+    fake = Fake(
+        {str(y): [league(f"{y}{n:02}", str(y)) for n in range(25)] for y in range(2023, 2026)}
+    )
+    found = client_for(fake).get("/api/v1/sleeper/career?username=sam").json()
+    assert (found["total"], found["older"]) == (60, 15)
