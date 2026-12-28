@@ -134,6 +134,9 @@ export function Recap(props: {
           </button>
           {season !== null && <ShareSeason result={season} />}
           <SeasonCardsLink input={input} you={you} />
+          <a class="ot-btn" href="../record/">
+            Lineup record
+          </a>
         </span>
       </div>
       {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}

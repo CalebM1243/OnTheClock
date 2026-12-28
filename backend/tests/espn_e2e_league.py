@@ -1105,6 +1105,10 @@ def build() -> dict[str, Any]:
                     api_requests_per_minute=100_000,
                     own_week_dir=own,
                     rewind_dir=rewind,
+                    # No page here asks for a whole-draft plan, and a server that offers
+                    # them compiles the planner as it starts: 15 s of one processor on a
+                    # fresh checkout, which took the test of this file over its limit.
+                    planner_seconds=0,
                 )
             )
             app.state.game_lines = Lines()

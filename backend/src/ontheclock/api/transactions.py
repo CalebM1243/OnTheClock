@@ -823,6 +823,8 @@ class _Graded:
     """The person's own team."""
     teams: int | None = None
     """How many teams the league has."""
+    data: SeasonData | None = None
+    """Each week's rosters and points."""
 
 
 async def _player_index(app: FastAPI) -> SleeperIndex | None:
@@ -929,6 +931,7 @@ async def _grade(
         teams=len({t.id for week in snapshot.weeks for t in week.teams}),
         keepers=snapshot.keeper_count,
         espn_last_week=snapshot.final_scoring_period,
+        data=data,
     )
 
 
@@ -976,6 +979,7 @@ def _keep_history_reads(
         last_week=graded.last_week,
         activity=graded.activity,
         picks=graded.picks,
+        season_data=graded.data,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(

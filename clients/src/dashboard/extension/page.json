@@ -3,7 +3,13 @@
   "report": "Extension page",
   "menu": null,
   "footer": null,
-  "search": null,
+  "search": {
+    "order": 154,
+    "icon": "plus",
+    "label": "Get the extension",
+    "words": "chrome espn connect install computer",
+    "where": "Page"
+  },
   "everything": {
     "group": "Getting ready to draft",
     "line": "Can I see advice beside my draft room?",

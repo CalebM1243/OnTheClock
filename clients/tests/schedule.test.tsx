@@ -225,3 +225,19 @@ describe("on a phone", () => {
     expect(within(card).getByRole("link", { name: "Bills" })).toBeTruthy();
   });
 });
+
+describe("a finished league", () => {
+  it("leaves your players out without saying a fault", async () => {
+    const over = "This league's season ended after week 17.";
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve({
+        status: url.includes("/nfl/schedule") ? 200 : 409,
+        json: () => Promise.resolve(url.includes("/nfl/schedule") ? SCHEDULE : { detail: over }),
+      });
+    show(true, fetch);
+    await grid();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.queryByText(/couldn't be read/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "My players'" })).toBeNull();
+  });
+});

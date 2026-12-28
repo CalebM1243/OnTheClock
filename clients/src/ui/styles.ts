@@ -213,6 +213,18 @@ export const PANEL_CSS = `
 .otc-lead-band { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
 .otc-lead .otc-best-value { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
 .otc-lead .otc-best-value span { color: var(--soft); white-space: nowrap; }
+/* A lead or a toss-up is words: they get the width, and the role stands at the end of
+ * the last line, so the card is no taller than it has to be. */
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0; line-height: 1.25; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: contents; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value b { grid-column: 1; grid-row: 1 / span 2; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+.otc-lead .otc-best-value small { grid-column: 2; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-card-role { grid-column: 3; grid-row: 2; justify-self: end; }
+.otc-lead .otc-lead-band[data-band="toss"] .otc-best-value b { color: var(--text); }
+/* As tall as a lead, so the card doesn't grow when the whole-draft answer lands. */
+.otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
+.otc-card-lead[data-working="true"] .otc-lead .otc-lead-band[data-band="role"] { min-height: calc(39 * var(--otc-u)); box-sizing: border-box; }
 .otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; }
 .otc-card-lead .otc-reasons { gap: 4px; }
 /* An answer still being worked out: the same card, the name a size smaller and quiet, what
@@ -254,6 +266,8 @@ export const PANEL_CSS = `
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-who { gap: 20px; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-band { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 4px; padding: 0; border: 0; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-best-value { flex-direction: column; align-items: flex-end; gap: 0; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: flex; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: flex; max-width: 16em; text-align: right; }
 /* A sentence, not a number: it gives way to the name, which has no place to break. */
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-block .otc-lead { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-block-verdict { align-items: flex-end; max-width: 340px; padding: 0; border: 0; text-align: right; --otc-key: calc(44 * var(--otc-u)); }
@@ -466,6 +480,10 @@ ${STAR_CSS}
 .otc-opp-likely { display: flex; align-items: center; gap: 6px; }
 .otc-opp-likely .otc-chips { min-width: 0; }
 .otc-opp-at { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
+.otc-opp-likely[data-brief="true"] { flex-wrap: wrap; align-items: baseline; gap: 0 8px; line-height: 1.35; }
+.otc-opp-likely[data-brief="true"] .otc-opp-at { white-space: nowrap; }
+.otc-opp-likely[data-brief="true"] .otc-chips { display: contents; }
+.otc-opp-likely[data-brief="true"] .otc-chip { padding: 0; background: none; }
 .otc-divider { display: flex; align-items: center; gap: 12px; }
 .otc-findings { margin: 2px 0 0; padding: 12px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
 .otc-findings li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

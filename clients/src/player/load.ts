@@ -1,6 +1,7 @@
 /** One player in one league, asked for when his view opens
  * (`GET /api/v1/{platform}/leagues/{league}/players/{player}`). Never throws. */
 import type { PlayerView } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 import { BAD_ANSWER } from "../core/words";
 import { chosenEspnLeague } from "../league/espn-choice";
 import {
@@ -150,9 +151,12 @@ export async function loadPlayer(
   timeoutMs = LOAD_TIMEOUT_MS,
   keep = false,
 ): Promise<LoadedPlayer> {
-  if (place.chosen === true) return loadAnywhere(place, playerId, timeoutMs, keep);
+  // Our key for a player carries a prefix the server's addresses don't take.
+  const id = bareId(playerId);
+  if (id.includes(":")) return { kind: "none", message: NOT_HIM };
+  if (place.chosen === true) return loadAnywhere(place, id, timeoutMs, keep);
   const league = await placeOf(place);
   if (typeof league === "string") return { kind: "problem", message: league };
-  const path = inLeague(place.platform, league.id, playerId) + league.query;
+  const path = inLeague(place.platform, league.id, id) + league.query;
   return read(place, path, { leagueId: league.id }, timeoutMs, keep);
 }

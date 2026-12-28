@@ -26,3 +26,5 @@ class TeamAdvice(NamedTuple):
     claims: ClaimNews | None
     over: OverRoster | None = None
     """Too many players on the team: what to do first."""
+    roster_id: int | None = None
+    """The team's number in the league."""
