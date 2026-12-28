@@ -760,6 +760,21 @@ export interface EndedByHand {
   readonly ended: number;
 }
 
+export interface EspnChange {
+  readonly away: EspnSide | null;
+  readonly home: EspnSide;
+  readonly players: readonly EspnPlayerChange[];
+  readonly week: number;
+  readonly winnerChanged: boolean;
+}
+
+export interface EspnLeagueChanges {
+  readonly changes: readonly EspnChange[];
+  readonly leagueId: string;
+  readonly name: string | null;
+  readonly season: number;
+}
+
 export interface EspnLeagueKept {
   readonly drafted: boolean | null;
   readonly guillotine: boolean;
@@ -775,6 +790,13 @@ export interface EspnLeagueKept {
   readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
+}
+
+export interface EspnPlayerChange {
+  readonly after: number;
+  readonly before: number;
+  readonly mine: boolean;
+  readonly name: string;
 }
 
 /**
@@ -796,6 +818,13 @@ export interface EspnPracticeLeague {
   readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
+}
+
+export interface EspnSide {
+  readonly after: number;
+  readonly before: number;
+  readonly mine: boolean;
+  readonly name: string;
 }
 
 /**

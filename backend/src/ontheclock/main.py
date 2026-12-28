@@ -206,6 +206,7 @@ from ontheclock.signin import SignIn
 from ontheclock.story.writer import writer_from_settings
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
+from ontheclock.transactions.espn_changes import ChangeStore
 from ontheclock.transactions.store import CardStore
 from ontheclock.trydraft.build import PackBuilder
 from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
@@ -1588,6 +1589,24 @@ def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_score_changes(app: FastAPI, holders: AccountDataHolders) -> None:
+    """ESPN's scores of each league and what it changed since (#2270), kept in memory."""
+    app.state.espn_changes = ChangeStore()
+
+    def count(account_id: int) -> int:
+        return transactions.get_change_store_of(app).count(caller_key(account_id))
+
+    def forget(account_id: int) -> int:
+        return transactions.get_change_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-score-changes",
+        "ESPN matchup scores and what ESPN changed in them",
+        count=count,
+        forget=forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -1610,6 +1629,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_lineup_data(app, holders)
 
     app.state.espn_transactions = CardStore()
+    _register_score_changes(app, holders)
 
     def card_count(account_id: int) -> int:
         return transactions.get_card_store_of(app).count(caller_key(account_id))

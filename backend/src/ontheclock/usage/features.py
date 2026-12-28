@@ -193,6 +193,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "a page to look something up on, with no part of its own in the totals",
         f"GET /sleeper{_LEAGUE}/rules",
         f"GET /espn{_LEAGUE}/rules",
+        "GET /corrections",
+        "GET /corrections/league",
+        "GET /corrections/espn",
     ),
     **_not(
         "the try without an account: counted on its own (usage.note_try, #1188)",
