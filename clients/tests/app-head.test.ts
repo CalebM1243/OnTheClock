@@ -84,11 +84,14 @@ describe("the pictures", () => {
     expect(file(name).equals(splashPng(screen, mode))).toBe(true);
   });
 
-  it("fill the whole square: a phone would paint a see-through corner black", () => {
-    for (const png of [...APP_ICON_SIZES.map((size) => appIconPng(size)), maskableIconPng()]) {
-      const { rgba } = readPng(png);
-      expect(rgba?.every((value, i) => i % 4 !== 3 || value === 255)).toBe(true);
-    }
+  const squares: [string, () => Buffer][] = [
+    ...APP_ICON_SIZES.map((size): [string, () => Buffer] => [`${size}`, () => appIconPng(size)]),
+    ["maskable", maskableIconPng],
+  ];
+  // A phone would paint a see-through corner black.
+  it.each(squares)("fill the whole square at %s", (_, draw) => {
+    const { rgba } = readPng(draw());
+    expect(rgba?.every((value, i) => i % 4 !== 3 || value === 255)).toBe(true);
   });
 
   it("keep the whole mark inside the circle Android never cuts", () => {
