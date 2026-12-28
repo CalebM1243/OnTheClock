@@ -1,6 +1,7 @@
 // The screens the phone checks walk: every page of the site and of the League page, and the
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
+import { SHARED } from "./screens.mjs";
 import * as made from "./league-fixture.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
 
@@ -14,6 +15,8 @@ const PAGES = [
     "/practice/",
     "/keepers/",
     "/start/",
+    "/touchdowns/",
+    "/moves/",
     "/scouting/",
     "/cheatsheet/",
     "/stats/",
@@ -328,6 +331,11 @@ export const screensOf = (site, demo, only) =>
                 "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
             }),
             act: press(["Lineup", "See both lineups", "Next game"]),
+        },
+        {
+            name: "shared recap",
+            url: `${address(site)}/recap/?id=demo`,
+            before: answered({ "/recaps/demo": [200, SHARED] }),
         },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({

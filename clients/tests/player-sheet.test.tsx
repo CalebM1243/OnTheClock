@@ -10,6 +10,7 @@ import { PlayerOpener, Tap } from "../src/player/Tap";
 import { takeTradeWish } from "../src/player/trade-wish";
 import { loggedWeeks } from "../src/player/GameLog";
 import { agoWords, latestWords } from "../src/player/latest";
+import { dots } from "../src/player/SteadyStrip";
 import { weeksOf } from "../src/player/WeekBars";
 
 const HIM = { playerId: "77", name: "Ann Runner", position: "RB", team: "DET", injury: null };
@@ -753,5 +754,41 @@ describe("what a week's points are made of (#2043)", () => {
     const { sheet } = await open();
     await within(sheet).findByText("This week");
     expect(sheet.querySelector(".otv-tile button")).toBeNull();
+  });
+});
+
+describe("his good weeks (#2077)", () => {
+  const games = [12, 8, 22, 16].map((points, i) => ({ week: i + 1, points, bye: false }));
+
+  it("draws a dot a game under the log and says how often he reached the level", async () => {
+    const { sheet } = await open({ fetch: answers({ ...VIEW, games }) });
+    const title = await within(sheet).findByRole("heading", { name: "Good weeks" });
+    const part = title.closest("section")!;
+    expect(part.querySelectorAll(".otv-steady-dot")).toHaveLength(4);
+    expect(part.textContent).toContain("10 or more in 3 of 4 games.");
+    expect(within(part).getByRole("img").getAttribute("aria-label")).toContain("week 3: 22.0");
+  });
+
+  it("gives no sentence under four games, and nothing before the first", async () => {
+    const few = await open({ fetch: answers({ ...VIEW, games: games.slice(0, 2) }) });
+    const title = await within(few.sheet).findByRole("heading", { name: "Good weeks" });
+    expect(title.closest("section")!.querySelector(".otv-steady-words")).toBeNull();
+    cleanup();
+    const none = await open({ fetch: answers({ ...VIEW, games: [] }) });
+    await within(none.sheet).findByText("This week");
+    expect(within(none.sheet).queryByRole("heading", { name: "Good weeks" })).toBeNull();
+  });
+
+  it("stacks dots that would sit on each other", () => {
+    const found = dots(
+      [
+        { week: 1, points: 10 },
+        { week: 2, points: 10 },
+        { week: 3, points: 20 },
+      ],
+      [0, 20],
+    );
+    expect(found.map((dot) => dot.up)).toEqual([0, 1, 0]);
+    expect(found.map((dot) => dot.at)).toEqual([50, 50, 100]);
   });
 });

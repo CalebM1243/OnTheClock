@@ -26,9 +26,9 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after two minutes, giving up");
+    console.error("e2e: still running after four minutes, giving up");
     process.exit(2);
-}, 120_000);
+}, 240_000);
 
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -161,6 +161,12 @@ async function tour(browser, base, device, settings, scheme) {
         if (spread > 1) problems.push(`the points' parts are ${spread}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `parts-${device}-${scheme}.png`) });
+        // His good weeks, drawn under the log, no wider than the sheet.
+        await sheet.locator(".otv-steady-words").scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `good-${device}-${scheme}.png`) });
         // How he is used, under the log: all his games, no wider than the sheet.
         const used = sheet.locator(".otv-usage");
         await used.locator("button").evaluate((button) => button.scrollIntoView({ block: "end" }));
@@ -215,6 +221,8 @@ async function compareTour(browser, base, device, settings, scheme) {
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         const rows = await sheet.locator(".otv-cmp-table [role=row]").count();
         if (rows < 5) problems.push(`only ${rows} rows compared`);
+        const strips = await sheet.locator(".otv-steady-strip").count();
+        if (strips !== 2) problems.push(`${strips} strips of good weeks compared`);
         const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
         if (wide > 1) problems.push(`the comparison is ${wide}px wider than the sheet`);
         if (SHOTS !== null)
