@@ -1,0 +1,64 @@
+"""Each player's bye on the Board (#2105): the season's own, or none."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import date
+from typing import Any
+
+import pytest
+
+from ontheclock.domain.nfl import NFL_TEAMS
+from ontheclock.sessions import advice as advice_module
+from ontheclock.sessions import findings as findings_module
+from tests.conftest import FakeSleeperAPI
+from tests.unit.test_api import serve_projections
+from tests.unit.test_board import _api, _board_rows
+
+
+@pytest.fixture(autouse=True)
+def in_the_season(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
+    monkeypatch.setattr(findings_module, "_today", lambda: date(2027, 8, 20))
+
+
+class _Schedule:
+    """Byes for one season only, or none at all (no file yet, or a cut-off one)."""
+
+    def __init__(self, season: int | None, week: int = 7) -> None:
+        self.season, self.week = season, week
+        self.asked: list[int] = []
+
+    async def byes(self, season: int) -> Mapping[str, int] | None:
+        self.asked.append(season)
+        return dict.fromkeys(NFL_TEAMS, self.week) if season == self.season else None
+
+
+def _board(fake_sleeper: FakeSleeperAPI, schedule: _Schedule, **rows: Any) -> dict[str, Any]:
+    made = _board_rows()
+    made[0]["player"]["team"] = None
+    made[5]["player"].update(rows)
+    serve_projections(fake_sleeper, made)
+    with _api() as api:
+        api.app.state.game_lines = schedule  # type: ignore[attr-defined]
+        answer = api.get("/api/v1/board", params={"season": "2027"})
+        assert answer.status_code == 200, answer.text
+        return {p["playerId"]: p for p in answer.json()["players"]}
+
+
+def test_the_board_gives_each_clubs_bye(fake_sleeper: FakeSleeperAPI) -> None:
+    schedule = _Schedule(2027)
+    players = _board(fake_sleeper, schedule)
+    assert schedule.asked == [2027]
+    assert players["sleeper:p001"]["bye"] == 7
+    assert players["sleeper:p005"]["position"] == "DEF"
+    assert players["sleeper:p005"]["bye"] == 7
+    assert players["sleeper:p000"]["bye"] is None  # no club
+
+
+@pytest.mark.parametrize("season", [None, 2026])
+def test_no_schedule_for_the_season_gives_no_bye(
+    fake_sleeper: FakeSleeperAPI, season: int | None
+) -> None:
+    players = _board(fake_sleeper, _Schedule(season))
+    assert {p["bye"] for p in players.values()} == {None}

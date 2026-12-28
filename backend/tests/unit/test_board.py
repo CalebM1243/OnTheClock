@@ -91,6 +91,20 @@ def test_movers_compare_the_newest_copy_with_one_a_week_older() -> None:
     assert "sleeper:c" not in moves  # no earlier copy of him
 
 
+def test_a_players_days_are_the_newest_seasons_and_skip_the_days_without_him() -> None:
+    history = AdpHistory(None)
+    assert history.series("adp_ppr", "sleeper:a") == (None, [])
+    history.record("2026", _rows({"a": 90.0}), date(2026, 8, 1))
+    history.record("2027", _rows({"b": 1.0}), date(2027, 7, 1))
+    history.record("2027", _rows({"a": 12.0}), date(2027, 7, 3))
+    history.record("2027", _rows({"b": 1.0}), date(2027, 7, 4))
+    history.record("2027", _rows({"a": 9.0}), date(2027, 7, 8))
+    since, days = history.series("adp_ppr", "sleeper:a")
+    assert since == "2027-07-01"
+    assert days == [("2027-07-03", 12.0), ("2027-07-08", 9.0)]
+    assert history.series("adp_2qb", "sleeper:a") == (None, [])
+
+
 def test_a_payload_with_no_adp_keeps_nothing_and_old_days_are_dropped(tmp_path: Path) -> None:
     path = tmp_path / "h.json"
     history = AdpHistory(path)
@@ -305,6 +319,22 @@ def test_a_second_day_of_adp_shows_the_movers(fake_sleeper: FakeSleeperAPI) -> N
         by_id = {p["playerId"]: p for p in body["players"]}
         assert by_id["sleeper:p005"]["adpChange"] == 24.0
         assert by_id["sleeper:p010"]["adpChange"] == 0.0
+
+
+def test_one_players_average_picks_day_by_day(fake_sleeper: FakeSleeperAPI) -> None:
+    with _api() as api:
+        url = "/api/v1/board/players/sleeper:p005/average-picks"
+        assert api.get(url, params={"list": "adp_ppr"}).json() == {"since": None, "days": []}
+        history = api.app.state.adp_history  # type: ignore[attr-defined]
+        history.record("2027", _rows({"p005": 30.0}), date(2027, 7, 1))
+        history.record("2027", _rows({"p005": 6.0}), date(2027, 7, 9))
+        assert api.get(url, params={"list": "adp_ppr"}).json() == {
+            "since": "2027-07-01",
+            "days": [{"day": "2027-07-01", "place": 30.0}, {"day": "2027-07-09", "place": 6.0}],
+        }
+        assert api.get(url, params={"list": "points"}).status_code == 422
+        other = "/api/v1/board/players/nobody/average-picks"
+        assert api.get(other, params={"list": "adp_ppr"}).status_code == 422
 
 
 def test_a_bad_format_is_refused_and_a_far_season_has_no_board(
@@ -631,6 +661,10 @@ def test_the_board_can_list_only_the_season_s_rookies(fake_sleeper: FakeSleeperA
         same = full[p["playerId"]]
         assert (p["value"], p["overallTier"]) == (same["value"], same["overallTier"])
         assert (p["adp"], p["adpGap"], p["label"]) == (None, None, None)
+    # The full board marks the same players, and leaves the mark out for everyone else.
+    assert {p["playerId"] for p in everyone if p.get("rookie") is True} == wanted
+    assert all("rookie" not in p for p in everyone if p["playerId"] not in wanted)
+    assert all(p["rookie"] is True for p in rookies)
 
 
 def test_no_rookies_listed_yet_is_an_empty_board(fake_sleeper: FakeSleeperAPI) -> None:

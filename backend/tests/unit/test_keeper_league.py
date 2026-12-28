@@ -298,3 +298,21 @@ async def test_read_league_gives_a_rookie_draft_your_picks(
     read = await read_league(sleeper_client, LEAGUE_ID, "tacotuesday")
     assert read.format.rookie_draft
     assert read.format.my_picks == (2, 3, 15, 27, 39)  # roster 3's own, and one bought
+
+
+@pytest.mark.parametrize(("traded", "picks"), [(200, (2, 3, 15, 27)), (500, None)])
+async def test_a_redraft_still_ahead_counts_your_traded_picks(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient, traded: int, picks: object
+) -> None:
+    _setup(fake_sleeper, ["5002"])
+    draft = _coming(3).model_dump(mode="json")
+    fake_sleeper.responses[f"/league/{LEAGUE_ID}/drafts"] = [draft]
+    path = f"/draft/{draft['draft_id']}/traded_picks"
+    fake_sleeper.responses[path] = [
+        {"season": draft["season"], "round": 1, "roster_id": 2, "owner_id": 3}
+    ]
+    if traded != 200:
+        fake_sleeper.broken[path] = traded
+    read = await read_league(sleeper_client, LEAGUE_ID, "tacotuesday")
+    assert not read.format.rookie_draft
+    assert read.format.my_picks == (picks or ())

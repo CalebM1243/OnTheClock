@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { filesOf, OWN_PARTS, PARTS, runFiles, WEBKIT_FILES } from "../scripts/run-e2e.mjs";
+import { CAREFUL, filesOf, OWN_PARTS, PARTS, runFiles, WEBKIT_FILES } from "../scripts/run-e2e.mjs";
 
 const root = resolve(__dirname, "..");
 const scripts = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).scripts as Record<
@@ -33,12 +33,12 @@ describe("the browser checks in parts", () => {
   it("start the slow ones first and ignore helpers that are not checks", () => {
     const names = [
       "zz.e2e.mjs",
-      "crowding.e2e.mjs",
+      "offline.e2e.mjs",
       "boot-guard.e2e.mjs",
       "server.mjs",
       "aa.e2e.mjs",
     ];
-    expect(filesOf("slow", names)).toEqual(["boot-guard.e2e.mjs", "crowding.e2e.mjs"]);
+    expect(filesOf("slow", names)).toEqual(["boot-guard.e2e.mjs", "offline.e2e.mjs"]);
     expect(filesOf("rest", names)).toEqual(["aa.e2e.mjs", "zz.e2e.mjs"]);
   });
 
@@ -127,6 +127,49 @@ describe("the runner", () => {
     expect(text).toContain("A ran");
     expect(text).toContain("C ran");
     expect(text).toMatch(/b\.e2e\.mjs: FAILED/);
+  });
+
+  /** Each file notes how many ran beside it, then stays a while. */
+  const beside = (name: string) => {
+    const marks = join(dir, "marks");
+    mkdirSync(marks, { recursive: true });
+    add(
+      name,
+      `import {readdirSync, rmSync, writeFileSync} from 'node:fs';
+       const mine = ${JSON.stringify(marks)} + '/' + ${JSON.stringify(name)};
+       writeFileSync(mine, '');
+       setTimeout(() => { console.log('${name} beside=' + readdirSync(${JSON.stringify(marks)}).length);
+       rmSync(mine); }, 400);`,
+    );
+  };
+
+  it("runs the careful files after the others, at most two at a time", async () => {
+    const names = ["a", "b", "c", "d", "e", "f", "g"].map((n) => `${n}.e2e.mjs`);
+    names.forEach(beside);
+    const careful = Object.fromEntries(names.slice(0, 3).map((n) => [n, "timed"]));
+    const result = await runFiles(names, { dir: join(dir, "e2e"), log, careful });
+    expect(result.failed).toEqual([]);
+    const ran = logs.join("\n").matchAll(/(\w)\.e2e\.mjs beside=(\d)/g);
+    const seen = [...ran].map((m) => ({ file: m[1] ?? "", with: Number(m[2]) }));
+    expect(seen.map((s) => s.file).sort()).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
+    expect(
+      seen
+        .slice(0, 4)
+        .map((s) => s.file)
+        .sort(),
+    ).toEqual(["d", "e", "f", "g"]);
+    for (const s of seen.slice(4)) expect(s.with).toBeLessThanOrEqual(2);
+  });
+
+  it("says each file's time at the end, slowest first", async () => {
+    add("quick.e2e.mjs", "");
+    add("slow.e2e.mjs", "setTimeout(() => {}, 600);");
+    await runFiles(["quick.e2e.mjs", "slow.e2e.mjs"], { dir: join(dir, "e2e"), log });
+    expect(logs.at(-1)).toMatch(/slowest first:\n.* slow\.e2e\.mjs\n.* quick\.e2e\.mjs/);
+  });
+
+  it("is careful only with files that exist", () => {
+    for (const file of Object.keys(CAREFUL)) expect(real).toContain(file);
   });
 
   it("fails when there are no files", async () => {
