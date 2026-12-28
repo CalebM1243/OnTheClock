@@ -8,7 +8,7 @@ read holds is told, with that read's time, however old. No names are in the answ
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Annotated
 
@@ -20,7 +20,8 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.adapters.espn.mapping import map_position_limits, map_roster
+from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.waivers import EspnLeagueId, current_league, get_waivers, league_place
 from ontheclock.domain.models import DomainModel
@@ -94,7 +95,7 @@ async def sleeper_league_rules(
 @router.get(
     "/espn/leagues/{league_id}/rules",
     response_model=LeagueRulesAnswer,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS), restored(Kind.PRACTICE)],
 )
 async def espn_league_rules(request: Request, league_id: EspnLeagueId) -> LeagueRulesAnswer:
     """As :func:`sleeper_league_rules`, from the extension's last read of an ESPN league."""
@@ -105,4 +106,19 @@ async def espn_league_rules(request: Request, league_id: EspnLeagueId) -> League
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
     facts = league_facts.espn_facts(kept.snapshot, kept.read_at)
+    facts = replace(facts, position_limits=_espn_limits(request, league_id, kept.snapshot.season))
     return _answer(facts, partial=True, read_at=kept.read_at)
+
+
+def _espn_limits(request: Request, league_id: str, season: int) -> dict[str, int]:
+    """The weekly read doesn't carry ESPN's position limits; the league page's copy,
+    sent for practice drafts, does. Without one of this season there is no row."""
+    drafts = request.app.state.practice_drafts
+    page = drafts.espn_leagues.get(client_address(request), league_id)
+    if page is None or page.season != season:
+        return {}
+    try:
+        roster = map_roster(page.league)
+    except UnexpectedPayloadError:
+        return {}
+    return {str(k): n for k, n in map_position_limits(page.league, roster.size).items()}

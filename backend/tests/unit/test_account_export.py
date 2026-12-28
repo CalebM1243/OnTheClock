@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +19,14 @@ from pydantic import SecretStr
 from ontheclock import account_export
 from ontheclock.account_data import caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.alerts_push.status_news import Memory
 from ontheclock.alerts_push.store import League, Message
 from ontheclock.alerts_push.webpush import Subscription
-from ontheclock.api import board, followed, picks, trades
+from ontheclock.api import advice_record, board, followed, picks, trades
 from ontheclock.config import Settings
 from ontheclock.connector.store import ConnectorStore
 from ontheclock.followed import Followed
+from ontheclock.lineups.record import KeptWeek
 from ontheclock.main import create_app
 from ontheclock.picks import WeekPicks
 from ontheclock.problems.store import NewReport
@@ -93,6 +96,11 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     notes = board.get_notes_of(app)
     notes.put(mine, "4046", "target", f"{who}'s note")
     notes.set_order(mine, ["4046"])
+    advice_record.get_record_of(app).update(
+        mine, "sleeper", "123", 2026, 9,
+        lambda _: KeptWeek("2", (f"{who}-starter",), seen=datetime(2026, 11, 1, tzinfo=UTC)),
+        date(2026, 11, 1),
+    )  # fmt: skip
     followed.get_followed_of(app).add(
         mine, "sleeper", "123", Followed("4046", f"{who} Passer", "QB", "KC")
     )
@@ -107,10 +115,13 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     alerts.add(account, Subscription(f"{PUSH_ADDRESS}-{who}", P256DH, AUTH))
     alerts.watch(account, League("sleeper", "123", username=f"{who}_user", title=f"{who} League"))
     alerts.keep_message(account, Message(f"t-{who}", f"{who} title", "Set your lineup"))
+    memory = Memory(2026, 1.0, {f"{who} passer|KC": "out"}, {f"{who} passer|KC": (9, "out", "d")})
+    alerts.keep_status_memory(account, memory.to_json())
     app.state.problems.add(
         NewReport("broken", f"{who} report", "/app/", "1", "", "Chrome", 1, "Linux", 1, 1, False),
         account,
     )
+    app.state.shared_recaps.put(mine, json.dumps({"season": 2026, "leagueName": f"{who} League"}))
     saved = LeagueChoice(platform="sleeper", league_id=SLEEPER_LEAGUE, username=f"{who}_user")
     SavedLeagues(app.state.accounts).save(account, saved)
     connector = app.state.connector_store = app.state.connector_store or ConnectorStore(None, key)
@@ -128,6 +139,21 @@ def test_every_holder_gives_its_contents_or_says_why_not(app: FastAPI) -> None:
     given, counted = set(account_export.EXPORTS), set(account_export.ONLY_COUNTED)
     assert not given & counted
     assert given | counted == set(app.state.account_data.names)
+
+
+def test_every_table_is_in_the_file_or_left_out_with_a_reason() -> None:
+    """A new table must be added to account_export.TABLES (and given by that holder's
+    export) or to TABLES_LEFT_OUT with the reason."""
+    source = Path(account_export.__file__).parent
+    made = {
+        name
+        for path in source.rglob("*.py")
+        for name in re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", path.read_text("utf-8"))
+    }
+    given, left = set(account_export.TABLES), set(account_export.TABLES_LEFT_OUT)
+    assert not given & left
+    assert made == given | left
+    assert set(account_export.TABLES.values()) <= set(account_export.EXPORTS)
 
 
 def test_a_full_account_gets_every_part_and_no_secret(
@@ -149,11 +175,21 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert data["board-notes"]["notes"][0]["note"] == "jake's note"
     assert data["board-notes"]["myList"][0]["playerId"] == "4046"
     assert data["followed-players"][0]["players"][0]["name"] == "jake Passer"
+    assert data["advice-record"][0]["starters"] == ["jake-starter"]
+    assert data["shared-recaps"][0]["leagueName"] == "jake League"
     assert data["trade-offers"][0]["otherTeam"] == "jake rivals"
     assert data["trade-offers"][0]["youGive"] == ["Given Man"]
     assert data["phone-alerts"]["phones"] == 1
     assert data["phone-alerts"]["leagues"][0]["name"] == "jake League"
     assert data["phone-alerts"]["messages"][0]["text"] == "Set your lineup"
+    assert data["phone-alerts"]["playerStatuses"] == [
+        {
+            "player": "jake passer",
+            "team": "KC",
+            "lastSeen": "out",
+            "lastMessage": {"week": 9, "status": "out", "day": "d"},
+        }
+    ]
     assert data["problem-reports"][0]["text"] == "jake report"
     assert data["saved-league"]["leagueId"] == "123456789012"
     assert data["claude-connector"]["sleeperUsername"] == "jake_name"

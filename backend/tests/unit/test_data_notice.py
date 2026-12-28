@@ -25,6 +25,7 @@ DATA_MAP = ROOT / "docs" / "DATA_MAP.md"
 SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "game-picks": ("the winners you pick are kept on the server's disk",),
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
+    "advice-record": ("the server keeps that advice on its disk",),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
     "draft-reading": (
@@ -56,6 +57,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "A report is deleted 30 days after it is done",
     ),
     "saved-league": ("the server keeps the league you follow on the League page",),
+    "shared-recaps": ("A week recap you make a link to", "Anyone with the link can read it"),
     "trade-offers": ("Trade ideas you mark as offered",),
     "week-recaps": ("AI-written week recaps", "a code in place of every team and player name"),
     "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),

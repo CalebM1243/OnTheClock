@@ -16,7 +16,7 @@ from ontheclock.lineups.nfl_games import NflGame
 from ontheclock.main import create_app
 from ontheclock.picks import NO_PICKS, Decided, PickLimitError, PickStore, WeekPicks, tally
 from ontheclock.sealing import DataKey
-from ontheclock.waivers.matchup import ScheduledGame, parse_season
+from ontheclock.waivers.matchup import ScheduledGame, parse_games
 from tests.conftest import FakeSleeperAPI
 
 SUNDAY = datetime(2027, 9, 12, 17, 0, tzinfo=UTC)
@@ -258,5 +258,5 @@ def test_the_schedule_file_keeps_playoffs_and_results() -> None:
         "spread_line": "NA",
         "result": "-3",
     }
-    (game,) = parse_season([row, {**row, "season": "2026"}], 2027)
+    (game,) = parse_games([row, {**row, "season": "2026"}], 2027)
     assert (game.week, game.spread, game.result) == (19, None, -3.0)

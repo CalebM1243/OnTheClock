@@ -401,7 +401,6 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
         <p class="ots-meaning">{breakdown(page.strategies)}</p>
         <p class="ots-meaning">{page.method}</p>
         <p class="ots-meaning">
-          A strategy that leans one way shows here as a maybe, and noise as no clear effect.
           {rows.length > 0 && ` A season's figures come from ${teamsTested(page.strategies)}.`} The
           range in brackets is the 95% interval over these drafts; it doesn't cover the luck of a
           season. Except where a row says so, the advice was tested without its odds of who is left
