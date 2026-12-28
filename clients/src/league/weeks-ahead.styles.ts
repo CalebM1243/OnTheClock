@@ -7,7 +7,7 @@ export const WEEKS_AHEAD_CSS = `
 .otl-wk-tile.otl-wk-thin { border-color: var(--ot-text); box-shadow: inset 0 0 0 1px var(--ot-text); }
 .otl-wk-tile:has(.otl-wk-press[aria-expanded="true"]) { background: var(--ot-inset); }
 :is(#app, .ots-frame) .otl-wk-press { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-1); min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.otl-wk-press::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.otl-wk-press::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); }
 .otl-wk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ot-space-1) var(--ot-space-2); }
 .otl-wk-head strong { white-space: nowrap; }
 .otl-wk-date, .otl-wk-under, .otl-wk-pos { color: var(--ot-muted); font-size: var(--ot-text-sm); }
