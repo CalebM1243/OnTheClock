@@ -159,9 +159,12 @@ async function aStranger(browser, base, asked) {
     const { context, page } = await visitor(browser, false);
     try {
         asked.length = 0;
+        await page.clock.install();
         await page.goto(`${base}/app/`);
         await page.waitForLoadState("load");
-        await page.waitForTimeout(4000);
+        // Every timer due in 4 seconds runs, then what they asked for has time to leave.
+        await page.clock.runFor(4000);
+        await page.waitForTimeout(500);
         check(count(asked, "/app/next.json") === 0, "a stranger's browser fetches nothing ahead");
         check(
             BAR.slice(1).every((path) => count(asked, path) === 0),
