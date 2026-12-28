@@ -2,7 +2,20 @@
   ". +boot-app": 120,
   ". +open": 120,
   ".": 120,
+  "account+later": 70,
   "board": 120,
-  "extension": 120,
-  "league+later": 2510
+  "cheatsheet": 120,
+  "dynasty": 120,
+  "extension": 110,
+  "guillotine": 120,
+  "handcuffs": 120,
+  "keepers": 120,
+  "league+later": 2560,
+  "new": 180,
+  "practice": 120,
+  "problem": 110,
+  "scouting": 110,
+  "stats": 120,
+  "strategies": 120,
+  "try": 120
 }
