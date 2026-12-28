@@ -101,6 +101,7 @@ describe("OpponentsGate", () => {
       "luck",
       "odds",
       "power",
+      "records",
       "rivalries",
       "standings",
       "trade",

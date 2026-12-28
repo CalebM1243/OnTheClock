@@ -1,7 +1,8 @@
 /** The weather page's own styles, over the frame and cards. */
+import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { CLUB_LOGO_CSS } from "../teams/logo.styles";
 
-export const OUTLOOK_CSS = `
+export const OUTLOOK_CSS = `${CLUB_LINK_CSS}
 /* Room for the games, so the foot of the page does not show and then jump away. */
 .oto-wait { min-height: 80vh; margin: 0; }
 .oto h2 { margin: 0 0 var(--ot-space-3); font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); }

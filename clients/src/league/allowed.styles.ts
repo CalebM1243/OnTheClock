@@ -1,4 +1,6 @@
-export const ALLOWED_CSS = `
+import { CLUB_LINK_CSS } from "../site/ClubLink";
+
+export const ALLOWED_CSS = `${CLUB_LINK_CSS}
 .otl-allowed .ot-seg { display: flex; align-self: stretch; }
 .otl-allowed .ot-seg button { flex: 1 1 0; min-width: 0; padding: 0 var(--ot-space-2); }
 .otl-allowed ol { list-style: none; margin: 0; padding: 0; }
