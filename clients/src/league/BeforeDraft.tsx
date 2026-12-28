@@ -11,6 +11,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/format";
+import { AddToCalendar } from "../site/AddToCalendar";
 import { Empty } from "../site/Empty";
 import { Icon, type IconName } from "../site/Icon";
 import { TeamDisc } from "../site/TeamDisc";
@@ -182,6 +183,24 @@ function teamName(props: BeforeDraftProps, day: DraftDay | null): string {
   return day?.team ?? league ?? "Your team";
 }
 
+/** Only while the draft is ahead and has a date. */
+function DraftCalendar(
+  props: BeforeDraftProps & { readonly day: DraftDay | null },
+): JSX.Element | null {
+  const { day } = props;
+  const start = day?.facts.dateMs ?? null;
+  if (day === null || start === null || start <= props.now()) return null;
+  const { source } = day.setup;
+  if (source.kind === "typed") return null;
+  return (
+    <AddToCalendar
+      name={source.name ?? "Fantasy"}
+      league={`${source.kind}-${source.id}`}
+      startMs={start}
+    />
+  );
+}
+
 function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
   const { read, state, platform } = props;
   const drafting = state.kind === "drafting";
@@ -194,6 +213,7 @@ function Lead(props: BeforeDraftProps & { readonly read: Read }): JSX.Element {
         {headline(props, read.day)}
       </h2>
       <p class="otl-draft-date">{dateLine(props, read.day)}</p>
+      {drafting ? null : <DraftCalendar {...props} day={read.day} />}
       {read.day === null ? null : <MySpot setup={read.day.setup} name={name} />}
       <DraftLinks {...props} drafting={drafting} today={today} />
       {drafting && platform === "espn" ? (

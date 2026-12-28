@@ -4,6 +4,7 @@
  * do; the other drafts that are coming; and the link box, folded away.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { AddToCalendar } from "../site/AddToCalendar";
 import { useEffect, useState } from "preact/hooks";
 
 import { ordinal } from "../core/ordinal";
@@ -155,6 +156,23 @@ function MainButton(props: {
   );
 }
 
+/** Only while the draft is ahead and has a date. */
+function DraftCalendar(props: {
+  readonly league: NextLeague;
+  readonly start: number | null;
+  readonly kind: Countdown["kind"];
+}): JSX.Element | null {
+  const { league, start, kind } = props;
+  if (start === null || kind === "on" || start <= Date.now()) return null;
+  return (
+    <AddToCalendar
+      name={league.name}
+      league={`${league.platform}-${league.leagueId}`}
+      startMs={start}
+    />
+  );
+}
+
 export function LeadCard(props: {
   readonly league: NextLeague;
   readonly details: LeagueDetails;
@@ -172,6 +190,7 @@ export function LeadCard(props: {
         <h2 id="otd-lead-title">{league.name}</h2>
         <Figure shown={shown} />
         <p class="otd-date">{dateLine(league, details.start, shown.kind)}</p>
+        <DraftCalendar league={league} start={details.start} kind={shown.kind} />
       </div>
       {league.keeps === true ? null : <OrderBoard details={details} />}
       <div class="otd-lead-go">
