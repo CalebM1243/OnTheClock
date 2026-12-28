@@ -45,6 +45,7 @@ export function HostApp(props: HostAppProps): JSX.Element {
       <PageHeader
         page={null}
         heading="Host a draft"
+        help="host"
         line={draft === null ? "Type each pick in, and show the board on your TV." : undefined}
       />
       <div class="ots-page">

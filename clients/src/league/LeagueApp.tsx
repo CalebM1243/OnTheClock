@@ -193,7 +193,10 @@ function ViewTitle(props: { readonly view: string; readonly first: string }): JS
   const { view, first } = props;
   const both = useContext(BothContext)?.shown === true;
   return (
-    <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>
+    <PageTitle
+      id={view === MORE_ID ? MORE_TITLE_ID : undefined}
+      help={view === MORE_ID || both ? undefined : `league/${view}`}
+    >
       {both ? BOTH_LABEL : tabLabel(view, first)}
     </PageTitle>
   );
