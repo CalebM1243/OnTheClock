@@ -6,7 +6,7 @@
 import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
-import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
+import type { EveryoneOut, FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { cleanSlots, ESPN_SLOTS, type Slots, usualStarters } from "../cheatsheet/settings";
 import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
 
@@ -481,4 +481,27 @@ export function formatFromLink(search: string, base: Format): Format {
     scoring: q.get("scoring") ?? base.scoring,
     draftType: q.get("type") ?? base.draftType,
   });
+}
+
+/** Whom each team will probably keep (GET /api/v1/keepers/sleeper/{id}/everyone). */
+export async function loadEveryone(
+  fetchFn: KeepersFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  user: string,
+  roundsEarlier: number,
+  maxKeepers: number | null,
+): Promise<Loaded<EveryoneOut>> {
+  const query = new URLSearchParams({ user, roundsEarlier: String(roundsEarlier) });
+  if (maxKeepers !== null) query.set("maxKeepers", String(maxKeepers));
+  const id = encodeURIComponent(leagueId);
+  const path = `/api/v1/keepers/sleeper/${id}/everyone?${query}`;
+  return call(fetchFn, baseUrl, token, path, undefined, looksLikeEveryone);
+}
+
+function looksLikeEveryone(body: unknown): body is EveryoneOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return Array.isArray(value.teams) && Array.isArray(value.back);
 }

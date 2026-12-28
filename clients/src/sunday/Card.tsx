@@ -1,0 +1,79 @@
+/** One game on the TV: both teams, their points, who has players left and who is likelier. */
+import type { JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+
+import type { TeamScoreOut } from "../core/api.gen";
+import { percent } from "../core/format";
+import { leftText, score } from "../league/around-words";
+import { TeamDisc } from "../site/TeamDisc";
+import type { Card } from "./scores";
+
+export const COUNT_MS = 900;
+
+const still = (): boolean =>
+  globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+/** `value`, counted up or down to when it changes; at once where less motion is wanted. */
+export function useCounting(value: number | null): number | null {
+  const [shown, setShown] = useState(value);
+  const last = useRef(value);
+  useEffect(() => {
+    const from = last.current;
+    last.current = value;
+    if (from === null || value === null || from === value || still()) {
+      setShown(value);
+      return undefined;
+    }
+    let frame = 0;
+    const began = performance.now();
+    const step = (at: number): void => {
+      const done = Math.min(1, Math.max(0, (at - began) / COUNT_MS));
+      setShown(done === 1 ? value : from + (value - from) * done);
+      if (done < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return shown;
+}
+
+function Side({ side }: { readonly side: TeamScoreOut }): JSX.Element {
+  const points = useCounting(side.points);
+  return (
+    <div class="osu-side">
+      <TeamDisc team={Number(side.teamId)} name={side.name} mine={false} />
+      <p class="osu-team">
+        <span class="osu-name">{side.name}</span>{" "}
+        <span class="osu-left">{leftText(side) ?? ""}</span>
+      </p>{" "}
+      <p class="osu-points">{score(points)}</p>
+    </div>
+  );
+}
+
+/** The bar for who is likelier to win, each side's chance at its end. */
+function Chances({ card }: { readonly card: Card }): JSX.Element | null {
+  const [a, b] = card;
+  if (b === undefined || a.chance === null || a.chance <= 0 || a.chance >= 1) return null;
+  return (
+    <div class="osu-chance">
+      <span>{percent(a.chance)}</span>
+      <span class="osu-bar" role="img" aria-label={`Chance that ${a.name} wins`}>
+        <i style={{ width: `${a.chance * 100}%` }} />
+      </span>
+      <span>{percent(1 - a.chance)}</span>
+    </div>
+  );
+}
+
+export function GameCard(props: { readonly card: Card; readonly lead?: boolean }): JSX.Element {
+  const { card } = props;
+  return (
+    <li class={props.lead === true ? "osu-card osu-lead" : "osu-card"}>
+      {card.map((side) => (
+        <Side key={side.teamId} side={side} />
+      ))}
+      <Chances card={card} />
+    </li>
+  );
+}

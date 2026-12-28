@@ -41,22 +41,23 @@ describe("SiteNav", () => {
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
   });
 
-  it.each(ALL_PAGES.filter((p) => p.page !== "dynasty").map((p) => p.page))(
-    "from %s marks its own section",
-    (current) => {
-      render(<SiteNav current={current} />);
-      const marked = screen
-        .getAllByRole("link", { hidden: true })
-        .filter((a) => a.getAttribute("aria-current") === "page");
-      expect(marked).toHaveLength(1);
-      expect(marked[0]?.getAttribute("href")).toBe(
-        current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
-      );
-    },
-  );
+  it.each(
+    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring"].includes(p.page)).map((p) => p.page),
+  )("from %s marks its own section", (current) => {
+    render(<SiteNav current={current} />);
+    const marked = screen
+      .getAllByRole("link", { hidden: true })
+      .filter((a) => a.getAttribute("aria-current") === "page");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.getAttribute("href")).toBe(
+      current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
+    );
+  });
 
-  it("is in no section on Dynasty (a footer page)", () => {
+  it("is in no section on Dynasty or the depth charts (footer pages)", () => {
     expect(sectionOf("dynasty")).toBeNull();
+    expect(sectionOf("teams")).toBeNull();
+    expect(sectionOf("scoring")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 
@@ -71,6 +72,7 @@ describe("SiteNav", () => {
       expect(ALL_PAGES.find((p) => p.href === f.href)).toBeDefined();
     expect(SITE_PAGES.find((s) => s.label === "Prep")?.pages.map((p) => p.label)).toEqual([
       "Board",
+      "Rookies",
       "Practice",
       "Keepers",
       "Scouting",
@@ -92,6 +94,7 @@ describe("PageHeader", () => {
     const links = [...row.querySelectorAll("a")];
     expect(links.map((a) => a.textContent)).toEqual([
       "Board",
+      "Rookies",
       "Practice",
       "Keepers",
       "Scouting",

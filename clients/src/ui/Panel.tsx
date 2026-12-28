@@ -26,6 +26,7 @@ import {
   useState,
 } from "preact/hooks";
 
+import { saysWait } from "../core/wait-time";
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points, signedPoints } from "../core/format";
 import {
@@ -363,6 +364,11 @@ function ClockText({
   );
 }
 
+/** Set where the line under a waiting clock starts with words that need a second line. */
+function longLine(sub: string): "true" | undefined {
+  return sub.startsWith(NIGHT_WORDS) || saysWait(sub) ? "true" : undefined;
+}
+
 function Clock(props: {
   readonly clock: ClockView;
   readonly behind: boolean;
@@ -383,7 +389,7 @@ function Clock(props: {
       data-mode={clock.mode}
       data-behind={String(props.behind)}
       data-won={clock.won === true ? "true" : undefined}
-      data-night={clock.sub.startsWith(NIGHT_WORDS) ? "true" : undefined}
+      data-long={longLine(clock.sub)}
       aria-label="Draft clock"
     >
       <ClockText clock={clock} now={props.now ?? null} />

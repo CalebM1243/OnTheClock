@@ -10,6 +10,7 @@ import {
   files,
   nextPages,
   pageParts,
+  partsNotBuilt,
   withEarlyStart,
   withFilesForKnown,
   withParts,
@@ -32,8 +33,20 @@ import { MAIN_TABS } from "../src/league/tabs";
 import { Skeleton } from "../src/site/Skeleton";
 
 /** Pages without a shape of their own: the script-free ones, the ones the build draws whole
- * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header. */
-const WITHOUT = ["guide", "privacy", "terms", "strategies", "handcuffs", "guillotine", "try"];
+ * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header,
+ * and Sunday on the TV. */
+const WITHOUT = [
+  "guide",
+  "privacy",
+  "terms",
+  "strategies",
+  "handcuffs",
+  "guillotine",
+  "try",
+  "hindsight",
+  "sunday",
+  "host",
+];
 
 describe("the first screens", () => {
   let drawn: Record<string, Drawn> = {};
@@ -213,6 +226,12 @@ describe("the parts a page may open on", () => {
       "assets/pics-1.js",
     ]);
     expect(pageParts(bundle, "/board/index.html")).toEqual({});
+  });
+
+  it("stop the build when a renamed file left one with no script", () => {
+    expect(partsNotBuilt(bundle, "/league/index.html")).toContain("Odds");
+    expect(partsNotBuilt(bundle, "/league/index.html")).not.toContain("Lineup");
+    expect(partsNotBuilt(bundle, "/board/index.html")).toEqual([]);
   });
 
   it("stand on the early script's tag", () => {

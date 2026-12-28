@@ -4,9 +4,10 @@
  * nothing is asked of the server for it.
  */
 import type { TextStore } from "../dashboard/remembered";
-import type { TeamReport } from "../core/api.gen";
+import type { DraftSnapshot, TeamReport } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
 import { scoringWords } from "../site/league-setup";
+import { boardOf, readBoard, type BoardData } from "../share/board-data";
 import { PRACTICE_ID } from "./hand-copy";
 import type { PracticeSettings, PracticeState } from "./load";
 
@@ -63,6 +64,8 @@ export interface PastDraft {
   /** The picks made with the advice hidden, beside the panel's own first choice then. */
   readonly choices: readonly Choice[];
   readonly team: readonly PastPlayer[];
+  /** The whole board, for its picture; drafts kept before this have none. */
+  readonly board?: BoardData;
   /** Set when it was started from a pick of an earlier draft. */
   readonly again?: WentBack;
 }
@@ -145,7 +148,9 @@ function draftOf(v: unknown): PastDraft | null {
   if (typeof draftId !== "string" || !PRACTICE_ID.test(draftId)) return null;
   if (!isText(kind) || !isText(label) || !isText(grade)) return null;
   if (![at, teams, slot, rank].every(isCount)) return null;
+  const board = readBoard(v.board);
   return {
+    ...(board === null ? {} : { board }),
     draftId,
     at: at as number,
     kind,
@@ -257,15 +262,31 @@ export function pickedAt(
   return `${pick.round}.${String(pick.pickNo - (pick.round - 1) * teams).padStart(2, "0")}`;
 }
 
+/** A finished draft's whole board; null until the live channel has sent every pick. */
+export function finishedBoard(
+  draft: PracticeState,
+  snapshot: DraftSnapshot | null,
+): BoardData | null {
+  if (!draft.complete || snapshot === null || snapshot.picks.length < draft.picksMade) return null;
+  return boardOf(snapshot.picks, {
+    teams: draft.teams,
+    rounds: draft.rounds,
+    auction: draft.auction !== null,
+    slot: draft.slot,
+  });
+}
+
 /** The finished draft as it is kept. */
 export function pastOf(
   draft: PracticeState,
   report: TeamReport,
   last: LastDraft | null,
   now: number,
+  board: BoardData | null = null,
 ): PastDraft {
   const settings = last?.settings ?? null;
   return {
+    ...(board === null ? {} : { board }),
     draftId: draft.draftId,
     at: now,
     kind: kindOf(settings, draft),

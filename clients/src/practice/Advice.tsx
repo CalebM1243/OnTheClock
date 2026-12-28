@@ -20,6 +20,7 @@ import { Board } from "./Board";
 import { HEADING_ID, TURN_ID } from "./place";
 import { Covered } from "./Covered";
 import { Finished } from "./Finished";
+import { finishedBoard } from "./past-list";
 import { HandBoard } from "./Hand";
 import type { Client, PracticeSettings, PracticeState } from "./load";
 import { loadLast } from "./past-list";
@@ -144,6 +145,7 @@ function End(props: {
       teams={draft.teams}
       auction={draft.auction}
       mine={draft.mine}
+      board={finishedBoard(draft, session.told.snapshot)}
       result={session.result}
       noReport={session.told.noReport}
       past={session.past}
@@ -205,7 +207,10 @@ export function ActiveDraft(a: {
   // The advice comes first in the page, so a keyboard reaches the recommended pick before the
   // list of players; on a computer the grid still puts it in the right-hand column.
   return (
-    <DraftPlayers place="left">
+    <DraftPlayers
+      place="left"
+      byes={{ serverUrl: a.props.serverUrl, token: a.token, fetch: a.props.fetch }}
+    >
       <NoFade />
       {draft.complete ? <Top onForm={a.onNew} /> : null}
       <div class="otp-draft" data-alone={session.alone.on ? "" : undefined}>
