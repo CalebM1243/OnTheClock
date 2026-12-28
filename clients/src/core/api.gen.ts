@@ -371,6 +371,30 @@ export interface ClaimResultsOut {
   readonly until: string;
 }
 
+export interface ClaimRunOut {
+  readonly money: readonly TeamMoneyOut[];
+  readonly players: readonly ClaimedOut[];
+  readonly ranAt: string;
+}
+
+export interface ClaimedOut {
+  readonly bid: number | null;
+  readonly dropped: ClaimPlayerOut | null;
+  readonly others: readonly OtherBidOut[];
+  readonly player: ClaimPlayerOut;
+  readonly winner: number | null;
+  readonly wouldHaveWon: number | null;
+}
+
+export interface ClaimsNightOut {
+  readonly bids: boolean;
+  readonly currentWeek: number;
+  readonly myTeam: number | null;
+  readonly runs: readonly ClaimRunOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly week: number;
+}
+
 export interface ClockOut {
   readonly managerId: string;
   readonly pickNo: number;
@@ -1672,6 +1696,13 @@ export interface OptionFinding {
   readonly summary: string;
 }
 
+export interface OtherBidOut {
+  readonly bid: number | null;
+  readonly note: string | null;
+  readonly reason: string;
+  readonly team: number;
+}
+
 export interface OverPlayerOut {
   readonly name: string;
   readonly playerId: string;
@@ -2827,6 +2858,11 @@ export interface SwapAnswer {
   readonly toIr: WaiverPlayer | null;
   readonly week: number;
   readonly weeks: number;
+}
+
+export interface TeamMoneyOut {
+  readonly left: number;
+  readonly team: number;
 }
 
 export interface TeamPresence {

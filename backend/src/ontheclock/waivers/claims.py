@@ -50,7 +50,9 @@ class RunResults:
 
 
 @dataclass(frozen=True)
-class _Claim:
+class Claim:
+    """One finished claim as Sleeper sends it."""
+
     at: int
     roster: int
     player: str
@@ -68,7 +70,7 @@ def last_results(
     transactions as Sleeper sends them; ``None`` when that is longer ago than
     :data:`NEWS_FOR` or there is nothing certain to say. ``players``: who is on the team
     now, so nobody it got since is called lost."""
-    claims = [c for c in map(_claim, moves) if c is not None]
+    claims = [c for c in map(claim_of, moves) if c is not None]
     own = [c for c in claims if c.roster == roster]
     if not own:
         return None
@@ -97,7 +99,9 @@ def last_results(
     return RunResults(ran_at, found) if found else None
 
 
-def _claim(move: object) -> _Claim | None:
+def claim_of(move: object) -> Claim | None:
+    """``move`` as a finished waiver claim; ``None`` for anything else, so a waiting claim is
+    never shown."""
     if not isinstance(move, dict) or move.get("type") != "waiver":
         return None
     at, rosters, adds = move.get("status_updated"), move.get("roster_ids"), move.get("adds")
@@ -111,7 +115,7 @@ def _claim(move: object) -> _Claim | None:
     metadata, drops = move.get("metadata"), move.get("drops")
     note = metadata.get("notes") if isinstance(metadata, Mapping) else None
     bid = numbers.get("waiver_bid")
-    return _Claim(
+    return Claim(
         at=at,
         roster=rosters[0],
         player=str(next(iter(adds))),
