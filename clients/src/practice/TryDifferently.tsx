@@ -5,6 +5,7 @@ import { useState } from "preact/hooks";
 
 import { ordinal } from "../core/ordinal";
 import type { TextStore } from "../dashboard/remembered";
+import { Pic } from "../ui/pics";
 import {
   practiceAgain,
   type Client,
@@ -79,6 +80,7 @@ export function TryDifferently(props: {
             <button type="button" disabled={busy !== null} onClick={() => void start(pick)}>
               <span class="otp-no">Round {pick.round}</span>
               <span class="otp-past-name">
+                <Pic size="s" player={faceOf(pick)} />
                 {pick.name} <Position position={pick.position} />
               </span>
             </button>
@@ -143,4 +145,14 @@ export function SinceThen(props: {
       <p class="otp-note">{OTHERS}</p>
     </div>
   );
+}
+
+/** A pick of the person's, as his picture wants him. */
+function faceOf(pick: PracticePick) {
+  return {
+    playerId: pick.playerId ?? "",
+    name: pick.name,
+    position: pick.position,
+    team: pick.nflTeam,
+  };
 }
