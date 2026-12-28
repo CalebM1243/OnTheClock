@@ -164,6 +164,20 @@ class RecordStore:
         )
         return {week: kept for week, kept in opened if kept is not None}
 
+    def everything(self, account: str) -> list[tuple[int, int, KeptWeek]]:
+        """Every kept week of an account, as season, week and what was kept."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, season, week, data FROM weeks WHERE account = ? "
+                "ORDER BY season, week, league",
+                (account,),
+            ).fetchall()
+        opened = (
+            (season, week, self._open(f"advice-record:{account}:{league}:{season}:{week}", data))
+            for league, season, week, data in rows
+        )
+        return [(season, week, kept) for season, week, kept in opened if kept is not None]
+
     def _open(self, context: str, data: str) -> KeptWeek | None:
         """``None`` for a row this server can't open (sealed under another key)."""
         if is_sealed(data):

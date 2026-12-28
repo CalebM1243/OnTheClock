@@ -604,3 +604,9 @@ def test_a_defender_on_a_roster_opens_with_who_he_is_and_no_numbers(
         assert (view["ahead"], view["season"], view["games"]) == (None, None, [])
         assert "unrated" not in _view(api, "fa")
         assert _view(api, "nobody", 404)["detail"] == "This league's numbers don't have him."
+        rosters[1]["players"] = ["theirs"]  # dropped: a move's row still names him
+    with _api() as api:
+        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: {"4901": listed})  # type: ignore[attr-defined]
+        view = _view(api, "4901")
+        assert view["unrated"] == {"position": "LB", "team": "DEN"}
+        assert (view["status"], view["owner"]) == ("free", None)

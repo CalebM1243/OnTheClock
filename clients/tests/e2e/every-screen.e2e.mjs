@@ -6,7 +6,9 @@
 // 3. one h1 and no skipped heading level, on the live draft page too;
 // 4. no two boxes or menus on a page share a name;
 // 5. This week and Lineup with games under way, and with the week over, pass the
-//    accessibility rules and the target sizes.
+//    accessibility rules and the target sizes;
+// 6. so do the screens of new-screens.mjs, in dark and in light (no other check holds them to
+//    the rules).
 //
 // A new page needs one line in SCREENS (screens.mjs).
 //
@@ -22,6 +24,7 @@ import { chromium } from "playwright-core";
 import { DESKTOP, PHONE, WAIT, check, lanes, pageProblems, serve } from "./audit.mjs";
 import { lineupAdvice } from "./league-fixture.mjs";
 import { json, remember } from "./league-answers.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
 import { SCREENS, TOKEN, answers, noPictures, openTab } from "./screens.mjs";
 import { standInServer } from "./server.mjs";
 
@@ -216,6 +219,26 @@ async function look(browser, bases, screen, device, scheme, forced) {
     }
 }
 
+/** 6: the usual accessibility rules and target sizes on one of new-screens.mjs's screens. */
+async function rules(browser, bases, screen, device, scheme) {
+    const where = `${screen.name}, rules (${scheme}, ${device === PHONE ? "phone" : "desktop"})`;
+    const page = await browser.newPage({ ...device, colorScheme: scheme });
+    page.setDefaultTimeout(WAIT);
+    try {
+        await answers(page);
+        await page.goto(`${bases.dashboard}${screen.path}`);
+        await screen.act(page);
+        await settled(page);
+        // An open sheet is the screen: what lies under it can't be reached.
+        const open = (await page.locator("dialog:modal").count()) > 0 ? "dialog:modal" : null;
+        return (await pageProblems(page, open, device)).map((line) => `${where}: ${line}`);
+    } catch (error) {
+        return [`${where}: could not be opened: ${error.message}`];
+    } finally {
+        await page.close();
+    }
+}
+
 /** 3 and 4 on the live draft page, which needs a server that keeps a draft going. */
 async function liveDraft(browser) {
     const recorded = JSON.parse(
@@ -355,6 +378,13 @@ async function main() {
                     jobs.push(
                         lane(() => sunday(browser, bases.dashboard, state, label, device, scheme)),
                     );
+        const added = new Set(NEW_SCREENS.map((screen) => screen.name));
+        for (const screen of SCREENS.filter((one) => added.has(one.name)))
+            for (const [device, scheme] of [
+                [PHONE, "dark"],
+                [DESKTOP, "light"],
+            ])
+                jobs.push(lane(() => rules(browser, bases, screen, device, scheme)));
         jobs.push(lane(() => liveDraft(browser)));
         const problems = (await Promise.all(jobs)).flat();
         check(

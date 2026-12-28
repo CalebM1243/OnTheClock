@@ -211,6 +211,34 @@ class WhatIsWrong(unittest.TestCase):
         )
         self.assertTrue(drafts.startswith("Shared past drafts are 90% full"))
 
+    def test_the_disk_alert_names_the_largest_stores(self) -> None:
+        stores = {
+            name: {"usedMb": used, "limitMb": 300}
+            for name, used in (("accounts", 1), ("captures", 90), ("models", 60), ("rewind", 30))
+        }
+        body = {**HEALTHY, "diskFreeMb": 150, "diskUse": {"stores": stores}}
+        (low,) = sa.problems_in(body)
+        self.assertIn("Largest: captures 90 MB, models 60 MB, rewind 30 MB.", low)
+
+    def test_a_store_well_over_its_limit_alerts(self) -> None:
+        def use(used: float) -> dict[str, object]:
+            stores = {"keptSleeper": {"usedMb": used, "limitMb": 40}, "other": {"usedMb": 9}}
+            return {**HEALTHY, "diskUse": {"stores": stores}}
+
+        self.assertEqual(sa.problems_in(use(52)), [])
+        (over,) = sa.problems_in(use(53))
+        self.assertTrue(over.startswith("Store keptSleeper is over its limit"))
+        self.assertEqual(sa.problems_in({**HEALTHY, "diskUse": "x"}), [])
+
+    def test_a_sunday_of_live_scores_with_no_room_alerts(self) -> None:
+        short = {"day": "2027-01-03", "freeMb": 150}
+        (found,) = sa.problems_in({**HEALTHY, "liveDayShort": short})
+        self.assertTrue(found.startswith("Sunday scores will not be saved: "))
+        self.assertIn("2027-01-03", found)
+        self.assertIn("150 MB free", found)
+        self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": {"day": 3}}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": True}), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 
@@ -449,9 +477,7 @@ class Jobs(unittest.TestCase):
         github = FakeGitHub()
         github.workflow = "front-peek.yml"
         github.runs = [("schedule", "ok")]
-        self.assertTrue(
-            sa.job_alert(github, "front-peek", "failed", "r", NOW).startswith("first")
-        )
+        self.assertTrue(sa.job_alert(github, "front-peek", "failed", "r", NOW).startswith("first"))
         github.runs = [("schedule", "failed")]
         self.assertEqual(sa.job_alert(github, "front-peek", "failed", "r", NOW), "opened")
         self.assertEqual(sa.job_alert(github, "front-peek", "ok", "r", NOW), "closed")
@@ -492,10 +518,13 @@ class OutsideSites(unittest.TestCase):
     HOURS: ClassVar[dict[str, int]] = {
         "sleeper": 6,
         "sleeperNumbers": 6,
+        "sleeperOwned": 48,
         "schedule": 48,
         "espnProjections": 48,
         "rain": 48,
         "googleSignIn": 0,
+        "scores": 24,
+        "depthCharts": 72,
     }
     TUESDAY = datetime(2027, 10, 5, 12, tzinfo=UTC)
 
@@ -525,6 +554,18 @@ class OutsideSites(unittest.TestCase):
         self.assertEqual(len(sa.problems_in(body, sunday)), 1)
         self.assertEqual(sa.problems_in(body, self.TUESDAY), [])
         self.assertEqual(sa.problems_in(body, datetime(2027, 6, 6, 17, tzinfo=UTC)), [])
+
+    def test_the_live_scores_and_depth_charts_are_looked_at_in_season_only(self) -> None:
+        sunday = datetime(2027, 10, 3, 17, tzinfo=UTC)
+        june = datetime(2027, 6, 6, 17, tzinfo=UTC)
+        self.assertEqual(len(sa.problems_in(self._body("scores", 60), sunday)), 1)
+        self.assertEqual(sa.problems_in(self._body("scores", 60), self.TUESDAY), [])
+        for name in ("scores", "depthCharts"):
+            body = self._body(name, 100 * 60)
+            self.assertEqual(len(sa.problems_in(body, self.TUESDAY)), 1, name)
+            self.assertEqual(sa.problems_in(body, june), [], name)
+            unread = {**HEALTHY, "outside": {name: {"state": "not tried yet"}}}
+            self.assertEqual(sa.problems_in(unread, sunday), [], name)
 
     def test_an_older_server_and_odd_answers_are_quiet(self) -> None:
         for outside in (None, [], {"sleeper": "failed"}, {"sleeper": {"state": "failed"}}):

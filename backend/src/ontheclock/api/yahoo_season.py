@@ -583,9 +583,11 @@ async def yahoo_lineup(request: Request, league_id: LeagueId, own: Season) -> li
 @router.get(
     "/leagues/{league_id}/lineup/matchup", response_model=lineup.MatchupOut, dependencies=[place]
 )
-async def yahoo_matchup(request: Request, league_id: LeagueId, own: Season) -> lineup.MatchupOut:
+async def yahoo_matchup(
+    request: Request, league_id: LeagueId, own: Season, team: lineup.OtherTeam = None
+) -> lineup.MatchupOut:
     with yahoo_words():
-        return own.named(await lineup.sleeper_matchup(request, league_id, ME, own.lineups))
+        return own.named(await lineup.sleeper_matchup(request, league_id, ME, own.lineups, team))
 
 
 @router.get(
