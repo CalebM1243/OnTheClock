@@ -1,6 +1,7 @@
 {
   "label": "Try a draft",
   "report": "Try a draft",
+  "related": ["/app/practice/", "/app/extension/", "/app/"],
   "menu": null,
   "footer": null,
   "search": null,

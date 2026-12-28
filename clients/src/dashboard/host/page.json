@@ -1,6 +1,7 @@
 {
   "label": "Host a draft",
   "report": "Host a draft",
+  "related": ["/app/draft-order/", "/app/cheatsheet/"],
   "menu": null,
   "footer": null,
   "search": {

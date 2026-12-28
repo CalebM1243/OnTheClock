@@ -1,6 +1,7 @@
 {
   "label": "Draft order",
   "report": "Draft order",
+  "related": ["/app/host/", "/app/cheatsheet/", "/app/team-names/"],
   "menu": {
     "section": null,
     "order": 121

@@ -1,6 +1,7 @@
 {
   "label": "Grade your draft",
   "report": "Grade your draft",
+  "related": ["/app/hindsight/", "/app/season-values/", "/app/"],
   "menu": null,
   "footer": null,
   "search": null,

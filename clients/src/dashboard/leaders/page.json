@@ -1,6 +1,7 @@
 {
   "label": "Best of the week",
   "report": "Best of the week",
+  "related": ["/app/corrections/", "/app/milestones/", "/app/sunday/"],
   "menu": {
     "section": null,
     "order": 125

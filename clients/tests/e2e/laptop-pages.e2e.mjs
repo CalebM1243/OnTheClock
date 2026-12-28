@@ -80,6 +80,18 @@ try {
     );
     check(mark.y >= row.y + row.height, "See also has a row of its own above the footer's links");
     check(first.x - (label.x + label.width) >= 6, "a gap stands after 'See also'");
+
+    await page.goto(`${base}/standings/`);
+    const names = page.locator(".onf-table tbody .ot-club");
+    await names.first().waitFor();
+    const lefts = await names.evaluateAll((all) =>
+        all.slice(0, 4).map((name) => {
+            const words = document.createRange();
+            words.selectNodeContents(name);
+            return Math.round(words.getBoundingClientRect().left);
+        }),
+    );
+    check(new Set(lefts).size === 1, `standings: club names share a left edge (${lefts})`);
 } finally {
     await browser.close();
     server.close();

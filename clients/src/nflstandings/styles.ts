@@ -12,6 +12,7 @@ export const STANDINGS_CSS = `
 .onf-club { display: flex; align-items: center; gap: var(--ot-space-2); font-weight: 700; }
 .onf-club small, .onf-next { font-weight: 400; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .onf-who { display: block; min-width: 0; }
+.onf-table .ot-club { justify-content: flex-start; }
 .onf-next { display: block; white-space: normal; }
 .onf-all { display: none; }
 .onf-place { min-width: 1.4em; color: var(--ot-muted); font-weight: 400; }

@@ -1,6 +1,7 @@
 {
   "label": "Guillotine calculator",
   "report": "Guillotine calculator",
+  "related": ["/app/start/", "/app/picks/", "/app/survivor/"],
   "menu": null,
   "footer": null,
   "search": {

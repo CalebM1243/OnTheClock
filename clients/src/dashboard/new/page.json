@@ -1,6 +1,7 @@
 {
   "label": "What's new",
   "report": "What's new",
+  "related": ["/app/all/", "/app/guide/"],
   "menu": null,
   "footer": {
     "order": 50

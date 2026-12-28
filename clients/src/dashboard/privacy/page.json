@@ -1,6 +1,7 @@
 {
   "label": "Privacy",
   "report": "Privacy",
+  "related": ["/app/terms/", "/app/account/", "/app/problem/"],
   "menu": null,
   "footer": {
     "order": 30

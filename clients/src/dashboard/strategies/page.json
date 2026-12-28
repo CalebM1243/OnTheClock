@@ -1,6 +1,7 @@
 {
   "label": "Strategies",
   "report": "Strategies",
+  "related": ["/app/practice/", "/app/scouting/", "/app/scoring/"],
   "menu": {
     "section": "How it did",
     "order": 90
