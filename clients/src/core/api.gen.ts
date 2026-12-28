@@ -752,6 +752,26 @@ export interface DynastyView {
   readonly pool: PlayerPool;
 }
 
+export interface EarlierSeason {
+  readonly games: number;
+  readonly line: string | null;
+  readonly perGame: number;
+  readonly points: number;
+  readonly rank: number;
+  readonly ranked: number;
+  readonly team: string | null;
+  readonly withoutBonuses: boolean;
+  readonly year: number;
+}
+
+export interface EarlierSeasons {
+  readonly closed: string | null;
+  readonly firstSeason: boolean;
+  readonly missed: readonly number[];
+  readonly playerId: string;
+  readonly seasons: readonly EarlierSeason[];
+}
+
 export interface EarlyPick {
   readonly likely: readonly LikelyPick[];
   readonly pickNo: number;

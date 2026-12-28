@@ -126,6 +126,7 @@ from ontheclock.api import (
 from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api import nfl_team as nfl_team_api
+from ontheclock.api import player_seasons as player_seasons_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -228,6 +229,7 @@ from ontheclock.transactions.store import CardStore
 from ontheclock.trydraft.build import PackBuilder
 from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
 from ontheclock.trydraft.pack import PackStore
+from ontheclock.waivers import past_seasons
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
@@ -305,13 +307,14 @@ PROBE_DELAY_SECONDS = 20.0
 
 @asynccontextmanager
 async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
-    """Read two of nflverse's public files a little after a start and then on their own
-    clocks: the depth charts for the handcuffs page, and the practice report, whose earlier
-    days are gone at the source (issue #2197)."""
+    """Read a little after a start and then on their own clocks: the depth charts for the
+    handcuffs page, each finished season for the player view, and the practice report,
+    whose earlier days are gone at the source (issue #2197)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
+        asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
     ]
     try:
         async with _corrections_kept(app, app.state.settings):
@@ -633,6 +636,7 @@ def create_app(
         player.router,
         nfl_team_api.router,
         allowed_api.router,
+        player_seasons_api.router,
         player_list.router,
         transactions.router,
         league_rules.router,
@@ -675,12 +679,20 @@ def create_app(
     ):
         app.include_router(router)
     practice.add_coded_errors(app)
-    handcuffs_api.add_public_routes(app, settings.kept_dir)
+    _add_kept_reads(app, settings)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_kept_reads(app: FastAPI, settings: Settings) -> None:
+    """What is read in the background and kept: the handcuffs list and past seasons."""
+    handcuffs_api.add_public_routes(app, settings.kept_dir)
+    app.state.past_seasons = past_seasons.PastSeasons(
+        settings.kept_dir, lambda: getattr(app.state, "sleeper_client", None)
+    )
 
 
 def _add_pages(app: FastAPI, settings: Settings, listing: SearchListing) -> None:
