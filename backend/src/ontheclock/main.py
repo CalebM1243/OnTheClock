@@ -347,17 +347,19 @@ async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         await asyncio.gather(task, asking, return_exceptions=True)
 
 
-def _grade_service(
+def _keep_client(
     app: FastAPI,
     settings: Settings,
     client: SleeperClient,
     advice: AdviceService,
     reports: ReportService,
     hub: DraftHub,
-) -> grade.GradeService:
-    """Grading a pasted draft (#2108): it waits while many live drafts are followed."""
+) -> None:
+    """Keeps the Sleeper client, and grading of pasted drafts on it (#2108), which waits
+    while many live drafts are followed."""
     most = max(1, settings.live_drafts_limit // 2)
-    return grade.GradeService(
+    app.state.sleeper_client = client
+    app.state.grades = grade.GradeService(
         client,
         advice,
         reports,
@@ -519,8 +521,7 @@ def create_app(
             advice, reports = _advice_parts(
                 app, settings, projections, predictions, client, timed=app.state.monitor.advice
             )
-            app.state.sleeper_client = client
-            app.state.grades = _grade_service(app, settings, client, advice, reports, hub)
+            _keep_client(app, settings, client, advice, reports, hub)
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
             app.state.draft_hub = hub
