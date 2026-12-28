@@ -973,7 +973,8 @@ out". An ESPN league a week behind (409) or no longer kept (410) shows `EspnAgai
 the league on ESPN on a computer, or send the link there from a phone. Never an error.
 
 **Every team's money (issue #2075).** "$41 left to bid" (without money, "You claim 4th") is a
-button. It asks `GET /api/v1/{sleeper,espn}/leagues/{id}/waiver-money` once and shows each
+button. It asks `GET /api/v1/sleeper/leagues/{league_id}/waiver-money` (or
+`GET /api/v1/espn/leagues/{league_id}/waiver-money`) once and shows each
 team still in, most money first (else the claim order), with the season's five highest winning
 bids. Money left is the budget less what the site counts as used, never below zero; money
 traded between teams is netted in, so it can be above the budget. Sleeper's order is rolling
