@@ -58,9 +58,9 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      // The draft order draw (#2068) and what your scoring changes (#2138) have room in
-      // neither row: the Board links to both, and so does search.
-      const fromBoard = p.page === "draft-order" || p.page === "scoring";
+      // The draft order draw (#2068), what your scoring changes (#2138) and the NFL schedule
+      // (#2073) have room in neither row: the Board links to them, and so does search.
+      const fromBoard = ["draft-order", "scoring", "schedule"].includes(p.page);
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
       expect(placed, p.href).toBe(true);
     }
@@ -107,8 +107,7 @@ describe("every page's header", () => {
       }
     };
     walk(resolve("src"));
-    // 19 pages draw the shared header: every page of the site but the three script-free ones
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(28);
+    expect(seen).toHaveLength(29);
   });
 });

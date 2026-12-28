@@ -97,6 +97,7 @@ export default defineConfig({
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
+        schedule: resolve(root, "schedule/index.html"),
         roles: resolve(root, "roles/index.html"),
         teams: resolve(root, "teams/index.html"),
         try: resolve(root, "try/index.html"),

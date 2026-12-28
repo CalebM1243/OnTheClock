@@ -49,6 +49,7 @@ import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -139,6 +140,20 @@ function useDynastyLeague(
   return sourceIsDynasty(storage, source);
 }
 
+function Header(): JSX.Element {
+  return (
+    <>
+      <PageHeader
+        page="cheatsheet"
+        heading="Cheat sheet"
+        line="One page to print, in case the screen or the connection fails."
+        class="cs-noprint"
+      />
+      <ScheduleLink class="cs-noprint" />
+    </>
+  );
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -192,12 +207,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader
-        page="cheatsheet"
-        heading="Cheat sheet"
-        line="One page to print, in case the screen or the connection fails."
-        class="cs-noprint"
-      />
+      <Header />
       <StepView
         step={step}
         text={text}

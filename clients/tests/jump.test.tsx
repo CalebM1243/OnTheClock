@@ -97,7 +97,7 @@ describe("finding a place", () => {
   });
 
   it("finds the newer pages and parts of pages", () => {
-    expect(names("bye")).toEqual(["Weeks ahead", "NFL teams"]);
+    expect(names("bye")).toEqual(["Weeks ahead", "NFL teams", "NFL schedule"]);
     expect(names("your players")[0]).toBe("Your players");
     expect(names("bracket")).toEqual(["Playoff odds"]);
     expect(names("movers")).toEqual(["Dynasty movers"]);

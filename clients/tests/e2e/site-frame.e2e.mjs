@@ -27,6 +27,7 @@ const PAGES = [
     "/strategies/",
     "/cheatsheet/",
     "/teams/",
+    "/schedule/",
     "/rewind/",
     "/draft-order/",
     "/scoring/",

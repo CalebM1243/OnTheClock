@@ -37,6 +37,7 @@ import {
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -249,6 +250,7 @@ function Sources(props: {
 function BoardLinks(): JSX.Element {
   return (
     <>
+      <ScheduleLink />
       <a class="ot-btn" data-wrap="true" href="/app/scoring/">
         What your scoring changes
       </a>
