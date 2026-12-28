@@ -73,6 +73,7 @@ export const SITE_PAGES: readonly SiteSection[] = [
       { page: "keepers", href: "/app/keepers/", label: "Keepers" },
       { page: "scouting", href: "/app/scouting/", label: "Scouting" },
       { page: "cheatsheet", href: "/app/cheatsheet/", label: "Sheet" },
+      { page: "schedule", href: "/app/schedule/", label: "Schedule" },
     ],
   },
   {
@@ -104,7 +105,6 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/teams/", label: "NFL teams" },
-  { href: "/app/schedule/", label: "NFL schedule" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
@@ -118,7 +118,6 @@ export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
-  { page: "schedule", href: "/app/schedule/", label: "NFL schedule" },
   SITE_ACCOUNT,
 ];
 

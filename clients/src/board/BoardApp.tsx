@@ -271,7 +271,6 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
         <PageHeader page={"board"} />
-        <ScheduleLink />
         <LeagueBar
           setup={setup}
           onChange={setSetup}
@@ -309,6 +308,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             </AuctionContext.Provider>
           </DraftSpotContext.Provider>
         </StarContext.Provider>
+        <ScheduleLink />
         <SiteFooter />
       </PlayerOpener>
     </div>
