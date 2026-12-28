@@ -287,15 +287,29 @@ async function moveClock(at: string): Promise<void> {
   if (!answer.ok) throw new Error(`could not move the clock: ${answer.status}`);
 }
 
-/** Wait until the page has stopped saying that it is working. */
+/** Whether an answer from the server is still on its way to this page. */
+function awaited(page: Page): boolean {
+  return [...unanswered].some(
+    (request) => request.url().startsWith(`${APP}/api/`) && request.frame().page() === page,
+  );
+}
+
+/** Wait until the page has stopped saying that it is working, and has every answer it asked
+ * for: a page can read as finished while the answer that changes it is still on its way (it
+ * opens with what it showed last, or shows one part's "nothing" before the other part came). */
 async function settle(page: Page): Promise<void> {
   const busy =
     /(Reading|Building|Ranking|Working|Loading|Looking|Checking|Opening|Grading|Simulating|Playing|Replaying)[^\n]*…|Working out/;
   await sleep(250);
+  let quiet = 0;
   for (let i = 0; i < 200; i++) {
     // The first screen the build drew, and grey shapes, stand for words still to come.
     const drawn = await page.locator("#app [data-boot], .ots-skel").count();
-    if (drawn === 0 && !busy.test(await page.locator("body").innerText())) return;
+    const done =
+      drawn === 0 && !awaited(page) && !busy.test(await page.locator("body").innerText());
+    // Two looks in a row: one answer can set off the next question.
+    quiet = done ? quiet + 1 : 0;
+    if (quiet === 2) return;
     await sleep(100);
   }
 }
@@ -376,6 +390,10 @@ interface Run {
 /** Requests with no answer yet: named when a page never gets past waiting. */
 const asked = new Set<Request>();
 
+/** Requests whose answer hasn't begun to arrive: what `settle` waits for. A body the page
+ * never reads keeps a request out of "finished", so this ends at the answer. */
+const unanswered = new Set<Request>();
+
 const WEEKLY_PART = /\/api\/v1\/espn\/leagues\/\d+\/(lineup|waivers|scouting|story)\b/;
 
 async function watch(context: BrowserContext, at: Moment, run: Run): Promise<void> {
@@ -388,13 +406,28 @@ async function watch(context: BrowserContext, at: Moment, run: Run): Promise<voi
         ? route.fulfill({ status: 200, contentType: "image/svg+xml", body: SVG })
         : route.abort(),
   );
+  if (process.env.SLOW)
+    await context.route(
+      (url) => url.hostname === "127.0.0.1" && url.pathname.startsWith("/api/v1/"),
+      async (route) => {
+        await sleep(Number(process.env.SLOW));
+        await route.continue().catch(() => undefined);
+      },
+    );
   context.on("page", (page) =>
     page.on("pageerror", (e) => run.faults.push(`${moment}: page error: ${e.message}`)),
   );
-  context.on("request", (request) => asked.add(request));
+  context.on("request", (request) => {
+    asked.add(request);
+    unanswered.add(request);
+  });
   context.on("requestfinished", (request) => asked.delete(request));
-  context.on("requestfailed", (request) => asked.delete(request));
+  context.on("requestfailed", (request) => {
+    asked.delete(request);
+    unanswered.delete(request);
+  });
   context.on("response", (response) => {
+    unanswered.delete(response.request());
     const url = response.url();
     // A league with no weekly part yet answers 404 for it, and the page says so in words.
     if (early && response.status() === 404 && WEEKLY_PART.test(url)) return;
