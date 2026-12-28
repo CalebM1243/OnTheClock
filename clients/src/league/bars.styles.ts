@@ -15,7 +15,7 @@ export const BARS_CSS = `${CHARTKIT_CSS}
 /* A phone: the bar under the name, so it has the row's whole width. */
 @media (max-width: 480px) {
   .otc-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 2px var(--ot-space-2); min-height: 52px; }
-  .otc-row .ots-team { grid-row: 1 / 3; }
+  .otc-row > :is([data-team], .ots-team) { grid-row: 1 / 3; }
   .otc-val { grid-area: 1 / 3; }
   .otc-track { grid-area: 2 / 2 / 3 / 4; min-height: 16px; }
   .otc-bar { height: 12px; }

@@ -48,6 +48,8 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** A page's own part, under the tiles. */
+  readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
   /** The view's facts for one of the players around him. */
@@ -80,6 +82,8 @@ export function Tap(props: {
   readonly alone?: boolean;
   /** The picture the page draws itself (the prep pages say which site it is from). */
   readonly pic?: JSX.Element;
+  /** What the button calls him, where the words drawn on it are not his whole name. */
+  readonly called?: string;
 }): JSX.Element {
   const { player, alone = false } = props;
   const open = useContext(OpenPlayer);
@@ -101,7 +105,7 @@ export function Tap(props: {
       data-player={player.playerId}
       aria-haspopup="dialog"
       aria-busy={busy}
-      aria-label={`${player.name}, player details`}
+      aria-label={`${props.called ?? player.name}, player details`}
       onClick={press}
     >
       {pic}

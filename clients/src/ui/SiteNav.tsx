@@ -26,12 +26,14 @@ export type SitePage =
   | "league"
   | "scouting"
   | "teams"
+  | "schedule"
   | "dynasty"
   | "stats"
   | "strategies"
   | "cheatsheet"
   | "rewind"
   | "playoffpool"
+  | "draft-order"
   | "roles"
   | "scoring"
   | "nflplayoffs"
@@ -124,8 +126,10 @@ export const ALL_PAGES: readonly SiteLink[] = [
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "nflplayoffs", href: "/app/nfl-playoffs/", label: "Playoffs" },
   { page: "playoffpool", href: "/app/playoff-pool/", label: "Playoff pool" },
+  { page: "draft-order", href: "/app/draft-order/", label: "Draft order" },
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
+  { page: "schedule", href: "/app/schedule/", label: "NFL schedule" },
   SITE_ACCOUNT,
 ];
 

@@ -41,12 +41,16 @@ import {
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
 import { keptHtml } from "./kept-sheet";
+import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan";
 import { KeepSheet } from "./KeepSheet";
+import { SaveSheet } from "./SaveSheet";
+import { sheetFileName, sheetFileText } from "./sheet-file";
 import { roundPick } from "../core/round-pick";
 import { drafted } from "../core/drafted";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { About } from "../site/About";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -81,6 +85,8 @@ interface Made {
   readonly rookie?: RookieDraft;
   /** The league's starting spots for defenders, which the sheet has no rounds for. */
   readonly defenders?: number;
+  /** What an auction's money plan is kept under: this league, or this draft. */
+  readonly planKey?: string;
 }
 
 type Step =
@@ -137,6 +143,20 @@ function useDynastyLeague(
   return sourceIsDynasty(storage, source);
 }
 
+function Header(): JSX.Element {
+  return (
+    <>
+      <PageHeader
+        page="cheatsheet"
+        heading="Cheat sheet"
+        line="One page to print, in case the screen or the connection fails."
+        class="cs-noprint"
+      />
+      <ScheduleLink class="cs-noprint" />
+    </>
+  );
+}
+
 export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -190,12 +210,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <PageHeader
-        page="cheatsheet"
-        heading="Cheat sheet"
-        line="One page to print, in case the screen or the connection fails."
-        class="cs-noprint"
-      />
+      <Header />
       <StepView
         step={step}
         text={text}
@@ -254,6 +269,7 @@ function madeFrom(
     slot: settings.slot,
     spotNotKnown,
     league: namedLeague(setup.source, storage),
+    planKey: key ?? "typed",
   };
   if (key === null) return base;
   const facts = loadReady(storage).facts[key];
@@ -263,7 +279,8 @@ function madeFrom(
 
 async function build(server: Server, draftId: string, slot: number): Promise<Step> {
   const answer = await loadSleeperSheet(server, draftId, slot);
-  return answer.kind === "ok" ? { kind: "sheet", made: { sheet: answer.value, slot } } : answer;
+  if (answer.kind !== "ok") return answer;
+  return { kind: "sheet", made: { sheet: answer.value, slot, planKey: `draft:${draftId}` } };
 }
 
 type Mode = "settings" | "sleeper";
@@ -316,6 +333,7 @@ function StepView(props: StepProps): JSX.Element {
       <Sheet
         made={step.made}
         tags={props.tags}
+        storage={storage}
         dynasty={
           // A Sleeper draft says itself what league it is in.
           props.mode === "settings"
@@ -796,6 +814,7 @@ function SheetHead(props: {
   readonly onPrint?: (() => void) | undefined;
   readonly onSpot?: ((slot: number) => void) | undefined;
   readonly keep: (at: Date) => string;
+  readonly file: () => string;
 }): JSX.Element {
   const { snapshot, advice: served } = props.made.sheet;
   const context = snapshot.context;
@@ -830,6 +849,7 @@ function SheetHead(props: {
       >
         Print or save as PDF
       </button>
+      <SaveSheet text={props.file} />
       <KeepSheet page={props.keep} />
     </header>
   );
@@ -910,6 +930,7 @@ function SpotLine(props: {
 function Jumps(props: {
   readonly groups: readonly PositionTiers[];
   readonly picks: boolean;
+  readonly money: boolean;
 }): JSX.Element {
   return (
     <nav class="cs-jump cs-noprint" aria-label="Jump to">
@@ -919,6 +940,7 @@ function Jumps(props: {
         </a>
       ))}
       {props.picks && <a href="#cs-picks">Picks</a>}
+      {props.money && <a href="#cs-money">Money</a>}
     </nav>
   );
 }
@@ -988,6 +1010,37 @@ function sheetParts(made: Made, tags: ReadonlyMap<string, PlayerTag>) {
   return { rows, groups, windows, placed, printed, out };
 }
 
+/** What an auction's money plan is made from; null for any other draft. The players already
+ * the person's (keepers, and any bought) keep their price and their spot. */
+function planInput(
+  made: Made,
+  rows: readonly Row[],
+  storage: TextStore | undefined,
+): PlanInput | null {
+  const { snapshot, advice: served } = made.sheet;
+  const auction = served.advice.auction;
+  if (auction === null || made.rookie !== undefined) return null;
+  const mine = snapshot.context.slotToManagerId[String(made.slot)];
+  const bought = (snapshot.picks ?? [])
+    .filter((pick) => mine !== undefined && pick.manager.platformId === mine)
+    .map((pick) => ({
+      id: pick.player.platformId,
+      team: pick.player.nflTeam,
+      name: pick.player.name,
+      position: pick.player.position,
+      paid: pick.auctionAmount ?? 0,
+    }));
+  return {
+    context: snapshot.context,
+    rows,
+    money: auction.budgetLeft,
+    bought,
+    defenders: made.defenders ?? 0,
+    planKey: made.planKey ?? "typed",
+    storage,
+  };
+}
+
 /** The sheet on the screen as the page to keep on the phone. */
 function keptPage(
   made: Made,
@@ -995,17 +1048,19 @@ function keptPage(
   tags: ReadonlyMap<string, PlayerTag>,
   dynasty: boolean,
   at: Date,
+  file: string,
+  money: readonly string[],
 ): string {
   const { snapshot, advice: served, availability: report } = made.sheet;
   const { teams, rounds, draftType } = snapshot.context.settings;
   const auction = served.advice.auction;
   const { rookie, defenders = 0 } = made;
-  const money = auction === null ? "" : moneyWords(auction, defenders);
+  const spend = auction === null ? "" : moneyWords(auction, defenders);
   const mine = (rookie?.picks ?? []).map((n) => roundPick(n, teams));
   const facts = [
     `${teams} teams, ${(rookie?.rounds ?? rounds) + defenders} rounds, ${
       rookie === undefined ? draftType : "rookies only"
-    }${money}`,
+    }${spend}`,
     ...(made.spotNotKnown === true ? [`Shown for draft spot ${made.slot}.`] : []),
     ...(mine.length > 0 ? [`Your picks: ${mine.join(", ")}`] : []),
     ...(dynasty ? [`A dynasty league: these tiers rate one season only.`] : []),
@@ -1024,9 +1079,11 @@ function keptPage(
       minute: "2-digit",
     }),
     auction: auction !== null,
+    file: { name: sheetFileName(at), text: file },
     groups: parts.groups,
     windows: parts.windows,
     placed: parts.placed,
+    money,
     notes: [
       ...(hurt.length > 0 ? [`Your targets who are out: ${hurt.join(", ")}`] : []),
       ...(parts.windows.length > 0 && report === null
@@ -1051,14 +1108,28 @@ export function Sheet(props: {
   readonly onSpot?: (slot: number) => void;
   /** Told when Print is pressed (the Get ready list keeps what the sheet was printed for). */
   readonly onPrint?: () => void;
+  /** Where an auction's money plan is kept; without it, only while the page is open. */
+  readonly storage?: TextStore;
 }): JSX.Element {
   const tags = props.tags ?? NO_TAGS;
   const { snapshot, advice: served, availability: report } = props.made.sheet;
   const auction = served.advice.auction;
   const rookie = props.made.rookie;
   const parts = sheetParts(props.made, tags);
+  const plan = useMoneyPlan(planInput(props.made, parts.rows, props.storage));
   const { rows, groups, windows, placed, printed, out } = parts;
-  const keep = (at: Date): string => keptPage(props.made, parts, tags, props.dynasty === true, at);
+  const file = (): string =>
+    sheetFileText({
+      rows,
+      context: snapshot.context,
+      standsIn: served.projections.standsInFor !== null,
+      auction: auction !== null,
+      tags,
+    });
+  const keep = (at: Date): string => {
+    const money = plan === null ? [] : planWords(plan);
+    return keptPage(props.made, parts, tags, props.dynasty === true, at, file(), money);
+  };
   return (
     <article class="cs-sheet" aria-label="Draft cheat sheet">
       <SheetHead
@@ -1068,9 +1139,10 @@ export function Sheet(props: {
         onPrint={props.onPrint}
         onSpot={props.onSpot}
         keep={keep}
+        file={file}
       />
       <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
-      <Jumps groups={groups} picks={windows.length > 0} />
+      <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
       {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
       <div class="cs-grid">
         {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
@@ -1078,6 +1150,7 @@ export function Sheet(props: {
           <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
         ))}
       </div>
+      {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
       <WindowsTable windows={windows} tags={tags} />
       <DotKey windows={windows} predicted={report !== null} />
       {windows.length > 0 && report === null && (

@@ -30,6 +30,7 @@ import { DownloadSection, type DownloadCall } from "./DownloadSection";
 import { SiteFooter } from "../ui/SiteNav";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { NewsRow } from "./NewsRow";
+import { SignedIn } from "./SignedIn";
 import { YahooCard } from "./YahooCard";
 import {
   confirms,
@@ -40,6 +41,7 @@ import {
   loadAlerts,
   loadData,
   loadImports,
+  signOutOne,
   signOutOthers,
   splitKept,
   type AccountFetch,
@@ -117,8 +119,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             alerts={alerts}
             settings={alertsCard(props, token, changed)}
             onSignOut={signOut}
-            // Only a Google sign-in can: someone here with an access key isn't offered it.
-            onOthers={token === "" ? () => signOutOthers(fetch, serverUrl, "") : null}
+            {...ofSignIn(fetch, serverUrl, token)}
             onKey={useKey}
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
@@ -139,6 +140,15 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       <SiteFooter current="/app/account/" />
     </div>
   );
+}
+
+/** Ending other sign-ins takes a Google one: with an access key, neither is offered. */
+function ofSignIn(fetch: AccountFetch, serverUrl: string, token: string) {
+  if (token !== "") return { onOthers: null, onOne: null };
+  return {
+    onOthers: () => signOutOthers(fetch, serverUrl, ""),
+    onOne: (session: number) => signOutOne(fetch, serverUrl, "", session),
+  };
 }
 
 function StillSignedIn(): JSX.Element {
@@ -236,6 +246,7 @@ function Body(props: {
   readonly settings: JSX.Element | undefined;
   readonly onSignOut: () => void;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
+  readonly onOne: OneCall | null;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
@@ -254,6 +265,7 @@ function Body(props: {
         settings={props.settings}
         onSignOut={props.onSignOut}
         onOthers={props.onOthers}
+        onOne={props.onOne}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
         onDownload={props.onDownload}
@@ -277,6 +289,7 @@ function Body(props: {
 }
 
 type DeleteCall = (confirm: string) => ReturnType<typeof deleteAccount>;
+type OneCall = (session: number) => ReturnType<typeof signOutOne>;
 
 function Account(props: {
   readonly data: AccountDataOut;
@@ -284,6 +297,7 @@ function Account(props: {
   readonly settings: JSX.Element | undefined;
   readonly onSignOut: () => void;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
+  readonly onOne: OneCall | null;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
   readonly onDownload: DownloadCall;
@@ -295,7 +309,12 @@ function Account(props: {
     <div class="ots-page ots-cards2">
       <YourAccount data={data} onSignOut={props.onSignOut} />
       {props.settings}
-      <OnYourDevices data={data} alerts={props.alerts} onOthers={props.onOthers} />
+      <OnYourDevices
+        data={data}
+        alerts={props.alerts}
+        onOthers={props.onOthers}
+        onOne={props.onOne}
+      />
       <Colors />
       {/* Room for a later card (#1192). */}
       <div class="ota-slot" data-slot="after-devices" />
@@ -386,21 +405,18 @@ function OnYourDevices(props: {
   readonly data: AccountDataOut;
   readonly alerts: LoadedAlerts | null;
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
+  readonly onOne: OneCall | null;
 }): JSX.Element {
   // After the others are signed out, only this browser is left.
   const [alone, setAlone] = useState(false);
-  const signedIn = alone ? 1 : props.data.sessions.length;
+  const { sessions } = props.data;
   return (
     <section class="ots-card" aria-labelledby="ota-devices">
       <h2 id="ota-devices">On your devices</h2>
-      <dl class="ota-facts">
-        <dt>Signed in on</dt>
-        <dd>
-          {signedIn === 0
-            ? "no browser or extension"
-            : `${signedIn} ${signedIn === 1 ? "browser or extension" : "browsers and extensions"}`}
-        </dd>
-      </dl>
+      <SignedIn
+        sessions={alone ? sessions.filter((one) => one.current) : sessions}
+        onOne={props.onOne}
+      />
       <ul class="ota-rows">
         <DeviceRow
           href="#alerts"

@@ -403,6 +403,14 @@ def mock_stats(fake: FakeSleeperAPI, season: Season) -> None:
     fake.router.get(url__regex=r".*/projections/.*").mock(
         return_value=httpx.Response(200, json=projections(season))
     )
+    # Owned and started percent: the better he is, the more Sleeper leagues have him.
+    shares = {
+        sleeper_key(p): {"owned": min(99.0, 6.0 * p["mean"]), "started": min(99.0, 3.0 * p["mean"])}
+        for p in season.players.values()
+    }
+    fake.router.get(url__regex=r".*/research/regular/.*").mock(
+        return_value=httpx.Response(200, json=shares)
+    )
     # ESPN's own public projections: none, so the values of the extension's read stand.
     fake.router.get(url__regex=r".*espn\.com/.*").mock(return_value=httpx.Response(404))
     fake.responses["/state/nfl"] = {
@@ -762,6 +770,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "strengths",
         "rivalries",
         "transactions",
+        "activity",
         "history",
     ):
         keep(out, api, name)
@@ -796,8 +805,17 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         adds |= {p["player"]["playerId"] for p in listed["players"][:3]}
     for add in sorted(listed_free):
         keep(out, api, "drops", add=add)
+    # "Players you follow": two free players and one on another team.
+    theirs = str(season.rosters[season.opponent(MINE)][0])
+    following = [*sorted(listed_free)[:2], theirs]
+    for pid in following:
+        followed = api.put(f"/api/v1/espn/leagues/{LEAGUE}/followed/{pid}")
+        assert followed.status_code == 204, followed.text
+    keep(out, api, "followed")
+    adds |= set(following[:2])
     for pid in sorted({str(p) for p in season.rosters[MINE]} | adds | {top_listed}):
         keep(out, api, f"players/{pid}")
+    keep(out, api, f"players/{theirs}")
     # A free player's view also asks what he would change.
     for add in sorted(adds):
         keep(out, api, "swap", add=add)
