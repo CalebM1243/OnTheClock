@@ -29,9 +29,6 @@ export const OWN_PARTS = {
         "focus-sweep.e2e.mjs",
         "boot-guard.e2e.mjs",
         "offline.e2e.mjs",
-        "keepers-fill.e2e.mjs",
-        "large-text.e2e.mjs",
-        "google-signin.e2e.mjs",
         "crowding.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "live-board.e2e.mjs",
@@ -40,6 +37,10 @@ export const OWN_PARTS = {
     ],
     // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
     walks: [
+        // Moved from "slow" when that part passed 6 minutes on CI (12-28).
+        "keepers-fill.e2e.mjs",
+        "large-text.e2e.mjs",
+        "google-signin.e2e.mjs",
         "every-screen.e2e.mjs",
         "player-view.e2e.mjs",
         "try.e2e.mjs",
