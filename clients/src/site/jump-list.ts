@@ -22,32 +22,86 @@ export interface Place {
   readonly act?: "light" | "dark";
   /** Other words for it, never shown. */
   readonly words?: string;
+  /** A League tab's group and question on Everything. */
+  readonly group?: string;
+  readonly line?: string;
 }
 
 const LEAGUE = "/app/league/";
-const tab = (id: string, label: string, icon: IconName, words: string): Place => ({
-  label,
-  where: "League",
-  icon,
-  href: `${LEAGUE}#${id}`,
-  words,
-});
-const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
-  tab(MORE[page].id, MORE[page].label, icon, words);
+/** A League tab, with its group and its question on Everything (everything/entries.ts). */
+const tab = (
+  id: string,
+  label: string,
+  icon: IconName,
+  words: string,
+  group: string,
+  line: string,
+): Place => ({ label, where: "League", icon, href: `${LEAGUE}#${id}`, words, group, line });
+const more = (
+  page: keyof typeof MORE,
+  icon: IconName,
+  words: string,
+  group: string,
+  line: string,
+): Place => tab(MORE[page].id, MORE[page].label, icon, words, group, line);
 
-const LEAGUE_PLACES: readonly Place[] = [
-  tab("week", "This week", "swords", "matchup score opponent home"),
-  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap share picture set on"),
-  tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
-  tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
-  tab("leagues", "Your leagues", "users", "all leagues switch other"),
-  tab("your-players", "Your players", "users", "every league cheer against exposure"),
+export const LEAGUE_PLACES: readonly Place[] = [
+  tab(
+    "week",
+    "This week",
+    "swords",
+    "matchup score opponent home",
+    "This week",
+    "How is my matchup going?",
+  ),
+  tab(
+    "lineup",
+    "Lineup",
+    "list-ordered",
+    "start sit starters bench swap share picture set on",
+    "This week",
+    "Who should I start?",
+  ),
+  tab(
+    "waivers",
+    "Waivers",
+    "plus",
+    "pickups free agents add drop claims wire",
+    "This week",
+    "Who should I pick up?",
+  ),
+  tab(
+    "trade",
+    "Trades",
+    "arrow-left-right",
+    "offer deal analyzer",
+    "Your league",
+    "Is this trade good for me?",
+  ),
+  tab(
+    "leagues",
+    "Your leagues",
+    "users",
+    "all leagues switch other",
+    "Your league",
+    "What needs doing in all my leagues?",
+  ),
+  tab(
+    "your-players",
+    "Your players",
+    "users",
+    "every league cheer against exposure",
+    "Your league",
+    "Who am I cheering for across my leagues?",
+  ),
   {
     label: "Sunday on the TV",
     where: "League",
     icon: "swords",
     href: "/app/sunday/",
     words: "big screen scoreboard matchups live full",
+    group: "This week",
+    line: "Can the TV show our matchups?",
   },
   {
     label: "Defenses and kickers ahead",
@@ -55,26 +109,131 @@ const LEAGUE_PLACES: readonly Place[] = [
     icon: "plus",
     href: "/app/streamers/",
     words: "weekly defense dst kicker weeks pick up",
+    group: "Players",
+    line: "Which defense or kicker is next?",
   },
-  more("nfl", "clock", "scores games channel tv kickoff red zone"),
-  more("allowed", "list-ordered", "matchup points allowed defense against position"),
-  more("hurt", "users", "injury injured out questionable ir"),
-  more("players", "users", "every position free owned points stats"),
-  more("odds", "trending-up", "playoffs chances title championship bracket"),
-  more("rules", "book-open", "scoring settings points ppr deadline spots"),
-  more("standings", "trophy", "table record wins losses points for against place scores hold"),
-  more("weeks", "clock", "byes bye week open spots future schedule plan"),
-  more("power", "list-ordered", "rank strongest teams position strength weak"),
-  more("luck", "clover", "schedule lucky robbed"),
-  more("rivalries", "swords", "head to head record against"),
-  more("history", "clock", "champions all time record past seasons"),
-  more("story", "book-open", "last week results awards group chat"),
-  more("moves", "arrow-left-right", "transactions graded report card"),
-  more("whatif", "undo-2", "without trades"),
-  more("regret", "armchair", "bench points left"),
-  more("recap", "award", "awards year share season"),
-  more("managers", "users", "leaguemates habits"),
-  more("draft", "clipboard-list", "grades picks steals busts"),
+  more(
+    "nfl",
+    "clock",
+    "scores games channel tv kickoff red zone",
+    "NFL",
+    "Which games are on, and where?",
+  ),
+  more(
+    "allowed",
+    "list-ordered",
+    "matchup points allowed defense against position",
+    "Players",
+    "Which defenses give up the most?",
+  ),
+  more("hurt", "users", "injury injured out questionable ir", "Players", "Who is hurt?"),
+  more(
+    "players",
+    "users",
+    "every position free owned points stats",
+    "Players",
+    "How has every player scored?",
+  ),
+  more(
+    "odds",
+    "trending-up",
+    "playoffs chances title championship bracket",
+    "Your league",
+    "Will my team make the playoffs?",
+  ),
+  more(
+    "rules",
+    "book-open",
+    "scoring settings points ppr deadline spots",
+    "Your league",
+    "How does my league score?",
+  ),
+  more(
+    "standings",
+    "trophy",
+    "table record wins losses points for against place scores hold",
+    "Your league",
+    "Where do we all stand?",
+  ),
+  more(
+    "weeks",
+    "clock",
+    "byes bye week open spots future schedule plan",
+    "Your league",
+    "Which weeks leave me short?",
+  ),
+  more(
+    "power",
+    "list-ordered",
+    "rank strongest teams position strength weak",
+    "Your league",
+    "Which team is strongest?",
+  ),
+  more("luck", "clover", "schedule lucky robbed", "For fun", "Who has had the luck?"),
+  more(
+    "rivalries",
+    "swords",
+    "head to head record against",
+    "For fun",
+    "How do I do against each team?",
+  ),
+  more(
+    "history",
+    "clock",
+    "champions all time record past seasons",
+    "Your league",
+    "Who has won this league before?",
+  ),
+  more(
+    "story",
+    "book-open",
+    "last week results awards group chat",
+    "This week",
+    "What happened last week?",
+  ),
+  more(
+    "moves",
+    "arrow-left-right",
+    "transactions graded report card",
+    "Your league",
+    "Which adds and trades paid off?",
+  ),
+  more("whatif", "undo-2", "without trades", "For fun", "What if we had never traded?"),
+  more(
+    "regret",
+    "armchair",
+    "bench points left",
+    "For fun",
+    "How many points did I leave on the bench?",
+  ),
+  more(
+    "recap",
+    "award",
+    "awards year share season",
+    "After the season",
+    "Who won what this season?",
+  ),
+  more(
+    "stars",
+    "trophy",
+    "best players all star first team",
+    "For fun",
+    "Who was best at each spot?",
+  ),
+  more(
+    "managers",
+    "users",
+    "leaguemates habits",
+    "Getting ready to draft",
+    "How does each manager play?",
+  ),
+  more(
+    "draft",
+    "clipboard-list",
+    "grades picks steals busts",
+    "After the season",
+    "Who drafted well?",
+  ),
 ];
 
 // The pages beside League, as each describes itself (dashboard/<page>/page.json).
@@ -244,9 +403,16 @@ export const GRADE_PLACE: Place = {
   words: "sleeper link finished grades",
 };
 
-/** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string, grades = false): readonly Place[] {
-  const places = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+/** What the box lists: the places that fit, then the player look-up. Among places that fit
+ * what was typed equally well, those in `first` (opened lately) come first. */
+export function listed(
+  typed: string,
+  grades = false,
+  first: readonly Place[] = [],
+): readonly Place[] {
+  const usual = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+  const places =
+    typed.trim() === "" ? usual : [...first, ...usual.filter((place) => !first.includes(place))];
   const found = find(typed, places);
   const player = playerPlace(typed);
   return player === null ? found : [...found, player];

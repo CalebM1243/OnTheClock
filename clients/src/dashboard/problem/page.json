@@ -10,6 +10,7 @@
     "icon": "triangle-alert",
     "words": "bug broken wrong feedback contact"
   },
+  "everything": null,
   "checks": {
     "phone": false,
     "a11y": false

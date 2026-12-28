@@ -95,6 +95,7 @@ from ontheclock.api import (
     dynasty,
     dynasty_roster,
     earlier_assets,
+    early_picks,
     espn,
     followed,
     grade,
@@ -105,6 +106,8 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    milestones,
+    near_goal,
     nfl_box,
     nfl_byes,
     nfl_games,
@@ -113,12 +116,15 @@ from ontheclock.api import (
     nfl_roles,
     nfl_schedule,
     nfl_standings,
+    offenses,
+    owners,
     picks,
     pickup_record,
     pickup_results,
     player,
     player_list,
     player_names,
+    player_path,
     player_plain,
     playoff_odds,
     playoff_pool,
@@ -133,17 +139,20 @@ from ontheclock.api import (
     rivalries,
     rookies,
     scouting,
+    season_values,
     share,
     shared_recap,
     sheet,
     sleeper,
     start,
+    steady,
     story,
     streamers,
     strengths,
     swap,
     time_out,
     touchdowns,
+    trade_chart,
     trade_check,
     trades,
     transactions,
@@ -156,6 +165,7 @@ from ontheclock.api import (
     web,
     week_leaders,
     weeks_ahead,
+    win_chances,
     yahoo,
     yahoo_season,
 )
@@ -270,8 +280,10 @@ from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomLi
 from ontheclock.signin import SignIn
 from ontheclock.story.shared import SHARED_FILE, SharedStore
 from ontheclock.story.writer import writer_from_settings
+from ontheclock.trades.chart import CHART_COPIES_FILE, ChartCopies
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
+from ontheclock.transactions.espn_changes import ChangeStore
 from ontheclock.transactions.store import CardStore
 from ontheclock.trydraft.build import PackBuilder
 from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
@@ -357,15 +369,16 @@ PROBE_DELAY_SECONDS = 20.0
 async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read a little after a start and then on their own clocks: the depth charts for the
     handcuffs page, each finished season for the player view, and the practice report,
-    whose earlier days are gone at the source (issue #2197)."""
+    whose earlier days are gone at the source (issue #2197); and the draft class (#2234)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
         asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
+        asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
-        async with _corrections_kept(app, app.state.settings):
+        async with _corrections_kept(app, app.state.settings), near_goal.counting_nightly(app):
             yield
     finally:
         for task in tasks:
@@ -391,7 +404,8 @@ async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[N
     app.state.corrections = keeper
     task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
-        yield
+        async with near_goal.counting_nightly(app), offenses.counting_nightly(app):
+            yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -717,8 +731,11 @@ def create_app(
         player_names.router,
         hurt.router,
         player_plain.router,
+        owners.router,
+        steady.router,
         transactions.router,
         activity.router,
+        player_path.router,
         advice_results.router,
         pickup_results.router,
         league_rules.router,
@@ -729,6 +746,7 @@ def create_app(
         rivalries.router,
         keepers.router,
         trade_check.router,
+        trade_chart.router,
         start.router,
         touchdowns.router,
         club_changes.router,
@@ -744,8 +762,11 @@ def create_app(
         lineup.router,
         nfl_byes.router,
         nfl_games.router,
+        milestones.router,
+        near_goal.router,
         nfl_playoffs.router,
         playoff_pool.router,
+        offenses.router,
         nfl_roles.router,
         nfl_schedule.router,
         nfl_box.router,
@@ -757,8 +778,11 @@ def create_app(
         career.router,
         career.espn_router,
         preview.router,
+        win_chances.router,
+        season_values.router,
         alerts.router,
         board.router,
+        early_picks.router,
         channel.router,
         espn.router,
         yahoo.router,
@@ -944,6 +968,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
+    )
+    app.state.trade_chart_copies = ChartCopies(
+        None if beside is None else beside.with_name(CHART_COPIES_FILE)
     )
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
@@ -1980,6 +2007,26 @@ def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_history_stores(app: FastAPI, holders: AccountDataHolders) -> None:
+    """What an ESPN history read leaves in memory: the report cards, and ESPN's scores
+    of each league with what it changed since (#2270)."""
+    app.state.espn_transactions = CardStore()
+    app.state.espn_changes = ChangeStore()
+
+    def count(account_id: int) -> int:
+        return transactions.get_change_store_of(app).count(caller_key(account_id))
+
+    def forget(account_id: int) -> int:
+        return transactions.get_change_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-score-changes",
+        "ESPN matchup scores and what ESPN changed in them",
+        count=count,
+        forget=forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -2001,7 +2048,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_trade_data(app, holders)
     _add_lineup_data(app, holders)
 
-    app.state.espn_transactions = CardStore()
+    _add_history_stores(app, holders)
 
     def card_count(account_id: int) -> int:
         return transactions.get_card_store_of(app).count(caller_key(account_id))
@@ -3152,6 +3199,7 @@ async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today
     history: ValueHistory | None = getattr(app.state, "value_history", None)
     if history is not None:
         await keep_today(history, projections, today)
+    await trade_chart.keep_week(app, waivers.game_lines_of(app))
 
 
 async def _keep_club_changes(app: FastAPI, players: SleeperPlayerList, today: date) -> None:

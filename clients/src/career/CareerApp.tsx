@@ -15,6 +15,7 @@ import { ShareButton } from "../share/OpenShare";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
+import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import type { Asking, EspnLoaded } from "./load";
 import { EspnNumbers, Leagues, Numbers, Seasons, Shelf, Taken } from "./Sections";
@@ -43,17 +44,19 @@ export function CareerApp(props: CareerAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="career" heading="Your career" line="Your leagues, season by season." />
-        <div class="ots-page">
-          <Read
-            serverUrl={props.serverUrl}
-            token={token}
-            fetch={props.fetch}
-            username={loadChoice(storage)?.username ?? ""}
-            onLock={setLocked}
-          />
-        </div>
-        <SiteFooter />
+        <PicturesFrom platform="sleeper">
+          <PageHeader page="career" heading="Your career" line="Your leagues, season by season." />
+          <div class="ots-page">
+            <Read
+              serverUrl={props.serverUrl}
+              token={token}
+              fetch={props.fetch}
+              username={loadChoice(storage)?.username ?? ""}
+              onLock={setLocked}
+            />
+          </div>
+          <SiteFooter />
+        </PicturesFrom>
       </PlayerOpener>
     </div>
   );

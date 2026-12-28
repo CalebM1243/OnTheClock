@@ -23,6 +23,7 @@ const TODAYS_ADDRESSES = [
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",
+  "/app/next-season/",
   "/app/practice/",
   "/app/privacy/",
   "/app/rewind/",
@@ -49,7 +50,14 @@ describe("the site's addresses", () => {
       s.pages.map((p) => p.href),
     );
     const footer = SITE_FOOTER.map((f) => f.href);
-    const reachable = new Set([...menu, ...rows, ...footer, SITE_ACCOUNT.href]);
+    // The Board links what Prep's full row has no place for.
+    const reachable = new Set([
+      ...menu,
+      ...rows,
+      ...footer,
+      SITE_ACCOUNT.href,
+      "/app/next-season/",
+    ]);
     for (const address of TODAYS_ADDRESSES) expect(reachable.has(address), address).toBe(true);
     // The row of a section is reached from a menu link that is itself one of its pages.
     for (const s of SITE_PAGES) expect(s.pages.map((p) => p.href)).toContain(s.href);
@@ -62,7 +70,8 @@ describe("the site's addresses", () => {
       // (#2073) have room in neither row: the Board links to them, and so does search. The
       // best of the week (#2205) and score corrections (#2220) are linked from the Week
       // recap, Trending (#2199) from Waivers and Your career (#2224) from League history. The
-      // playoff pool (#2221) and the NFL standings (#2210) are found by search and links.
+      // playoff pool (#2221) and the NFL standings (#2210) are found by search and links; the Board
+      // links to next season's picks (#2260).
       const linked = [
         "draft-order",
         "scoring",
@@ -71,8 +80,14 @@ describe("the site's addresses", () => {
         "corrections",
         "trending",
         "career",
+        "next-season",
         "playoff-pool",
         "standings",
+        // Who is near a milestone (#2219) is found by search.
+        "milestones",
+        // The survivor pool (#2238): the guide and search.
+        "survivor",
+        "season-values",
         // The sample league (#2533): the League page of someone with no league links to it.
         "sample",
       ].includes(p.page ?? "");
@@ -111,7 +126,7 @@ describe("every page's header", () => {
         if (statSync(path).isDirectory()) walk(path);
         else if (/\.tsx$/.test(name) && name !== "first-screen.tsx") {
           const text = readFileSync(path, "utf8");
-          for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z]+)"|(null))\}?/g)) {
+          for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z-]+)"|(null))\}?/g)) {
             const page = m[1] ?? "null";
             seen.push(`${path}: ${page}`);
             expect(page === "null" || known.has(page), `${path} uses PageHeader page=${page}`).toBe(
@@ -123,6 +138,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(44);
+    expect(seen).toHaveLength(57);
   });
 });

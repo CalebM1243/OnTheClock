@@ -130,7 +130,9 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/free", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/owners", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/hurt", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/steady", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/week-leaders", Feature.WAIVERS),
@@ -165,14 +167,16 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_all("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
     **_all("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
     **_both("GET", f"{_LEAGUE}/activity", Feature.REPORT_CARDS),
+    **_both("GET", f"{_LEAGUE}/players/{{player_id}}/path", Feature.REPORT_CARDS),
     **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
     **_all("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
     **_each(Feature.WEEK_RECAP, f"POST /sleeper{_LEAGUE}/recaps", f"POST /espn{_LEAGUE}/recaps"),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
-    **_each(Feature.TRADES, "POST /trade-check"),
+    **_each(Feature.TRADES, "POST /trade-check", "GET /trade-chart"),
     **_each(
         Feature.PREP_BOARD,
         "GET /board",
+        "GET /early-picks",
         "GET /board/notes",
         "GET /board/notes/order",
         "PUT /board/notes/order",
@@ -189,6 +193,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "GET /keepers/sleeper/{league_id}/everyone",
         "GET /keepers/espn/{league_id}/everyone",
     ),
+    **_each(Feature.WAIVERS, "GET /steady"),
     **_each(
         Feature.DYNASTY,
         "GET /dynasty/trade-values",
@@ -332,10 +337,12 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /stats",
         "GET /strategies",
         "GET /handcuffs",
+        "GET /draft-class",
         "GET /nfl/teams/{team}",
         "GET /corrections",
         "GET /corrections/league",
         "GET /nfl/schedule",
+        "GET /corrections/espn",
         "GET /problems/about",
         "POST /problems",
         # Reading your own reports is not using a fantasy feature.
@@ -351,12 +358,22 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/byes",
         "GET /nfl/outlook",
         "GET /injuries",
+        "GET /milestones",
+    ),
+    **_not(
+        "the NFL's own plays: no league in it, and no feature bit of its own",
+        "GET /near-goal",
+        "GET /offenses",
     ),
     **_not(
         "the playoff pool: the whole NFL, no league in it, and no feature bit of its own",
         "GET /playoff-pool",
         "GET /nfl/playoffs",
         "GET /nfl/playoffs/mine",
+    ),
+    **_not(
+        "survivor pools: the whole NFL, no league in it, and no feature bit of its own",
+        "GET /win-chances",
     ),
     **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
     **_not("the week's best players: no league in it", "GET /week-leaders"),
@@ -380,6 +397,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "PUT /picks/{season}/{week}",
     ),
     **_not("the NFL's own standings: no league in it", "GET /nfl/standings"),
+    **_not(
+        "public player numbers of a season: no league in it, and no feature bit of its own",
+        "GET /season-values",
+    ),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

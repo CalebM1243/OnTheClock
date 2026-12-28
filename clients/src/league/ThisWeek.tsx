@@ -44,7 +44,10 @@ import {
 } from "./load";
 import { ChanceContext } from "./chance-seen";
 import { COUNTS_ITSELF } from "./best-ball";
-import { pickupListed } from "./cover";
+import { coverTexts, pickupListed } from "./cover";
+import type { Asking } from "./find-player";
+import { hasStillFree } from "./still-free";
+import { StillFree } from "./StillFree";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -411,6 +414,33 @@ function Rows(props: {
   );
 }
 
+/** A line for each spot nobody on the bench fits and the pickups have nobody for. */
+function StillLines(props: {
+  readonly w: Work;
+  readonly asking: Asking | undefined;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element | null {
+  const { w, asking } = props;
+  if (asking === undefined || w.mine === null || !hasStillFree(w.theirs, asking.platform)) {
+    return null;
+  }
+  const covers = coverTexts(w.mine.holes, w.theirs);
+  return (
+    <>
+      {w.mine.holes.map((hole, i) =>
+        hole.fix !== null || covers[i] !== "" ? null : (
+          <StillFree
+            key={`${hole.slot}-${i}`}
+            asking={asking}
+            slot={hole.slot}
+            onOpen={() => props.onOpen("waivers")}
+          />
+        ),
+      )}
+    </>
+  );
+}
+
 /** On a wide screen, the pickups beside the lineup moves; shapes until they are in. */
 function PickupsCard(props: {
   readonly ir: Work["ir"];
@@ -651,6 +681,7 @@ function Jobs(
           onOpen={props.onOpen}
           {...goUnder(w.over, go)}
         />
+        <StillLines w={w} asking={props.asking} onOpen={props.onOpen} />
         <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
         {!(props.beside && advice === null) && (
           <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
@@ -780,6 +811,8 @@ export function ThisWeekView(props: {
   readonly now: number;
   /** The way to the matchup's preview, on its card. */
   readonly preview?: JSX.Element | null;
+  /** Who is asking, for the line naming who is free and still plays (StillFree.tsx). */
+  readonly asking?: Asking;
 }): JSX.Element {
   const { lineup, advice } = props;
   const go = whereToGo(props);
@@ -965,6 +998,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
               leagueId={leagueId}
               keep={keepCard(props, leagueId, [lineup.loaded, advice.loaded])}
               preview={platform === "yahoo" ? null : <PreviewLink {...props} leagueId={leagueId} />}
+              asking={{ fetch, serverUrl, token, platform, leagueId, username }}
               justNow={
                 <JustNowLater
                   {...{ serverUrl, fetch, token, platform, leagueId, username }}

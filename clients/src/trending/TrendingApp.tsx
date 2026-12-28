@@ -25,6 +25,7 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { StatusTag } from "../ui/StatusTag";
+import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadFree, loadTrending, MAX_ASKED, type LoadedTrending, type Server } from "./load";
 
@@ -116,6 +117,8 @@ function Row(props: {
   return (
     <li class="ott-row ot-taps">
       <Tap
+        // His id at Sleeper, where the picture comes from: the view's may be ESPN's.
+        pic={<PlayerPic source="sleeper" player={player} />}
         player={{
           playerId: props.openId,
           name: player.name,

@@ -16,7 +16,7 @@ function pickedAt(
   return `${round}.${String(entry.pickNo - (round - 1) * teams).padStart(2, "0")}`;
 }
 
-type Graded = Pick<DraftRecord, "grade" | "tone" | "place" | "teams" | "notes"> & {
+type Graded = Pick<DraftRecord, "grade" | "tone" | "place" | "teams" | "notes" | "left"> & {
   /** The manager whose team it is. */
   readonly key: string | undefined;
 };
@@ -40,6 +40,7 @@ function gradeOf(state: DraftState, context: DraftContext, slot: number | null):
     place: mine.rank,
     teams: view.rows.length,
     notes: view.notes.map((note) => note.slice(0, 400)),
+    left: view.left.slice(0, 10),
   };
 }
 
@@ -76,5 +77,6 @@ export function draftRecordOf(
     teams: graded.teams,
     notes: graded.notes,
     picks,
+    ...(graded.left?.length ? { left: graded.left } : {}),
   };
 }

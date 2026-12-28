@@ -1,0 +1,167 @@
+[
+  {
+    "name": "running back, a mixed season",
+    "position": "RB",
+    "points": [
+      3.0,
+      8.5,
+      11.2,
+      12.0,
+      15.0,
+      19.8,
+      22.4,
+      9.9
+    ],
+    "games": 8,
+    "median": 11.6,
+    "low": 9.9,
+    "high": 15.0,
+    "best": 22.4,
+    "worst": 3.0,
+    "reached": [
+      5,
+      3,
+      1
+    ]
+  },
+  {
+    "name": "quarterback",
+    "position": "QB",
+    "points": [
+      14.9,
+      15.0,
+      19.9,
+      20.0,
+      25.0,
+      31.2
+    ],
+    "games": 6,
+    "median": 19.95,
+    "low": 15.0,
+    "high": 25.0,
+    "best": 31.2,
+    "worst": 14.9,
+    "reached": [
+      5,
+      3,
+      2
+    ]
+  },
+  {
+    "name": "kicker with a zero and a negative",
+    "position": "K",
+    "points": [
+      -1.0,
+      0.0,
+      5.0,
+      7.0,
+      9.0,
+      10.0,
+      16.0
+    ],
+    "games": 7,
+    "median": 7.0,
+    "low": 0.0,
+    "high": 10.0,
+    "best": 16.0,
+    "worst": -1.0,
+    "reached": [
+      5,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "defense",
+    "position": "DEF",
+    "points": [
+      2.0,
+      4.0,
+      6.0,
+      11.0,
+      12.0,
+      18.0
+    ],
+    "games": 6,
+    "median": 8.5,
+    "low": 4.0,
+    "high": 12.0,
+    "best": 18.0,
+    "worst": 2.0,
+    "reached": [
+      4,
+      3,
+      1
+    ]
+  },
+  {
+    "name": "odd number of games",
+    "position": "WR",
+    "points": [
+      0.0,
+      4.4,
+      9.9,
+      10.0,
+      14.9,
+      15.0,
+      20.0,
+      21.0,
+      30.5
+    ],
+    "games": 9,
+    "median": 14.9,
+    "low": 9.9,
+    "high": 20.0,
+    "best": 30.5,
+    "worst": 0.0,
+    "reached": [
+      6,
+      4,
+      3
+    ]
+  },
+  {
+    "name": "four games",
+    "position": "TE",
+    "points": [
+      5.0,
+      11.0,
+      16.0,
+      21.0
+    ],
+    "games": 4,
+    "median": 13.5,
+    "low": 11.0,
+    "high": 16.0,
+    "best": 21.0,
+    "worst": 5.0,
+    "reached": [
+      3,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "one point over and under",
+    "position": "RB",
+    "points": [
+      9.9,
+      10.0,
+      14.9,
+      15.0,
+      19.9,
+      20.0
+    ],
+    "games": 6,
+    "median": 14.95,
+    "low": 10.0,
+    "high": 19.9,
+    "best": 20.0,
+    "worst": 9.9,
+    "reached": [
+      5,
+      3,
+      1
+    ]
+  }
+]

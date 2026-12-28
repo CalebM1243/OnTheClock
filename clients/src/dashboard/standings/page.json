@@ -11,5 +11,9 @@
     "icon": "swords",
     "words": "nfl standings divisions conference record playoffs"
   },
+  "everything": {
+    "group": "NFL",
+    "line": "Who leads each division?"
+  },
   "description": "NFL standings by division and conference, right after each game."
 }

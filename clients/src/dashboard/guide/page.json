@@ -13,6 +13,7 @@
     "icon": "book-open",
     "words": "help how to"
   },
+  "everything": null,
   "listed": {
     "order": 20
   },

@@ -9,5 +9,6 @@
     "phone": false,
     "a11y": false
   },
+  "everything": null,
   "description": "Every matchup of your fantasy football league, live on a TV: scores, players still to play and who is likelier to win."
 }

@@ -1,13 +1,20 @@
 {
   "label": "Sample league",
   "report": "Sample league",
-  "menu": { "section": null, "order": 148 },
+  "menu": {
+    "section": null,
+    "order": 148
+  },
   "footer": null,
   "search": {
     "order": 148,
     "icon": "trophy",
     "words": "demo example try without account made up league walk through"
   },
-  "checks": { "phone": false, "a11y": false },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": null,
   "description": "Walk through a made-up fantasy football league: lineup, waivers, standings and recap, with no account."
 }

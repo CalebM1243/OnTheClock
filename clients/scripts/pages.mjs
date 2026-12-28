@@ -4,10 +4,26 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { footerRows, menuRows, reportRows, searchRows } from "../src/site/page-row-lists.mjs";
+import {
+    everythingRows,
+    footerRows,
+    menuRows,
+    reportRows,
+    searchRows,
+} from "../src/site/page-row-lists.mjs";
 
 export const PAGES_ROOT = resolve(import.meta.dirname, "../src/dashboard");
 export const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
+/** Everything's groups (src/everything/entries.ts draws them in this order). */
+export const GROUPS = [
+    "This week",
+    "Your league",
+    "NFL",
+    "Players",
+    "Getting ready to draft",
+    "For fun",
+    "After the season",
+];
 
 const text = (value) => typeof value === "string" && value !== "";
 const order = (value) => Number.isInteger(value?.order);
@@ -21,12 +37,14 @@ const REQUIRED = {
     menu: (v) => v === null || (order(v) && (v.section === null || SECTIONS.includes(v.section))),
     footer: (v) => v === null || order(v),
     search: (v) => v === null || (order(v) && text(v.icon) && typeof v.words === "string"),
+    everything: (v) => v === null || (GROUPS.includes(v.group) && text(v.line)),
 };
 const OPTIONAL = {
     id: text,
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
+    sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
 
@@ -118,6 +136,7 @@ const ROWS = {
     "page-menu-rows.ts": { MENU: menuRows, FOOTER: footerRows },
     "page-search-rows.ts": { SEARCH: searchRows },
     "page-report-rows.ts": { REPORTS: reportRows },
+    "page-everything-rows.ts": { EVERYTHING: everythingRows },
 };
 
 /** One of them written out as short lists. */

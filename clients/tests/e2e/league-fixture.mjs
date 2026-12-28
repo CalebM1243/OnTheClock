@@ -187,6 +187,43 @@ function whatif(extremes, rnd) {
     };
 }
 
+/** The all-league team of the made-up league (issue #2312). */
+function allLeague(extremes) {
+    const names = extremes
+        ? LONG_NAMES
+        : [
+              "Ace Alder",
+              "Bo Birch",
+              "Cal Cedar",
+              "Dex Dunlap",
+              "Eli Ember",
+              "Finn Frost",
+              "Gus Grove",
+              "Hank Hale",
+              "Ike Ivers",
+              "Jett Juniper",
+          ];
+    const slots = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"];
+    const one = (i, slot, points) => ({
+        playerId: String(100 + i),
+        name: names[i % names.length],
+        position: slot === "FLEX" || slot === null ? "WR" : slot,
+        team: "CHI",
+        fantasyTeam: (i % 4) + 1,
+        points: extremes ? points * 10 : points,
+        weeks: 9,
+        slot,
+    });
+    return {
+        first: slots.map((slot, i) => one(i, slot, 240 - i * 9.3)),
+        second: slots.map((slot, i) => one(i + 9, slot, 170 - i * 7.1)),
+        pickup: one(18, null, 98.4),
+        benched: one(19, null, 121.7),
+        weeks: 10,
+        over: false,
+    };
+}
+
 /** The graded moves card with every view's data on it. */
 export function transactionsCard(extremes = false) {
     const rnd = random(7);
@@ -212,6 +249,7 @@ export function transactionsCard(extremes = false) {
         regret: regret(extremes, rnd),
         whatif: whatif(extremes, rnd),
         luck: luck(extremes, rnd),
+        allLeague: allLeague(extremes),
     };
 }
 
@@ -359,12 +397,22 @@ export function whoIsHurt(extremes) {
         ...{ kickoff: new Date(Date.now() + 2 * 864e5).toISOString(), handcuff: null },
         ...more,
     });
+    const days = ["none", "limited", "later"];
+    const practice = {
+        published: new Date(Date.now() - 36e5).toISOString(),
+        days: days.map((mark, i) => ({ day: `2026-11-0${4 + i}`, mark })),
+    };
     const backup = { name: "Dee Deep", status: "free", owner: null };
     return {
         ...{ week: WEEKS + 1, opponent: "Gridiron Gang", espnReadAt: null },
         readAt: new Date(Date.now() - 36e5).toISOString(),
         players: [
-            one("4034", "Al Arm", "mine", { position: "QB", injury: "Out", starter: true }),
+            one("4034", "Al Arm", "mine", {
+                position: "QB",
+                injury: "Out",
+                starter: true,
+                practice,
+            }),
             one("6794", long, "mine", { position: "RB", handcuff: backup }),
             one("4046", "Bo Back", "opponent", { owner: "Gridiron Gang", played: true }),
             one("4984", "Eli Edge", "others", { owner: "Sunday Scaries", injury: "IR" }),
@@ -576,6 +624,8 @@ export function freePlayers(position = null) {
         drop: null,
         toIr: null,
         clearsFloor: null,
+        kickoff: null,
+        state: "unknown",
         // Not every player is on Sleeper's list.
         ...(i % 4 === 3 ? {} : { owned: (62 + i * 17) % 64, started: (i * 7) % 40 }),
     }));
@@ -592,6 +642,7 @@ export function freePlayers(position = null) {
             all.some((row) => row.player.position === at),
         ),
         projectionsAt: "2026-12-15T16:00:00Z",
+        inPlay: false,
     };
 }
 
