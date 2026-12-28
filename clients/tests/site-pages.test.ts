@@ -128,5 +128,6 @@ describe("every page's header", () => {
     // Every page of the site draws the shared header but the three script-free ones.
     expect(seen).toHaveLength(48);
     expect(seen).toHaveLength(44);
+    expect(seen).toHaveLength(45);
   });
 });

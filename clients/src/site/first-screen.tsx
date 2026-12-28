@@ -484,6 +484,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       { shape: "card" },
     ),
   ),
+  "/offenses/index.html": gated(
+    "offenses",
+    titled(null, "How offenses play", "Fast or slow, pass or run, and who gets the ball.", {
+      shape: "card",
+    }),
+  ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
   "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
   "/trending/index.html": gated(

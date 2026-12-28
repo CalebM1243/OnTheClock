@@ -112,6 +112,7 @@ from ontheclock.api import (
     nfl_schedule,
     nfl_standings,
     owners,
+    offenses,
     picks,
     pickup_record,
     player,
@@ -390,7 +391,7 @@ async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[N
     app.state.corrections = keeper
     task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
-        async with near_goal.counting_nightly(app):
+        async with near_goal.counting_nightly(app), offenses.counting_nightly(app):
             yield
     finally:
         task.cancel()
@@ -747,6 +748,7 @@ def create_app(
         near_goal.router,
         nfl_playoffs.router,
         playoff_pool.router,
+        offenses.router,
         nfl_roles.router,
         nfl_schedule.router,
         nfl_box.router,

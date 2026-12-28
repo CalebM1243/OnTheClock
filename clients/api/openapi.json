@@ -6048,6 +6048,112 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FiguresOut": {
+    "additionalProperties": false,
+    "properties": {
+     "firstBackShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Firstbackshare"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "overExpected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overexpected"
+     },
+     "pace": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pace"
+     },
+     "passShare": {
+      "title": "Passshare",
+      "type": "number"
+     },
+     "plays": {
+      "title": "Plays",
+      "type": "number"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "rbShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rbshare"
+     },
+     "sacks": {
+      "title": "Sacks",
+      "type": "number"
+     },
+     "teShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teshare"
+     },
+     "wrShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wrshare"
+     }
+    },
+    "required": [
+     "games",
+     "plays",
+     "pace",
+     "passShare",
+     "overExpected",
+     "points",
+     "sacks",
+     "wrShare",
+     "teShare",
+     "rbShare",
+     "firstBackShare"
+    ],
+    "title": "FiguresOut",
+    "type": "object"
+   },
    "FirstRoundsOut": {
     "additionalProperties": false,
     "description": "Your first rounds, played out many times (:mod:`ontheclock.practice.many`).",
@@ -12245,6 +12351,104 @@
      "title"
     ],
     "title": "OddsTeamOut",
+    "type": "object"
+   },
+   "OffenseOut": {
+    "additionalProperties": false,
+    "properties": {
+     "lastSeason": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FiguresOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "recent": {
+      "$ref": "#/components/schemas/FiguresOut"
+     },
+     "season": {
+      "$ref": "#/components/schemas/FiguresOut"
+     },
+     "sentence": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sentence"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "season",
+     "recent",
+     "lastSeason",
+     "sentence"
+    ],
+    "title": "OffenseOut",
+    "type": "object"
+   },
+   "OffensesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "lastSeason": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastseason"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/OffenseOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "through": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Through"
+     }
+    },
+    "required": [
+     "season",
+     "through",
+     "lastSeason",
+     "teams"
+    ],
+    "title": "OffensesOut",
     "type": "object"
    },
    "OfferIn": {
@@ -30955,6 +31159,28 @@
      }
     },
     "summary": "Get Nfl Team",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/offenses": {
+   "get": {
+    "description": "Plays, pace, pass share, points and who gets the ball, for each offense.",
+    "operationId": "nfl_offenses_api_v1_offenses_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OffensesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Offenses",
     "tags": [
      "nfl"
     ]
