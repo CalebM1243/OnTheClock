@@ -1,4 +1,5 @@
 /** The playoff pool page: glue between the browser and `PoolApp`. */
+import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { mountPage } from "../site/Guard";
 import { browserStore } from "../site/browser-store";
@@ -9,7 +10,7 @@ import { POOL_CSS } from "./styles";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PLAYER_PIC_CSS + POOL_CSS;
+  style.textContent = DASHBOARD_CSS + PLAYER_PIC_CSS + POOL_CSS + CLUB_LINK_CSS;
   document.head.append(style);
   mountPage(
     <PoolApp

@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 
 import type { PlayoffPoolOut, PoolPlayerOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { ClubLink } from "../site/ClubLink";
 import { PlayerPic } from "../ui/PlayerPic";
 import { readTaken, writeTaken } from "./taken";
 import { ASSUMES, bestLeft, clubLine, playerLine, POSITIONS, type Position } from "./words";
@@ -18,7 +19,10 @@ function Clubs({ pool }: { readonly pool: PlayoffPoolOut }): JSX.Element {
           .sort((a, b) => b.champion - a.champion)
           .map((club) => (
             <li key={club.team} data-out={club.out || undefined}>
-              <strong>{club.team}</strong> <span class="pp-seed">seed {club.seed}</span>
+              <ClubLink code={club.team}>
+                <strong>{club.team}</strong>
+              </ClubLink>{" "}
+              <span class="pp-seed">seed {club.seed}</span>
               <span class="pp-under">{clubLine(club)}</span>
             </li>
           ))}
