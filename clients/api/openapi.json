@@ -15574,17 +15574,33 @@
       "title": "Createdat",
       "type": "string"
      },
+     "current": {
+      "title": "Current",
+      "type": "boolean"
+     },
      "expiresAt": {
       "format": "date-time",
       "title": "Expiresat",
       "type": "string"
      },
+     "id": {
+      "title": "Id",
+      "type": "integer"
+     },
      "kind": {
       "title": "Kind",
+      "type": "string"
+     },
+     "lastUsedAt": {
+      "format": "date-time",
+      "title": "Lastusedat",
       "type": "string"
      }
     },
     "required": [
+     "id",
+     "current",
+     "lastUsedAt",
      "kind",
      "createdAt",
      "expiresAt"

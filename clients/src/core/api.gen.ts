@@ -2786,8 +2786,11 @@ export interface ServedReport {
 
 export interface SessionOut {
   readonly createdAt: string;
+  readonly current: boolean;
   readonly expiresAt: string;
+  readonly id: number;
   readonly kind: string;
+  readonly lastUsedAt: string;
 }
 
 export interface SharedIn {
