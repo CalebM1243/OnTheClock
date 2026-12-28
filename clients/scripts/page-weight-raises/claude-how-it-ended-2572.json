@@ -1,3 +1,15 @@
 {
-  "leaders": 20
+  "board": 20,
+  "cheatsheet": 40,
+  "dynasty+later": 440,
+  "grade": 10,
+  "leaders+later": 2510,
+  "leaders": 30,
+  "new": 120,
+  "rewind+later": 410,
+  "roles+later": 400,
+  "scoring+later": 410,
+  "scouting+later": 410,
+  "scouting": 50,
+  "streamers+later": 40
 }
