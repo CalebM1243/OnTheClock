@@ -87,8 +87,12 @@ export function Taken({
             <span class="ocr-who">
               <strong>{player.name}</strong>
               <small>
-                {player.position === null ? "" : `${player.position} · `}drafted {player.times}{" "}
-                times
+                {player.position !== null && (
+                  <span class="op-pos" data-pos={player.position}>
+                    {player.position}
+                  </span>
+                )}{" "}
+                drafted {player.times} times
               </small>
             </span>
           </li>
