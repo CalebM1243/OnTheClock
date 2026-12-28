@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.listed import listed_players
@@ -116,8 +116,8 @@ async def near_the_goal(
         return NearGoalOut(season=None, through=None, rows=[])
     listed = listed_players(request.app)
     if not listed:
-        # Nobody can be named until Sleeper's list is in: not the same as no chances.
-        return NearGoalOut(season=None, through=None, rows=[])
+        # Nobody can be named until Sleeper's list is in: not the same as nothing counted.
+        raise HTTPException(503, "Couldn't read this season's plays. Try again.")
     last = None if weeks == "season" else int(weeks)
     rows = await asyncio.to_thread(_rows, kept, listed, last)
     return NearGoalOut(

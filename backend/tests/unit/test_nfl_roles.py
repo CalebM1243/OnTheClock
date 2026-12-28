@@ -155,7 +155,7 @@ def _ask(monkeypatch: pytest.MonkeyPatch, listed: Any = LISTED, **params: str) -
     with _api() as api:
         api.app.state.sleeper_players = SimpleNamespace(positions=lambda: listed)  # type: ignore[attr-defined]
         response = api.get("/api/v1/nfl/roles", params=params)
-    assert response.status_code == 200, response.text
+    assert response.status_code == (200 if listed else 503), response.text
     body: dict[str, Any] = response.json()
     return body
 
@@ -187,8 +187,7 @@ def test_outside_the_season_there_is_nothing(
     assert (body["through"], body["rows"]) == (None, [])
 
 
-def test_before_the_player_list_is_in_it_is_not_enough_yet(
+def test_before_the_player_list_is_in_it_says_to_try_again(
     league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    body = _ask(monkeypatch, {})
-    assert (body["enough"], body["rows"]) == (False, [])
+    assert "Try again" in _ask(monkeypatch, {})["detail"]
