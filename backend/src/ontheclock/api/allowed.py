@@ -18,9 +18,12 @@ from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.waivers import (
     EspnLeagueId,
     Lines,
+    LookBack,
     current_league,
     get_waivers,
     league_place,
+    look_back,
+    season_to_date,
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
@@ -126,6 +129,15 @@ async def _answer(lines: GameLines, season: int, stats: SeasonStats) -> AllowedO
     )
 
 
+async def _looking_back(service: WaiverService, lines: GameLines, back: LookBack) -> AllowedOut:
+    try:
+        _, stats = await season_to_date(service, back.season, back.scoring)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("what defenses give up could not be read (%s)", type(exc).__name__)
+        return _unread()
+    return _unread() if stats is None else await _answer(lines, back.season, stats)
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/allowed",
     response_model=AllowedOut,
@@ -136,7 +148,7 @@ async def sleeper_allowed(
     service: Annotated[WaiverService, Depends(get_waivers)],
     lines: Lines,
 ) -> AllowedOut:
-    season, stats = await _sleeper_stats(service, league_id)
+    season, stats, _ = await _sleeper_stats(service, league_id)
     if season is None or stats is None:
         return _unread()
     return await _answer(lines, season, stats)
@@ -145,7 +157,7 @@ async def sleeper_allowed(
 @router.get(
     "/espn/leagues/{league_id}/allowed",
     response_model=AllowedOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.RULES)],
 )
 async def espn_allowed(
     request: Request,
@@ -153,7 +165,14 @@ async def espn_allowed(
     service: Annotated[WaiverService, Depends(get_waivers)],
     lines: Lines,
 ) -> AllowedOut:
-    kept = await current_league(request, league_id, this_week_only=False)
+    try:
+        kept = await current_league(request, league_id, this_week_only=False)
+    except HTTPException as exc:
+        # Nothing ahead of it any more: the season that was played is still to be read.
+        back = look_back(request, league_id) if exc.status_code == 409 else None
+        if back is None:
+            raise
+        return await _looking_back(service, lines, back)
     if kept is None:
         raise HTTPException(404, "No league with that number is kept for your account.")
     snapshot = kept.snapshot

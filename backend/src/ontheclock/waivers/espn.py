@@ -150,6 +150,14 @@ class EspnSnapshotScoringItem(ExtensionModel):
     """Points by lineup slot id where they differ."""
 
 
+class EspnKeptRules(ExtensionModel):
+    """A league's scoring rules and the season they are of, kept after the rest of a read
+    has gone, so the pages that look back can still score it (issue #2496)."""
+
+    season: Annotated[int, Field(ge=2000, le=2100)]
+    scoring_items: Annotated[list[EspnSnapshotScoringItem], Field(max_length=MAX_SCORING_ITEMS)]
+
+
 class EspnSnapshotPlayer(ExtensionModel):
     id: int
     full_name: Annotated[str, Field(max_length=80)]

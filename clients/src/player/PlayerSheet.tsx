@@ -633,9 +633,8 @@ const DEFENDERS = new Set(["DL", "LB", "DB"]);
 
 /** What stands where his numbers would, when there are none. */
 function nothing(view: PlayerView): string {
-  return DEFENDERS.has(view.unrated?.position ?? "")
-    ? "Handcuff doesn't rate defenders."
-    : "No points this season.";
+  if (DEFENDERS.has(view.unrated?.position ?? "")) return "Handcuff doesn't rate defenders.";
+  return view.gamesUnread ? "His games can't be read just now." : "No points this season.";
 }
 
 function Body(props: {

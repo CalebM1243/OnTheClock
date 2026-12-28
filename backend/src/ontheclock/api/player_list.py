@@ -443,7 +443,7 @@ async def sleeper_player_list(
     league = leagues.get(key)
     if league is None:
         context = await _sleeper(request, league_id, user, service, lines, reads)
-        season, stats = await _sleeper_stats(service, league_id)
+        season, stats, _ = await _sleeper_stats(service, league_id)
         shown = await service.shown_numbers(
             league_id, season, context.view.week, lines=lines, owner=owner
         )

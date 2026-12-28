@@ -35,7 +35,7 @@ ROUTES = f"/api/v1/espn/leagues/{LEAGUE}/"
 DATA_KEY = "k" * 40
 ADMIN = "a" * 40
 UPLOADS = ("waivers", "transactions", "rivalries", "scouting")
-KEPT = len(UPLOADS) + 1  # and the practice league
+KEPT = len(UPLOADS) + 2  # and the practice league, and the scoring rules beside the week
 
 
 def _snapshot(name: str) -> Any:
@@ -281,7 +281,7 @@ def test_a_full_disk_only_loses_the_copy(
         said = api.post(ROUTES + "waivers", json=_snapshot("waivers"), headers=jake)
         assert said.status_code == 200
         assert api.get(ROUTES + "waivers", headers=jake).status_code == 200
-    assert len(_no_ids(caplog.records)) == 1
+    assert len(_no_ids(caplog.records)) == 2  # the week, and its scoring rules
 
 
 def test_an_upload_this_code_cant_read_is_dropped(
