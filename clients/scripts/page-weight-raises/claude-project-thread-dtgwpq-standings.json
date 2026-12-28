@@ -1,9 +1,4 @@
 {
-  ". +boot-app": 70,
-  "guide+later": 30,
-  "keepers+later": 30,
-  "privacy+later": 30,
-  "rewind+later": 30,
-  "scouting+later": 30,
-  "terms+later": 30
+  "roles": 70,
+  "standings+later": 13880
 }
