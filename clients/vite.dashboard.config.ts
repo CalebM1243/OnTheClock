@@ -105,6 +105,7 @@ export default defineConfig({
         teams: resolve(root, "teams/index.html"),
         recap: resolve(root, "recap/index.html"),
         try: resolve(root, "try/index.html"),
+        leaders: resolve(root, "leaders/index.html"),
         sunday: resolve(root, "sunday/index.html"),
         host: resolve(root, "host/index.html"),
         streamers: resolve(root, "streamers/index.html"),

@@ -322,6 +322,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/leaders/index.html": gated(
+    "leaders",
+    plain(
+      "leaders",
+      "Best of the week",
+      "The best team anyone could have started, and the leaders.",
+      "rows",
+    ),
+  ),
   "/teams/index.html": gated(
     "teams",
     plain(

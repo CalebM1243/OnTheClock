@@ -33,6 +33,7 @@ export type SitePage =
   | "strategies"
   | "cheatsheet"
   | "rewind"
+  | "leaders"
   | "roles"
   | "scoring"
   | "guide"
@@ -121,6 +122,7 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+  { page: "leaders", href: "/app/leaders/", label: "Best of the week" },
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
   { page: "rankings", href: "/app/rankings/", label: "Rankings" },

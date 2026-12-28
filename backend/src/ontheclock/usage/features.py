@@ -119,6 +119,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/week-leaders", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/allowed", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/streamers", Feature.WAIVERS),
     **_each(Feature.WAIVERS, "GET /streamers"),
@@ -321,6 +322,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/outlook",
     ),
     **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
+    **_not("the week's best players: no league in it", "GET /week-leaders"),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}
