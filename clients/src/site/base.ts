@@ -255,6 +255,7 @@ const LEAGUE_BAR = `
 .ots-drafts-only strong { color: var(--ot-text); }
 /* A link offered where its question comes up (#2535): text, with a finger's room. */
 .ots-asked { display: inline-block; padding: 5px 0; margin: -5px 0; }
+@media (pointer: coarse) { .ots-asked { padding: 13px 0; margin: -8px 0; } }
 .ots-drafts-only a { display: inline-block; padding: 5px 0; margin: -5px 0; color: var(--ot-link); text-decoration: underline; }
 @media (pointer: coarse) { .ots-drafts-only a { padding: 13px 0; margin: -8px 0; } }
 /* On a phone the links stay in one line of their own. */

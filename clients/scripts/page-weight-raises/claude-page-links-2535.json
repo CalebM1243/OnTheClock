@@ -1,8 +1,9 @@
 {
+  "account": 20,
   "career+later": 280,
-  "career": 10,
+  "career": 20,
   "corrections+later": 280,
-  "corrections": 10,
-  "leaders": 40,
+  "corrections": 20,
+  "leaders": 50,
   "rankings+later": 280
 }
