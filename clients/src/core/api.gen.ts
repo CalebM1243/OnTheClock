@@ -288,6 +288,7 @@ export interface BoardPlayer {
   readonly adp: number | null;
   readonly adpChange: number | null;
   readonly adpGap: number | null;
+  readonly bye: number | null;
   readonly injury: string | null;
   readonly label: "sleeper" | "overvalued" | null;
   readonly name: string;
@@ -1140,10 +1141,12 @@ export interface HandcuffOut {
 export interface HandcuffTeam {
   readonly backup: string;
   readonly backupId: string | null;
+  readonly backupSleeperId: string | null;
   readonly logo: string;
   readonly name: string;
   readonly starter: string;
   readonly starterId: string | null;
+  readonly starterSleeperId: string | null;
   readonly team: string;
 }
 

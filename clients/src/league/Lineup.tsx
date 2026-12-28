@@ -45,7 +45,7 @@ import { ScorePin } from "./ScorePin";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { ShareLineup } from "../share/ShareLineup";
 import { Sure } from "./Sure";
 import { PicturesFrom } from "./pics";
@@ -713,7 +713,7 @@ function RiskRow(props: { readonly team: LineupRiskOut; readonly settled: boolea
         .join(" · ");
   return (
     <li class={team.mine ? "otl-risk otl-mine" : "otl-risk"}>
-      <TeamDisc team={Number(team.teamId)} name={team.team} mine={team.mine} size="s" />
+      <TeamTap team={Number(team.teamId)} name={team.team} mine={team.mine} size="s" alone />
       <span class="otl-risk-who">
         <span>
           {team.team}

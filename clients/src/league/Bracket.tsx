@@ -13,6 +13,7 @@ import type {
   PlayoffOdds as Odds,
 } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { teamLabel, teamLabelFor } from "./names";
 import { percent } from "./oddsChart";
 import { gamePts } from "./pts";
@@ -93,7 +94,7 @@ function Champion(props: {
   const mine = team === odds.mine;
   return (
     <p class="otl-br-champion">
-      <TeamDisc team={team} name={teamLabel(odds.teamNames, team)} mine={mine} size="m" />
+      <TeamTap team={team} name={teamLabel(odds.teamNames, team)} mine={mine} size="m" alone />
       <span>
         <span class="otl-br-small">Champion</span>
         <strong>{teamLabelFor(odds.teamNames, team, odds.mine)}</strong>

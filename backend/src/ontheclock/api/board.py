@@ -22,7 +22,7 @@ from pydantic import Field
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.api.waivers import Lines, _caller_account, _caller_key
 from ontheclock.board.adp_history import AdpHistory
 from ontheclock.board.build import make_board
 from ontheclock.board.notes import (
@@ -34,6 +34,7 @@ from ontheclock.board.notes import (
 )
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.domain.nfl import team_code
 from ontheclock.dynasty.live import rookie_keys
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.recommend.live import AdviceUnavailableError
@@ -78,6 +79,9 @@ class BoardPlayer(DomainModel):
     adp_gap: float | None
     """ADP minus value rank: positive, the room takes him later than the model would."""
     label: Literal["sleeper", "overvalued"] | None
+    bye: int | None = None
+    """His club's bye week in the list's season; ``None``: no club, no schedule yet, or
+    another season's projections stand in."""
     injury: str | None = None
     """His injury status (``IR``, ``Out``, ``PUP``, ``Questionable`` ...); ``None``:
     healthy. With ``IR``, ``Out`` or ``PUP`` on the draft's own season's projections his
@@ -181,6 +185,7 @@ def _spots(text: str) -> list[RosterSlot]:
 async def board(
     request: Request,
     history: Annotated[AdpHistory, Depends(get_history)],
+    lines: Lines,
     scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "ppr",
     pass_td: Annotated[int, Query(ge=4, le=6, description="4 or 6 points.")] = 4,
     superflex: bool = False,
@@ -219,6 +224,7 @@ async def board(
     field = LIST_FIELDS[scoring_bucket(PPR[scoring], superflex)]
     # The list practice drafts and pick odds read too, so one player has one average pick.
     listed = await listed_payload(inputs.store, wanted, field, current_date())
+    byes = await lines.byes(int(wanted)) or {}
 
     def work() -> BoardOut:
         for payload in {p.season: p for p in (inputs.payload, listed) if p is not None}.values():
@@ -239,6 +245,8 @@ async def board(
             listed=listed,
         )
         span = next(iter(made.moves.values())).days if made.moves else None
+        # Another season's rows name last season's clubs: no byes beside them.
+        off = {} if made.stands_in_for is not None else byes
         only = rookie_keys(inputs.payload.rows, int(wanted)) if pool == "rookies" else None
         players: list[BoardPlayer] = []
         for row in made.rows:
@@ -251,6 +259,7 @@ async def board(
                     name=row.name,
                     position=row.position,
                     team=row.team,
+                    bye=off.get(team_code(row.team) or ""),
                     points=round(row.points, 1),
                     value=round(row.value, 1),
                     value_rank=row.value_rank if only is None else len(players) + 1,

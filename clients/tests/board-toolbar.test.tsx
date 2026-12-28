@@ -24,6 +24,7 @@ const player = (n: number, position: string): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const board = {

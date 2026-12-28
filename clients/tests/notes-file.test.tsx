@@ -41,6 +41,7 @@ function player(n: number): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
   };
 }
 

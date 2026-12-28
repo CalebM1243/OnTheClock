@@ -680,7 +680,8 @@ def _two_seasons(fake: FakeSleeperAPI, upcoming: int = 200) -> None:
     """2026 projects everyone; 2027 has no points yet, only a list the other way round."""
     old = [dict(row, season="2026") for row in _board_rows()]
     new = [
-        dict(row, season="2027", stats={"adp_ppr": float(len(old) - n)}) for n, row in enumerate(old)
+        dict(row, season="2027", stats={"adp_ppr": float(len(old) - n)})
+        for n, row in enumerate(old)
     ]
 
     def answer(request: httpx.Request) -> httpx.Response:

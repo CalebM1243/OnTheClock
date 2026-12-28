@@ -22,6 +22,7 @@ import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
 import { KindStore } from "./ChartChoice";
+import { PasteHost } from "./paste-host";
 import { NotesLater } from "./notes-later";
 import {
   AuctionContext,
@@ -424,16 +425,18 @@ function Body(props: {
         </p>
       )}
       <StandIn board={board.value} />
-      <CompareHost board={board.value} notes={notes}>
-        <Chosen
-          board={board.value}
-          view={props.view}
-          twoQb={props.twoQb}
-          dynasty={props.dynasty}
-          notes={notes}
-          onSeeNotes={props.onSeeNotes}
-        />
-      </CompareHost>
+      <PasteHost board={board.value} notes={notes}>
+        <CompareHost board={board.value} notes={notes}>
+          <Chosen
+            board={board.value}
+            view={props.view}
+            twoQb={props.twoQb}
+            dynasty={props.dynasty}
+            notes={notes}
+            onSeeNotes={props.onSeeNotes}
+          />
+        </CompareHost>
+      </PasteHost>
       <About board={board.value} twoQb={props.twoQb} />
     </>
   );
