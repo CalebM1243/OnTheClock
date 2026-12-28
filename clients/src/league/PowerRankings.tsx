@@ -6,7 +6,7 @@
 import { ordinal } from "../core/ordinal";
 import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { WIDE_FROM } from "../site/wide";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
@@ -141,7 +141,7 @@ function YourPlace(props: { readonly team: PowerTeamOut; readonly power: Power }
     <div class="otl-yours">
       <p class="otl-yours-place">
         <span class="otl-yours-who">
-          <TeamDisc team={team.team} name={team.name} mine size="s" />
+          <TeamTap team={team.team} name={team.name} mine size="s" alone />
           <span>Your place</span>
         </span>{" "}
         <strong>{ordinal(team.rank)}</strong>{" "}
@@ -290,7 +290,7 @@ function PowerRow(props: {
           <span class="otl-sr">{move.words}</span>
         </span>
       </span>{" "}
-      <TeamDisc team={team.team} name={name} size={big ? "l" : "m"} />
+      <TeamTap team={team.team} name={name} size={big ? "l" : "m"} alone />
       {said ? (
         <strong class="otl-team-name">{name}</strong>
       ) : (
@@ -419,7 +419,7 @@ export const POWER_CSS = `${STRENGTHS_CSS}
   .otl-power-row > .otl-power-line { grid-area: 2 / 4; width: 60px; height: 18px; justify-self: end; }
   .otl-power-row > .otl-power-all { grid-area: 2 / 3; justify-self: start; }
   .otl-power-row > .otl-power-all::after { content: " vs all"; color: var(--ot-muted); }
-  .otl-power-row > :is(.otl-place, .ots-team) { grid-row: 1 / 3; }
+  .otl-power-row > :is(.otl-place, [data-team], .ots-team) { grid-row: 1 / 3; }
   .otl-power-row > .otl-power-blurb { grid-area: 3 / 3 / auto / -1; }
   /* 44 px to a finger, 19 to the row: the record stands on the rest of it. */
   .otl-power-open { min-height: 0; margin-bottom: -26px; padding-bottom: 26px; }
