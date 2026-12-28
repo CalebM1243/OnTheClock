@@ -22,16 +22,16 @@ export type { Platform };
 export type Scouted =
   | { readonly kind: "ok"; readonly report: ScoutingReport }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
+  | { readonly kind: "problem"; readonly message: string }
+  /** Nothing went wrong: ESPN's past drafts haven't reached us, which only the person can
+   * change, so it is shown calmly. */
+  | { readonly kind: "unread" };
 
 /** Reading three past seasons and simulating rounds 1-2 can take a while the first time. */
 export const SCOUT_TIMEOUT_MS = 60_000;
 
-const NOT_FOUND: Record<Platform, string> = {
+const NOT_FOUND: Record<Exclude<Platform, "espn">, string> = {
   sleeper: "That Sleeper league wasn't found. Check the link or number.",
-  espn:
-    "We haven't read this league's past drafts yet. Open the league on ESPN with the " +
-    "extension on, then look again.",
   yahoo: YAHOO_404,
 };
 const EXPIRED =
@@ -78,7 +78,11 @@ export async function loadScouting(
       }
       if (answer.status === CONNECT_YAHOO && platform === "yahoo")
         return connectYahoo(await answer.json().catch(() => null));
-      if (answer.status === 404) return { kind: "problem", message: NOT_FOUND[platform] };
+      if (answer.status === 404) {
+        return platform === "espn"
+          ? { kind: "unread" }
+          : { kind: "problem", message: NOT_FOUND[platform] };
+      }
       if (answer.status === 410 && platform === "espn")
         return { kind: "problem", message: EXPIRED };
       if (answer.status === 429) {

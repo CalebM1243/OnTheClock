@@ -161,6 +161,7 @@ function Scout(
       timed={props.platform !== "espn"}
       onLock={props.onLock}
       onRetry={() => setAttempt((n) => n + 1)}
+      onChoose={props.onChoose}
       now={props.now}
       mySlot={props.mySlot}
     />
@@ -174,6 +175,7 @@ function Body(props: {
   readonly timed?: boolean;
   readonly onLock: (wrongKey: boolean) => void;
   readonly onRetry: () => void;
+  readonly onChoose: () => void;
   readonly now?: (() => number) | undefined;
   readonly mySlot: number | null;
 }): JSX.Element {
@@ -188,12 +190,28 @@ function Body(props: {
   if (scouted.kind === "needs-key") {
     return <Locked wrongKey={scouted.wrongKey} onLock={props.onLock} />;
   }
+  if (scouted.kind === "unread") {
+    return <Unread onRetry={props.onRetry} onChoose={props.onChoose} />;
+  }
   if (scouted.kind === "problem") {
     return (
       <Problem page what="the scouting report" message={scouted.message} onRetry={props.onRetry} />
     );
   }
   return <Report report={scouted.report} now={(props.now ?? Date.now)()} mySlot={props.mySlot} />;
+}
+
+function Unread(props: { readonly onRetry: () => void; readonly onChoose: () => void }) {
+  return (
+    <Empty
+      heading="We haven't read this league's past drafts yet"
+      headingId="osc-unread-title"
+      action={{ label: "Look again", onClick: props.onRetry }}
+      link={{ label: "Choose another league", onClick: props.onChoose }}
+    >
+      Open the league on ESPN with the extension on, then look again.
+    </Empty>
+  );
 }
 
 /** "Read from ESPN 3 h ago" for a report the extension sent; "" for Sleeper. */

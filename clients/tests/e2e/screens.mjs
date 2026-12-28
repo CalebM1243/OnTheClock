@@ -8,7 +8,7 @@ import { answerAll, json, remember } from "./league-answers.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const TOKEN = "k".repeat(24);
-const BOARD = {
+export const BOARD = {
     season: "2027",
     standsInFor: null,
     unread: false,
@@ -39,7 +39,7 @@ const BOARD = {
         injury: null,
     })),
 };
-const ACCOUNT = {
+export const ACCOUNT = {
     name: "jake",
     signIn: "google",
     email: "jake@example.com",
@@ -50,7 +50,7 @@ const ACCOUNT = {
     ],
     kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
-const DYNASTY = {
+export const DYNASTY = {
     format: "1qb",
     season: "2027",
     horizon: 3,
@@ -68,7 +68,7 @@ const DYNASTY = {
     margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
     evenLead: 0.1,
 };
-const scoreboard = readFileSync(
+export const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
     "utf8",
 );

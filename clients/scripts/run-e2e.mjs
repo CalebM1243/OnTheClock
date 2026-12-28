@@ -22,7 +22,7 @@ export const OWN_PARTS = {
     a11y: ["a11y.e2e.mjs"],
     league: ["league-pages.e2e.mjs"],
     // Its own job: the server writes its answers first, so it needs Python (uv).
-    espn: ["espn-league.e2e.mjs"],
+    espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
