@@ -82,7 +82,7 @@ export function RolesApp(props: RolesAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page={null} title={words.HEADING} line={words.LINE} />
+        <PageHeader page={null} title={words.HEADING} help="roles" line={words.LINE} />
         <div class="ots-page otro">
           <Body loaded={loaded} owners={owners} onRetry={() => setAttempt((n) => n + 1)} />
         </div>

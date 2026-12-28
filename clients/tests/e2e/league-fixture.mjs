@@ -2012,6 +2012,24 @@ export function playerList(page = 1) {
             games: 4,
             expected: at === 5 ? null : 14.2,
             bye: at === 4 ? null : 9,
+            // Big figures, as a whole season has, so a narrow phone is tried with them.
+            use:
+                at % 6 >= 4
+                    ? null
+                    : {
+                          snaps: 100,
+                          touches: 388,
+                          targets: 188,
+                          carries: 345,
+                          nearGoal: 62,
+                          catches: 128,
+                          yards: at === 5 ? null : 1888,
+                          touchdowns: 18,
+                          passes: 612,
+                          passYards: 4888,
+                          passTouchdowns: 44,
+                          interceptions: 12,
+                      },
         };
     });
     return {

@@ -160,6 +160,20 @@ class TransactionService:
             return seen.finished
         return newest(await self._running_week(league_id, seen), seen.finished)
 
+    async def all_claims(self, league_id: str, league: Any, state: Any) -> tuple[Activity, ...]:
+        """Every completed move of the season so far, the running week too, for the biggest
+        winning bids (:mod:`ontheclock.waivers.money`). Finished weeks come from what the
+        client keeps."""
+        upto = min(finished_week(league, state, max_week=MAX_WEEK) + 1, MAX_WEEK)
+        weeks: dict[int, Any] = {}
+        for number in range(1, upto + 1):
+            payload = await self._week(league_id, "transactions", number, league, state)
+            if not isinstance(payload, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = payload
+        about = await self._about(str(obj(league).get("season") or ""))
+        return sleeper_moves(weeks, about, bids=True, every=True)
+
     async def _running_week(self, league_id: str, seen: _Seen) -> tuple[Activity, ...]:
         found = self._latest.get(league_id)
         if found is not None and self._monotonic() < found[1]:

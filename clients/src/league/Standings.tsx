@@ -8,6 +8,8 @@ import { useState } from "preact/hooks";
 
 import type { LineupOut, LuckOut, LuckTeamOut, RegretOut } from "../core/api.gen";
 import { asOfWords } from "./AroundLeague";
+import { ChatCopy } from "./ChatCopy";
+import { type ChatFacts, standingsText } from "./chat-text";
 import { Freshness } from "./keep-current";
 import { canHold, type Held, liveStandings, standingsOrder, USUAL_WEEKS } from "./live-standings";
 import { stageOf } from "./MatchupCard";
@@ -49,6 +51,8 @@ interface PanelProps {
   readonly regret?: RegretOut | null | undefined;
   /** This week as it stands, where its scores can be added (live-standings.ts). */
   readonly week?: Week | null | undefined;
+  /** For "Copy for the chat"; without it there is no button. */
+  readonly chat?: ChatFacts | undefined;
 }
 
 /** What "If scores hold" is worked out from. */
@@ -125,6 +129,9 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
   const own = teams.findIndex((team) => team.team === props.mine);
   const cut = props.playoffTeams ?? null;
   const games = seasonGames(props.regret);
+  const copy = props.chat && (
+    <StandingsCopy chat={props.chat} teams={teams} after={luck.weeks.length} held={shown?.week} />
+  );
   return (
     <div class="otl-page">
       {own !== -1 && (
@@ -136,6 +143,7 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
           held={shown !== null}
         >
           {held !== null && <HeldLine held={held} now={now} mine={props.mine as number} />}
+          {copy}
         </Yours>
       )}
       <section class="ots-card" aria-labelledby="otl-stand-title">
@@ -161,8 +169,25 @@ export function StandingsPanel(props: PanelProps): JSX.Element {
           median={luck.medianGame === true}
           held={shown !== null}
         />
+        {own === -1 && copy}
       </section>
     </div>
+  );
+}
+
+function StandingsCopy(props: {
+  readonly chat: ChatFacts;
+  readonly teams: readonly LuckTeamOut[];
+  readonly after: number;
+  readonly held: number | undefined;
+}): JSX.Element {
+  const { chat, teams, after, held } = props;
+  return (
+    <ChatCopy
+      tab="standings"
+      league={chat.league}
+      text={(head) => standingsText(head, teams, chat.label, { after, held: held ?? null })}
+    />
   );
 }
 

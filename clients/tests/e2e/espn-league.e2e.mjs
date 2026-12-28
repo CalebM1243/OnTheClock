@@ -219,7 +219,7 @@ const MORE_ON = {
         // Strength by position: my team, then another.
         const card = page.getByRole("region", { name: "Strength by position" });
         await card.getByText(/^Strongest at /).waitFor();
-        await card.getByLabel("Team").selectOption({ index: 1 });
+        await card.getByRole("combobox", { name: "Team" }).selectOption({ index: 1 });
         for (const position of ["QB", "RB", "WR", "TE", "K", "DEF"])
             await card.getByText(position, { exact: true }).waitFor();
         const tested = await said(page, "record did. Not tested on ESPN leagues.");

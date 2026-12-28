@@ -1,11 +1,19 @@
 {
-  "draft-order+later": 11030,
-  "how-long-out+later": 8110,
-  "league+later": 60290,
-  "rankings+later": 46650,
-  "schedule": 108230,
-  "stats": 1120,
-  "sunday+later": 24230,
-  "team-names+later": 7110,
-  "team-names": 72280
+  "extension+later": 15910,
+  "grade+later": 15970,
+  "guide+later": 15980,
+  "guide": 780,
+  "guillotine+later": 15920,
+  "how-long-out+later": 15920,
+  "new+later": 15910,
+  "new": 1840,
+  "practice": 1610,
+  "privacy+later": 15980,
+  "problem+later": 15910,
+  "rankings+later": 16630,
+  "scoring+later": 16640,
+  "stats+later": 15920,
+  "strategies+later": 15920,
+  "terms+later": 15980,
+  "try+later": 15920
 }
