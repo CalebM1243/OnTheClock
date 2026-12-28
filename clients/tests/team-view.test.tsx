@@ -7,7 +7,7 @@ import type { LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
 import { teamMoves, weekGame } from "../src/league/TeamSheet";
 import { TeamOpener, TeamTap, useLeaveTeam } from "../src/league/TeamTap";
-import { takeTradeTeam } from "../src/player/trade-wish";
+import { takeCompareTeam, takeTradeTeam } from "../src/player/trade-wish";
 
 afterEach(cleanup);
 
@@ -303,6 +303,15 @@ describe("the team view", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Trade with this team" }));
     await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("trade"));
     expect(takeTradeTeam()).toBe("2");
+  });
+
+  it("offers the two side by side", async () => {
+    const onOpenTab = vi.fn();
+    render(<Page fetch={server(ALL)} onOpenTab={onOpenTab} />);
+    open("Sunday Scaries");
+    fireEvent.click(await screen.findByRole("button", { name: "Compare with mine" }));
+    await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("two-teams"));
+    expect(takeCompareTeam()).toBe(2);
   });
 
   it("lets a tab open after Back or a tab change closed the view", async () => {

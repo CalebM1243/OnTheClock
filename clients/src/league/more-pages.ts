@@ -1,5 +1,6 @@
 /** The pages under More, loaded as one extra script when one is wanted (more-loader.tsx),
  * so the four tabs open without them (issue #1072). Import this only with `import()`. */
+import { compareTab } from "./TwoTeams";
 import { draftTab } from "./draft-tab";
 import { historyTab } from "./LeagueHistory";
 import { luckTab } from "./LuckTab";
@@ -39,5 +40,6 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   recap: recapTab,
   managers: managersTab,
   draft: draftTab,
+  compare: compareTab,
   roster: rosterTab,
 };
