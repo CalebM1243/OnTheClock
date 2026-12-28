@@ -5187,6 +5187,204 @@
     "title": "EarlyPick",
     "type": "object"
    },
+   "EarlyPicksOut": {
+    "additionalProperties": false,
+    "properties": {
+     "boardReady": {
+      "title": "Boardready",
+      "type": "boolean"
+     },
+     "fallers": {
+      "items": {
+       "$ref": "#/components/schemas/EarlyPlayer"
+      },
+      "title": "Fallers",
+      "type": "array"
+     },
+     "finishFinal": {
+      "title": "Finishfinal",
+      "type": "boolean"
+     },
+     "lastRead": {
+      "default": true,
+      "title": "Lastread",
+      "type": "boolean"
+     },
+     "lastSeason": {
+      "title": "Lastseason",
+      "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/EarlyPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "risers": {
+      "items": {
+       "$ref": "#/components/schemas/EarlyPlayer"
+      },
+      "title": "Risers",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Since"
+     },
+     "source": {
+      "default": "Sleeper",
+      "title": "Source",
+      "type": "string"
+     },
+     "yours": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Yours",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "lastSeason",
+     "finishFinal",
+     "boardReady",
+     "players"
+    ],
+    "title": "EarlyPicksOut",
+    "type": "object"
+   },
+   "EarlyPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "age": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Age"
+     },
+     "averagePick": {
+      "title": "Averagepick",
+      "type": "number"
+     },
+     "finish": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finish"
+     },
+     "lastAveragePick": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastaveragepick"
+     },
+     "lastPlace": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lastplace"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "positionPlace": {
+      "title": "Positionplace",
+      "type": "integer"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "weekChange": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weekchange"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "age",
+     "place",
+     "averagePick",
+     "positionPlace",
+     "lastPlace",
+     "lastAveragePick",
+     "finish",
+     "weekChange"
+    ],
+    "title": "EarlyPlayer",
+    "type": "object"
+   },
    "Edge": {
     "additionalProperties": false,
     "properties": {
@@ -26482,6 +26680,104 @@
     "summary": "Value History Of",
     "tags": [
      "dynasty"
+    ]
+   }
+  },
+  "/api/v1/early-picks": {
+   "get": {
+    "description": "Who goes first in next season's drafts so far, beside this season's.",
+    "operationId": "early_picks_api_v1_early_picks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "superflex",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Superflex",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "league",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\\d{6,25}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "League"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EarlyPicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "No list for next season."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Early Picks",
+    "tags": [
+     "board"
     ]
    }
   },

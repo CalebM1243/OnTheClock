@@ -162,6 +162,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_each(
         Feature.PREP_BOARD,
         "GET /board",
+        "GET /early-picks",
         "GET /board/notes",
         "GET /board/notes/order",
         "PUT /board/notes/order",

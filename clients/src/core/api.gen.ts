@@ -941,6 +941,35 @@ export interface EarlyPick {
   readonly round: number;
 }
 
+export interface EarlyPicksOut {
+  readonly boardReady: boolean;
+  readonly fallers: readonly EarlyPlayer[];
+  readonly finishFinal: boolean;
+  readonly lastRead: boolean;
+  readonly lastSeason: string;
+  readonly players: readonly EarlyPlayer[];
+  readonly risers: readonly EarlyPlayer[];
+  readonly season: string;
+  readonly since: string | null;
+  readonly source: string;
+  readonly yours: readonly string[];
+}
+
+export interface EarlyPlayer {
+  readonly age: number | null;
+  readonly averagePick: number;
+  readonly finish: number | null;
+  readonly lastAveragePick: number | null;
+  readonly lastPlace: number | null;
+  readonly name: string;
+  readonly place: number;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly positionPlace: number;
+  readonly team: string | null;
+  readonly weekChange: number | null;
+}
+
 export interface Edge {
   readonly meaning: string;
   readonly notes: readonly string[];

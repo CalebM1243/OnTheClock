@@ -345,6 +345,7 @@ export const SCREENS = [
         "season",
         "account",
         "new",
+        "next-season",
         "guide",
         "privacy",
         "terms",

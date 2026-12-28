@@ -85,6 +85,11 @@ const WORDS = {
   picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  "next-season": [
+    "Draft picks",
+    "Sign in to see next season's picks",
+    "Where players go in next season's drafts so far.",
+  ],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
     "How long out",
