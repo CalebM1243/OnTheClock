@@ -148,6 +148,12 @@ class LineupWeek:
     best_ball: bool = False
     """Sleeper best ball: the platform counts each team's best lineup by itself, so the set
     lineup means nothing and no player is locked (issue #1227)."""
+    median_game: bool = False
+    """Sleeper: every team also plays the week's median."""
+    long_matchup: bool = False
+    """A playoff matchup that lasts two weeks."""
+    first_of_two: bool | None = None
+    """With :attr:`long_matchup`: whether this is its first week; ``None`` if not known."""
     rain_pending: bool = False
     """The rain forecast for a game of this week is still being read and none is held, so
     this answer has no rain in it yet; a later ask will."""
@@ -163,6 +169,8 @@ class LineupWeek:
     """Every team's score this week, for "Around the league"."""
     over: OverRoster | None = None
     """Sleeper: the team holds more players than the league allows."""
+    scoring: Mapping[str, float] = field(default_factory=dict)
+    """Sleeper leagues: what each stat pays (``scoring_settings``)."""
     teams: tuple[LineupTeam, ...] = ()
     """Every team of the league, for another game's lineups
     (:func:`ontheclock.lineups.side_by_side.of_team`); empty where only mine is read."""

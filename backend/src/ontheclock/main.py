@@ -62,6 +62,8 @@ from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
+from ontheclock.alerts_push.score_espn import espn_score_view
+from ontheclock.alerts_push.scores import EspnView
 from ontheclock.alerts_push.store import PUSH_FILE, League, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.alerts_push.yahoo_drafts import YahooDraftReminders
@@ -79,10 +81,12 @@ from ontheclock.api import (
     admin_usage,
     admin_wednesday,
     advice_record,
+    advice_results,
     alerts,
     auth,
     board,
     career,
+    chance_line,
     channel,
     club_changes,
     corrections,
@@ -97,6 +101,7 @@ from ontheclock.api import (
     hindsight,
     hurt,
     imports,
+    injuries,
     keepers,
     league_rules,
     lineup,
@@ -104,17 +109,23 @@ from ontheclock.api import (
     nfl_byes,
     nfl_games,
     nfl_outlook,
+    nfl_playoffs,
     nfl_roles,
     nfl_schedule,
+    nfl_standings,
     picks,
     pickup_record,
+    pickup_results,
     player,
     player_list,
     player_names,
+    player_plain,
     playoff_odds,
+    playoff_pool,
     points_from,
     powerrank,
     practice,
+    preview,
     problems,
     rankings,
     rewind,
@@ -166,6 +177,7 @@ from ontheclock.api.security import (
     bearer,
     may_read_owned,
 )
+from ontheclock.api.stat_lines import stat_lines_of
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
@@ -197,12 +209,15 @@ from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineups.chance_store import CHANCE_FILE, ChanceStore
 from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.moments import Stats
 from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.record_store import RECORD_FILE, RecordStore
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.lineups.stat_lines import numbers_of
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
@@ -690,6 +705,7 @@ def create_app(
         weeks_ahead.router,
         rankings.router,
         time_out.router,
+        injuries.router,
         followed.router,
         picks.router,
         player.router,
@@ -700,8 +716,11 @@ def create_app(
         player_list.router,
         player_names.router,
         hurt.router,
+        player_plain.router,
         transactions.router,
         activity.router,
+        advice_results.router,
+        pickup_results.router,
         league_rules.router,
         rewind_espn.router,
         rewind.router,
@@ -725,14 +744,19 @@ def create_app(
         lineup.router,
         nfl_byes.router,
         nfl_games.router,
+        nfl_playoffs.router,
+        playoff_pool.router,
         nfl_roles.router,
         nfl_schedule.router,
         nfl_box.router,
         nfl_outlook.router,
+        nfl_standings.router,
         streamers.router,
         trending.router,
         corrections.router,
         career.router,
+        career.espn_router,
+        preview.router,
         alerts.router,
         board.router,
         channel.router,
@@ -867,6 +891,16 @@ def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> Reco
     ) or RecordStore(None, key=key)
 
 
+def _open_chances(app: FastAPI, beside: Path | None, key: DataKey | None) -> ChanceStore:
+    """How each person's chance to win went during their games (lineups/chance_line.py)."""
+    if beside is None:
+        return ChanceStore(None, key=key)
+    path = beside.with_name(CHANCE_FILE)
+    return opened_or_replaced(
+        lambda: ChanceStore(path, key=key), path, "chance lines", app.state.data_health
+    ) or ChanceStore(None, key=key)
+
+
 def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
     """The pickups advised for each person's own teams (waivers/record.py)."""
     if beside is None:
@@ -917,6 +951,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     picks_store = app.state.picks = _open_picks(app, beside, key)
 
     record_store = app.state.advice_record = _open_record(app, beside, key)
+    chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
         yield
@@ -929,6 +964,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         picks_store.close()
         app.state.advice_record = None
         record_store.close()
+        app.state.chance_lines = None
+        chance_store.close()
         app.state.pickup_record = None
         pickup_store.close()
         app.state.notes = None
@@ -1046,6 +1083,10 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             follows=followed.get_followed_of(app),
             follow_key=caller_key,
             record=advice_record.alert_keeper(app),
+            chances=chance_line.alert_keeper(app),
+            over_teams=_over_teams(app),
+            score_stats=_score_stats(app),
+            espn_view=_espn_view(app),
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
@@ -1225,6 +1266,40 @@ def _espn_kept(app: FastAPI) -> espn_alerts.KeptReader:
             return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
     return kept
+
+
+def _score_stats(app: FastAPI) -> alert_loop.StatsRead:
+    """The week's stats for the touchdown alerts: the same read the pages share."""
+
+    async def stats(season: int, week: int) -> tuple[Mapping[str, Stats], datetime | None]:
+        got = await stat_lines_of(app).stats(season, week)
+        return numbers_of(got.rows), got.at
+
+    return stats
+
+
+def _espn_view(app: FastAPI) -> alert_loop.EspnViewer:
+    async def view(account_id: int, league: League, week: LineupWeek) -> EspnView | None:
+        kept = await _espn_kept(app)(account_id, league.league_id)
+        if kept is None or not kept.upload:
+            return None
+        snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        news = waivers.get_espn_news(app)
+        index = None if news is None else await news.player_index()
+        games = await waivers.game_lines_of(app).week(week.season, week.week)
+        return espn_score_view(snapshot, index, games)
+
+    return view
+
+
+def _over_teams(app: FastAPI) -> Callable[[int, int], Awaitable[set[str]]]:
+    """The teams whose game the scores feed says is over (none when it can't be read)."""
+
+    async def over(season: int, week: int) -> set[str]:
+        clocks = await game_clock_of(app).week(season, week)
+        return {team for team, clock in clocks.items() if clock.state == "over"}
+
+    return over
 
 
 def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
@@ -1814,6 +1889,27 @@ def _register_advice_record(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_chance_lines(app: FastAPI, holders: AccountDataHolders) -> None:
+    """A person's chance to win over their game days (lineups/chance_store.py)."""
+
+    def lines_count(account_id: int) -> int:
+        return chance_line.get_chances_of(app).count(caller_key(account_id))
+
+    def lines_forget(account_id: int) -> int:
+        gone = chance_line.get_chances_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "chance-lines",
+        "Your chance to win over your game days",
+        count=lines_count,
+        forget=lines_forget,
+    )
+
+
 def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
     """The pickups advised for a person's own teams (waivers/record_store.py)."""
 
@@ -1841,6 +1937,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_followed(app, holders)
     _register_picks(app, holders)
     _register_advice_record(app, holders)
+    _register_chance_lines(app, holders)
     _register_pickup_record(app, holders)
 
 

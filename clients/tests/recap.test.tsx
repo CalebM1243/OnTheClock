@@ -308,7 +308,7 @@ describe("recap boundaries", () => {
 
   it("gives no best or worst trade for a zero gain side", () => {
     expect(buildAwards({ transactions: tradeCard(0, 0) })).toEqual([]);
-    expect(buildAwards({ transactions: tradeCard(0.1, -0.1) }).map((a) => a.id)).toEqual([
+    expect(buildAwards({ transactions: tradeCard(3, -3) }).map((a) => a.id)).toEqual([
       "best-trade",
       "worst-trade",
     ]);

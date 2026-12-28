@@ -19,6 +19,7 @@ import { LEAVE_OUT_KEY } from "./leave-out";
 import { lineupCard, lineupData } from "./lineup-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
+import { previewCard, type PreviewData } from "./preview-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
 import { judged, tradeCard, tradeData } from "./trade-card";
@@ -215,6 +216,14 @@ export function LineupSheet(props: {
   readonly onClose: () => void;
 }): JSX.Element {
   const card = useMemo(() => lineupCard(lineupData(props.lineup)), [props.lineup]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
+}
+
+export function PreviewShareSheet(props: {
+  readonly data: PreviewData;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const card = useMemo(() => previewCard(props.data), [props.data]);
   return <ShareSheet card={card} onClose={props.onClose} />;
 }
 

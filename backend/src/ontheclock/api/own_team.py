@@ -24,9 +24,9 @@ async def own_sleeper_team(request: Request, account: int, user: str) -> bool:
     names: list[str] = []
     accounts = getattr(request.app.state, "accounts", None)
     if accounts is not None:
-        choice = await asyncio.to_thread(SavedLeagues(accounts).get, account)
-        if choice is not None and choice.username:
-            names.append(choice.username)
+        saved = await asyncio.to_thread(SavedLeagues(accounts).sleeper_name, account)
+        if saved is not None:
+            names.append(saved)
     alerts: PushStore | None = getattr(request.app.state, "alerts_store", None)
     if alerts is not None:
         watched = await asyncio.to_thread(alerts.leagues, account)

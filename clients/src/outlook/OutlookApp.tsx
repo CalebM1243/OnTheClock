@@ -13,6 +13,7 @@ import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
 import { ProblemRow } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { ClubLogo } from "../teams/ClubLogo";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadOutlook, type LoadedOutlook } from "./load";
 import { useStarters } from "./mine";
@@ -55,7 +56,9 @@ function Game(props: {
   return (
     <li class="ots-card">
       <h3>
-        {game.away} at {game.home}
+        <ClubLogo code={game.away} />
+        {game.away} at <ClubLogo code={game.home} />
+        {game.home}
       </h3>
       <p class="oto-when">{kickoffWords(game.kickoff)}</p>
       <p class="oto-place">{place.join(" · ")}</p>
@@ -84,6 +87,7 @@ function ByPoints(props: { readonly games: readonly OutlookGame[] }): JSX.Elemen
       {clubs.map((club) => (
         <li key={club.team}>
           <span>
+            <ClubLogo code={club.team} />
             <b>{club.team}</b> <small>{club.against}</small>
           </span>
           <b>{club.points}</b>
@@ -171,7 +175,11 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
         help="outlook"
         line="Rain, temperature and the points each club is expected to score."
       />
-      {loaded === null && <p role="status">Reading this week's games…</p>}
+      {loaded === null && (
+        <p class="oto-wait" role="status">
+          Reading this week's games…
+        </p>
+      )}
       {loaded?.kind === "ok" && (
         <Week outlook={loaded.outlook} mine={mine} now={(props.now ?? Date.now)()} />
       )}

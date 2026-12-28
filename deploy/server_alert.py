@@ -3,6 +3,7 @@
 emails the repository's watchers and shows it in its phone app; nothing is paid for).
 
     server_alert.py health URL       # .github/workflows/server-health.yml, every 15 min
+                                     # (also assigns any alert still open after 3 hours)
     server_alert.py reminders        # .github/workflows/reminders.yml, daily (#1666)
     server_alert.py test RUN_URL     # server-health.yml, run by hand with "test alarm"
     server_alert.py job NAME failed|ok RUN_URL
@@ -24,12 +25,13 @@ failure opens the issue only when the last run that drafted failed too (ESPN's o
 is flaky now and then), a pass closes it, and a skipped night changes nothing.
 ``sleeper-mock`` does the same for the nightly live Sleeper check (clients/tests/sleeper-live).
 
-Each kind of alert (and each job) keeps ONE open issue, assigned to the repository's
-owner (label ``server-alert``, ``deploy-alert``, ``espn-mock-alert``,
-``sleeper-mock-alert`` or ``check-alert``):
-opened when trouble starts, commented on only when what is wrong changes (so an outage
-is a handful of emails, not one every 15 minutes), and closed with a comment once all
-is well again. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
+Each kind of alert (and each job) keeps ONE open issue (label ``server-alert``,
+``deploy-alert``, ``espn-mock-alert``, ``sleeper-mock-alert`` or ``check-alert``):
+opened when trouble starts, commented on when what is wrong changes, and closed once all
+is well again. Most trouble clears by itself, so the repository's owner is not told at
+first: the issue is assigned to them (which mails them) only if it is still open after
+``TELL_AFTER``. A live site that is down is assigned at once. After that the only further
+mail is the closing, or the site going down. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
 
 Standard library only, so a workflow runs it without installing anything.
 """
@@ -45,7 +47,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -158,6 +160,13 @@ ESPN_UNTESTED = trouble(
     "ESPN's draft room isn't being tested, because no test account is set up.",
     "Set up the ESPN test account (docs/ESPN_MOCK_TEST.md) before the drafts.",
 )
+
+TELL_AFTER = timedelta(hours=3)
+"""How long an alert stays open before the owner is told. Of the first 17 alerts, 16
+closed by themselves within 2 hours."""
+TOLD_MARKER = "<!-- otc-told -->"
+URGENT = "Down"
+"""The one trouble (:func:`trouble` name) the owner is told of at once."""
 
 REMINDER = Kind("reminder", "Reminder", "1d76db", "Something only you can do, on its day")
 REMINDERS = Path(__file__).with_name("reminders.json")
@@ -616,10 +625,45 @@ def body_for(repo: str, problems: list[str], detail: str, key: str) -> str:
     )
 
 
+def owner_of(github: GitHub) -> str:
+    return github.repo.split("/", 1)[0]
+
+
+def told(issue: dict[str, Any]) -> bool:
+    """Whether the owner already hears about this issue."""
+    return TOLD_MARKER in (issue.get("body") or "") or bool(issue.get("assignees"))
+
+
+def is_urgent(problems: list[str]) -> bool:
+    return any(p.split(":", 1)[0] == URGENT for p in problems)
+
+
+def tell(github: GitHub, issue: dict[str, Any]) -> None:
+    """Assign the owner, which mails them once, and note it in the issue."""
+    number = issue["number"]
+    github.call("POST", f"/issues/{number}/assignees", {"assignees": [owner_of(github)]})
+    issue["body"] = f"{issue.get('body') or ''}\n{TOLD_MARKER}"
+    github.call("PATCH", f"/issues/{number}", {"body": issue["body"]})
+
+
+def escalate(github: GitHub, now: datetime) -> int:
+    """Tell the owner of every alert still open after ``TELL_AFTER``. Returns how many."""
+    count = 0
+    for kind in (SERVER, DEPLOY, ESPN_MOCK, SLEEPER_MOCK, CHECK):
+        for issue in open_issues(github, kind):
+            if told(issue) or not MARKER.search(issue.get("body") or ""):
+                continue
+            opened = datetime.fromisoformat(str(issue["created_at"]).replace("Z", "+00:00"))
+            if now - opened >= TELL_AFTER:
+                tell(github, issue)
+                count += 1
+    return count
+
+
 def create_issue(github: GitHub, issue: dict[str, Any]) -> None:
     """Assigned to the repository's owner, who is then mailed without watching it. An
     owner who can't be assigned (an organisation) gets the issue all the same."""
-    owner = github.repo.split("/", 1)[0]
+    owner = owner_of(github)
     try:
         github.call("POST", "/issues", {**issue, "assignees": [owner]})
     except urllib.error.HTTPError as error:
@@ -643,16 +687,12 @@ def sync(
     issues = [i for i in open_issues(github, kind) if mark in (i.get("body") or "")]
     if not problems:
         for issue in issues:
-            number = issue["number"]
-            github.call(
-                "POST",
-                f"/issues/{number}/comments",
-                {"body": f"All well again at {stamp}. {detail}"},
-            )
+            # In the body, not a comment: a comment would be one more mail.
+            body = f"{issue.get('body') or ''}\n\nAll well again at {stamp}. {detail}"
             github.call(
                 "PATCH",
-                f"/issues/{number}",
-                {"state": "closed", "state_reason": "completed"},
+                f"/issues/{issue['number']}",
+                {"state": "closed", "state_reason": "completed", "body": body},
             )
         return "closed" if issues else "quiet"
     key = key_of(problems)
@@ -660,23 +700,31 @@ def sync(
         ensure_label(github, kind)
         title = f"{kind.title}: {', '.join(p.split(':', 1)[0] for p in problems)}"[:120]
         body = body_for(github.repo, problems, f"Since {stamp}. {detail}", key) + mark
-        create_issue(github, {"title": title, "body": body, "labels": [kind.label]})
+        issue = {"title": title, "body": body, "labels": [kind.label]}
+        if kind == TEST or is_urgent(problems):
+            create_issue(github, {**issue, "body": f"{body}\n{TOLD_MARKER}"})
+        else:
+            github.call("POST", "/issues", issue)
         return "opened"
     issue = issues[0]
     found = MARKER.search(issue.get("body") or "")
     if found is not None and found.group(1) == key:
         return "unchanged"
     number = issue["number"]
-    github.call(
-        "POST",
-        f"/issues/{number}/comments",
-        {"body": "Now, at " + stamp + ":\n\n" + "\n\n".join(problems)},
-    )
-    github.call(
-        "PATCH",
-        f"/issues/{number}",
-        {"body": body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key) + mark},
-    )
+    before = found.group(1).split("|") if found is not None else []
+    body = body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key) + mark
+    worse = is_urgent(problems) and URGENT not in before
+    # An owner who already hears about it gets no more comments, unless the site went down.
+    if not told(issue) or worse:
+        said = "Now, at " + stamp + ":\n\n" + "\n\n".join(problems)
+        if worse and told(issue):
+            said = f"@{owner_of(github)} {said}"
+        github.call("POST", f"/issues/{number}/comments", {"body": said})
+    if told(issue):
+        body = f"{body}\n{TOLD_MARKER}"
+    github.call("PATCH", f"/issues/{number}", {"body": body})
+    if worse and not told(issue):
+        tell(github, {**issue, "body": body})
     return "updated"
 
 
@@ -894,6 +942,8 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
         )
         sync(github, TEST, [], "The test is over.", now)
         done = sync(github, SERVER, problems, detail, now)
+        if count := escalate(github, now):
+            done += f", told the owner of {count} lasting alert(s)"
     elif argv == ["reminders"]:
         listed = json.loads(REMINDERS.read_text(encoding="utf-8"))
         problems, done = [], remind(github, listed, now)

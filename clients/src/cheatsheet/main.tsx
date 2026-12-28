@@ -1,5 +1,5 @@
 /** The cheat sheet page: glue between the browser and `CheatSheetApp`. */
-import { fetchTags } from "../core/tags";
+import { fetchPlacedTags } from "../core/list-order";
 import { TAP_CSS } from "../player/Tap";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -22,7 +22,7 @@ if (host !== null) {
       storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
       loadTags={(token) =>
-        fetchTags(
+        fetchPlacedTags(
           (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
           location.origin,
           token,

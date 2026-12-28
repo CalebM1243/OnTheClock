@@ -350,6 +350,29 @@ export function nflGames() {
     };
 }
 
+/** Everyone hurt in the league. Made up. */
+export function whoIsHurt(extremes) {
+    const long = extremes ? "Bartholomew Featherstonehaugh-Vanderbilt" : "Cy Catch";
+    const one = (playerId, name, group, more) => ({
+        ...{ playerId, name, group, position: "WR", team: "BUF", injury: "Questionable" },
+        ...{ bodyPart: "Hamstring", owner: null, starter: false, played: false, bye: false },
+        ...{ kickoff: new Date(Date.now() + 2 * 864e5).toISOString(), handcuff: null },
+        ...more,
+    });
+    const backup = { name: "Dee Deep", status: "free", owner: null };
+    return {
+        ...{ week: WEEKS + 1, opponent: "Gridiron Gang", espnReadAt: null },
+        readAt: new Date(Date.now() - 36e5).toISOString(),
+        players: [
+            one("4034", "Al Arm", "mine", { position: "QB", injury: "Out", starter: true }),
+            one("6794", long, "mine", { position: "RB", handcuff: backup }),
+            one("4046", "Bo Back", "opponent", { owner: "Gridiron Gang", played: true }),
+            one("4984", "Eli Edge", "others", { owner: "Sunday Scaries", injury: "IR" }),
+            one("7564", "Flo Fast", "free", { bodyPart: null, injury: "Sus" }),
+        ],
+    };
+}
+
 /** What every defense has given up, by position. Made up. */
 export function allowedByDefense() {
     const clubs = (
@@ -1256,6 +1279,45 @@ export function tradeAnalysis(extremes = false) {
 }
 
 /** Both lineups of the week, from the same made-up team as `lineupAdvice`. */
+/** A game that is on, and what just happened in it (#2007): the two answers. */
+export function justNow() {
+    const both = bothLineups(true);
+    const [mine, theirs] = [both.seats[0].mine, both.seats[0].theirs];
+    const line = (n, player, side, words, points) => ({
+        at: `2026-12-20T18:0${n}:00Z`,
+        playerId: player.playerId,
+        side,
+        words,
+        points,
+    });
+    return {
+        lineup: {
+            ...lineupAdvice(),
+            live: {
+                points: 61.4,
+                opponentPoints: 58.4,
+                left: 3,
+                opponentLeft: 4,
+                rough: true,
+                unscored: false,
+                ended: false,
+                known: true,
+                asOf: null,
+            },
+        },
+        both: {
+            ...both,
+            momentsSince: "2026-12-20T18:00:00Z",
+            moments: [
+                line(4, mine, "mine", "34-yard touchdown catch", 10.4),
+                line(3, theirs, "theirs", "Taken back: touchdown pass", -5.2),
+                line(2, mine, "mine", "2 catches, 31 yards", 5.1),
+                line(1, theirs, "theirs", "Field goal from 48", 4),
+            ],
+        },
+    };
+}
+
 /** The rest of the week's games, to step through from Both lineups (#2005). */
 export function otherGames() {
     const side = (teamId, name, points, left) => ({
@@ -1799,13 +1861,16 @@ function madeByTheServer() {
  * origin; `null` is a question this league has no answer for, which the check counts as a
  * fault. */
 export function espnLeague() {
-    const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
+    const { answers, nfl, leagues, practiceLeagues, ...league } = madeByTheServer();
     // A second league beside it, with the same answers: "Your players" needs two.
     const second = { ...leagues[0], leagueId: `${league.leagueId}2`, name: "Second League" };
     const ids = [league.leagueId, second.leagueId];
     const answer = (path) => {
         if (path === "/api/v1/espn/leagues") return [...leagues, second];
         if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
+        // Pages with no league in their address: touchdown luck, playing time, past drafts.
+        const whole = nfl[decodeURIComponent(path.slice("/api/v1/".length))];
+        if (whole !== undefined) return whole;
         const under = ids
             .map((id) => `/api/v1/espn/leagues/${id}/`)
             .find((start) => path.startsWith(start));
@@ -1911,5 +1976,32 @@ export function valueLine() {
             { day: "2027-01-12", value: 270, place: 2 },
             { day: "2027-01-27", value: 294, place: 1 },
         ],
+    };
+}
+
+/** The week's matchup in words, before it is played (made-up clubs). */
+export function weekPreview() {
+    return {
+        week: 9,
+        state: "preview",
+        me: "Ferret Legion",
+        them: "The Extraordinarily Long Named Crab Syndicate",
+        headline:
+            "Ferret Legion are favored by 6 over The Extraordinarily Long Named Crab Syndicate",
+        sentences: [
+            "Ferret Legion have a 66% chance to win.",
+            "You have won 3 of your 5 games with them.",
+        ],
+        positions: [
+            { position: "QB", mine: 21.4, theirs: 17.2 },
+            { position: "RB", mine: 24.1, theirs: 28.9 },
+        ],
+        others: ["Night Newts are favored by 2 over Quiet Otters."],
+        first: { away: "KC", home: "BUF", kickoff: "2026-11-06T01:15:00Z" },
+        last: { away: "DAL", home: "NYG", kickoff: "2026-11-10T01:15:00Z" },
+        madeAt: "2026-11-05T18:00:00Z",
+        started: false,
+        late: false,
+        swapOpen: true,
     };
 }

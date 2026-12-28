@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -16,6 +17,7 @@ from ontheclock.api.listed import listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_waivers_of
 from ontheclock.domain.models import DomainModel
+from ontheclock.shared_read import SharedReads
 from ontheclock.waivers import roles as figures
 
 _LOG = logging.getLogger(__name__)
@@ -88,7 +90,8 @@ async def _weeks_played(request: Request) -> tuple[str, int] | None:
     return None
 
 
-def _build(request: Request, weeks: list[list[SleeperStatRow]]) -> NflRolesOut:
+def _build(request: Request, unpack: Callable[[], list[list[SleeperStatRow]]]) -> NflRolesOut:
+    weeks = unpack()
     listed = listed_players(request.app)
     clubs = {key: player.team for key, player in listed.items()}
     found = figures.roles(weeks, clubs)
@@ -150,19 +153,27 @@ async def _all(request: Request) -> NflRolesOut:
         raise HTTPException(503, "Couldn't read this season's games. Try again.") from None
     if held is None:
         return _NOTHING
-    weeks, generation = held
+    unpack, generation = held
     listed = listed_players(request.app)
     if not listed:
         # Nobody can be named until Sleeper's list is in: not the same as too early a season.
         raise HTTPException(503, "Couldn't read this season's games. Try again.")
     # Kept until a week is read again or Sleeper's player list is.
     key = (season, week, generation, id(listed))
-    kept = getattr(request.app.state, "nfl_roles", None)
-    if kept is None or kept[0] != key:
-        answer = await asyncio.to_thread(_build, request, weeks)
-        kept = request.app.state.nfl_roles = (key, answer)
-    result: NflRolesOut = kept[1]
-    return result
+    state = request.app.state
+    kept: tuple[object, NflRolesOut] | None = getattr(state, "nfl_roles", None)
+    if kept is not None and kept[0] == key:
+        return kept[1]
+    reads: SharedReads[NflRolesOut] | None = getattr(state, "nfl_roles_reads", None)
+    if reads is None:
+        reads = state.nfl_roles_reads = SharedReads()
+
+    async def building() -> NflRolesOut:
+        answer = await asyncio.to_thread(_build, request, unpack)
+        state.nfl_roles = (key, answer)
+        return answer
+
+    return await reads.get(str(key), building)
 
 
 @router.get("/roles", response_model=NflRolesOut)

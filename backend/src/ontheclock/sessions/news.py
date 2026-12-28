@@ -37,8 +37,6 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-import anthropic
-
 from ontheclock.config import Settings
 from ontheclock.recommend.live import DraftAdvice
 from ontheclock.research.anthropic_client import AnthropicResearchClient, ClientSettings
@@ -329,6 +327,8 @@ def checks_from_settings(settings: Settings, today: date | None = None) -> NewsC
     except (ValueError, OSError, SpendFileError) as exc:
         log.warning("live news is off: %s", exc)
         return None
+    import anthropic  # only now that the checks are on (tests/unit/test_start_memory.py)
+
     client = AnthropicResearchClient(
         anthropic.AsyncAnthropic(),
         ClientSettings(

@@ -112,7 +112,18 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     ),
     **_each(Feature.WAIVERS, "GET /time-out"),
     **_all("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
+    **_each(
+        Feature.LINEUP,
+        f"GET /sleeper{_LEAGUE}/advice-record",
+        f"GET /espn{_LEAGUE}/advice-record",
+    ),
+    **_each(
+        Feature.WAIVERS,
+        f"GET /sleeper{_LEAGUE}/pickup-record",
+        f"GET /espn{_LEAGUE}/pickup-record",
+    ),
     **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
+    **_each(Feature.LINEUP, f"GET /sleeper{_LEAGUE}/preview", f"GET /espn{_LEAGUE}/preview"),
     **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/waiver-money", Feature.WAIVERS),
@@ -176,6 +187,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "GET /keepers/players",
         "GET /keepers/sleeper/{league_id}",
         "GET /keepers/sleeper/{league_id}/everyone",
+        "GET /keepers/espn/{league_id}/everyone",
     ),
     **_each(
         Feature.DYNASTY,
@@ -270,6 +282,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/players/names",
         "GET /sleeper/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
         "GET /espn/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
+        "GET /players/{player_id}",
         "GET /sleeper/leagues/{league_id}/players/{player_id}/seasons",
         "GET /espn/leagues/{league_id}/players/{player_id}/seasons",
         "GET /players/{player_id}/seasons",
@@ -309,6 +322,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/kinds",
         "POST /alerts/leagues/leave",
         "POST /alerts/off",
+        "POST /alerts/scores",
         "POST /alerts/test",
         "GET /alerts/messages",
         "DELETE /alerts/messages",
@@ -336,6 +350,13 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/roles",
         "GET /nfl/byes",
         "GET /nfl/outlook",
+        "GET /injuries",
+    ),
+    **_not(
+        "the playoff pool: the whole NFL, no league in it, and no feature bit of its own",
+        "GET /playoff-pool",
+        "GET /nfl/playoffs",
+        "GET /nfl/playoffs/mine",
     ),
     **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
     **_not("the week's best players: no league in it", "GET /week-leaders"),
@@ -347,13 +368,18 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **_not(
         "the NFL's own scores: no league in it, and no feature bit of its own", "GET /nfl/games"
     ),
-    **_not("a look back at past seasons, and no feature bit of its own", "GET /sleeper/career"),
+    **_not(
+        "a look back at past seasons, and no feature bit of its own",
+        "GET /sleeper/career",
+        "GET /espn/career",
+    ),
     **_not(
         "picking NFL winners: no league in it, and no feature bit of its own",
         "GET /picks",
         "GET /picks/{season}/{week}",
         "PUT /picks/{season}/{week}",
     ),
+    **_not("the NFL's own standings: no league in it", "GET /nfl/standings"),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

@@ -1,7 +1,14 @@
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Front, FRONT_CSS, FrontPage, signInWords } from "../src/dashboard/front/FrontPage";
+import {
+  FREE_TOOLS,
+  Front,
+  FRONT_CSS,
+  FrontPage,
+  signInWords,
+} from "../src/dashboard/front/FrontPage";
 import { BRAND_CSS } from "../src/site/Brand";
 import { SIGNED_IN_HINT, isStranger, noteSignedIn } from "../src/dashboard/front/stranger";
 import { signupOf, type AccountProbe } from "../src/site/account-probe";
@@ -141,8 +148,8 @@ describe("the front page", () => {
       "Live drafts",
       "Before the draft",
       "Waivers and trades",
-      "Guillotine leagues",
       "The whole season",
+      "Guillotine leagues and dynasty",
     ]);
     // Three things shown with a picture of the app's own page, each in both looks.
     const shown = [...list.querySelectorAll("li.otf-show h3")].map((e) => e.textContent);
@@ -150,17 +157,20 @@ describe("the front page", () => {
       "Your week at a glance",
       "Your lineup, player by player",
       "Will you make the playoffs?",
+      "The week in one card",
+      "Every NFL game",
+      "Any player, one tap away",
     ]);
     const pictures = [...list.querySelectorAll("li.otf-show img")];
     expect(pictures.map((img) => img.getAttribute("src"))).toEqual(
-      ["week", "lineup", "chances"].flatMap((id) => [
+      ["week", "lineup", "chances", "recap", "game", "player"].flatMap((id) => [
         `front-${id}-dark.jpg`,
         `front-${id}-light.jpg`,
       ]),
     );
     for (const img of pictures) {
       expect(img.getAttribute("loading")).toBe("lazy");
-      expect(img.getAttribute("width")).toBe("366");
+      expect(["366", "390"]).toContain(img.getAttribute("width"));
       expect(Number(img.getAttribute("height"))).toBeGreaterThan(100);
       expect((img.getAttribute("alt") ?? "").length).toBeGreaterThan(30);
     }
@@ -190,6 +200,22 @@ describe("the front page", () => {
     expect(block.textContent).not.toContain("no trades or waiver claims");
   });
 
+  it("links the pages that need no account, and the results only where they are open", () => {
+    page(probe("invite"));
+    const tools = () => screen.getByRole("region", { name: "Free, no account needed" });
+    const linked = () => [...tools().querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    const always = ["host/", "draft-order/", "team-names/", "guillotine/", "handcuffs/"];
+    expect(linked()).toEqual(always);
+    cleanup();
+    page(probe("invite", { statsPublic: true }));
+    expect(linked()).toEqual([...always, "strategies/", "stats/"]);
+    // Each is a real page of the site, with its own words for a link to it.
+    for (const tool of FREE_TOOLS) {
+      const facts = readFileSync(`src/dashboard/${tool.href}page.json`, "utf8");
+      expect(JSON.parse(facts)).toHaveProperty("description");
+    }
+  });
+
   it("shows no results block unless the server says so, and is still a full page", () => {
     page(probe("open"));
     expect(screen.queryByRole("region", { name: "Results from past seasons" })).toBeNull();
@@ -214,8 +240,6 @@ describe("the front page", () => {
     expect(cards.textContent).toContain(
       "Bid advice only in ESPN leagues that bid with waiver money (FAAB).",
     );
-    // The weekly recap is not live yet.
-    expect(cards.textContent).not.toMatch(/recap/i);
   });
 
   it("never says proven, guaranteed, a ranking, twice as many titles, or what users got", () => {

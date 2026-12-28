@@ -132,7 +132,7 @@ def test_the_sleeper_answer_is_kept_and_is_no_different(
         ((account, data),) = _rows(api)
         assert account == "local"
         kept = json.loads(data)
-        assert kept["team_id"] == "me_user"
+        assert kept["team_id"] == "1"  # the number the matchups name the team by, to grade it
         looked = kept["main"] or kept["sunday"]
         assert looked is None or looked["pickups"][0]["add"]["player_id"] == "fa"
 

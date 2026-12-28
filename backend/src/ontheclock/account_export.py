@@ -23,9 +23,11 @@ from fastapi import FastAPI
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.alerts_push import status_news
+from ontheclock.alerts_push.store import PushStore
 from ontheclock.api import (
     advice_record,
     board,
+    chance_line,
     followed,
     picks,
     pickup_record,
@@ -61,8 +63,16 @@ def _named(names: Names, player_id: str) -> str | None:
 
 def _saved_league(app: FastAPI, account_id: int, names: Names) -> Any:
     store = app.state.accounts
-    choice = None if store is None else SavedLeagues(store).get(account_id)
-    return None if choice is None else choice.model_dump(by_alias=True, mode="json")
+    if store is None:
+        return None
+    leagues = SavedLeagues(store)
+    choice = leagues.get(account_id)
+    if choice is None:
+        return None
+    out = choice.model_dump(by_alias=True, mode="json")
+    if choice.username is None and (name := leagues.sleeper_name(account_id)) is not None:
+        out["sleeperName"] = name
+    return out
 
 
 def _career(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -168,6 +178,22 @@ def _advice_record(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = chance_line.get_chances_of(app)
+    return [
+        {
+            "season": season,
+            "week": week,
+            "points": [
+                json.loads(json.dumps(asdict(one), default=datetime.isoformat))
+                for one in line.points
+            ],
+            "players": dict(line.names),
+        }
+        for season, week, line in store.everything(caller_key(account_id))
+    ]
+
+
 def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
     def player(offer_names: Mapping[str, tuple[str, str | None]], player_id: str) -> str:
         known = offer_names.get(player_id)
@@ -183,6 +209,17 @@ def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
             "at": o.at.isoformat(),
         }
         for o in trades.get_offers_of(app).offers(caller_key(account_id))
+    ]
+
+
+def _final_scores(store: PushStore, account_id: int) -> list[dict[str, Any]]:
+    """The final scores held for the account and not yet sent (issue #2120)."""
+    kept = store.final_memory(account_id)
+    held = kept.get("held", []) if isinstance(kept, dict) else []
+    return [
+        {"platform": x.get("platform"), "leagueId": x.get("league"), "text": x.get("text")}
+        for x in held
+        if isinstance(x, dict)
     ]
 
 
@@ -204,6 +241,7 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
         "playerStatuses": status_news.readable(
             status_news.Memory.from_json(store.status_memory(account_id))
         ),
+        "finalScoresWaiting": _final_scores(store, account_id),
         "leagues": [
             {
                 "platform": one.platform,
@@ -317,6 +355,7 @@ EXPORTS: Mapping[str, Export] = {
     "game-picks": _game_picks,
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
+    "chance-lines": _chance_lines,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -371,6 +410,7 @@ TABLES: Mapping[str, str] = {
     "account_alerts": "phone-alerts",
     "drafts": "phone-alerts",
     "statuses": "phone-alerts",
+    "finals": "phone-alerts",
     "messages": "phone-alerts",
     "reports": "problem-reports",
     "connections": "claude-connector",
@@ -380,6 +420,7 @@ TABLES: Mapping[str, str] = {
     "copies": "espn-league-copies",
     "imports": "league-imports",
     "weeks": "advice-record",
+    "lines": "chance-lines",
     "recaps": "shared-recaps",
     "picks": "game-picks",
 }
@@ -393,6 +434,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "allowed_emails": "The invite list: the account's own address is at the top of the file.",
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
+    "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "account_features": "Which extra features the operator switched on.",
     "open_accounts": "A mark that the account was made while sign-up was open.",

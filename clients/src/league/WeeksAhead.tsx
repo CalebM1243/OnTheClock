@@ -22,6 +22,7 @@ import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 import { loadWeeksAhead, type LoadedWeeks } from "./weeks-ahead-load";
 import { openTags, weeksSentence } from "./weeks-ahead-words";
+import { WHY_WEEKS_AHEAD } from "../site/why-differ";
 
 export const BYES_UNKNOWN = "Byes aren't known right now, so none are shown.";
 export const USUAL_GAME =
@@ -147,7 +148,9 @@ export function WeeksView(props: {
           <Week key={week.week} week={week} most={most} toWaivers={toWaivers} />
         ))}
       </ul>
-      <p class="otl-note">{USUAL_GAME}</p>
+      <p class="otl-note">
+        {USUAL_GAME} {WHY_WEEKS_AHEAD}
+      </p>
     </section>
   );
 }
