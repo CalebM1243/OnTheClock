@@ -553,6 +553,8 @@ export function freePlayers(position = null) {
         drop: null,
         toIr: null,
         clearsFloor: null,
+        kickoff: null,
+        state: "unknown",
         // Not every player is on Sleeper's list.
         ...(i % 4 === 3 ? {} : { owned: (62 + i * 17) % 64, started: (i * 7) % 40 }),
     }));
@@ -569,6 +571,7 @@ export function freePlayers(position = null) {
             all.some((row) => row.player.position === at),
         ),
         projectionsAt: "2026-12-15T16:00:00Z",
+        inPlay: false,
     };
 }
 

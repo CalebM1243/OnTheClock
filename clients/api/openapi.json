@@ -6447,6 +6447,18 @@
       ],
       "title": "Gain"
      },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
      "owned": {
       "anyOf": [
        {
@@ -6474,6 +6486,16 @@
       "title": "Started",
       "x-omitted": true
      },
+     "state": {
+      "enum": [
+       "ahead",
+       "started",
+       "bye",
+       "unknown"
+      ],
+      "title": "State",
+      "type": "string"
+     },
      "thisWeek": {
       "title": "Thisweek",
       "type": "number"
@@ -6497,7 +6519,9 @@
      "gain",
      "drop",
      "toIr",
-     "clearsFloor"
+     "clearsFloor",
+     "kickoff",
+     "state"
     ],
     "title": "FreePlayerOut",
     "type": "object"
@@ -6505,6 +6529,10 @@
    "FreePlayersAnswer": {
     "additionalProperties": false,
     "properties": {
+     "inPlay": {
+      "title": "Inplay",
+      "type": "boolean"
+     },
      "players": {
       "items": {
        "$ref": "#/components/schemas/FreePlayerOut"
@@ -6573,7 +6601,8 @@
      "position",
      "players",
      "positions",
-     "projectionsAt"
+     "projectionsAt",
+     "inPlay"
     ],
     "title": "FreePlayersAnswer",
     "type": "object"
@@ -23876,7 +23905,8 @@
       "enum": [
        "",
        "ir",
-       "drops"
+       "drops",
+       "open"
       ],
       "title": "Lockhold",
       "type": "string"
