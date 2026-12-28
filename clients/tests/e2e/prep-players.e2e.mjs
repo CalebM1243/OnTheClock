@@ -170,10 +170,11 @@ async function tour(browser, base, spec, device, settings, scheme) {
         await page.route("**/api/v1/**", (route) => route.fulfill(json({})));
         for (const [pattern, answer] of Object.entries(spec.routes))
             await page.route(pattern, (route) => route.fulfill(answer));
+        // The Board's view asks for one thing, how his average pick has moved (#2117).
         page.on("request", (r) => {
-            // Board asks for the one player's average picks (#2117); nothing else may be asked.
-            if (/\/api\/v1\/.*\/players\/\d(?!.*\/average-picks\?)/.test(r.url()))
-                asked.push(r.url());
+            const url = r.url();
+            const moves = spec.path === "board/" && url.includes("/average-picks?");
+            if (/\/api\/v1\/.*\/players\/\d/.test(url) && !moves) asked.push(url);
         });
         await page.addInitScript((setup) => {
             globalThis.localStorage.setItem(
