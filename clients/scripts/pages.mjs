@@ -44,8 +44,6 @@ const OPTIONAL = {
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
-    // The list of everything (#2223) reads this; `null` leaves a page out of it.
-    everything: (v) => v === null || (text(v.group) && text(v.line)),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
 

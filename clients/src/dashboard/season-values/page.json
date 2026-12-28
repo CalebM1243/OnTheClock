@@ -12,5 +12,9 @@
     "icon": "trending-up",
     "words": "steals busts best worst picks season"
   },
+  "everything": {
+    "group": "After the season",
+    "line": "Who beat their draft pick?"
+  },
   "description": "Fantasy football steals and busts: who gave more or less than his usual pick this season."
 }
