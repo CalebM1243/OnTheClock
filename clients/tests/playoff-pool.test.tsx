@@ -67,10 +67,19 @@ const draw = (fetch: PoolFetch, storage = new Store()) =>
   render(<PoolApp serverUrl="https://x.test" storage={storage} fetch={fetch} />);
 
 describe("the playoff pool page", () => {
+  it("shows a club's mark, and the face and colored position of the best left", async () => {
+    draw(answering(POOL));
+    await screen.findByText("Player 1", { selector: ".pp-who strong" });
+    expect(document.querySelectorAll(".pp-clubs .ont-logo").length).toBe(POOL.clubs.length);
+    const best = document.querySelector(".pp-best li");
+    expect(best?.querySelector(".op-pic")).toBeTruthy();
+    expect(best?.querySelector(".op-pos")?.getAttribute("data-pos")).toBeTruthy();
+  });
+
   it("lists the players with their games and the chance of the final", async () => {
     draw(answering(POOL));
     await screen.findByText("Player 1", { selector: ".pp-who strong" });
-    expect(screen.getByText(/RB · KC · 10\.0 a game · 3\.0 games · in the final 18%/)).toBeTruthy();
+    expect(screen.getByText(/KC · 10\.0 a game · 3\.0 games · in the final 18%/)).toBeTruthy();
     expect(screen.getByText("Questionable")).toBeTruthy();
     expect(screen.getByText(/Our estimate/)).toBeTruthy();
   });

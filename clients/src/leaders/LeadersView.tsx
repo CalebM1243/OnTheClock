@@ -32,7 +32,12 @@ function Row(props: {
           <TapName player={player} />
         </span>
         <span class="onl-under">
-          <small>{under(player)}</small>
+          <small>
+            <span class="op-pos" data-pos={player.position}>
+              {player.position}
+            </span>{" "}
+            {under(player)}
+          </small>
           {who !== "" && (
             <small class="onl-holder ot-cut" data-status={player.status} title={who}>
               {who}
