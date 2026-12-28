@@ -334,11 +334,13 @@ jobs:
       - name: Write the backend's OpenAPI document and the types from it
         timeout-minutes: 3
         run: |
-          (cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json)
+          (cd ../backend && uv run python ../clients/scripts/dump_openapi.py ../clients/api)
           npm run gen:api
       - name: They are the ones committed
         run: |
-          if ! git diff --exit-code -- api/openapi.json src/core/api.gen.ts; then
+          # -N: a new area's file is a change too.
+          git add -N api
+          if ! git diff --exit-code -- api; then
             echo "::error::The backend's response shapes changed. Run the commands in clients/README.md (\"The contract with the backend\") and commit the result."
             exit 1
           fi

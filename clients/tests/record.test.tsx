@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdviceRecordOut, AdviceSwapOut, PickupGradedOut } from "../src/core/api.gen";
 import { saveRemembered } from "../src/dashboard/remembered";
 import { saveChoice } from "../src/league/choice";
+import { keepOpenedEspnLeague } from "../src/league/espn-choice";
 import { RecordApp } from "../src/record/RecordApp";
 import {
   howSure,
@@ -175,4 +176,56 @@ describe("the lineup record page", () => {
     await screen.findByText(/pickups advised/);
     expect(screen.getByText(NO_PICKUP_POINTS)).toBeTruthy();
   });
+});
+
+type State = "loading" | "no league" | "nothing yet" | "failed read" | "signed out" | "record";
+
+/** The page in one of its states, for a browser on Sleeper or on ESPN. */
+function open(platform: "sleeper" | "espn", state: State): void {
+  const kept = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  };
+  const token = state === "signed out" ? "" : "test-token-0123456789";
+  saveRemembered(storage, { token, draftId: null, slots: {} });
+  storage.setItem("ontheclock.league.platform.v1", platform);
+  if (state !== "no league") {
+    if (platform === "espn") keepOpenedEspnLeague(storage, "77");
+    else saveChoice(storage, { leagueId: "1180000000000000777", username: "someone" });
+  }
+  const status = state === "failed read" ? 500 : state === "signed out" ? 401 : 200;
+  const fetch = vi.fn((url: string) => {
+    if (state === "loading") return new Promise<never>(() => undefined);
+    const record = state === "nothing yet" ? { ...RECORD, weeks: [], missing: [] } : RECORD;
+    let said: unknown = url.endsWith("/pickup-record") ? NO_ADVICE : record;
+    if (url.endsWith("/espn-leagues") || url.endsWith("/espn/leagues")) said = [];
+    return Promise.resolve({ status, json: () => Promise.resolve(said) });
+  });
+  render(<RecordApp serverUrl="https://x" storage={storage} fetch={fetch} />);
+}
+
+describe("the record page's header", () => {
+  const STATES: readonly State[] = [
+    "loading",
+    "no league",
+    "nothing yet",
+    "failed read",
+    "signed out",
+    "record",
+  ];
+
+  it.each(STATES.flatMap((state) => [["sleeper", state] as const, ["espn", state] as const]))(
+    "has our name, the menu and one title: %s, %s",
+    async (platform, state) => {
+      open(platform, state);
+      await settle();
+      const titles = [...document.querySelectorAll("h1")].map((h) => h.textContent);
+      expect(titles).toEqual(["Lineup record"]);
+      expect(screen.getAllByRole("navigation").length).toBeGreaterThan(0);
+      expect(document.querySelector(".ots-header .ots-logoline")?.textContent).toContain(
+        "Handcuff",
+      );
+    },
+  );
 });

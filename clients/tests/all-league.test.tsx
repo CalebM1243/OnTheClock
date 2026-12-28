@@ -46,6 +46,13 @@ describe("the all-league team", () => {
     expect(screen.getByRole("button", { name: "Copy as text" })).toBeTruthy();
   });
 
+  it("keeps each picture's tap to its own row", () => {
+    const { container } = render(<AllLeague card={card(FOUND)} />);
+    const rows = [...container.querySelectorAll("li")];
+    expect(rows.length).toBe(5);
+    for (const row of rows) expect(row.classList.contains("ot-taps")).toBe(true);
+  });
+
   it("is too early before week 4, or without a season read", () => {
     for (const found of [null, { ...FOUND, weeks: 3 }]) {
       render(<AllLeague card={card(found)} />);
