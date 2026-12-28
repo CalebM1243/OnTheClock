@@ -264,7 +264,6 @@ function Panel(props: TabProps): JSX.Element {
           onClose={game.shut}
         />
       )}
-      <NflWeek games={answer.games} sides={sides} />
       <p class="otl-note otl-nfl-weather">
         <a href="/app/outlook/">Weather and expected points</a>
       </p>
