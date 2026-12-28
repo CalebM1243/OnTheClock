@@ -11,11 +11,11 @@ import { ordinal } from "../core/ordinal";
 import type { TextStore } from "../dashboard/remembered";
 import { TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
 import { loadActivity, type LoadedActivity } from "./activity-load";
 import type { LeagueFetch, Platform } from "./load";
 import { teamLabel, type TeamNames } from "./names";
 import { ShowAll } from "./ShowAll";
+import { TeamTap } from "./TeamTap";
 import { Figure } from "./TeamRow";
 
 const FIRST = 5;
@@ -134,8 +134,8 @@ function Move(props: {
       <div class="otl-lately-row">
         <div class="otl-lately-sides">
           {move.sides.map((side, i) => (
-            <div key={side.team} class="otl-lately-side">
-              <TeamDisc team={side.team} name={teamLabel(names, side.team)} size="s" />
+            <div key={side.team} class="otl-lately-side ot-taps">
+              <TeamTap team={side.team} name={teamLabel(names, side.team)} size="s" />
               <span class="otl-team-words">
                 <strong class="otl-team-name">
                   {teamLabel(names, side.team)}
