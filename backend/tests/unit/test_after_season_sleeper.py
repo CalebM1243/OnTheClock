@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from mcp.server.mcpserver.exceptions import ToolError
 
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.connector.tools import _still_playing
+from ontheclock.connector.tools import still_playing
 from ontheclock.domain.enums import Position
 from tests.conftest import FakeSleeperAPI
 from tests.swap_helpers import LEAGUE, ROUTE, install
@@ -128,6 +128,6 @@ def test_a_decided_guillotine_league_keeps_the_winners_team(league: FakeSleeperA
 
 
 def test_the_connector_says_the_season_is_over_instead_of_a_roster_of_noughts() -> None:
-    _still_playing({"teams": []})
+    still_playing({"teams": []})
     with pytest.raises(ToolError, match="ended after week 15"):
-        _still_playing({"over": "This league's season ended after week 15."})
+        still_playing({"over": "This league's season ended after week 15."})

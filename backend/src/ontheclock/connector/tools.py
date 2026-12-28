@@ -376,8 +376,9 @@ async def _waiver_advice(ctx: Context, picked: Picked) -> dict[str, Any]:
     return package(picked, d.get("week"), data, ("moves", "alerts", "most_added"), notes)
 
 
-def _still_playing(rosters: Any) -> None:
-    """A finished league's rosters come back with no expected points: say it is over."""
+def still_playing(rosters: Any) -> None:
+    """A finished league's rosters and player list still answer, to look back at: a tool
+    that would read them as a league being played says it is over instead."""
     if rosters.get("over"):
         raise ToolError(clean(rosters["over"]))
 
@@ -385,7 +386,7 @@ def _still_playing(rosters: Any) -> None:
 async def _league_rosters(ctx: Context, picked: Picked, team: Any) -> dict[str, Any]:
     answer, _ = await fetch(ctx, picked, "trade-league")
     d: dict[str, Any] = answer.data
-    _still_playing(d)
+    still_playing(d)
     rows = _rows(d.get("teams"))
     if team:
         rows = [t for t in rows if clean(t.get("label", "")).casefold() == team.casefold()] or [
@@ -437,7 +438,7 @@ async def _check_trade(
     if not give and not get:
         raise ToolError("Name at least one player to give or to get.")
     base, _ = await fetch(ctx, picked, "trade-league")
-    _still_playing(base.data)
+    still_playing(base.data)
     teams = _rows(base.data.get("teams"))
     mine = [t for t in teams if t.get("mine")]
     if len(mine) != 1:
