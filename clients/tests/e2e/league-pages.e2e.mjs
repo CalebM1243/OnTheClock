@@ -52,6 +52,7 @@ const TABS = [
     ["standings", "Standings", null],
     ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
+    ["all-league", "All-league team", "First team"],
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],

@@ -45,6 +45,7 @@ const WHAT: Record<MoreId, string> = {
   regret: "lineup regret",
   recap: "the season recap",
   story: "the week recap",
+  stars: "the all-league team",
   managers: "the managers page",
   draft: "draft vs reality",
 };

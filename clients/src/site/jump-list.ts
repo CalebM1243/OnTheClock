@@ -52,6 +52,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("whatif", "undo-2", "without trades"),
   more("regret", "armchair", "bench points left"),
   more("recap", "award", "awards year"),
+  more("stars", "trophy", "best players all star first team"),
   more("managers", "users", "leaguemates habits"),
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];

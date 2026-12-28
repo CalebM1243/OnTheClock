@@ -28,6 +28,7 @@ from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
+from ontheclock.transactions.all_league import all_league_of
 from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
@@ -265,6 +266,7 @@ class TransactionService:
         counted = counted_trades(moves_in, data)
         whatif = await asyncio.to_thread(whatif_of, data, counted, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
+        stars = await asyncio.to_thread(all_league_of, data, moves_in, names, schedule, None, about)
         story = await asyncio.to_thread(
             story_of,
             data,
@@ -297,6 +299,7 @@ class TransactionService:
             story=story,
             extras=extras,
             season=int(season),
+            all_league=stars,
         )
         return replace(
             card,

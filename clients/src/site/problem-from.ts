@@ -26,6 +26,7 @@ export const LEAGUE_TAB_NAMES = [
   "regret",
   "week-recap",
   "recap",
+  "all-league",
   "managers",
   "draft",
   "league-rules",

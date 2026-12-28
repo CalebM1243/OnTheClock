@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 
 from ontheclock.luck.compute import LuckTable
 from ontheclock.story.facts import StoryBook
+from ontheclock.transactions.all_league import AllLeague
 from ontheclock.transactions.extras import Extras, move_key
 from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
@@ -96,6 +97,8 @@ class Card:
     """Sleeper: each week of a two-week matchup, with both its weeks."""
     season: int | None = None
     """The NFL season graded."""
+    all_league: AllLeague | None = None
+    """The best starter at every spot (:mod:`.all_league`), when the schedule is known."""
 
 
 def card_of(
@@ -112,6 +115,7 @@ def card_of(
     story: StoryBook | None = None,
     extras: Extras | None = None,
     season: int | None = None,
+    all_league: AllLeague | None = None,
 ) -> Card:
     extras = extras or Extras()
     moves = tuple(
@@ -139,6 +143,7 @@ def card_of(
         story=story,
         ungraded_trades=extras.ungraded,
         season=season,
+        all_league=all_league,
     )
 
 

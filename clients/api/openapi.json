@@ -367,6 +367,63 @@
     "title": "AllIn",
     "type": "object"
    },
+   "AllLeagueOut": {
+    "additionalProperties": false,
+    "properties": {
+     "benched": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AllPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "first": {
+      "items": {
+       "$ref": "#/components/schemas/AllPlayerOut"
+      },
+      "title": "First",
+      "type": "array"
+     },
+     "over": {
+      "title": "Over",
+      "type": "boolean"
+     },
+     "pickup": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AllPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "second": {
+      "items": {
+       "$ref": "#/components/schemas/AllPlayerOut"
+      },
+      "title": "Second",
+      "type": "array"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "first",
+     "second",
+     "pickup",
+     "benched",
+     "weeks",
+     "over"
+    ],
+    "title": "AllLeagueOut",
+    "type": "object"
+   },
    "AllOut": {
     "additionalProperties": false,
     "properties": {
@@ -405,6 +462,76 @@
      "leftOut"
     ],
     "title": "AllOut",
+    "type": "object"
+   },
+   "AllPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fantasyTeam": {
+      "title": "Fantasyteam",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "fantasyTeam",
+     "points",
+     "weeks",
+     "slot"
+    ],
+    "title": "AllPlayerOut",
     "type": "object"
    },
    "AroundOut": {
@@ -16440,6 +16567,17 @@
    "TransactionCard": {
     "additionalProperties": false,
     "properties": {
+     "allLeague": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AllLeagueOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "luck": {
       "anyOf": [
        {

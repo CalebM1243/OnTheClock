@@ -28,6 +28,7 @@ LEAGUE_TABS = (
     "regret",
     "week-recap",
     "recap",
+    "all-league",
     "managers",
     "draft",
     "league-rules",
