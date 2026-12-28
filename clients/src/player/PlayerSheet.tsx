@@ -604,6 +604,40 @@ function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | nul
   return Part === null ? null : <Part usage={props.usage} />;
 }
 
+/** His earlier seasons, folded: the script and the numbers come when it is opened. */
+function Earlier(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./EarlierSeasons"))["Past"] | null>(null);
+  const { fetch, serverUrl, storage, token, platform, player } = props.place;
+  const { view, leagueId } = props.loaded;
+  if (fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined || platform === "yahoo") return null;
+  const open = (event: Event): void => {
+    if (Part !== null || !(event.currentTarget as HTMLDetailsElement).open) return;
+    import("./EarlierSeasons").then(
+      (module) => setPart(() => module.Past),
+      () => undefined,
+    );
+  };
+  return (
+    <details class="otv-past-box" onToggle={open}>
+      <summary>Earlier seasons</summary>
+      {Part !== null && (
+        <Part
+          key={player.playerId}
+          at={{ fetch, serverUrl, storage, token, platform, leagueId }}
+          playerId={player.playerId}
+          now={view.season}
+          team={known(player, view).team ?? null}
+          position={view.ahead?.player.position ?? player.position}
+        />
+      )}
+    </details>
+  );
+}
+
 /** How often he has had a good week, under his game log: its script comes only when he has
  * played a game. */
 function GoodWeeks(props: {
@@ -721,6 +755,7 @@ function Body(props: {
       />
       <Used usage={view.usage} />
       <League {...props} />
+      <Earlier place={props.place} loaded={props.loaded} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
