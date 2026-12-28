@@ -1,6 +1,6 @@
 /** The board's lists: tiers, bargains and overpriced, who is moving, and one player's row. */
-import { createContext, type ComponentChildren, type JSX } from "preact";
-import { useContext, useMemo, useRef, useState } from "preact/hooks";
+import { createContext, type ComponentChildren, type FunctionComponent, type JSX } from "preact";
+import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
@@ -10,6 +10,7 @@ import { useGrowing } from "../ui/growing";
 import { StatusTag } from "../ui/StatusTag";
 import { teamWash } from "../ui/team-colors";
 import { MAX_NOTE } from "./load";
+import type { CompareBoardProps } from "./CompareBoard";
 import type { Prices } from "./prices";
 import { bareId } from "../core/player-id";
 import { NO_ROOKIES } from "../core/no-rookies";
@@ -49,6 +50,7 @@ import {
   type PositionFilter,
   type Tag,
   type Tier,
+  positionRank,
 } from "./model";
 
 export interface NoteActions {
@@ -643,23 +645,26 @@ export function boardFacts(
   write: () => void,
   auction: Auction | null = null,
   picks: readonly Pick[] = NO_PICKS,
+  compare: ((playerId: string) => void) | null = null,
 ): Facts {
-  const ahead = board.players.filter(
-    (p) => p.position === player.position && p.valueRank < player.valueRank,
-  ).length;
   const move = changeText(player, board.adpDays);
   return {
     tiles: [
       {
         name: "Value rank",
-        value: `${player.position ?? "No. "}${ahead + 1}`,
+        value: `${player.position ?? "No. "}${positionRank(player, board.players)}`,
         under: player.positionTier > 0 ? `tier ${player.positionTier}` : "out",
       },
       { name: "Projected", value: player.points.toFixed(0), under: "points" },
       ...pickTile(player, board, move, auction),
       ...(player.bye === null ? [] : [{ name: "Bye", value: `Week ${player.bye}` }]),
     ],
-    ways: [{ label: "Write a note", run: write }],
+    ways: [
+      { label: "Write a note", run: write },
+      ...(compare === null || board.players.length < 2
+        ? []
+        : [{ label: "Compare", run: () => compare(player.playerId) }]),
+    ],
     standing: () =>
       standingOf(player, board.players, {
         teams: board.teams,
@@ -678,8 +683,10 @@ export function boardFacts(
         if (edit?.getAttribute("aria-expanded") !== "true") edit?.click();
         setTimeout(() => document.getElementById(noteFieldId(playerId))?.focus(), 0);
       };
-      const facts = boardFacts(other, board, writeHis, auction, picks);
-      return { ...other, facts: edit ? facts : { ...facts, ways: [] } };
+      const facts = boardFacts(other, board, writeHis, auction, picks, compare);
+      // Without a row of his there is no note to write; he can still be compared.
+      const ways = edit ? facts.ways : (facts.ways ?? []).slice(1);
+      return { ...other, facts: { ...facts, ways: ways ?? [] } };
     },
   };
 }
@@ -724,6 +731,65 @@ export interface Auction {
 }
 
 export const AuctionContext = createContext<Auction | null>(null);
+
+/** Opens the comparison for a player; `null` where there is none to open. */
+export const CompareContext = createContext<((playerId: string) => void) | null>(null);
+
+interface Comparing {
+  readonly playerId: string;
+  readonly from: HTMLElement | null;
+  /** The list it was opened over: another one closes it. */
+  readonly board: BoardOut;
+}
+
+/** Holds the comparison over the Board's views, so a star set there shows on every row. Its
+ * script comes at the first Compare (issue #2065). */
+export function CompareHost(props: {
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const [Sheet, setSheet] = useState<FunctionComponent<CompareBoardProps> | null>(null);
+  const [open, setOpen] = useState<Comparing | null>(null);
+  const [failed, setFailed] = useState(false);
+  const latest = useRef(props.board);
+  latest.current = props.board;
+  const compare = useCallback((playerId: string): void => {
+    setFailed(false);
+    // After the player view has closed and handed the focus back to its row.
+    setTimeout(() => {
+      const at = document.activeElement;
+      const from = at instanceof HTMLElement && at !== document.body ? at : null;
+      void import("./CompareBoard").then(
+        (module) => {
+          setSheet(() => module.CompareBoard);
+          setOpen({ playerId, from, board: latest.current });
+        },
+        () => setFailed(true),
+      );
+    }, 0);
+  }, []);
+  return (
+    <CompareContext.Provider value={compare}>
+      {props.children}
+      {failed && (
+        <p class="otd-problem" role="alert">
+          Compare didn't load. Check your internet, then try again.
+        </p>
+      )}
+      {Sheet !== null && open !== null && (
+        <Sheet
+          board={open.board}
+          notes={props.notes}
+          playerId={open.playerId}
+          from={open.from}
+          stale={open.board !== props.board}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </CompareContext.Provider>
+  );
+}
 
 /** A player's prices as written on his row: "$1" when the sheet names none. */
 function priceLine(auction: Auction, player: BoardPlayer): string {
@@ -788,6 +854,7 @@ export function PlayerRow(props: {
   const kept = useContext(KeptContext).has(bareId(player.playerId));
   const auction = useContext(AuctionContext);
   const picks = useContext(DraftSpotContext)?.picks;
+  const compare = useContext(CompareContext);
   const note = notes.byId.get(player.playerId);
   const top = Math.max(1, ...board.players.map((p) => p.value));
   const write = (): void => {
@@ -806,7 +873,7 @@ export function PlayerRow(props: {
         {player.valueRank}
       </span>
       <Tap
-        player={{ ...player, facts: boardFacts(player, board, write, auction, picks) }}
+        player={{ ...player, facts: boardFacts(player, board, write, auction, picks, compare) }}
         alone={editing}
         pic={<PlayerPic player={player} source="sleeper" size={props.large === true ? "l" : "m"} />}
       />

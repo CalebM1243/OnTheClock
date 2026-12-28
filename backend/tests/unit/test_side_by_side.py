@@ -8,9 +8,9 @@ import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.lineups.advice import advise
-from ontheclock.lineups.league import Knockout, LineupWeek
+from ontheclock.lineups.league import Knockout, LineupWeek, WeekGames, WeekTeam
 from ontheclock.lineups.live import live_week
-from ontheclock.lineups.side_by_side import side_by_side
+from ontheclock.lineups.side_by_side import of_team, side_by_side
 from tests.unit.test_lineup_live import GAMES, SUNDAY_1
 from tests.unit.test_lineups import pl, week
 
@@ -90,3 +90,35 @@ def test_a_starter_in_a_seat_his_position_does_not_fit_is_not_lost() -> None:
     assert sides.theirs.seats == ("q2", "r4", "r2")
     assert sides.theirs.bench == ("w2",)
     assert sides.theirs.projected == pytest.approx(18 + 11 + 7)
+
+
+def test_any_team_of_the_league_can_be_read_as_its_own_game() -> None:
+    played = matchup(["q1", "w1", "r1"])
+    assert played.opponent is not None
+    mine, theirs = played.mine, played.opponent
+    third = replace(mine, team_id="7", label="Seventh", starters=("q1",))
+    fourth = replace(theirs, team_id="8", label="Eighth", starters=("q2",))
+    idle = replace(theirs, team_id="9", label="Ninth")
+    games = WeekGames(
+        games=(
+            (_seat(mine.team_id), _seat(theirs.team_id)),
+            (_seat("7"), _seat("8")),
+        ),
+        idle=(_seat("9"),),
+    )
+    league = replace(played, teams=(mine, theirs, third, fourth, idle), around=games)
+
+    assert of_team(league, mine.team_id) is league  # my own game is as it was
+    for team, rival in (("7", "8"), ("8", "7"), (theirs.team_id, mine.team_id)):
+        found = of_team(league, team)
+        assert found is not None
+        assert found.opponent is not None
+        assert (found.mine.team_id, found.opponent.team_id) == (team, rival)
+    alone = of_team(league, "9")
+    assert alone is not None
+    assert side_by_side(alone) is None
+    assert of_team(league, "99") is None
+
+
+def _seat(team_id: str) -> WeekTeam:
+    return WeekTeam(team_id, team_id, None, None)

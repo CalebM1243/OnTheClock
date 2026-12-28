@@ -52,6 +52,10 @@ NEW_TOOLS = (
     "recent_moves",
     "compare_swap",
     "player_outlook",
+    "matchup",
+    "standings",
+    "free_agents",
+    "weeks_ahead",
 )
 
 

@@ -4,6 +4,7 @@ player view says."""
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 
@@ -254,7 +255,21 @@ def test_two_of_one_name_keep_their_order() -> None:
     assert [r.player.player_id for r in found] == ["a", "b"]
 
 
-def test_a_kept_league_is_let_go_in_time_and_the_oldest_first() -> None:
+async def test_a_kept_league_is_let_go_when_nobody_asks_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("ontheclock.api.player_list.KEPT_SECONDS", 0.05)
+    kept = Leagues()
+    kept.put(("first",), League(1, None, ()))
+    await asyncio.sleep(0.03)
+    kept.put(("first",), League(2, None, ()))  # worked out again: its time starts anew
+    await asyncio.sleep(0.03)
+    assert len(kept._kept) == 1
+    await asyncio.sleep(0.1)
+    assert not kept._kept
+
+
+async def test_a_kept_league_is_let_go_in_time_and_the_oldest_first() -> None:
     now = [0.0]
     kept = Leagues(lambda: now[0])
     league = League(1, None, ())

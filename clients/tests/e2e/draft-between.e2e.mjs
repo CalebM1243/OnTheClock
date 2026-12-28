@@ -235,7 +235,7 @@ function checkWide(found, what) {
 /** How far the page moves (layout shift) while the list of leagues is on its way and when it
  * arrives with no draft to follow (issue #1920): what stands under the waiting card is unseen
  * until then, so its change of columns is not a jump. */
-async function shiftWithNothingToFollow(browser, base, settings) {
+async function shiftWithNothingToFollow(browser, base, settings, kept, waiting = true) {
     const context = await browser.newContext({ ...settings, serviceWorkers: "block" });
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
@@ -248,21 +248,23 @@ async function shiftWithNothingToFollow(browser, base, settings) {
         if (url.includes("/espn/feeds/mine")) return route.fulfill({ json: { feeds: [] } });
         return route.fulfill({ json: url.includes("/users/") ? [] : {} });
     });
-    await page.addInitScript(
-        (kept) => {
-            for (const [key, value] of Object.entries(kept))
-                globalThis.localStorage.setItem(key, value);
-            globalThis.shifted = 0;
-            new globalThis.PerformanceObserver((list) => {
-                for (const entry of list.getEntries()) globalThis.shifted += entry.value;
-            }).observe({ type: "layout-shift", buffered: true });
-        },
-        { "ontheclock.league.v1": league, ...KEY },
-    );
+    await page.addInitScript((kept) => {
+        for (const [key, value] of Object.entries(kept))
+            globalThis.localStorage.setItem(key, value);
+        globalThis.shifted = 0;
+        new globalThis.PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) globalThis.shifted += entry.value;
+        }).observe({ type: "layout-shift", buffered: true });
+    }, kept);
     await page.goto(`${base}/`, { waitUntil: "load" });
-    await page.locator(".otd-setup .ots-skel").waitFor();
-    await page.locator(".otd-setup:not(:has(.ots-skel)) .otd-privacy").waitFor();
-    await page.waitForTimeout(500);
+    if (waiting) {
+        await page.locator(".otd-setup .ots-skel").waitFor();
+        await page.locator(".otd-setup:not(:has(.ots-skel)) .otd-privacy").waitFor();
+    } else {
+        // No league: nothing waits but the line about ESPN, which arrives by itself.
+        await page.getByText("In an ESPN league?").waitFor({ state: "visible" });
+    }
+    await page.waitForTimeout(800);
     const shifted = await page.evaluate(() => globalThis.shifted);
     await context.close();
     return shifted;
@@ -327,8 +329,11 @@ try {
         ["1366 px", { viewport: { width: 1366, height: 768 } }],
         ["phone", PHONE],
     ]) {
-        const shifted = await shiftWithNothingToFollow(browser, base, settings);
+        const chosen = { "ontheclock.league.v1": league, ...KEY };
+        const shifted = await shiftWithNothingToFollow(browser, base, settings, chosen);
         check(shifted < 0.01, `${what}: no jump when no draft is listed (${shifted.toFixed(3)})`);
+        const bare = await shiftWithNothingToFollow(browser, base, settings, KEY, false);
+        check(bare < 0.01, `${what}: no jump on a key with no league (${bare.toFixed(3)})`);
     }
     // A phone: one column as before, with the same two lines gone.
     for (const name of ["before, no spot", "after, with the grade"]) {

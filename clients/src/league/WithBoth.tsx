@@ -6,6 +6,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact
 import type { LineupOut } from "../core/api.gen";
 import { Back } from "./Back";
 import { BOTH_LABEL, BothContext, hasBoth } from "./both";
+import { rivalGame } from "./both-games";
 import type { LeagueFetch, Platform } from "./load";
 import type { LiveRead } from "./keep-current";
 import { Loading } from "./Loading";
@@ -34,18 +35,22 @@ export interface WithBothProps {
 type Page = typeof import("./Versus");
 
 /** Where the page was scrolled to when `shown` began, put back when it ends, with focus on
- * the button that opened it. */
-function useSamePlace(shown: boolean, under: { readonly current: HTMLElement | null }): void {
-  const was = useRef({ shown, top: 0 });
+ * the button that opened it (`from`: the team of the score that did, "" for the card). */
+function useSamePlace(
+  shown: boolean,
+  from: string,
+  under: { readonly current: HTMLElement | null },
+): void {
+  const was = useRef({ shown, top: 0, from });
   // Read as the tab is hidden, before the shorter page can move it.
-  if (shown && !was.current.shown) was.current = { shown, top: globalThis.scrollY ?? 0 };
+  if (shown && !was.current.shown) was.current = { shown, top: globalThis.scrollY ?? 0, from };
   useLayoutEffect(() => {
     if (shown || !was.current.shown) return;
-    const { top } = was.current;
-    was.current = { shown, top: 0 };
+    const { top, from: opener } = was.current;
+    was.current = { shown, top: 0, from: "" };
     globalThis.scrollTo?.(0, top);
     under.current
-      ?.querySelector<HTMLElement>("[data-both-lineups]")
+      ?.querySelector<HTMLElement>(`[data-both-lineups="${opener}"]`)
       ?.focus({ preventScroll: true });
   }, [shown]);
 }
@@ -82,18 +87,29 @@ export function WithBoth(props: WithBothProps): JSX.Element {
   const under = useRef<HTMLDivElement>(null);
   const none = lineup !== null && !hasBoth(lineup);
   const wanted = both?.shown === true;
+  // Another team's game, while the league's scores still list it.
+  const team = lineup === null ? null : (rivalGame(lineup, both?.team ?? null)?.team ?? null);
+  const nothing = none && team === null;
   // Until the tab's answer is in, the tab itself says so (or why there is none).
-  const shown = wanted && lineup !== null && !none;
-  useSamePlace(shown, under);
+  const shown = wanted && lineup !== null && !nothing;
+  useSamePlace(shown, team ?? "", under);
   useEffect(() => {
-    if (wanted && none) both.gone(); // the opponent is gone since: nothing to show
-  }, [wanted, none]);
+    if (wanted && nothing) both.gone(); // the opponent is gone since: nothing to show
+  }, [wanted, nothing]);
   return (
     <>
       <div ref={under} class="otl-under" hidden={shown}>
         {children}
       </div>
-      {shown && <VersusLater {...props} lineup={lineup} onBack={both.close} />}
+      {shown && (
+        <VersusLater
+          {...props}
+          lineup={lineup}
+          team={team}
+          onStep={both.pick}
+          onBack={both.close}
+        />
+      )}
     </>
   );
 }
