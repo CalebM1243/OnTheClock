@@ -170,6 +170,62 @@ the 100 drafts got any pick odds while their team was more than one pick from it
 (four runs): about a third or more got none. That is what one processor holds; count it in
 when choosing how many people to let sign up.
 
+## What is on the volume
+
+The server's volume is 500 MB (issue #2170, 28 December 2026). `/healthz` showed 315 MB free on 25 December and 240 MB on
+28 December. Under 200 MB the owner is told; at 100 MB saving stops.
+
+`/healthz` (readers of the details) shows `diskUse`: MB on disk for each store that holds
+something, its limit, `other` for what no store claims, and the volume's own `volumeUsedMb`
+to compare the sum with (the file system's own records make up a little of the difference).
+It is counted every 10 minutes in the background. The list is `disk_stores.py`; a new file
+under `/data` needs an entry there.
+
+| Under `/data` | In `diskUse` | Limit, MB | At the limit | Can it be made again? |
+|---|---|---|---|---|
+| `accounts.sqlite3` | accounts | 20 | the owner is told | a person's |
+| `phone_alerts.sqlite3` | phoneAlerts | 20 | the owner is told | a person's |
+| `espn_leagues.sqlite3` | leagueCopies | 20 | the owner is told | a person's |
+| `imports.sqlite3` | sharedDrafts | 20 | the owner is told | a person's |
+| `notes.sqlite3` | notes | 10 | the owner is told | a person's |
+| `followed.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
+| `advice_record.sqlite3` | adviceRecord | 20 | the owner is told | a person's |
+| `problems.sqlite3`, `usage.sqlite3` | problems, usage | 10 each | the owner is told | a person's |
+| `espn-numbers/` | espnNumbers | 20 | its oldest copies go | only copy |
+| `captures/` | captures | 300 | saving stops | only copy |
+| `own_week/wednesday-*`, `own_week/preseason-ranks-*` | datedFiles | 20 | the owner is told | only copy |
+| `own_week/` (the rest) | weeklyFiles | 170 | the owner is told | public, fetched again |
+| `kept/` | keptSleeper | 40 | the owner is told | public, fetched again |
+| `earlier_assets/` | earlierScripts | 30 | the oldest go | made again |
+| `bundle/` | models | 120 | the owner is told | made again (from the PC) |
+| `rewind/` | rewind | 60 | the owner is told | only copy (the operator's packs) |
+| `adp_history.json`, `dynasty_values.json` | adpHistory, dynastyValues | 10 each | the owner is told | only copy |
+| salts and the exclusion list | secrets | 1 | the owner is told | only copy |
+| `outside.json`, `watched.json`, `lost+found/` | serverNotes, filesystem | 1 each | the owner is told | made again |
+| `*.damaged-*` | damaged | 10 | the owner is told | only copy |
+
+The limits add up to about 900 MB, more than the volume: they are what each store may reach
+on its own, not a plan for all at once. What the big ones are expected to hold together
+this season is about 150 (weekly files) + 30 (earlier scripts) + captures + models.
+"The owner is told" is a server alert when a store is 30% over its limit; nothing is
+removed for it.
+
+**Short of room.** With under 200 MB free the server removes what can be made again, until
+there is that much: earlier scripts older than 2 days, then kept Sleeper projections of
+older seasons. Never captures, ESPN's numbers, Wednesday's files or anything of a person's.
+The alert names the three largest stores.
+
+**Why it was filling.** Measured by building versions of the pages, not read from the
+server: every version's scripts were kept (about 2.5 MB on disk each, up to 60 MB, about
+72 MB on disk), and 14 versions sampled from 25 to 27 December already held 26 MB of
+different files. The limit is now 24 MB, about 30 MB on disk.
+
+**What else could go, if room is ever needed** (nothing does this on its own): the weekly
+files, about 150 MB, which only the stand-in for Sleeper's weekly numbers reads
+(`ONTHECLOCK_WEEKLY_SOURCE=sleeper` stops fetching them; then delete the folder's files
+other than `wednesday-*` and
+`preseason-ranks-*`). That gives up the stand-in.
+
 ## Busy times (issue #1108, measured 2026-12-24)
 
 Local server only, never production, no real Sleeper or ESPN: the server as on Railway

@@ -6,6 +6,7 @@
 import type { ComponentChildren, JSX } from "preact";
 
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 
 /** Green for a gain, red for a loss; the sign is always in the text too. */
 export type Tone = "up" | "down" | "flat" | "none";
@@ -39,11 +40,14 @@ export function TeamRow(props: {
   /** What stands on the right. */
   readonly right?: ComponentChildren;
   readonly size?: "s" | "m" | "l";
+  /** The disc opens the team's view; the row (an `ot-taps`) is its touch area. */
+  readonly opens?: boolean;
 }): JSX.Element {
+  const Disc = props.opens === true ? TeamTap : TeamDisc;
   return (
     <>
       {props.place !== undefined && <span class="otl-place">{props.place}</span>}{" "}
-      <TeamDisc team={props.team} name={props.name} mine={props.mine} size={props.size ?? "m"} />
+      <Disc team={props.team} name={props.name} mine={props.mine} size={props.size ?? "m"} />
       <span class="otl-team-words">
         <strong class="otl-team-name">{props.name}</strong> {props.children}
       </span>{" "}
