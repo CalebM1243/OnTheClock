@@ -1,17 +1,13 @@
 {
-  "account": 310,
-  "all+later": 21920,
-  "all": 62270,
-  "career+later": 3520,
-  "career": 330,
-  "corrections+later": 3520,
-  "corrections": 330,
-  "draft-class+later": 26850,
-  "draft-class": 59680,
-  "grade+later": 3470,
-  "how-long-out+later": 3470,
-  "leaders": 360,
-  "problem": 300,
-  "rankings+later": 3510,
-  "scouting": 350
+  "account+later": 3870,
+  "all+later": 28720,
+  "all": 64450,
+  "draft-class+later": 35350,
+  "draft-class": 60150,
+  "guide": 360,
+  "injuries+later": 3730,
+  "practice+later": 3720,
+  "sample+later": 3820,
+  "streamers+later": 3730,
+  "teams+later": 3730
 }
