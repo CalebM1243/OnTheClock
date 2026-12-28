@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 
 import type { Guillotine } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { askForWeek } from "./asked-week";
 import { placeText } from "./guillotine-week";
 
@@ -38,8 +39,12 @@ export function KnockedOut(props: {
           </h3>
           <ul class="otl-gone-teams">
             {league.teams.map((team) => (
-              <li key={team.teamId ?? team.name}>
-                <TeamDisc team={team.teamId ?? 1} name={team.name} />
+              <li key={team.teamId ?? team.name} class="ot-taps">
+                {team.teamId === null || team.teamId === undefined ? (
+                  <TeamDisc team={1} name={team.name} />
+                ) : (
+                  <TeamTap team={team.teamId} name={team.name} />
+                )}
                 {team.name}
               </li>
             ))}

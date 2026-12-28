@@ -477,6 +477,8 @@ class LiveAdvice:
     """The moves come from the helper with the lower floor (:data:`SMALL_MOVES_HELPER`)."""
     wednesday_forecast: bool = False
     """... and are valued with the Wednesday forecast."""
+    claim_place: int | None = None
+    """Your place in the claim order, 1 first, in a league without waiver money."""
     started: frozenset[str] = frozenset()
     """Whose game this week has started (the roster table marks them)."""
 

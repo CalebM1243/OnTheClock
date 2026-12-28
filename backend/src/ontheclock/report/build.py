@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Literal
 
@@ -455,13 +455,15 @@ def report_draft(
     adp: Mapping[str, float] | None = None,
     combining: CombineSettings | None = None,
     sim: SimSettings | None = None,
+    check: Callable[[], None] | None = None,
 ) -> DraftReport:
     """The report for the draft the engine holds (see the module description).
 
     ``adp``: each player's place on the platform's list for the league's format, by
     player key (no market view without it). The season is the league's own when the
     context has its :attr:`~DraftContext.season_settings`. Raises :class:`ReportUnavailableError`
-    for a draft that isn't over or has fewer than two teams with players.
+    for a draft that isn't over or has fewer than two teams with players. ``check``:
+    see :func:`~ontheclock.report.simulate.play_seasons`.
     """
     if not engine.is_complete():
         raise ReportUnavailableError("the draft is not over yet")
@@ -504,6 +506,7 @@ def report_draft(
         wire,
         settings,
         fmt=season,
+        check=check,
     )
     names = {key: one.baseline.name for key, one in everyone.items() if one.baseline.name}
     markets = _market(context, [state for state, _slot in board], names, adp or {})

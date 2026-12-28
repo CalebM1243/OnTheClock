@@ -1,7 +1,7 @@
 """``GET /api/v1/handcuffs``: every team's starting running back and backup.
 
-Public, counted against the per-client limit, answered from memory: nothing is read or
-worked out for a visitor. The same rows go into the page's HTML (:mod:`api.drawn`).
+Public, counted against the per-client limit, answered from memory: no visitor waits on a
+read. The same rows go into the page's HTML (:mod:`api.drawn`).
 """
 
 from __future__ import annotations
@@ -13,11 +13,13 @@ from typing import Final
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.api import stats
 from ontheclock.api.security import limit_client
 from ontheclock.domain.models import DomainModel
 from ontheclock.handcuffs.keeper import Keeper
 from ontheclock.handcuffs.page import filled
+from ontheclock.sessions.espn_players import SleeperPlayerList
 
 CACHE: Final = "public, max-age=3600"
 
@@ -32,6 +34,10 @@ class HandcuffTeam(DomainModel):
     backup: str
     starter_id: str | None = None
     backup_id: str | None = None
+    starter_sleeper_id: str | None = None
+    """Sleeper's id for him, to find him in a Sleeper league's rosters; only the API's
+    answer has it, and only while Sleeper's player list is held."""
+    backup_sleeper_id: str | None = None
 
 
 class Handcuffs(DomainModel):
@@ -50,6 +56,28 @@ def listed(keeper: Keeper) -> Handcuffs:
     )
 
 
+def _sleeper_id(site_id: str | None, index: SleeperIndex) -> str | None:
+    """Sleeper's id for an ``espn:<number>`` of the depth chart."""
+    number = (site_id or "").removeprefix("espn:")
+    player = index.by_espn_id(int(number)) if number.isdecimal() else None
+    return None if player is None else player.player_id
+
+
+def with_sleeper_ids(found: Handcuffs, index: SleeperIndex | None) -> Handcuffs:
+    if index is None:
+        return found
+    teams = tuple(
+        team.model_copy(
+            update={
+                "starter_sleeper_id": _sleeper_id(team.starter_id, index),
+                "backup_sleeper_id": _sleeper_id(team.backup_id, index),
+            }
+        )
+        for team in found.teams
+    )
+    return found.model_copy(update={"teams": teams})
+
+
 def add_public_routes(app: FastAPI, kept_dir: Path | None) -> None:
     """The routes of the public pages' data: the stats pages' and this one's, with the
     keeper that reads this one's list."""
@@ -62,7 +90,12 @@ def page_fill(keeper: Keeper) -> dict[str, Callable[[str], str]]:
     """What the running server adds to the built page (:class:`api.drawn.DrawnFiles`)."""
 
     def fill(html: str) -> str:
-        return filled(html, listed(keeper).model_dump(mode="json", by_alias=True))
+        # The public page is the same for everyone: no Sleeper ids in it.
+        added = {"starter_sleeper_id", "backup_sleeper_id"}
+        listing = listed(keeper).model_dump(
+            mode="json", by_alias=True, exclude={"teams": {"__all__": added}}
+        )
+        return filled(html, listing)
 
     return {"handcuffs/index.html": fill}
 
@@ -70,7 +103,9 @@ def page_fill(keeper: Keeper) -> dict[str, Callable[[str], str]]:
 @router.get("/handcuffs", response_model=Handcuffs, dependencies=[Depends(limit_client)])
 async def handcuffs(request: Request, response: Response) -> Handcuffs:
     """The list as last read."""
-    found = listed(request.app.state.handcuffs)
+    players: SleeperPlayerList | None = getattr(request.app.state, "sleeper_players", None)
+    index = None if players is None else players.index_now()
+    found = with_sleeper_ids(listed(request.app.state.handcuffs), index)
     # An empty answer is only the minutes before the first read: not one to keep.
     response.headers["Cache-Control"] = CACHE if found.teams else "no-store"
     return found

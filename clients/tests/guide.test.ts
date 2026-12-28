@@ -11,11 +11,12 @@ import { describe, expect, it } from "vitest";
 
 import { MAIN_TABS, TABS } from "../src/league/tabs";
 import { ALL_PAGES } from "../src/ui/SiteNav";
+import { pageList, withPageList } from "../scripts/guide-pages-plugin.mjs";
 
 const GUIDE = resolve("src/dashboard/guide/index.html");
 
 function guide(): Document {
-  return new DOMParser().parseFromString(readFileSync(GUIDE, "utf8"), "text/html");
+  return new DOMParser().parseFromString(withPageList(readFileSync(GUIDE, "utf8")), "text/html");
 }
 
 /** The guide's words, with the line breaks and indents of the source folded away. */
@@ -66,6 +67,7 @@ describe("the user guide", () => {
     "alerts",
     "trust",
     "trouble",
+    "pages",
     "your-data",
   ])("keeps the address #%s", (id) => {
     expect(guide().getElementById(id)).not.toBeNull();
@@ -76,8 +78,19 @@ describe("the user guide", () => {
     expect(ids).toEqual(["start", "words"]);
   });
 
-  it("stays short: at most 2,800 words, what is folded away included", () => {
-    expect(text(guide()).trim().split(" ").length).toBeLessThanOrEqual(2800);
+  // The list of all pages is written by the build from each page's own help, so it isn't
+  // counted: the guide's own words don't grow with a new page.
+  it("stays short: at most 2,400 words, what is folded away included", () => {
+    const own = new DOMParser().parseFromString(readFileSync(GUIDE, "utf8"), "text/html");
+    expect(text(own).trim().split(" ").length).toBeLessThanOrEqual(2400);
+  });
+
+  it("ends with every page and what it answers", () => {
+    const list = pageList();
+    expect(list.match(/<li>/g)?.length).toBeGreaterThan(30);
+    expect(guide().querySelector("#pages")?.textContent).toContain(
+      "Each team's chance of the playoffs and the title.",
+    );
   });
 
   it("gives every topic a tile at the top and a way back to the tiles", () => {
@@ -105,6 +118,8 @@ describe("the user guide", () => {
  * the source file that draws it. Rename a button and this fails until the guide follows. */
 const SCREEN_WORDS: ReadonlyArray<readonly [string, string]> = [
   ["See both lineups", "src/league/MatchupCard.tsx"],
+  ["Players you follow", "src/league/Followed.tsx"],
+  ["Lately", "src/league/Lately.tsx"],
   ["Find a trade", "src/league/TradeSend.tsx"],
   ["Sign out everywhere else", "src/account/AccountApp.tsx"],
   ["Turn on alerts", "src/league/PhoneAlerts.tsx"],

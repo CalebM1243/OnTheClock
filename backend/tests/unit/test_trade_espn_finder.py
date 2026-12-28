@@ -373,6 +373,20 @@ def test_ideas_for_the_real_league_come_quickly(sleeper: FakeSleeperAPI) -> None
         assert again.json() == body
 
 
+def test_a_position_and_players_to_keep_narrow_the_ideas(sleeper: FakeSleeperAPI) -> None:
+    snapshot = _snapshot()
+    with _api() as api:
+        usual = _ask(api, snapshot).json()["ideas"]
+        kept = [p["playerId"] for p in usual[0]["gives"]]
+        route = f"{ROUTE}/trade-ideas"
+        body = api.post(route, json={"team": "4", "wants": "RB", "keep": kept}).json()
+        for idea in body["ideas"]:
+            assert "RB" in {p["position"] for p in idea["gets"]}
+            assert not set(kept) & {p["playerId"] for p in idea["gives"]}
+        assert api.post(route, json={"team": "4", "wants": "K"}).status_code == 422
+        assert api.post(route, json={"team": "4", "keep": ["1"] * 6}).status_code == 422
+
+
 def test_the_leagues_scoring_reaches_the_form_estimate(
     sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
