@@ -14,6 +14,7 @@ import {
   allBody,
   ARRIVED,
   blockedText,
+  droppedWords,
   FAILED,
   loadAlerts,
   LOST,
@@ -60,7 +61,10 @@ export interface PhoneAlertsProps {
   readonly username: string | null;
 }
 
-type State =
+type State = {
+  /** When a push service dropped one of the account's phones (epoch seconds). */
+  readonly droppedAt?: number;
+} & (
   | { readonly kind: "loading" }
   /** Nothing to show: signed out (the tab asks for the key). */
   | { readonly kind: "hidden" }
@@ -86,7 +90,8 @@ type State =
       readonly othersOn: boolean;
       /** Saved on the server, but the step that chooses a league isn't done (or unread). */
       readonly almost: boolean;
-    };
+    }
+);
 
 export const ESPN_NOTE =
   "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
@@ -100,11 +105,22 @@ export const ALMOST = "Almost done: this phone is on, but no league is chosen ye
 export const NO_LEAGUE = "This phone can get alerts, but no league is chosen, so none will come.";
 
 async function find(props: PhoneAlertsProps): Promise<State> {
-  const { serverUrl, fetch, token, browser } = props;
+  const { serverUrl, fetch, token } = props;
   const answer = await loadAlerts(fetch, serverUrl, token);
   if (answer.kind === "problem") return { kind: "check-failed" };
   if (answer.kind !== "ok") return { kind: "hidden" };
-  const { available, reason, publicKey } = answer.status;
+  const { droppedAt } = answer.status;
+  const found = await thisPhone(props, answer.status);
+  return droppedAt === undefined ? found : { ...found, droppedAt };
+}
+
+/** Where this phone stands, by the server's status and the browser. */
+async function thisPhone(
+  props: PhoneAlertsProps,
+  status: Extract<Status, { kind: "ok" }>["status"],
+): Promise<State> {
+  const { serverUrl, fetch, token, browser } = props;
+  const { available, reason, publicKey } = status;
   if (!available || publicKey === null) {
     return { kind: "unavailable", reason: reason ?? "Phone alerts are not set up." };
   }
@@ -116,7 +132,7 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   const kept = await phoneKept(fetch, serverUrl, token, device);
   if (typeof kept !== "boolean") return { kind: "unsure", reason: kept.why };
   if (!kept) return { kind: "off", publicKey, renew: true };
-  return onState(props, device, answer.status);
+  return onState(props, device, status);
 }
 
 function onState(
@@ -538,6 +554,7 @@ function CardBody(props: {
           </button>
         </>
       )}
+      {state.droppedAt !== undefined && <p role="status">{droppedWords(state.droppedAt)}</p>}
       {state.kind === "unavailable" && <p class="otl-note">{state.reason}</p>}
       {state.kind === "install" && (
         <InstallSteps
@@ -577,8 +594,10 @@ function useFolded(state: State): boolean {
   return short && found.current === true;
 }
 
+// A dropped phone keeps the card open: a closed one would hide the only word of it.
 const isSet = (state: State): boolean =>
   state.kind === "on" &&
+  state.droppedAt === undefined &&
   !state.almost &&
   (state.watching || state.all === true || state.more || state.othersOn);
 
