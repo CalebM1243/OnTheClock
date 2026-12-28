@@ -1685,7 +1685,7 @@ export const BLOCK_GRACE_MS = 5_000;
 
 /** The player on the block as an option of the sheet: the listed one, or the row the
  * server sent for him when he ranks past the list (none from an older server). */
-function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
+export function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
   const key = `sleeper:${playerId}`;
   const is = (o: AuctionOption) => o.playerId === key || o.playerId === playerId;
   const sent = sheet.onBlock ?? null;
@@ -1836,7 +1836,7 @@ function onSheet(
 
 /** The block the draft page last told, while it can still be true: not past its end
  * (with some grace) and not a player the board has since sold. */
-function liveBlock(
+export function liveBlock(
   news: BlockNews | null,
   snapshot: DraftSnapshot,
   sleeperNow: number,
