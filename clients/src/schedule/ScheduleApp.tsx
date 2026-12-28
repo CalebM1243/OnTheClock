@@ -149,6 +149,7 @@ export function ScheduleApp(props: ScheduleAppProps): JSX.Element {
       >
         <PageHeader
           page="schedule"
+          back
           heading="Schedule"
           line="Every club's opponents, byes and weeks 15 to 17."
         />

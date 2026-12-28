@@ -47,6 +47,7 @@ export function CorrectionsApp(props: CorrectionsAppProps): JSX.Element {
         <PicturesFrom platform="sleeper">
           <PageHeader
             page="corrections"
+            back
             heading="Score corrections"
             line="What the NFL changed after a week was over."
           />

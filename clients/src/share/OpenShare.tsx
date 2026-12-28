@@ -15,6 +15,8 @@ export function ShareButton<P>(props: {
   readonly load: () => Promise<FunctionComponent<P & Sheet>>;
   readonly sheet: P;
   readonly label?: string;
+  /** Only the share picture's mark, where a row has no room for the word. */
+  readonly iconOnly?: boolean;
 }): JSX.Element {
   const [open, setOpen] = useState<FunctionComponent<P & Sheet> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -36,9 +38,15 @@ export function ShareButton<P>(props: {
   const Open = open;
   return (
     <>
-      <button ref={button} type="button" class="ot-btn ots-cardshare-open" onClick={press}>
+      <button
+        ref={button}
+        type="button"
+        class="ot-btn ots-cardshare-open"
+        aria-label={props.iconOnly ? (props.label ?? "Share") : undefined}
+        onClick={press}
+      >
         <Icon name="share" />
-        {props.label ?? "Share"}
+        {!props.iconOnly && (props.label ?? "Share")}
       </button>
       {failed && (
         <p class="otd-problem" role="alert">
