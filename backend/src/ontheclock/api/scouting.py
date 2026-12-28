@@ -132,6 +132,9 @@ RAN_OUT = (
 )
 
 
+FIRSTS_GONE = "Open your league's page on ESPN with the extension to see whom each team took first."
+
+
 def get_report_store_of(app: FastAPI) -> ReportStore:
     store: ReportStore | None = getattr(app.state, "espn_scouting", None)
     if store is None:
@@ -292,7 +295,12 @@ async def _likely(
 
 def _saved_copy(report: ScoutingReport, styles: TeamStyles | None) -> bytes:
     """The report as saved for after a restart, with the teams' starting styles."""
-    out = report.model_dump(mode="json", by_alias=True)
+    # Never the players anyone took: only the privacy page's team names and habits.
+    out = report.model_dump(
+        mode="json",
+        by_alias=True,
+        exclude={"leaguemates": {"__all__": {"past_firsts"}}},
+    )
     if styles is not None:
         out["styles"] = styles.saved()
     return json.dumps(out, separators=(",", ":")).encode()
@@ -302,6 +310,8 @@ async def restore_scouting(app: FastAPI, caller: str, copy: Copy, age: float) ->
     saved = json.loads(copy.payload)
     styles = TeamStyles.read(saved.pop("styles", None)) if isinstance(saved, dict) else None
     report = ScoutingReport.model_validate(saved)
+    if any(mate.seasons for mate in report.leaguemates) and FIRSTS_GONE not in report.notes:
+        report = report.model_copy(update={"notes": (*report.notes, FIRSTS_GONE)})
     keep = UNDRAFTED_SECONDS if copy.kind is Kind.SCOUTING_PRE else WEEK_SECONDS
     return lambda: get_report_store_of(app).put(
         caller, copy.league_id, report, age=age, keep=keep, styles=styles

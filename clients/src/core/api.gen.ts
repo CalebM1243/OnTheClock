@@ -964,6 +964,16 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+export interface FirstPick {
+  readonly name: string;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly position: Position | null;
+  readonly price: number | null;
+  readonly round: number;
+  readonly season: string;
+}
+
 /**
  * Your first rounds, played out many times (:mod:`ontheclock.practice.many`).
  */
@@ -1473,6 +1483,7 @@ export interface LeaguemateReport {
   readonly habits: readonly ShownHabit[];
   readonly managerId: string;
   readonly noPattern: readonly string[];
+  readonly pastFirsts: readonly FirstPick[];
   readonly seasons: number;
   readonly teamName: string;
   readonly teamSlot: number | null;

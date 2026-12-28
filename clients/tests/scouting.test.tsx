@@ -423,6 +423,7 @@ describe("ESPN leagues", () => {
       seasons: 0,
       habits: [],
       noPattern: [],
+      pastFirsts: [],
       earlyPicks: [],
     })),
     ...more,
@@ -490,6 +491,7 @@ describe("ESPN leagues", () => {
       confidenceText: "No past drafts in this league",
       habits: [],
       noPattern: [],
+      pastFirsts: [],
       earlyPicks: [i + 1, 2 * teams - i].map((pickNo, k) => ({
         ...REPORT.leaguemates[i % 12]!.earlyPicks[k]!,
         pickNo,
