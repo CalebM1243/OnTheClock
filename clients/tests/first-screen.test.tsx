@@ -46,6 +46,7 @@ const WITHOUT = [
   "try",
   "hindsight",
   "sunday",
+  "host",
 ];
 
 describe("the first screens", () => {
@@ -121,7 +122,7 @@ describe("the title's small cut of the headline font", () => {
     const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
     expect(missing).toEqual([]);
     expect(
-      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v2.woff2")).size,
+      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v3.woff2")).size,
     ).toBeLessThan(4000);
   });
 });
