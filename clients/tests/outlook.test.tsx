@@ -85,10 +85,12 @@ describe("the page", () => {
     show(week([game()]));
     await screen.findByText("MIA at BUF");
     expect(screen.getByText(/Rain, 2\.4 mm/)).toBeTruthy();
+    expect(document.querySelectorAll(".oto-games h3 .ont-logo")).toHaveLength(2);
     expect(document.body.textContent).toContain("Expected points: MIA 20.5, BUF 23.5");
     expect(document.body.textContent).not.toMatch(/odds|bet/i);
     fireEvent.click(screen.getByRole("button", { name: "Most expected points" }));
     expect(screen.getByRole("list", { name: "" }).textContent).toContain("BUF vs MIA23.5");
+    expect(document.querySelectorAll(".oto-clubs .ont-logo")).toHaveLength(2);
   });
 
   it("says when the season is over", async () => {
