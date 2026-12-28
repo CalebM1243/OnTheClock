@@ -104,6 +104,8 @@ _YARDS = {
     "pr_yd": ("Special teams", "Punt return yards", "return yard"),
     "def_kr_yd": ("Defense", "Kick return yards", "return yard"),
     "def_pr_yd": ("Defense", "Punt return yards", "return yard"),
+    "fg_ret_yd": ("Defense", "Missed field goal return yards", "return yard"),
+    "blk_kick_ret_yd": ("Defense", "Blocked kick return yards", "return yard"),
     "idp_int_ret_yd": ("Defenders", "Interception return yards", "return yard"),
     "idp_fum_ret_yd": ("Defenders", "Fumble return yards", "return yard"),
     "idp_sack_yd": ("Defenders", "Sack yards", "sack yard"),
@@ -172,6 +174,8 @@ _EACH: dict[str, dict[str, str]] = {
         "fgmiss_30_39": "Missed field goal, 30 to 39 yards",
         "fgmiss_40_49": "Missed field goal, 40 to 49 yards",
         "fgmiss_50p": "Missed field goal, 50 yards or more",
+        "fgmiss_50_59": "Missed field goal, 50 to 59 yards",
+        "fgmiss_60p": "Missed field goal, 60 yards or more",
     },
     "Defense": {
         "sack": "Sack",
@@ -192,6 +196,12 @@ _EACH: dict[str, dict[str, str]] = {
         "def_4_and_stop": "Fourth down stop",
         "pts_allow": "Point allowed",
         "yds_allow": "Yard allowed",
+        "def_kr_td": "Kick return touchdown",
+        "def_pr_td": "Punt return touchdown",
+        "tkl_solo": "Solo tackle",
+        "tkl_ast": "Assisted tackle",
+        "def_st_tkl_solo": "Tackle on a return",
+        "def_forced_punts": "Forced punt",
     },
     "Bonuses": {
         "bonus_pass_yd_300": "300 to 399 passing yards",
@@ -217,12 +227,16 @@ _EACH: dict[str, dict[str, str]] = {
         "rec_td_40p": "Receiving touchdown of 40 yards or more, extra",
         "rec_td_50p": "Receiving touchdown of 50 yards or more, extra",
         "rec_40p": "Catch of 40 yards or more, extra",
+        "bonus_def_int_td_50p": "Interception return touchdown of 50 yards or more, extra",
+        "bonus_def_fum_td_50p": "Fumble return touchdown of 50 yards or more, extra",
     },
     "Special teams": {
         "st_td": "Return touchdown by a player",
         "st_ff": "Forced fumble on a return",
         "st_fum_rec": "Fumble recovery on a return",
         "st_tkl_solo": "Tackle on a return",
+        "kr_td": "Kick return touchdown",
+        "pr_td": "Punt return touchdown",
     },
     "Defenders": {
         "idp_tkl": "Tackle",
@@ -238,6 +252,9 @@ _EACH: dict[str, dict[str, str]] = {
         "idp_pass_def": "Pass broken up",
         "idp_blk_kick": "Blocked kick",
         "idp_qb_hit": "Quarterback hit",
+        "idp_pass_def_3p": "3 passes broken up or more, extra",
+        "bonus_sack_2p": "2 sacks or more in a game, extra",
+        "bonus_tkl_10p": "10 tackles or more in a game, extra",
     },
 }
 GROUP_ORDER = (
