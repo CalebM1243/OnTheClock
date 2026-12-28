@@ -1,7 +1,11 @@
 {
-  "guide+later": 50,
-  "league+later": 1610,
-  "league": 40,
-  "privacy+later": 50,
-  "terms+later": 50
+  "account+later": 90,
+  "board+later": 70,
+  "league+later": 2900,
+  "new": 90,
+  "practice+later": 80,
+  "practice": 70,
+  "roles+later": 50,
+  "scoring+later": 60,
+  "scouting": 60
 }
