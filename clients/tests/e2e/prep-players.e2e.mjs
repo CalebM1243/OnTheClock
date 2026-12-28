@@ -42,6 +42,7 @@ const boardPlayer = (n) => ({
     label: null,
     adpChange: null,
     injury: null,
+    bye: 5 + (n % 10),
 });
 const BOARD = {
     season: "2027",
@@ -104,6 +105,20 @@ const PAGES = [
                     .filter((heights) => heights.length > 1),
             );
             check(uneven.length === 0, `tier list: rows of one height ${JSON.stringify(uneven)}`);
+            // A bye (#2105) never adds a line to a row.
+            const grown = await page.evaluate(() => {
+                const heights = () =>
+                    [...document.querySelectorAll(".otb-row")].map((row) =>
+                        Math.round(row.getBoundingClientRect().height),
+                    );
+                const shown = heights();
+                const byes = [...document.querySelectorAll(".otb-bye")];
+                for (const bye of byes) bye.style.display = "none";
+                const without = heights();
+                for (const bye of byes) bye.style.display = "";
+                return shown.filter((height, at) => height > without[at]).length;
+            });
+            check(grown === 0, `tier list: ${grown} rows grow for the bye`);
         },
         // Before the season the view also places him among his position (#1967).
         async inside(sheet, problems) {

@@ -1590,6 +1590,17 @@
       ],
       "title": "Adpgap"
      },
+     "bye": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bye"
+     },
      "injury": {
       "anyOf": [
        {

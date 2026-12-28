@@ -89,6 +89,7 @@ const boardPlayer = (over: Partial<BoardPlayer>): BoardPlayer => ({
   adpChange: 3,
   adpGap: null,
   injury: null,
+  bye: null,
   label: null,
   name: "Ann Runner",
   overallTier: 2,
