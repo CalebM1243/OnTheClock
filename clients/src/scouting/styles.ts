@@ -19,7 +19,8 @@ summary.osc-row .osc-slot { margin-left: -10px; }
 .osc-who { flex: 1; min-width: 0; }
 .ots-card .osc-who h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); letter-spacing: 0; overflow-wrap: anywhere; }
 .osc-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); margin-top: 2px; font-size: var(--ot-text-xs); color: var(--ot-muted); }
-.osc-top { flex: none; display: flex; align-items: center; gap: var(--ot-space-2); } .osc-top b { min-width: 36px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.osc-mate { position: relative; } .osc-mate:has(> .osc-top) .osc-row { padding-right: 92px; }
+.osc-top { position: absolute; top: 0; right: 0; height: 56px; display: flex; align-items: center; gap: var(--ot-space-2); pointer-events: none; } .osc-top .ot-tap { pointer-events: auto; } .osc-top b { min-width: 36px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .osc-open { display: flex; flex-direction: column; gap: var(--ot-space-3); padding: var(--ot-space-1) 0 var(--ot-space-4); }
 .osc-dots { display: inline-flex; gap: 3px; }
 @media (max-width: 640px) { .osc-dots { display: none; } }

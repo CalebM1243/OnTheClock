@@ -493,6 +493,7 @@ function Mate(props: RowProps & { readonly teams: number }): JSX.Element {
         <div class="osc-row">
           <RowTop {...props} title={title} />
         </div>
+        <Likeliest {...props} />
       </article>
     );
   }
@@ -507,6 +508,7 @@ function Mate(props: RowProps & { readonly teams: number }): JSX.Element {
           {mate.earlyPicks.length > 0 && <Early mate={mate} teams={props.teams} />}
         </div>
       </details>
+      <Likeliest {...props} />
     </article>
   );
 }
@@ -538,14 +540,30 @@ function RowTop(props: RowProps & { readonly title: string }): JSX.Element {
         )}
         {props.short && <Confidence mate={mate} />}
       </span>
-      {first !== undefined && (
-        <span class="osc-top" title={likelyText(first)}>
-          <PlayerPic source="sleeper" player={{ ...first, team: first.nflTeam }} size="s" />
-          {past && <span class="ot-sr">{first.name} </span>}
-          <b>{shareText(first.probability)}</b>
-        </span>
-      )}
     </>
+  );
+}
+
+/** The likeliest first pick, at the row's end. Beside the summary and not inside it: his
+ * picture is a button of its own. */
+function Likeliest(props: {
+  readonly mate: LeaguemateReport;
+  readonly teams: number;
+  readonly past: boolean;
+}): JSX.Element | null {
+  const early = props.mate.earlyPicks.find((pick) => pick.likely.length > 0);
+  const first = early?.likely[0];
+  if (early === undefined || first === undefined) return null;
+  return (
+    <span class="osc-top" title={likelyText(first)}>
+      <Tap
+        alone
+        player={tapped(first, pickLabel(early, props.teams))}
+        pic={<PlayerPic source="sleeper" player={{ ...first, team: first.nflTeam }} size="s" />}
+      />
+      {props.past && <span class="ot-sr">{first.name} </span>}
+      <b>{shareText(first.probability)}</b>
+    </span>
   );
 }
 
