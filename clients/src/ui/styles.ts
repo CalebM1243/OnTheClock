@@ -325,6 +325,8 @@ export const PANEL_CSS = `
 .otc-dynasty-title { font-size: calc(15 * var(--otc-u)); font-weight: 600; color: var(--soft); }
 .otc-dynasty-note { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-dynasty-line { display: block; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-limit-note { display: block; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+[role="cell"] > .otc-player .otc-limit-note { white-space: normal; }
 .otc-fill[data-lead="true"] { padding-block: 16px; box-shadow: inset 4px 0 0 var(--accent-mark), var(--card-shadow, 0 0 0 0 transparent); }
 .otc-fill[data-lead="true"] .otc-dynasty-title { font-size: calc(19 * var(--otc-u)); color: var(--text); }
 .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 52px; }

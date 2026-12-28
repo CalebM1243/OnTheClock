@@ -547,6 +547,7 @@ export interface DraftContext {
   readonly leagueName: string | null;
   readonly managers: readonly Manager[];
   readonly platform: Platform;
+  readonly positionLimits?: Readonly<Partial<Record<Position, number>>>;
   readonly roster: RosterRequirements;
   readonly scoring: ScoringSettings;
   readonly season: string;
@@ -961,6 +962,24 @@ export interface FeedStarted {
 
 export interface FeedTaken {
   readonly taken: boolean;
+}
+
+/**
+ * Your first rounds, played out many times (:mod:`ontheclock.practice.many`).
+ */
+export interface FirstRoundsOut {
+  readonly done: number;
+  readonly leftOut: readonly string[];
+  readonly message: string | null;
+  readonly playedAt: string | null;
+  readonly rounds: number;
+  readonly runs: readonly FirstRoundsRun[];
+  readonly state: "working" | "done" | "failed";
+  readonly total: number;
+}
+
+export interface FirstRoundsRun {
+  readonly picks: readonly TookOut[];
 }
 
 export interface FixtureOut {
@@ -2321,6 +2340,17 @@ export interface PowerTeamOut {
   readonly team: number;
 }
 
+/**
+ * A kept player a practice draft of the league would start with.
+ */
+export interface PracticeKept {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly position: string | null;
+  readonly round: number | null;
+  readonly teamId: string;
+}
+
 export interface PracticePlayer {
   readonly adp: number;
   readonly name: string;
@@ -2362,6 +2392,7 @@ export interface PracticeTeam {
 
 export interface PracticeTeams {
   readonly defenders: number;
+  readonly kept: readonly PracticeKept[];
   readonly teams: readonly PracticeTeam[];
 }
 
@@ -2468,6 +2499,7 @@ export interface RecapOut {
 
 export interface RecentPickOut {
   readonly isYou: boolean;
+  readonly kept: boolean;
   readonly name: string;
   readonly nflTeam: string | null;
   readonly pickNo: number;
@@ -2912,8 +2944,11 @@ export interface ServedReport {
 
 export interface SessionOut {
   readonly createdAt: string;
+  readonly current: boolean;
   readonly expiresAt: string;
+  readonly id: number;
   readonly kind: string;
+  readonly lastUsedAt: string;
 }
 
 export interface SharedIn {
@@ -3350,6 +3385,15 @@ export interface TeamStrengthOut {
   readonly team: number;
 }
 
+export interface TookOut {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly round: number;
+}
+
 export interface TradeAnalysisOut {
   readonly byesKnown: boolean;
   readonly confidence: ConfidenceOut;
@@ -3409,7 +3453,9 @@ export interface TradeIdeasOut {
 export interface TradeIdeasRequest {
   readonly get: string | null;
   readonly give: string | null;
+  readonly keep: readonly string[];
   readonly team: string;
+  readonly wants: "QB" | "RB" | "WR" | "TE" | null;
 }
 
 export interface TradeLeagueOut {

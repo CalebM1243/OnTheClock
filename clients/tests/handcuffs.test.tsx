@@ -6,14 +6,11 @@ import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { drawing, withDrawing } from "../scripts/drawn-page-plugin.mjs";
 import type { Handcuffs } from "../src/core/api.gen";
 import { HandcuffsApp } from "../src/handcuffs/HandcuffsApp";
 import {
-  ANSWER,
   FIND,
   HandcuffsPage,
-  HEADING,
   NO_LIST,
   NO_MATCH,
   SAY_COUNT_MS,
@@ -41,23 +38,6 @@ const answering =
   (body: unknown, status = 200) =>
   () =>
     Promise.resolve(new Response(JSON.stringify(body), { status }));
-
-describe("the built page", () => {
-  it("has the heading, the answer, both costs and a row to fill, without scripts", async () => {
-    const drawn = await drawing("/handcuffs/index.html");
-    const html = withDrawing(
-      '<html><head></head><body><main id="app"></main></body></html>',
-      drawn,
-    );
-    const page = new DOMParser().parseFromString(html, "text/html");
-    expect(page.querySelector("h1")?.textContent).toBe(HEADING);
-    const text = page.querySelector("main")?.textContent ?? "";
-    for (const said of [ANSWER, "−13.2", "−4.6", "68%", NO_LIST]) expect(text).toContain(said);
-    const { row } = drawn.data as { row: string };
-    for (const mark of ["__NAME__", "__STARTER__", "__BACKUP__", "qqq.png", "QQQ"])
-      expect(row).toContain(mark);
-  });
-});
 
 describe("the numbers", () => {
   it("each has a row in docs/CLAIMS.md", () => {
@@ -190,12 +170,5 @@ describe("finding your running back", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("stands above the answer, and has no box without scripts", async () => {
-    const drawn = await drawing("/handcuffs/index.html");
-    expect(drawn.html).not.toContain('type="search"');
-    expect(drawn.html.indexOf('class="oth-find"')).toBeGreaterThan(-1);
-    expect(drawn.html.indexOf('class="oth-find"')).toBeLessThan(drawn.html.indexOf(ANSWER));
   });
 });

@@ -1,0 +1,138 @@
+/** The picks on the page before a draft (#2340). Every league and player is made up. */
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { BoardOut, BoardPlayer } from "../src/core/api.gen";
+import { AroundPickCard } from "../src/league/AroundPick";
+import { justBefore, myPicks, type DraftDay } from "../src/league/draft-day";
+import type { LeagueFetch } from "../src/league/load";
+import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
+
+afterEach(cleanup);
+
+const player = (n: number): BoardPlayer => ({
+  adp: n,
+  adpChange: null,
+  adpGap: null,
+  injury: null,
+  label: null,
+  name: `Player ${String(n)}`,
+  overallTier: 1,
+  playerId: String(1000 + n),
+  points: 200,
+  position: "RB",
+  positionTier: 1,
+  team: "DAL",
+  value: 200 - n,
+  valueRank: n,
+});
+
+const BOARD = {
+  adpDays: 1,
+  historyDays: 3,
+  players: Array.from({ length: 120 }, (_, i) => player(i + 1)),
+  replacement: {},
+  season: "2027",
+  teams: 12,
+  ppr: 1,
+} as unknown as BoardOut;
+
+const day = (more: Partial<LeagueSetup> = {}, picks?: readonly number[]): DraftDay => ({
+  setup: { ...DEFAULT_SETUP, teams: 12, slot: 4, ...more },
+  facts: { dateMs: null, readAt: 0, drafted: false },
+  ...(picks === undefined ? {} : { myPicks: picks }),
+});
+
+const numbers = (d: DraftDay): number[] => myPicks(d).map((p) => p.pick);
+
+describe("the person's picks", () => {
+  it.each([
+    [12, 1, [1, 24, 25, 48, 49, 72, 73, 96]],
+    [12, 4, [4, 21, 28, 45, 52, 69, 76, 93]],
+    [12, 12, [12, 13, 36, 37, 60, 61, 84, 85]],
+    [10, 4, [4, 17, 24, 37, 44, 57, 64, 77]],
+    [14, 4, [4, 25, 32, 53, 60, 81, 88, 109]],
+  ])("in a snake of %i from spot %i", (teams, slot, picks) => {
+    expect(numbers(day({ teams, slot }))).toEqual(picks);
+  });
+
+  it("in a draft that runs the same way every round", () => {
+    expect(numbers(day({ linear: true })).slice(0, 3)).toEqual([4, 16, 28]);
+  });
+
+  it("counts by the league's own size", () => {
+    expect(numbers(day({ teams: 14, leagueTeams: 18, slot: 1 }))[1]).toBe(36);
+  });
+
+  it("takes Sleeper's numbers, traded ones and all", () => {
+    expect(myPicks(day({}, [4, 9, 28, 200]))).toEqual([
+      { pick: 4, round: 1 },
+      { pick: 9, round: 1 },
+      { pick: 28, round: 3 },
+    ]);
+  });
+
+  it("has none without an order, in an auction or a rookie draft", () => {
+    expect(numbers(day({ slot: 0 }))).toEqual([]);
+    expect(numbers(day({ auction: true }))).toEqual([]);
+    expect(numbers(day({ rookie: { id: "1", rounds: 3, picks: [4] } }))).toEqual([]);
+  });
+
+  it("lists the last three probably gone", () => {
+    expect(justBefore(BOARD, 21).map((p) => p.adp)).toEqual([17, 18, 19]);
+    expect(justBefore(BOARD, 1)).toEqual([]);
+  });
+});
+
+const fetching =
+  (notes: unknown = []): LeagueFetch =>
+  (url) =>
+    Promise.resolve({
+      status: 200,
+      json: () => Promise.resolve(url.includes("/notes") ? notes : BOARD),
+    });
+
+const draw = (d: DraftDay, notes?: unknown) =>
+  render(<AroundPickCard day={d} fetch={fetching(notes)} serverUrl="https://x.test" token="k" />);
+
+describe("the card", () => {
+  it("has a tab for each pick, moved by keys, with the open one alone shown", async () => {
+    draw(day());
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toContain("2nd: 21");
+    expect(tabs).toHaveLength(8);
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(8);
+    fireEvent.keyDown(screen.getByRole("tablist"), { key: "ArrowRight" });
+    expect(tabs[1]?.getAttribute("aria-selected")).toBe("true");
+    const open = document.querySelector("[role=tabpanel]:not([data-off])") as HTMLElement;
+    expect(within(open).getByText("Player 20")).toBeTruthy();
+    expect(within(open).getByText("Probably gone just before")).toBeTruthy();
+  });
+
+  it("marks the players marked on the Board", async () => {
+    draw(day(), [{ playerId: "1005", tag: "target", note: "" }]);
+    expect((await screen.findAllByText("Target")).length).toBeGreaterThan(0);
+  });
+
+  it("says what the numbers leave out", async () => {
+    draw(day({ formatName: "keeper" }));
+    expect(await screen.findByText(/keeps players/)).toBeTruthy();
+    expect(screen.getByText(/don't count traded picks/)).toBeTruthy();
+  });
+
+  it("says nothing of traded picks when Sleeper gave the numbers", async () => {
+    draw(day({}, [4, 21]));
+    await screen.findAllByRole("tab");
+    expect(screen.queryByText(/traded picks/)).toBeNull();
+  });
+
+  it.each([
+    ["no order", day({ slot: 0 }), "Who usually goes first"],
+    ["an auction", day({ auction: true }), "The top players in your scoring"],
+  ])("is one list with %s", async (_, d, heading) => {
+    draw(d);
+    expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
+    expect(await screen.findByText("Player 2")).toBeTruthy();
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+});
