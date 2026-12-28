@@ -18,6 +18,7 @@ import { parseDeepLink } from "./deep-link";
 import { wishBoard } from "./board-wish";
 import { wishFind } from "./find-wish";
 import { wishGame } from "./game-wish";
+import { wishPreview } from "./preview-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -525,6 +526,7 @@ function useStartLink(props: LeagueAppProps) {
     if (link?.player !== undefined) wishPlayer(link.player);
     if (link?.board === true) wishBoard();
     if (link?.game !== undefined) wishGame(link.game);
+    if (link?.preview === true) wishPreview();
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -559,6 +561,7 @@ function useAlertLinks(
       changed();
       if (link.game !== undefined) wishGame(link.game);
       if (link.player !== undefined) wishPlayer(link.player);
+      if (link.preview === true) wishPreview();
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);

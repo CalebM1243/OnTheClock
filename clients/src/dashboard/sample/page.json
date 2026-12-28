@@ -1,10 +1,10 @@
 {
   "label": "Sample league",
   "report": "Sample league",
-  "menu": { "section": null, "order": 145 },
+  "menu": { "section": null, "order": 148 },
   "footer": null,
   "search": {
-    "order": 145,
+    "order": 148,
     "icon": "trophy",
     "words": "demo example try without account made up league walk through"
   },
