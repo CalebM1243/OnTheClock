@@ -31,6 +31,7 @@ export const LEAGUE_TAB_NAMES = [
   "league-rules",
   "whos-left",
   "dynasty-roster",
+  "players",
   "weeks-ahead",
   "more",
 ] as const;

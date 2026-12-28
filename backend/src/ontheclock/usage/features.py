@@ -114,6 +114,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/free", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/followed", Feature.WAIVERS),

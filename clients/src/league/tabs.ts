@@ -184,12 +184,17 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
   WHOS_LEFT.tab,
   DYNASTY_ROSTER.tab,
+  // Opened from Waivers, not from a row under More.
+  more("players").tab,
 ];
 
 /** The page a fresh visit opens on. */
 export const FIRST_TAB: LeagueTab = thisWeekTab;
 
-/** True for a page that is opened from the More list. */
+/** Pages opened from one of the four tabs, by the tab each goes back to. */
+export const UNDER: Readonly<Partial<Record<string, string>>> = { [MORE.players.id]: "waivers" };
+
+/** True for a page that is opened from the More list, or lies past it in the row. */
 export function isMoreTab(id: string): boolean {
   return !MAIN_TABS.some((tab) => tab.id === id);
 }

@@ -19,6 +19,9 @@ export interface AccountDataOut {
   readonly signIn: "google" | "key";
 }
 
+export const Add_VALUES = ["now", "claim", "no", "unknown"] as const;
+export type Add = (typeof Add_VALUES)[number];
+
 export interface Advice {
   readonly candidates: number;
   readonly lookedAhead: boolean;
@@ -1693,6 +1696,18 @@ export interface PlayerLatest {
   readonly newsAt: string | null;
 }
 
+export interface PlayerListOut {
+  readonly firstWeek: number;
+  readonly hidden: number;
+  readonly more: boolean;
+  readonly page: number;
+  readonly players: readonly PlayerRowOut[];
+  readonly scored: boolean;
+  readonly total: number;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 /**
  * His team's game this week.
  */
@@ -1733,6 +1748,22 @@ export interface PlayerRef {
   readonly platformId: string;
   readonly playerKey: string;
   readonly position: Position | null;
+}
+
+export interface PlayerRowOut {
+  readonly addable: Add | null;
+  readonly bye: number | null;
+  readonly expected: number | null;
+  readonly games: number;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly owner: string | null;
+  readonly perGame: number | null;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: string | null;
+  readonly status: "yours" | "free" | "taken";
+  readonly team: string | null;
 }
 
 export interface PlayerSeason {
