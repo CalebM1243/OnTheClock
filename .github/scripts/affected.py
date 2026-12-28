@@ -102,6 +102,16 @@ RULES: dict[str, tuple[str, str | None]] = {
         + r"|backend/src/ontheclock/api/(lineup|waivers|playoffs|alerts)\.py"
         + r"|\.github/workflows/clients\.yml|\.github/scripts/affected\.py",
     ),
+    # The ESPN League pages in a browser, against answers the server writes on the spot
+    # (backend/tests/espn_e2e_league.py): the pages and the server alike. Like "season",
+    # a file it doesn't know does not run it.
+    "espn-pages": (
+        r".*",
+        _under("clients", "backend/src", "backend/tests/fixtures")
+        + r"|backend/tests/[^/]+\.py|backend/(pyproject\.toml|uv\.lock)"
+        + r"|\.github/workflows/clients\.yml"
+        + r"|\.github/scripts/(affected\.py|install-browser\.sh)",
+    ),
     # pytest without chaos and replay. It reads the extension's manifest (the sign-in
     # id), the privacy page (it must name all that is kept per account), the deploy
     # scripts (line endings), the table of name-search cases the panel's finder
@@ -128,9 +138,6 @@ RULES: dict[str, tuple[str, str | None]] = {
         + "|"
         # The broken-page test holds the server's error types to the clients'.
         + re.escape("clients/src/core/reports.ts")
-        + "|"
-        # tests/espn_e2e_league.py writes the made-up ESPN league's answers there.
-        + re.escape("clients/tests/e2e/espn-league.json")
         + "|"
         # The live Sunday load test reads at the page's own pace.
         + r"clients/src/league/(live-pace\.ts|keep-current\.tsx)",
@@ -162,7 +169,9 @@ RULES: dict[str, tuple[str, str | None]] = {
 
 
 # The jobs a draft leaves to the ready run: 15 of a full run's 25 runner-minutes.
-NOT_ON_DRAFTS = frozenset({"browser", "season", "replay", "sanity", "chaos", "docker"})
+NOT_ON_DRAFTS = frozenset(
+    {"browser", "espn-pages", "season", "replay", "sanity", "chaos", "docker"}
+)
 
 
 def is_draft() -> bool:
