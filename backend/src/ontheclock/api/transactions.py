@@ -74,6 +74,7 @@ from ontheclock.transactions.espn import (
     tendency_events,
     without_later_weeks,
 )
+from ontheclock.transactions.espn_changes import ChangeStore, Read, next_read, read_of
 from ontheclock.transactions.grade import Move, SeasonData, grade_season
 from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
@@ -713,7 +714,7 @@ def _mine(request: Request, league_id: str, card: TransactionCard) -> Transactio
     response_model=TransactionCard,
     # The saved history comes back first (after a restart), so that a shorter read is
     # compared with it. Before the route takes the grading slot, which the restore uses.
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.SCORES)],
 )
 async def espn_transactions_from_history(
     request: Request,
@@ -753,10 +754,41 @@ async def espn_transactions_from_history(
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
         return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
+    scores = _keep_scores(request.app, _caller_key(request), league_id, snapshot, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
+    if scores is not None:
+        payload = scores.model_dump_json().encode()
+        await keep_copy(request, league_id, Kind.SCORES, payload, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
+
+
+def get_change_store_of(app: FastAPI) -> ChangeStore:
+    store: ChangeStore | None = getattr(app.state, "espn_changes", None)
+    if store is None:
+        store = app.state.espn_changes = ChangeStore()
+    return store
+
+
+def _keep_scores(
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    snapshot: EspnHistorySnapshot,
+    read_at: datetime,
+) -> Read | None:
+    """Compare this read's finished weeks with the last one's and keep both (#2270)."""
+    store = get_change_store_of(app)
+    new = next_read(store.get(caller, league_id), read_of(without_later_weeks(snapshot), read_at))
+    if new is not None:
+        store.put(caller, league_id, new)
+    return new
+
+
+async def restore_scores(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    read = Read.model_validate_json(copy.payload)
+    return lambda: get_change_store_of(app).put(caller, copy.league_id, read, age)
 
 
 @dataclasses.dataclass(frozen=True)
