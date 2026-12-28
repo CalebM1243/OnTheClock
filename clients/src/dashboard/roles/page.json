@@ -1,0 +1,17 @@
+{
+  "label": "Playing time",
+  "report": "Playing time",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 134,
+    "icon": "trending-up",
+    "words": "snaps targets carries usage share trends role"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games."
+}
