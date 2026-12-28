@@ -30,7 +30,7 @@ const TABS = [
     ["week-recap", "The other games"],
     ["league-history", "Champions"],
     ["lineup/both", "Sunday Scaries"],
-    ["players", "Free players only"],
+    ["players", "Free only"],
 ];
 const BAD =
     /Not in the sample|couldn.t|didn.t load|wasn.t found|Try again|Sign in|sign-in has ended/i;
