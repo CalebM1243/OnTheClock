@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from ontheclock.domain.nfl import team_code
+from ontheclock.lineups.nfl_games import NflGame, parse_games
 
 _LOG = logging.getLogger(__name__)
 
@@ -135,17 +136,36 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
+@dataclass(frozen=True)
+class _Read:
+    """One read of the feed."""
+
+    clocks: dict[str, Clock]
+    games: list[NflGame] | None
+    """``None``: the feed couldn't be read."""
+
+
 class GameClock:
     """The shared read of the feed."""
 
     def __init__(self, feed: Feed, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self._feed = feed
         self._now = now
-        self._kept: dict[tuple[int, int], tuple[datetime, dict[str, Clock]]] = {}
+        self._kept: dict[tuple[int, int], tuple[datetime, _Read]] = {}
         self._lock = asyncio.Lock()
 
     async def week(self, season: int, week: int) -> dict[str, Clock]:
         """By team code; empty when the feed can't be read."""
+        return (await self._read(season, week)).clocks
+
+    async def games(self, season: int, week: int) -> tuple[datetime, list[NflGame]] | None:
+        """Every game of the week and when it was read, from the same read as the clocks;
+        ``None`` when the feed can't be read or names no game."""
+        await self._read(season, week)
+        at, read = self._kept[(season, week)]
+        return (at, read.games) if read.games else None
+
+    async def _read(self, season: int, week: int) -> _Read:
         async with self._lock:
             now = self._now()
             kept = self._kept.get((season, week))
@@ -153,11 +173,11 @@ class GameClock:
                 return kept[1]
             try:
                 raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
-                clocks = parse_clocks(raw, now)
+                read = _Read(parse_clocks(raw, now), parse_games(raw, _time))
             except Exception:  # an extra line on a page: nothing here may cost the answer
                 _LOG.warning("game clock: the scores feed couldn't be read", exc_info=True)
-                clocks = {}
+                read = _Read({}, None)
             if len(self._kept) >= MOST_WEEKS_KEPT:
                 self._kept.clear()
-            self._kept[(season, week)] = (now, clocks)
-            return clocks
+            self._kept[(season, week)] = (now, read)
+            return read

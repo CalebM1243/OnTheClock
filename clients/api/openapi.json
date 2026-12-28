@@ -8578,6 +8578,186 @@
     "title": "MyReports",
     "type": "object"
    },
+   "NflGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "awayRecord": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayrecord"
+     },
+     "awayScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayscore"
+     },
+     "ball": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ball"
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Channel"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "homeRecord": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homerecord"
+     },
+     "homeScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homescore"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "redZone": {
+      "title": "Redzone",
+      "type": "boolean"
+     },
+     "state": {
+      "enum": [
+       "before",
+       "on",
+       "over",
+       "postponed",
+       "canceled"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "time": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "kickoff",
+     "state",
+     "channel",
+     "awayScore",
+     "homeScore",
+     "time",
+     "ball",
+     "redZone",
+     "awayRecord",
+     "homeRecord"
+    ],
+    "title": "NflGameOut",
+    "type": "object"
+   },
+   "NflGamesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/NflGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "scores": {
+      "title": "Scores",
+      "type": "boolean"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "week",
+     "games",
+     "scores",
+     "asOf"
+    ],
+    "title": "NflGamesOut",
+    "type": "object"
+   },
    "NoteIn": {
     "additionalProperties": false,
     "properties": {
@@ -21862,6 +22042,57 @@
     "summary": "Read Sleeper League",
     "tags": [
      "keepers"
+    ]
+   }
+  },
+  "/api/v1/nfl/games": {
+   "get": {
+    "operationId": "nfl_games_api_v1_nfl_games_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 18,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Nfl Games",
+    "tags": [
+     "nfl"
     ]
    }
   },
