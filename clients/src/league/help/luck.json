@@ -1,0 +1,6 @@
+{
+  "answers": "Which wins the schedule gave or took.",
+  "read": "A plus number means more wins than the team's scores usually earn.",
+  "source": "Weekly scores, each set against every team.",
+  "limits": "Luck here is about who you played, not injuries."
+}

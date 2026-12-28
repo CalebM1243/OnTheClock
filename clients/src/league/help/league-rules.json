@@ -1,0 +1,6 @@
+{
+  "answers": "Your league's scoring, lineup spots, pickups and playoffs in plain words.",
+  "read": "A line such as half a point per catch means each reception adds 0.5.",
+  "source": "The settings Sleeper or ESPN send.",
+  "limits": "ESPN doesn't send every rule. Check the league itself if it matters."
+}

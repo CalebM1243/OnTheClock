@@ -11,6 +11,7 @@ import { useState, useEffect } from "preact/hooks";
 
 import { Brand } from "./Brand";
 import { PageTitle } from "./PageTitle";
+import { HelpButton } from "./help-button";
 import { browserStore, storageBlocked } from "./browser-store";
 import { watchLeaving } from "./left-elsewhere";
 import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
@@ -82,6 +83,25 @@ export const BLOCKED_STORAGE =
 /** The pages where forgetting matters. */
 const REMEMBERS: readonly (SitePage | null)[] = ["league", "panel", "practice"];
 
+/** The pages of the menu that explain themselves, each by the folder of its help. */
+const HELP_OF: Partial<Record<SitePage, string>> = {
+  panel: "dashboard",
+  board: "board",
+  practice: "practice",
+  keepers: "keepers",
+  scouting: "scouting",
+  cheatsheet: "cheatsheet",
+  stats: "stats",
+  strategies: "strategies",
+  rewind: "rewind",
+  dynasty: "dynasty",
+  account: "account",
+};
+
+function helpOf(page: SitePage | null, given?: string): string | undefined {
+  return given ?? (page === null ? undefined : HELP_OF[page]);
+}
+
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
   readonly page: SitePage | null;
@@ -95,6 +115,8 @@ export function PageHeader(props: {
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
+  /** The help of a page that isn't in the menu. */
+  readonly help?: string;
   /** Extra classes (the cheat sheet hides the header when printing). */
   readonly class?: string;
 }): JSX.Element {
@@ -105,7 +127,7 @@ export function PageHeader(props: {
   const links = useLinks(section, props.page, props.hide);
   const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
   const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
-  const extra = props.class === undefined ? "" : ` ${props.class}`;
+  const help = helpOf(props.page, props.help);
   return (
     <>
       <TopLine page={props.page} extra={extra} />
@@ -124,9 +146,12 @@ export function PageHeader(props: {
       {heading !== null &&
         heading !== "" &&
         (TITLE_UNSEEN.includes(props.page) ? (
-          <h1 class="ot-sr">{heading}</h1>
+          <div class="ots-title">
+            <h1 class="ot-sr">{heading}</h1>
+            {help !== undefined && <HelpButton help={help} />}
+          </div>
         ) : (
-          <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
+          <PageTitle line={props.line} said={saidAbove(props.page, heading)} help={help}>
             {heading}
           </PageTitle>
         ))}

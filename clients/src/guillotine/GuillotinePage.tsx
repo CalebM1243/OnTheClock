@@ -41,7 +41,7 @@ export function GuillotinePage(): JSX.Element {
   const answer = useMemo(() => survival(week), [week.teams, week.mine, week.average, week.lowest]);
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Guillotine survival calculator" />
+      <PageHeader page={null} heading="Guillotine survival calculator" help="guillotine" />
       <div class="ots-page">
         <form class="otgl-fields" onSubmit={(e) => e.preventDefault()}>
           {FIELDS.map(({ key, label }) => (

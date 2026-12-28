@@ -157,7 +157,7 @@ export const SITE_NAV_CSS = `
 /* An upright phone, someone who already uses the app (data-known, theme-init.js): the header
    says where you are beside the mark, not our name, and the page doesn't say it again. */
 @media ${UPRIGHT} {
-  :root[data-known] :is(.ots-header[data-here] .ot-brand-name, .ots-title[data-said]:not(:has(p)), .ots-title[data-said] h1) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-known] :is(.ots-header[data-here] .ot-brand-name, .ots-title[data-said]:not(:has(p, .ot-help)), .ots-title[data-said] h1) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   :root[data-known] .ots-title[data-said] p { margin-top: 0; }
   :root[data-known] .ots-header:not(:has(~ * .otl-headpick)) .ots-here { display: block; margin-left: 8px; font: 700 min(var(--ot-text-title), 12vw)/1 var(--ot-font-head); color: var(--ot-text); white-space: nowrap; }
 }

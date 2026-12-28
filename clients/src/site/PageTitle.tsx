@@ -2,6 +2,8 @@
  * under it. The logo line in the header is not a heading. */
 import type { ComponentChildren, JSX } from "preact";
 
+import { HelpButton } from "./help-button";
+
 export function PageTitle(props: {
   readonly children: string;
   /** At most one line. Longer explanations go in a fold at the end of the page. */
@@ -11,6 +13,8 @@ export function PageTitle(props: {
   /** The header or the row of links says this very name just above. An upright phone then
    * doesn't draw it again (ui/SiteNav.tsx); it is still the page's heading. */
   readonly said?: boolean | undefined;
+  /** The page's help (site/PageHelp.tsx): a question mark beside the title opens it. */
+  readonly help?: string | undefined;
 }): JSX.Element {
   return (
     <div class="ots-title" data-said={props.said === true ? "" : undefined}>
@@ -20,6 +24,7 @@ export function PageTitle(props: {
       >
         {props.children}
       </h1>
+      {props.help !== undefined && <HelpButton help={props.help} />}
       {props.line !== undefined && <p>{props.line}</p>}
     </div>
   );
