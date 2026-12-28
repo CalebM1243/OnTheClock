@@ -19,7 +19,8 @@ const CSS = `
 export function SeeAlso({ address }: { readonly address: string }): JSX.Element | null {
   const here = ENTRIES.find((e) => !e.league && e.href === address);
   useEffect(() => {
-    if (here !== undefined) noteOpened(browserStore(), here.href);
+    // Not the front page: it is one tap away anyway, and a first visit there keeps nothing.
+    if (here !== undefined && here.href !== "/app/") noteOpened(browserStore(), here.href);
   }, [here]);
   if (here === undefined) return null;
   const others = ENTRIES.filter((e) => e.group === here.group && e !== here).slice(0, 3);
