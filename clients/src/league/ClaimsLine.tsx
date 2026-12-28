@@ -4,10 +4,10 @@
  * certain and until when it is news (waivers/claims.py); here are the words.
  */
 import type { JSX } from "preact";
+import { Tap, TapName } from "../player/Tap";
 
 import type { ClaimResultOut, ClaimResultsOut } from "../core/api.gen";
 import { PlayerMeta } from "../ui/PlayerMeta";
-import { Pic } from "./pics";
 
 /** "Claims: you got 1 of 2." */
 export function claimsLine(claims: readonly ClaimResultOut[]): string {
@@ -30,14 +30,18 @@ export function claimText({ player, won, bid, winner, winnerBid }: ClaimResultOu
 function Row(props: { readonly claim: ClaimResultOut }): JSX.Element {
   const { claim } = props;
   return (
-    <li class="otl-over-row">
+    <li class="otl-over-row ot-taps">
       <span class="otl-avatar">
-        <Pic player={claim.player} />
+        <Tap player={claim.player} />
       </span>
       <span class="otl-over-words">
         <strong>{claimText(claim)}</strong>
         <PlayerMeta player={claim.player} />
-        {claim.dropped !== null && <span class="otl-note">Dropped {claim.dropped.name}</span>}
+        {claim.dropped !== null && (
+          <span class="otl-note">
+            Dropped <TapName player={claim.dropped} />
+          </span>
+        )}
       </span>
     </li>
   );

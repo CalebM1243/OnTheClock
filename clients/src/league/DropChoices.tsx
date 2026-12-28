@@ -8,6 +8,7 @@ import { createContext, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DropChoiceOut, DropChoicesAnswer } from "../core/api.gen";
+import { TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { loadDrops, type DropsRead } from "./drops-load";
 import type { Asking } from "./find-player";
@@ -49,7 +50,9 @@ function Choice(props: { readonly choice: DropChoiceOut }): JSX.Element {
   return (
     <li class="otl-drop" data-cant={gain === null ? "" : undefined}>
       <span class="otl-drop-who">
-        <strong>{player.name}</strong>
+        <strong>
+          <TapName player={player} />
+        </strong>
         <span class="otl-team-sub">
           {where}
           {choice.pages && <span class="otl-drop-ours"> · Our pick</span>}

@@ -5,6 +5,7 @@
  * opponent, no odds (`noOdds`), a guillotine league or a knocked-out team each leave out
  * what they lack, and never print "null" or an empty bar.
  */
+import { TapName } from "../player/Tap";
 import { teamFill, teamLetters } from "../site/TeamDisc";
 import type { ComponentChildren, JSX } from "preact";
 import { useContext } from "preact/hooks";
@@ -352,9 +353,16 @@ function Move({ moved, held }: { readonly moved: Moved; readonly held: boolean }
   return (
     <>
       {who !== null && (
-        <span class="otl-scorer" data-held={held} aria-hidden="true">
-          <span class="otl-scorer-name">{who.name}</span>
-          <span data-up={up}>{`+${who.by.toFixed(1)}`}</span>
+        <span class="otl-scorer" data-held={held} aria-hidden={who.player === undefined}>
+          <span class="otl-scorer-name">
+            {who.player === undefined ? (
+              who.name
+            ) : (
+              <TapName player={{ ...who.player, name: who.name }} />
+            )}
+          </span>
+          {/* The sentence the screen reader hears has the figure already. */}
+          <span data-up={up} aria-hidden="true">{`+${who.by.toFixed(1)}`}</span>
         </span>
       )}
       <span class="otl-moved" data-up={up} data-held={held} aria-hidden="true">

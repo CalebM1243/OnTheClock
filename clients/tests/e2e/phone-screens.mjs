@@ -281,7 +281,7 @@ async function compareTwo(page) {
     await press(["Lineup"])(page);
     const fold = page.locator("details.otl-any");
     await fold.locator("summary").click();
-    const faces = fold.locator(".otl-any-faces button");
+    const faces = fold.locator(".otl-any-faces button[aria-pressed]");
     await faces.nth(0).click();
     await faces.nth(1).click();
     await fold.locator("table").waitFor();

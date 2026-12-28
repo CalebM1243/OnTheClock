@@ -4710,6 +4710,13 @@
       "title": "Headline",
       "type": "string"
      },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/StoryMentionOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
      "situation": {
       "title": "Situation",
       "type": "string"
@@ -14065,6 +14072,25 @@
      "until"
     ],
     "title": "StoryLastWeekOut",
+    "type": "object"
+   },
+   "StoryMentionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "playerId"
+    ],
+    "title": "StoryMentionOut",
     "type": "object"
    },
    "StoryNextGameOut": {

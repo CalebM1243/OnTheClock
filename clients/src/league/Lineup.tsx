@@ -6,7 +6,7 @@
  * projections, and nothing here ever changes a lineup on the platform.
  */
 import { AgainButton } from "../site/AgainButton";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
@@ -35,6 +35,7 @@ import type {
   LineupSurviveOut,
   LineupSwapOut,
   WaiverAdvice,
+  WaiverMove,
 } from "../core/api.gen";
 import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
@@ -64,7 +65,7 @@ import { shortName } from "../core/short-name";
 import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { COUNTS_ITSELF } from "./best-ball";
-import { NO_ONE_THERE, coverTexts, pickupListed } from "./cover";
+import { NO_ONE_THERE, coverMoves, coverTexts, pickupListed } from "./cover";
 import { LineupGains } from "./gain";
 import { counted, livePaceMs, liveWords } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -441,6 +442,8 @@ function HoleItem(props: {
   readonly goal: Goal;
   /** What the Waivers tab lists for this spot, "" for none (see `coverTexts`). */
   readonly cover: string;
+  /** The pickup `cover` names. */
+  readonly coverMove: WaiverMove | null;
   readonly site: Go["platform"] | undefined;
   /** The first spot nobody on the bench fits: only it has the way to Waivers, one for all. */
   readonly first: boolean;
@@ -479,6 +482,7 @@ function HoleItem(props: {
           move={{
             ...holeMove(hole, props.goal),
             notes: [defender ? defenderHole(props.site) : none],
+            who: props.coverMove === null ? [] : [props.coverMove.add],
           }}
         />
       </div>
@@ -772,7 +776,9 @@ interface ToDoProps {
 /** The spots to fix, each a row. */
 function HoleRows(props: ToDoProps): JSX.Element {
   const { holes } = props.lineup;
-  const covers = coverTexts(holes, useContext(PickupContext).advice);
+  const { advice } = useContext(PickupContext);
+  const covers = coverTexts(holes, advice);
+  const moves = coverMoves(holes, advice);
   const firstStuck = holes.findIndex(
     (hole, i) =>
       hole.fix === null &&
@@ -787,6 +793,7 @@ function HoleRows(props: ToDoProps): JSX.Element {
           hole={hole}
           goal={goalOf(props.lineup)}
           cover={covers[i] ?? ""}
+          coverMove={moves[i] ?? null}
           first={i === firstStuck}
           site={props.go?.platform}
         />
@@ -975,7 +982,10 @@ function AutoSubs(props: {
             <p class="otl-line otl-face-line ot-taps">
               <Tap player={pair.sub} />
               <span>
-                Name <strong>{pair.sub.name}</strong> for <strong>{pair.starter.name}</strong>{" "}
+                Name <strong>{pair.sub.name}</strong> for{" "}
+                <strong>
+                  <TapName player={pair.starter} />
+                </strong>{" "}
                 <StatusTag status="Questionable" />. If he's ruled out, {pair.sub.name} goes in by
                 himself.
               </span>
