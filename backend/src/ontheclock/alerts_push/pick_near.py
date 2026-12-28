@@ -5,8 +5,9 @@ draft of their league is followed even with no page open, an ESPN one while the 
 feeds it. When their turn is two picks away (three on a clock of 30 seconds or less) and
 no page of theirs has the draft on a screen, one message goes. The turn is saved before
 it is sent, so a restart or an undone pick can't send it again. It names the first two of
-the advice already worked out for this board and never starts a calculation. No log line
-names a league, a person or a draft.
+the advice for this board, asked for once a turn (kept advice is reused), and goes without
+them when that takes over :data:`NAMES_SECONDS` or can't be had. No log line names a
+league, a person or a draft.
 """
 
 from __future__ import annotations
@@ -15,9 +16,9 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import quote
 
 from ontheclock.account_data import caller_key
@@ -41,6 +42,8 @@ SOON_SECONDS = 600.0
 STALE_SECONDS = 86_400.0
 """... and no longer once its time is this long past (it was never run)."""
 READ_SECONDS = 25.0
+NAMES_SECONDS = 10.0
+"""The longest a message waits for its two names."""
 FAST_CLOCK = 30
 SLOW_CLOCK = 600
 """Longer picks than this are a slow draft, which is not followed here."""
@@ -74,8 +77,8 @@ class Rooms(Protocol):
 
     def on_screen(self, key: str, room: Room) -> bool: ...
 
-    def advice(self, room: Room, manager_id: str) -> ServedAdvice | None:
-        """What is already worked out for this board; never starts anything."""
+    async def advice(self, account: int, room: Room, manager_id: str) -> ServedAdvice | None:
+        """The advice the live page would show this person for this board."""
 
 
 def planned_names(options: tuple[Option, ...]) -> list[str]:
@@ -117,6 +120,8 @@ class PickNear:
         self.clock = clock
         self.delivered = delivered
         self._found: dict[int, tuple[float, list[Upcoming]]] = {}
+        self.names_seconds = NAMES_SECONDS
+        self._due: list[Coroutine[Any, Any, None]] = []
 
     async def tick(self) -> None:
         accounts = await asyncio.to_thread(self.store.near_accounts)
@@ -127,6 +132,11 @@ class PickNear:
                     await self._account(account)
             except Exception:
                 log.exception("phone alerts: an account's pick wasn't looked at")
+        # Side by side, so one slow calculation doesn't hold up another's message.
+        due, self._due = self._due, []
+        for failed in await asyncio.gather(*due, return_exceptions=True):
+            if isinstance(failed, Exception):
+                log.error("phone alerts: a near pick wasn't sent (%s)", type(failed).__name__)
 
     async def _sleeper(self, account: int, setting: Setting) -> list[Upcoming]:
         now = self.clock()
@@ -167,25 +177,51 @@ class PickNear:
         if not session.is_ready:
             return
         engine = session.engine
-        context = engine.context
-        timer = context.settings.pick_timer_seconds
-        if engine.status is not DraftStatus.DRAFTING or not engine.has_pick_order:
+        timer = engine.context.settings.pick_timer_seconds
+        if not engine.has_pick_order or (timer is not None and timer > SLOW_CLOCK):
             return
-        manager = room.manager_id or context.slot_to_manager_id.get(room.slot)
-        if manager is None or (timer is not None and timer > SLOW_CLOCK):
+        manager = room.manager_id or engine.context.slot_to_manager_id.get(room.slot)
+        if manager is None:
             return
+        near = self._near(account, room, manager, lead_of(timer))
+        if near is None:
+            return
+        turn = f"{self.store.tag_of(room.platform, session.draft_id)}:{near[0]}"
+        if await self._mark(account, turn):
+            self._due.append(self._tell(account, room, manager, turn, near[0]))
+
+    def _near(self, account: int, room: Room, manager: str, lead: int) -> tuple[int, int] | None:
+        """``(their pick, picks before it)`` when a message is due on the board as it is."""
+        engine = room.session.engine
+        if engine.status is not DraftStatus.DRAFTING:
+            return None
         until = engine.picks_until_next_turn(manager)
         away = len(until.picks)
-        if until.next_pick_no is None or not 1 <= away <= lead_of(timer):
-            return
+        if until.next_pick_no is None or not 1 <= away <= lead:
+            return None
         if self.rooms.on_screen(caller_key(account), room):
-            return
-        turn = f"{self.store.tag_of(room.platform, session.draft_id)}:{until.next_pick_no}"
-        if not await self._mark(account, turn):
-            return
-        served = self.rooms.advice(room, manager)
-        names = [] if served is None else planned_names(served.advice.advice.options)
-        await self._send(account, room, turn, words(room.name, away, names))
+            return None
+        return until.next_pick_no, away
+
+    async def _names(self, account: int, room: Room, manager: str) -> list[str]:
+        """The plan's first two for the board as it is; none when it moved meanwhile."""
+        version = room.session.engine.version
+        try:
+            async with asyncio.timeout(self.names_seconds):
+                served = await self.rooms.advice(account, room, manager)
+        except Exception as exc:  # late or none to be had: the message goes without names
+            log.info("phone alerts: a message goes without names (%s)", type(exc).__name__)
+            return []
+        if served is None or room.session.engine.version != version:
+            return []
+        return planned_names(served.advice.advice.options)
+
+    async def _tell(self, account: int, room: Room, manager: str, turn: str, pick: int) -> None:
+        names = await self._names(account, room, manager)
+        # The calculation took a while: the turn may have come, or a page been opened.
+        near = self._near(account, room, manager, max(WORDS))
+        if near is not None and near[0] == pick:
+            await self._send(account, room, turn, words(room.name, near[1], names))
 
     async def _mark(self, account: int, turn: str) -> bool:
         """Saved before anything is sent; ``False``: already told, or switched off."""

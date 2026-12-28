@@ -747,9 +747,10 @@ phone in a pocket during a live draft.
   30 seconds or less a pick it goes three picks ahead. Two picks in a row (a snake's turn)
   get one message. Slow drafts (over ten minutes a pick) and paused drafts get none.
 - **The names** are the first two of the plan the live page would show ("First on your list:
-  A, then B."), and only when they are already worked out for the board as it stands. A
-  message never starts a calculation, so with nobody else looking it says to open the draft.
-  It never says "take", and holds nothing but the league's name and two players.
+  A, then B."). The advice for the board is asked for once a turn, only for an account with
+  the switch on; advice already worked out is reused. After 10 seconds, or when there is
+  none, the message says to open the draft instead. It never says "take", and holds nothing
+  but the league's name and two players.
 - **Not while you're looking**: no message while a page of yours with that draft is on a
   screen (the page tells the server when it is hidden). The extension's panel doesn't count,
   since an ESPN draft room can sit open with nobody at the computer.

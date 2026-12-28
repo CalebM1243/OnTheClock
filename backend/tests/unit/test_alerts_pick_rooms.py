@@ -5,6 +5,8 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.alerts_push.draft_day import Upcoming
 from ontheclock.alerts_push.pick_rooms import AppRooms
@@ -68,25 +70,41 @@ async def test_only_the_persons_own_espn_drafts() -> None:
     assert await rooms().espn_rooms("account:1") == []
 
 
-def test_on_screen_asks_the_right_channels_and_advice_is_only_peeked() -> None:
-    asked: list[str] = []
+def channels(name: str, asked: list[Any]) -> Any:
+    def on_screen(key: str, draft_id: str) -> bool:
+        asked.append(name)
+        return name == "espn"
 
-    def channels(name: str) -> Any:
-        def on_screen(key: str, draft_id: str) -> bool:
-            asked.append(name)
-            return name == "espn"
+    async def advice(found: Any, manager: str, **how: Any) -> str:
+        asked.append((found.draft_id, manager, how))
+        return "served"
 
-        return SimpleNamespace(
-            on_screen=on_screen,
-            advice=SimpleNamespace(peek=lambda s, manager: f"{s.draft_id} {manager}"),
-        )
+    return SimpleNamespace(
+        on_screen=on_screen,
+        advice=SimpleNamespace(advice=advice),
+        is_owner=lambda caller: caller.account == "me",
+    )
 
-    found = rooms(live_channels=channels("sleeper"), espn_channels=channels("espn"))
-    sleeper = SimpleNamespace(platform="sleeper", session=session("91", []))
-    espn = SimpleNamespace(platform="espn", session=session("f1", []))
-    assert not found.on_screen("account:1", sleeper)  # type: ignore[arg-type]
-    assert found.on_screen("account:1", espn)  # type: ignore[arg-type]
+
+def test_on_screen_asks_the_right_channels() -> None:
+    asked: list[Any] = []
+    found = rooms(live_channels=channels("sleeper", asked), espn_channels=channels("espn", asked))
+    sleeper: Any = SimpleNamespace(platform="sleeper", session=session("91", []))
+    espn: Any = SimpleNamespace(platform="espn", session=session("f1", []))
+    assert not found.on_screen("account:1", sleeper)
+    assert found.on_screen("account:1", espn)
     assert asked == ["sleeper", "espn"]
-    assert found.advice(sleeper, "m4") == "91 m4"  # type: ignore[arg-type,comparison-overlap]
-    assert not rooms().on_screen("account:1", sleeper)  # type: ignore[arg-type]
-    assert rooms().advice(sleeper, "m4") is None  # type: ignore[arg-type]
+    assert not rooms().on_screen("account:1", sleeper)
+
+
+@pytest.mark.parametrize(("account", "owner"), [("me", True), ("friend", False), (None, False)])
+async def test_the_advice_is_asked_for_as_the_live_page_would(
+    account: str | None, owner: bool
+) -> None:
+    asked: list[Any] = []
+    accounts = SimpleNamespace(account_by_id=lambda _: account)
+    found = rooms(live_channels=channels("sleeper", asked), accounts=accounts)
+    room: Any = SimpleNamespace(platform="espn", session=session("f1", []))
+    assert await found.advice(1, room, "m4") == "served"  # type: ignore[comparison-overlap]
+    assert asked == [("f1", "m4", {"client": "account:1", "owner": owner})]
+    assert await rooms().advice(1, room, "m4") is None

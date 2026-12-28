@@ -3,6 +3,7 @@ drafts and a fake sender."""
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 from collections.abc import Iterator
@@ -78,6 +79,10 @@ class Fakes:
     sent: list[dict[str, Any]] = field(default_factory=list)
     outcome: Delivery = Delivery.SENT
     looked: int = 0
+    asked: int = 0
+    slow: bool = False
+    fails: bool = False
+    moves: int = 0
     now: float = 1_000_000.0
     start: float = 1_000_000.0
 
@@ -95,7 +100,13 @@ class Fakes:
     def on_screen(self, key: str, room: Room) -> bool:
         return self.visible
 
-    def advice(self, room: Room, manager_id: str) -> Any:
+    async def advice(self, account: int, room: Room, manager_id: str) -> Any:
+        self.asked += 1
+        if self.slow:
+            await asyncio.sleep(3600)
+        self.engine.made += self.moves
+        if self.fails:
+            raise RuntimeError("busy")
         if self.options is None:
             return None
         return SimpleNamespace(advice=SimpleNamespace(advice=SimpleNamespace(options=self.options)))
@@ -209,6 +220,41 @@ async def test_the_names_are_the_live_plans_first_two_and_say_nothing_more(fakes
     await fakes.tick()
     assert fakes.sent[0]["body"] == "Two picks away in Alpha. First on your list: Ann, then Cy."
     assert fakes.sent[0]["url"] == "/app/?draft=91"
+
+
+async def test_the_names_are_asked_for_once_a_turn(fakes: Fakes) -> None:
+    said = await fakes.picks(45)
+    assert fakes.asked == len(said) == 5
+
+
+async def test_a_slow_calculation_sends_without_names(fakes: Fakes) -> None:
+    fakes.slow, fakes.engine.made = True, 1
+    watcher = fakes.watcher()
+    watcher.names_seconds = 0.01
+    await watcher.tick()
+    await watcher.tick()
+    assert fakes.asked == 1
+    assert [m["body"] for m in fakes.sent] == [
+        "Two picks away in Alpha. Open the draft to see who to take."
+    ]
+
+
+async def test_a_calculation_that_fails_sends_without_names(fakes: Fakes) -> None:
+    fakes.fails, fakes.engine.made = True, 1
+    await fakes.tick()
+    assert fakes.sent[0]["body"].endswith("Open the draft to see who to take.")
+
+
+async def test_a_pick_made_while_working_it_out_drops_the_old_names(fakes: Fakes) -> None:
+    fakes.options, fakes.moves, fakes.engine.made = (option("Ann", 0.9),), 1, 1
+    await fakes.tick()
+    assert fakes.sent[0]["body"] == "One pick away in Alpha. Open the draft to see who to take."
+
+
+async def test_a_turn_that_comes_while_working_it_out_sends_nothing(fakes: Fakes) -> None:
+    fakes.moves, fakes.engine.made = 2, 1
+    await fakes.tick()
+    assert fakes.sent == []
 
 
 def test_the_plan_is_the_first_three_unless_one_is_all_but_gone() -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import time
@@ -11,6 +12,7 @@ from urllib.parse import quote
 
 from fastapi import FastAPI
 
+from ontheclock.account_data import caller_key
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.alerts_push.draft_day import AppDraftFinder, Upcoming
 from ontheclock.alerts_push.pick_near import PickNear, Room, room_name, running, sleeper_url
@@ -70,10 +72,22 @@ class AppRooms:
         channels = getattr(self.app.state, which, None)
         return channels is not None and channels.on_screen(key, room.session.draft_id)
 
-    def advice(self, room: Room, manager_id: str) -> ServedAdvice | None:
+    async def advice(self, account: int, room: Room, manager_id: str) -> ServedAdvice | None:
         channels = getattr(self.app.state, "live_channels", None)
         service = None if channels is None else channels.advice
-        return None if service is None else service.peek(room.session, manager_id)
+        if channels is None or service is None:
+            return None
+        key = caller_key(account)
+        accounts = getattr(self.app.state, "accounts", None)
+        found = (
+            None if accounts is None else await asyncio.to_thread(accounts.account_by_id, account)
+        )
+        # As the live page asks it: the server's owner gets the expert ranks mixed in.
+        owner = found is not None and channels.is_owner(Caller(key, found))
+        served: ServedAdvice = await service.advice(
+            room.session, manager_id, client=key, owner=owner
+        )
+        return served
 
 
 def near_watcher(
