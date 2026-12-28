@@ -28,7 +28,7 @@ from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
-from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, sleeper_moves
+from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, newest, sleeper_moves
 from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
@@ -72,12 +72,12 @@ class _Kept:
 class _Seen:
     """What the report card read of a league's moves, for "Lately"."""
 
-    weeks: Mapping[int, Any]
-    """Each finished week's transactions."""
+    finished: tuple[Activity, ...]
+    """The newest moves of the finished weeks."""
     upto: int
     bids: bool
     """Whether waivers go to the highest bid."""
-    about: Callable[[str], CardPlayer]
+    season: str
 
 
 def _standings(season: LeagueSeason) -> dict[int, Standing]:
@@ -125,7 +125,7 @@ class TransactionService:
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
         self._seen: dict[str, _Seen] = {}
-        self._latest: dict[str, tuple[Any, float]] = {}
+        self._latest: dict[str, tuple[tuple[Activity, ...], float]] = {}
         self._lock = asyncio.Lock()
         self._reading = SharedReads[Card]()
         self._names: tuple[Mapping[str, str], Mapping[str, Position], Mapping[str, str]] | None = (
@@ -155,20 +155,27 @@ class TransactionService:
         card read them, and the running week, which the card does not grade, read here."""
         await self.report(league_id)
         seen = self._seen[league_id]
-        weeks = dict(seen.weeks)
-        if seen.upto < MAX_WEEK:
-            weeks[seen.upto + 1] = await self._running_week(league_id, seen.upto + 1)
-        return sleeper_moves(weeks, seen.about, bids=seen.bids)
+        if seen.upto >= MAX_WEEK:
+            return seen.finished
+        return newest(await self._running_week(league_id, seen), seen.finished)
 
-    async def _running_week(self, league_id: str, week: int) -> Any:
+    async def _running_week(self, league_id: str, seen: _Seen) -> tuple[Activity, ...]:
         found = self._latest.get(league_id)
         if found is not None and self._monotonic() < found[1]:
             return found[0]
+        week = seen.upto + 1
         payload = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
         if not isinstance(payload, list):
             raise UnexpectedPayloadError("a week is not a list")
-        self._latest[league_id] = (payload, self._monotonic() + LATEST_SECONDS)
-        return payload
+        about = await self._about(seen.season)
+        moves = sleeper_moves({week: payload}, about, bids=seen.bids)
+        self._latest[league_id] = (moves, self._monotonic() + LATEST_SECONDS)
+        return moves
+
+    async def _about(self, season: str) -> Callable[[str], CardPlayer]:
+        names, positions, teams = await self._named(season)
+        positions = {**positions, **self._defenders()}
+        return lambda player: self._player(player, names, positions, teams)
 
     def _player(
         self,
@@ -316,13 +323,10 @@ class TransactionService:
         def about(player: str) -> tuple[str | None, str | None]:
             return positions.get(player), teams.get(player)
 
-        with_listed = {**positions, **defenders}
-        self._seen[league_id] = _Seen(
-            {number: moves for number, (_, moves) in weeks.items()},
-            upto,
-            obj(league.get("settings")).get("waiver_type") == BIDDING,
-            lambda player: self._player(player, names, with_listed, teams),
-        )
+        bids = obj(league.get("settings")).get("waiver_type") == BIDDING
+        transactions = {number: moves for number, (_, moves) in weeks.items()}
+        finished = sleeper_moves(transactions, await self._about(season), bids=bids)
+        self._seen[league_id] = _Seen(finished, upto, bids, season)
 
         schedule = sleeper_schedule(league_season)
         extras = extras_of(league_season)
