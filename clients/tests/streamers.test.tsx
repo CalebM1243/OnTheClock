@@ -184,4 +184,11 @@ describe("the page", () => {
     app(() => json(503, { detail: "Sleeper is unavailable" }));
     expect(await screen.findByRole("button", { name: /try again/i })).toBeTruthy();
   });
+
+  it("says a finished season plainly, with nothing to try again", async () => {
+    const over = "This league's season ended after week 17. The pages under More still work.";
+    app(() => json(409, { detail: over }));
+    expect(await screen.findByText(over)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
+  });
 });

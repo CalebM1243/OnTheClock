@@ -5,6 +5,7 @@ import {
   failure,
   loadTransactions,
   LOAD_TIMEOUT_MS,
+  notReady,
   request,
   type LeagueFetch,
 } from "../league/load";
@@ -69,6 +70,13 @@ async function ask(
     token,
     path,
     async (answer, sent) => {
+      // A 409 says why in the server's own words (the season not begun, a week behind).
+      if (answer.status === 409) {
+        return {
+          kind: "problem",
+          message: notReady(await answer.json().catch(() => null)).message,
+        };
+      }
       if (answer.status !== 200) return failure(answer.status, sent, UNREAD);
       const body = await answer.json();
       if (!looksLikeLeaders(body)) return { kind: "problem", message: BAD_ANSWER };
@@ -125,5 +133,9 @@ export async function loadLeaders(
   }
   if (got.kind !== "problem") return got;
   const all = await ask(fetchFn, baseUrl, token, plainPath(asked), timeoutMs);
-  return all.kind === "ok" ? { ...all, note: `Your league couldn't be read: ${got.message}` } : all;
+  // A season not begun isn't a failed read: that is said as it is.
+  const note = got.message.startsWith("Your season starts")
+    ? got.message
+    : `Your league couldn't be read: ${got.message}`;
+  return all.kind === "ok" ? { ...all, note } : all;
 }

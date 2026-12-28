@@ -350,6 +350,29 @@ export function nflGames() {
     };
 }
 
+/** Everyone hurt in the league. Made up. */
+export function whoIsHurt(extremes) {
+    const long = extremes ? "Bartholomew Featherstonehaugh-Vanderbilt" : "Cy Catch";
+    const one = (playerId, name, group, more) => ({
+        ...{ playerId, name, group, position: "WR", team: "BUF", injury: "Questionable" },
+        ...{ bodyPart: "Hamstring", owner: null, starter: false, played: false, bye: false },
+        ...{ kickoff: new Date(Date.now() + 2 * 864e5).toISOString(), handcuff: null },
+        ...more,
+    });
+    const backup = { name: "Dee Deep", status: "free", owner: null };
+    return {
+        ...{ week: WEEKS + 1, opponent: "Gridiron Gang", espnReadAt: null },
+        readAt: new Date(Date.now() - 36e5).toISOString(),
+        players: [
+            one("4034", "Al Arm", "mine", { position: "QB", injury: "Out", starter: true }),
+            one("6794", long, "mine", { position: "RB", handcuff: backup }),
+            one("4046", "Bo Back", "opponent", { owner: "Gridiron Gang", played: true }),
+            one("4984", "Eli Edge", "others", { owner: "Sunday Scaries", injury: "IR" }),
+            one("7564", "Flo Fast", "free", { bodyPart: null, injury: "Sus" }),
+        ],
+    };
+}
+
 /** What every defense has given up, by position. Made up. */
 export function allowedByDefense() {
     const clubs = (
@@ -1838,13 +1861,16 @@ function madeByTheServer() {
  * origin; `null` is a question this league has no answer for, which the check counts as a
  * fault. */
 export function espnLeague() {
-    const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
+    const { answers, nfl, leagues, practiceLeagues, ...league } = madeByTheServer();
     // A second league beside it, with the same answers: "Your players" needs two.
     const second = { ...leagues[0], leagueId: `${league.leagueId}2`, name: "Second League" };
     const ids = [league.leagueId, second.leagueId];
     const answer = (path) => {
         if (path === "/api/v1/espn/leagues") return [...leagues, second];
         if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
+        // Pages with no league in their address: touchdown luck, playing time, past drafts.
+        const whole = nfl[decodeURIComponent(path.slice("/api/v1/".length))];
+        if (whole !== undefined) return whole;
         const under = ids
             .map((id) => `/api/v1/espn/leagues/${id}/`)
             .find((start) => path.startsWith(start));
