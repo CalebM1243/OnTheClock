@@ -17,6 +17,7 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { useAddedRows } from "../ui/added-rows";
+import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   loadRankings,
@@ -106,18 +107,20 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="rankings" line={line(loaded)} />
-        <div class="ots-page">
-          <Pickers choice={choice} onPick={pick} />
-          <Body
-            loaded={loaded}
-            choice={choice}
-            whose={whose}
-            onKey={useKey}
-            onRetry={() => setAttempt((n) => n + 1)}
-          />
-        </div>
-        <SiteFooter current="/app/rankings/" />
+        <PicturesFrom platform="sleeper">
+          <PageHeader page="rankings" line={line(loaded)} />
+          <div class="ots-page">
+            <Pickers choice={choice} onPick={pick} />
+            <Body
+              loaded={loaded}
+              choice={choice}
+              whose={whose}
+              onKey={useKey}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          </div>
+          <SiteFooter current="/app/rankings/" />
+        </PicturesFrom>
       </PlayerOpener>
     </div>
   );

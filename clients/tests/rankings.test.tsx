@@ -70,6 +70,16 @@ describe("the rankings page", () => {
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
+  it("shows a player's picture, and a defense's logo", async () => {
+    const def = player(2, { playerId: "DEN", position: "DEF", team: "DEN" });
+    page(server(rankings({ players: [player(1, { playerId: "101" }), def] })));
+    await screen.findByText("Test Player 1");
+    expect(
+      document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/101.jpg"]'),
+    ).toBeTruthy();
+    expect(document.querySelector('img.op-big-logo[src*="teamlogos/nfl/500/den"]')).toBeTruthy();
+  });
+
   it("asks again for another position, span and scoring", async () => {
     const asked: string[] = [];
     page(server(rankings(), asked));

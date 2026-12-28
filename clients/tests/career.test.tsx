@@ -127,6 +127,14 @@ describe("the career page", () => {
     expect(screen.getByText("2024 · 9-5, 2nd of 12")).toBeTruthy();
   });
 
+  it("shows the picture of a player you keep taking", async () => {
+    page(career());
+    await screen.findByText("Ace Runner");
+    expect(
+      document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/9.jpg"]'),
+    ).toBeTruthy();
+  });
+
   it("asks again while leagues are being read, and offers no card until then", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const fetch = page(career({ read: 1 }), career());
