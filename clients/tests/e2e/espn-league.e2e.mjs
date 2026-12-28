@@ -39,7 +39,7 @@ const PAGES = [
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],
     ["Trades and pickups", /League leaderboard/],
-    ["Season recap", /The season's awards/],
+    ["Season recap", /Awards so far, after week/],
     ["Week recap", /Awards/],
     ["League rules", /Different from most leagues|Your league's rules/],
     ["League history", /For the record/],

@@ -483,6 +483,15 @@ export const SCREENS = [
         act: (page) => page.getByRole("button", { name: view }).click(),
     })),
     {
+        name: "sunday plan",
+        path: "/app/sunday-plan/",
+        act: async (page) => {
+            await remember(page);
+            await page.reload();
+            await page.getByText(/^Counted \d+ of \d+ leagues\.$/).waitFor();
+        },
+    },
+    {
         name: "dynasty, check a trade",
         path: "/app/dynasty/",
         act: (page) => page.getByRole("button", { name: "Check a trade" }).click(),

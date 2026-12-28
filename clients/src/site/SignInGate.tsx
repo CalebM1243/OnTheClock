@@ -105,6 +105,7 @@ const WORDS = {
     "Sign in to see the practice report",
     "Who practiced on which day.",
   ],
+  sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
     "How long out",
@@ -163,8 +164,10 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "moves",
   "picks",
 ]);
-export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted> | null =>
-  UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted>);
+export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
+  if (page === "sunday") return "league";
+  return UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted | "sunday">);
+};
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];

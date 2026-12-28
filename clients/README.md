@@ -113,10 +113,10 @@ works for a test, and its rooms open at the same address as a league's draft roo
 ## How it is put together
 
 ```
-api/openapi.json     the backend's description of its JSON (written by scripts/dump_openapi.py)
+api/                 the backend's description of its JSON, a file per area (scripts/dump_openapi.py)
 src/core/            no browser, no framework: everything here is plain functions and classes
   espn.ts            ESPN: which socket lines may leave the page, the room's address, trimming league JSON
-  api.gen.ts         types generated from api/openapi.json (npm run gen:api)
+  api.gen.ts         types made from api/, not committed (npm makes it; npm run gen:api)
   messages.ts        the live channel's messages; every incoming one is checked here
   channel.ts         the websocket client: hello, reconnects with back-off, gives up after a limit
   state.ts           the last board, predictions and advice, folded from messages
@@ -190,7 +190,7 @@ response shape changes in `backend/`:
 
 ```bash
 cd backend
-uv run python ../clients/scripts/dump_openapi.py ../clients/api/openapi.json
+uv run python ../clients/scripts/dump_openapi.py ../clients/api
 uv run python ../clients/scripts/record_channel.py ../clients/tests/fixtures/channel-recorded.json
 uv run python ../clients/scripts/record_lineup.py ../clients/tests/fixtures/lineup-recorded.json
 cd ../clients
@@ -199,7 +199,7 @@ npm run typecheck && npm test
 ```
 
 CI does the same on every pull request that touches `backend/` or `clients/` and fails
-if `api/openapi.json` or `src/core/api.gen.ts` is out of date, so a changed shape shows
+if a file of `api/` is out of date, so a changed shape shows
 up as a type error here instead of as a broken panel during a draft. It also records
 the channel and the Lineup route afresh and runs the contract tests on those recordings.
 

@@ -34,7 +34,8 @@ function Row(props: {
   const { player, names, mine } = props;
   const team = teamLabel(names, player.fantasyTeam);
   return (
-    <li data-mine={player.fantasyTeam === mine ? "" : undefined}>
+    // ot-taps: without it each picture's button covers the whole page.
+    <li class="ot-taps" data-mine={player.fantasyTeam === mine ? "" : undefined}>
       <span class="otl-avatar">
         <Tap player={shown(player)} />
       </span>
