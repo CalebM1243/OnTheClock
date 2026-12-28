@@ -7,8 +7,10 @@ import { useState } from "preact/hooks";
 
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
+import { HOST_DRAFT } from "../site/links-to";
 import { draw, labelled, secureSource, type Source } from "./draw";
-import { Entry, named, type Door } from "./Entry";
+import type { Door } from "../site/FillFromLeague";
+import { Entry, named } from "./Entry";
 import { countDraw, loadKept, saveKept, type Kept } from "./keep";
 import { Reveal } from "./Reveal";
 import { COMMISSIONER } from "./words";
@@ -71,6 +73,11 @@ export function OrderApp(props: OrderAppProps): JSX.Element {
           />
         )}
         <p class="oto-note">{COMMISSIONER}</p>
+        <p class="oto-note">
+          <a class="ots-asked" href={HOST_DRAFT}>
+            Run the draft here
+          </a>
+        </p>
       </div>
       <SiteFooter />
     </div>

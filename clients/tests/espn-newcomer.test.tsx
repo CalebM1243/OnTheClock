@@ -141,7 +141,9 @@ describe("the line under the start page", () => {
 
   it("keeps the old line for Sleeper", () => {
     render(<StartPage {...props({})} />);
-    expect(foot()?.textContent).toBe("No league yet? Try a practice draft");
+    expect(foot()?.textContent).toBe(
+      "No league yet? Try a practice draft or walk through a sample league",
+    );
   });
 });
 

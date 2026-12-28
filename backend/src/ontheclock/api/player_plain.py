@@ -15,6 +15,7 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.listed import listed_players
 from ontheclock.api.player import PlayerId, PlayerView, _latest, _matchup, _past, _view
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.standsout import stands_out
 from ontheclock.api.waivers import Lines, get_waivers
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.waivers.matchup import WeekLines
@@ -89,4 +90,5 @@ async def plain_player_view(
         if games is not None:
             matchup = await _matchup(games, team, lines.now(), scored, week)
             view = view.model_copy(update={"matchup": matchup})
-    return await _latest(request, service, player_id, view)
+    view = await _latest(request, service, player_id, view)
+    return view.model_copy(update={"stands_out": await stands_out(request, player_id)})

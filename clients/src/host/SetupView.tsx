@@ -2,6 +2,10 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFetch } from "../league/load";
+import { drawnNote, FillIn, useDrawn } from "./FillIn";
+
 import {
   DEFAULT_LINEUP,
   type Draft,
@@ -129,12 +133,28 @@ function Rules(props: { readonly form: Form; readonly set: (change: Partial<Form
   );
 }
 
-export function SetupView(props: {
+export interface SetupProps {
   readonly now: () => number;
   readonly onStart: (draft: Draft) => void;
-}): JSX.Element {
-  const [form, setForm] = useState(FRESH);
+  readonly storage: TextStore;
+  /** The server, for reading a league's names; absent: no button. */
+  readonly door?: { readonly serverUrl: string; readonly fetch: LeagueFetch } | undefined;
+}
+
+/** The form, started from the order just drawn, and the line saying where it came from. */
+function useForm(storage: TextStore, now: () => number) {
+  const drawn = useDrawn(storage, now);
+  const [form, setForm] = useState<Form>(() =>
+    drawn === null ? FRESH : { ...FRESH, names: drawn.names.join("\n") },
+  );
+  const [note, setNote] = useState(() => (drawn === null ? "" : drawnNote(drawn.at)));
+  return { form, setForm, note, setNote };
+}
+
+export function SetupView(props: SetupProps): JSX.Element {
+  const { form, setForm, note, setNote } = useForm(props.storage, props.now);
   const set = (change: Partial<Form>): void => setForm((was) => ({ ...was, ...change }));
+  const [filled, setFilled] = useState<string | null>(null);
   const problem = problemWith(form.names);
   const start = (): void => {
     const { names, ...rules } = form;
@@ -142,12 +162,33 @@ export function SetupView(props: {
   };
   return (
     <div class="oth-setup">
+      {props.door !== undefined && (
+        <FillIn
+          {...props.door}
+          storage={props.storage}
+          guard={form.names !== FRESH.names && form.names !== filled}
+          onFill={({ names, rules }, line) => {
+            const { lineup, rounds, snake } = rules ?? form;
+            set({ names, lineup, rounds, snake });
+            setFilled(names);
+            setNote(line);
+          }}
+        />
+      )}
+      {note !== "" && (
+        <p class="oth-note" role="status">
+          {note}
+        </p>
+      )}
       <label class="oth-names">
         <span>Teams, one a line, in draft order ({teamsIn(form.names).length})</span>
         <textarea
           rows={12}
           value={form.names}
-          onInput={(event) => set({ names: event.currentTarget.value })}
+          onInput={(event) => {
+            set({ names: event.currentTarget.value });
+            setNote("");
+          }}
         />
       </label>
       <Rules form={form} set={set} />

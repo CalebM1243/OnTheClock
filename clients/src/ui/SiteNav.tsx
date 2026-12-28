@@ -101,6 +101,8 @@ const TURNED = "(min-width: 480px) and (max-height: 450px) and (pointer: coarse)
 const SAFE = "env(safe-area-inset-bottom, 0px)";
 
 /** CSS for the menu; each page adds it to its own styles. */
+// The bar's links are placed from the top, not centred: a page can be painted with a link's
+// icon before its label has been read, and a centred icon then jumps up as the label comes.
 export const SITE_NAV_CSS = `
 .ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: var(--ot-text-sm); max-width: 100%; }
 .ot-sitenav-list { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -151,7 +153,7 @@ export const SITE_NAV_CSS = `
   .ot-sitefoot-fold:not([data-open]) :is(.ot-sitefoot-mark, a[data-folds]) { display: none; }
   .ot-sitefoot-fold[data-open] .ot-sitefoot-more { grid-column: 1 / -1; }
   .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
-  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
+  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: calc((37px - 1.2em) / 2); gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
   .ot-bar a[aria-current="page"] { color: var(--ot-text); font-weight: 700; border-top-color: var(--ot-accent-mark); }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
@@ -172,7 +174,7 @@ export const SITE_NAV_CSS = `
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) { .ot-bar { background: var(--ot-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media ${TURNED} {
   .ot-bar { height: calc(48px + ${SAFE}); }
-  .ot-bar a { flex-direction: row; gap: 6px; }
+  .ot-bar a { flex-direction: row; justify-content: center; gap: 6px; padding-top: 0; }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(48px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(56px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(48px + ${SAFE}); }
