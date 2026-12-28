@@ -5,7 +5,7 @@ import { TeamDisc } from "../site/TeamDisc";
 import { More } from "./More";
 import { teamLabel, type TeamNames } from "./names";
 import { schedulesFor, type Swaps } from "./schedule-swap";
-import { recordText, swapFinding } from "./swap-words";
+import { owned, recordText, swapFinding } from "./swap-words";
 
 interface SwapProps {
   readonly swaps: Swaps;
@@ -70,7 +70,7 @@ function Grid(props: SwapProps & { readonly mine: number | null }): JSX.Element 
             {swaps.teams.map((owner) => (
               <th key={owner} scope="col" data-mine={owner === mine ? "" : undefined}>
                 <TeamDisc team={owner} name={teamLabel(names, owner)} size="s" />
-                <span class="ot-sr">{teamLabel(names, owner)}'s schedule</span>
+                <span class="ot-sr">{owned(teamLabel(names, owner))} schedule</span>
               </th>
             ))}
           </tr>

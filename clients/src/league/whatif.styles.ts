@@ -45,7 +45,7 @@ export const WHATIF_CSS = `
 .ots-frame .otw-swaps { display: table; width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .ots-frame .otw-swaps :is(th, td) { padding: var(--ot-space-1) var(--ot-space-2); border: 0; border-top: 1px solid var(--ot-line); background: none; text-align: center; vertical-align: middle; white-space: nowrap; font-size: var(--ot-text-sm); font-weight: 400; text-transform: none; letter-spacing: 0; }
 .ots-frame .otw-swaps tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--ot-surface); text-align: left; max-width: 11em; }
-.ots-frame .otw-swaps tbody th .otl-team-name { overflow: hidden; text-overflow: ellipsis; }
+.ots-frame .otw-swaps tbody th .otl-team-name { max-width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ots-frame .otw-swaps :is(td, thead th)[data-mine], .ots-frame .otw-swaps tbody tr[data-mine] :is(th, td) { background: var(--ot-inset); }
 .ots-frame .otw-swaps td[data-real] { font-weight: 700; color: var(--ot-text); box-shadow: inset 0 -2px 0 var(--ot-accent-mark); }
 @media (forced-colors: active) { .ots-frame .otw-swaps td[data-real] { border-bottom: 2px solid CanvasText; } }

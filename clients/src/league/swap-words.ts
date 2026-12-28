@@ -6,6 +6,9 @@ export function recordText({ wins, losses, ties }: Record3): string {
   return ties > 0 ? `${wins}-${losses}-${ties}` : `${wins}-${losses}`;
 }
 
+/** "Bears'", "Dogs'", "Team 3's". */
+export const owned = (name: string): string => (name.endsWith("s") ? `${name}'` : `${name}'s`);
+
 export interface Told {
   readonly first: string;
   readonly then: string | null;
@@ -20,11 +23,11 @@ function ofMine(swaps: Swaps, mine: number, names: TeamNames): Told | null {
   const were = recordText(real);
   const first =
     share(best.record) > share(real)
-      ? `With ${teamLabel(names, best.owner)}'s schedule you would be ${recordText(best.record)}, not ${were}.`
+      ? `With ${owned(teamLabel(names, best.owner))} schedule you would be ${recordText(best.record)}, not ${were}.`
       : `No schedule would have given you better than your ${were}.`;
   const then =
     share(worst.record) < share(real)
-      ? `Your worst would have been ${teamLabel(names, worst.owner)}'s: ${recordText(worst.record)}.`
+      ? `Your worst would have been ${owned(teamLabel(names, worst.owner))}: ${recordText(worst.record)}.`
       : null;
   return { first, then };
 }
@@ -45,7 +48,7 @@ function ofAll(swaps: Swaps, names: TeamNames): Told {
   const real = swaps.records.get(team)?.get(team) as Record3;
   const other = swaps.records.get(team)?.get(owner) as Record3;
   return {
-    first: `${teamLabel(names, team)} would gain the most: ${recordText(other)} with ${teamLabel(names, owner)}'s schedule, not ${recordText(real)}.`,
+    first: `${teamLabel(names, team)} would gain the most: ${recordText(other)} with ${owned(teamLabel(names, owner))} schedule, not ${recordText(real)}.`,
     then: null,
   };
 }

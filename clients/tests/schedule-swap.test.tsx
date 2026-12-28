@@ -108,14 +108,14 @@ describe("the finding", () => {
   it("says your best and worst schedule", () => {
     const names = card().teamNames;
     expect(swapFinding(swaps(), 1, names).first).toBe(
-      "With Bears's schedule you would be 3-0, not 1-2.",
+      "With Bears' schedule you would be 3-0, not 1-2.",
     );
     expect(swapFinding(swaps(), 2, names).then).toMatch(/^Your worst would have been/);
   });
 
   it("without a team of your own says who would gain most", () => {
     expect(swapFinding(swaps(), null, card().teamNames).first).toBe(
-      "Aces would gain the most: 3-0 with Bears's schedule, not 1-2.",
+      "Aces would gain the most: 3-0 with Bears' schedule, not 1-2.",
     );
   });
 });
