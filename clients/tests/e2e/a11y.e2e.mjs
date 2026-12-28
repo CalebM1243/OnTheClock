@@ -603,6 +603,45 @@ const rankingsShown = {
     },
 };
 
+/** How long he is out, with a made curve, a group too small to draw and a hurt player. */
+const timeOutShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/time-out**", (route) => {
+            const group = { cases: 412, back: [0.3, 0.55, 0.7, 0.8, 0.86, 0.9], again: 0.3 };
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    first: 2013,
+                    last: 2025,
+                    parts: [{ part: "hamstring", label: "Hamstring" }],
+                    part: "hamstring",
+                    position: "ALL",
+                    everyone: group,
+                    offReserve: group,
+                    onReserve: { cases: 9, back: null, again: null },
+                    hurt: [
+                        {
+                            playerId: "p1",
+                            name: "Bartholomew Featherstonehaugh",
+                            position: "RB",
+                            team: "KC",
+                            injury: "Questionable",
+                            part: "hamstring",
+                        },
+                    ],
+                }),
+            });
+        }),
+    act: async (page) => {
+        await page.getByRole("heading", { name: "Hamstring: everyone" }).waitFor();
+        const wide = await page.evaluate(
+            () => document.documentElement.scrollWidth - globalThis.innerWidth,
+        );
+        if (wide > 0) throw new Error(`the page scrolls sideways by ${wide} px`);
+    },
+};
+
 /** The dynasty page's movers, one row opened to the player's line. */
 const moversShown = {
     prepare: (page) =>
@@ -1427,6 +1466,25 @@ async function main(colorScheme) {
                 await prepare(page);
             };
             screen(`dashboard /rankings/ ${name}`, url, device, null, signedIn, act);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...PHONE, viewport: { width: 320, height: 640 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/how-long-out/`;
+            const signedIn = async (page) => {
+                await savedKey(page);
+                await timeOutShown.prepare(page);
+            };
+            screen(
+                `dashboard /how-long-out/ ${name}`,
+                url,
+                device,
+                null,
+                signedIn,
+                timeOutShown.act,
+            );
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [

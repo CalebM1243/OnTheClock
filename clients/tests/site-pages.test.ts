@@ -125,5 +125,8 @@ describe("every page's header", () => {
     expect(seen).toHaveLength(21);
     // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer).
     expect(seen).toHaveLength(19);
+    // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer;
+    // the 20th is how long he is out, /app/how-long-out/).
+    expect(seen).toHaveLength(20);
   });
 });

@@ -28,6 +28,7 @@ export type SitePage =
   | "teams"
   | "dynasty"
   | "rankings"
+  | "timeout"
   | "stats"
   | "strategies"
   | "cheatsheet"

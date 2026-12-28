@@ -155,6 +155,11 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "users",
     href: "/app/host/",
     words: "living room tv board offline type picks party",
+    label: "How long out",
+    where: "Page",
+    icon: "clock",
+    href: "/app/how-long-out/",
+    words: "injury hurt injured hamstring knee return weeks",
   },
   {
     label: "What's new",

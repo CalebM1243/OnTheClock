@@ -109,6 +109,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "DELETE /practice/by-hand",
         "DELETE /practice/{draft_id}",
     ),
+    **_each(Feature.WAIVERS, "GET /time-out"),
     **_all("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),

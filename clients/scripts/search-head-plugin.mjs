@@ -63,6 +63,8 @@ export const DESCRIPTIONS = {
     "/season/index.html": "Your fantasy football season as a few cards, to swipe through and send.",
     "/outlook/index.html":
         "This week's NFL game weather and each club's expected points, on one page.",
+    "/how-long-out/index.html":
+        "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries.",
     "/rankings/index.html":
         "Fantasy football rankings for this week and the rest of the season, in your scoring.",
     "/dynasty/index.html":

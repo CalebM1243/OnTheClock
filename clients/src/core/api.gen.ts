@@ -379,25 +379,6 @@ export interface ClockOut {
   readonly slot: number;
 }
 
-export interface ClubChangeOut {
-  readonly after: string | null;
-  readonly before: string | null;
-  readonly carryShare: number | null;
-  readonly day: string;
-  readonly name: string;
-  readonly place: number | null;
-  readonly playerId: string;
-  readonly points: number | null;
-  readonly position: string;
-  readonly targetShare: number | null;
-}
-
-export interface ClubChangesOut {
-  readonly changes: readonly ClubChangeOut[];
-  readonly season: number | null;
-  readonly since: string | null;
-}
-
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
@@ -888,6 +869,12 @@ export interface GameTextOut {
   readonly text: string;
 }
 
+export interface Group {
+  readonly again: number | null;
+  readonly back: readonly number[] | null;
+  readonly cases: number;
+}
+
 /**
  * A guillotine league: who is still in and what each can bid.
  */
@@ -969,6 +956,15 @@ export interface HistoryReport {
   readonly notes: readonly string[];
   readonly otherLeagueDrafts: number;
   readonly seasons: readonly string[];
+}
+
+export interface HurtPlayer {
+  readonly injury: string;
+  readonly name: string;
+  readonly part: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string | null;
 }
 
 export interface ImportedLeagueOut {
@@ -1715,6 +1711,11 @@ export interface PairOut {
   readonly winsB: number;
 }
 
+export interface Part {
+  readonly label: string;
+  readonly part: string;
+}
+
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
@@ -2295,13 +2296,6 @@ export const RosterSlot_VALUES = [
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
 
-export interface RosteredOut {
-  readonly mine: readonly string[];
-  readonly ready: boolean;
-  readonly taken: readonly string[];
-  readonly unmatched: readonly string[];
-}
-
 export interface RuleGroup {
   readonly closed: boolean;
   readonly rows: readonly RuleRow[];
@@ -2657,21 +2651,6 @@ export interface StartOut {
   readonly player: TradePlayerOut;
 }
 
-export interface StartPlayer {
-  readonly counted: number | null;
-  readonly home: boolean | null;
-  readonly injury: string | null;
-  readonly kickoff: string | null;
-  readonly name: string | null;
-  readonly opponent: string | null;
-  readonly playerId: string;
-  readonly position: string | null;
-  readonly projected: number | null;
-  readonly rain: string | null;
-  readonly team: string | null;
-  readonly why: "unknown" | "bye" | "started" | "out" | "none" | null;
-}
-
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
 export type Status = (typeof Status_VALUES)[number];
 
@@ -2915,24 +2894,16 @@ export interface TeamStrengthOut {
   readonly team: number;
 }
 
-export interface TouchdownLineOut {
-  readonly difference: number;
-  readonly expected: number;
-  readonly expectedPoints: number;
-  readonly games: number;
-  readonly name: string;
-  readonly playerId: string;
-  readonly points: number;
-  readonly position: string;
-  readonly team: string;
-  readonly touchdowns: number;
-}
-
-export interface TouchdownLuckOut {
-  readonly fewer: readonly TouchdownLineOut[];
-  readonly more: readonly TouchdownLineOut[];
-  readonly season: number;
-  readonly throughWeek: number;
+export interface TimeOut {
+  readonly everyone: Group;
+  readonly first: number;
+  readonly hurt: readonly HurtPlayer[];
+  readonly last: number;
+  readonly offReserve: Group;
+  readonly onReserve: Group;
+  readonly part: string;
+  readonly parts: readonly Part[];
+  readonly position: "ALL" | "QB" | "RB" | "WR" | "TE";
 }
 
 export interface TradeAnalysisOut {
@@ -3352,14 +3323,6 @@ export interface WhatIfTradeOut {
   readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
-}
-
-export interface WhoToStartOut {
-  readonly asOf: string | null;
-  readonly message: string | null;
-  readonly players: readonly StartPlayer[];
-  readonly rainPending: boolean;
-  readonly week: number | null;
 }
 
 export interface WrittenGameOut {
