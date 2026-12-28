@@ -9,6 +9,8 @@ import { Problem } from "../site/Problem";
 import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
+import { chatLeague, ChatCopy } from "./ChatCopy";
+import { powerText } from "./chat-text";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -33,6 +35,8 @@ export interface PowerRankingsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username?: string | undefined;
+  /** The league's name for "Copy for the chat", where this browser knows it. */
+  readonly leagueName?: string | null | undefined;
 }
 
 export function PowerRankings(props: PowerRankingsProps): JSX.Element {
@@ -77,7 +81,7 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   const { power } = loaded;
   return (
     <>
-      <PowerView power={power} platform={platform} />
+      <PowerView power={power} platform={platform} league={props.leagueName ?? null} />
       <StrengthsCard
         loaded={strengths.loaded}
         names={power.teams}
@@ -212,7 +216,11 @@ export function PlaceChart(props: {
   );
 }
 
-function PowerView(props: { readonly power: Power; readonly platform: Platform }): JSX.Element {
+function PowerView(props: {
+  readonly power: Power;
+  readonly platform: Platform;
+  readonly league: string | null;
+}): JSX.Element {
   const { power } = props;
   const teams = power.teams.length;
   const said = callouts(power.teams);
@@ -258,6 +266,11 @@ function PowerView(props: { readonly power: Power; readonly platform: Platform }
           {power.includesPlayoffs ? " Includes playoff weeks." : ""}
         </p>
       </More>
+      <ChatCopy
+        tab="power"
+        league={props.league}
+        text={(head) => powerText(head, power.teams, power.week)}
+      />
     </section>
   );
 }
@@ -372,6 +385,7 @@ function PowerPanel(props: TabProps): JSX.Element {
       platform={props.platform}
       leagueId={leagueId}
       username={usernameFor(props.storage, leagueId)}
+      leagueName={chatLeague(props.storage, props.platform, leagueId)}
     />
   );
 }
