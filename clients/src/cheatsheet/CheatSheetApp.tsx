@@ -860,6 +860,9 @@ function SheetHead(props: {
       </button>
       <SaveSheet text={props.file} />
       <MyListSwitch mine={props.mine} />
+      <a class="cs-noprint" href="/app/this-or-that/">
+        Build your list: this or that
+      </a>
       <KeepSheet page={props.keep} />
     </header>
   );

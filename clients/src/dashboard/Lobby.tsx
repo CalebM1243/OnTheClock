@@ -193,6 +193,11 @@ export function LeadCard(props: {
       <div class="otd-lead-go">
         {league.offline === true ? null : spotLine(details)}
         <MainButton league={league} kind={shown.kind} live={live} onFollow={props.onFollow} />
+        {near(shown.kind) ? null : (
+          <p class="otd-espn-how">
+            <a href="/app/this-or-that/">Build your list: this or that</a>
+          </p>
+        )}
         {props.after}
       </div>
     </section>

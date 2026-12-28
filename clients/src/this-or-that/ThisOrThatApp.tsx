@@ -1,0 +1,176 @@
+/**
+ * This or that (issue #2711): two players at a time, tap the one you'd rather have, and
+ * your own list makes itself. Display and your list only: it reads our ranking to start
+ * from and never an average pick, and no advice reads what it saves.
+ */
+import type { JSX } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
+
+import { loadBoard, type BoardFetch, type Result } from "../board/load";
+import { useNotes, type NotesState } from "../board/use-notes";
+import { listNow } from "../board/rankings-text";
+import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { Loading } from "../league/Loading";
+import { PlayerOpener } from "../player/Tap";
+import { boardFormat, type LeagueSetup } from "../site/league-setup";
+import { loadSetupWithLeague } from "../site/league-link";
+import { KeyForm } from "../site/KeyForm";
+import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
+import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { SiteFooter } from "../ui/SiteNav";
+import { startList } from "./model";
+import { keepProgress, readProgress, type Progress } from "./progress";
+import { Round } from "./Round";
+import { Setup } from "./Setup";
+
+export interface ThisOrThatAppProps {
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  readonly fetch: BoardFetch;
+}
+
+function useBoard(
+  props: ThisOrThatAppProps,
+  token: string,
+  setup: LeagueSetup,
+  attempt: number,
+): Result<BoardOut> | null {
+  const { serverUrl, fetch } = props;
+  const [board, setBoard] = useState<Result<BoardOut> | null>(null);
+  useEffect(() => {
+    let live = true;
+    setBoard(null);
+    void loadBoard(fetch, serverUrl, token, boardFormat(setup)).then((got) => {
+      if (live) setBoard(got);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, setup, attempt]);
+  return board;
+}
+
+/** The round kept on this device, if every player in it is still on the board. */
+function kept(storage: TextStore, players: ReadonlyMap<string, BoardPlayer>): Progress | null {
+  const found = readProgress(storage);
+  return found !== null && found.start.every((id) => players.has(id)) ? found : null;
+}
+
+function Play(props: {
+  readonly app: ThisOrThatAppProps;
+  readonly token: string;
+  readonly board: BoardOut;
+  readonly notes: NotesState;
+}): JSX.Element {
+  const { app, token, notes } = props;
+  const { storage, serverUrl, fetch } = app;
+  const players = useMemo(
+    () => new Map(props.board.players.map((p) => [p.playerId, p])),
+    [props.board],
+  );
+  const [progress, setProgress] = useState(() => kept(storage, players));
+  const [saved, setSaved] = useState(false);
+  const [unread, setUnread] = useState(false);
+  const change = (next: Progress | null): void => {
+    keepProgress(storage, next);
+    setProgress(next);
+    setSaved(false);
+  };
+  const order = notes.listOrder?.players ?? null;
+  const start = (position: string | null, depth: number): void => {
+    void notes.readAll().then((all) => {
+      setUnread(all === null);
+      if (all === null || order === null) return;
+      const avoid = new Set(
+        [...all.values()].filter((n) => n.tag === "avoid").map((n) => n.playerId),
+      );
+      const ids = startList(props.board.players, listNow(all, order), avoid, position, depth);
+      change({ position, start: ids, answers: [] });
+    });
+  };
+  if (progress === null) {
+    return (
+      <>
+        {(unread || (notes.listOrder?.readFailed === true && order === null)) && (
+          <p class="otd-problem" role="alert">
+            Your list couldn't be read, so this can't start just now. Reload to try again.
+          </p>
+        )}
+        <Setup ready={order !== null} onStart={start} />
+      </>
+    );
+  }
+  return (
+    <>
+      {saved && <p class="ot-sr">This round is saved.</p>}
+      <Round
+        progress={progress}
+        players={players}
+        notes={notes}
+        place={{ fetch, serverUrl, token, storage, platform: "sleeper", leagueId: "" }}
+        onProgress={change}
+        onSaved={() => {
+          // Kept on screen for its Undo; a page opened again starts fresh.
+          keepProgress(storage, null);
+          setSaved(true);
+        }}
+        onStartOver={() => change(null)}
+      />
+    </>
+  );
+}
+
+export function ThisOrThatApp(props: ThisOrThatAppProps): JSX.Element {
+  const { storage, serverUrl, fetch } = props;
+  const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetupWithLeague(storage));
+  const [attempt, setAttempt] = useState(0);
+  const notes = useNotes(props, token, attempt);
+  const board = useBoard(props, token, setup, attempt);
+  const useKey = (key: string): void => {
+    saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setSetup(loadSetupWithLeague(storage));
+    setToken(key);
+  };
+  const signedOut = useSignedOut(token, board?.kind === "needs-key");
+  if (signedOut) {
+    const wrong = board?.kind === "needs-key" && board.wrongKey;
+    return <SignInPage page="board" wrongKey={wrong} onKey={useKey} />;
+  }
+  return (
+    <div class="ots-frame">
+      <PlayerOpener
+        platform="sleeper"
+        storage={storage}
+        serverUrl={serverUrl}
+        token={token}
+        fetch={fetch}
+      >
+        <PageHeader
+          page={null}
+          heading="This or that"
+          line="Tap the player you'd rather have. Your list makes itself."
+          help="this-or-that"
+          back
+        />
+        {board === null ? (
+          <Loading>Getting the players…</Loading>
+        ) : board.kind === "ok" ? (
+          <Play app={props} token={token} board={board.value} notes={notes} />
+        ) : board.kind === "needs-key" ? (
+          <KeyForm wrongKey={board.wrongKey} onKey={useKey} />
+        ) : (
+          <Problem
+            what="the players"
+            message={board.message}
+            onRetry={() => setAttempt((n) => n + 1)}
+            page
+          />
+        )}
+      </PlayerOpener>
+      <SiteFooter />
+    </div>
+  );
+}

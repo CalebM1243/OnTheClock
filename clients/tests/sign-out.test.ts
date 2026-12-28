@@ -1,5 +1,6 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
 import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
+import { PROGRESS_KEY } from "../src/this-or-that/key";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -221,6 +222,7 @@ describe("every ontheclock.* browser key", () => {
       LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
+      PROGRESS_KEY,
       ...HARMLESS,
     ]);
     expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);
