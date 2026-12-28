@@ -72,7 +72,7 @@ class _Held:
 
 
 def gsis_ids(cache: Cache) -> dict[str, str]:
-    """GSIS id -> Sleeper id, as the stand-in matches players (:mod:`ontheclock.waivers.own_week.files`)."""
+    """GSIS id -> Sleeper id, as the stand-in matches players."""
     found: dict[str, str] = {}
     for row in cache.rows("player_ids"):
         gsis, sleeper = row.get("gsis_id") or "", row.get("sleeper_id") or ""

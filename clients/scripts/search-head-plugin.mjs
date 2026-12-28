@@ -35,6 +35,7 @@ export const DESCRIPTIONS = {
         "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
     "/practice/index.html":
         "Practice your fantasy football draft against computer managers, with your league's settings.",
+    "/moves/index.html": "NFL players Sleeper lists at a new club, with what each left behind.",
     "/touchdowns/index.html":
         "Which players have scored more or fewer touchdowns than their chances were worth.",
     "/start/index.html":

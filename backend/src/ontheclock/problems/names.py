@@ -85,7 +85,7 @@ PAGE_LABELS = {
     "keepers": "Keepers",
     "start": "Who should I start",
     "touchdowns": "Touchdown luck",
-    "moves": "Who changed clubs",
+    "moves": "Who went where",
     "board": "Board",
     "league": "League",
     "scouting": "Scouting",

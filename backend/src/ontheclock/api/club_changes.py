@@ -99,7 +99,9 @@ def _year(cache: Cache, season: int, ids: dict[str, str]) -> _Year:
         sleeper = ids.get(row.get("player_id") or "")
         if sleeper is None:
             continue
-        year.points[sleeper] = year.points.get(sleeper, 0.0) + _number(row.get("fantasy_points_ppr"))
+        year.points[sleeper] = year.points.get(sleeper, 0.0) + _number(
+            row.get("fantasy_points_ppr")
+        )
         positions[sleeper] = row.get("position") or ""
         mine = year.used.setdefault((sleeper, club), [0.0, 0.0])
         mine[0] += used[0]
@@ -134,23 +136,26 @@ def _share(used: float, total: float) -> float | None:
 
 
 def _out(row: Change, year: _Year | None) -> ClubChangeOut:
-    out = ClubChangeOut(
+    points = place = targets = carries = None
+    if year is not None and row.player_id in year.points:
+        points = round(year.points[row.player_id], 1)
+        place = year.places[row.player_id]
+        used = year.used.get((row.player_id, row.before or ""))
+        if used is not None and row.before:
+            targets = _share(used[0], year.clubs[row.before][0])
+            carries = _share(used[1], year.clubs[row.before][1])
+    return ClubChangeOut(
         player_id=row.player_id,
         name=row.name,
         position=row.position,
         before=row.before,
         after=row.after,
         day=row.day,
+        points=points,
+        place=place,
+        target_share=targets,
+        carry_share=carries,
     )
-    if year is None or row.player_id not in year.points:
-        return out
-    out.points = round(year.points[row.player_id], 1)
-    out.place = year.places[row.player_id]
-    used = year.used.get((row.player_id, row.before or ""))
-    if used is not None and row.before:
-        out.target_share = _share(used[0], year.clubs[row.before][0])
-        out.carry_share = _share(used[1], year.clubs[row.before][1])
-    return out
 
 
 def answer(rows: list[Change], year: _Year | None, today: date) -> list[ClubChangeOut]:

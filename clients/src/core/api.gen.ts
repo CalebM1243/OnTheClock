@@ -379,6 +379,25 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ClubChangeOut {
+  readonly after: string | null;
+  readonly before: string | null;
+  readonly carryShare: number | null;
+  readonly day: string;
+  readonly name: string;
+  readonly place: number | null;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: string;
+  readonly targetShare: number | null;
+}
+
+export interface ClubChangesOut {
+  readonly changes: readonly ClubChangeOut[];
+  readonly season: number | null;
+  readonly since: string | null;
+}
+
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
