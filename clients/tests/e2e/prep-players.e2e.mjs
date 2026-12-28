@@ -171,7 +171,9 @@ async function tour(browser, base, spec, device, settings, scheme) {
         for (const [pattern, answer] of Object.entries(spec.routes))
             await page.route(pattern, (route) => route.fulfill(answer));
         page.on("request", (r) => {
-            if (/\/api\/v1\/.*\/players\/\d/.test(r.url())) asked.push(r.url());
+            // Board asks for the one player's average picks (#2117); nothing else may be asked.
+            if (/\/api\/v1\/.*\/players\/\d(?!.*\/average-picks\?)/.test(r.url()))
+                asked.push(r.url());
         });
         await page.addInitScript((setup) => {
             globalThis.localStorage.setItem(
