@@ -78,7 +78,7 @@ def _kept(request: Request, week: int | None) -> tuple[int | None, list[int], in
     if keeper is None or season is None:
         return None, [], week, None
     held = keeper.season(season)["weeks"]
-    weeks = sorted((int(w) for w in held if w.isdigit()), reverse=True)
+    weeks = sorted((int(w) for w in held if w.isdecimal()), reverse=True)
     chosen = week if week is not None else next(iter(weeks), None)
     return season, weeks, chosen, held.get(str(chosen))
 
