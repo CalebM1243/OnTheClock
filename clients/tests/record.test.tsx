@@ -1,11 +1,18 @@
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { AdviceRecordOut, AdviceSwapOut } from "../src/core/api.gen";
+import type { AdviceRecordOut, AdviceSwapOut, PickupGradedOut } from "../src/core/api.gen";
 import { saveRemembered } from "../src/dashboard/remembered";
 import { saveChoice } from "../src/league/choice";
 import { RecordApp } from "../src/record/RecordApp";
-import { howSure, missingLine, rest, STARTS_EMPTY } from "../src/record/words";
+import {
+  howSure,
+  missingLine,
+  NO_PICKUP_POINTS,
+  pickupLines,
+  rest,
+  STARTS_EMPTY,
+} from "../src/record/words";
 import { settle } from "./helpers";
 
 const man = (playerId: string, name: string) => ({ playerId, name, position: "RB", team: "BUF" });
@@ -61,7 +68,25 @@ const RECORD: AdviceRecordOut = {
   ],
 };
 
-function show(body: unknown, status = 200) {
+const NO_ADVICE = {
+  season: 2027,
+  scored: true,
+  pickups: [],
+  total: { advised: 0, made: 0, madePoints: 0, scored: 0, allPoints: 0, lost: 0 },
+};
+
+const row = (week: number, over: Partial<PickupGradedOut>): PickupGradedOut => ({
+  week,
+  add: man(`a${week}`, "Eli East"),
+  drop: man(`d${week}`, "Fin Frost"),
+  points: 8,
+  weeks: 2,
+  by: "you",
+  lost: false,
+  ...over,
+});
+
+function show(body: unknown, status = 200, pickups: unknown = NO_ADVICE) {
   const kept = new Map<string, string>();
   const storage = {
     getItem: (key: string) => kept.get(key) ?? null,
@@ -70,9 +95,10 @@ function show(body: unknown, status = 200) {
   saveRemembered(storage, { token: "test-token-0123456789", draftId: null, slots: {} });
   saveChoice(storage, { leagueId: "1180000000000000777", username: "someone" });
   storage.setItem("ontheclock.league.platform.v1", "sleeper");
-  const fetch = vi.fn((_url: string) =>
-    Promise.resolve({ status, json: () => Promise.resolve(body) }),
-  );
+  const fetch = vi.fn((url: string) => {
+    const said = url.endsWith("/pickup-record") ? pickups : body;
+    return Promise.resolve({ status, json: () => Promise.resolve(said) });
+  });
   render(<RecordApp serverUrl="https://x" storage={storage} fetch={fetch} />);
   return fetch;
 }
@@ -116,5 +142,37 @@ describe("the lineup record page", () => {
     expect(howSure({ ...TOTAL, advised: 20, unknown: 1 })).toContain("too few");
     expect(rest({ ...TOTAL, unknown: 2 })).toContain("2 with no score");
     expect(missingLine([3, 6])).toBe("Nothing kept for weeks 3, 6.");
+  });
+
+  it("lists every advised pickup, with who got him and no average under ten", async () => {
+    show(RECORD, 200, {
+      season: 2027,
+      scored: true,
+      pickups: [
+        row(5, { points: null, weeks: 0, by: null }),
+        row(4, { points: -3, by: "other", lost: true, drop: null }),
+        row(3, {}),
+        row(2, { by: "nobody" }),
+      ],
+      total: { advised: 4, made: 1, madePoints: 8, scored: 2, allPoints: 16, lost: 1 },
+    });
+    await screen.findByText(/pickups advised/);
+    const page = document.body.textContent ?? "";
+    expect(page).toContain("4 pickups advised, you made 1");
+    expect(page).toContain("Those you made gave your lineup 8.0 points.");
+    expect(page).toContain("2 scored pickups: too few to judge by.");
+    expect(page).toContain("Claimed, not won: 1.");
+    expect(page).toContain("Week 4: add Eli East.");
+    expect(page).toContain("Not played yet");
+    expect(page).toContain("Nobody picked him up.");
+    expect(page).toContain("+8.0 in 2 weeks");
+  });
+
+  it("gives an average from ten, and none for ESPN", async () => {
+    const total = { advised: 12, made: 0, madePoints: 0, scored: 10, allPoints: 25, lost: 0 };
+    expect(pickupLines(total)).toContain("That is 2.5 points a pickup.");
+    show(RECORD, 200, { season: 2027, scored: false, pickups: [row(3, { points: null })], total });
+    await screen.findByText(/pickups advised/);
+    expect(screen.getByText(NO_PICKUP_POINTS)).toBeTruthy();
   });
 });

@@ -2189,6 +2189,32 @@ export interface Part {
   readonly part: string;
 }
 
+export interface PickupGradedOut {
+  readonly add: AdviceManOut;
+  readonly by: string | null;
+  readonly drop: AdviceManOut | null;
+  readonly lost: boolean;
+  readonly points: number | null;
+  readonly week: number;
+  readonly weeks: number;
+}
+
+export interface PickupRecordOut {
+  readonly pickups: readonly PickupGradedOut[];
+  readonly scored: boolean;
+  readonly season: number;
+  readonly total: PickupTotalOut;
+}
+
+export interface PickupTotalOut {
+  readonly advised: number;
+  readonly allPoints: number;
+  readonly lost: number;
+  readonly made: number;
+  readonly madePoints: number;
+  readonly scored: number;
+}
+
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 

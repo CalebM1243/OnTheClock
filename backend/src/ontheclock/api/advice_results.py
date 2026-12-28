@@ -22,7 +22,8 @@ from fastapi import APIRouter, Depends, Request
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import SeasonProblems, finished_week, team_week_from
-from ontheclock.api.advice_record import get_record_of, kept_under
+from ontheclock.api.advice_record import get_record_of
+from ontheclock.api.own_team import kept_under
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.waivers import EspnLeagueId, Lines, get_waivers, league_place
