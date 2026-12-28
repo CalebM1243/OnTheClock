@@ -27,6 +27,7 @@ import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
 import { GameLog } from "./GameLog";
 import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
+import { Practice } from "./Practice";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
@@ -100,6 +101,8 @@ function addressOf(props: SheetProps, player: TapPlayer): string | undefined {
   const { view, tabHistory } = props;
   if (view === undefined || tabHistory === undefined) return undefined;
   if (player.at !== undefined || player.facts !== undefined) return undefined;
+  // A reload would read a Sleeper id as the league's own.
+  if (player.bySleeperId === true && props.platform !== "sleeper") return undefined;
   return `${location.pathname}${location.search}${playerHash(view, player.playerId)}`;
 }
 
@@ -230,6 +233,7 @@ function Head(props: {
           {team !== null && <ClubLink team={team} onClose={props.onClose} />}
           <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
         </p>
+        <Practice line={view?.practice} team={team} />
         {owner !== null && (
           <p class="otv-owner" data-status={view?.status}>
             {owner}
@@ -729,9 +733,8 @@ const DEFENDERS = new Set(["DL", "LB", "DB"]);
 
 /** What stands where his numbers would, when there are none. */
 function nothing(view: PlayerView): string {
-  return DEFENDERS.has(view.unrated?.position ?? "")
-    ? "Handcuff doesn't rate defenders."
-    : "No points this season.";
+  if (DEFENDERS.has(view.unrated?.position ?? "")) return "Handcuff doesn't rate defenders.";
+  return view.gamesUnread ? "His games can't be read just now." : "No points this season.";
 }
 
 function Body(props: {
@@ -984,6 +987,8 @@ function useOpenedLately(place: SheetProps): SheetProps {
 /** Where to ask about him: his own league, when the list he stands in spans several. */
 function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   const { at } = player;
+  // A Sleeper id asks the chosen league to match it (`?from=sleeper` on ESPN).
+  if (player.bySleeperId === true) return { ...props, player, chosen: true };
   if (at === undefined) return { ...props, player };
   const { storage } = props;
   const his = storage === undefined ? {} : { storage: storageAt(storage, at) };

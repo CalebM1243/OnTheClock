@@ -14,6 +14,7 @@ import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
+import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { changes, differences, formats } from "./changes";
 import { Report } from "./Report";
@@ -44,30 +45,32 @@ export function ScoringApp(props: ScoringAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader
-          page="scoring"
-          heading="Your scoring"
-          line="Who is worth more or less in your league than usual."
-        />
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          storage={storage}
-          serverUrl={props.serverUrl}
-          token={token}
-          fetch={props.fetch}
-        />
-        <div class="ots-page">
-          <Scored
+        <PicturesFrom platform="sleeper">
+          <PageHeader
+            page="scoring"
+            heading="Your scoring"
+            line="Who is worth more or less in your league than usual."
+          />
+          <LeagueBar
+            setup={setup}
+            onChange={setSetup}
+            storage={storage}
             serverUrl={props.serverUrl}
             token={token}
             fetch={props.fetch}
-            storage={storage}
-            setup={setup}
-            onLock={setLocked}
           />
-        </div>
-        <SiteFooter />
+          <div class="ots-page">
+            <Scored
+              serverUrl={props.serverUrl}
+              token={token}
+              fetch={props.fetch}
+              storage={storage}
+              setup={setup}
+              onLock={setLocked}
+            />
+          </div>
+          <SiteFooter />
+        </PicturesFrom>
       </PlayerOpener>
     </div>
   );

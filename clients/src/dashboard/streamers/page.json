@@ -9,5 +9,6 @@
     "phone": false,
     "a11y": false
   },
+  "everything": null,
   "description": "Every fantasy football defense and kicker for the next four weeks in one grid, with who is free in your league."
 }

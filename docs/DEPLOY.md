@@ -317,8 +317,8 @@ the old ones when a part of it is first used. So each start copies its scripts t
 `/data/earlier_assets` on the volume (`ONTHECLOCK_EARLIER_ASSETS_DIR`; the image sets it),
 and `/app/assets/` answers from there for a file the new build no longer has. A running
 server dates its own again once a day, so the 7 days start when its version is replaced: a
-file no server has used for 7 days is removed, and the oldest first above 24 MB (one
-version is about 2 MB, about 2.5 on disk, so about 30 MB of the volume). With under 200 MB
+file no server has used for 7 days is removed, and the oldest first above 28 MB on disk
+(one version is about 3 MB of files and 4 on disk, as most are small). With under 200 MB
 free, those older than 2 days go too ([CAPACITY.md](CAPACITY.md#what-is-on-the-volume)). Only scripts and style sheets, never pages. Deleting the folder is safe.
 
 ## The stand-in for Sleeper's weekly numbers

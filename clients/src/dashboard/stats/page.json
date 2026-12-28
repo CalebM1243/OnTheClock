@@ -11,6 +11,10 @@
     "icon": "trending-up",
     "words": "results proof accuracy"
   },
+  "everything": {
+    "group": "After the season",
+    "line": "How good has the advice been?"
+  },
   "listed": {
     "order": 70,
     "when": "stats_public",

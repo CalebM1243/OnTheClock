@@ -12,5 +12,9 @@
   "checks": {
     "a11y": false
   },
+  "everything": {
+    "group": "This week",
+    "line": "Which of these players should I start?"
+  },
   "description": "Who should you start? This week's expected points for any two to four players, in your scoring."
 }

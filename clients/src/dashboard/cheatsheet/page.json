@@ -13,5 +13,9 @@
     "label": "Cheat sheet",
     "where": "Prep"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "What do I print for draft night?"
+  },
   "description": "A fantasy football draft cheat sheet for your league's scoring, ready to print."
 }

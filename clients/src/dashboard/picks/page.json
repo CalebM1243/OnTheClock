@@ -8,5 +8,9 @@
     "icon": "check",
     "words": "pick em pickem nfl games"
   },
+  "everything": {
+    "group": "For fun",
+    "line": "Who will win each NFL game?"
+  },
   "description": "Pick the winner of every NFL game each week and see your record."
 }

@@ -149,6 +149,18 @@ describe("the page", () => {
     expect(boards()).toEqual([]);
   });
 
+  it("shows the players' pictures", async () => {
+    keep({ tePremium: 0.5 });
+    fetch.mockImplementation((url: string) =>
+      answer(200, board({ "101": url.includes("te_premium") ? 20 : 45 })),
+    );
+    open();
+    await screen.findByRole("region", { name: "Worth more here" });
+    expect(
+      document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/101.jpg"]'),
+    ).toBeTruthy();
+  });
+
   it("names who is worth more, with both places, and last season's notice", async () => {
     keep({ tePremium: 0.5, passTd: 6 });
     fetch.mockImplementation((url: string) =>

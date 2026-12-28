@@ -52,5 +52,7 @@
   "schedule": 106000,
   "schedule+later": 48200,
   "standings": 103500,
-  "standings+later": 30200
+  "standings+later": 30200,
+  "survivor": 83000,
+  "survivor+later": 22000
 }

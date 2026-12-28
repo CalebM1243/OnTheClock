@@ -12,8 +12,9 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from ontheclock.api import earlier_assets
-from ontheclock.api.earlier_assets import KEEP_SECONDS, is_asset_name, keep
+from ontheclock.api.earlier_assets import KEEP_SECONDS, is_asset_name, keep, on_disk
 from ontheclock.config import Settings
+from ontheclock.disk_stores import STORES
 from ontheclock.main import create_app
 
 YEAR = "public, max-age=31536000, immutable"
@@ -149,18 +150,45 @@ def test_cleaning_by_size_removes_the_oldest_first(
     dashboard = build(tmp_path, "a", {"now-1.js": "n" * 50})
     kept = tmp_path / "kept"
     kept.mkdir()
-    for name, age in (("older-1.js", 300), ("newer-1.js", 100)):
-        (kept / name).write_text("x" * 30, encoding="utf-8")
-        aged(kept / name, age)
-    monkeypatch.setattr(earlier_assets, "MAX_BYTES", 40)  # less than this build alone
+
+    def two_old_ones() -> None:
+        for name, age in (("older-1.js", 300), ("newer-1.js", 100)):
+            (kept / name).write_text("x" * 30, encoding="utf-8")
+            aged(kept / name, age)
+
+    two_old_ones()
+    block = on_disk((kept / "older-1.js").stat())  # each of the three takes this much
+    monkeypatch.setattr(earlier_assets, "MAX_BYTES", block - 1)  # less than this build
     keep(dashboard / "assets", kept)
     assert [p.name for p in kept.iterdir()] == ["now-1.js"]
-    monkeypatch.setattr(earlier_assets, "MAX_BYTES", 80)
-    for name, age in (("older-1.js", 300), ("newer-1.js", 100)):
-        (kept / name).write_text("x" * 30, encoding="utf-8")
-        aged(kept / name, age)
+    monkeypatch.setattr(earlier_assets, "MAX_BYTES", 2 * block)
+    two_old_ones()
     keep(dashboard / "assets", kept)
     assert sorted(p.name for p in kept.iterdir()) == ["newer-1.js", "now-1.js"]
+
+
+def test_many_small_files_are_counted_as_what_they_take_on_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cap once added file lengths, and ``/healthz`` showed the store over its limit."""
+    dashboard = build(tmp_path, "a", {"now-1.js": "n"})
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    for i in range(20):
+        (kept / f"old-{i}.js").write_text("x" * 10, encoding="utf-8")  # 200 bytes in all
+        aged(kept / f"old-{i}.js", 100 + i)
+    block = on_disk((kept / "old-0.js").stat())
+    monkeypatch.setattr(earlier_assets, "MAX_BYTES", 5 * block)
+    keep(dashboard / "assets", kept)
+    assert sum(on_disk(p.stat()) for p in kept.iterdir()) <= 5 * block
+    assert sorted(p.name for p in kept.iterdir()) == sorted(
+        ["now-1.js", "old-0.js", "old-1.js", "old-2.js", "old-3.js"]
+    )
+
+
+def test_the_cap_stays_under_what_the_disk_count_expects() -> None:
+    (store,) = [s for s in STORES if s.name == "earlierScripts"]
+    assert store.limit_mb * 1_000_000 > earlier_assets.MAX_BYTES
 
 
 def test_a_half_copy_is_replaced(tmp_path: Path) -> None:

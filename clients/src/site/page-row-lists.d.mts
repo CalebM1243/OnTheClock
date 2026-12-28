@@ -11,7 +11,15 @@ export interface Described {
         readonly label?: string;
         readonly where?: string;
     } | null;
+    readonly everything: {
+        readonly group: string;
+        readonly line: string;
+        readonly icon?: string;
+        readonly added?: string;
+    } | null;
 }
+export type EverythingRow = readonly [string, string, string, string, string, string];
+export function everythingRows(pages: readonly Described[]): EverythingRow[];
 export type MenuRow = readonly [string, string, string];
 export type FooterRow = readonly [string, string];
 export type SearchRow = readonly [string, string, string, string, string];

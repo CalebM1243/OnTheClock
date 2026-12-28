@@ -335,6 +335,7 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
         "swap": {"add": add},
         "drops": {"add": add},
         "player": {"name": waivers["roster"][0]["playerId"]},
+        "owners": {"ids": "KC"},
     }
     assert LEAGUE_ROUTES + "swap" in routes
     assert LEAGUE_ROUTES + "drops" in routes

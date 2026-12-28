@@ -12,6 +12,10 @@
     "words": "replay rewind",
     "where": "How it did"
   },
+  "everything": {
+    "group": "After the season",
+    "line": "How would my draft have gone?"
+  },
   "checks": {
     "a11y": false
   },

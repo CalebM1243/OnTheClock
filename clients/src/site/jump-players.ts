@@ -8,7 +8,7 @@ import { loadChoice, loadPlatform } from "../league/choice";
 import { playerHash } from "../player/address";
 import type { PicPlayer, PicSource } from "../ui/PlayerPic";
 import { nameFinder, type FoundName, type NameRow } from "./find-names";
-import { listed, playerPlace, type Place } from "./jump-list";
+import { listed, playerPlace, PLACES, type Place } from "./jump-list";
 import type { Opened } from "./lately";
 
 export const NAMES_KEY = "ontheclock.search.names.v1";
@@ -65,6 +65,9 @@ export async function loadNames(
   }
 }
 
+/** How many of the pages opened lately lead the box. */
+const PAGES_SHOWN = 3;
+
 /** A row of the box: a place, a player, or "Clear opened lately". */
 export interface Row extends Place {
   readonly face?: { readonly player: PicPlayer; readonly source: PicSource };
@@ -112,15 +115,30 @@ export interface Asked {
   readonly grades: boolean;
   readonly find: ReturnType<typeof nameFinder> | null;
   readonly lately: readonly Opened[];
+  /** Addresses of the pages opened lately, newest first. */
+  readonly pages?: readonly string[];
+  /** The page the box is open over. */
+  readonly here?: string | null;
   readonly store: Store;
 }
 
+/** The pages opened lately that search still lists, but not the one you are on. */
+function pagePlaces(pages: readonly string[], here: string | null): readonly Place[] {
+  return pages
+    .filter((href) => href !== here)
+    .flatMap((href) => PLACES.find((place) => place.href === href) ?? []);
+}
+
 /** Everything the box lists, in the order the arrow keys walk it. */
-export function rowsFor({ typed, grades, find, lately, store }: Asked): readonly Row[] {
-  const places: readonly Row[] = listed(typed, grades);
-  if (typed.trim() === "" && lately.length > 0) {
-    const opened = lately.map((one) => playerRow(one, store));
-    return [...headed([...opened, CLEAR], "Opened lately"), ...headed(places, "Pages")];
+export function rowsFor(asked: Asked): readonly Row[] {
+  const { typed, grades, find, lately, store } = asked;
+  const pages = pagePlaces(asked.pages ?? [], asked.here ?? null);
+  const places: readonly Row[] = listed(typed, grades, pages);
+  if (typed.trim() === "" && lately.length + pages.length > 0) {
+    const leading = pages.slice(0, PAGES_SHOWN);
+    const opened = [...lately.map((one) => playerRow(one, store)), ...leading];
+    const rest = places.filter((place) => !leading.includes(place));
+    return [...headed([...opened, CLEAR], "Opened lately"), ...headed(rest, "Pages")];
   }
   const players = (find?.(typed) ?? []).map((one: FoundName) =>
     playerRow({ ...one, platform: "sleeper" }, store),
