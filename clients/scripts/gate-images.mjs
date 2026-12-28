@@ -85,6 +85,7 @@ const PAGES = {
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
     injuries: { path: "injuries/", at: ".oti-games" },
+    sunday: { path: "sunday-plan/", at: ".osp-game" },
     seasons: { path: "seasons/", at: "main ol, main ul" },
 };
 
