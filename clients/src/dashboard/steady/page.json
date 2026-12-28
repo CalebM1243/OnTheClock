@@ -1,0 +1,17 @@
+{
+  "label": "Steady or up and down",
+  "report": "Steady or up and down",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 155,
+    "icon": "trending-up",
+    "words": "consistent consistency boom bust floor"
+  },
+  "everything": {
+    "group": "Players",
+    "line": "Who gives you a good week most often?",
+    "added": "2026-12-28"
+  },
+  "description": "How often each NFL player has given a good fantasy week so far this season."
+}

@@ -40,6 +40,7 @@ import { startHref } from "../site/account-probe";
 import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { wasRead } from "../league/draft-state";
 import { chosenEspnLeague } from "../league/espn-choice";
+import { keptEspnLeagues } from "../site/espn-names";
 import type { LoadedLeagues } from "../league/load";
 import { leagueIdFromInput, loadPlatform, loadYahooChoice } from "../league/load";
 import {
@@ -367,7 +368,10 @@ function EspnDraftsFor(props: {
       ready={signedIn || (typed !== "" && typed.length <= 512)}
       read={setup.readFeeds}
       onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
-      league={props.league}
+      // A league the server listed is read already: no word about getting the extension.
+      league={
+        keptEspnLeagues(setup.storage).length > 0 ? { platform: "espn", read: true } : props.league
+      }
       quiet={props.quiet}
       hold={props.hold}
       onEspn={loadPlatform(setup.storage) === "espn"}
@@ -506,7 +510,7 @@ function Setup(props: SetupProps): JSX.Element {
       token={token}
       signedIn={signedIn}
       league={league}
-      quiet={sleeper}
+      quiet={sleeper || night.espnCard === true}
       hold={props.remembered.token.trim() !== ""}
     />
   );

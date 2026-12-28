@@ -23,7 +23,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Literal
 
-from ontheclock.api.earlier_assets import is_asset_name
+from ontheclock.api.earlier_assets import is_asset_name, on_disk
 from ontheclock.sessions.kept import KeptCopies
 
 log = logging.getLogger(__name__)
@@ -67,6 +67,7 @@ STORES: tuple[Store, ...] = (
     _db("notes", "notes.sqlite3", 10),
     _db("followed", "followed.sqlite3", 5),
     _db("sharedRecaps", "shared_recaps.sqlite3", 10),
+    _db("champions", "champions.sqlite3", 5),
     _db("adviceRecord", "advice_record.sqlite3", 20),
     _db("chanceLines", "chance_lines.sqlite3", 20),
     _db("pickupRecord", "pickup_record.sqlite3", 20),
@@ -127,7 +128,7 @@ def _walk(folder: Path, under: str = "") -> Iterator[tuple[str, int, bool]]:
             continue
         path = f"{under}{entry.name}"
         is_folder = stat.S_ISDIR(found.st_mode)
-        yield path, found.st_blocks * 512, is_folder
+        yield path, on_disk(found), is_folder
         if is_folder:
             yield from _walk(Path(entry.path), f"{path}/")
 

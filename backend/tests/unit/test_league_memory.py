@@ -1333,11 +1333,15 @@ def test_every_kind_of_read_is_taken_out_of_its_stores_when_it_is_let_go(
         def drop_events(self, *_: object) -> None:
             seen.append(self.name)
 
+        def drop_rules(self, *_: object) -> None:
+            seen.append(self.name)
+
     for module, name in (
         (waivers, "get_espn_store_of"),
         (restore, "get_lineup_store_of"),
         (restore, "get_trade_store_of"),
         (transactions, "get_card_store_of"),
+        (transactions, "get_change_store_of"),
         (powerrank, "get_store_of"),
         (playoff_odds, "get_odds_store_of"),
         (rivalries, "get_rivalry_store_of"),

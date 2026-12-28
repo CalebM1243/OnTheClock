@@ -9,6 +9,11 @@
     "words": "backup running back injury",
     "where": "How it did"
   },
+  "everything": {
+    "group": "Players",
+    "line": "Who plays if my running back is out?",
+    "icon": "users"
+  },
   "listed": {
     "order": 90,
     "reads": ["/api/v1/handcuffs"]
@@ -17,5 +22,6 @@
     "phone": false,
     "a11y": false
   },
+  "sharePicture": "share-handcuffs.png",
   "description": "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily."
 }

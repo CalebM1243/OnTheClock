@@ -12,7 +12,7 @@ import {
 import { BRAND_CSS } from "../src/site/Brand";
 import { SIGNED_IN_HINT, isStranger, noteSignedIn } from "../src/dashboard/front/stranger";
 import { signupOf, type AccountProbe } from "../src/site/account-probe";
-import { SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
+import { SITE_ACCOUNT, SITE_ALL, SITE_FOOTER, SITE_PAGES } from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
@@ -414,7 +414,7 @@ describe("the menu on the front page", () => {
       a.getAttribute("href"),
       a.textContent,
     ]);
-    const theirs = [...SITE_PAGES, SITE_ACCOUNT].map((p) => [p.href, p.label]);
+    const theirs = [...SITE_PAGES, SITE_ALL, SITE_ACCOUNT].map((p) => [p.href, p.label]);
     expect(links).toEqual(theirs);
   });
 });

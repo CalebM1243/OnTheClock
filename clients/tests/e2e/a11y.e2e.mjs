@@ -19,6 +19,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import {
     bothLineups,
     followedPlayers,
@@ -30,6 +31,7 @@ import {
     otherGames,
     weekPreview,
 } from "./league-fixture.mjs";
+import { answerAll } from "./league-answers.mjs";
 import { answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -171,6 +173,68 @@ const ROLES = {
 const withRoles = (page) =>
     page.route("**/api/v1/nfl/roles", (route) =>
         route.fulfill({ contentType: "application/json", body: JSON.stringify(ROLES) }),
+    );
+
+/** Chances near the goal line: two players, one with a long name. */
+const zone = (carries, targets, touchdowns, club) => ({
+    carries,
+    targets,
+    catches: targets,
+    touchdowns,
+    club,
+});
+const NEAR = {
+    playerId: "1",
+    espnId: null,
+    name: "Alexander Example-Longname",
+    position: "RB",
+    team: "SEA",
+    inside20: zone(59, 7, 15, 166),
+    inside10: zone(38, 1, 11, 80),
+    inside5: zone(29, 1, 10, 50),
+};
+const NEAR_GOAL = {
+    season: 2026,
+    through: 16,
+    rows: [NEAR, { ...NEAR, playerId: "2", name: "Sam Sample", position: "WR" }],
+};
+const withNearGoal = (page) =>
+    page.route("**/api/v1/near-goal*", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(NEAR_GOAL) }),
+    );
+
+/** How offenses play: two teams, one with no last season. */
+const FIGURES = {
+    games: 15,
+    plays: 63.4,
+    pace: 30.1,
+    passShare: 58.2,
+    overExpected: 2.4,
+    points: 24.6,
+    sacks: 2.3,
+    wrShare: 61,
+    teShare: 22,
+    rbShare: 17,
+    firstBackShare: 55,
+};
+const OFFENSES = {
+    season: 2026,
+    through: 16,
+    lastSeason: 2025,
+    teams: [
+        { team: "ARI", season: FIGURES, recent: FIGURES, lastSeason: FIGURES, sentence: null },
+        {
+            team: "BUF",
+            season: { ...FIGURES, pace: 27.5, passShare: 51 },
+            recent: FIGURES,
+            lastSeason: null,
+            sentence: "Scores the most points a game.",
+        },
+    ],
+};
+const withOffenses = (page) =>
+    page.route("**/api/v1/offenses", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(OFFENSES) }),
     );
 
 /** The account page with the alerts card's list of messages open: one that no phone took and
@@ -575,6 +639,61 @@ const sheetShown = {
         await page.locator(".cs-windows tbody tr").first().hover();
     },
 };
+/** The early picks page with its list, movers and your own players marked. */
+const earlyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/early-picks**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(EARLY_PICKS),
+            }),
+        ),
+    act: (page) => page.getByRole("heading", { name: "Round 1" }).waitFor(),
+};
+/** The Steady page with a made-up league's list, a team line and one player's games open. */
+const steadyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/**/steady?**", (route) =>
+            route.fulfill({
+                contentType: "application/json",
+                body: JSON.stringify({
+                    scored: true,
+                    weeks: 9,
+                    fewest: 6,
+                    position: "RB",
+                    marks: [10, 15, 20],
+                    starters: 24,
+                    team: "steadier",
+                    players: ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
+                        playerId: `p${i}`,
+                        name,
+                        team: "KC",
+                        mine: i === 0,
+                        games: 6,
+                        missed: 1,
+                        median: 12.4,
+                        low: 8,
+                        high: 17,
+                        best: 24.5,
+                        worst: -1,
+                        reached: [4, 2, 1],
+                        starterWeeks: 3,
+                        played: [1, 2, 3, 4, 5, 6].map((week) => ({
+                            week,
+                            points: week * 4 - 5,
+                            fewSnaps: week === 1,
+                        })),
+                    })),
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.getByText("His games").first().click();
+        await page.getByRole("table").waitFor();
+    },
+};
+
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -848,6 +967,26 @@ const RIVALRIES = {
     leftOut: 3,
     myTeam: null,
     readAt: null,
+};
+/** Injury luck with one team opened. */
+const injuryShown = {
+    prepare: (page) => answerAll(page, true),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await openTab(page, "Injury luck");
+        await page.getByRole("button", { expanded: false, name: /pts/ }).first().click();
+        await page.getByRole("heading", { name: "The unluckiest week" }).waitFor();
+    },
 };
 /** The Rivalries tab with a league's records on it. */
 const rivalriesShown = {
@@ -1643,6 +1782,24 @@ async function main(colorScheme) {
                 tradesShown.act,
             );
         }
+        // The early picks page with its list and movers.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/next-season/`;
+            const { prepare, act } = earlyShown;
+            screen(`dashboard /next-season/ ${name}`, url, device, null, prepare, act);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/steady/`;
+            const { prepare, act } = steadyShown;
+            screen(`dashboard /steady/ ${name}`, url, device, null, prepare, act);
+        }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1754,6 +1911,14 @@ async function main(colorScheme) {
             const { prepare, act } = rivalriesShown;
             screen(`dashboard /league/ rivalries ${name}`, url, device, null, prepare, act);
         }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = injuryShown;
+            screen(`dashboard /league/ injury luck ${name}`, url, device, null, prepare, act);
+        }
         // Both lineups of the week, side by side.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1826,6 +1991,27 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/roles/`;
             const listed = (page) => page.getByText("Cal Moved").waitFor();
             screen(`dashboard /roles/ ${name}`, url, device, null, withRoles, listed);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/near-the-goal/`;
+            const listed = (page) => page.getByText("Sam Sample").waitFor();
+            const at = `dashboard /near-the-goal/ ${name}`;
+            screen(at, url, device, null, withNearGoal, listed);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/offenses/`;
+            const chosen = async (page) => {
+                await page.getByRole("button", { name: "BUF" }).click();
+                await page.getByText("Scores the most points a game.").waitFor();
+            };
+            const at = `dashboard /offenses/ ${name}`;
+            screen(at, url, device, null, withOffenses, chosen);
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))

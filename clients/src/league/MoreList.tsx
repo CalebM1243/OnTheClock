@@ -19,14 +19,14 @@ export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
-/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. */
-const shownOn = (
-  platform: TabProps["platform"],
-  items: readonly MoreItem[],
-): readonly MoreItem[] =>
-  platform === "yahoo"
-    ? items.filter((item) => !["weeks", "rules", "hurt"].includes(item.page))
-    : items;
+/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. Only Sleeper
+ * sends other teams' claims. */
+const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
+  items.filter(
+    (item) =>
+      (platform !== "yahoo" || !["weeks", "rules", "built", "hurt"].includes(item.page)) &&
+      (platform === "sleeper" || item.page !== "claims"),
+  );
 
 /** The rows of a page that has only some of them; a heading left with none goes. */
 function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | null) {
@@ -99,6 +99,9 @@ export function MoreList(
           </ul>
         </div>
       ))}
+      <a class="otl-menu-all" href="/app/all/">
+        Everything in Handcuff
+      </a>
     </section>
   );
 }

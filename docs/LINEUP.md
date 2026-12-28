@@ -107,6 +107,15 @@ pickup's own row in the spot's place, with "Fills your QB spot. Start him after 
 The spot stays a row of its own when the pickup isn't one This week lists, or has to wait for
 another pickup.
 
+**Who is free and still plays (#2571).** When the Waivers advice has no move for such a
+spot and some of the week's games have kicked off while others haven't, the Lineup and
+This week pages name the free player at that position with the most points this week whose
+game is still to come and who can be added now (not on waivers), and link to the Waivers
+list of that position with "Still to play this week" switched on. It names who is free, not
+whom to take: no gain and no suggestion. Best ball and guillotine leagues, and leagues with
+adds off, have no line. Each free player carries his kickoff and state (`ahead`, `started`,
+`bye`, `unknown`) from the schedule, and the list shows points only for a game still to come.
+
 ## Changes too small to act on
 
 * When all the changes together promise **under 1 point** and no starter is empty, out or on

@@ -10,6 +10,11 @@
     "words": "chrome espn connect install computer",
     "where": "Page"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Can I see advice beside my draft room?",
+    "icon": "arrow-left-right"
+  },
   "checks": {
     "phone": false,
     "a11y": false

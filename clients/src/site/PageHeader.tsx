@@ -6,10 +6,11 @@
  * group's pages sits between the header and the title, in the same place on every page, with the page you are on marked: the pages stay
  * separate, each at its own address.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useState, useEffect } from "preact/hooks";
 
 import { Brand } from "./Brand";
+import { PageBack } from "./PageBack";
 import { PageTitle } from "./PageTitle";
 import { useHelp } from "./help-button";
 import { browserStore, storageBlocked } from "./browser-store";
@@ -106,13 +107,26 @@ const HELP_OF: Partial<Record<SitePage, string>> = {
   trending: "trending",
   corrections: "corrections",
   career: "career",
+  "next-season": "next-season",
   "playoff-pool": "playoff-pool",
   "nfl-playoffs": "nfl-playoffs",
   standings: "standings",
+  "season-values": "season-values",
 };
 
 function helpOf(page: SitePage | null, given?: string): string | undefined {
   return given ?? (page === null ? undefined : HELP_OF[page]);
+}
+
+/** The title with the way back beside it, on a page that has one. */
+function Backed(props: { readonly back: boolean; readonly children: ComponentChildren }) {
+  if (!props.back) return <>{props.children}</>;
+  return (
+    <div class="ots-backed">
+      <PageBack />
+      {props.children}
+    </div>
+  );
 }
 
 export function PageHeader(props: {
@@ -130,6 +144,8 @@ export function PageHeader(props: {
   readonly hide?: readonly SitePage[];
   /** The help of a page that isn't in the menu. */
   readonly help?: string;
+  /** A page beside League: a way back above its title. */
+  readonly back?: boolean;
   /** Extra classes (the cheat sheet hides the header when printing). */
   readonly class?: string;
 }): JSX.Element {
@@ -157,15 +173,17 @@ export function PageHeader(props: {
           ))}
         </nav>
       )}
-      {heading !== null &&
-        heading !== "" &&
-        (TITLE_UNSEEN.includes(props.page) ? (
-          <h1 class="ot-sr">{heading}</h1>
-        ) : (
-          <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
-            {heading}
-          </PageTitle>
-        ))}
+      <Backed back={props.back === true}>
+        {heading !== null &&
+          heading !== "" &&
+          (TITLE_UNSEEN.includes(props.page) ? (
+            <h1 class="ot-sr">{heading}</h1>
+          ) : (
+            <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
+              {heading}
+            </PageTitle>
+          ))}
+      </Backed>
     </>
   );
 }

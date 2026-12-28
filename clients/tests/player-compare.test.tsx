@@ -258,8 +258,11 @@ describe("Compare in the player view", () => {
     expect(await within(sheet).findByRole("table")).toBeTruthy();
   });
 
-  it("offers no Compare for a player with no numbers at all", async () => {
-    const bare: PlayerView = { ...A, ahead: null, season: null, games: [] };
+  it.each([
+    [false, "No points this season."],
+    [true, "His games can't be read just now."],
+  ])("offers no Compare for a player with no numbers at all (unread: %s)", async (unread, said) => {
+    const bare: PlayerView = { ...A, ahead: null, season: null, games: [], gamesUnread: unread };
     render(
       <PlayerOpener
         serverUrl="https://x.test"
@@ -276,7 +279,7 @@ describe("Compare in the player view", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Ann Runner, player details" }));
     const sheet = await screen.findByRole("dialog", { name: "Ann Runner" });
-    await within(sheet).findByText("No points this season.");
+    await within(sheet).findByText(said);
     expect(within(sheet).queryByRole("button", { name: /Compare/ })).toBeNull();
   });
 });

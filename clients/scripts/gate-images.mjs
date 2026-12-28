@@ -79,10 +79,13 @@ const PAGES = {
     corrections: { path: "corrections/", at: ".osc-card:has(#osc-all-title)" },
     career: { path: "career/", at: "main .ots-card" },
     picks: { path: "picks/", at: "main section" },
+    survivor: { path: "survivor/", at: ".onv-card" },
+    offenses: { path: "offenses/", at: ".otof-card" },
     trending: { path: "trending/", at: "main section" },
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
     injuries: { path: "injuries/", at: ".oti-games" },
+    sunday: { path: "sunday-plan/", at: ".osp-game" },
 };
 
 /** The test report names real players at each pick: each gets an invented name. */

@@ -73,7 +73,7 @@ export function SundayPlanApp(props: SundayPlanProps): JSX.Element {
     setToken(key);
   };
   if (signedOut) {
-    return <SignInPage page="league" wrongKey={needsKey?.wrongKey === true} onKey={useKey} />;
+    return <SignInPage page="sunday" wrongKey={needsKey?.wrongKey === true} onKey={useKey} />;
   }
   const answer = games.loaded;
   return (

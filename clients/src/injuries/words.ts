@@ -2,18 +2,9 @@
  * to do with them. */
 import type { InjuredPlayer, InjuryGame } from "../core/api.gen";
 import { nameKey } from "../core/owners";
+import { dayWord, MARKS, type Mark } from "../core/practice-marks";
 
-export type Mark = InjuredPlayer["practice"][number];
-
-/** The sign beside each word; the word carries the meaning, never the sign or a color. */
-export const MARKS: Readonly<Record<Mark, readonly [sign: string, word: string]>> = {
-  full: ["●", "Full"],
-  limited: ["◐", "Limited"],
-  none: ["○", "No practice"],
-  resting: ["–", "Resting"],
-  unknown: ["?", "Not known"],
-  later: ["·", "Not in yet"],
-};
+export { dayWord, MARKS, type Mark };
 
 export const POSITIONS = ["All", "QB", "RB", "WR", "TE", "K"] as const;
 export type Position = (typeof POSITIONS)[number];
@@ -26,13 +17,6 @@ export function notYet(week: number, now: number): string {
   return month >= 2 && month <= 7
     ? FIRST_IN_SEPTEMBER
     : `The first report for week ${week} isn't in yet.`;
-}
-
-/** "Wed", from "2026-12-30". */
-export function dayWord(day: string): string {
-  const at = Date.parse(`${day}T12:00:00Z`);
-  if (Number.isNaN(at)) return "";
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(at);
 }
 
 /** "Sunday 3:25 PM", in the reader's own time zone. */

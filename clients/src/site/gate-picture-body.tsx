@@ -27,6 +27,16 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
     "Habits from past drafts",
     "Practice against your league",
   ],
+  survivor: [
+    "Each club's chance, week by week",
+    "The clubs you have used",
+    "A plan for the weeks ahead",
+  ],
+  offenses: [
+    "Which teams throw, and which run",
+    "How fast each offense plays",
+    "Who the ball goes to",
+  ],
   schedule: ["Every club's opponents", "Who has a bye, and when", "The weeks of your playoffs"],
   teams: ["Who is next in line", "Who is hurt", "Who each team plays"],
   scoring: ["Who is worth more in your league", "Who is worth less", "What differs from usual"],
@@ -37,6 +47,11 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   ],
   dynasty: ["What each player is worth", "Who is moving up or down", "Whether a trade is fair"],
   outlook: ["Rain and temperature", "Points each club is expected to score", "Which games matter"],
+  sunday: [
+    "Which game matters most to you",
+    "Your starters and your opponents' in each",
+    "Every league of yours at once",
+  ],
   injuries: ["Who practiced on which day", "Who is listed for the game", "Your own players first"],
   rankings: ["This week and the rest of the season", "By position", "Who moved up or down"],
   timeout: [

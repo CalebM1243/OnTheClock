@@ -13,6 +13,8 @@ import type { Place } from "./jump-list";
 import { nameFinder } from "./find-names";
 import { loadNames, rowsFor, type Row as Item } from "./jump-players";
 import { forgetOpened, openedLately } from "./lately";
+import { newPages } from "./new-pages";
+import { forgetPages, pageHere, pagesLately } from "./lately-pages";
 import { setChoice } from "./theme";
 import { leave } from "../ui/leave";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
@@ -38,6 +40,7 @@ export const JUMP_CSS = `
 .ot-jump-list li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: var(--ot-radius-md); color: var(--ot-text-2); cursor: pointer; scroll-margin: 8px; }
 .ot-jump-list li[aria-selected="true"] { background: var(--ot-raised); color: var(--ot-text); box-shadow: inset 3px 0 0 var(--ot-accent-mark); }
 .ot-jump-list li b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ot-jump-list li em { font-style: normal; font-size: var(--ot-text-xs); font-weight: 700; padding: 0 6px; border: 1px solid currentColor; border-radius: var(--ot-radius-pill, 999px); }
 .ot-jump-list li span { font-size: var(--ot-text-sm); color: var(--ot-muted); white-space: nowrap; }
 .ot-jump-list li.ot-jump-head { min-height: 0; padding: 12px 12px 4px; font-size: var(--ot-text-xs); font-weight: 600; color: var(--ot-muted); cursor: default; }
 .ot-jump-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -65,6 +68,9 @@ export function moved(key: string, at: number, count: number): number | null {
   if (key === "End") return count - 1;
   return null;
 }
+
+/** Worked out when search is first opened, which is when this file loads. */
+const FRESH = newPages(new Date());
 
 function Row(props: {
   readonly item: Item;
@@ -94,6 +100,7 @@ function Row(props: {
           <PlayerPic player={item.face.player} source={item.face.source} size="s" />
         )}
         <b>{item.label}</b>
+        {FRESH.has(item.href ?? "") && <em>New</em>}
         <span>{item.where}</span>
       </li>
     </>
@@ -103,6 +110,7 @@ function Row(props: {
 /** The players search can find: what was opened lately, and the list of names once read. */
 function usePlayers() {
   const [lately, setLately] = useState(() => openedLately(browserStore()));
+  const [pages, setPages] = useState(() => pagesLately());
   const [find, setFind] = useState<ReturnType<typeof nameFinder> | null>(null);
   useEffect(() => {
     let live = true;
@@ -115,9 +123,11 @@ function usePlayers() {
   }, []);
   const clear = (): void => {
     forgetOpened(browserStore());
+    forgetPages();
     setLately([]);
+    setPages([]);
   };
-  return { lately, find, clear };
+  return { lately, pages, here: pageHere(), find, clear };
 }
 
 /** Said to a screen reader when the number found changes, not at each letter. */

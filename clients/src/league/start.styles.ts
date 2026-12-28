@@ -1,7 +1,8 @@
 /** The start page (choosing a league), the ESPN steps, and the page before a draft. */
+import { CALENDAR_CSS } from "../site/calendar.styles";
 import { TEAM_DISC_CSS } from "../site/TeamDisc";
 
-export const START_CSS = `${TEAM_DISC_CSS}
+export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-start, .otl-predraft { display: grid; gap: var(--ot-space-3); min-width: 0; align-items: start; }
 .otl-start > *, .otl-predraft > * { min-width: 0; }
 .otl-start h2, .otl-predraft h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
