@@ -12,6 +12,7 @@ import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
 import { YOU } from "./names";
 import { loadStrengths, type LoadedStrengths } from "./strengths-load";
+import { TeamTap } from "./TeamTap";
 
 export interface StrengthsFrom {
   readonly serverUrl: string;
@@ -124,19 +125,22 @@ function Found(props: {
   if (shown === undefined || shown.team.positions.length === 0) return null;
   return (
     <>
-      <label class="otl-str-pick">
-        <span>Team</span>
-        <select
-          value={String(shown.team.team)}
-          onChange={(event) => setPicked(Number(event.currentTarget.value))}
-        >
-          {listed.map(({ team, name }) => (
-            <option key={team.team} value={String(team.team)}>
-              {team.team === mine ? `${name}${YOU}` : name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div class="otl-str-who">
+        <TeamTap team={shown.team.team} name={shown.name} mine={shown.team.team === mine} />
+        <label class="otl-str-pick">
+          <span>Team</span>
+          <select
+            value={String(shown.team.team)}
+            onChange={(event) => setPicked(Number(event.currentTarget.value))}
+          >
+            {listed.map(({ team, name }) => (
+              <option key={team.team} value={String(team.team)}>
+                {team.team === mine ? `${name}${YOU}` : name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <p class="otl-str-said">{summaryOf(shown.team)}</p>
       <Rows team={shown.team} teams={found.teams} />
       <p class="otl-note">

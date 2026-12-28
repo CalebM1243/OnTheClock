@@ -1,5 +1,7 @@
 export const STRENGTHS_CSS = `
 .otl-str-wait { min-height: 340px; }
+.otl-str-who { display: flex; align-items: center; gap: var(--ot-space-2); }
+.otl-str-who .otl-str-pick { flex: 1; min-width: 0; }
 .otl-str-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-str-pick select { flex: 1 1 12em; min-width: 0; max-width: 24em; }
 .ots-card .otl-str-said { margin: var(--ot-space-2) 0 0; font-weight: 650; }

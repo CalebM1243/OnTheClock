@@ -13,6 +13,7 @@ import { pictured } from "./LeadGame";
 import { More } from "./More";
 import { addsUp, pairUp, type PastRow } from "./past-game";
 import { gamePts, pts } from "./pts";
+import { TeamTap } from "./TeamTap";
 
 type Game = WeekStory["games"][number];
 type Side = Game["first"];
@@ -74,6 +75,8 @@ function shared({ first, second }: PastRow): string | null {
 
 interface Head {
   readonly name: string;
+  /** Set where the heading opens the team. */
+  readonly tap?: { readonly team: number; readonly name: string; readonly mine: boolean };
   /** Null where the players' points don't add up to it. */
   readonly total: string | null;
   readonly lower: boolean;
@@ -121,6 +124,7 @@ function Columns(props: {
 function ColumnHead({ head }: { readonly head: Head }): JSX.Element {
   return (
     <th scope="col">
+      {head.tap !== undefined && <TeamTap {...head.tap} size="s" />}
       <span class="otw-who">{head.name}</span>
       {head.total !== null && (
         <>
@@ -152,6 +156,7 @@ function headsOf(sides: readonly [Side, Side], mine: number | null): readonly [H
   const shown = gamePts(a.points, b.points);
   const head = (side: Side, i: 0 | 1, other: Side): Head => ({
     name: side.team === mine ? "You" : side.name,
+    tap: { team: side.team, name: side.name, mine: side.team === mine },
     total: known ? shown[i] : null,
     lower: known && side.points < other.points,
   });
