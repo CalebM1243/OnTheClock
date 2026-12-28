@@ -5,6 +5,21 @@
  * to the draft page and a signed-in person never sees the front page flash by. */
 export const SIGNED_IN_NOTE = "ontheclock.front.signedin.v1";
 
+/** Set while the signed-in account is one the browser extension has signed in to, so a
+ * page can say at once what is left to do instead of telling its owner to get it. */
+export const EXTENSION_NOTE = "ontheclock.front.extension.v1";
+
+/** Keep what the server said of the extension; `false` for nobody signed in too. Never throws. */
+export function noteExtension(store: NoteStore, on: boolean): void {
+  try {
+    if (on) store.setItem(EXTENSION_NOTE, "1");
+    else if (store.removeItem !== undefined) store.removeItem(EXTENSION_NOTE);
+    else store.setItem(EXTENSION_NOTE, "");
+  } catch {
+    // Blocked or full storage: the link to the extension shows, as before.
+  }
+}
+
 /** The newest change this browser has seen on What's new (whats-new.ts). */
 export const SEEN_KEY = "ontheclock.whatsnew.v1";
 

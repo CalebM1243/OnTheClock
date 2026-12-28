@@ -1,4 +1,5 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
+import { EXTENSION_NOTE } from "../src/site/signed-in-note";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -215,6 +216,7 @@ describe("every ontheclock.* browser key", () => {
       DRAFT_ORDER_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
+      EXTENSION_NOTE,
       ...HARMLESS,
     ]);
     expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);

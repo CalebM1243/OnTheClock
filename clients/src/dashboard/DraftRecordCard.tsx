@@ -81,8 +81,15 @@ function Card(props: {
   readonly record: DraftRecord;
   readonly name: string | null;
   readonly over: boolean;
+  /** An ESPN draft that just ended: the next thing is the team it made. */
+  readonly espnTeam?: string | undefined;
 }): JSX.Element {
-  const { record, over } = props;
+  const { record, over, espnTeam } = props;
+  const done = over
+    ? "This season is over"
+    : espnTeam === undefined
+      ? "Your draft is done"
+      : "Your ESPN draft is done";
   const source: PicSource = record.league.startsWith("espn:") ? "espn" : "sleeper";
   const place = `${ordinal(record.place)} of ${record.teams}`;
   return (
@@ -92,7 +99,7 @@ function Card(props: {
       <div class="otd-record-part">
         <h2>{props.name ?? "Your league"}</h2>
         {record.grade === "" ? (
-          <p>{over ? "This season is over" : "Your rookie draft is done"}</p>
+          <p>{over || espnTeam ? done : "Your rookie draft is done"}</p>
         ) : (
           <div class="otd-record-top">
             <span
@@ -104,7 +111,7 @@ function Card(props: {
               {record.grade}
             </span>
             <div class="otd-record-words">
-              <p>{over ? "This season is over" : "Your draft is done"}</p>
+              <p>{done}</p>
               <p class="otd-done-says">{place}</p>
               <p>in the power ranking</p>
             </div>
@@ -131,8 +138,12 @@ function Card(props: {
           ))}
         </div>
       )}
-      <a class="ot-btn" data-kind="primary" href={over ? "/app/league/#recap" : "/app/league/"}>
-        {over ? "See the season recap" : "See your week"}
+      <a
+        class="ot-btn"
+        data-kind="primary"
+        href={over ? "/app/league/#recap" : (espnTeam ?? "/app/league/")}
+      >
+        {over ? "See the season recap" : espnTeam ? "See your team" : "See your week"}
       </a>
       <Folds record={record} source={source} />
     </section>

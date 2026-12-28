@@ -477,7 +477,7 @@ describe("the report tab", () => {
       const page = teamPage === undefined ? {} : { teamPage };
       const view = buildView(state, 7, NOW);
       render(<Panel view={view} onChooseSlot={vi.fn()} onRetry={vi.fn()} {...page} />);
-      return screen.queryByRole("link", { name: "Go to your leagues" });
+      return screen.queryByRole("link", { name: "See your team" });
     };
     const league = withReport();
     const link = panel(league, "/app/league/")!;
@@ -487,6 +487,11 @@ describe("the report tab", () => {
     expect(link.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel(league)).toBeNull(); // the extension, a practice draft
     expect(panel(noLeague(league), "/app/league/")).toBeNull(); // a mock
+    const context = league.live!.snapshot.context;
+    const feed = { ...context, draftId: `espn-${"a".repeat(32)}`, leagueId: "77" };
+    const live = { ...league.live!, snapshot: { ...league.live!.snapshot, context: feed } };
+    const espn = { ...league, live, draftReport: espnReport(league.draftReport!, feed.draftId) };
+    expect(panel(espn, "/app/league/")!.getAttribute("href")).toBe("/app/league/#lineup/espn/77");
   });
 
   it("still says how the grades work when no team is chosen", () => {
@@ -513,6 +518,10 @@ describe("the report tab", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 });
+
+function espnReport(served: ReportMessage, draftId: string): ReportMessage {
+  return { ...served, report: { ...served.report, draftId } };
+}
 
 describe("a guillotine league's draft report (#1627)", () => {
   const usual = demoDraftReport();

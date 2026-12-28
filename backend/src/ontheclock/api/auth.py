@@ -416,6 +416,9 @@ class Me(DomainModel):
     front_results: bool = False
     """Whether the public front page may show the replay results (a server setting, off by
     default)."""
+    extension: bool = False
+    """Whether the browser extension has ever signed in to this account. A page then says
+    what is left to do instead of telling its owner to get it."""
 
 
 def _session_account(request: Request, token: str | None) -> Account | None:
@@ -453,6 +456,7 @@ def me(request: Request) -> Me:
         email=account.email,
         name=account.name,
         admin=account.email in admins,
+        extension=store is not None and store.used_extension(account.id),
         google=google,
         signup=signup,
         front_results=results,

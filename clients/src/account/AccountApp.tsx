@@ -24,7 +24,7 @@ import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import { AlertsLater } from "./AlertsLater";
 import { DownloadSection, type DownloadCall } from "./DownloadSection";
 import { SiteFooter } from "../ui/SiteNav";
@@ -540,6 +540,18 @@ function WhatWeKeep(props: { readonly data: AccountDataOut }): JSX.Element {
   );
 }
 
+function NothingShared(): JSX.Element {
+  const has = useHasExtension();
+  return (
+    <p>
+      {has
+        ? 'None. To share an ESPN league\'s past drafts, press "Share past drafts" on its ESPN page.'
+        : 'None. To share an ESPN league\'s past drafts, open the league on ESPN with the extension and press "Share past drafts".'}
+      <GetExtension />
+    </p>
+  );
+}
+
 /** The leagues whose past drafts this account shared, each with a delete button. The
  * server keeps no league names, so they are told apart by seasons and date. */
 function SharedDrafts(props: {
@@ -587,13 +599,7 @@ function SharedDrafts(props: {
             : "Reload the page and sign in."}
         </p>
       )}
-      {loaded?.kind === "ok" && loaded.leagues.length === 0 && (
-        <p>
-          None. To share an ESPN league's past drafts, open the league on ESPN with the extension
-          and press "Share past drafts".
-          <GetExtension />
-        </p>
-      )}
+      {loaded?.kind === "ok" && loaded.leagues.length === 0 && <NothingShared />}
       {loaded?.kind === "ok" && loaded.leagues.length > 0 && (
         <ul class="ots-notes">
           {loaded.leagues.map((league) => (

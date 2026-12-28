@@ -10,7 +10,7 @@
 import { useEffect, useState } from "preact/hooks";
 
 import { browserStore } from "./browser-store";
-import { noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
+import { noteExtension, noteSignedIn, ranOut, wasSignedIn } from "./signed-in-note";
 import { fetchEarly } from "../core/early";
 import { seenMark } from "../league/choice";
 
@@ -28,6 +28,8 @@ export interface AccountProbe {
   readonly tryDraft?: true;
   /** This account may use Yahoo leagues (the `yahoo_leagues` switch). */
   readonly yahoo?: true;
+  /** The browser extension has signed in to this account. */
+  readonly extension?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -103,6 +105,7 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       ...(Array.isArray(record.features) && record.features.includes("yahoo_leagues")
         ? { yahoo: true as const }
         : {}),
+      ...(record.extension === true ? { extension: true as const } : {}),
     };
   })().catch(() => null);
   try {
@@ -126,6 +129,7 @@ export function probeAccount(
       const store = browserStore();
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
       noteSignedIn(store, found.signedIn);
+      noteExtension(store, found.extension === true);
       for (const tell of drawn) tell(found);
     }
     return found;
