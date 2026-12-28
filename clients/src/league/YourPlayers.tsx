@@ -239,19 +239,27 @@ function Gaps(props: {
 
 function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.Element {
   const rows = joinPlayers(rosters);
+  const half = Math.ceil(rows.length / 2);
+  const halves = [rows.slice(0, half), rows.slice(half)].filter((part) => part.length > 0);
   return (
     <>
-      <Short title="Cheer for" rows={cheerFor(rows)} words={heldText} />
-      <Short
-        title="Both ways"
-        rows={bothWays(rows)}
-        words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
-      />
-      <ul class="ots-card olp-list">
-        {rows.map((row) => (
-          <Row key={row.key} row={row} />
+      <div class="olp-shorts">
+        <Short title="Cheer for" rows={cheerFor(rows)} words={heldText} />
+        <Short
+          title="Both ways"
+          rows={bothWays(rows)}
+          words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
+        />
+      </div>
+      <div class="ots-card olp-list">
+        {halves.map((part) => (
+          <ul class="olp-half" key={part[0]?.key}>
+            {part.map((row) => (
+              <Row key={row.key} row={row} />
+            ))}
+          </ul>
         ))}
-      </ul>
+      </div>
     </>
   );
 }
