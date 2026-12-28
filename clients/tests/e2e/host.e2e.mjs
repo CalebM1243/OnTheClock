@@ -133,7 +133,7 @@ try {
         await shot(page, `set-up-${width}-${scheme}`);
         if (width >= 900) {
             const names = await page.locator(".oth-names").boundingBox();
-            const rules = await page.locator(".oth-setup .oth-row").first().boundingBox();
+            const rules = await page.locator(".oth-setup .oth-row:visible").first().boundingBox();
             check(rules.x >= names.x + names.width, `${at} set-up: rules stand beside the teams`);
         }
         await start(page);
