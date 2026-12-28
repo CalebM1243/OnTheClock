@@ -56,6 +56,10 @@ NEW_TOOLS = (
     "standings",
     "free_agents",
     "weeks_ahead",
+    "draft_board",
+    "my_draft_list",
+    "draft_plan",
+    "leaguemates_drafting",
 )
 
 

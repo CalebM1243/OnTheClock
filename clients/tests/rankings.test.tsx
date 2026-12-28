@@ -90,6 +90,8 @@ describe("the rankings page", () => {
     expect(screen.getByRole("listitem").textContent).toContain("Final vs DEN, scored 12.3");
     expect(screen.getByRole("listitem").textContent).toContain("up 3");
     expect(screen.getByRole("listitem").dataset["state"]).toBe("over");
+    // Position in its color, then the club, as on every other page.
+    expect(document.querySelector(".op-meta .op-pos")?.getAttribute("data-pos")).toBeTruthy();
   });
 
   it("says how many weeks the rest of the season is", async () => {

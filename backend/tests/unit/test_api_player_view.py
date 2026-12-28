@@ -720,3 +720,36 @@ def test_the_rules_come_back_from_their_copy_and_leave_with_the_account() -> Non
     assert store.rules("me", "42") == rules
     store.forget("me")
     assert store.rules("me", "42") is None
+
+
+# -------------------------------------------------------------------------- No league
+
+
+def test_without_a_league_he_has_his_season_and_game_and_nothing_of_a_league(
+    league: FakeSleeperAPI,
+) -> None:
+    with _api() as api:
+        body = api.get("/api/v1/players/fa", params={"scoring": "ppr"}).json()
+        std = api.get("/api/v1/players/fa", params={"scoring": "std"}).json()
+        gone = api.get("/api/v1/players/nobody")
+        odd = api.get("/api/v1/players/fa", params={"scoring": "idp"})
+    assert (body["status"], body["owner"], body["ahead"], body["closed"]) == (None,) * 4
+    assert body["season"]["points"] == 80.0
+    assert std["season"]["points"] == 0.0  # no point for a catch
+    assert [g["week"] for g in body["games"]] == list(range(1, 11))
+    assert (body["matchup"]["opponent"], body["matchup"]["home"]) == ("BUF", True)
+    assert gone.status_code == 404
+    assert odd.status_code == 422
+
+
+def test_an_espn_league_can_be_asked_by_sleepers_id(league: FakeSleeperAPI) -> None:
+    listed = {"fa": SleeperPlayer("fa", "P fa", Position.RB, "KC", espn_id=10)}
+    with _api() as api:
+        api.app.state.sleeper_players = SimpleNamespace(  # type: ignore[attr-defined]
+            positions=lambda: listed
+        )
+        known = api.get("/api/v1/espn/leagues/1/players/fa", params={"from": "sleeper"})
+        unknown = api.get("/api/v1/espn/leagues/1/players/zz", params={"from": "sleeper"})
+    # No ESPN league has been sent: the id is turned first, then the league is missing.
+    assert unknown.json()["detail"] == "This league's numbers don't have him."
+    assert known.json()["detail"] != unknown.json()["detail"]
