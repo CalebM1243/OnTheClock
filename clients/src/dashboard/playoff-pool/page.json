@@ -5,9 +5,7 @@
     "section": null,
     "order": 125
   },
-  "footer": {
-    "order": 22
-  },
+  "footer": null,
   "search": {
     "order": 125,
     "icon": "trending-up",

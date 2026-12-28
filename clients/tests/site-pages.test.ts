@@ -26,12 +26,18 @@ const TODAYS_ADDRESSES = [
   "/app/practice/",
   "/app/privacy/",
   "/app/rewind/",
+  "/app/playoff-pool/",
+  "/app/nfl-playoffs/",
   "/app/scouting/",
   "/app/stats/",
   "/app/strategies/",
   "/app/teams/",
   "/app/terms/",
 ];
+
+/** A page reached from a link on a page the footer lists, not from the footer itself (one
+ * more footer word would leave the Lineup tab mostly small print). */
+const LINKED_FROM: Record<string, string> = { "/app/playoff-pool/": "/app/nfl-playoffs/" };
 
 const folder = (address: string): string => address.replace(/^\/app\//, "");
 
@@ -49,7 +55,8 @@ describe("the site's addresses", () => {
       s.pages.map((p) => p.href),
     );
     const footer = SITE_FOOTER.map((f) => f.href);
-    const reachable = new Set([...menu, ...rows, ...footer, SITE_ACCOUNT.href]);
+    const linked = Object.keys(LINKED_FROM).filter((page) => footer.includes(LINKED_FROM[page]!));
+    const reachable = new Set([...menu, ...rows, ...footer, ...linked, SITE_ACCOUNT.href]);
     for (const address of TODAYS_ADDRESSES) expect(reachable.has(address), address).toBe(true);
     // The row of a section is reached from a menu link that is itself one of its pages.
     for (const s of SITE_PAGES) expect(s.pages.map((p) => p.href)).toContain(s.href);
@@ -72,6 +79,14 @@ describe("the site's addresses", () => {
         "career",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
+      // (#2073) have room in neither row: the Board links to them, and so does search.
+      const fromBoard = ["draft-order", "scoring", "schedule"].includes(p.page);
+      const placed =
+        sectionOf(p.page) !== null ||
+        inFooter ||
+        p === SITE_ACCOUNT ||
+        fromBoard ||
+        p.href in LINKED_FROM;
       expect(placed, p.href).toBe(true);
     }
   });

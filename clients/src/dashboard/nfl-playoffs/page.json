@@ -1,0 +1,21 @@
+{
+  "label": "Playoffs",
+  "report": "Playoffs",
+  "menu": {
+    "section": null,
+    "order": 127
+  },
+  "footer": {
+    "order": 22
+  },
+  "search": {
+    "order": 127,
+    "icon": "trophy",
+    "words": "bracket super bowl january"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "The NFL playoff bracket with scores, each game's best players and your own."
+}

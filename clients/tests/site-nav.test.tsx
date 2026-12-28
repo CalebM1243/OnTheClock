@@ -56,6 +56,7 @@ describe("SiteNav", () => {
           "corrections",
           "career",
           "playoff-pool",
+          "nfl-playoffs",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {

@@ -399,6 +399,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
     ),
   ),
+  "/nfl-playoffs/index.html": gated(
+    "nfl-playoffs",
+    plain("nfl-playoffs", "Playoffs", "Every round, its scores and its best players.", "rows"),
+  ),
   "/playoff-pool/index.html": gated(
     "playoff-pool",
     plain(
