@@ -105,11 +105,16 @@ the League page's waivers and history, `clients/src/extension/espn-scouting.ts`)
 - Teams are sent with their **name** and **owner key** (the hash made in the page); an
   ESPN account id never leaves the page, and the server drops any value that isn't a key.
 - `POST /api/v1/espn/leagues/{id}/scouting` makes the report (habits only: the coming
-  draft's order is read only in the draft room, where the panel predicts picks), refreshes
+  upload waits for no predictions), refreshes
   a league the account has shared and saves nothing otherwise (`keep_history`: exclusion
   list, encryption, deletable on the account page), and keeps the report in server memory for
   7 days, at most 10 leagues per person (`scouting/store.py`, registered as account
   data `espn-scouting`). `GET` the same path returns it.
+- `GET` also works out the likely picks in rounds 1-2 (round 1 by pick while no order is set)
+  from the copy of the league sent for practice (`POST .../practice`) and each team's starting
+  style, and remembers them until either is sent again. Without a copy the note says to open
+  the league on ESPN. An auction, a finished or running draft and a keeper league have none,
+  and say why.
 - ESPN is read again at most every 6 hours; in between the kept snapshot is sent again
   (the server forgets reports at each deploy).
 - The page's ESPN tab lists the leagues the extension sent (`GET /api/v1/espn/leagues`)

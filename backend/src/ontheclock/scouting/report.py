@@ -23,7 +23,7 @@ the league's averages either. The in-draft habit lines of the panel
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -344,6 +344,31 @@ def build_report(
         unused=_unused(drafts),
         method=METHOD,
     )
+
+
+def with_early(
+    report: ScoutingReport,
+    seats: Mapping[str, int] | None,
+    early: Sequence[UpcomingPickOutlook],
+    rounds: int,
+) -> ScoutingReport:
+    """``report`` with the coming draft's predicted picks. ``seats``: each team's first-round
+    spot (``None``: the order isn't set, and ``early`` is round 1 by pick, for no team)."""
+    if seats is None:
+        open_picks = tuple(EarlyPick(pick_no=p.pick_no, round=1, likely=p.likely) for p in early)
+        return report.model_copy(update={"open_picks": open_picks, "early_rounds": rounds})
+    by_team = _early(early, report.teams)
+    mates = [
+        mate.model_copy(
+            update={
+                "team_slot": seats.get(mate.manager_id),
+                "early_picks": tuple(by_team.get(mate.manager_id, ())),
+            }
+        )
+        for mate in report.leaguemates
+    ]
+    mates.sort(key=lambda m: (m.team_slot is None, m.team_slot or 0, m.team_name))
+    return report.model_copy(update={"leaguemates": tuple(mates), "early_rounds": rounds})
 
 
 METHOD = (
