@@ -36,6 +36,7 @@ from ontheclock.scouting.report import Leaguemate, ScoutingReport
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import UPLOAD, Feature, counts_as, not_counted
 
 router = APIRouter(
     prefix="/api/v1",
@@ -56,6 +57,7 @@ def get_scouting(request: Request) -> ScoutingService:
     response_model=ScoutingReport,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.SCOUTING)
 async def sleeper_scouting(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[ScoutingService, Depends(get_scouting)],
@@ -115,6 +117,7 @@ def get_report_store(request: Request) -> ReportStore:
     # After a restart the saved report is back first, so an older season is seen as older.
     dependencies=[restored(Kind.SCOUTING)],
 )
+@not_counted(UPLOAD)
 async def espn_scouting_from_snapshot(
     request: Request,
     league_id: EspnLeagueId,
@@ -157,6 +160,7 @@ async def espn_scouting_from_snapshot(
     response_model=ScoutingReport,
     dependencies=[restored(Kind.SCOUTING)],
 )
+@counts_as(Feature.SCOUTING)
 async def espn_scouting_kept(
     request: Request,
     league_id: EspnLeagueId,

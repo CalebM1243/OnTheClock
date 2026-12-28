@@ -16,9 +16,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 
 from ontheclock import __version__
+from ontheclock.api import placed_by_hand
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import ACCOUNT, not_counted
 
+INCLUDE = placed_by_hand
 router = APIRouter(prefix="/api/v1", tags=["access"])
 
 
@@ -36,6 +39,7 @@ class Access(DomainModel):
     response_model=Access,
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
+@not_counted(ACCOUNT)
 def access(request: Request) -> Access:
     """Answer 200 when the key (or the signed-in browser's cookie) is let in."""
     caller: Caller = request.state.caller

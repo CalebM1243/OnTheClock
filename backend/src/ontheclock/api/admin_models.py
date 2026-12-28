@@ -16,6 +16,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin import require_token
 from ontheclock.api.security import limit_client
 from ontheclock.model_upload import MAX_UPLOAD_BYTES, ModelSwapper, UploadRejectedError
@@ -30,6 +31,7 @@ def require_models_access(request: Request) -> None:
     require_token(request, settings.models_token, settings.admin_token)
 
 
+INCLUDE = placed_by_hand
 router = APIRouter(
     prefix="/api/v1/admin/models",
     tags=["admin"],

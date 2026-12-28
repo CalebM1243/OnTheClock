@@ -52,6 +52,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.drop_choices import DropChoice, DropChoices, drop_choices
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_store import Kept
@@ -441,6 +442,7 @@ async def _sleeper(
     response_model=SwapAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_swap(
     request: Request,
     league_id: SleeperLeagueId,
@@ -463,6 +465,7 @@ async def sleeper_swap(
     response_model=PlayerAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_player(
     request: Request,
     league_id: SleeperLeagueId,
@@ -483,6 +486,7 @@ async def sleeper_player(
     response_model=FreePlayersAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_free(
     request: Request,
     league_id: SleeperLeagueId,
@@ -504,6 +508,7 @@ async def sleeper_free(
     response_model=DropChoicesAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_drops(
     request: Request,
     league_id: SleeperLeagueId,
@@ -553,6 +558,7 @@ async def _espn(request: Request, league_id: str, lines: Lines) -> Context:
     response_model=SwapAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_swap(
     request: Request,
     league_id: EspnLeagueId,
@@ -569,6 +575,7 @@ async def espn_swap(
     response_model=PlayerAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_player(
     request: Request, league_id: EspnLeagueId, name: PlayerQuery, lines: Lines
 ) -> PlayerAnswer:
@@ -581,6 +588,7 @@ async def espn_player(
     response_model=FreePlayersAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_free(
     request: Request, league_id: EspnLeagueId, lines: Lines, position: PositionQuery = None
 ) -> FreePlayersAnswer:
@@ -593,6 +601,7 @@ async def espn_free(
     response_model=DropChoicesAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_drops(
     request: Request, league_id: EspnLeagueId, add: PlayerQuery, lines: Lines
 ) -> DropChoicesAnswer:

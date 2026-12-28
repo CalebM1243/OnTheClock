@@ -13,11 +13,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.config import Settings
 from ontheclock.showcase import Scoreboard, load_scoreboard
 from ontheclock.showcase.strategies import Strategies, load_strategies
+from ontheclock.usage.features import ABOUT, not_counted
 
+INCLUDE = placed_by_hand
 router = APIRouter(prefix="/api/v1", tags=["stats"])
 
 
@@ -30,12 +33,14 @@ def stats_gate(request: Request) -> None:
 
 
 @router.get("/stats", response_model=Scoreboard, dependencies=[Depends(stats_gate)])
+@not_counted(ABOUT)
 async def stats() -> Scoreboard:
     """The scoreboard's headline numbers, each with what it means and its source."""
     return load_scoreboard()
 
 
 @router.get("/strategies", response_model=Strategies, dependencies=[Depends(stats_gate)])
+@not_counted(ABOUT)
 async def strategies() -> Strategies:
     """Draft strategies tested on real drafts, best first, each with its verdict."""
     return load_strategies()

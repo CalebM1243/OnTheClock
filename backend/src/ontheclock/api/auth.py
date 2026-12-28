@@ -52,7 +52,7 @@ from ontheclock.accounts import (
     normal_email,
 )
 from ontheclock.alerts_push.store import PushStore
-from ontheclock.api import usage
+from ontheclock.api import placed_by_hand, usage
 from ontheclock.api.pages import PRODUCT_NAME, page
 from ontheclock.api.security import (
     ClientRateLimit,
@@ -87,6 +87,7 @@ IPHONE_WAY = (
     "Home Screen and add it again."
 )
 
+INCLUDE = placed_by_hand
 router = APIRouter(include_in_schema=False)
 
 

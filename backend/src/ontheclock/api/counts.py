@@ -40,6 +40,7 @@ from ontheclock.connector.oauth import address_block
 from ontheclock.domain.models import DomainModel
 from ontheclock.problems.names import PAGES
 from ontheclock.problems.store import AddressLimit
+from ontheclock.usage.features import ABOUT, not_counted
 from ontheclock.usage.store import BrokenPage, UsageStore
 
 PER_ADDRESS_HOUR = 4
@@ -125,6 +126,7 @@ def _build(request: Request, extension: str) -> str:
 
 
 @router.post("/page-errors", status_code=204)
+@not_counted(ABOUT)
 async def page_error(body: PageErrorIn, request: Request) -> None:
     gate: Gate = request.app.state.gate
     if not (same_origin(request) or gate.knows(bearer(request))):
@@ -147,6 +149,7 @@ async def page_error(body: PageErrorIn, request: Request) -> None:
 
 
 @router.post("/usage/shared", status_code=204, dependencies=[Depends(require_token)])
+@not_counted(ABOUT)
 async def shared(body: SharedIn, request: Request) -> None:
     store = _store(request)
     caller: Caller = request.state.caller

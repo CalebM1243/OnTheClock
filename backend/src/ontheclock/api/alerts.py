@@ -43,6 +43,7 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.yahoo_season import CONNECT_YAHOO, NOT_CONNECTED, accounts_of
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import ACCOUNT, not_counted
 
 log = logging.getLogger(__name__)
 LOOK_BUDGET = 12.0
@@ -322,6 +323,7 @@ async def _look(request: Request, alerts: Alerts, finder: Finder, account: int) 
 
 
 @router.get("", response_model=AlertsOut)
+@not_counted(ACCOUNT)
 async def alerts_status(request: Request) -> AlertsOut:
     account = _account(request)
     alerts: Alerts | None = getattr(request.app.state, "alerts", None)
@@ -365,6 +367,7 @@ async def _look_drafts(alerts: Alerts, account: int) -> None:
 
 
 @router.post("/drafts", response_model=DraftsOut)
+@not_counted(ACCOUNT)
 async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
     alerts, account = _ready(request)
 
@@ -390,6 +393,7 @@ async def remind_drafts(request: Request, body: DraftsIn) -> DraftsOut:
 
 
 @router.post("/all", response_model=AllOut)
+@not_counted(ACCOUNT)
 async def watch_all(request: Request, body: AllIn) -> AllOut:
     alerts, account = _ready(request)
 
@@ -458,6 +462,7 @@ def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
 
 
 @router.post("/kinds", response_model=LeaguesOut)
+@not_counted(ACCOUNT)
 async def switch_kind(request: Request, body: KindIn) -> LeaguesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.set_kind, account.id, body.kind, body.on)
@@ -467,6 +472,7 @@ async def switch_kind(request: Request, body: KindIn) -> LeaguesOut:
 
 
 @router.post("/leagues/leave", response_model=LeaguesOut)
+@not_counted(ACCOUNT)
 async def leave_league(request: Request, body: LeaveIn) -> LeaguesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.mute, account.id, body.platform, body.league_id, body.out)
@@ -474,6 +480,7 @@ async def leave_league(request: Request, body: LeaveIn) -> LeaguesOut:
 
 
 @router.post("/off", response_model=DevicesOut)
+@not_counted(ACCOUNT)
 async def all_off(request: Request) -> DevicesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.remove_all, account.id)
@@ -481,6 +488,7 @@ async def all_off(request: Request) -> DevicesOut:
 
 
 @router.post("/leagues", response_model=LeaguesOut)
+@not_counted(ACCOUNT)
 async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
     alerts, account = _ready(request)
     if league.on and league.platform == "yahoo":
@@ -520,6 +528,7 @@ async def _still_yahoo(request: Request, alerts: Alerts, account: int) -> None:
 
 
 @router.post("/devices", response_model=DevicesOut)
+@not_counted(ACCOUNT)
 async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
     alerts, account = _ready(request)
     try:
@@ -537,6 +546,7 @@ async def add_device(request: Request, device: DeviceIn) -> DevicesOut:
 
 
 @router.post("/devices/check", response_model=KeptPhoneOut)
+@not_counted(ACCOUNT)
 async def check_device(request: Request, device: DeviceName) -> KeptPhoneOut:
     """Whether this account keeps the phone. Changes nothing."""
     alerts, account = _ready(request)
@@ -545,6 +555,7 @@ async def check_device(request: Request, device: DeviceName) -> KeptPhoneOut:
 
 
 @router.post("/devices/remove", response_model=DevicesOut)
+@not_counted(ACCOUNT)
 async def remove_device(request: Request, device: DeviceName) -> DevicesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.remove, account.id, device.endpoint)
@@ -552,6 +563,7 @@ async def remove_device(request: Request, device: DeviceName) -> DevicesOut:
 
 
 @router.post("/test", response_model=SentOut)
+@not_counted(ACCOUNT)
 async def send_test(request: Request, device: DeviceName) -> SentOut:
     alerts, account = _ready(request)
     held = await asyncio.to_thread(alerts.store.devices, account.id)
@@ -578,6 +590,7 @@ async def send_test(request: Request, device: DeviceName) -> SentOut:
 
 
 @router.get("/messages", response_model=MessagesOut)
+@not_counted(ACCOUNT)
 async def read_messages(request: Request) -> MessagesOut:
     alerts, account = _ready(request)
     kept = await asyncio.to_thread(alerts.store.messages, account.id)
@@ -585,6 +598,7 @@ async def read_messages(request: Request) -> MessagesOut:
 
 
 @router.delete("/messages", response_model=MessagesOut)
+@not_counted(ACCOUNT)
 async def clear_messages(request: Request) -> MessagesOut:
     alerts, account = _ready(request)
     await asyncio.to_thread(alerts.store.clear_messages, account.id)

@@ -34,6 +34,7 @@ from ontheclock.api.waivers import (
 from ontheclock.domain.models import DomainModel
 from ontheclock.followed import Followed, FollowLimitError, FollowStore
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.swap import Context, look
 from ontheclock.waivers.swap_sleeper import SwapReads
@@ -207,6 +208,7 @@ async def _unfollow(
     response_model=FollowedAnswer,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_followed(
     request: Request,
     league_id: swap_api.SleeperLeagueId,
@@ -231,6 +233,7 @@ async def sleeper_followed(
     status_code=204,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_follow(
     request: Request,
     league_id: swap_api.SleeperLeagueId,
@@ -251,6 +254,7 @@ async def sleeper_follow(
     status_code=204,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_unfollow(
     request: Request, league_id: swap_api.SleeperLeagueId, player_id: PlayerId, store: Store
 ) -> None:
@@ -263,6 +267,7 @@ async def sleeper_unfollow(
     response_model=FollowedAnswer,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_followed(
     request: Request, league_id: EspnLeagueId, lines: Lines, store: Store
 ) -> FollowedAnswer:
@@ -280,6 +285,7 @@ async def espn_followed(
     status_code=204,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_follow(
     request: Request, league_id: EspnLeagueId, player_id: PlayerId, lines: Lines, store: Store
 ) -> None:
@@ -289,6 +295,7 @@ async def espn_follow(
 
 
 @router.delete("/espn/leagues/{league_id}/followed/{player_id}", status_code=204)
+@counts_as(Feature.WAIVERS)
 async def espn_unfollow(
     request: Request, league_id: EspnLeagueId, player_id: PlayerId, store: Store
 ) -> None:

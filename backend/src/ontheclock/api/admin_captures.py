@@ -15,6 +15,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin import require_token
 from ontheclock.api.security import limit_client
 from ontheclock.inseason.service import CaptureLoop
@@ -28,6 +29,7 @@ def require_captures_access(request: Request) -> None:
     require_token(request, settings.admin_token, settings.models_token)
 
 
+INCLUDE = placed_by_hand
 router = APIRouter(
     prefix="/api/v1/admin/captures",
     tags=["admin"],

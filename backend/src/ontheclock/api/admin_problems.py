@@ -24,11 +24,13 @@ from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
+from ontheclock.api import placed_by_hand
 from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.problems.names import page_label
 from ontheclock.problems.store import Report
 
+INCLUDE = placed_by_hand
 router = APIRouter(include_in_schema=False)
 
 PER_PAGE = 50

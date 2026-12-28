@@ -6,10 +6,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
 from ontheclock.inseason.copied import CopyMarker
 
+INCLUDE = placed_by_hand
 router = APIRouter(
     prefix="/api/v1/admin/captures",
     tags=["admin"],

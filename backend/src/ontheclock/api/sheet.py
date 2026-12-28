@@ -35,6 +35,7 @@ from ontheclock.sessions.sheet import (
     make_sheet,
     sheet_context,
 )
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -103,6 +104,7 @@ async def _sheet(
     response_model=Sheet,
     responses={**RESPONSES, 422: {"description": "Not a league the server can draft."}},
 )
+@counts_as(Feature.CHEAT_SHEET)
 async def sheet_from_settings(
     request: Request,
     body: SheetSettings,
@@ -131,6 +133,7 @@ async def sheet_from_settings(
     response_model=Sheet,
     responses={**RESPONSES, 404: {"description": "No such draft, or no team in that slot."}},
 )
+@counts_as(Feature.CHEAT_SHEET)
 async def sleeper_sheet(
     request: Request,
     draft_id: SleeperIdPath,

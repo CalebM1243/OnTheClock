@@ -13,14 +13,16 @@ from typing import Final
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
-from ontheclock.api import stats
+from ontheclock.api import placed_by_hand, stats
 from ontheclock.api.security import limit_client
 from ontheclock.domain.models import DomainModel
 from ontheclock.handcuffs.keeper import Keeper
 from ontheclock.handcuffs.page import filled
+from ontheclock.usage.features import ABOUT, not_counted
 
 CACHE: Final = "public, max-age=3600"
 
+INCLUDE = placed_by_hand
 router = APIRouter(prefix="/api/v1", tags=["handcuffs"])
 
 
@@ -68,6 +70,7 @@ def page_fill(keeper: Keeper) -> dict[str, Callable[[str], str]]:
 
 
 @router.get("/handcuffs", response_model=Handcuffs, dependencies=[Depends(limit_client)])
+@not_counted(ABOUT)
 async def handcuffs(request: Request, response: Response) -> Handcuffs:
     """The list as last read."""
     found = listed(request.app.state.handcuffs)

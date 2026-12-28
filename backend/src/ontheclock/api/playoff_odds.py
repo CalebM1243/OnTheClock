@@ -55,6 +55,7 @@ from ontheclock.playoffodds.service import (
 from ontheclock.playoffodds.store import KeptOdds, OddsStore
 from ontheclock.playoffodds.title import BracketReport
 from ontheclock.transactions.espn import team_names
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.matchup import GameLines
 
 log = logging.getLogger(__name__)
@@ -288,6 +289,7 @@ def get_service(request: Request) -> OddsService:
     response_model=PlayoffOdds,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.PLAYOFF_ODDS)
 async def sleeper_playoff_odds(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[OddsService, Depends(get_service)],
@@ -442,6 +444,7 @@ def keep_espn_odds(
     response_model=PlayoffOdds,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.PLAYOFF_ODDS)
 def espn_playoff_odds(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],

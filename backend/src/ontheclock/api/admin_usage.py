@@ -20,6 +20,7 @@ from fastapi.responses import RedirectResponse
 
 from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.webpush import Delivery
+from ontheclock.api import placed_by_hand
 from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
@@ -39,6 +40,7 @@ from ontheclock.usage.store import CENTRAL, UsageStore
 
 log = logging.getLogger(__name__)
 
+INCLUDE = placed_by_hand
 router = APIRouter(include_in_schema=False)
 
 PERIOD_WORDS = {7: "7 days", 30: "30 days", 90: "90 days", 365: "A year"}

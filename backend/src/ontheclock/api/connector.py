@@ -32,6 +32,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import Field
 
 from ontheclock.accounts import Account, AccountStore
+from ontheclock.api import placed_by_hand
 from ontheclock.api.auth import _message_page
 from ontheclock.api.pages import page
 from ontheclock.api.security import (
@@ -53,6 +54,7 @@ from ontheclock.connector.oauth import (
 )
 from ontheclock.connector.store import ConnectorStore, RefusedError, valid_sleeper_name
 from ontheclock.domain.models import DomainModel
+from ontheclock.usage.features import ACCOUNT, not_counted
 
 MAX_FORM_BYTES = 4096
 REQUESTS_PER_MINUTE = 60
@@ -64,6 +66,7 @@ def new_limit() -> ClientRateLimit:
     return ClientRateLimit(REQUESTS_PER_MINUTE)
 
 
+INCLUDE = placed_by_hand
 router = APIRouter(include_in_schema=False)
 account_router = APIRouter(
     prefix="/api/v1/account/connections",
@@ -456,6 +459,7 @@ def _account_of(request: Request) -> Account:
 
 
 @account_router.get("", response_model=list[ConnectionOut])
+@not_counted(ACCOUNT)
 async def list_connections(request: Request) -> list[ConnectionOut]:
     """The apps connected to the caller's account (not their tokens)."""
     account = _account_of(request)
@@ -476,6 +480,7 @@ class Disconnected(DomainModel):
 
 
 @account_router.delete("/{connection_id}", response_model=Disconnected)
+@not_counted(ACCOUNT)
 async def disconnect(request: Request, connection_id: int) -> Disconnected:
     """Disconnect one app: its tokens stop working at once."""
     account = _account_of(request)

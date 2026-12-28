@@ -49,6 +49,7 @@ from ontheclock.accounts import (
     AccountStore,
     DeletedAccount,
 )
+from ontheclock.api import placed_by_hand
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_readings import DraftReadings, Pace, Platform
@@ -56,8 +57,10 @@ from ontheclock.features import YAHOO_LEAGUES, feature_on
 from ontheclock.imports import ImportStore
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
 from ontheclock.signin import SESSION_COOKIE
+from ontheclock.usage.features import ACCOUNT, not_counted
 from ontheclock.yahoo_accounts import YahooAccounts
 
+INCLUDE = placed_by_hand
 router = APIRouter(
     prefix="/api/v1",
     tags=["account"],
@@ -122,6 +125,7 @@ async def _own_account(request: Request) -> tuple[AccountStore, Account]:
 
 
 @router.get("/account", response_model=AccountDataOut)
+@not_counted(ACCOUNT)
 async def account_data(request: Request) -> AccountDataOut:
     """Everything the server keeps for the caller's account."""
     store, account = await _own_account(request)
@@ -167,6 +171,7 @@ def _delete_own(
 
 
 @router.delete("/account", response_model=DeletedOut)
+@not_counted(ACCOUNT)
 async def delete_account(request: Request, body: DeleteRequest, response: Response) -> DeletedOut:
     """Delete the caller's account and everything kept for it. Can't be undone."""
     store, account = await _own_account(request)
@@ -215,6 +220,7 @@ async def _keeps_yahoo(request: Request, account_id: int) -> bool:
 
 
 @router.get("/account/league", response_model=SavedLeagueOut)
+@not_counted(ACCOUNT)
 async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
     """The league this account follows, as last chosen on any of its devices."""
     store, account = await _own_account(request)
@@ -228,6 +234,7 @@ async def saved_league(request: Request, response: Response) -> SavedLeagueOut:
 
 
 @router.put("/account/league", status_code=204)
+@not_counted(ACCOUNT)
 async def save_league(request: Request, choice: LeagueChoice) -> None:
     """Keep the league chosen on this device, for the account's other devices."""
     store, account = await _own_account(request)
@@ -276,6 +283,7 @@ class DraftReadingsOut(DomainModel):
 
 
 @router.get("/account/draft-reading", response_model=DraftReadingsOut)
+@not_counted(ACCOUNT)
 async def draft_reading(request: Request, response: Response) -> DraftReadingsOut:
     """When this account's browser last read a draft room on each platform."""
     store, account = await _own_account(request)

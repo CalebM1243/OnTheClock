@@ -31,6 +31,7 @@ from ontheclock.accounts import (
     OtherAccountsFileError,
 )
 from ontheclock.alerts_push.store import PushStore
+from ontheclock.api import placed_by_hand
 from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
 from ontheclock.imports import ImportStore
@@ -70,6 +71,7 @@ def require_token(request: Request, *accepted: SecretStr | None) -> None:
     )  # fmt: skip
 
 
+INCLUDE = placed_by_hand
 router = APIRouter(
     prefix="/api/v1/admin",
     tags=["admin"],

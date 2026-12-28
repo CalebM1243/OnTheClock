@@ -14,6 +14,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
 from ontheclock.waivers.wednesday.files import FILE_NAME
@@ -22,6 +23,7 @@ NAME = FILE_NAME
 """The only names listed or sent."""
 LARGEST_FILE = 20_000_000
 
+INCLUDE = placed_by_hand
 router = APIRouter(
     prefix="/api/v1/admin/wednesday",
     tags=["admin"],
