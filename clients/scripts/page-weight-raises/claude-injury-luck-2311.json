@@ -1,11 +1,16 @@
 {
-  "account+later": 90,
-  "board+later": 70,
-  "league+later": 2900,
+  ". +open": 40,
+  ".": 30,
+  "account+later": 100,
+  "cheatsheet+later": 30,
+  "dynasty": 30,
+  "guillotine": 20,
+  "keepers": 30,
+  "league+later": 2840,
   "new": 90,
-  "practice+later": 80,
-  "practice": 70,
-  "roles+later": 50,
-  "scoring+later": 60,
-  "scouting": 60
+  "problem": 40,
+  "roles+later": 40,
+  "scoring+later": 40,
+  "stats": 30,
+  "try": 20
 }
