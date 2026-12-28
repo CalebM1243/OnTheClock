@@ -68,14 +68,13 @@ import {
   loadEspnAdvice,
   espnLeagueWasKnown,
   EXPIRED_VISIT,
-  dropEspnListRead,
-  loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
   type ServerRead,
 } from "./load";
+import { loadListedEspn, dropListedRead } from "./espn-listed";
 
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
@@ -277,7 +276,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLeagues(null);
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const first = result.kind === "ok" ? result.leagues[0] : undefined;
@@ -302,7 +304,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   );
 
   const retryList = (): void => {
-    dropEspnListRead(fetch);
+    dropListedRead(fetch);
     setAttempt((n) => n + 1);
   };
   if (leagues === null)

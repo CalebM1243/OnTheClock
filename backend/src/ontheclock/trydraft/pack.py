@@ -31,7 +31,6 @@ log = logging.getLogger(__name__)
 FORMAT: Final = 1
 TURNS: Final = 4
 CHOICES: Final = 4
-PASSED: Final = TURNS * (CHOICES - 1)
 MAX_FILE_BYTES: Final = 5_000_000
 MAX_UNPACKED_BYTES: Final = 40_000_000
 CURRENT: Final = "trydraft.json.gz"
@@ -47,8 +46,12 @@ def paths(length: int) -> list[str]:
     return ["".join(p) for p in itertools.product(digits, repeat=length)]
 
 
-BOARD_PATHS: Final = tuple(p for n in range(TURNS) for p in paths(n))
-ENDING_PATHS: Final = tuple(paths(TURNS))
+def shape(turns: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """The paths a pack of ``turns`` turns has a board at, and those it has an ending at."""
+    return tuple(p for n in range(turns) for p in paths(n)), tuple(paths(turns))
+
+
+BOARD_PATHS, ENDING_PATHS = shape(TURNS)
 
 
 class Seen(DomainModel):
@@ -116,7 +119,8 @@ class Result(DomainModel):
 class Ending(DomainModel):
     since: tuple[Seen, ...]
     """The picks from the person's fourth pick to their fifth turn."""
-    passed: tuple[Passed, ...] = Field(min_length=PASSED, max_length=PASSED)
+    passed: tuple[Passed, ...] = Field(min_length=CHOICES - 1, max_length=TURNS * (CHOICES - 1))
+    """Three for each of the pack's turns (:meth:`Pack._whole` checks the number)."""
     result: Result
 
 
@@ -131,6 +135,9 @@ class Kept(DomainModel):
 
 class Pack(DomainModel):
     format: int = FORMAT
+    turns: int = Field(TURNS, ge=1, le=TURNS)
+    """The person's picks. The live pack has :data:`TURNS`; tests make shorter ones,
+    which the server's :class:`PackStore` does not take."""
     id: str = Field(pattern=r"^[0-9a-f]{16}$")
     made: datetime
     took_seconds: float
@@ -149,10 +156,13 @@ class Pack(DomainModel):
     def _whole(self) -> Self:
         if self.format != FORMAT:
             raise ValueError("a pack of another format")
-        if set(self.boards) != set(BOARD_PATHS):
+        boards, endings = shape(self.turns)
+        if set(self.boards) != set(boards):
             raise ValueError("boards are missing")
-        if set(self.endings) != set(ENDING_PATHS) or set(self.kept.picks) != set(ENDING_PATHS):
+        if set(self.endings) != set(endings) or set(self.kept.picks) != set(endings):
             raise ValueError("endings are missing")
+        if any(len(e.passed) != self.turns * (CHOICES - 1) for e in self.endings.values()):
+            raise ValueError("an ending passes over the wrong number of players")
         return self
 
 
@@ -161,6 +171,7 @@ class Part(DomainModel):
     server (every deploy is one) goes on from here and not from the start. Never sent."""
 
     format: int = FORMAT
+    turns: int = Field(TURNS, ge=1, le=TURNS)
     seed: int
     models: str
     season: str
@@ -175,9 +186,10 @@ class Part(DomainModel):
     def _sound(self) -> Self:
         if self.format != FORMAT:
             raise ValueError("a part of another format")
-        if not set(self.boards) <= set(BOARD_PATHS):
+        boards, endings = shape(self.turns)
+        if not set(self.boards) <= set(boards):
             raise ValueError("a board at no path")
-        if set(self.endings) != set(self.picks) or not set(self.endings) <= set(ENDING_PATHS):
+        if set(self.endings) != set(self.picks) or not set(self.endings) <= set(endings):
             raise ValueError("endings and their picks differ")
         return self
 
@@ -190,8 +202,10 @@ class PackStore:
     """The pack and the one before it, in ``folder``. A damaged file counts as none.
     Every method blocks: call it off the event loop."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, *, turns: int = TURNS) -> None:
+        """A pack or part of another length than ``turns`` counts as none."""
         self.folder = folder
+        self.turns = turns
 
     def current(self) -> Pack | None:
         """The newest good pack (the one before, if the newest can't be read)."""
@@ -206,7 +220,7 @@ class PackStore:
         :class:`PackTooBigError`; the packs already kept then stay."""
         self._swap_in(pack.model_dump_json(), CURRENT, keep_before=True)
 
-    def _read[M: DomainModel](self, name: str, kind: type[M]) -> M | None:
+    def _read[M: (Pack, Part)](self, name: str, kind: type[M]) -> M | None:
         path = self.folder / name
         try:
             with path.open("rb") as handle:
@@ -217,7 +231,10 @@ class PackStore:
             body = unpack.decompress(raw, MAX_UNPACKED_BYTES)
             if not unpack.eof:
                 raise ValueError("cut off or too big")
-            return kind.model_validate(json.loads(body))
+            value = kind.model_validate(json.loads(body))
+            if value.turns != self.turns:
+                raise ValueError("made for another number of turns")
+            return value
         except FileNotFoundError:
             return None
         except (OSError, ValueError, zlib.error) as exc:

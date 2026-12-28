@@ -152,6 +152,8 @@ async function main() {
             if (ws.url().includes(`/sleeper/drafts/${SLEEPER}/`)) behindChannel(ws);
         });
         const page = await context.newPage();
+        // The 20 seconds behind are passed on the page's own clock, not waited out.
+        await page.clock.install();
         const errors = [];
         page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
         await page.goto(`${base}/`);
@@ -173,9 +175,9 @@ async function main() {
             .tap();
         await page.getByText(/may be a few picks behind/).waitFor();
         const offer = page.getByRole("button", { name: "Go on by hand" });
-        await page.waitForTimeout(10_000);
+        await page.clock.runFor(10_000);
         check((await offer.count()) === 0, "no button yet, 10 seconds into being behind");
-        await page.waitForTimeout(12_000);
+        await page.clock.runFor(12_000);
         await offer.waitFor();
         check(true, "after 20 seconds behind the phone page offers Go on by hand");
         const [carried] = await Promise.all([context.waitForEvent("page"), offer.tap()]);
