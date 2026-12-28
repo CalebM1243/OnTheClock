@@ -22,7 +22,7 @@ from ontheclock.api.own_team import kept_under
 from ontheclock.api.pickup_record import get_pickups_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
-from ontheclock.api.waivers import EspnLeagueId, Lines, get_waivers
+from ontheclock.api.waivers import EspnLeagueId, Lines, get_waivers, league_place
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups.record_store import season_of
@@ -234,7 +234,11 @@ def _positions_of(pickup: Pickup) -> dict[str, Position]:
     }
 
 
-@router.get("/sleeper/leagues/{league_id}/pickup-record", response_model=PickupRecordOut)
+@router.get(
+    "/sleeper/leagues/{league_id}/pickup-record",
+    response_model=PickupRecordOut,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_pickup_record(
     request: Request,
     league_id: SleeperLeagueId,
