@@ -72,6 +72,16 @@ export interface NoteActions {
     notes: readonly { playerId: string; tag: Tag | null; note: string }[],
     onWait?: () => void,
   ) => Promise<{ readonly done: number; readonly failed: string | null }>;
+  /** The last paste of the person's own rankings, so it can be undone while the page is open. */
+  readonly pasted?: Pasted | null;
+  readonly setPasted?: (pasted: Pasted | null) => void;
+}
+
+export interface Pasted {
+  /** How many players it saved. */
+  readonly count: number;
+  /** Takes it back; what to say. */
+  readonly undo: () => Promise<string>;
 }
 
 interface ListProps {
