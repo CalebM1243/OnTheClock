@@ -5061,6 +5061,17 @@
       "title": "Backup",
       "type": "string"
      },
+     "backupId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backupid"
+     },
      "logo": {
       "title": "Logo",
       "type": "string"
@@ -5072,6 +5083,17 @@
      "starter": {
       "title": "Starter",
       "type": "string"
+     },
+     "starterId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Starterid"
      },
      "team": {
       "title": "Team",

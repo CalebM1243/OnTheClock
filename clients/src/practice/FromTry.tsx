@@ -8,7 +8,7 @@ import { keyHeaders } from "../core/ask";
 import { useEffect, useState } from "preact/hooks";
 
 import { useAccountProbe } from "../site/account-probe";
-import { Pic } from "../ui/pics";
+import { PlayerOpener, Tap, withNames } from "../player/Tap";
 import { TURNS, ask, compareUrl, type Ending, type Place, type Seen } from "../try/data";
 import { tryPlace } from "../try/link";
 import {
@@ -45,6 +45,9 @@ async function fourPicks(api: Client, place: Place): Promise<Found> {
   if ("ok" in on) return "expired";
   return on.error === "gone" ? null : "failed";
 }
+
+/** A player of the four: the try-out keeps no numbers beyond who he is. */
+const tried = (p: Seen) => ({ ...p, team: p.nflTeam, facts: { tiles: [] } });
 
 function names(picks: readonly Seen[]): string {
   const all = picks.map((p) => p.name);
@@ -97,16 +100,17 @@ export function FromTry(props: {
       {expired ? (
         <p>That draft has expired. Start one with the same settings: 12 teams, PPR, spot 6.</p>
       ) : (
-        <>
+        <PlayerOpener platform="sleeper">
           <p>
-            Go on with your draft: you have {names(found)}. Round {TURNS + 1} is next.
+            Go on with your draft: you have {withNames(names(found), found.map(tried))}. Round{" "}
+            {TURNS + 1} is next.
           </p>
           <p>
             {found.map((p) => (
-              <Pic key={p.pickNo} player={{ ...p, team: p.nflTeam }} />
+              <Tap key={p.pickNo} alone player={tried(p)} />
             ))}
           </p>
-        </>
+        </PlayerOpener>
       )}
       <button
         type="button"

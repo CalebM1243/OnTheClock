@@ -48,6 +48,8 @@ export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly place?: "left" | "rail" | undefined;
   /** It must go now (the person's turn has started). */
   readonly leaving?: boolean | undefined;
+  /** Run once it has gone that way. */
+  readonly onLeft?: (() => void) | undefined;
 }
 
 /** "Fri 3:30 PM" on this device's clock. */
@@ -650,7 +652,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const place = { ...props, player };
   const { box, close } = useSheet(props);
   useEffect(() => {
-    if (props.leaving === true) close();
+    if (props.leaving === true) close(props.onLeft);
   }, [props.leaving]);
   const slide = useSlide(box, () => close());
   // Another player, chosen by a name inside the view: what was pressed is gone with the old
