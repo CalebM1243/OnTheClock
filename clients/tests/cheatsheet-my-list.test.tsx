@@ -102,7 +102,7 @@ describe("on the sheet", () => {
     readonly storage: ReturnType<typeof store>;
     readonly read?: () => Promise<readonly BoardPlayer[] | null>;
   }) {
-    const mine = useMyList(props.set, ROWS, props.read, props.storage);
+    const mine = useMyList(props.set, ROWS, "2027", props.read, props.storage);
     return (
       <>
         <MyListSwitch mine={mine} />

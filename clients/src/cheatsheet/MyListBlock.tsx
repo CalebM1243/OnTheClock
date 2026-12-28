@@ -32,7 +32,8 @@ export interface MyListState {
 export function useMyList(
   tags: ReadonlyMap<string, PlayerTag>,
   rows: readonly Row[],
-  loadBoard: (() => Promise<readonly BoardPlayer[] | null>) | undefined,
+  season: string,
+  loadNames: ((season: string) => Promise<readonly BoardPlayer[] | null>) | undefined,
   storage: TextStore | undefined,
 ): MyListState {
   const [on, setOn] = useState(() => storage?.getItem(KEY) !== "off");
@@ -40,15 +41,15 @@ export function useMyList(
   const onSheet = new Set(rows.map((r) => bareId(r.id)));
   const missing = listedIds(tags).some((id) => !onSheet.has(id));
   useEffect(() => {
-    if (!missing || loadBoard === undefined) return undefined;
+    if (!missing || loadNames === undefined) return undefined;
     let live = true;
-    void loadBoard().then((read) => {
+    void loadNames(season).then((read) => {
       if (live && read !== null) setBoard(read);
     });
     return () => {
       live = false;
     };
-  }, [missing]);
+  }, [missing, season]);
   const others = missingRows(tags, rows, board);
   const turn = (next: boolean): void => {
     storage?.setItem(KEY, next ? "on" : "off");

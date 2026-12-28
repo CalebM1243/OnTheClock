@@ -1108,6 +1108,24 @@ function keptPage(
   });
 }
 
+/** The sheet as a spreadsheet: its rows, then listed players it doesn't hold. */
+function fileText(
+  made: Made,
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+  mine: MyListState,
+): string {
+  const { snapshot, advice: served } = made.sheet;
+  return sheetFileText({
+    rows: [...rows, ...mine.others],
+    context: snapshot.context,
+    standsIn: served.projections.standsInFor !== null,
+    auction: served.advice.auction !== null,
+    tags,
+    listOrder: mine.list.entries.map((entry) => entry.id),
+  });
+}
+
 export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
@@ -1130,22 +1148,8 @@ export function Sheet(props: {
   const parts = sheetParts(props.made, tags);
   const plan = useMoneyPlan(planInput(props.made, parts.rows, props.storage));
   const { rows, groups, windows, placed, printed, out } = parts;
-  const { loadNames } = props;
-  const mine = useMyList(
-    tags,
-    rows,
-    loadNames === undefined ? undefined : () => loadNames(snapshot.context.season),
-    props.storage,
-  );
-  const file = (): string =>
-    sheetFileText({
-      rows: [...rows, ...mine.others],
-      listOrder: mine.list.entries.map((entry) => entry.id),
-      context: snapshot.context,
-      standsIn: served.projections.standsInFor !== null,
-      auction: auction !== null,
-      tags,
-    });
+  const mine = useMyList(tags, rows, snapshot.context.season, props.loadNames, props.storage);
+  const file = (): string => fileText(props.made, rows, tags, mine);
   const keep = (at: Date): string => {
     const money = plan === null ? [] : planWords(plan);
     return keptPage(props.made, parts, tags, props.dynasty === true, at, file(), money, mine);
