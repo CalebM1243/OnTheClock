@@ -15,6 +15,8 @@ export const RIVALRIES_CSS = `
 .otv-all ~ .otl-halves { padding-top: var(--ot-space-4); border-top: 1px solid var(--ot-line); }
 .otl-teams > li.otv-item { flex-wrap: wrap; }
 .otl-teams > li.otv-item > .otv-open { display: flex; flex: 1 1 0; align-items: center; gap: var(--ot-space-3); min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.otl-teams > li.otv-item > .otv-open { flex-wrap: wrap; }
+.otv-open > .otl-team-words { flex: 1 1 9em; }
 .otv-open > .otl-team-right { margin-left: auto; }
 .otl-teams > li.otv-item > .otv-one { flex: 1 1 100%; min-width: 0; padding-top: var(--ot-space-3); }
 .otv-one .otv-series { display: flex; align-items: center; justify-content: center; gap: var(--ot-space-4); margin: 0 0 var(--ot-space-2); }
