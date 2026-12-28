@@ -133,7 +133,7 @@ function End(props: {
   readonly draft: PracticeState;
   readonly session: Session;
   readonly storage: PracticeAppProps["storage"];
-  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
 }): JSX.Element | null {
   const { draft, session } = props;
   if (!draft.complete || draft.byHand) return null;
@@ -141,6 +141,7 @@ function End(props: {
     <Finished
       key={draft.draftId}
       api={props.api}
+      draftId={draft.draftId}
       teams={draft.teams}
       auction={draft.auction}
       mine={draft.mine}
@@ -187,7 +188,7 @@ export function ActiveDraft(a: {
   readonly sender: Sender;
   readonly onChange: (draft: PracticeState) => void;
   /** The next draft, from the end of this one. */
-  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  readonly onStarted: (draft: PracticeState, settings?: PracticeSettings) => void;
   readonly onNew: () => void;
   readonly onDrop: () => void;
   readonly onGone: (status: number) => void;

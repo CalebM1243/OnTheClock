@@ -77,6 +77,7 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
             {draft.auction ? "Auction" : `Spot ${draft.slot}`}
             <small>
               {draft.label} · {day(draft.at)}
+              {draft.again === undefined ? null : ` · from round ${draft.again.round}`}
             </small>
           </span>
           {share === null ? null : (
