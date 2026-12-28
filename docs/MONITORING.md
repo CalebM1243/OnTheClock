@@ -3,7 +3,7 @@
 Draft night allows no second chance. If the server is down, slow or failing, the owner
 needs to hear about it before the next draft, not from a friend in the middle of one.
 Everything here is free: it uses GitHub Actions (free on a public repository) and
-GitHub issues. GitHub emails each new issue and comment, and its phone app sends
+GitHub issues. GitHub emails you about issues assigned to you, and its phone app sends
 notifications.
 
 ## What raises an alert
@@ -138,18 +138,23 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft,
 `sleeper-mock-alert` for the nightly Sleeper check (both open only after a second failure
 in a row) and `check-alert`, one for each daily, weekly or monthly check. Each is assigned to the
-repository's owner, and starts with what people notice, then what to do.
+Each starts with what people notice, then what to do.
 
-- **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
-  emails it.
-- **Trouble continues:** nothing new is sent while the problem stays the same, so an
-  outage is not an email every 15 minutes. If what is wrong changes (for example, it
-  was down and now only slow), one comment says so.
-- **All is well again:** a comment says when, and the issue closes itself.
+Most trouble clears by itself (of the 19 alerts from 26 to 28 December 2026, 18 did
+within about two hours), so you are told only about what lasts:
 
-You get these emails because the issues are assigned to you, and because you watch the
-repository, which is the default for its owner. To check, open the repository on GitHub and look at the **Watch** button. It
-should show "All Activity", or "Custom" with Issues ticked.
+- **Trouble starts:** an issue opens, saying what is wrong and linking here. It is not
+  assigned to anyone, so no email goes out.
+- **Still open after 3 hours:** the health check (every 15 minutes) assigns the issue to
+  you, and GitHub emails you once. From then on, changes go into the issue's text without
+  comments.
+- **The site is down:** you are assigned at once, also if an open issue changes to Down.
+- **All is well again:** the issue's text says when, and it closes itself. If you were
+  never told, you hear nothing. If you were, GitHub emails you that it closed.
+
+Reminders and the test alarm are assigned at once. This relies on you not watching every
+issue: open the repository on GitHub and look at the **Watch** button. It should show
+"Participating and @mentions".
 
 ## When an alert fires
 
