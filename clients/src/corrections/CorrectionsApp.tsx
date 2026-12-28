@@ -19,7 +19,7 @@ import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { EspnChanges, Players, YourLeagues } from "./Lists";
 import { loadCorrections, type Answered, type Asking, type Scoring } from "./load";
-import { ESPN_MAY_DIFFER, NO_COPY, NONE_YET } from "./words";
+import { ESPN_MAY_DIFFER, NO_COPY, NONE_YET, noneKept } from "./words";
 
 export interface CorrectionsAppProps {
   readonly serverUrl: string;
@@ -145,7 +145,7 @@ function Found(
 function Told(props: WeekProps & { readonly answer: CorrectionsOut }): JSX.Element {
   const { answer, username } = props;
   const { week, players } = answer;
-  if (week === null) return <p class="ots-card">{NONE_YET}</p>;
+  if (week === null) return <p class="ots-card">{noneKept(new Date())}</p>;
   if (!answer.copied) return <p class="ots-card">{NO_COPY}</p>;
   return (
     <>
