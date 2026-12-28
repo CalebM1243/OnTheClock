@@ -1535,6 +1535,11 @@ export interface MyReports {
   readonly reports: readonly MyReport[];
 }
 
+export interface NflByesOut {
+  readonly byes: Readonly<Partial<Record<string, number>>>;
+  readonly season: string | null;
+}
+
 export interface NflGameOut {
   readonly away: string;
   readonly awayRecord: string | null;

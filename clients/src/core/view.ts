@@ -494,6 +494,8 @@ export interface RosterLine {
 }
 
 export interface MyTeamView {
+  /** The draft's season, which a list of byes must match. */
+  readonly season: string;
   readonly slot: number;
   readonly name: string;
   readonly roster: readonly RosterLine[];
@@ -841,6 +843,7 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
     if (open > 0) needs.push(open === 1 ? slotName(slotKey) : `${open} ${slotName(slotKey)}`);
   }
   return {
+    season: snapshot.context.season,
     slot,
     name: managerName(managers(snapshot).get(managerId), slot),
     roster: (team?.entries ?? []).map((entry) => ({
