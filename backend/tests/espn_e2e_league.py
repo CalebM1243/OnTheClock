@@ -838,6 +838,28 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
     return out
 
 
+BESIDE = (
+    f"/api/v1/espn/leagues/{LEAGUE}/scouting",
+    "/api/v1/espn/feeds/mine",
+    "/api/v1/board/notes/order",
+    "/api/v1/handcuffs",
+    "/api/v1/strategies",
+    "/api/v1/problems/about",
+    "/api/v1/access",
+    "/api/v1/yahoo/account",
+    "/api/v1/imports",
+)
+"""What the pages beside League ask that this server can say (espn-pages.e2e.mjs, #2264)."""
+
+
+def ask_beside(api: TestClient, path: str) -> dict[str, Any]:
+    """The server's answer as it is: the scouting report of a league whose past drafts it
+    never got is a 404 with the reason, and the page is checked on saying it."""
+    response = api.get(path)
+    assert response.status_code < 500, f"{path}: {response.status_code} {response.text}"
+    return {"status": response.status_code, "body": response.json()}
+
+
 def build() -> dict[str, Any]:
     season = Season()
     # A made-up week has a few hundred players: the checks for a short answer stand down,
@@ -867,6 +889,7 @@ def build() -> dict[str, Any]:
                     practice = api.get("/api/v1/practice/espn-leagues")
                     # Last: these add leagues of their own to the server's list.
                     playoffs = brackets(api, season)
+                    beside = {path: ask_beside(api, path) for path in BESIDE}
     finally:
         espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED = real
     return {
@@ -878,6 +901,7 @@ def build() -> dict[str, Any]:
         "practiceLeagues": practice.json() if practice.status_code == 200 else [],
         "answers": found,
         "playoffs": playoffs,
+        "beside": beside,
     }
 
 
