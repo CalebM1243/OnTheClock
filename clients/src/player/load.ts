@@ -58,16 +58,26 @@ async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string 
   return first === undefined ? ESPN_404 : { id: first.leagueId, query: "" };
 }
 
+/** How long an answer read for the small card waits for the full view. */
+const KEPT_MS = 60_000;
+const kept = new Map<string, { readonly at: number; readonly loaded: LoadedPlayer }>();
+
+/** `keep`: the answer is for the small card at the mouse, and opening him right after
+ * shows it without asking again. */
 export async function loadPlayer(
   place: PlayerPlace,
   playerId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  keep = false,
 ): Promise<LoadedPlayer> {
   const league = await placeOf(place);
   if (typeof league === "string") return { kind: "problem", message: league };
   const path =
     `/api/v1/${place.platform}/leagues/${encodeURIComponent(league.id)}` +
     `/players/${encodeURIComponent(playerId)}${league.query}`;
+  const asked = `${place.token} ${path}`;
+  const before = kept.get(asked);
+  if (before !== undefined && Date.now() - before.at < KEPT_MS) return before.loaded;
   const got = await request<LoadedPlayer>(
     place.fetch,
     place.serverUrl,
@@ -84,5 +94,7 @@ export async function loadPlayer(
     timeoutMs,
   );
   if (got.kind === "needs-key") return { kind: "problem", message: NO_KEY };
-  return got.kind === "stale" ? { kind: "none", message: got.message } : got;
+  if (got.kind === "stale") return { kind: "none", message: got.message };
+  if (keep && got.kind === "ok") kept.set(asked, { at: Date.now(), loaded: got });
+  return got;
 }
