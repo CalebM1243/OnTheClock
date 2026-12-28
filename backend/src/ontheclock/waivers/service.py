@@ -892,6 +892,7 @@ class WaiverService:
             advice = keeping(advice)
         return replace(
             advice,
+            claim_place=_claim_place(read.league, read.team),
             news_window=None if read.window is None else read.window.value,
             refresh_seconds=read.fresh,
             weekly_source=read.source,
@@ -1811,6 +1812,14 @@ def last_regular_week(settings: Mapping[str, float]) -> int | None:
     if start is None or start != int(start) or not 2 <= start <= MAX_WEEK + 1:
         return None
     return int(start) - 1
+
+
+def _claim_place(league: Mapping[str, Any], team: Mapping[str, Any]) -> int | None:
+    """Your place in the claim order where claims go by order, not by bids."""
+    if obj(league.get("settings")).get("waiver_type") not in (0, 1):
+        return None
+    place = obj(team.get("settings")).get("waiver_position")
+    return place if isinstance(place, int) and place > 0 else None
 
 
 def _budget_total(settings: Mapping[str, float]) -> int | None:

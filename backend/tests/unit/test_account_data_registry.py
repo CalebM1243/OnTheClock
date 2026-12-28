@@ -32,6 +32,7 @@ from pydantic import SecretStr
 import ontheclock
 from ontheclock.config import Settings
 from ontheclock.league_memory import LeagueMemory
+from ontheclock.lineups.record_store import WeekStore
 from ontheclock.main import create_app
 
 REMOVERS = ("forget", "delete_account", "end_client")
@@ -48,6 +49,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.career.store.CareerStore": "career",
     "ontheclock.picks.PickStore": "game-picks",
     "ontheclock.lineups.record_store.RecordStore": "advice-record",
+    "ontheclock.waivers.record_store.PickupStore": "pickup-record",
     "ontheclock.draft_readings.DraftReadings": "draft-reading",
     "ontheclock.imports.ImportStore": "league-imports",
     "ontheclock.league_copies.LeagueCopies": "espn-league-copies",
@@ -81,6 +83,7 @@ NOT_ACCOUNT_DATA: dict[str, str] = {
     "ontheclock.account_data.AccountDataHolders": "the registry itself",
     "ontheclock.trades.store.CallerLeagues": "the base of the trade and lineup stores below",
     "ontheclock.league_memory.LeagueMemory": "the base of the four result stores above",
+    "ontheclock.lineups.record_store.WeekStore": "the base of RecordStore and PickupStore",
     "ontheclock.api.security.DraftAllowance": "a count of drafts followed, not content",
 }
 
@@ -89,8 +92,8 @@ def every_class_with_a_remover() -> Iterator[str]:
     for module in pkgutil.walk_packages(ontheclock.__path__, "ontheclock."):
         loaded = importlib.import_module(module.name)
         for name, cls in inspect.getmembers(loaded, inspect.isclass):
-            # A store built on the shared league memory inherits its remover.
-            own = [cls, *(base for base in cls.__mro__ if base is LeagueMemory)]
+            # A store built on the shared league memory or week store inherits its remover.
+            own = [cls, *(base for base in cls.__mro__ if base in (LeagueMemory, WeekStore))]
             if cls.__module__ == module.name and any(
                 m in b.__dict__ for b in own for m in REMOVERS
             ):

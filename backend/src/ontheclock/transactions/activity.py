@@ -146,9 +146,12 @@ def _sleeper_move(item: Mapping[str, Any], week: int, about: About, bids: bool) 
     return Activity(kind, week, sides, at, paid)
 
 
-def sleeper_moves(weeks: Mapping[int, Any], about: About, *, bids: bool) -> tuple[Activity, ...]:
+def sleeper_moves(
+    weeks: Mapping[int, Any], about: About, *, bids: bool, every: bool = False
+) -> tuple[Activity, ...]:
     """``weeks``: week number -> that week's ``transactions`` payload. ``bids``: whether
-    the league's waivers go to the highest bid, so that a claim has a price."""
+    the league's waivers go to the highest bid, so that a claim has a price. ``every``:
+    keep all of them, not only the newest :data:`MAX_MOVES`."""
     found: list[tuple[tuple[int, int, str], Activity]] = []
     for week, payload in weeks.items():
         for item in _rows(payload):
@@ -158,7 +161,7 @@ def sleeper_moves(weeks: Mapping[int, Any], about: About, *, bids: bool) -> tupl
                 key = (move.at_ms or 0, week, str(item.get("transaction_id") or ""))
                 found.append((key, move))
     found.sort(key=lambda row: row[0], reverse=True)
-    return tuple(move for _, move in found[:MAX_MOVES])
+    return tuple(move for _, move in found[: None if every else MAX_MOVES])
 
 
 def newest(*groups: Sequence[Activity]) -> tuple[Activity, ...]:

@@ -1,0 +1,8 @@
+{
+  "name": "Standings",
+  "href": "/app/league/#standings",
+  "answers": "Where every team stands.",
+  "read": "A record like 7-5 is wins and losses. Games back counts how far behind a place is.",
+  "source": "Your league's scores.",
+  "limits": "Your league's own tiebreak may differ."
+}
