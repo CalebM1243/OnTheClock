@@ -151,7 +151,9 @@ async def espn_allowed(
     lines: Lines,
 ) -> AllowedOut:
     kept = await current_league(request, league_id, this_week_only=False)
-    snapshot = None if kept is None else kept.snapshot
+    if kept is None:
+        raise HTTPException(404, "No league with that number is kept for your account.")
+    snapshot = kept.snapshot
     scoring = None if snapshot is None else league_scoring_of(snapshot)
     if snapshot is None or scoring is None:
         raise HTTPException(409, "Open your ESPN league once with the extension to see this.")

@@ -19,7 +19,7 @@ from ontheclock.adapters.sleeper.projections import league_table
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import ANALYSIS_SECONDS, _for_a_trade
-from ontheclock.api.waivers import get_game_lines, get_waivers, news_notes
+from ontheclock.api.waivers import get_game_lines, get_waivers, league_place, news_notes
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.trades.analysis import TradeError
@@ -152,7 +152,11 @@ def _out(body: TradeCheckIn, read: Read, found: Checked, notes: list[str]) -> Tr
     )
 
 
-@router.post("/trade-check", response_model=TradeCheckOut)
+@router.post(
+    "/trade-check",
+    response_model=TradeCheckOut,
+    dependencies=[Depends(league_place)],
+)
 async def trade_check(request: Request, body: TradeCheckIn) -> TradeCheckOut:
     """Whether a trade gains you points, worked out without a league."""
     read, season = await _read(request, body)
