@@ -1,7 +1,9 @@
 /** The cheat sheet page: glue between the browser and `CheatSheetApp`. */
 import { fetchTags } from "../core/tags";
+import { TAP_CSS } from "../player/Tap";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
+import { NEXT_STEP_CSS } from "../site/NextStep";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { CheatSheetApp } from "./CheatSheetApp";
 import { CHEATSHEET_CSS } from "./styles";
@@ -11,7 +13,8 @@ import { browserStore } from "../site/browser-store";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + CHEATSHEET_CSS + SITE_NAV_CSS;
+  style.textContent =
+    DASHBOARD_CSS + STATS_CSS + CHEATSHEET_CSS + NEXT_STEP_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
     <CheatSheetApp

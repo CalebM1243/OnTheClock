@@ -9,6 +9,7 @@ import json
 import threading
 import time
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -31,17 +32,22 @@ from ontheclock.trydraft.pack import (
     CURRENT,
     ENDING_PATHS,
     MAX_FILE_BYTES,
+    TURNS,
     Board,
     Pack,
     PackStore,
     PackTooBigError,
+    shape,
 )
 from tests.prediction_helpers import POSITION_CYCLE, follower, make_table
 
 QUICK = AdviceLimits(timeout_seconds=30.0)
 LISTED = 240
 SIM = SimSettings(seasons=40)
-pytestmark = pytest.mark.timeout(600)  # one whole pack is 341 drafts
+SMALL = 2
+"""The turns of the tests' pack: 21 drafts, where the live pack's four are 341."""
+SMALL_BOARDS, SMALL_ENDINGS = shape(SMALL)
+pytestmark = pytest.mark.timeout(600)
 
 
 def projections(season: str = "2027") -> list[SleeperStatRow]:
@@ -95,7 +101,12 @@ def services(**advice_args: Any) -> Services:
 
 
 def builder(made: Services, **args: Any) -> PackBuilder:
-    return PackBuilder(made.predictions, made.advice, planner=False, sim=SIM, **args)
+    values: dict[str, Any] = {"planner": False, "sim": SIM, "turns": SMALL, **args}
+    return PackBuilder(made.predictions, made.advice, **values)
+
+
+def store_at(folder: Path) -> PackStore:
+    return PackStore(folder, turns=SMALL)
 
 
 @pytest.fixture(scope="module")
@@ -109,8 +120,9 @@ def pack() -> Pack:
 def test_a_pack_has_every_board_and_ending(pack: Pack) -> None:
     assert len(BOARD_PATHS) == 85
     assert len(ENDING_PATHS) == 256
-    assert set(pack.boards) == set(BOARD_PATHS)
-    assert set(pack.endings) == set(ENDING_PATHS)
+    assert shape(TURNS) == (BOARD_PATHS, ENDING_PATHS)
+    assert set(pack.boards) == set(SMALL_BOARDS)
+    assert set(pack.endings) == set(SMALL_ENDINGS)
     assert pack.season == "2027"
     assert not pack.stands_in
     assert pack.models == "m1"
@@ -129,7 +141,7 @@ def test_every_choice_leads_on_and_nobody_is_drafted_twice(pack: Pack) -> None:
     for path, ending in pack.endings.items():
         picks = pack.kept.picks[path]
         assert len(picks) == len(set(picks)), path
-        assert len(ending.passed) == 12
+        assert len(ending.passed) == SMALL * 3
         team = [p.name for p in ending.result.team]
         assert len(team) == len(set(team)) == 15
         for turn, digit in enumerate(path):
@@ -139,7 +151,7 @@ def test_every_choice_leads_on_and_nobody_is_drafted_twice(pack: Pack) -> None:
 def test_the_later_rounds_fill_a_sensible_roster(pack: Pack) -> None:
     for ending in pack.endings.values():
         positions = [p.position.value for p in ending.result.team if p.position]
-        held, later = positions[:4], positions[4:]
+        held, later = positions[:SMALL], positions[SMALL:]
         for position, most in (("QB", 2), ("TE", 2)):
             assert later.count(position) <= max(0, most - held.count(position)), positions
         # Whichever of the two was not one of the four choices comes in the last rounds.
@@ -148,17 +160,17 @@ def test_the_later_rounds_fill_a_sensible_roster(pack: Pack) -> None:
 
 
 def test_the_passed_players_say_what_happened(pack: Pack) -> None:
-    ending = pack.endings["0000"]
-    boards = [pack.boards["0" * n] for n in range(4)]
+    ending = pack.endings["0" * SMALL]
+    boards = [pack.boards["0" * n] for n in range(SMALL)]
     expected = [c.player_id for b in boards for c in b.choices[1:]]
     assert [p.player_id for p in ending.passed] == expected
-    mine = [boards[n].pick_no for n in range(4)]
+    mine = [boards[n].pick_no for n in range(SMALL)]
     for n, player in enumerate(ending.passed):
         turn = n // 3
         assert player.chance == boards[turn].choices[n % 3 + 1].stays
         if player.taken_at is not None:
             assert player.taken_at > mine[turn]
-            if turn < 3:
+            if turn < SMALL - 1:
                 assert player.taken_at < mine[turn + 1]
 
 
@@ -174,7 +186,7 @@ def test_a_practice_draft_with_the_same_seed_and_picks_gives_the_same_room_and_g
             await draft.pick(await build._by_adp(draft))
         assert PackBuilder._result(room, draft, SIM) == pack.endings[path].result
 
-    for path in ("0000", "1230", "3333"):
+    for path in ("00", "12", "33"):
         asyncio.run(replay(path))
 
 
@@ -182,9 +194,9 @@ def test_the_same_seed_gives_the_same_boards(pack: Pack) -> None:
     async def again() -> Board:
         made = builder(services())
         room = await made._room(pack.kept.seed)
-        return made._board(room, await made._replay(room, pack.boards, "21"))
+        return made._board(room, await made._replay(room, pack.boards, "2"))
 
-    assert asyncio.run(again()) == pack.boards["21"]
+    assert asyncio.run(again()) == pack.boards["2"]
 
 
 ALLOWED_KEYS = {
@@ -228,11 +240,47 @@ def test_neither_the_expert_mix_nor_live_news_is_asked() -> None:
     asyncio.run(one())
 
 
+def test_the_live_packs_last_turn_is_played() -> None:
+    """The small pack stops at two turns: here one path goes through all four."""
+
+    async def one() -> None:
+        maker = builder(services(), turns=TURNS)
+        room = await maker._room(7)
+        boards: dict[str, Board] = {}
+        path = "3" * TURNS
+        for turn in range(TURNS):
+            draft = await maker._replay(room, boards, path[:turn])
+            boards[path[:turn]] = maker._board(room, draft)
+        draft = await maker._replay(room, boards, path)
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            ending = await maker._ending(worker, room, boards, path, draft)
+        assert len(ending.passed) == TURNS * 3
+        assert len({p.name for p in ending.result.team}) == 15
+
+    asyncio.run(one())
+
+
+def test_a_pack_of_another_length_is_not_taken_for_the_live_one(pack: Pack, tmp_path: Path) -> None:
+    store_at(tmp_path).save(pack)
+    assert PackStore(tmp_path).current() is None
+    with pytest.raises(ValueError, match="missing"):
+        Pack.model_validate({**pack.model_dump(), "turns": TURNS})
+
+
+def test_a_pack_of_the_live_size_fits_the_file(pack: Pack, tmp_path: Path) -> None:
+    store_at(tmp_path).save(pack)
+    small = (tmp_path / CURRENT).stat().st_size
+    drafts = len(SMALL_BOARDS) + len(SMALL_ENDINGS)
+    live = len(BOARD_PATHS) + len(ENDING_PATHS)
+    # Longer endings (four turns of passed players) still leave a wide margin.
+    assert small / drafts * live * 2 < MAX_FILE_BYTES
+
+
 # ------------------------------------------------------------------- the disk
 
 
 def test_a_saved_pack_comes_back_and_the_one_before_stays(pack: Pack, tmp_path: Path) -> None:
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     assert store.current() is None
     assert store.before() is None
     store.save(pack)
@@ -259,7 +307,7 @@ def test_a_saved_pack_comes_back_and_the_one_before_stays(pack: Pack, tmp_path: 
     ids=["junk", "empty", "list", "format", "big", "bomb"],
 )
 def test_a_damaged_file_counts_as_no_pack(pack: Pack, tmp_path: Path, damage: bytes) -> None:
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     (tmp_path / CURRENT).write_bytes(damage)
     assert store.current() is None
     store.save(pack)
@@ -271,13 +319,13 @@ def test_a_damaged_file_counts_as_no_pack(pack: Pack, tmp_path: Path, damage: by
 
 
 def test_a_cut_off_file_and_a_missing_board_count_as_no_pack(pack: Pack, tmp_path: Path) -> None:
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     store.save(pack)
     path = tmp_path / CURRENT
     path.write_bytes(path.read_bytes()[:-20])
     assert store.current() is None
     short = pack.model_dump(mode="json")
-    del short["boards"]["01"]
+    del short["boards"]["1"]
     path.write_bytes(gzip.compress(json.dumps(short).encode()))
     assert store.current() is None
 
@@ -285,7 +333,7 @@ def test_a_cut_off_file_and_a_missing_board_count_as_no_pack(pack: Pack, tmp_pat
 def test_a_full_disk_or_a_pack_too_big_leaves_the_last_one(
     pack: Pack, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    store = PackStore(tmp_path)
+    store = store_at(tmp_path)
     store.save(pack)
 
     def full(_fd: int) -> None:
@@ -327,7 +375,7 @@ def keeper(
         "memory": lambda: 0.1,
         **args,
     }
-    return PackKeeper(PackStore(tmp_path), make, **values)
+    return PackKeeper(store_at(tmp_path), make, **values)
 
 
 def making(pack: Pack) -> Callable[..., Awaitable[Pack]]:
@@ -364,7 +412,7 @@ def test_a_made_pack_is_kept_and_a_failed_try_keeps_the_last(pack: Pack, tmp_pat
     clock = Clock(datetime(2027, 5, 1, tzinfo=UTC))
     held = keeper(tmp_path, making(pack), clock)
     asyncio.run(held.make_one())
-    assert PackStore(tmp_path).current() == pack
+    assert store_at(tmp_path).current() == pack
     assert held.pack == pack
     assert held.status().startswith("made ")
 

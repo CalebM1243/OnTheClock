@@ -34,10 +34,11 @@ const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
 
 const LEAGUE_PLACES: readonly Place[] = [
   tab("week", "This week", "swords", "matchup score opponent home"),
-  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap"),
+  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap share picture set on"),
   tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  tab("your-players", "Your players", "users", "every league cheer against exposure"),
   {
     label: "Sunday on the TV",
     where: "League",
@@ -48,10 +49,11 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("allowed", "list-ordered", "matchup points allowed defense against position"),
   more("players", "users", "every position free owned points stats"),
-  more("odds", "trending-up", "playoffs chances title championship"),
+  more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
-  more("standings", "trophy", "table record wins losses points for against place"),
-  more("power", "list-ordered", "rank strongest teams"),
+  more("standings", "trophy", "table record wins losses points for against place scores hold"),
+  more("weeks", "clock", "byes bye week open spots future schedule plan"),
+  more("power", "list-ordered", "rank strongest teams position strength weak"),
   more("luck", "clover", "schedule lucky robbed"),
   more("rivalries", "swords", "head to head record against"),
   more("history", "clock", "champions all time record past seasons"),
@@ -59,7 +61,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("moves", "arrow-left-right", "transactions graded report card"),
   more("whatif", "undo-2", "without trades"),
   more("regret", "armchair", "bench points left"),
-  more("recap", "award", "awards year"),
+  more("recap", "award", "awards year share season"),
   more("managers", "users", "leaguemates habits"),
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];
@@ -72,6 +74,8 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   keepers: { icon: "check", words: "keep" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
+  "draft-order": { icon: "list-ordered", words: "lottery random picker draw odds commissioner" },
+  schedule: { icon: "clock", words: "nfl schedule bye byes strength playoff weeks opponents grid" },
   teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
   scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
@@ -108,6 +112,38 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
   href: p.href,
   words: PAGE_EXTRA[p.page]?.words ?? "",
 }));
+
+/** Parts of a page, and pages kept out of the menu, that people ask for by name. */
+const INSIDE_PLACES: readonly Place[] = [
+  {
+    label: "Dynasty movers",
+    where: "Dynasty",
+    icon: "trending-up",
+    href: "/app/dynasty/#movers",
+    words: "risers fallers rising falling values",
+  },
+  {
+    label: "Your messages",
+    where: "Account",
+    icon: "clock",
+    href: "/app/account/#alert-messages",
+    words: "alerts again read missed notifications",
+  },
+  {
+    label: "Handcuffs",
+    where: "How it did",
+    icon: "users",
+    href: "/app/handcuffs/",
+    words: "backup running back injury",
+  },
+  {
+    label: "Guillotine calculator",
+    where: "Page",
+    icon: "timer",
+    href: "/app/guillotine/",
+    words: "survive chance chopped knockout lowest score",
+  },
+];
 
 const OTHER_PLACES: readonly Place[] = [
   {
@@ -172,6 +208,7 @@ const OTHER_PLACES: readonly Place[] = [
 export const PLACES: readonly Place[] = [
   ...LEAGUE_PLACES,
   ...PAGE_PLACES,
+  ...INSIDE_PLACES,
   TRADE_CHECK,
   ...OTHER_PLACES,
 ];
@@ -221,8 +258,19 @@ export function playerPlace(typed: string): Place | null {
   };
 }
 
+/** Only where the server grades pasted drafts (#2108, the switch grade_draft). */
+export const GRADE_PLACE: Place = {
+  label: "Grade a draft",
+  where: "Page",
+  icon: "award",
+  href: "/app/grade/",
+  words: "sleeper link finished grades",
+};
+
 /** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string): readonly Place[] {
+export function listed(typed: string, grades = false): readonly Place[] {
+  const places = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+  const found = find(typed, places);
   const player = playerPlace(typed);
-  return player === null ? find(typed) : [...find(typed), player];
+  return player === null ? found : [...found, player];
 }
