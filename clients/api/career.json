@@ -1,0 +1,473 @@
+{
+ "paths": {
+  "/api/v1/espn/career": {
+   "get": {
+    "description": "Your seasons in the ESPN leagues whose games are saved for your account. Nothing\nis asked of ESPN, and nobody else's saved copy is read.",
+    "operationId": "espn_career_api_v1_espn_career_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EspnCareer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Career",
+    "tags": [
+     "career"
+    ]
+   }
+  },
+  "/api/v1/sleeper/career": {
+   "get": {
+    "operationId": "career_api_v1_sleeper_career_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "username",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Username"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Career"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Career",
+    "tags": [
+     "career"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Career": {
+   "additionalProperties": false,
+   "properties": {
+    "leagues": {
+     "items": {
+      "$ref": "#/components/schemas/CareerLeague"
+     },
+     "title": "Leagues",
+     "type": "array"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "older": {
+     "default": 0,
+     "title": "Older",
+     "type": "integer"
+    },
+    "read": {
+     "default": 0,
+     "title": "Read",
+     "type": "integer"
+    },
+    "stopped": {
+     "default": false,
+     "title": "Stopped",
+     "type": "boolean"
+    },
+    "total": {
+     "default": 0,
+     "title": "Total",
+     "type": "integer"
+    },
+    "totals": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CareerTotals"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "title": "Career",
+   "type": "object"
+  },
+  "CareerLeague": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "enum": [
+      "counted",
+      "apart",
+      "playing",
+      "left_out"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "losses": {
+     "default": 0,
+     "title": "Losses",
+     "type": "integer"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "place": {
+     "default": 0,
+     "title": "Place",
+     "type": "integer"
+    },
+    "playoffs": {
+     "default": false,
+     "title": "Playoffs",
+     "type": "boolean"
+    },
+    "points": {
+     "default": 0.0,
+     "title": "Points",
+     "type": "number"
+    },
+    "pointsPlace": {
+     "default": 0,
+     "title": "Pointsplace",
+     "type": "integer"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "teams": {
+     "default": 0,
+     "title": "Teams",
+     "type": "integer"
+    },
+    "ties": {
+     "default": 0,
+     "title": "Ties",
+     "type": "integer"
+    },
+    "title": {
+     "default": false,
+     "title": "Title",
+     "type": "boolean"
+    },
+    "wins": {
+     "default": 0,
+     "title": "Wins",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "leagueId",
+    "season",
+    "name",
+    "kind"
+   ],
+   "title": "CareerLeague",
+   "type": "object"
+  },
+  "CareerTotals": {
+   "additionalProperties": false,
+   "properties": {
+    "apart": {
+     "title": "Apart",
+     "type": "integer"
+    },
+    "best": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Best"
+    },
+    "leagues": {
+     "title": "Leagues",
+     "type": "integer"
+    },
+    "leftOut": {
+     "title": "Leftout",
+     "type": "integer"
+    },
+    "losses": {
+     "title": "Losses",
+     "type": "integer"
+    },
+    "playoffs": {
+     "title": "Playoffs",
+     "type": "integer"
+    },
+    "seasons": {
+     "items": {
+      "$ref": "#/components/schemas/SeasonRecord"
+     },
+     "title": "Seasons",
+     "type": "array"
+    },
+    "taken": {
+     "items": {
+      "$ref": "#/components/schemas/TakenPlayer"
+     },
+     "title": "Taken",
+     "type": "array"
+    },
+    "ties": {
+     "title": "Ties",
+     "type": "integer"
+    },
+    "titles": {
+     "title": "Titles",
+     "type": "integer"
+    },
+    "wins": {
+     "title": "Wins",
+     "type": "integer"
+    },
+    "worst": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Worst"
+    }
+   },
+   "required": [
+    "seasons",
+    "leagues",
+    "wins",
+    "losses",
+    "ties",
+    "playoffs",
+    "titles",
+    "best",
+    "worst",
+    "apart",
+    "leftOut",
+    "taken"
+   ],
+   "title": "CareerTotals",
+   "type": "object"
+  },
+  "EspnCareer": {
+   "additionalProperties": false,
+   "properties": {
+    "leagues": {
+     "items": {
+      "$ref": "#/components/schemas/EspnCareerLeague"
+     },
+     "title": "Leagues",
+     "type": "array"
+    }
+   },
+   "title": "EspnCareer",
+   "type": "object"
+  },
+  "EspnCareerLeague": {
+   "additionalProperties": false,
+   "properties": {
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "leftOut": {
+     "title": "Leftout",
+     "type": "boolean"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "seasons": {
+     "items": {
+      "$ref": "#/components/schemas/EspnSeason"
+     },
+     "title": "Seasons",
+     "type": "array"
+    }
+   },
+   "required": [
+    "leagueId",
+    "name",
+    "leftOut",
+    "seasons"
+   ],
+   "title": "EspnCareerLeague",
+   "type": "object"
+  },
+  "EspnSeason": {
+   "additionalProperties": false,
+   "properties": {
+    "champion": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Champion"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "losses": {
+     "title": "Losses",
+     "type": "integer"
+    },
+    "pointsPerGame": {
+     "title": "Pointspergame",
+     "type": "number"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "ties": {
+     "title": "Ties",
+     "type": "integer"
+    },
+    "wins": {
+     "title": "Wins",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "wins",
+    "losses",
+    "ties",
+    "pointsPerGame",
+    "games"
+   ],
+   "title": "EspnSeason",
+   "type": "object"
+  },
+  "SeasonRecord": {
+   "additionalProperties": false,
+   "properties": {
+    "losses": {
+     "title": "Losses",
+     "type": "integer"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "ties": {
+     "title": "Ties",
+     "type": "integer"
+    },
+    "wins": {
+     "title": "Wins",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "wins",
+    "losses",
+    "ties"
+   ],
+   "title": "SeasonRecord",
+   "type": "object"
+  },
+  "TakenPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "times": {
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "times"
+   ],
+   "title": "TakenPlayer",
+   "type": "object"
+  }
+ }
+}

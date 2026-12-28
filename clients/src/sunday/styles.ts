@@ -18,6 +18,7 @@ export const SUNDAY_CSS = `
 .osu-wide .osu-lead { grid-column: 1 / -1; border: 2px solid var(--ot-accent-mark); }
 .osu-side { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .osu-team { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; margin: 0; line-height: 1.15; }
+.osu-you { font-size: var(--ot-text-sm); font-weight: 700; color: var(--ot-accent-text); }
 .osu-name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: var(--ot-text-md); font-weight: 600; }
 .osu-left { color: var(--ot-muted); font-size: var(--ot-text-md); }
 .osu-points { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-display); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }

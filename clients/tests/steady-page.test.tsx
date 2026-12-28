@@ -1,4 +1,5 @@
 /** The Steady page (issue #2229): the order, the words, and which list it asks for. */
+import { PlayerOpener } from "../src/player/Tap";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -78,6 +79,18 @@ describe("the list", () => {
     const meta = page.querySelector(".ostd-row .op-meta");
     expect(meta?.querySelector("[data-pos]")?.textContent).toBe("RB");
     expect(meta?.textContent).toContain("KC");
+  });
+
+  it("opens him from his name's side, apart from His games", () => {
+    render(
+      <PlayerOpener platform="sleeper">
+        <SteadyList list={list()} />
+      </PlayerOpener>,
+    );
+    const first = document.querySelector(".ostd-row") as HTMLElement;
+    const tap = first.querySelector(".ostd-who.ot-taps .ot-tap");
+    expect(tap?.getAttribute("aria-label")).toMatch(/, player details$/);
+    expect(first.querySelector("details")?.closest(".ot-taps")).toBeNull();
   });
 
   it("shows only my team when asked", () => {

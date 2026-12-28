@@ -107,6 +107,7 @@ const PAGES = {
             ),
     },
     injuries: { path: "injuries/", at: ".oti-games" },
+    sunday: { path: "sunday-plan/", at: ".osp-game" },
     seasons: { path: "seasons/", at: "main ol, main ul" },
 };
 

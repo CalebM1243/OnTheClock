@@ -4,10 +4,11 @@ import { cleanup, render } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 
 import { AroundLeague } from "../src/league/AroundLeague";
+import { OnlyPages } from "../src/league/limit";
 import { NOT_IN_SAMPLE, sampleFetch } from "../src/sample/answers";
 import { lineup, matchup } from "../src/sample/league/lineup";
 import { stories } from "../src/sample/league/recap";
-import { transactions } from "../src/sample/league/race";
+import { power, transactions } from "../src/sample/league/race";
 import { SAMPLE_PAGES, sampleStore } from "../src/sample/SampleApp";
 
 const ASK = "/api/v1/sleeper/leagues/100000000000000002";
@@ -35,6 +36,21 @@ describe("the sample league", () => {
     cleanup();
   });
 
+  it("offers the TV page to a real league, and not in the sample", () => {
+    const around = lineup.around;
+    const now = Date.parse("2026-12-28T12:00:00Z");
+    const real = render(<AroundLeague around={around} mine="1" now={now} />).container;
+    expect(real.textContent).toContain("Put these games on a TV");
+    cleanup();
+    const sample = render(
+      <OnlyPages.Provider value={SAMPLE_PAGES}>
+        <AroundLeague around={around} mine="1" now={now} />
+      </OnlyPages.Provider>,
+    ).container;
+    expect(sample.textContent).not.toContain("Put these games on a TV");
+    cleanup();
+  });
+
   it("adds each recap's players up to the score the standings count", () => {
     const totals = new Map<number, number>();
     for (const story of Object.values(stories)) {
@@ -58,15 +74,58 @@ describe("the sample league", () => {
     expect(free.players.every((p: { player: { position: string } }) => p.player.position === "QB"));
 
     for (const [address, method, status] of [
-      [`${ASK}/rivalries`, "GET", 404],
-      [`${ASK}/story?week=99`, "GET", 404],
-      ["/api/v1/yahoo/account", "GET", 404],
       [`${ASK}/followed/s1`, "PUT", 422],
       [`${ASK}/trade-analysis`, "POST", 422],
     ] as const) {
       const answer = await sampleFetch(address, { method });
       expect([address, answer.status]).toEqual([address, status]);
       expect(await answer.json()).toEqual({ detail: NOT_IN_SAMPLE });
+    }
+  });
+
+  it("is loud about an address it has no answer for", async () => {
+    for (const address of [`${ASK}/rules`, `${ASK}/story?week=99`, "/api/v1/yahoo/account"])
+      await expect(sampleFetch(address)).rejects.toThrow(`no answer for GET`);
+  });
+
+  it("shows each of the six games with its own two teams, no player on two", async () => {
+    const seen = new Map<string, string>();
+    const games = lineup.around.games;
+    expect(games).toHaveLength(6);
+    for (const game of games) {
+      const got = await sampleFetch(`${ASK}/lineup/matchup?team=${game.second.teamId}`);
+      const both = (await got.json()) as typeof matchup;
+      expect([both.mine.teamId, both.theirs.teamId].sort()).toEqual(
+        [game.first.teamId, game.second.teamId].sort(),
+      );
+      for (const seat of both.seats)
+        for (const [side, player] of [
+          [both.mine, seat.mine],
+          [both.theirs, seat.theirs],
+        ] as const) {
+          if (player === null) continue;
+          expect(seen.get(player.playerId) ?? side.teamId).toBe(side.teamId);
+          seen.set(player.playerId, side.teamId);
+        }
+    }
+    expect(seen.size).toBe(6 * 2 * 9);
+  });
+
+  it("tells one story of records and points", () => {
+    for (const team of transactions.luck.teams) {
+      let wins = 0;
+      let points = 0;
+      for (const story of Object.values(stories))
+        for (const game of story.games) {
+          const side = [game.first, game.second].find((one) => one.team === team.team);
+          if (side === undefined) continue;
+          points += side.points;
+          if (game.winner === team.team) wins += 1;
+        }
+      expect([team.team, team.wins]).toEqual([team.team, wins]);
+      expect(team.pointsFor).toBeCloseTo(points, 1);
+      const ranked = power.teams.find((one) => one.team === team.team);
+      expect(ranked?.averagePoints).toBeCloseTo(points / transactions.luck.weeks.length, 0);
     }
   });
 

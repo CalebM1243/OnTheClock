@@ -8,6 +8,7 @@ import { useContext } from "preact/hooks";
 import type { AroundOut, LeagueGameOut, TeamScoreOut } from "../core/api.gen";
 import { callOf, leftText, score, winnerOf } from "./around-words";
 import { BothContext } from "./both";
+import { OnlyPages } from "./limit";
 import { ageText } from "./load";
 import { GameRows } from "./GameRows";
 import { ScoreStrip, tilesOf } from "./ScoreStrip";
@@ -130,6 +131,8 @@ function Notes(props: {
 function Scores(props: { readonly around: AroundOut; readonly mine: number | null }): JSX.Element {
   const { games, ranked, idle } = props.around;
   const before = props.around.before ?? false;
+  // The sample league (limit.ts) has no TV page to go to.
+  const whole = useContext(OnlyPages) === null;
   return (
     <>
       {games.length > 0 && (
@@ -146,11 +149,13 @@ function Scores(props: { readonly around: AroundOut; readonly mine: number | nul
         </>
       )}
       {idle.length > 0 && <p class="otl-note otl-idle">No game this week: {idle.join(", ")}.</p>}
-      <p class="otl-note">
-        <a class="ot-btn" href="../sunday/">
-          Put these games on a TV
-        </a>
-      </p>
+      {whole && (
+        <p class="otl-note">
+          <a class="ot-btn" href="../sunday/">
+            Put these games on a TV
+          </a>
+        </p>
+      )}
     </>
   );
 }
