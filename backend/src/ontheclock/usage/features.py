@@ -309,6 +309,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/kinds",
         "POST /alerts/leagues/leave",
         "POST /alerts/off",
+        "POST /alerts/scores",
         "POST /alerts/test",
         "GET /alerts/messages",
         "DELETE /alerts/messages",
