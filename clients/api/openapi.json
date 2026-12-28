@@ -1386,6 +1386,75 @@
     "title": "BackPlayer",
     "type": "object"
    },
+   "BidPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name"
+    ],
+    "title": "BidPlayer",
+    "type": "object"
+   },
+   "BigBid": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "integer"
+     },
+     "player": {
+      "$ref": "#/components/schemas/BidPlayer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "player",
+     "amount",
+     "week",
+     "team"
+    ],
+    "title": "BigBid",
+    "type": "object"
+   },
    "BlockOut": {
     "additionalProperties": false,
     "properties": {
@@ -18638,6 +18707,47 @@
     "title": "TeamGuess",
     "type": "object"
    },
+   "TeamMoney": {
+    "additionalProperties": false,
+    "properties": {
+     "left": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Left"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "name"
+    ],
+    "title": "TeamMoney",
+    "type": "object"
+   },
    "TeamPresence": {
     "additionalProperties": false,
     "properties": {
@@ -20054,6 +20164,18 @@
       ],
       "title": "Budgetleft"
      },
+     "claimPlace": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimplace",
+      "x-omitted": true
+     },
      "claims": {
       "anyOf": [
        {
@@ -20452,6 +20574,72 @@
      "toIr"
     ],
     "title": "WaiverIrReturn",
+    "type": "object"
+   },
+   "WaiverMoney": {
+    "additionalProperties": false,
+    "properties": {
+     "biggest": {
+      "items": {
+       "$ref": "#/components/schemas/BigBid"
+      },
+      "title": "Biggest",
+      "type": "array"
+     },
+     "budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "integer"
+     },
+     "order": {
+      "anyOf": [
+       {
+        "enum": [
+         "rolling",
+         "standings"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamMoney"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "mine"
+    ],
+    "title": "WaiverMoney",
     "type": "object"
    },
    "WaiverMove": {
@@ -25415,6 +25603,49 @@
     "summary": "Espn Transactions From History",
     "tags": [
      "transactions"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/waiver-money": {
+   "get": {
+    "operationId": "espn_waiver_money_api_v1_espn_leagues__league_id__waiver_money_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverMoney"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waiver Money",
+    "tags": [
+     "waivers"
     ]
    }
   },
@@ -30388,6 +30619,61 @@
     "summary": "Sleeper Transactions",
     "tags": [
      "transactions"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/waiver-money": {
+   "get": {
+    "operationId": "sleeper_waiver_money_api_v1_sleeper_leagues__league_id__waiver_money_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverMoney"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Waiver Money",
+    "tags": [
+     "waivers"
     ]
    }
   },

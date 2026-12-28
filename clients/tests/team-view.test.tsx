@@ -427,6 +427,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/Recap.tsx": "still to convert: Season recap",
   "league/Bracket.tsx": "still to convert: Playoff odds",
   "league/Lately.tsx": "still to convert: Lately",
+  "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
   "league/ScorePin.tsx": "still to convert: the matchup card",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };

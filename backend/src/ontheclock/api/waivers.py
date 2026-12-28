@@ -388,6 +388,10 @@ class WaiverAdvice(DomainModel):
     moves: list[WaiverMove]
     """In order: each move assumes the ones before it were made."""
     budget_left: int | None
+    claim_place: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Your place in the claim order, in a league without waiver money."""
     projections_at: datetime | None
     """When this week's projections (and the injury news in them) were read."""
     trending: list[WaiverTrend]
@@ -511,6 +515,7 @@ class WaiverAdvice(DomainModel):
             roster=[_player(p) for p in advice.roster],
             moves=[_move(m, advice.addable) for m in advice.moves],
             budget_left=advice.budget_left,
+            claim_place=advice.claim_place,
             projections_at=advice.projections_at,
             trending=[
                 WaiverTrend(
