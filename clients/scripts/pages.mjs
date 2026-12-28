@@ -27,6 +27,7 @@ const OPTIONAL = {
     description: (v) => text(v) && v.length <= 160,
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
+    sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
 

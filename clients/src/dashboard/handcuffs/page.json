@@ -17,5 +17,6 @@
     "phone": false,
     "a11y": false
   },
+  "sharePicture": "share-handcuffs.png",
   "description": "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily."
 }
