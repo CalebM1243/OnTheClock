@@ -1,20 +1,16 @@
 {
-  ". +boot-app": 650,
   "account+later": 150,
   "board+later": 2830,
-  "board": 650,
+  "board": 660,
   "dynasty": 660,
   "handcuffs+later": 2830,
   "handcuffs": 660,
-  "keepers+later": 2830,
-  "keepers": 650,
-  "league+later": 2870,
+  "keepers": 660,
   "new": 150,
-  "practice+later": 2830,
+  "practice+later": 2840,
   "practice": 660,
-  "rewind+later": 2830,
   "roles+later": 2830,
+  "roles": 660,
   "scoring+later": 2830,
-  "scouting+later": 2830,
-  "scouting": 650
+  "scouting": 660
 }
