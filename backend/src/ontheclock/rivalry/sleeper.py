@@ -13,7 +13,7 @@ import asyncio
 import math
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -33,6 +33,17 @@ _SEASON = re.compile(r"[0-9]{4}")
 
 
 @dataclass(frozen=True)
+class PastTeams:
+    """A past season's teams, for reading what each was called then."""
+
+    season: int
+    league_id: str
+    team_of: Mapping[int, int]
+    """That season's roster number -> this season's team number."""
+    rosters: Any
+
+
+@dataclass(frozen=True)
 class SeasonGames:
     games: tuple[Game, ...]
     left_out: int
@@ -45,8 +56,8 @@ class SeasonGames:
     """Teams have scored, and none of them played another."""
     champions: tuple[Champion, ...] = ()
     """One for each finished season read, newest first."""
-    season_names: Mapping[int, Mapping[int, str]] = field(default_factory=dict)
-    """Season -> this season's team number -> the name the team had then."""
+    past: tuple[PastTeams, ...] = ()
+    """The seasons before this one."""
     other_rules: tuple[int, ...] = ()
     """Past seasons scored or set up differently from this one, oldest first."""
 
@@ -167,6 +178,48 @@ def _previous(league: Mapping[str, Any]) -> str | None:
     return None if said == "0" else said
 
 
+async def read_season_names(
+    client: SleeperClient, past: Sequence[PastTeams]
+) -> dict[int, Mapping[int, str]]:
+    """Season -> this season's team number -> the name the team had then. One ``/users``
+    read a season, so only the record book asks."""
+    found: dict[int, Mapping[int, str]] = {}
+    for then in past:
+        names = await read_team_names(client, then.league_id, then.rosters)
+        found[then.season] = {then.team_of[r]: n for r, n in names.items() if r in then.team_of}
+    return found
+
+
+async def _league_of(client: SleeperClient, league_id: str) -> tuple[Any, Any] | None:
+    """The league and its rosters; ``None`` for a league Sleeper lacks (it answers null)."""
+    try:
+        league = await client.get_raw(f"/league/{league_id}")
+        rosters = await client.get_raw(f"/league/{league_id}/rosters")
+    except NotFoundError:
+        return None
+    return (league, rosters) if isinstance(league, dict) else None
+
+
+def _week_reader(
+    client: SleeperClient, monotonic: Callable[[], float]
+) -> Callable[[str, Mapping[str, Any], int], Awaitable[Any]]:
+    """Reads one week's matchups, a few at a time."""
+    limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
+
+    async def week_of(lid: str, league: Mapping[str, Any], number: int) -> Any:
+        async with limit:
+            try:
+                # No ``/state/nfl`` here, so only finished seasons are kept by this
+                # read; weeks another tab kept are used.
+                return await read_week(
+                    client, lid, "matchups", number, league=league, state=None, monotonic=monotonic
+                )
+            except NotFoundError:  # Sleeper answers null for a week it has nothing for
+                return []
+
+    return week_of
+
+
 async def read_games(
     client: SleeperClient, league_id: str, *, monotonic: Callable[[], float] = time.monotonic
 ) -> SeasonGames:
@@ -180,45 +233,29 @@ async def read_games(
     seasons_read = 0
     unpaired = True
     champions: list[Champion] = []
-    season_names: dict[int, Mapping[int, str]] = {}
+    past: list[PastTeams] = []
     rules: tuple[Any, ...] | None = None
     other_rules: list[int] = []
     seen: set[str] = set()
     next_id: str | None = league_id
-    limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
+    read_week_of = _week_reader(client, monotonic)
     state: Mapping[str, Any] | None = None
-
-    async def week_of(lid: str, league: Mapping[str, Any], number: int) -> Any:
-        async with limit:
-            try:
-                # No ``/state/nfl`` here, so only finished seasons are kept by this
-                # read; weeks another tab kept are used.
-                return await read_week(
-                    client, lid, "matchups", number, league=league, state=None, monotonic=monotonic
-                )
-            except NotFoundError:  # Sleeper answers null for a week it has nothing for
-                return []
 
     while next_id is not None and next_id not in seen and seasons_read < MAX_SEASONS:
         seen.add(next_id)
-        try:
-            raw_league = await client.get_raw(f"/league/{next_id}")
-            rosters = await client.get_raw(f"/league/{next_id}/rosters")
-        except NotFoundError:
-            raw_league = None
-        if not isinstance(raw_league, dict):  # Sleeper answers null for a league it lacks
+        read = await _league_of(client, next_id)
+        if read is None:
             if seasons_read == 0:
                 raise NotFoundError("league not found")
             break
-        league = raw_league
+        league, rosters = read
         season_text = _text(league.get("season")) or ""
         if not _SEASON.fullmatch(season_text):
             raise UnexpectedPayloadError("not a season")
         team_owner = owners(rosters)
-        then = await read_team_names(client, next_id, rosters)
         if seasons_read == 0:
             current = team_owner
-            names = then
+            names = await read_team_names(client, next_id, rosters)
             by_owner = {owner: team for team, owner in team_owner.items()}
             rules = _rules(league)
         elif _rules(league) != rules:
@@ -228,11 +265,10 @@ async def read_games(
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
         if state is None:
             state = obj(await client.get_raw_nfl_state())
-        season_names[int(season_text)] = {
-            team_of[rid]: name for rid, name in then.items() if rid in team_of
-        }
+        if seasons_read:
+            past.append(PastTeams(int(season_text), next_id, team_of, rosters))
         weeks = regular_weeks(league, state)
-        got = await asyncio.gather(*(week_of(next_id, league, n) for n in range(1, weeks + 1)))
+        got = await asyncio.gather(*(read_week_of(next_id, league, n) for n in range(1, weeks + 1)))
         unpaired = unpaired and without_matchups(got)
         found, dropped = games_of_season(int(season_text), got, team_of)
         games.extend(found)
@@ -247,6 +283,6 @@ async def read_games(
         names,
         unpaired=unpaired,
         champions=tuple(champions),
-        season_names=season_names,
+        past=tuple(past),
         other_rules=tuple(sorted(other_rules)),
     )
