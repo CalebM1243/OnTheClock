@@ -13,7 +13,7 @@ export type RewindFetch = (
   init: { headers: Record<string, string>; signal?: AbortSignal; credentials?: "same-origin" },
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
 
-type Failure =
+export type Failure =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
@@ -35,7 +35,7 @@ export function validUsername(input: string): boolean {
 
 type Answer = { status: number; json(): Promise<unknown> };
 
-async function request<R>(
+export async function request<R>(
   fetchFn: RewindFetch,
   baseUrl: string,
   token: string,
@@ -63,7 +63,7 @@ async function request<R>(
 
 /** The server's own words for a refusal (they are written for people), or a plain
  * line for the status. */
-async function problem(answer: Answer): Promise<Failure> {
+export async function problem(answer: Answer): Promise<Failure> {
   let detail: unknown;
   try {
     detail = ((await answer.json()) as { detail?: unknown } | null)?.detail;
