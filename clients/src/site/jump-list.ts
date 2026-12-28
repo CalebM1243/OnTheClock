@@ -34,16 +34,18 @@ const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
 
 const LEAGUE_PLACES: readonly Place[] = [
   tab("week", "This week", "swords", "matchup score opponent home"),
-  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap"),
+  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap share picture set on"),
   tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  tab("your-players", "Your players", "users", "every league cheer against exposure"),
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("players", "users", "every position free owned points stats"),
-  more("odds", "trending-up", "playoffs chances title championship"),
+  more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
-  more("standings", "trophy", "table record wins losses points for against place"),
-  more("power", "list-ordered", "rank strongest teams"),
+  more("standings", "trophy", "table record wins losses points for against place scores hold"),
+  more("weeks", "clock", "byes bye week open spots future schedule plan"),
+  more("power", "list-ordered", "rank strongest teams position strength weak"),
   more("luck", "clover", "schedule lucky robbed"),
   more("rivalries", "swords", "head to head record against"),
   more("history", "clock", "champions all time record past seasons"),
@@ -51,7 +53,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("moves", "arrow-left-right", "transactions graded report card"),
   more("whatif", "undo-2", "without trades"),
   more("regret", "armchair", "bench points left"),
-  more("recap", "award", "awards year"),
+  more("recap", "award", "awards year share season"),
   more("managers", "users", "leaguemates habits"),
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];
@@ -89,6 +91,38 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
   words: PAGE_EXTRA[p.page]?.words ?? "",
 }));
 
+/** Parts of a page, and pages kept out of the menu, that people ask for by name. */
+const INSIDE_PLACES: readonly Place[] = [
+  {
+    label: "Dynasty movers",
+    where: "Dynasty",
+    icon: "trending-up",
+    href: "/app/dynasty/#movers",
+    words: "risers fallers rising falling values",
+  },
+  {
+    label: "Your messages",
+    where: "Account",
+    icon: "clock",
+    href: "/app/account/#alert-messages",
+    words: "alerts again read missed notifications",
+  },
+  {
+    label: "Handcuffs",
+    where: "How it did",
+    icon: "users",
+    href: "/app/handcuffs/",
+    words: "backup running back injury",
+  },
+  {
+    label: "Guillotine calculator",
+    where: "Page",
+    icon: "timer",
+    href: "/app/guillotine/",
+    words: "survive chance chopped knockout lowest score",
+  },
+];
+
 const OTHER_PLACES: readonly Place[] = [
   {
     label: "What's new",
@@ -121,7 +155,12 @@ const OTHER_PLACES: readonly Place[] = [
 ];
 
 /** Every place, in the order shown before anything is typed. */
-export const PLACES: readonly Place[] = [...LEAGUE_PLACES, ...PAGE_PLACES, ...OTHER_PLACES];
+export const PLACES: readonly Place[] = [
+  ...LEAGUE_PLACES,
+  ...PAGE_PLACES,
+  ...INSIDE_PLACES,
+  ...OTHER_PLACES,
+];
 
 const wordsOf = (text: string): readonly string[] =>
   text
