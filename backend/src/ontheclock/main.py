@@ -93,6 +93,7 @@ from ontheclock.api import (
     sheet,
     sleeper,
     story,
+    strengths,
     swap,
     trades,
     transactions,
@@ -581,6 +582,7 @@ def create_app(
         keepers.router,
         playoff_odds.router,
         powerrank.router,
+        strengths.router,
         story.router,
         draft_report.router,
         yahoo_season.router,  # before trades: its {platform} routes match /yahoo too

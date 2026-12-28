@@ -132,6 +132,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     ),
     **_all("GET", f"{_LEAGUE}/playoff-odds", Feature.PLAYOFF_ODDS),
     **_all("GET", f"{_LEAGUE}/power", Feature.POWER_RANKINGS),
+    **_both("GET", f"{_LEAGUE}/strengths", Feature.POWER_RANKINGS),
     **_all("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
     # No Yahoo twin: the champions and records are read for Sleeper and ESPN only.
     **_each(

@@ -4710,6 +4710,13 @@
       "title": "Headline",
       "type": "string"
      },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/StoryMentionOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
      "situation": {
       "title": "Situation",
       "type": "string"
@@ -10067,6 +10074,30 @@
     "title": "Position",
     "type": "string"
    },
+   "PositionStrengthOut": {
+    "additionalProperties": false,
+    "properties": {
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "points",
+     "place"
+    ],
+    "title": "PositionStrengthOut",
+    "type": "object"
+   },
    "PowerRankings": {
     "additionalProperties": false,
     "properties": {
@@ -14161,6 +14192,25 @@
     "title": "StoryLastWeekOut",
     "type": "object"
    },
+   "StoryMentionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "playerId"
+    ],
+    "title": "StoryMentionOut",
+    "type": "object"
+   },
    "StoryNextGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -14677,6 +14727,33 @@
      "finding"
     ],
     "title": "Strategy",
+    "type": "object"
+   },
+   "StrengthsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamStrengthOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "teams"
+    ],
+    "title": "StrengthsOut",
     "type": "object"
    },
    "SwapAnswer": {
@@ -15209,6 +15286,28 @@
      "rosterSpotsLeft"
     ],
     "title": "TeamState",
+    "type": "object"
+   },
+   "TeamStrengthOut": {
+    "additionalProperties": false,
+    "properties": {
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PositionStrengthOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "positions"
+    ],
+    "title": "TeamStrengthOut",
     "type": "object"
    },
    "TradeAnalysisOut": {
@@ -20511,6 +20610,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/strengths": {
+   "get": {
+    "operationId": "espn_strengths_api_v1_espn_leagues__league_id__strengths_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrengthsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Strengths",
+    "tags": [
+     "power rankings"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/swap": {
    "get": {
     "description": "As :func:`sleeper_swap`, for a league the extension read on ESPN.",
@@ -24045,6 +24187,49 @@
     "summary": "Sleeper Story",
     "tags": [
      "week story"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/strengths": {
+   "get": {
+    "operationId": "sleeper_strengths_api_v1_sleeper_leagues__league_id__strengths_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrengthsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Strengths",
+    "tags": [
+     "power rankings"
     ]
    }
   },

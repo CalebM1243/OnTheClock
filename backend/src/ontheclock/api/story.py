@@ -186,12 +186,20 @@ class StoryChopFinishOut(DomainModel):
     name: str = ""
 
 
+class StoryMentionOut(DomainModel):
+    name: str
+    """As the sentence writes it."""
+    player_id: str
+
+
 class GameTextOut(DomainModel):
     game: int
     """Index into ``games``."""
     situation: str
     headline: str
     text: str
+    players: list[StoryMentionOut] = Field(default_factory=list)
+    """The players ``text`` names, for their views; empty for a written one."""
 
 
 class RecapOut(DomainModel):
