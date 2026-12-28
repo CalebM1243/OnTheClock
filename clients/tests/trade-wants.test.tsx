@@ -175,7 +175,7 @@ describe("narrowed ideas", () => {
     await screen.findByText("No trade looks worth offering this week.");
     expect(asked).toEqual([{ team: "1" }]);
     fireEvent.click(screen.getByText("Keep these"));
-    fireEvent.click(document.querySelector<HTMLInputElement>(".otl-keep input")!);
+    fireEvent.click(document.querySelector<HTMLInputElement>(".otl-spare input")!);
     expect(asked).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Look again with these" }));
     await screen.findByText("No trade that leaves you the players you keep passes our checks.");

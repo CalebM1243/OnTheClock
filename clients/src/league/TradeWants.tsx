@@ -148,7 +148,7 @@ export function PositionRow(props: {
   readonly onPick: (wants: Wanted | null) => void;
 }): JSX.Element {
   return (
-    <div class="ot-seg" role="group" aria-label="Position you want back">
+    <div class="ot-seg otl-wants" role="group" aria-label="Position you want back">
       {[null, ...props.offered].map((position) => (
         <button
           key={position ?? "all"}
@@ -184,27 +184,30 @@ export function KeepThese(props: {
   return (
     <More label={`Keep these${count}`}>
       <p class="otl-team-sub">No idea will give away a player you tick. Up to {KEPT_MOST}.</p>
-      <ul class="otl-keep">
-        {players.map((p) => {
-          const on = ticked.includes(p.playerId);
-          return (
-            <li key={p.playerId}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={on}
-                  disabled={!on && ticked.length >= KEPT_MOST}
-                  onChange={() =>
-                    setTicked(
-                      on ? ticked.filter((id) => id !== p.playerId) : [...ticked, p.playerId],
-                    )
-                  }
-                />{" "}
-                {p.name} <span class="otl-team-sub">{p.position}</span>
-              </label>
-            </li>
-          );
-        })}
+      <ul class="otl-spare">
+        {/* Kickers and defenses are never traded, so there is nothing to keep them from. */}
+        {players
+          .filter((p) => (WANTED as readonly (string | null)[]).includes(p.position))
+          .map((p) => {
+            const on = ticked.includes(p.playerId);
+            return (
+              <li key={p.playerId}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={!on && ticked.length >= KEPT_MOST}
+                    onChange={() =>
+                      setTicked(
+                        on ? ticked.filter((id) => id !== p.playerId) : [...ticked, p.playerId],
+                      )
+                    }
+                  />{" "}
+                  {p.name} <span class="otl-team-sub">{p.position}</span>
+                </label>
+              </li>
+            );
+          })}
       </ul>
       <button type="button" class="ot-btn" disabled={!changed} onClick={() => props.onKeep(ticked)}>
         Look again with these
