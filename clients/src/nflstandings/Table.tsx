@@ -1,6 +1,7 @@
 /** One table: a division, or a whole conference. A real table that scrolls sideways on a
  * phone with the club's column staying put. */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { ClubStandingOut } from "../core/api.gen";
 import { logoUrl } from "../ui/PlayerPic";
@@ -25,9 +26,11 @@ const COLUMNS: readonly {
 
 /** The club's logo; nothing where there is none. */
 function Logo({ team }: { readonly team: string }): JSX.Element | null {
+  const [failed, setFailed] = useState(false);
   const src = logoUrl(team);
-  if (src === "") return null;
-  return <img alt="" loading="lazy" decoding="async" width="24" height="24" src={src} />;
+  if (failed || src === "") return null;
+  const props = { alt: "", width: 24, height: 24, src, onError: () => setFailed(true) };
+  return <img loading="lazy" decoding="async" {...props} />;
 }
 
 function Row(props: {
