@@ -32,7 +32,12 @@ from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
 from ontheclock.api.look_back import history_is_current
 from ontheclock.api.my_team import MyUser
-from ontheclock.api.playoff_odds import espn_report_and_inputs, keep_espn_odds
+from ontheclock.api.playoff_odds import (
+    espn_champion,
+    espn_report_and_inputs,
+    get_champion_store_of,
+    keep_espn_odds,
+)
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, get_espn_news, league_place
@@ -40,6 +45,8 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
+from ontheclock.luck.injuries import InjuryBase
+from ontheclock.playoffodds.champions import Titled
 from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
@@ -50,6 +57,7 @@ from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, espn_moves
 from ontheclock.transactions.all_league import AllLeague, AllPlayer, all_league_of
+from ontheclock.transactions.built import built_of
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -69,6 +77,7 @@ from ontheclock.transactions.espn import (
     last_week_in,
     league_last_week,
     league_name,
+    regular_last_week,
     sent_team,
     team_names,
     tendency_events,
@@ -81,7 +90,7 @@ from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
-from ontheclock.transactions.whatif import WhatIf, whatif_of
+from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, WhatIf, whatif_of
 
 router = APIRouter(
     prefix="/api/v1",
@@ -815,6 +824,8 @@ class _Graded:
     """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
     """What the title odds need to be worked out again on this week's lineups."""
+    champion: Titled | None = None
+    """Who won the title, once ESPN has decided the final."""
     picks: EspnDraft | None = None
     """The draft itself, for rewinding it (#2263)."""
     name: str | None = None
@@ -893,6 +904,16 @@ async def _grade(
             nfl_teams=teams,
         )
     )
+    built = await asyncio.to_thread(
+        built_of,
+        data,
+        moves,
+        espn_draft_picks(snapshot),
+        last_week=schedule.regular_weeks,
+        dynasty=False,
+        names=names,
+        about=about,
+    )
     card = card_of(
         report,
         names,
@@ -906,13 +927,18 @@ async def _grade(
         all_league=stars,
         story=story,
         season=snapshot.season,
+        built=built,
     )
+    regular = regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS
+    counted = tuple(w for w in data.weeks if w <= regular)
+    card = dataclasses.replace(card, injuries=InjuryBase(data, counted, names))
     if told is not None:  # "how last week ended" adds up both weeks of a long matchup
         card = dataclasses.replace(card, long_matchups=told.long_matchups)
     card = dataclasses.replace(
         card, paths=await asyncio.to_thread(_espn_paths, snapshot, data, moves, index)
     )
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
+    champion = await asyncio.to_thread(espn_champion, snapshot)
     return _Graded(
         snapshot.season,
         card,
@@ -921,6 +947,7 @@ async def _grade(
         odds,
         kept_for_the_winter(snapshot, read_at),
         odds_inputs=odds_inputs,
+        champion=champion,
         picks=draft_of(snapshot),
         events=tendency_events(snapshot),
         activity=espn_moves(snapshot.moves, _as_player(names, about)),
@@ -1001,6 +1028,8 @@ def _keep_history_reads(
         inputs=graded.odds_inputs,
     )  # fmt: skip
     get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
+    if graded.champion is not None:
+        get_champion_store_of(app).put(caller, league_id, graded.champion)
 
 
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

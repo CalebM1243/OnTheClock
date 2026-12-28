@@ -3,6 +3,8 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { PlayerPic } from "../ui/PlayerPic";
+
 import { type Draft, ownerOf, type Player, takenAt, teamName } from "./model";
 import { byHand, type Listed, search } from "./players";
 
@@ -83,6 +85,11 @@ export function Search(props: {
                 disabled={option.taken !== null}
                 onClick={() => take(option)}
               >
+                <PlayerPic
+                  player={{ ...option.player, playerId: option.player.id }}
+                  source="sleeper"
+                  size="s"
+                />
                 <b>{option.player.name}</b>{" "}
                 <span>
                   {[option.player.position, option.player.team].filter(Boolean).join(" ")}

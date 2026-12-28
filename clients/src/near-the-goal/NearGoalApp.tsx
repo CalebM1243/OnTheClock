@@ -12,6 +12,7 @@ import { useOwners, type OwnerOf } from "../roles/use-owners";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { PlayerMeta } from "../ui/PlayerMeta";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadNearGoal, type LoadedNearGoal, type Weeks } from "./load";
@@ -225,10 +226,7 @@ function Line(props: {
           </span>
           <span class="otng-name">
             <TapName player={tap} />
-            <span class="otng-club">
-              {row.position}, {row.team}
-              {owner === null ? "" : ` · ${ownerWords(owner)}`}
-            </span>
+            <PlayerMeta player={row} notes={[owner === null ? null : ownerWords(owner)]} />
           </span>
         </span>
       </th>

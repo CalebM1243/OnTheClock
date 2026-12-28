@@ -14,7 +14,13 @@ export type SteadyFetch = (
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 export type Loaded =
-  | { readonly kind: "ok"; readonly list: SteadyListOut; readonly league: boolean }
+  | {
+      readonly kind: "ok";
+      readonly list: SteadyListOut;
+      readonly league: boolean;
+      /** A league is connected but its own list couldn't be read. */
+      readonly unread?: boolean;
+    }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
@@ -86,6 +92,8 @@ export async function loadSteady(
   if (own !== null) {
     const found = await get(fetchFn, baseUrl, token, own, true);
     if (found.kind !== "problem") return found;
+    const open = await get(fetchFn, baseUrl, token, openPath(setup, position), false);
+    return open.kind === "ok" ? { ...open, unread: true } : open;
   }
   return get(fetchFn, baseUrl, token, openPath(setup, position), false);
 }
