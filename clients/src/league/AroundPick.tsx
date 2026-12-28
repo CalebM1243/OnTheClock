@@ -136,8 +136,12 @@ function Rounds(props: {
     const list = event.currentTarget as HTMLElement;
     list.querySelectorAll<HTMLElement>("button")[to]?.focus();
   };
-  const rows = picks.map(
-    (one) => justBefore(props.board, one.pick).length + aroundPick(props.board, one.pick).length,
+  const sizes = picks.map((one) => [
+    justBefore(props.board, one.pick).length,
+    aroundPick(props.board, one.pick).length,
+  ]);
+  const short = [0, 1].some(
+    (list) => (sizes[at]?.[list] ?? 0) < Math.max(...sizes.map((size) => size[list] ?? 0)),
   );
   return (
     <>
@@ -159,7 +163,7 @@ function Rounds(props: {
       </div>
       {/* All in one place, so lists of one length never make the page jump; where a longer
           one would leave room under the open one, the card fits the open one. */}
-      <div class="otl-panels" data-fit={(rows[at] ?? 0) < Math.max(...rows) ? "" : undefined}>
+      <div class="otl-panels" data-fit={short ? "" : undefined}>
         {picks.map((one, i) => (
           <div
             key={one.pick}

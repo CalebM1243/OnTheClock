@@ -157,3 +157,15 @@ describe("a name on the card", () => {
     },
   );
 });
+
+describe("the card's height", () => {
+  it("fits the open round only where another list is longer", async () => {
+    const { container } = draw(day({ slot: 1 }));
+    await screen.findAllByRole("tab");
+    const panels = () => container.querySelector(".otl-panels")!;
+    // Nobody is gone before the first pick, so its panel is the shorter one.
+    expect(panels().hasAttribute("data-fit")).toBe(true);
+    fireEvent.click(screen.getAllByRole("tab")[1]!);
+    expect(panels().hasAttribute("data-fit")).toBe(false);
+  });
+});
