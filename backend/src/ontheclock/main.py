@@ -814,6 +814,8 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             late_readers={"sleeper": sleeper_waivers.late},
             evening_readers={"sleeper": sleeper_waivers.evening, "espn": espn_waivers.evening},
             midweek_readers={"sleeper": sleeper_waivers.midweek, "espn": espn_waivers},
+            follows=followed.get_followed_of(app),
+            follow_key=caller_key,
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
@@ -1028,7 +1030,7 @@ def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
         async with _reading(app, restorer, account_id, league_id):
             return await waivers.espn_tab(app, caller_key(account_id), league_id)
 
-    return espn_alerts.EspnWaiverReader(tab)
+    return espn_alerts.EspnWaiverReader(tab, lines=waivers.game_lines_of(app))
 
 
 def _push_subject(settings: Settings) -> str:
