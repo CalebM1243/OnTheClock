@@ -190,6 +190,7 @@ under `/data` needs an entry there.
 | `notes.sqlite3` | notes | 10 | the owner is told | a person's |
 | `followed.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
 | `problems.sqlite3`, `usage.sqlite3` | problems, usage | 10 each | the owner is told | a person's |
+| `shared_recaps.sqlite3` | sharedRecaps | 10 | the owner is told | a person's |
 | `espn-numbers/` | espnNumbers | 20 | its oldest copies go | only copy |
 | `captures/` | captures | 300 | saving stops | only copy |
 | `own_week/wednesday-*`, `own_week/preseason-ranks-*` | datedFiles | 20 | the owner is told | only copy |
@@ -199,6 +200,7 @@ under `/data` needs an entry there.
 | `bundle/` | models | 120 | the owner is told | made again (from the PC) |
 | `rewind/` | rewind | 60 | the owner is told | only copy (the operator's packs) |
 | `adp_history.json`, `dynasty_values.json` | adpHistory, dynastyValues | 10 each | the owner is told | only copy |
+| `route_times.json` | routeTimes | 10 | the owner is told | only copy |
 | salts and the exclusion list | secrets | 1 | the owner is told | only copy |
 | `outside.json`, `watched.json`, `lost+found/` | serverNotes, filesystem | 1 each | the owner is told | made again |
 | `*.damaged-*` | damaged | 10 | the owner is told | only copy |

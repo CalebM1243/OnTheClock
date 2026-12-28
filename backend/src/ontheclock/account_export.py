@@ -10,6 +10,7 @@ in messages say) goes in as it was sent; it is data."""
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
@@ -23,6 +24,7 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api import board, followed, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
+from ontheclock.story.shared import SharedStore
 from ontheclock.usage.features import Feature, name_of
 
 log = logging.getLogger(__name__)
@@ -76,6 +78,26 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
     }
+
+
+def _shared_recaps(app: FastAPI, account_id: int, names: Names) -> Any:
+    """The links the person made, without their addresses (who has one can read it)."""
+    store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+    if store is None:
+        return []
+    found = []
+    for kept in store.of_account(caller_key(account_id)):
+        recap = json.loads(kept.body)
+        found.append(
+            {
+                "season": recap.get("season"),
+                "week": recap.get("week"),
+                "leagueName": recap.get("leagueName"),
+                "made": kept.made.isoformat(),
+                "expires": kept.expires.isoformat(),
+            }
+        )
+    return found
 
 
 def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -227,6 +249,7 @@ EXPORTS: Mapping[str, Export] = {
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
+    "shared-recaps": _shared_recaps,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
