@@ -5,6 +5,7 @@ import { useMemo, useState } from "preact/hooks";
 import type { WinChancesOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { clubName } from "../nflstandings/words";
+import { ClubLink } from "../site/ClubLink";
 import { ClubLogo } from "../teams/ClubLogo";
 import { Grid } from "./Grid";
 import { loadEntries, MAX_ENTRIES, saveEntries, toggle } from "./keep";
@@ -26,11 +27,12 @@ function ThisWeek(props: {
       <ol class="onv-choices">
         {choices.map(({ team, chance, nextGood }) => (
           <li key={team}>
-            <ClubLogo code={team} />
+            <ClubLink code={team}>
+              <ClubLogo code={team} />
+              <b>{clubName(team)}</b>
+            </ClubLink>
             <span>
-              <b>
-                {clubName(team)} {percent(chance)}
-              </b>
+              <b>{percent(chance)}</b>
               <small>{nextWords(nextGood)}</small>
             </span>
             <button
