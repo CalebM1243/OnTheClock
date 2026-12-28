@@ -20,6 +20,7 @@ import { Board } from "./Board";
 import { HEADING_ID, TURN_ID } from "./place";
 import { Covered } from "./Covered";
 import { Finished } from "./Finished";
+import { finishedBoard } from "./past-list";
 import { HandBoard } from "./Hand";
 import type { Client, PracticeSettings, PracticeState } from "./load";
 import { loadLast } from "./past-list";
@@ -143,6 +144,7 @@ function End(props: {
       teams={draft.teams}
       auction={draft.auction}
       mine={draft.mine}
+      board={finishedBoard(draft, session.told.snapshot)}
       result={session.result}
       noReport={session.told.noReport}
       past={session.past}
