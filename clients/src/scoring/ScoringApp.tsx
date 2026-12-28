@@ -46,6 +46,7 @@ export function ScoringApp(props: ScoringAppProps): JSX.Element {
       <PlayerOpener platform="sleeper">
         <PageHeader
           page="scoring"
+          back
           heading="Your scoring"
           line="Who is worth more or less in your league than usual."
         />

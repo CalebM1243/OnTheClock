@@ -177,6 +177,8 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
       >
         <PageHeader
           page="teams"
+          // A club's own page has "All teams".
+          back={club === null}
           heading="Depth charts"
           line="Every NFL team: who is hurt, who is next up and who it plays."
         />

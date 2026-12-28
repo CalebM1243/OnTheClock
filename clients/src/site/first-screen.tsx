@@ -141,12 +141,18 @@ function plain(
   line?: string,
   shape: Shape = "both",
   above?: JSX.Element,
+  back = false,
 ): FirstScreen {
   return {
     view: (
       <Frame page={page}>
-        <PageHeader page={page} heading={null} />
-        {title !== null && (
+        <PageHeader
+          page={page}
+          heading={back ? title : null}
+          back={back}
+          {...(line === undefined ? {} : { line })}
+        />
+        {!back && title !== null && (
           <PageTitle line={line} said={saidAbove(page, title)}>
             {title}
           </PageTitle>
@@ -168,6 +174,7 @@ function titled(
     readonly hide?: readonly SitePage[];
     readonly shape?: Shape;
     readonly above?: JSX.Element;
+    readonly back?: boolean;
     /** In place of the shapes. */
     readonly body?: JSX.Element;
   } = {},
@@ -178,6 +185,7 @@ function titled(
         <PageHeader
           page={page}
           heading={title}
+          back={more.back === true}
           hide={more.hide ?? []}
           {...(line === undefined ? {} : { line })}
         />
@@ -376,6 +384,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Depth charts",
       "Every NFL team: who is hurt, who is next up and who it plays.",
       "rows",
+      undefined,
+      true,
     ),
   ),
   "/scoring/index.html": gated(
@@ -386,6 +396,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Who is worth more or less in your league than usual.",
       "card",
       <LeagueLine />,
+      true,
     ),
   ),
   "/stats/index.html": titled(
@@ -443,6 +454,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "roles",
     titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
       shape: "card",
+      back: true,
     }),
   ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
