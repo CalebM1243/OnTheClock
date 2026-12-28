@@ -18,7 +18,8 @@ import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { clubFromHash, type Club } from "../teams/clubs";
 import type { Hash } from "../teams/TeamsApp";
-import { loadSchedule, type LoadedSchedule } from "./load";
+import { KeptLine, useKept } from "../site/use-kept";
+import { loadSchedule, wholeSchedule } from "./load";
 import { mineByClub, type Mine } from "./mine";
 import { ScheduleView } from "./ScheduleView";
 
@@ -36,19 +37,18 @@ function useClub(hash: Hash): Club | null {
 }
 
 function useSeason(props: ScheduleAppProps, token: string, attempt: number) {
-  const { fetch, serverUrl } = props;
-  const [loaded, setLoaded] = useState<LoadedSchedule | null>(null);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadSchedule(fetch, serverUrl, token).then((got) => {
-      if (live) setLoaded(got);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
-  return loaded;
+  const { fetch, serverUrl, storage } = props;
+  return useKept({
+    storage,
+    token,
+    what: "schedule",
+    check: wholeSchedule,
+    read: async () => {
+      const got = await loadSchedule(fetch, serverUrl, token);
+      return got.kind === "ok" ? { kind: "ok" as const, value: got.schedule } : got;
+    },
+    again: [fetch, serverUrl, token, attempt],
+  });
 }
 
 /** Your players by club; `null` with no league chosen or while it can't be read. */
@@ -108,15 +108,16 @@ function Season(
       />
     );
   }
-  const { season, clubs } = loaded.schedule;
+  const { season, clubs } = loaded.value;
   if (clubs.length === 0) {
     return <p class="ots-card ons-card">The {season} schedule comes out in May.</p>;
   }
   return (
     <>
       <h2 class="ons-year">{season} NFL schedule</h2>
+      <KeptLine shown={loaded} what="the schedule" onRetry={() => setAttempt((n) => n + 1)} />
       {problem !== null && <p role="status">{problem}</p>}
-      <ScheduleView schedule={loaded.schedule} club={props.club} mine={mine} />
+      <ScheduleView schedule={loaded.value} club={props.club} mine={mine} />
     </>
   );
 }
