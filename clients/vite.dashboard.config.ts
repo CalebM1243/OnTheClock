@@ -77,6 +77,7 @@ export default defineConfig({
         league: resolve(root, "league/index.html"),
         board: resolve(root, "board/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
+        steady: resolve(root, "steady/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),

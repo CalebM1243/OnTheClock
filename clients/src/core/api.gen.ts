@@ -2610,6 +2610,40 @@ export interface StartOut {
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
 export type Status = (typeof Status_VALUES)[number];
 
+export interface SteadyGameOut {
+  readonly fewSnaps: boolean;
+  readonly points: number;
+  readonly week: number;
+}
+
+export interface SteadyListOut {
+  readonly fewest: number;
+  readonly marks: readonly number[];
+  readonly players: readonly SteadyRowOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K" | "DEF";
+  readonly scored: boolean;
+  readonly starters: number;
+  readonly team: "steadier" | "less" | "same" | null;
+  readonly weeks: number;
+}
+
+export interface SteadyRowOut {
+  readonly best: number;
+  readonly games: number;
+  readonly high: number;
+  readonly low: number;
+  readonly median: number;
+  readonly mine: boolean;
+  readonly missed: number;
+  readonly name: string;
+  readonly played: readonly SteadyGameOut[];
+  readonly playerId: string;
+  readonly reached: readonly number[];
+  readonly starterWeeks: number;
+  readonly team: string | null;
+  readonly worst: number;
+}
+
 export interface StoryAwardEntryOut {
   readonly count: number | null;
   readonly name: string;

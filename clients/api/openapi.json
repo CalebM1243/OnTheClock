@@ -14394,6 +14394,197 @@
     "title": "Status",
     "type": "string"
    },
+   "SteadyGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fewSnaps": {
+      "title": "Fewsnaps",
+      "type": "boolean"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "points",
+     "fewSnaps"
+    ],
+    "title": "SteadyGameOut",
+    "type": "object"
+   },
+   "SteadyListOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fewest": {
+      "title": "Fewest",
+      "type": "integer"
+     },
+     "marks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Marks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/SteadyRowOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "position": {
+      "enum": [
+       "QB",
+       "RB",
+       "WR",
+       "TE",
+       "K",
+       "DEF"
+      ],
+      "title": "Position",
+      "type": "string"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "boolean"
+     },
+     "starters": {
+      "title": "Starters",
+      "type": "integer"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "enum": [
+         "steadier",
+         "less",
+         "same"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "scored",
+     "weeks",
+     "fewest",
+     "position",
+     "marks",
+     "starters",
+     "team",
+     "players"
+    ],
+    "title": "SteadyListOut",
+    "type": "object"
+   },
+   "SteadyRowOut": {
+    "additionalProperties": false,
+    "properties": {
+     "best": {
+      "title": "Best",
+      "type": "number"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "high": {
+      "title": "High",
+      "type": "number"
+     },
+     "low": {
+      "title": "Low",
+      "type": "number"
+     },
+     "median": {
+      "title": "Median",
+      "type": "number"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "missed": {
+      "title": "Missed",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "played": {
+      "items": {
+       "$ref": "#/components/schemas/SteadyGameOut"
+      },
+      "title": "Played",
+      "type": "array"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "reached": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Reached",
+      "type": "array"
+     },
+     "starterWeeks": {
+      "title": "Starterweeks",
+      "type": "integer"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "worst": {
+      "title": "Worst",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "team",
+     "mine",
+     "games",
+     "missed",
+     "median",
+     "low",
+     "high",
+     "best",
+     "worst",
+     "reached",
+     "starterWeeks",
+     "played"
+    ],
+    "title": "SteadyRowOut",
+    "type": "object"
+   },
    "StoryAwardEntryOut": {
     "additionalProperties": false,
     "properties": {
@@ -21237,6 +21428,68 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/steady": {
+   "get": {
+    "description": "As :func:`steady`, for a league the extension read on ESPN.",
+    "operationId": "espn_steady_api_v1_espn_leagues__league_id__steady_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "RB",
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K",
+        "DEF"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SteadyListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Steady",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/story": {
    "get": {
     "operationId": "espn_story_api_v1_espn_leagues__league_id__story_get",
@@ -24988,6 +25241,80 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/steady": {
+   "get": {
+    "description": "As :func:`steady`, in a Sleeper league's scoring.",
+    "operationId": "sleeper_steady_api_v1_sleeper_leagues__league_id__steady_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "RB",
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K",
+        "DEF"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SteadyListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Steady",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/story": {
    "get": {
     "operationId": "sleeper_story_api_v1_sleeper_leagues__league_id__story_get",
@@ -25712,6 +26039,73 @@
     "summary": "Stats",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/steady": {
+   "get": {
+    "description": "Everyone at a position with six games or more.",
+    "operationId": "steady_api_v1_steady_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "RB",
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K",
+        "DEF"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "standard",
+        "half",
+        "ppr"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SteadyListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Steady",
+    "tags": [
+     "waivers"
     ]
    }
   },

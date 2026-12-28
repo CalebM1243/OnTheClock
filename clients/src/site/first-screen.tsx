@@ -282,6 +282,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "both",
     <LeagueLine />,
   ),
+  "/steady/index.html": plain(
+    null,
+    "Steady or up and down",
+    "How often each player has given a good week so far.",
+    "rows",
+  ),
   "/scouting/index.html": gated(
     "scouting",
     plain(

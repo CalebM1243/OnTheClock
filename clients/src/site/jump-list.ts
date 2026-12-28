@@ -91,6 +91,13 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
 
 const OTHER_PLACES: readonly Place[] = [
   {
+    label: "Steady or up and down",
+    where: "Page",
+    icon: "trending-up",
+    href: "/app/steady/",
+    words: "consistent consistency boom bust floor",
+  },
+  {
     label: "What's new",
     where: "Page",
     icon: "clock",
