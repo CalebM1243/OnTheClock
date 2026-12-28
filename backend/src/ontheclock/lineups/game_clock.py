@@ -145,6 +145,10 @@ class _Read:
     """``None``: the feed couldn't be read."""
 
 
+time_of = _time
+"""Where a game in progress stands, for the other readers of the scores feed."""
+
+
 class GameClock:
     """The shared read of the feed."""
 

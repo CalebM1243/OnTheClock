@@ -287,6 +287,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **_not(
         "the playoff pool: the whole NFL, no league in it, and no feature bit of its own",
         "GET /playoff-pool",
+        "GET /nfl/playoffs",
     ),
 }
 
