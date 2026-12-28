@@ -1,17 +1,17 @@
 {
-  ". +open": 230,
+  ". +open": 240,
   ".": 190,
   "account+later": 110,
-  "account": 740,
-  "board": 780,
-  "extension": 140,
+  "account": 750,
+  "board": 820,
+  "extension": 160,
   "host+later": 6360,
-  "host": 56910,
+  "host": 56920,
   "outlook+later": 21520,
-  "outlook": 81070,
+  "outlook": 81100,
   "rookies+later": 30290,
-  "rookies": 110250,
+  "rookies": 110300,
   "season+later": 45070,
-  "season": 143370,
-  "stats": 500
+  "season": 143390,
+  "stats": 550
 }
