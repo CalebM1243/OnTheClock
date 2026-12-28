@@ -39,6 +39,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // at /app/scoring/), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
+// the draft order draw (draft-order/index.html, at /app/draft-order/: no account needed),
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account) and
 // Sunday on the TV (sunday/index.html, at /app/sunday/: the league's matchups on a big screen).
 // your season in cards (season/index.html, at /app/season/).
@@ -106,6 +107,7 @@ export default defineConfig({
         teams: resolve(root, "teams/index.html"),
         recap: resolve(root, "recap/index.html"),
         try: resolve(root, "try/index.html"),
+        "draft-order": resolve(root, "draft-order/index.html"),
         sunday: resolve(root, "sunday/index.html"),
         host: resolve(root, "host/index.html"),
         streamers: resolve(root, "streamers/index.html"),

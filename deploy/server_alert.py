@@ -286,6 +286,12 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         f"If it is still there tomorrow, {_START}.",
         6,
     ),
+    "sleeperOwned": (
+        "Sleeper ownership list",
+        "Nobody notices much: free players and player views lack the owned percentage.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
     "schedule": (
         "NFL schedule file",
         "Nobody notices much yet: Sleeper's kickoff times stand in.",
@@ -312,7 +318,22 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         "(docs/DEPLOY.md).",
         0,
     ),
+    "scores": (
+        "Live scores",
+        "The NFL games page and lineups show no live scores.",
+        f"If sleeper.com shows scores and this mail is a day old, Sleeper changed its "
+        f"feed: {_START}.",
+        24,
+    ),
+    "depthCharts": (
+        "Depth charts",
+        "The handcuffs page shows an old list of backups.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        72,
+    ),
 }
+_SEASON_ONLY = frozenset({"scores", "depthCharts"})
+"""Feeds that are empty or unpublished for good reasons from February to August."""
 _GAME_DAYS = frozenset({0, 3, 4, 5, 6})
 """Monday, and Thursday to Sunday."""
 
@@ -340,8 +361,10 @@ def _outside_alerts(body: dict[str, Any], now: datetime) -> list[str]:
         since, last = _when(entry.get("failingSince")), _when(entry.get("failedAt"))
         if since is None or last is None:
             continue
-        in_season = now.month in (9, 10, 11, 12, 1) and now.weekday() in _GAME_DAYS
-        if key == "sleeper" and in_season:
+        season = now.month in (9, 10, 11, 12, 1)
+        if key in _SEASON_ONLY and not season:
+            continue
+        if key in ("sleeper", "scores") and season and now.weekday() in _GAME_DAYS:
             hours = 1
         if (last - since).total_seconds() >= hours * 3600:
             found.append(trouble(name, notice, do))

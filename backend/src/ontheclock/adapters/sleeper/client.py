@@ -63,6 +63,8 @@ MAX_PROJECTION_BYTES = 20_000_000
 MAX_PLAYERS_BYTES = 30_000_000
 """Sleeper's player list is about 5 MB (December 2026)."""
 MAX_LINES_BYTES = 40_000_000
+MAX_OWNERSHIP_BYTES = 2 * 1024 * 1024
+"""A week's ownership of every player was about 30 kB (December 2026)."""
 MAX_SCORES_BYTES = 2 * 1024 * 1024
 """Every sport's open lines were about 4.6 MB (December 2026)."""
 _SEASON = re.compile(r"\d{4}")
@@ -458,6 +460,20 @@ class SleeperClient:
             base_url=self._projections_url,
             max_bytes=MAX_SCORES_BYTES,
             fresh=True,
+        )
+
+    async def get_raw_ownership(self, season: str, week: int) -> Any:
+        """In what share of leagues each player is owned and started in one regular-season
+        week, unparsed: ``{player id: {"owned", "started"}}``. Not part of the published
+        API; a week with no list yet is :class:`NotFoundError`."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        return await self._get_json(
+            f"/players/nfl/research/regular/{season}/{week}",
+            base_url=self._weekly_projections_url,
+            max_bytes=MAX_OWNERSHIP_BYTES,
         )
 
     async def get_raw_lines(self) -> Any:

@@ -10,6 +10,7 @@ import type { PlayerListOut, PlayerRowOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
 import { Empty } from "../site/Empty";
 import { Problem, ProblemRow } from "../site/Problem";
+import { useAddedRows } from "../ui/added-rows";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import type { Asking } from "./find-player";
 import { chosenLeague } from "./load";
@@ -97,8 +98,8 @@ const points = (value: number | null): string => (value === null ? "–" : value
 
 function Row({ row }: { readonly row: PlayerRowOut }): JSX.Element {
   return (
-    <tr>
-      <th scope="row">
+    <tr role="row">
+      <th role="rowheader" scope="row">
         <span class="otl-all-who ot-taps">
           <Tap player={row} />
           <span class="otl-all-name">
@@ -107,11 +108,21 @@ function Row({ row }: { readonly row: PlayerRowOut }): JSX.Element {
           </span>
         </span>
       </th>
-      <td class="num">{points(row.points)}</td>
-      <td class="num">{points(row.perGame)}</td>
-      <td class="num otl-all-wide">{row.games}</td>
-      <td class="num otl-all-wide">{points(row.expected)}</td>
-      <td class="num otl-all-wide">{row.bye ?? "–"}</td>
+      <td role="cell" class="num" data-label="Points">
+        {points(row.points)}
+      </td>
+      <td role="cell" class="num" data-label="Per game">
+        {points(row.perGame)}
+      </td>
+      <td role="cell" class="num otl-all-wide">
+        {row.games}
+      </td>
+      <td role="cell" class="num otl-all-wide">
+        {points(row.expected)}
+      </td>
+      <td role="cell" class="num otl-all-wide">
+        {row.bye ?? "–"}
+      </td>
     </tr>
   );
 }
@@ -127,6 +138,7 @@ function Heading(props: {
   const sorted = props.sort === props.by;
   return (
     <th
+      role="columnheader"
       scope="col"
       class={props.wide === true ? "otl-all-wide" : undefined}
       aria-sort={sorted ? (props.by === "name" ? "ascending" : "descending") : undefined}
@@ -145,23 +157,23 @@ function Table(props: {
 }): JSX.Element {
   const { sort, onSort } = props;
   return (
-    <table class="otl-all">
+    <table role="table" class="otl-all">
       <caption class="ot-sr">All players</caption>
-      <thead>
-        <tr>
+      <thead role="rowgroup">
+        <tr role="row">
           <Heading sort={sort} by="name" label="Player" onSort={onSort} />
           <Heading sort={sort} by="points" label="Points" onSort={onSort} />
           <Heading sort={sort} by="per_game" label="Per game" onSort={onSort} />
-          <th scope="col" class="otl-all-wide">
+          <th role="columnheader" scope="col" class="otl-all-wide">
             Games
           </th>
           <Heading sort={sort} by="ahead" label="This week" onSort={onSort} wide />
-          <th scope="col" class="otl-all-wide">
+          <th role="columnheader" scope="col" class="otl-all-wide">
             Bye
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {props.rows.map((row) => (
           <Row key={row.playerId} row={row} />
         ))}
@@ -243,6 +255,7 @@ function Results(props: {
   const { answers, trouble } = pages;
   const last = answers[answers.length - 1];
   const rows = answers.flatMap((answer) => answer.players);
+  const goToAdded = useAddedRows(rows.length);
   return (
     <div aria-live="polite" aria-busy={reading}>
       {last === undefined && trouble === null && <p class="otl-note">Reading the players…</p>}
@@ -261,7 +274,15 @@ function Results(props: {
       )}
       {trouble?.kind === "closed" && <p>{trouble.message}</p>}
       {last?.more === true && trouble === null && (
-        <button type="button" class="otl-refresh" disabled={reading} onClick={more}>
+        <button
+          type="button"
+          class="otl-refresh"
+          disabled={reading}
+          onClick={(e) => {
+            goToAdded(e.currentTarget, rows.length);
+            more();
+          }}
+        >
           Show more ({last.total - rows.length} left)
         </button>
       )}

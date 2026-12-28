@@ -4,7 +4,7 @@
  * column of their own, however large the number. */
 import type { JSX } from "preact";
 
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 
 export interface BarRow {
   /** The team's number: it picks the disc's color. */
@@ -70,8 +70,8 @@ export function DivergingBars(props: {
           />
         );
         return (
-          <li key={row.key} class="otc-row">
-            <TeamDisc team={row.key} name={row.name} size="s" />
+          <li key={row.key} class="otc-row ot-taps">
+            <TeamTap team={row.key} name={row.name} size="s" />
             <span class="otc-name">{row.name}</span>
             <span class="otc-val">{row.text}</span>
             <span class="otc-track" style={{ gridTemplateColumns: columns }} aria-hidden="true">

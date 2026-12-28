@@ -21,7 +21,7 @@ from fastapi import FastAPI
 
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api import board, followed, trades, waivers
+from ontheclock.api import advice_record, board, followed, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
@@ -105,6 +105,24 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
     return [
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
+    ]
+
+
+def _advice_record(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = advice_record.get_record_of(app)
+    return [
+        {
+            "season": season,
+            "week": week,
+            "starters": [_named(names, p) or p for p in kept.starters],
+            "advised": [
+                json.loads(json.dumps(asdict(one), default=datetime.isoformat))
+                for one in kept.swaps
+            ],
+            "points": {_named(names, p) or p: scored for p, scored in kept.scored.items()},
+            "seenAt": None if kept.seen is None else kept.seen.isoformat(),
+        }
+        for season, week, kept in store.everything(caller_key(account_id))
     ]
 
 
@@ -250,6 +268,7 @@ EXPORTS: Mapping[str, Export] = {
     "board-notes": _board_notes,
     "followed-players": _followed,
     "shared-recaps": _shared_recaps,
+    "advice-record": _advice_record,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
