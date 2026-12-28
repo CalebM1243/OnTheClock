@@ -118,6 +118,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(41);
+    expect(seen).toHaveLength(42);
   });
 });
