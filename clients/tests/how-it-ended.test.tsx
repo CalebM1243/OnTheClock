@@ -161,6 +161,8 @@ describe.each(["sleeper", "espn"] as const)("Standings around the playoffs on %s
     const card = await screen.findByRole("region", { name: "How it ended" });
     expect(card.textContent).toContain("Team 2 won the title.");
     expect(within(card).getByText("Missed the playoffs")).toBeTruthy();
+    // Every team below the champion has its mark beside its name.
+    expect(card.querySelectorAll(".otl-ended-teams li .ots-team")).toHaveLength(6);
     const yours = screen.getByRole("region", { name: "Your place" });
     expect(yours.textContent).toContain("3rd in the regular season, out in the semifinals");
     expect(screen.queryByRole("button", { name: "See the bracket" })).toBeNull();
