@@ -45,6 +45,10 @@ class SeasonGames:
     """Teams have scored, and none of them played another."""
     champions: tuple[Champion, ...] = ()
     """One for each finished season read, newest first."""
+    season_names: Mapping[int, Mapping[int, str]] = field(default_factory=dict)
+    """Season -> this season's team number -> the name the team had then."""
+    other_rules: tuple[int, ...] = ()
+    """Past seasons scored or set up differently from this one, oldest first."""
 
 
 def _number(value: Any) -> float | None:
@@ -149,6 +153,15 @@ def games_of_season(
     return games, left_out
 
 
+def _rules(league: Mapping[str, Any]) -> tuple[Any, ...]:
+    """What makes one season's scores comparable with another's: the points and the spots."""
+    spots = league.get("roster_positions")
+    spots = spots if isinstance(spots, list) else []
+    starting = [p for p in spots if p not in ("BN", "IR", "TAXI")]
+    scoring = {k: v for k, v in obj(league.get("scoring_settings")).items() if v}
+    return sorted(scoring.items()), sorted(map(str, starting))
+
+
 def _previous(league: Mapping[str, Any]) -> str | None:
     said = _text(league.get("previous_league_id"))
     return None if said == "0" else said
@@ -167,6 +180,9 @@ async def read_games(
     seasons_read = 0
     unpaired = True
     champions: list[Champion] = []
+    season_names: dict[int, Mapping[int, str]] = {}
+    rules: tuple[Any, ...] | None = None
+    other_rules: list[int] = []
     seen: set[str] = set()
     next_id: str | None = league_id
     limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
@@ -199,15 +215,22 @@ async def read_games(
         if not _SEASON.fullmatch(season_text):
             raise UnexpectedPayloadError("not a season")
         team_owner = owners(rosters)
+        then = await read_team_names(client, next_id, rosters)
         if seasons_read == 0:
             current = team_owner
-            names = await read_team_names(client, next_id, rosters)
+            names = then
             by_owner = {owner: team for team, owner in team_owner.items()}
+            rules = _rules(league)
+        elif _rules(league) != rules:
+            other_rules.append(int(season_text))
         if league.get("status") == "complete":
             champions.append(champion(int(season_text), league, rosters, by_owner))
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
         if state is None:
             state = obj(await client.get_raw_nfl_state())
+        season_names[int(season_text)] = {
+            team_of[rid]: name for rid, name in then.items() if rid in team_of
+        }
         weeks = regular_weeks(league, state)
         got = await asyncio.gather(*(week_of(next_id, league, n) for n in range(1, weeks + 1)))
         unpaired = unpaired and without_matchups(got)
@@ -224,4 +247,6 @@ async def read_games(
         names,
         unpaired=unpaired,
         champions=tuple(champions),
+        season_names=season_names,
+        other_rules=tuple(sorted(other_rules)),
     )

@@ -217,6 +217,8 @@ class RecapOut(DomainModel):
     """The facts and instructions, to paste into an assistant the person already uses."""
     lead: str | None = None
     """A guillotine week's news: who went out, or who is the last one standing."""
+    record: str | None = None
+    """A league record set this week."""
 
 
 def _placed(facts: WeekFacts, team: int | None) -> bool:
@@ -312,9 +314,11 @@ class WeekStory(DomainModel):
     def of(
         cls, facts: WeekFacts, book: StoryBook, read_at: datetime | None, mine: int | None
     ) -> WeekStory:
+        told = dataclasses.asdict(facts)
+        del told["records_fell"]  # said by the recap's own line
         return cls.model_validate(
             {
-                **dataclasses.asdict(facts),
+                **told,
                 "finished_weeks": book.finished,
                 "recap": dataclasses.asdict(recap_of(facts)),
                 "read_at": read_at,

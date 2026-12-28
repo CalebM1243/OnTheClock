@@ -1439,6 +1439,16 @@ export interface ManagerTurn {
   readonly picksBefore: number | null;
 }
 
+export interface MarkOut {
+  readonly other: number | null;
+  readonly otherPoints: number | null;
+  readonly points: number | null;
+  readonly season: number;
+  readonly team: number;
+  readonly value: number;
+  readonly week: number | null;
+}
+
 export interface MarketPick {
   readonly adp: number;
   readonly expectedPrice: number | null;
@@ -2053,6 +2063,7 @@ export interface RecapOut {
   readonly games: readonly GameTextOut[];
   readonly headline: string;
   readonly lead: string | null;
+  readonly record: string | null;
   readonly watch: string | null;
 }
 
@@ -2066,6 +2077,26 @@ export interface RecentPickOut {
   readonly price: number | null;
   readonly round: number;
   readonly team: string;
+}
+
+export interface RecordBookOut {
+  readonly firstSeason: number;
+  readonly lastSeason: number;
+  readonly myTeam: number | null;
+  readonly otherRules: readonly number[];
+  readonly records: readonly RecordEntriesOut[];
+  readonly seasonNames: Readonly<
+    Partial<Record<string, Readonly<Partial<Record<string, string>>>>>
+  >;
+  readonly teamBests: readonly MarkOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+}
+
+export interface RecordEntriesOut {
+  readonly brokenThisSeason: boolean;
+  readonly key: string;
+  readonly top: readonly MarkOut[];
+  readonly yours: MarkOut | null;
 }
 
 export interface RecordOut {

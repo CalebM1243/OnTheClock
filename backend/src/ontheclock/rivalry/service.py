@@ -39,6 +39,10 @@ class LeagueRivalries:
     head-to-head lines."""
     champions: tuple[Champion, ...] = ()
     """Sleeper's finished seasons, newest first (ESPN's page doesn't say who won)."""
+    season_names: Mapping[int, Mapping[int, str]] = field(default_factory=dict)
+    """Each past season's team names, by this season's team number (Sleeper only)."""
+    other_rules: tuple[int, ...] = ()
+    """Past seasons with other scoring or starting spots (Sleeper only)."""
 
 
 @dataclass(frozen=True)
@@ -83,4 +87,6 @@ class RivalryService:
             team_names=found.team_names,
             games=found.games,
             champions=found.champions,
+            season_names=found.season_names,
+            other_rules=found.other_rules,
         )
