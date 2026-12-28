@@ -197,10 +197,14 @@ function mark(x: Ctx, left: number, top: number, size: number, colors: MarkColor
 export const APP_NAME = "Handcuff";
 export const TAGLINE = "Fantasy football helper";
 
-export function background(x: Ctx, color: string = COLOR.bg): void {
-  x.clearRect(0, 0, WIDTH, HEIGHT);
+export function background(
+  x: Ctx,
+  color: string = COLOR.bg,
+  [width, height]: readonly [number, number] = [WIDTH, HEIGHT],
+): void {
+  x.clearRect(0, 0, width, height);
   x.fillStyle = color;
-  x.fillRect(0, 0, WIDTH, HEIGHT);
+  x.fillRect(0, 0, width, height);
   x.textBaseline = "alphabetic";
 }
 
@@ -245,14 +249,18 @@ export function light(x: Ctx, how: Light): void {
 }
 
 /** The mark, the name and what it is. `onAmber`: the champion card, in one color. */
-export function foot(x: Ctx, onAmber = false): void {
+export function foot(
+  x: Ctx,
+  onAmber = false,
+  [width, height]: readonly [number, number] = [WIDTH, HEIGHT],
+): void {
   const ink = onAmber ? COLOR.ink : COLOR.text;
   const colors = onAmber
     ? { a: COLOR.ink, b: COLOR.ink, bg: COLOR.amber }
     : { a: COLOR.amber, b: COLOR.rival, bg: COLOR.surface };
-  mark(x, MARGIN - 6, HEIGHT - 150, 84, colors);
-  put(x, APP_NAME, 62, MARGIN + 92, HEIGHT - 88, ink);
-  put(x, TAGLINE, 40, WIDTH - MARGIN, HEIGHT - 90, onAmber ? COLOR.ink : COLOR.muted, {
+  mark(x, MARGIN - 6, height - 150, 84, colors);
+  put(x, APP_NAME, 62, MARGIN + 92, height - 88, ink);
+  put(x, TAGLINE, 40, width - MARGIN, height - 90, onAmber ? COLOR.ink : COLOR.muted, {
     align: "right",
     weight: 600,
   });
@@ -264,5 +272,14 @@ export interface Card {
   readonly fileName: string;
   /** Which card this is, to count how often it is shared (#1182); none: not counted. */
   readonly kind?: ShareCard;
+  /** Its size where it isn't the usual one; past what a phone holds it is drawn smaller. */
+  readonly size?: readonly [number, number];
   readonly draw: (x: Ctx) => void;
 }
+
+/** Under what a phone's canvas can hold (about 16.7 million points on an iPhone). */
+export const MOST_PIXELS = 15_000_000;
+
+/** How much smaller a card of this size is drawn than it asks (1: as asked). */
+export const fitScale = (width: number, height: number): number =>
+  Math.min(1, Math.sqrt(MOST_PIXELS / (width * height)));

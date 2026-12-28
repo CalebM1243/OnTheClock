@@ -6,7 +6,7 @@ import type { Failure, LeagueFetch, Platform } from "./load";
 
 export type LoadedBoth = { readonly kind: "ok"; readonly both: MatchupOut } | Failure;
 
-/** `username` (Sleeper) says whose team it is. Never throws. */
+/** `username` (Sleeper) says whose team it is; `team`, another team's game. Never throws. */
 export function loadBoth(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -14,8 +14,9 @@ export function loadBoth(
   platform: Platform,
   leagueId: string,
   username: string | null,
+  team: string | null = null,
 ): Promise<LoadedBoth> {
-  const path = bothPath(platform, leagueId, username);
+  const path = bothPath(platform, leagueId, username, team);
   return askLineups<LoadedBoth>(fetchFn, baseUrl, token, platform, path, (body) =>
     looksLikeBoth(body) ? { kind: "ok", both: body } : null,
   );

@@ -19,13 +19,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from ontheclock.adapters.hrrr import GRID, Hrrr, Place, Weather, kickoff_hour
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, WeekLines
 
 _log = logging.getLogger(__name__)
@@ -143,14 +144,44 @@ def with_rain(week: LineupWeek, teams: Mapping[str, str]) -> LineupWeek:
     marked: dict[str, str] = {}
     for player_id, player in week.players.items():
         team = player.team
-        share = None if player.position is None else SHARE.get(player.position)
-        if share is None or team is None or team not in teams or player_id in frozen or player.rain:
+        if team is None or team not in teams or player_id in frozen:
             continue
-        players[player_id] = replace(player, share=player.share * share, rain=True)
+        counted = rainy(player)
+        if counted is player:
+            continue
+        players[player_id] = counted
         marked[team] = teams[team]
     if not marked:
         return week
     return replace(week, players=players, rain_in={**week.rain_in, **marked})
+
+
+def rainy(player: LivePlayer) -> LivePlayer:
+    """``player`` counted for less and marked, for a game with forecast rain; as he is
+    where rain doesn't touch his position or he is already marked."""
+    share = None if player.position is None else SHARE.get(player.position)
+    if share is None or player.rain:
+        return player
+    return replace(player, share=player.share * share, rain=True)
+
+
+async def rain_over(
+    teams: Iterable[str],
+    games: WeekLines,
+    forecast: Hrrr,
+    now: datetime,
+    wait: float | None = None,
+) -> tuple[dict[str, str], bool]:
+    """Which of ``teams`` have rain forecast for a game still to come (team -> its city),
+    and whether a forecast is still being read with nothing held."""
+    near = {t: c for t, c in candidates(games, now).items() if t in set(teams)}
+    if not near:
+        return {}, False
+    hours = sorted({kickoff_hour(k) for _, k in near.values()})
+    found = await asyncio.gather(*(forecast.weather(h, wait) for h in hours))
+    rained_on = rain_teams(near, dict(zip(hours, found, strict=True)))
+    pending = any(f is None and forecast.pending(h) for h, f in zip(hours, found, strict=True))
+    return rained_on, pending
 
 
 async def rained(
@@ -166,17 +197,8 @@ async def rained(
     longest to wait for the forecast (the read's own default)."""
     if forecast is None or games is None or week.out:
         return week
-    near = {t: c for t, c in candidates(games, now).items() if _has_player(week, t)}
-    if not near:
-        return week
-    hours = sorted({kickoff_hour(k) for _, k in near.values()})
-    found = await asyncio.gather(*(forecast.weather(h, wait) for h in hours))
-    counted = with_rain(week, rain_teams(near, dict(zip(hours, found, strict=True))))
+    teams = {p.team for p in week.players.values() if p.team is not None}
+    found, pending = await rain_over(teams, games, forecast, now, wait)
+    counted = with_rain(week, found)
     # Still being read, with nothing held: the page says so and asks again.
-    if any(f is None and forecast.pending(h) for h, f in zip(hours, found, strict=True)):
-        return replace(counted, rain_pending=True)
-    return counted
-
-
-def _has_player(week: LineupWeek, team: str) -> bool:
-    return any(p.team == team for p in week.players.values())
+    return replace(counted, rain_pending=True) if pending else counted

@@ -26,7 +26,7 @@ from ontheclock.lineups.live import (
     live_week,
     share_left,
 )
-from ontheclock.lineups.odds import Spread
+from ontheclock.lineups.odds import Spread, player_spread
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, WeekLines
@@ -685,3 +685,13 @@ def test_an_hour_old_espn_score_counts_the_game_left_at_the_read() -> None:
     # The score is as old as the read: 30 minutes into the game, not 90.
     assert set(live.share.values()) == {share_left(kickoff, AT)}
     assert share_left(kickoff, AT) > share_left(kickoff, AT + timedelta(hours=1))
+
+
+def test_a_level_game_reads_the_same_from_both_sides() -> None:
+    """One side has a little left and the other nothing: the two chances add up to one
+    (issue #2177)."""
+    left = [(Position.RB, player_spread(Position.RB, 1.0))]
+    mine = Remaining().chance(left, [], 0.0)
+    theirs = Remaining().chance([], left, 0.0)
+    assert mine + theirs == pytest.approx(1.0, abs=1e-9)
+    assert 0.5 < mine < 1.0
