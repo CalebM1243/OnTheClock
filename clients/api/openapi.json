@@ -10323,6 +10323,12 @@
       "title": "Ahead",
       "type": "array"
      },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "bracket": {
       "anyOf": [
        {
@@ -10352,6 +10358,12 @@
        }
       ],
       "title": "Mine"
+     },
+     "ownOrder": {
+      "default": false,
+      "title": "Ownorder",
+      "type": "boolean",
+      "x-omitted": true
      },
      "playoffTeams": {
       "title": "Playoffteams",
