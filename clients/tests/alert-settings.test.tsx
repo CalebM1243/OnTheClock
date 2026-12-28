@@ -364,3 +364,32 @@ describe("the account page's test alert", () => {
     expect(sent.stop).toHaveBeenCalled();
   });
 });
+
+describe('the switch "Number on the app\'s icon" (issue #2041)', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, "setAppBadge"));
+
+  const canBadge = (): void => {
+    const set = () => Promise.resolve();
+    Object.defineProperty(navigator, "setAppBadge", { value: set, configurable: true });
+  };
+
+  it("is on to begin with, and can be switched off", async () => {
+    canBadge();
+    card(server().fetch);
+    const badge = await box("Number on the app's icon");
+    expect(badge.checked).toBe(true);
+  });
+
+  it("isn't shown where the browser has no number", async () => {
+    card(server().fetch);
+    await screen.findByText("Alerts are on for this device.");
+    expect(screen.queryByRole("checkbox", { name: "Number on the app's icon" })).toBeNull();
+  });
+
+  it("isn't shown on an iPhone without alerts allowed", async () => {
+    canBadge();
+    card(server().fetch, phone(null, { ios: true, installed: true }));
+    await screen.findByText("Alerts are off on this device.");
+    expect(screen.queryByRole("checkbox", { name: "Number on the app's icon" })).toBeNull();
+  });
+});

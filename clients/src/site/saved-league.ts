@@ -4,6 +4,7 @@
  * server account. Everything of it is cleared in one place, when the person signs out and
  * when a different key replaces the saved one, so the next person starts clean.
  */
+import { clearJobs } from "./app-badge";
 import { dropKeptSheet } from "./kept-sheet-store";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
@@ -93,6 +94,7 @@ export function clearSavedLeague(
   if (jar !== null) dropCarry(jar);
   dropTabLeague();
   void dropKeptSheet(); // the cheat sheet kept for no signal is that person's too
+  clearJobs(store); // and the number on the app's icon
   try {
     store.setItem(FORGOTTEN_KEY, String(Number(lastForgotten(store)) + 1));
   } catch {
