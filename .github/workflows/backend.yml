@@ -68,6 +68,11 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_affected.py
+      - name: The merged-with-main check's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_check_merged.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .
