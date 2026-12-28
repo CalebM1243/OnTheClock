@@ -32,6 +32,11 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
     "The clubs you have used",
     "A plan for the weeks ahead",
   ],
+  offenses: [
+    "Which teams throw, and which run",
+    "How fast each offense plays",
+    "Who the ball goes to",
+  ],
   schedule: ["Every club's opponents", "Who has a bye, and when", "The weeks of your playoffs"],
   teams: ["Who is next in line", "Who is hurt", "Who each team plays"],
   scoring: ["Who is worth more in your league", "Who is worth less", "What differs from usual"],
