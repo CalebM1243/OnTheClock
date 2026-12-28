@@ -576,8 +576,7 @@ def create_app(
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await _close_channels(app, espn_channels)
-                await app.state.first_rounds.close()
-                await _close_practice(practice)
+                await _close_practice(app, practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
                 await app.state.espn_matcher.close()
@@ -3017,8 +3016,9 @@ def _start_practice(
     return parts
 
 
-async def _close_practice(parts: PracticeParts) -> None:
+async def _close_practice(app: FastAPI, parts: PracticeParts) -> None:
     drafts, hub, channels = parts
+    await app.state.first_rounds.close()
     await channels.close()
     drafts.close()
     await hub.close()
