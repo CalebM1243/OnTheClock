@@ -66,6 +66,8 @@ Saved searches (bookmark them):
    change its name or go away? Not between 15 August and the end of week 17
    ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#during-the-season)); otherwise that line says
    where it went.
+   **Joining several:** when a merge stops, `python3 .github/scripts/settle_added.py`
+   settles the files where both sides only added lines to a list, and says which wait for you.
 3. **Not worth it**: if the measurement says no gain, close the item with a comment
    giving the numbers (and remove any experiment flag, per the scope rule). A result
    that says "don't do this" is a finished item.
