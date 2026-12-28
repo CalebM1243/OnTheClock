@@ -1,18 +1,3 @@
 {
-  ". +open": 60,
-  ".": 50,
-  "account+later": 90,
-  "cheatsheet": 50,
-  "dynasty": 50,
-  "extension": 50,
-  "guillotine": 50,
-  "handcuffs": 50,
-  "keepers": 50,
-  "league+later": 4710,
-  "new": 130,
-  "practice": 50,
-  "problem": 50,
-  "scouting": 50,
-  "strategies": 50,
-  "try": 50
+  "league+later": 4480
 }
