@@ -163,6 +163,8 @@ interface RowProps {
   readonly row: OpponentRow;
   /** This team's picks before the person's next turn, with who it will likely take. */
   readonly picks: readonly UpcomingView[];
+  /** Likely picks as plain words, not chips: on the person's turn every team has them. */
+  readonly brief: boolean;
   readonly busy: boolean;
   readonly onSay: SayPresence | null;
   /** Set while this row's switch is open. */
@@ -219,7 +221,7 @@ function RowEnd(props: {
 }
 
 /** What stays under a row: habits from past drafts (when `habits`), and likely picks. */
-function Under({ row, picks, habits }: RowProps & { readonly habits: boolean }) {
+function Under({ row, picks, habits, brief }: RowProps & { readonly habits: boolean }) {
   return (
     <>
       {habits && row.habits.length > 0 ? (
@@ -231,9 +233,9 @@ function Under({ row, picks, habits }: RowProps & { readonly habits: boolean }) 
       ) : null}
       <LikelyChips likely={row.likely} />
       {picks.map((pick) => (
-        <div class="otc-opp-likely" key={pick.pickNo}>
+        <div class="otc-opp-likely" key={pick.pickNo} data-brief={String(brief)}>
           {picks.length > 1 ? <span class="otc-opp-at num">At {pick.pick}</span> : null}
-          <LikelyChips likely={pick.likely} />
+          <LikelyChips likely={pick.likely} short={brief} />
         </div>
       ))}
     </>
@@ -310,6 +312,7 @@ export function OpponentsTab({
             row={row}
             picks={later ? [] : opponents.upcoming.filter((p) => p.managerId === row.managerId)}
             key={row.managerId}
+            brief={opponents.onMyTurn !== undefined}
             busy={busy}
             onSay={onSay}
             open={open?.id === row.managerId ? open : null}

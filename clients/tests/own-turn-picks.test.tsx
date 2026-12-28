@@ -25,6 +25,8 @@ describe("on the person's turn", () => {
     const before = [...container.querySelectorAll('.otc-opps[data-after="false"] .otc-opp')];
     expect(before.length).toBeGreaterThan(0);
     for (const card of before) expect(chips(card)).toBeGreaterThanOrEqual(3);
+    // Short names: every team has a line, and the tab is narrow.
+    expect(before[0]?.querySelector(".otc-chip")?.textContent).toMatch(/^[A-Z]\. /);
   });
 
   it("shows both picks of a team that picks twice, in the row of teams", () => {

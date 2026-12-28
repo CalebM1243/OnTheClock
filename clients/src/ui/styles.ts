@@ -465,6 +465,10 @@ ${STAR_CSS}
 .otc-opp-likely { display: flex; align-items: center; gap: 6px; }
 .otc-opp-likely .otc-chips { min-width: 0; }
 .otc-opp-at { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
+.otc-opp-likely[data-brief="true"] { flex-wrap: wrap; align-items: baseline; gap: 0 8px; line-height: 1.35; }
+.otc-opp-likely[data-brief="true"] .otc-opp-at { white-space: nowrap; }
+.otc-opp-likely[data-brief="true"] .otc-chips { display: contents; }
+.otc-opp-likely[data-brief="true"] .otc-chip { padding: 0; background: none; }
 .otc-divider { display: flex; align-items: center; gap: 12px; }
 .otc-findings { margin: 2px 0 0; padding: 12px 0 0; list-style: none; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
 .otc-findings li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
