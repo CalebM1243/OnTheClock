@@ -19,6 +19,8 @@ export const PLAYERS_CSS = `
 .otl-all thead [aria-sort] { color: var(--ot-text); }
 .otl-all thead [aria-sort] button::after { content: " ↓"; }
 .otl-all thead [aria-sort="ascending"] button::after { content: " ↑"; }
+/* Four to seven figures: a little closer together. */
+.otl-all-use th, .otl-all-use td { padding-left: var(--ot-space-1); }
 .otl-all-who { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .otl-all-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .otl-all .otl-all-wide { display: none; }
@@ -34,6 +36,7 @@ export const PLAYERS_CSS = `
   .otl-all tbody th:first-child { flex: 1 0 100%; }
   .otl-all .otl-all-wide { display: none; }
   .otl-all td[data-label]::before { content: attr(data-label) " "; color: var(--ot-muted); }
+  .otl-all td { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .otl-all-who { flex-wrap: wrap; }
   .otl-all-name { max-width: 100%; }
   .otl-all-name > * { min-width: 0; max-width: 100%; }

@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS drafts (
     PRIMARY KEY (account, draft)
 );
 CREATE TABLE IF NOT EXISTS statuses (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS finals (account INTEGER PRIMARY KEY, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (
     account INTEGER NOT NULL,
     at REAL NOT NULL,
@@ -267,8 +268,8 @@ def _with_kind[T: (League, Setting)](kept: T, kind: Kind, on: bool) -> T:
     return replace(kept, recap=on)
 
 
-def _status_context(account: int) -> str:
-    return f"phone-alerts\nstatuses\n{account}"
+def _memory_context(table: str, account: int) -> str:
+    return f"phone-alerts\n{table}\n{account}"
 
 
 def _number(league_id: str) -> int:
@@ -363,6 +364,7 @@ class PushStore:
                 "drafts",
                 "messages",
                 "statuses",
+                "finals",
             ):
                 db.execute(f"DELETE FROM {table}")  # noqa: S608
             self._new_key(db)
@@ -657,26 +659,42 @@ class PushStore:
 
     def status_memory(self, account: int) -> object:
         """What the status check knew of the account's players, or ``None``."""
+        return self._memory("statuses", account)
+
+    def keep_status_memory(self, account: int, memory: object) -> None:
+        """Save ``memory`` (``None``: forget it)."""
+        self._keep_memory("statuses", account, memory)
+
+    def final_memory(self, account: int) -> object:
+        """What the final score check keeps for the account, or ``None``."""
+        return self._memory("finals", account)
+
+    def keep_final_memory(self, account: int, memory: object) -> None:
+        self._keep_memory("finals", account, memory)
+
+    def _memory(self, table: str, account: int) -> object:
         with self._lock:
             row = self._db.execute(
-                "SELECT data FROM statuses WHERE account = ?", (account,)
+                f"SELECT data FROM {table} WHERE account = ?",  # noqa: S608 - our own names
+                (account,),
             ).fetchone()
         if row is None:
             return None
         try:
-            return json.loads(self._key.open_bytes(row[0], _status_context(account)))
+            return json.loads(self._key.open_bytes(row[0], _memory_context(table, account)))
         except (SealError, ValueError):
-            log.warning("phone alerts: the kept statuses can't be opened")
+            log.warning("phone alerts: a check's memory can't be opened")
             return None
 
-    def keep_status_memory(self, account: int, memory: object) -> None:
-        """Save ``memory`` (``None``: forget it)."""
+    def _keep_memory(self, table: str, account: int, memory: object) -> None:
         with self._writing() as db:
             if memory is None:
-                db.execute("DELETE FROM statuses WHERE account = ?", (account,))
+                db.execute(f"DELETE FROM {table} WHERE account = ?", (account,))  # noqa: S608
                 return
-            sealed = self._key.seal_bytes(json.dumps(memory).encode(), _status_context(account))
-            db.execute("INSERT OR REPLACE INTO statuses VALUES (?, ?)", (account, sealed))
+            sealed = self._key.seal_bytes(
+                json.dumps(memory).encode(), _memory_context(table, account)
+            )
+            db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?, ?)", (account, sealed))  # noqa: S608
 
     def mute(self, account: int, platform: str, league_id: str, muted: bool) -> None:
         """Leave a kept league out, or put it back. Nothing for a league that isn't kept."""
@@ -1226,6 +1244,7 @@ class PushStore:
             db.execute("DELETE FROM sent WHERE account = ?", (account,))
             db.execute("DELETE FROM drafts WHERE account = ?", (account,))
             db.execute("DELETE FROM statuses WHERE account = ?", (account,))
+            db.execute("DELETE FROM finals WHERE account = ?", (account,))
             gone += db.execute("DELETE FROM messages WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone

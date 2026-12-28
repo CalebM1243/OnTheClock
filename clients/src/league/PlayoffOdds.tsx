@@ -8,6 +8,8 @@ import { Problem } from "../site/Problem";
 import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Bracket } from "./Bracket";
+import { chatLeague, ChatCopy } from "./ChatCopy";
+import { oddsText } from "./chat-text";
 import { GamesLeft } from "./GamesLeft";
 import { PickWinners, type PickSource } from "./PickWinners";
 import { Stale } from "./Stale";
@@ -153,6 +155,11 @@ function OddsView(props: {
         {drawn && <h3 class="otl-bk-title">Chances at the title</h3>}
         <BracketList odds={odds} picked={picked} />
         <ShareChance odds={odds} team={subjectOf(odds, picked)} />
+        <ChatCopy
+          tab="odds"
+          league={chatLeague(storage, source.platform, leagueId)}
+          text={(head) => oddsText(head, odds)}
+        />
       </section>
       <div class="otl-col">
         <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />

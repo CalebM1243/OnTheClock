@@ -4,6 +4,7 @@
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
 import { LeaguePictures } from "./team-pictures";
+import { wishPlayer } from "../player/address";
 import { PlayerOpener } from "../player/Tap";
 import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -13,6 +14,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "preact/hoo
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
+import { wishBoard } from "./board-wish";
 import { wishFind } from "./find-wish";
 import { wishGame } from "./game-wish";
 import {
@@ -191,7 +193,10 @@ function ViewTitle(props: { readonly view: string; readonly first: string }): JS
   const { view, first } = props;
   const both = useContext(BothContext)?.shown === true;
   return (
-    <PageTitle id={view === MORE_ID ? MORE_TITLE_ID : undefined}>
+    <PageTitle
+      id={view === MORE_ID ? MORE_TITLE_ID : undefined}
+      help={view === MORE_ID || both ? undefined : `league/${view}`}
+    >
       {both ? BOTH_LABEL : tabLabel(view, first)}
     </PageTitle>
   );
@@ -508,6 +513,8 @@ function useStartLink(props: LeagueAppProps) {
     const link = parseDeepLink(props.startHash ?? "");
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
+    if (link?.player !== undefined) wishPlayer(link.player);
+    if (link?.board === true) wishBoard();
     if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
@@ -538,9 +545,11 @@ function useAlertLinks(
       // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
       if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
+      if (link.board === true) wishBoard();
       show(link.tab);
       changed();
       if (link.game !== undefined) wishGame(link.game);
+      if (link.player !== undefined) wishPlayer(link.player);
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);

@@ -407,6 +407,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "scouting/ScoutingApp.tsx": "not a League page",
   "league/Profiles.tsx": "Managers: how each drafts, which the view links to",
   "league/Regret.tsx": "Lineup regret: not in the issue's list",
+  "league/ResultBoard.tsx": "the picker's mark inside a traded pick's cell, too small to tap",
   "league/RegretYours.tsx": "Lineup regret, your own team: not in the issue's list",
   "league/ScheduleSwap.tsx": "What if, the schedule table: not in the issue's list",
   "league/WhatIf.tsx": "What if: not in the issue's list",
@@ -424,9 +425,7 @@ const PLAIN_DISCS: Record<string, string> = {
     "picker chips are buttons; your own disc is hidden from a screen reader",
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
-  "league/LeadGame.tsx": "still to convert: Week recap",
-  "league/Story.tsx": "still to convert: Week recap",
-  "league/Lately.tsx": "still to convert: Lately",
+  "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };
 

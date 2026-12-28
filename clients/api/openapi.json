@@ -1386,6 +1386,75 @@
     "title": "BackPlayer",
     "type": "object"
    },
+   "BidPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name"
+    ],
+    "title": "BidPlayer",
+    "type": "object"
+   },
+   "BigBid": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "integer"
+     },
+     "player": {
+      "$ref": "#/components/schemas/BidPlayer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "player",
+     "amount",
+     "week",
+     "team"
+    ],
+    "title": "BigBid",
+    "type": "object"
+   },
    "BlockOut": {
     "additionalProperties": false,
     "properties": {
@@ -1454,6 +1523,17 @@
        }
       ],
       "title": "Adpdays"
+     },
+     "adpSeason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpseason"
      },
      "historyDays": {
       "title": "Historydays",
@@ -2352,6 +2432,228 @@
     "title": "CardTeamOut",
     "type": "object"
    },
+   "Career": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/CareerLeague"
+      },
+      "title": "Leagues",
+      "type": "array"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "read": {
+      "default": 0,
+      "title": "Read",
+      "type": "integer"
+     },
+     "stopped": {
+      "default": false,
+      "title": "Stopped",
+      "type": "boolean"
+     },
+     "total": {
+      "default": 0,
+      "title": "Total",
+      "type": "integer"
+     },
+     "totals": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/CareerTotals"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "Career",
+    "type": "object"
+   },
+   "CareerLeague": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "counted",
+       "apart",
+       "playing",
+       "left_out"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "losses": {
+      "default": 0,
+      "title": "Losses",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "default": 0,
+      "title": "Place",
+      "type": "integer"
+     },
+     "playoffs": {
+      "default": false,
+      "title": "Playoffs",
+      "type": "boolean"
+     },
+     "points": {
+      "default": 0.0,
+      "title": "Points",
+      "type": "number"
+     },
+     "pointsPlace": {
+      "default": 0,
+      "title": "Pointsplace",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "teams": {
+      "default": 0,
+      "title": "Teams",
+      "type": "integer"
+     },
+     "ties": {
+      "default": 0,
+      "title": "Ties",
+      "type": "integer"
+     },
+     "title": {
+      "default": false,
+      "title": "Title",
+      "type": "boolean"
+     },
+     "wins": {
+      "default": 0,
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "leagueId",
+     "season",
+     "name",
+     "kind"
+    ],
+    "title": "CareerLeague",
+    "type": "object"
+   },
+   "CareerTotals": {
+    "additionalProperties": false,
+    "properties": {
+     "apart": {
+      "title": "Apart",
+      "type": "integer"
+     },
+     "best": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Best"
+     },
+     "leagues": {
+      "title": "Leagues",
+      "type": "integer"
+     },
+     "leftOut": {
+      "title": "Leftout",
+      "type": "integer"
+     },
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "playoffs": {
+      "title": "Playoffs",
+      "type": "integer"
+     },
+     "seasons": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonRecord"
+      },
+      "title": "Seasons",
+      "type": "array"
+     },
+     "taken": {
+      "items": {
+       "$ref": "#/components/schemas/TakenPlayer"
+      },
+      "title": "Taken",
+      "type": "array"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "titles": {
+      "title": "Titles",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     },
+     "worst": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Worst"
+     }
+    },
+    "required": [
+     "seasons",
+     "leagues",
+     "wins",
+     "losses",
+     "ties",
+     "playoffs",
+     "titles",
+     "best",
+     "worst",
+     "apart",
+     "leftOut",
+     "taken"
+    ],
+    "title": "CareerTotals",
+    "type": "object"
+   },
    "ChampionOut": {
     "additionalProperties": false,
     "properties": {
@@ -2834,6 +3136,133 @@
      "rate"
     ],
     "title": "ConfidenceOut",
+    "type": "object"
+   },
+   "CorrectedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "number"
+     },
+     "before": {
+      "title": "Before",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "stats": {
+      "items": {
+       "$ref": "#/components/schemas/StatChange"
+      },
+      "title": "Stats",
+      "type": "array"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "stats",
+     "before",
+     "after"
+    ],
+    "title": "CorrectedPlayer",
+    "type": "object"
+   },
+   "CorrectionsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "comparedAt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comparedat"
+     },
+     "copied": {
+      "title": "Copied",
+      "type": "boolean"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/CorrectedPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "weeks",
+     "week",
+     "copied",
+     "comparedAt",
+     "players"
+    ],
+    "title": "CorrectionsOut",
     "type": "object"
    },
    "DayPlace": {
@@ -5092,6 +5521,25 @@
       "title": "Drafted",
       "type": "boolean"
      },
+     "keeperLeague": {
+      "default": false,
+      "title": "Keeperleague",
+      "type": "boolean"
+     },
+     "kept": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeKept"
+      },
+      "title": "Kept",
+      "type": "array"
+     },
+     "keptTeams": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeTeam"
+      },
+      "title": "Keptteams",
+      "type": "array"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -5118,6 +5566,11 @@
      "readAgeSeconds": {
       "default": 0,
       "title": "Readageseconds",
+      "type": "integer"
+     },
+     "rounds": {
+      "default": 0,
+      "title": "Rounds",
       "type": "integer"
      },
      "scoring": {
@@ -5175,6 +5628,17 @@
        }
       ],
       "title": "Yourteam"
+     },
+     "yourTeamId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourteamid"
      }
     },
     "required": [
@@ -7951,6 +8415,100 @@
     "title": "LastWeekAnswer",
     "type": "object"
    },
+   "LeaderOut": {
+    "additionalProperties": false,
+    "properties": {
+     "line": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "owner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "enum": [
+         "yours",
+         "free",
+         "taken"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "opponent",
+     "points",
+     "line",
+     "status",
+     "owner"
+    ],
+    "title": "LeaderOut",
+    "type": "object"
+   },
    "LeagueActivity": {
     "additionalProperties": false,
     "properties": {
@@ -10211,6 +10769,52 @@
     "title": "MarketView",
     "type": "object"
    },
+   "MatchupChange": {
+    "additionalProperties": false,
+    "properties": {
+     "after": {
+      "default": 0.0,
+      "title": "After",
+      "type": "number"
+     },
+     "before": {
+      "default": 0.0,
+      "title": "Before",
+      "type": "number"
+     },
+     "changed": {
+      "title": "Changed",
+      "type": "boolean"
+     },
+     "opponentAfter": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentafter"
+     },
+     "opponentBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentbefore"
+     }
+    },
+    "required": [
+     "changed"
+    ],
+    "title": "MatchupChange",
+    "type": "object"
+   },
    "MatchupOut": {
     "additionalProperties": false,
     "description": "Both lineups of this week's matchup, slot by slot.",
@@ -10221,6 +10825,34 @@
      },
      "mine": {
       "$ref": "#/components/schemas/MatchupSideOut"
+     },
+     "moments": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MomentOut"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Moments",
+      "x-omitted": true
+     },
+     "momentsSince": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Momentssince",
+      "x-omitted": true
      },
      "seats": {
       "items": {
@@ -10358,7 +10990,8 @@
        "draft",
        "deadline",
        "recap",
-       "status"
+       "status",
+       "final"
       ],
       "title": "Kind",
       "type": "string"
@@ -10414,6 +11047,45 @@
      "messages"
     ],
     "title": "MessagesOut",
+    "type": "object"
+   },
+   "MomentOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "side": {
+      "enum": [
+       "mine",
+       "theirs"
+      ],
+      "title": "Side",
+      "type": "string"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "playerId",
+     "side",
+     "words",
+     "points"
+    ],
+    "title": "MomentOut",
     "type": "object"
    },
    "MyFeed": {
@@ -12039,6 +12711,269 @@
     "title": "Part",
     "type": "object"
    },
+   "PickGame": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "awayRecord": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayrecord"
+     },
+     "awayScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayscore"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "By"
+     },
+     "favorite": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favorite"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "homeRecord": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homerecord"
+     },
+     "homeScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homescore"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     },
+     "pick": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pick"
+     },
+     "state": {
+      "enum": [
+       "before",
+       "on",
+       "over",
+       "postponed",
+       "canceled"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "sure": {
+      "title": "Sure",
+      "type": "boolean"
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "id",
+     "away",
+     "home",
+     "kickoff",
+     "state",
+     "open",
+     "favorite",
+     "by",
+     "awayScore",
+     "homeScore",
+     "awayRecord",
+     "homeRecord",
+     "winner",
+     "pick",
+     "sure"
+    ],
+    "title": "PickGame",
+    "type": "object"
+   },
+   "PickIn": {
+    "additionalProperties": false,
+    "properties": {
+     "game": {
+      "pattern": "^[A-Z]{2,3}@[A-Z]{2,3}$",
+      "title": "Game",
+      "type": "string"
+     },
+     "side": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{2,3}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Side"
+     }
+    },
+    "required": [
+     "game",
+     "side"
+    ],
+    "title": "PickIn",
+    "type": "object"
+   },
+   "PicksIn": {
+    "additionalProperties": false,
+    "description": "Changes only: what is not named stays as it is.",
+    "properties": {
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/PickIn"
+      },
+      "maxItems": 32,
+      "title": "Picks",
+      "type": "array"
+     },
+     "setSure": {
+      "default": false,
+      "title": "Setsure",
+      "type": "boolean"
+     },
+     "sure": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{2,3}@[A-Z]{2,3}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sure"
+     }
+    },
+    "title": "PicksIn",
+    "type": "object"
+   },
+   "PicksOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/PickGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "longestRun": {
+      "title": "Longestrun",
+      "type": "integer"
+     },
+     "now": {
+      "format": "date-time",
+      "title": "Now",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "seasonTally": {
+      "$ref": "#/components/schemas/TallyOut"
+     },
+     "thisWeek": {
+      "$ref": "#/components/schemas/TallyOut"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "weeks",
+     "games",
+     "thisWeek",
+     "seasonTally",
+     "longestRun",
+     "now"
+    ],
+    "title": "PicksOut",
+    "type": "object"
+   },
    "Platform": {
     "enum": [
      "sleeper",
@@ -13231,6 +14166,17 @@
       ],
       "title": "Usage",
       "x-omitted": true
+     },
+     "who": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlayerWho"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      }
     },
     "required": [
@@ -13248,6 +14194,44 @@
      "season"
     ],
     "title": "PlayerView",
+    "type": "object"
+   },
+   "PlayerWho": {
+    "additionalProperties": false,
+    "description": "Who he is, for a page that has only his id (a link followed to him).",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "PlayerWho",
     "type": "object"
    },
    "PlayoffOdds": {
@@ -13430,6 +14414,28 @@
     ],
     "title": "Position",
     "type": "string"
+   },
+   "PositionLeadersOut": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/LeaderOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "players"
+    ],
+    "title": "PositionLeadersOut",
+    "type": "object"
    },
    "PositionOut": {
     "additionalProperties": false,
@@ -13648,6 +14654,10 @@
       ],
       "title": "Nflteam"
      },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
      "position": {
       "anyOf": [
        {
@@ -13677,6 +14687,7 @@
     },
     "required": [
      "teamId",
+     "playerId",
      "name",
      "position"
     ],
@@ -13912,12 +14923,22 @@
       "title": "Defenders",
       "type": "integer"
      },
+     "keeperLeague": {
+      "default": false,
+      "title": "Keeperleague",
+      "type": "boolean"
+     },
      "kept": {
       "items": {
        "$ref": "#/components/schemas/PracticeKept"
       },
       "title": "Kept",
       "type": "array"
+     },
+     "rounds": {
+      "default": 0,
+      "title": "Rounds",
+      "type": "integer"
      },
      "teams": {
       "items": {
@@ -14836,6 +15857,59 @@
     "title": "RegretBlunderOut",
     "type": "object"
    },
+   "RegretManOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "starts": {
+      "title": "Starts",
+      "type": "integer"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points",
+     "starts"
+    ],
+    "title": "RegretManOut",
+    "type": "object"
+   },
    "RegretOut": {
     "additionalProperties": false,
     "description": "Each team's real starting lineup against its best lineup in hindsight.",
@@ -14936,6 +16010,17 @@
      "best": {
       "title": "Best",
       "type": "number"
+     },
+     "bestMan": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RegretManOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "regret": {
       "title": "Regret",
@@ -16730,6 +17815,35 @@
     "title": "SeasonRate",
     "type": "object"
    },
+   "SeasonRecord": {
+    "additionalProperties": false,
+    "properties": {
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "wins",
+     "losses",
+     "ties"
+    ],
+    "title": "SeasonRecord",
+    "type": "object"
+   },
    "SeasonResult": {
     "additionalProperties": false,
     "properties": {
@@ -16913,6 +18027,31 @@
      "chanceTitle"
     ],
     "title": "SeasonsRow",
+    "type": "object"
+   },
+   "SeatOut": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LeaderOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "slot",
+     "player"
+    ],
+    "title": "SeatOut",
     "type": "object"
    },
    "SentOut": {
@@ -18473,6 +19612,30 @@
     "title": "StartPlayer",
     "type": "object"
    },
+   "StatChange": {
+    "additionalProperties": false,
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "number"
+     },
+     "before": {
+      "title": "Before",
+      "type": "number"
+     },
+     "stat": {
+      "title": "Stat",
+      "type": "string"
+     }
+    },
+    "required": [
+     "stat",
+     "before",
+     "after"
+    ],
+    "title": "StatChange",
+    "type": "object"
+   },
    "Status": {
     "enum": [
      "offered",
@@ -19791,6 +20954,71 @@
     "title": "SwapAnswer",
     "type": "object"
    },
+   "TakenPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "times": {
+      "title": "Times",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "times"
+    ],
+    "title": "TakenPlayer",
+    "type": "object"
+   },
+   "TallyOut": {
+    "additionalProperties": false,
+    "properties": {
+     "favoriteRight": {
+      "title": "Favoriteright",
+      "type": "integer"
+     },
+     "of": {
+      "title": "Of",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "integer"
+     },
+     "right": {
+      "title": "Right",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "right",
+     "of",
+     "points",
+     "favoriteRight"
+    ],
+    "title": "TallyOut",
+    "type": "object"
+   },
    "TeamGuess": {
     "additionalProperties": false,
     "properties": {
@@ -19821,6 +21049,47 @@
      "noCost"
     ],
     "title": "TeamGuess",
+    "type": "object"
+   },
+   "TeamMoney": {
+    "additionalProperties": false,
+    "properties": {
+     "left": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Left"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Place"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "name"
+    ],
+    "title": "TeamMoney",
     "type": "object"
    },
    "TeamPresence": {
@@ -21287,6 +22556,193 @@
     "title": "TransactionCard",
     "type": "object"
    },
+   "TrendingLeague": {
+    "additionalProperties": false,
+    "properties": {
+     "free": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Free",
+      "type": "array"
+     },
+     "ids": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Ids",
+      "type": "object"
+     },
+     "known": {
+      "title": "Known",
+      "type": "boolean"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId",
+     "known",
+     "free",
+     "ids"
+    ],
+    "title": "TrendingLeague",
+    "type": "object"
+   },
+   "TrendingLeagues": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingLeague"
+      },
+      "title": "Leagues",
+      "type": "array"
+     }
+    },
+    "required": [
+     "leagues"
+    ],
+    "title": "TrendingLeagues",
+    "type": "object"
+   },
+   "TrendingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "added": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingPlayer"
+      },
+      "title": "Added",
+      "type": "array"
+     },
+     "dropped": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingPlayer"
+      },
+      "title": "Dropped",
+      "type": "array"
+     },
+     "hours": {
+      "title": "Hours",
+      "type": "integer"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "hours",
+     "week",
+     "added",
+     "dropped"
+    ],
+    "title": "TrendingOut",
+    "type": "object"
+   },
+   "TrendingPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "fact": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fact"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "count",
+     "opponent",
+     "fact"
+    ],
+    "title": "TrendingPlayer",
+    "type": "object"
+   },
    "UnusedDraft": {
     "additionalProperties": false,
     "description": "A past season whose draft was read but says nothing about habits.",
@@ -21476,6 +22932,18 @@
        }
       ],
       "title": "Budgetleft"
+     },
+     "claimPlace": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimplace",
+      "x-omitted": true
      },
      "claims": {
       "anyOf": [
@@ -21875,6 +23343,72 @@
      "toIr"
     ],
     "title": "WaiverIrReturn",
+    "type": "object"
+   },
+   "WaiverMoney": {
+    "additionalProperties": false,
+    "properties": {
+     "biggest": {
+      "items": {
+       "$ref": "#/components/schemas/BigBid"
+      },
+      "title": "Biggest",
+      "type": "array"
+     },
+     "budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "integer"
+     },
+     "order": {
+      "anyOf": [
+       {
+        "enum": [
+         "rolling",
+         "standings"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamMoney"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "mine"
+    ],
+    "title": "WaiverMoney",
     "type": "object"
    },
    "WaiverMove": {
@@ -22394,6 +23928,73 @@
      "waivers"
     ],
     "title": "WatchedOut",
+    "type": "object"
+   },
+   "WeekLeadersOut": {
+    "additionalProperties": false,
+    "properties": {
+     "best": {
+      "items": {
+       "$ref": "#/components/schemas/SeatOut"
+      },
+      "title": "Best",
+      "type": "array"
+     },
+     "latest": {
+      "title": "Latest",
+      "type": "integer"
+     },
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PositionLeadersOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "soFar": {
+      "title": "Sofar",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "yours": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yours"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "latest",
+     "soFar",
+     "positions",
+     "best",
+     "total",
+     "yours"
+    ],
+    "title": "WeekLeadersOut",
     "type": "object"
    },
    "WeekOut": {
@@ -24523,6 +26124,137 @@
     "summary": "Club Changes",
     "tags": [
      "club changes"
+    ]
+   }
+  },
+  "/api/v1/corrections": {
+   "get": {
+    "operationId": "corrections_api_v1_corrections_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 18,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "std",
+        "half",
+        "ppr"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CorrectionsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Corrections",
+    "tags": [
+     "corrections"
+    ]
+   }
+  },
+  "/api/v1/corrections/league": {
+   "get": {
+    "description": "What the week's corrections did to this user's matchup in a Sleeper league.",
+    "operationId": "league_change_api_v1_corrections_league_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupChange"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Change",
+    "tags": [
+     "corrections"
     ]
    }
   },
@@ -27018,6 +28750,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/waiver-money": {
+   "get": {
+    "operationId": "espn_waiver_money_api_v1_espn_leagues__league_id__waiver_money_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverMoney"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Waiver Money",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/waivers": {
    "get": {
     "operationId": "espn_waivers_kept_api_v1_espn_leagues__league_id__waivers_get",
@@ -27098,6 +28873,68 @@
      }
     },
     "summary": "Espn Waivers From Snapshot",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/week-leaders": {
+   "get": {
+    "description": "As :func:`week_leaders`, for a league the extension read on ESPN.",
+    "operationId": "espn_week_leaders_api_v1_espn_leagues__league_id__week_leaders_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 18,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeekLeadersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Week Leaders",
     "tags": [
      "waivers"
     ]
@@ -27920,6 +29757,148 @@
     "summary": "Page Error",
     "tags": [
      "counts"
+    ]
+   }
+  },
+  "/api/v1/picks": {
+   "get": {
+    "description": "The week being played: its games, your picks and your record.",
+    "operationId": "current_picks_api_v1_picks_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Current Picks",
+    "tags": [
+     "picks"
+    ]
+   }
+  },
+  "/api/v1/picks/{season}/{week}": {
+   "get": {
+    "description": "A week's games, your picks and your record.",
+    "operationId": "week_picks_api_v1_picks__season___week__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "season",
+      "required": true,
+      "schema": {
+       "maximum": 2100,
+       "minimum": 2000,
+       "title": "Season",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 22,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Week Picks",
+    "tags": [
+     "picks"
+    ]
+   },
+   "put": {
+    "description": "Change picks of games that haven't started. Nothing is changed when any of them\nhas.",
+    "operationId": "change_picks_api_v1_picks__season___week__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "season",
+      "required": true,
+      "schema": {
+       "maximum": 2100,
+       "minimum": 2000,
+       "title": "Season",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 22,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PicksIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Picks",
+    "tags": [
+     "picks"
     ]
    }
   },
@@ -29295,6 +31274,56 @@
     "summary": "Sheet From Settings",
     "tags": [
      "sheet"
+    ]
+   }
+  },
+  "/api/v1/sleeper/career": {
+   "get": {
+    "operationId": "career_api_v1_sleeper_career_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "username",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Username"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Career"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Career",
+    "tags": [
+     "career"
     ]
    }
   },
@@ -32334,6 +34363,61 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/waiver-money": {
+   "get": {
+    "operationId": "sleeper_waiver_money_api_v1_sleeper_leagues__league_id__waiver_money_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WaiverMoney"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Waiver Money",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/waivers": {
    "get": {
     "operationId": "league_waivers_api_v1_sleeper_leagues__league_id__waivers_get",
@@ -32396,6 +34480,80 @@
      }
     },
     "summary": "League Waivers",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/week-leaders": {
+   "get": {
+    "description": "As :func:`week_leaders`, in this league's scoring and lineup.",
+    "operationId": "sleeper_week_leaders_api_v1_sleeper_leagues__league_id__week_leaders_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 18,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeekLeadersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Week Leaders",
     "tags": [
      "waivers"
     ]
@@ -32860,6 +35018,102 @@
     ]
    }
   },
+  "/api/v1/trending": {
+   "get": {
+    "operationId": "trending_api_v1_trending_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TrendingOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Trending",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/trending/leagues": {
+   "get": {
+    "operationId": "trending_leagues_api_v1_trending_leagues_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "sleeper",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "pattern": "^\\d{1,20}$",
+          "type": "string"
+         },
+         "maxItems": 10,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sleeper"
+      }
+     },
+     {
+      "in": "query",
+      "name": "espn",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "pattern": "^\\d{1,20}$",
+          "type": "string"
+         },
+         "maxItems": 10,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Espn"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TrendingLeagues"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trending Leagues",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/try": {
    "get": {
     "description": "The newest pack's id, how old its numbers are and its first board.",
@@ -32951,6 +35205,73 @@
     "summary": "Shared",
     "tags": [
      "counts"
+    ]
+   }
+  },
+  "/api/v1/week-leaders": {
+   "get": {
+    "description": "The week's leaders in a usual lineup, no league chosen.",
+    "operationId": "week_leaders_api_v1_week_leaders_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 18,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WeekLeadersOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Week Leaders",
+    "tags": [
+     "waivers"
     ]
    }
   },

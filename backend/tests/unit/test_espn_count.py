@@ -707,3 +707,33 @@ def test_a_deleted_accounts_checks_are_forgotten() -> None:
     assert (checks.count("me"), checks.forget("me"), checks.count("me")) == (1, 1, 0)
     assert checks.note("me", "L", 2026, 14, None, frozenset()) is False
     assert checks.note("other", "L", 2026, 14, None, frozenset()) is True
+
+
+def test_just_now_agrees_with_the_change_in_the_score_shown() -> None:
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    read = datetime.now(UTC)
+    games = _games(read + timedelta(minutes=30))
+    now = [read + timedelta(minutes=90)]
+    rows = list(FEED)
+
+    async def feed(season: int, week: int) -> object:
+        return rows
+
+    def theirs(body: dict[str, Any]) -> float:
+        return float(next(p for p in _players(body) if p["playerId"] == "11")["scored"])
+
+    with _api() as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        state.game_lines = _Lines(games, read)
+        assert api.post(f"{route}/waivers", content=json.dumps(_raw())).status_code == 200
+        state.game_lines = _Lines(games, now[0])
+        state.stat_lines = StatLines(feed, now=lambda: now[0])
+        first = api.get(f"{route}/lineup/matchup").json()
+        now[0] += timedelta(seconds=30)
+        rows = [FEED[0], _row("s11", rec=7, rec_yd=104, rec_td=2, fum_lost=1)]
+        second = api.get(f"{route}/lineup/matchup").json()
+    assert first["moments"] == []
+    (moment,) = second["moments"]
+    assert (moment["playerId"], moment["side"]) == ("11", "theirs")
+    assert moment["words"] == "20-yard touchdown catch"
+    assert moment["points"] == pytest.approx(theirs(second) - theirs(first), abs=0.01)

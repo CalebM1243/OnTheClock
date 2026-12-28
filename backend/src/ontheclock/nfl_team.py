@@ -28,6 +28,9 @@ _SPOTS = {
 """Sleeper's spot -> the position shown; the three receiver spots are one. Every other
 spot (returners, the line, defense) is left out."""
 
+LOWEST_STARTER = 3
+"""The lowest place Sleeper gives a man who is still his spot's starter."""
+
 NOT_PLAYING = frozenset({"out", "ir", "pup", "nfi", "sus", "cov", "dnr", "na", "doubtful"})
 """Injury words of a man who isn't expected to play, in lower case."""
 
@@ -59,6 +62,17 @@ _Entry = tuple[int, str, str, SleeperPlayer]
 """His place at his spot, name, spot and record."""
 
 
+def _starter_out(ordered: list[_Entry], first: Mapping[str, int], hurt: set[str]) -> bool:
+    """Whether a spot has lost its starter: everyone listed first at it is out. Sleeper's
+    spots are uneven: two men can share first place, and a deep reserve can be the only one
+    listed at a receiver spot, so a spot whose first is below ``LOWEST_STARTER`` has none."""
+    return any(
+        place <= LOWEST_STARTER
+        and all(e[3].player_id in hurt for e in ordered if e[2] == spot and e[0] == place)
+        for spot, place in first.items()
+    )
+
+
 def _group(position: str, entries: list[_Entry], conditions: Mapping[str, Condition]) -> Group:
     ordered = sorted(entries, key=lambda e: (e[0], e[1], e[3].player_id))
     first: dict[str, int] = {}
@@ -69,7 +83,7 @@ def _group(position: str, entries: list[_Entry], conditions: Mapping[str, Condit
         e[3].player_id for e in ordered if _out(conditions.get(e[3].player_id, Condition()).injury)
     }
     next_up: str | None = None
-    if starters & hurt:
+    if _starter_out(ordered, first, hurt):
         next_up = next(
             (e[3].player_id for e in ordered if e[3].player_id not in starters | hurt), None
         )
