@@ -267,10 +267,21 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: SITE_CSS + BOARD_CSS,
   }),
+  "/rookies/index.html": gated(
+    "rookies",
+    plain(
+      "rookies",
+      "Rookies",
+      "Where this year's rookies stand, and where they go.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
     shape: "rows",
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,
@@ -346,6 +357,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Your past draft",
       "Replay one of your drafts with Handcuff picking for you.",
       "card",
+    ),
+  ),
+  "/outlook/index.html": gated(
+    "outlook",
+    plain(
+      null,
+      "Game weather",
+      "Rain, temperature and the points each club is expected to score.",
+      "rows",
     ),
   ),
   "/dynasty/index.html": gated(

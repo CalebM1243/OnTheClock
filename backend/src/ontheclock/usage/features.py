@@ -179,6 +179,9 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "GET /rewind/sleeper/drafts",
         "GET /rewind/{platform}/{draft_id}",
         "GET /rewind/sleeper/{draft_id}/hindsight",
+        "GET /rewind/espn/drafts",
+        "GET /rewind/espn/{league_id}/{season}",
+        "GET /rewind/espn/{league_id}/{season}/hindsight",
     ),
 }
 
@@ -236,6 +239,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /espn/leagues/{league_id}/share",
         "GET /sleeper/leagues/{league_id}/players/{player_id}",
         "GET /espn/leagues/{league_id}/players/{player_id}",
+        "GET /sleeper/leagues/{league_id}/players/{player_id}/seasons",
+        "GET /espn/leagues/{league_id}/players/{player_id}/seasons",
+        "GET /players/{player_id}/seasons",
         "GET /practice/espn-leagues",
         "GET /yahoo/leagues",
         "GET /yahoo/leagues/{league_id}/format",
@@ -293,9 +299,12 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **_not(
         "the NFL's own numbers: no league in them, and no feature bit of their own",
         "GET /nfl/games",
+        "GET /nfl/games/{week}/{home}",
         "GET /nfl/roles",
         "GET /nfl/byes",
+        "GET /nfl/outlook",
     ),
+    **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}
