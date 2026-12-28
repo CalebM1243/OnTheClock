@@ -4,7 +4,8 @@ import { ordinal } from "../core/ordinal";
 
 export const NO_NAME =
   "Choose one of your Sleeper leagues on the League page, and your career shows here.";
-export const NOTE = "Sleeper leagues only. A team you took over part way counts its whole record.";
+export const ADD_SLEEPER = "Play on Sleeper too? Choose one of your leagues on the League page.";
+export const NOTE = "On Sleeper, a team you took over part way counts its whole record.";
 
 const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
 
