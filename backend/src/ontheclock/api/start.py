@@ -1,7 +1,8 @@
-"""``GET /api/v1/start`` (issue #2137): "Who should I start?" for two to four players, with
-no league (one is answered too, for the page while the second is still to be named). This week's expected points in the scoring asked for, from the same
-copies and with the same Questionable, rain and ESPN-average rules as the Lineup tab, so the
-two never disagree (docs/LINEUP.md, "Who should I start"). Signed in, as the other routes."""
+"""``GET /api/v1/start`` (issue #2137): "Who should I start?" for two to four players, with no
+league (one is answered too, for the page while the second is still to be named). This week's
+expected points in the scoring asked for, from the same copies and with the same Questionable,
+rain and ESPN-average rules as the Lineup tab, so the two never disagree (docs/LINEUP.md, "Who
+should I start"). Signed in, as the other routes."""
 
 from __future__ import annotations
 
