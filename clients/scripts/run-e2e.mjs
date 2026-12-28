@@ -72,11 +72,11 @@ export const WEBKIT_FILES = [
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
-// presses every control on every screen (3 minutes on a slow runner) and stops itself at 5.
+// presses every control on every screen (over 5 minutes on a slow runner) and stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
-    "focus-sweep.e2e.mjs": 5.5 * 60 * 1000,
+    "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
 };
 const AT_ONCE = 4;
 /** Files measured to need fewer neighbours, each with why. They run after the others. */
