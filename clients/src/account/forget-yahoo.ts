@@ -44,6 +44,14 @@ function forgetSetup(store: Store): void {
   if (isFields(source) && source.kind === "yahoo") store.removeItem(SETUP_KEY);
 }
 
+/** And the preparations kept beside it for Yahoo leagues. */
+function forgetSetups(store: Store): void {
+  const kept = fieldsIn(store, "ontheclock.setups.v1");
+  if (kept === null || !Array.isArray(kept.list)) return;
+  const list = kept.list.filter((one) => !(isFields(one) && String(one.key).startsWith("yahoo ")));
+  store.setItem("ontheclock.setups.v1", JSON.stringify({ ...kept, list }));
+}
+
 /** What the "Get ready" list kept for Yahoo leagues: dates, sheets and practice drafts. */
 function forgetReady(store: Store): void {
   const ready = fieldsIn(store, READY_KEY);
@@ -120,6 +128,7 @@ export function forgetYahoo(
     here.removeItem("ontheclock.league.linked.v1"); // may name the Yahoo league
     countWithout(here, "yahoo");
     forgetSetup(here);
+    forgetSetups(here);
     forgetReady(here);
     forgetReads(here);
     forgetDrafts(here);
