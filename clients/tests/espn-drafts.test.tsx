@@ -141,6 +141,23 @@ describe("the phone's list of ESPN drafts", () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps the line's place, unseen, while the first answer is out (#1920)", async () => {
+    show(answering(() => ({ feeds: [] })));
+    const held = document.querySelector<HTMLElement>(".otd-espn")!;
+    expect(held.style.visibility).toBe("hidden");
+    expect(held.getAttribute("aria-hidden")).toBe("true");
+    await pass(1000);
+    const shown = document.querySelector<HTMLElement>(".otd-espn")!;
+    expect(shown.style.visibility).toBe("");
+    expect(shown.textContent).toContain("In an ESPN league?");
+  });
+
+  it("gives the place up when the first answer never comes", async () => {
+    show(answering(() => ({}), 500));
+    await pass(1000);
+    expect(document.querySelector(".otd-espn")).toBeNull();
+  });
+
   it("says nothing of ESPN to a person whose chosen league is on Sleeper (#1832)", async () => {
     show(
       answering(() => ({ feeds: [] })),
