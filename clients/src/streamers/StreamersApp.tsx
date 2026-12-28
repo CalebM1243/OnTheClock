@@ -17,6 +17,7 @@ import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFi
 import { type Loaded, loadStreamers, streamersPath } from "./load";
 import { ClubLink } from "../site/ClubLink";
 import { ClubLogo } from "../teams/ClubLogo";
+import { WHY_STREAMERS } from "../site/why-differ";
 
 export interface StreamersAppProps {
   readonly serverUrl: string;
@@ -107,6 +108,13 @@ function Body(props: {
       </Empty>
     );
   }
+  if (loaded.kind === "closed") {
+    return (
+      <Empty heading="Nothing to pick up now" action={{ label: "Open League", href: "../league/" }}>
+        {loaded.message}
+      </Empty>
+    );
+  }
   if (loaded.kind !== "ok") {
     const message = loaded.kind === "problem" ? loaded.message : "Couldn't read the grid.";
     return <Problem page what="the grid" message={message} onRetry={props.onRetry} />;
@@ -140,7 +148,7 @@ function About({ answer, spot }: { readonly answer: StreamersAnswer; readonly sp
     <>
       <p class="ost-note">
         {spot === "DEF" ? "This week comes from the betting line, as on Waivers. " : ""}
-        Later weeks are Sleeper's projections and are rough.
+        Later weeks are Sleeper's projections and are rough. {WHY_STREAMERS}
       </p>
       <p class="ost-note">
         {answer.scoring === "league"

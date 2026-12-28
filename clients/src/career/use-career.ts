@@ -1,7 +1,7 @@
 /** Asks again while the server is still reading, a few leagues at a time. */
 import { useEffect, useState } from "preact/hooks";
 
-import { loadCareer, type Asking, type Loaded } from "./load";
+import { loadCareer, loadEspnCareer, type Asking, type EspnLoaded, type Loaded } from "./load";
 
 export const PAUSE_MS = 1_000;
 
@@ -35,5 +35,24 @@ export function useCareer(
       clearTimeout(timer);
     };
   }, [serverUrl, token, fetch, username, attempt]);
+  return { found, again: () => setAttempt((n) => n + 1) };
+}
+
+export function useEspnCareer(from: Asking): {
+  readonly found: EspnLoaded | null;
+  readonly again: () => void;
+} {
+  const [found, setFound] = useState<EspnLoaded | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const { serverUrl, token, fetch } = from;
+  useEffect(() => {
+    let live = true;
+    void loadEspnCareer({ serverUrl, token, fetch }).then((read) => {
+      if (live) setFound(read);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverUrl, token, fetch, attempt]);
   return { found, again: () => setAttempt((n) => n + 1) };
 }

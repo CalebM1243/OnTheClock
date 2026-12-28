@@ -95,12 +95,14 @@ describe("this week's number on the Waivers tab", () => {
     expect(page).not.toContain("9.0 this week");
     expect(page).not.toContain("8.0");
     expect(page).toContain(NOTE);
+    expect(page).toContain("Lineup shows the same average.");
   });
 
   it("is today's where the server sends no other", () => {
     const page = text(advice([player("Kyren")]));
     expect(page).toContain("13.7");
     expect(page).not.toContain(NOTE);
+    expect(page).not.toContain("Lineup shows the same average.");
   });
 
   it("keeps both numbers of a doubtful player together", () => {

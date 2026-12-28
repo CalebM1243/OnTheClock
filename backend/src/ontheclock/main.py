@@ -759,6 +759,7 @@ def create_app(
         trending.router,
         corrections.router,
         career.router,
+        career.espn_router,
         preview.router,
         alerts.router,
         board.router,
