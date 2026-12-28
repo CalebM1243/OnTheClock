@@ -34,6 +34,7 @@ import { ShareWeek } from "../share/ShareWeek";
 import type { TextStore } from "../dashboard/remembered";
 import { loadStory, type LoadedStory } from "./story-load";
 import { useShort } from "./two-columns";
+import { inYourWords } from "./you-words";
 import { useVoice, type Asked } from "./story-written";
 
 export interface StoryProps {
@@ -193,7 +194,10 @@ function StoryView({
   readonly asked: Asked;
   readonly onOpenTab: StoryProps["onOpenTab"];
 }): JSX.Element {
-  const { story, choice } = useVoice(built, asked);
+  const voiced = useVoice(built, asked);
+  const { choice } = voiced;
+  // A written style keeps its names: "you" only fits the built-in sentences.
+  const story = voiced.story === built ? inYourWords(built) : voiced.story;
   const { lead, others, out } = orderGames(story);
   const ranked = story.table.some((t) => t.rank !== null);
   // Two columns where there is room: the games, then what they add up to; under both, what

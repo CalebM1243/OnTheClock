@@ -7,7 +7,7 @@ import { useRecapDraft } from "./DraftVsReality";
 import type { LeagueFetch, Platform } from "./load";
 import { Recap } from "./Recap";
 import { recapInput } from "./recap-input";
-import { useSeasonEnd } from "../season/end";
+import { useSeasonEnd, type Ended } from "../season/end";
 import { bestDraft } from "../site/links-to";
 
 export function RecapPanel(props: {
@@ -34,13 +34,23 @@ export function RecapPanel(props: {
   const finish = over?.finish ?? null;
   return (
     <>
-      <Recap input={recapInput(card, draft, finish, over)} you={card.mine ?? finish?.mine?.team} />
+      <Recap
+        input={recapInput(card, draft, finish, over)}
+        you={card.mine ?? finish?.mine?.team}
+        heading={headingFor(ended, card.weeksGraded)}
+      />
       {/* Only once the league has finished, and only where drafts can be read (#2149). */}
       {finish !== null && (
         <BestDraft platform={platform} leagueId={leagueId} season={card.season} />
       )}
     </>
   );
+}
+
+/** Until it is known whether the season is over, the heading claims neither. */
+function headingFor(ended: Ended | null, week: number): string {
+  if (ended?.kind === "over") return "The season's awards";
+  return ended?.kind === "not-over" ? `Awards so far, after week ${week}` : "Awards";
 }
 
 /** The way to the draft as it could have gone: ESPN's needs the season to name it. */
