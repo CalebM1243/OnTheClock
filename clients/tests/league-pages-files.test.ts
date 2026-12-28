@@ -41,7 +41,8 @@ describe("the League pages' files", () => {
       [(t) => t.replace('"group": "race"', '"group": "rase"'), /wrong "group"/],
       [(t) => t.replace('"on": "all",', ""), /wrong "on"/],
       [(t) => t.replace('"on": "all",', '"on": "all", "more": 1,'), /wrong "more"/],
-      [(t) => t.replace('"order": 60', '"order": 40'), /"order" 40: both/],
+      // The first page's place (nfl.json).
+      [(t) => t.replace(/"order": \d+/, '"order": 10'), /"order" 10: both/],
     ];
     for (const [change, says] of broken) {
       const root = withChange("odds.json", change);
