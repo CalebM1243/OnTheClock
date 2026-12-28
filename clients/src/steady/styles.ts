@@ -1,7 +1,7 @@
 /** The Steady page's styles, over the dashboard's frame and cards. */
 export const STEADY_CSS = `
 .ostd-positions { margin-bottom: var(--ot-space-3); }
-@media (max-width: 520px) { div.ostd-positions { display: flex; align-self: stretch; } div.ostd-positions button { flex: 1 1 0; min-width: min-content; padding: 0; } }
+@media (max-width: 520px) { div.ostd-positions { display: flex; flex-wrap: wrap; align-self: stretch; } div.ostd-positions button { flex: 1 1 0; min-width: max-content; padding: 0 var(--ot-space-1); } }
 .ostd-who { display: flex; align-items: center; gap: var(--ot-space-3); margin-bottom: var(--ot-space-2); }
 .ostd-name { min-width: 0; }
 .ostd-key a { display: inline-flex; align-items: center; min-height: 44px; }
