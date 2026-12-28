@@ -84,3 +84,21 @@ def test_no_list_yet_asks_to_try_again() -> None:
 
 def test_an_unordered_list_is_made_again_soon() -> None:
     assert player_names.UNORDERED_SECONDS < player_names.KEPT_SECONDS
+
+
+def test_the_list_is_ordered_when_the_average_picks_can_be_read() -> None:
+    client = app_with(
+        listed(player("1", "Zed Last", "DET"), player("2", "Amy Second", "KC"))
+    )
+
+    async def season_inputs() -> SimpleNamespace:
+        rows = [
+            {"player_id": "2", "stats": {"adp_half_ppr": 9.0}},
+            {"player_id": "1", "stats": {"adp_half_ppr": 3.0}},
+        ]
+        return SimpleNamespace(payload=SimpleNamespace(rows=rows))
+
+    client.app.state.advice = SimpleNamespace(season_inputs=season_inputs)  # type: ignore[attr-defined]
+    answer = client.get(URL)
+    assert answer.status_code == 200
+    assert [row[0] for row in answer.json()["players"]] == ["1", "2"]
