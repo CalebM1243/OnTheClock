@@ -254,7 +254,9 @@ function check() {
         console.log(
             "Added on purpose? `npm run weight:raise` writes the raise (don't edit the json).",
         );
-    process.exit(bad === 0 ? 0 : 1);
+    // Not process.exit(): on Node 24 it can wait forever for V8's background compilers, and
+    // CI killed checks that had passed (#2480). package.json also turns those compilers off.
+    process.exitCode = bad === 0 ? 0 : 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

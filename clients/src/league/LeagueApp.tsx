@@ -48,7 +48,6 @@ import {
   espnLeagueWasKnown,
   chosenLeague,
   YAHOO_CHOICE_KEY,
-  loadEspnLeagues,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
@@ -57,6 +56,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { Loading } from "./Loading";
 import { FRONT_PEEK_KEY } from "../site/saved-league";
 import { KeyContext, LockContext } from "./NeedsKey";
@@ -490,7 +490,7 @@ function useNoEspnLeague(props: LeagueAppProps, token: string, platform: Platfor
       return undefined;
     }
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, { quick: true }).then((result) => {
       if (live) setNone(result.kind === "ok" && result.leagues.length === 0);
     });
     return () => {

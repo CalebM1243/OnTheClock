@@ -19,6 +19,7 @@ const TODAYS_ADDRESSES = [
   "/app/board/",
   "/app/cheatsheet/",
   "/app/dynasty/",
+  "/app/rankings/",
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",
@@ -107,6 +108,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(30);
+    expect(seen).toHaveLength(37);
   });
 });

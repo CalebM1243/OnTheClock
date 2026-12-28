@@ -101,6 +101,15 @@ export const LEAGUE_PLACES: readonly Place[] = [
     group: "This week",
     line: "Can the TV show our matchups?",
   },
+  {
+    label: "Defenses and kickers ahead",
+    where: "League",
+    icon: "plus",
+    href: "/app/streamers/",
+    words: "weekly defense dst kicker weeks pick up",
+    group: "Players",
+    line: "Which defense or kicker is next?",
+  },
   more(
     "nfl",
     "clock",
@@ -314,8 +323,19 @@ export function playerPlace(typed: string): Place | null {
   };
 }
 
+/** Only where the server grades pasted drafts (#2108, the switch grade_draft). */
+export const GRADE_PLACE: Place = {
+  label: "Grade a draft",
+  where: "Page",
+  icon: "award",
+  href: "/app/grade/",
+  words: "sleeper link finished grades",
+};
+
 /** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string): readonly Place[] {
+export function listed(typed: string, grades = false): readonly Place[] {
+  const places = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+  const found = find(typed, places);
   const player = playerPlace(typed);
-  return player === null ? find(typed) : [...find(typed), player];
+  return player === null ? found : [...found, player];
 }

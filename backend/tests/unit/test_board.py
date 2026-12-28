@@ -661,6 +661,10 @@ def test_the_board_can_list_only_the_season_s_rookies(fake_sleeper: FakeSleeperA
         same = full[p["playerId"]]
         assert (p["value"], p["overallTier"]) == (same["value"], same["overallTier"])
         assert (p["adp"], p["adpGap"], p["label"]) == (None, None, None)
+    # The full board marks the same players, and leaves the mark out for everyone else.
+    assert {p["playerId"] for p in everyone if p.get("rookie") is True} == wanted
+    assert all("rookie" not in p for p in everyone if p["playerId"] not in wanted)
+    assert all(p["rookie"] is True for p in rookies)
 
 
 def test_no_rookies_listed_yet_is_an_empty_board(fake_sleeper: FakeSleeperAPI) -> None:

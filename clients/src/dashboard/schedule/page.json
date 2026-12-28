@@ -3,11 +3,11 @@
   "report": "NFL schedule",
   "menu": {
     "section": null,
-    "order": 124
+    "order": 126
   },
   "footer": null,
   "search": {
-    "order": 124,
+    "order": 126,
     "icon": "clock",
     "words": "nfl schedule bye byes strength playoff weeks opponents grid"
   },

@@ -5,8 +5,8 @@
 //   npm run build:demo && npm run build:dashboard && node tests/e2e/focus-sweep.e2e.mjs
 //
 // The screens are screens.mjs's. Nothing reaches the internet: every call is answered here.
-// Every wait has a limit and the run stops after five minutes (it took up to three on CI,
-// 12-27; scripts/run-e2e.mjs gives the file a little longer than that).
+// Every wait has a limit and the run stops after seven minutes (it took over five on CI,
+// 12-28; scripts/run-e2e.mjs gives the file a little longer than that).
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,9 +17,9 @@ import { SCREENS, answers } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after five minutes, giving up");
+    console.error("e2e: still running after seven minutes, giving up");
     process.exit(2);
-}, 300_000);
+}, 420_000);
 
 const CONTROLS = "button, summary, [role=button], [role=tab], input[type=checkbox]";
 /** At most this many controls that look alike are pressed on one screen. */
