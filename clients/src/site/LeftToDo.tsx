@@ -38,6 +38,8 @@ export interface LeftToDoProps {
   readonly also?: readonly Also[] | undefined;
   /** A row above the list: what comes before anything in it (a keeper league's keepers). */
   readonly first?: Also;
+  /** A second list on one page (another draft's card): whose it is, to tell them apart. */
+  readonly of?: string;
   /** The time now (epoch ms); tests pass their own. */
   readonly now?: number | undefined;
 }
@@ -141,6 +143,14 @@ export function leftFor(props: Pick<LeftToDoProps, "storage" | "league">): numbe
   return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
 }
 
+const titleId = ({ of, league }: LeftToDoProps): string =>
+  of === undefined ? "otd-left-title" : `otd-left-title-${league}`;
+
+const named = (props: LeftToDoProps) =>
+  props.of === undefined
+    ? { "aria-labelledby": titleId(props) }
+    : { "aria-label": `Left to do for ${props.of}` };
+
 export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
   const { storage, league, read, also = [] } = props;
   const [readings, setReadings] = useState<Readings | undefined>(undefined);
@@ -173,10 +183,10 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
   // The Board is on another league, or nothing was read of this one: a count would be a guess.
   if (ready === null || !ready.checked) {
     return (
-      <section class="ots-card otd-left" aria-labelledby="otd-left-title">
+      <section class="ots-card otd-left" {...named(props)}>
         <style>{LEFT_CSS}</style>
         <div class="otd-left-head">
-          <h2 id="otd-left-title">Before draft night</h2>
+          <h2 id={titleId(props)}>Before draft night</h2>
         </div>
         <ul class="otd-rows">
           {above}
@@ -203,10 +213,10 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
     count === 0 ? [{ mark: "done", text: "You're all set for draft night" }] : open.slice(0, MOST);
   const notes = ready.items.filter((item) => item.mark === "note");
   return (
-    <section class="ots-card otd-left" aria-labelledby="otd-left-title">
+    <section class="ots-card otd-left" {...named(props)}>
       <style>{LEFT_CSS}</style>
       <div class="otd-left-head">
-        <h2 id="otd-left-title">
+        <h2 id={titleId(props)}>
           {count === 0
             ? "Before draft night"
             : `${count} ${count === 1 ? "thing" : "things"} left to do`}

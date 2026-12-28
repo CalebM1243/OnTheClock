@@ -6,7 +6,6 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import { Icon } from "../site/Icon";
 import { LeftToDo, leftFor } from "../site/LeftToDo";
 import { LeadCard } from "./Lobby";
 import { useDetails, type NextLeague } from "./lobby-read";
@@ -14,11 +13,11 @@ import { draftWhen, type NextDraft } from "./next-drafts";
 import type { OtherCardsProps } from "./OtherCardsLater";
 
 const STYLES = `.otd-others > h2 { margin: 0; font-size: var(--ot-text-lg); }
+.otd-others { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otd-fold summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-3); min-height: var(--ot-control); cursor: pointer; font-weight: 700; }
 .otd-fold summary small { color: var(--ot-muted); font-weight: 400; font-size: var(--ot-text-sm); }
-.otd-fold summary > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
-.otd-fold summary .ots-icon { color: var(--ot-muted); }
-.otd-fold[open] summary .ots-icon { transform: rotate(90deg); }
+.otd-fold summary > span { flex: 1 1 calc(160 * var(--ot-u)); min-width: 0; overflow-wrap: anywhere; }
+.otd-fold .otd-left { padding: var(--ot-space-3) 0 0; border: 0; box-shadow: none; background: none; }
 .otd-clash { margin: 0; color: var(--ot-warn); font-size: var(--ot-text-sm); }`;
 
 type One = OtherCardsProps & {
@@ -44,6 +43,7 @@ function Opened(props: One): JSX.Element {
       />
       <LeftToDo
         storage={storage}
+        of={league.name}
         league={`${league.platform}:${league.leagueId}`}
         spot={details.slot}
         onBoard={() => props.onBoard(league)}
@@ -64,7 +64,6 @@ function Fold(props: One): JSX.Element {
   return (
     <details class="ots-card otd-fold" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
-        <Icon name="chevron-right" />
         <span>{draft.name}</span>
         {when === "" ? null : <small>{when}</small>}
         {left === null || left === 0 ? null : <small>{`${left} to do`}</small>}

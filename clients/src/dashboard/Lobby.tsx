@@ -205,7 +205,7 @@ export function LeadCard(props: {
         {league.offline === true ? null : spotLine(details)}
         <MainButton league={league} kind={shown.kind} live={live} onFollow={props.onFollow} />
         {onSheet === undefined ? null : (
-          <button type="button" class="ot-btn" onClick={onSheet}>
+          <button type="button" class="ot-btn otd-sheet" onClick={onSheet}>
             Cheat sheet
           </button>
         )}
