@@ -12,6 +12,8 @@ import pytest
 
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.status_news import (
+    MAX_KEPT,
+    MAX_KEY,
     Memory,
     Sighting,
     already_said,
@@ -340,3 +342,30 @@ def test_nothing_to_report_on_is_still_looked_at_only_every_half_hour(store: Pus
     after = Memory.from_json(store.status_memory(1))
     assert after.at > known.at
     assert after.known == known.known
+
+
+def test_what_is_remembered_stays_small() -> None:
+    old = Memory(
+        2027,
+        0.0,
+        {f"gone {n}|": "" for n in range(MAX_KEPT + 50)},
+        {f"gone {n}|": (3, "out", "2027-09-22") for n in range(50)},
+    )
+    seen = [Sighting("a|BUF", "out")]
+    fresh, _ = look(old, seen, 4, "2027-09-29", lambda _: "tell")
+    assert len(fresh.known) == MAX_KEPT
+    assert "a|BUF" in fresh.known
+    assert fresh.told == {}
+    many = [Sighting(f"p{n}|", "") for n in range(MAX_KEPT + 50)]
+    fresh, news = look(fresh, many, 4, "2027-09-29", lambda _: "tell")
+    assert len(fresh.known) == MAX_KEPT
+    assert news == []
+
+
+def test_a_very_long_name_is_cut(store: PushStore) -> None:
+    made = world(store)
+    made.reads["1"] = read([player("x" * 500, "BUF", 1.0)])
+    check(made)
+    kept = Memory.from_json(store.status_memory(1))
+    assert kept.known
+    assert max(map(len, kept.known)) == MAX_KEY

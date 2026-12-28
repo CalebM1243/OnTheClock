@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ontheclock.alerts_push.decide import no_game
 from ontheclock.alerts_push.night import NIGHT_FROM, NIGHT_TO
 from ontheclock.alerts_push.status_news import (
+    MAX_KEY,
     NO_FILL,
     PLAYING,
     SAID_SECONDS,
@@ -99,7 +100,7 @@ def _seen(league: League, read: Read, now: datetime) -> list[_Found]:
         player = week.players.get(pid)
         if player is None:
             continue
-        key = f"{player.name.casefold()}|{player.team or ''}"
+        key = f"{player.name.casefold()}|{player.team or ''}"[:MAX_KEY]
         sighting = Sighting(key, grade(player.injury), player.injury or "")
         found.append(_Found(league, week, player, sighting, pid in starters, unsure))
     return found

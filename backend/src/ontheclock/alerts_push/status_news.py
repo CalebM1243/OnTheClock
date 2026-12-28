@@ -35,6 +35,10 @@ _FOR_THE_GAME = frozenset({"doubtful", "out"})
 """Statuses about this week's game, so the line says which day that is."""
 SAID_SECONDS = 3 * 3600.0
 """A message this new that already named the change is enough."""
+MAX_KEPT = 1000
+"""Players remembered for one account: far more than any real set of leagues holds."""
+MAX_KEY = 80
+"""A player's key is cut here: the names come from the platforms."""
 
 
 def grade(injury: str | None) -> str:
@@ -122,7 +126,18 @@ def look(
         if verdict == "tell":
             told[player.key] = (week, player.grade, day)
             news.append(player)
-    return Memory(memory.season, memory.at, known, told), news
+    # An earlier week's message no longer holds anything back.
+    told = {key: was for key, was in told.items() if was[0] == week or was[2] == day}
+    here = [player.key for player in seen]
+    return Memory(memory.season, memory.at, _capped(known, here), _capped(told, here)), news
+
+
+def _capped[Value](kept: dict[str, Value], first: Sequence[str]) -> dict[str, Value]:
+    """At most :data:`MAX_KEPT` entries, the players seen just now before the rest."""
+    if len(kept) <= MAX_KEPT:
+        return kept
+    order = dict.fromkeys(key for key in (*first, *kept) if key in kept)
+    return {key: kept[key] for key in list(order)[:MAX_KEPT]}
 
 
 NO_FILL = "See free agents."
