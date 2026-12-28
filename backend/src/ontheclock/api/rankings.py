@@ -5,7 +5,6 @@ each scoring, shared by everyone: the projections are read as the Lineup tab rea
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from dataclasses import dataclass
@@ -19,9 +18,10 @@ from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.stat_lines import stat_lines_of
-from ontheclock.api.waivers import game_lines_of, get_waivers
+from ontheclock.api.waivers import game_lines_of, get_waivers, league_place
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
+from ontheclock.shared_read import SharedReads
 from ontheclock.waivers.rankings import FLEX, Ranked, Span, State, ranking, weeks_left
 from ontheclock.waivers.rankings_kept import Places
 from ontheclock.waivers.service import WaiverService
@@ -88,7 +88,7 @@ class _Store:
 
     def __init__(self) -> None:
         self.kept: dict[tuple[str, float, Span], _Kept] = {}
-        self.lock = asyncio.Lock()
+        self.reads = SharedReads[_Kept | None]()
 
 
 def _store(request: Request) -> _Store:
@@ -172,14 +172,18 @@ async def _kept(
 ) -> _Kept | None:
     store = _store(request)
     key = (scoring, te_premium, span)
-    async with store.lock:
-        found = store.kept.get(key)
-        if found is None or time.monotonic() - found.at >= KEPT_SECONDS:
-            found = await _made(request, service, scoring, te_premium, span)
-            if found is None:
-                return None
-            store.kept[key] = found
+    found = store.kept.get(key)
+    if found is not None and time.monotonic() - found.at < KEPT_SECONDS:
         return found
+
+    async def making() -> _Kept | None:
+        made = await _made(request, service, scoring, te_premium, span)
+        if made is not None:
+            store.kept[key] = made
+        return made
+
+    # One read for all who ask for the same; who asks for another scoring doesn't wait for it.
+    return await store.reads.get(f"{scoring}/{te_premium}/{span}", making)
 
 
 def _wanted(row: Ranked, position: Shown) -> bool:
@@ -190,7 +194,7 @@ def _wanted(row: Ranked, position: Shown) -> bool:
     return row.player.position == Position(position)
 
 
-@router.get("/rankings", response_model=Rankings)
+@router.get("/rankings", response_model=Rankings, dependencies=[Depends(league_place)])
 async def rankings(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],

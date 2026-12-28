@@ -42,8 +42,8 @@ PAUSE_SECONDS = 0.25
 QUIET_SECONDS = 5.0
 """How often a run waiting for a live draft to end looks again."""
 MAX_KEPT = 64
-MAX_WAITING = 4
-"""Jobs not finished yet, the one being played included."""
+MAX_WAITING = 12
+"""Jobs not finished yet, the one being played included: one of each person's."""
 
 
 class FirstRoundsFullError(PracticeError):
@@ -126,7 +126,12 @@ class FirstRounds:
                 del self._jobs[key]
             return job
         self._forget_old(today)
-        if sum(j.state == "working" for j in self._jobs.values()) >= MAX_WAITING:
+        working = [j for j in self._jobs.values() if j.state == "working"]
+        if any(j.client == client for j in working):
+            raise FirstRoundsFullError(
+                "Your last draft is still being played out. Try again in a few minutes."
+            )
+        if len(working) >= MAX_WAITING:
             raise FirstRoundsFullError("Others are being played out. Try again in a few minutes.")
         # The same for everyone with these settings today, so a reload after a restart
         # shows the same numbers.
