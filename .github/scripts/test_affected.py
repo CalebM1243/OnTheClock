@@ -96,6 +96,10 @@ class Rules(unittest.TestCase):
             for spec in re.findall(
                 r'(?:from |import\(|^import )"(\.[^"]+)"', text, re.M
             ):
+                if spec.endswith("/api.gen"):
+                    # Generated from clients/api/, not committed: that runs chaos.
+                    self.assertIn("chaos", jobs_for("clients/api/shared.json"))
+                    continue
                 base = file.parent / spec
                 found = [
                     p

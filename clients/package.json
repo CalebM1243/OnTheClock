@@ -10,8 +10,8 @@
   "scripts": {
     "dev": "node scripts/gen-api.mjs && vite --config vite.demo.config.ts",
     "build": "npm run build:extension && npm run build:dashboard && npm run build:demo",
-    "build:extension": "node scripts/gen-api.mjs && node scripts/build-extension.mjs",
-    "build:extension:store": "node scripts/gen-api.mjs && node scripts/build-extension.mjs --store",
+    "build:extension": "node scripts/build-extension.mjs",
+    "build:extension:store": "node scripts/build-extension.mjs --store",
     "package:extension": "node scripts/package-extension.mjs",
     "package:webstore": "node scripts/package-extension.mjs --webstore",
     "icons": "node scripts/icons.mjs",
@@ -28,7 +28,6 @@
     "test": "node scripts/gen-api.mjs && vitest run",
     "test:coverage": "node scripts/gen-api.mjs && vitest run --coverage",
     "gen:api": "node scripts/gen-api.mjs",
-    "postinstall": "node scripts/gen-api.mjs",
     "check:weight": "node scripts/page-weight.mjs",
     "weight:raise": "node scripts/page-weight.mjs --raise",
     "compare:looks": "node scripts/compare-looks.mjs",

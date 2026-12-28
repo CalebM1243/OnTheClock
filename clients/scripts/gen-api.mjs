@@ -1,7 +1,7 @@
 // Turns api/ (the backend's own description of its JSON, one file per area:
 // scripts/dump_openapi.py) into src/core/api.gen.ts, which is not committed: two pull
-// requests would both rewrite it. npm runs this after an install and before a build,
-// a type-check, a lint and the tests; it does nothing when the description, this script
+// requests would both rewrite it. The scripts that build, type-check, lint or test run this
+// first (nothing may run at install: .npmrc); it does nothing when the description, this script
 // and the file are as it left them. Deliberately small: the backend's schemas use objects, enums,
 // arrays, maps, nullable unions and references, and nothing else. Anything this
 // script does not know stops it with an error, so a new kind of schema is never
