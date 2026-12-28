@@ -137,7 +137,12 @@ function Mine(props: { readonly reading: Reading; readonly shelf: Shelf }): JSX.
       </p>
     );
   }
-  if (roster === null) return <p role="status">Reading your team…</p>;
+  if (roster === null)
+    return (
+      <p class="otn-wait" role="status">
+        Reading your team…
+      </p>
+    );
   if (roster.kind === "needs-key") {
     return (
       <p>
