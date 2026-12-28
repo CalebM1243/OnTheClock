@@ -224,6 +224,26 @@ class OddsService:
         self._kept[league_id] = kept
         return kept
 
+    async def _listed(
+        self,
+        league_id: str,
+        number: int,
+        league: Mapping[str, Any],
+        state: Mapping[str, Any],
+        playoff_start: int,
+    ) -> tuple[int, Any] | None:
+        """A week's matchups with its number; ``None`` for a playoff week the platform
+        doesn't list, which was not played."""
+        try:
+            return number, await read_week(
+                self._client, league_id, "matchups", number,
+                league=league, state=state, monotonic=self._monotonic,
+            )  # fmt: skip
+        except NotFoundError:
+            if number < playoff_start:
+                raise
+            return None
+
     async def _read(self, league_id: str) -> _Kept:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         season = str(league.get("season") or "")
@@ -255,18 +275,10 @@ class OddsService:
             last_read = min(last_read, max(through + 1, playoff_start))
         weeks: dict[int, tuple[Any, Any]] = {}
 
-        async def listed(number: int) -> tuple[int, Any] | None:
-            try:
-                return number, await read_week(
-                    self._client, league_id, "matchups", number,
-                    league=league, state=state, monotonic=self._monotonic,
-                )  # fmt: skip
-            except NotFoundError:
-                if number < playoff_start:
-                    raise
-                return None  # a playoff week the platform doesn't list: not played
-
-        listed_weeks = (listed(n) for n in range(start, last_read))
+        listed_weeks = (
+            self._listed(league_id, number, league, state, playoff_start)
+            for number in range(start, last_read)
+        )
         for found in await in_week_order(self._client, listed_weeks):
             if found is None:
                 continue
