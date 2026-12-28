@@ -105,7 +105,7 @@ describe("the address", () => {
 });
 
 const answering = (status: number, body: unknown) =>
-  vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status })));
 
 describe("the read", () => {
   it("asks for the game in the chosen league's scoring", async () => {
