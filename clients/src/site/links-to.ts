@@ -26,3 +26,7 @@ export const PLAYING_TIME = "/app/roles/";
 /** How long others were out with this injury, on his position. */
 export const howLong = (part: string, position: string): string =>
   `/app/how-long-out/?part=${encodeURIComponent(part)}&position=${encodeURIComponent(position)}`;
+
+export const TOUCHDOWN_LUCK = "/app/touchdowns/";
+/** League's "What defenses give up". */
+export const DEFENSES_GIVE = "/app/league/#allowed";
