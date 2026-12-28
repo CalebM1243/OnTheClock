@@ -111,7 +111,7 @@ function Lead(props: {
         <>
           <p>{none}</p>
           <p>
-            <a href="#lineup">Set this week's lineup</a>
+            <a href="#lineup">Open your lineup</a>
           </p>
         </>
       ) : (
