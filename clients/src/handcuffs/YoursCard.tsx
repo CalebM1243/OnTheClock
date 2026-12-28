@@ -47,7 +47,11 @@ export function useMyLeague(props: YoursProps): MyState {
   const [{ source }] = useState(() => loadSetupWithLeague(storage));
   const platform = source.kind === "typed" || signedOut ? null : source.kind;
   const leagueId = source.kind === "typed" ? null : source.id;
-  const [state, setState] = useState<MyState>(NONE);
+  // Loading from the very first draw where there is a league to read: a card that is nothing
+  // for one frame takes the room away and gives it back, and the page jumps twice.
+  const [state, setState] = useState<MyState>(() =>
+    platform === null || leagueId === null ? NONE : { kind: "loading" },
+  );
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (platform === null || leagueId === null) {

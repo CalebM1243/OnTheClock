@@ -139,6 +139,9 @@ async function signedIn() {
                 globalThis.localStorage.setItem(key, JSON.stringify(value));
         });
         const page = await context.newPage();
+        // A slow phone paints the states in between: a card that is gone for one frame counts.
+        const slow = await context.newCDPSession(page);
+        await slow.send("Emulation.setCPUThrottlingRate", { rate: 4 });
         await page.goto(url, { waitUntil: "networkidle" });
         const at = `signed in, ${width}px ${scheme}`;
         const card = page.getByRole("region", { name: "Your running backs" });
