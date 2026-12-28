@@ -88,9 +88,9 @@ export function HistoryView(props: {
       <AllTime data={data} names={names} />
       <Marks data={data} names={names} />
       {platform === "sleeper" && (
-        <p class="otl-note">
-          <a href="/app/career/">Your career: every league you have played</a>
-        </p>
+        <a class="ot-btn" href="/app/career/">
+          Your career
+        </a>
       )}
     </div>
   );

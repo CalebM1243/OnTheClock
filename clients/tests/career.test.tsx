@@ -120,7 +120,7 @@ describe("the career page", () => {
     expect(screen.getByText(/64% won.*best/s)).toBeTruthy();
     expect(screen.getByText("Ace Runner")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
-    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(screen.getByText("2024 · 9-5, 2nd of 12")).toBeTruthy();
   });
 
   it("asks again while leagues are being read, and offers no card until then", async () => {

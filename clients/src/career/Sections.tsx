@@ -106,24 +106,16 @@ export function Leagues(props: {
   return (
     <section class="ots-card ocr-card" aria-labelledby="ocr-leagues">
       <h2 id="ocr-leagues">All leagues</h2>
-      <table class="ocr-table">
-        <thead>
-          <tr>
-            <th scope="col">Season</th>
-            <th scope="col">League</th>
-            <th scope="col">How you did</th>
-          </tr>
-        </thead>
-        <tbody>
-          {props.leagues.map((league) => (
-            <tr key={league.leagueId}>
-              <td>{league.season}</td>
-              <th scope="row">{league.name}</th>
-              <td>{leagueLine(league)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul class="ocr-leagues">
+        {props.leagues.map((league) => (
+          <li key={league.leagueId}>
+            <strong>{league.name}</strong>
+            <span>
+              {league.season} · {leagueLine(league)}
+            </span>
+          </li>
+        ))}
+      </ul>
       {note !== null && <p class="ocr-note">{note}</p>}
       <p class="ocr-note">{NOTE}</p>
     </section>

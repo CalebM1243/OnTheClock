@@ -15,10 +15,8 @@ export const CAREER_CSS = `
 .ocr-bar { height: 0.6rem; align-self: center; background: var(--ot-line); border-radius: var(--ot-radius-sm); }
 .ocr-bar span { display: block; height: 100%; background: var(--ot-accent); border-radius: var(--ot-radius-sm); }
 .ocr-taken li { display: flex; gap: var(--ot-space-3); align-items: center; padding: var(--ot-space-2) 0; }
-.ocr-who { display: flex; flex-direction: column; }
+.ocr-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .ocr-who small, .ocr-note { color: var(--ot-muted); }
-.ocr-table { width: 100%; border-collapse: collapse; }
-.ocr-table th, .ocr-table td { text-align: left; vertical-align: top; padding: var(--ot-space-2);
-  border-top: 1px solid var(--ot-line); overflow-wrap: anywhere; font-weight: 400; }
-.ocr-table thead th { color: var(--ot-muted); border-top: 0; }
+.ocr-leagues li { display: flex; flex-direction: column; padding: var(--ot-space-2) 0;
+  border-top: 1px solid var(--ot-line); overflow-wrap: anywhere; }
 `;
