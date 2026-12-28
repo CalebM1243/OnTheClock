@@ -43,6 +43,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.features import GRADE_DRAFT
 from ontheclock.problems.store import AddressLimit
 from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.report.build import SlotStrength
 from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceService,
@@ -99,6 +100,10 @@ class GradeTeam(DomainModel):
     grade: str
     points: float
     """Mean regular-season lineup points over the simulated seasons."""
+    win_rate: float
+    playoffs: float | None
+    lineup: list[SlotStrength]
+    """Where each lineup spot ranks in the league, for the grade card."""
     players: list[GradePlayer]
 
 
@@ -163,6 +168,9 @@ def _answer(engine: DraftEngine, served: ServedReport) -> GradeOut:
                 name=team.name,
                 grade=team.grade,
                 points=round(team.points, 1),
+                win_rate=team.win_rate,
+                playoffs=team.playoffs,
+                lineup=list(team.lineup),
                 players=drafted.get(team.manager_id, []),
             )
             for team in served.report.teams
@@ -260,6 +268,13 @@ class GradeService:
         return max(done, key=lambda d: (d.season, d.start_time or 0)).draft_id
 
     async def _work(self, draft_id: str) -> GradeOut:
+        """Shared by everyone asking, so it has its own time limit: nothing is left
+        running past it, Sleeper or calculation."""
+        started = time.monotonic()
+        async with asyncio.timeout(READ_SECONDS):
+            return await self._read_and_grade(draft_id, started + READ_SECONDS)
+
+    async def _read_and_grade(self, draft_id: str, deadline: float) -> GradeOut:
         source = SleeperDraftSource(self._client, draft_id, players=self._players)
         context = await source.load_context()
         if context.status is not DraftStatus.COMPLETE:
@@ -274,7 +289,9 @@ class GradeService:
         inputs = await self._advice.grading_inputs(context)
         if inputs.payload.season != context.season:
             raise GradeError(409, NOT_OPEN)
-        served = await self._reports.grade(engine.copy(), inputs)
+        served = await self._reports.grade(
+            engine.copy(), inputs, seconds=deadline - time.monotonic()
+        )
         return _answer(engine, served)
 
 
