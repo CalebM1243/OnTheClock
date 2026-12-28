@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -41,7 +41,11 @@ PER_RECEPTION = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 CLOSED = "Rankings open again when the NFL season does."
 
 Scoring = Literal["ppr", "half", "std"]
-Shown = Literal["all", "QB", "RB", "WR", "TE", "FLEX", "K", "DEF"]
+Shown = Literal["all", "QB", "RB", "WR", "TE", "FLEX", "K", "DEF", "four"]
+FOUR: tuple[Shown, ...] = ("QB", "RB", "WR", "TE")
+"""The lists ``position=four`` answers with, side by side on a wide screen."""
+FOUR_ROWS = 25
+"""The most players of each of them."""
 
 
 class RankedPlayer(DomainModel):
@@ -216,33 +220,47 @@ async def rankings(
         ) from exc
     if kept is None:
         return Rankings(week=0, weeks=0, projections_at=None, closed=CLOSED, players=[])
-    rows = [r for r in kept.rows if _wanted(r, position)]
-    moves = _places(request).moves(
-        f"{scoring}:{te_premium}:{span}:{position}:{kept.week}",
-        datetime.now().astimezone().date(),
-        [r.player.player_id for r in rows],
-    )
+    today = datetime.now().astimezone().date()
+    lists, most = (FOUR, FOUR_ROWS) if position == "four" else ((position,), ROWS)
     return Rankings(
         week=kept.week,
         weeks=kept.weeks,
         projections_at=kept.projections_at,
         closed=None,
         players=[
-            RankedPlayer(
-                rank=rank,
-                player_id=r.player.player_id,
-                name=r.player.name,
-                position=str(r.player.position),
-                team=r.player.team,
-                injury=r.player.injury,
-                opponent=r.opponent,
-                home=r.home,
-                kickoff=r.kickoff,
-                state=r.state,
-                points=r.points,
-                scored=kept.scored.get(r.player.player_id),
-                move=moves.get(r.player.player_id),
+            player
+            for shown in lists
+            for player in _listed(
+                kept, shown, _places(request), f"{scoring}:{te_premium}:{span}", today, most
             )
-            for rank, r in enumerate(rows[:ROWS], 1)
         ],
     )
+
+
+def _listed(
+    kept: _Kept, position: Shown, places: Places, asked: str, today: date, most: int
+) -> list[RankedPlayer]:
+    """One list, ranked from 1, with its moves since yesterday (kept by list, so that a list
+    shown beside others moves as it does alone)."""
+    rows = [r for r in kept.rows if _wanted(r, position)]
+    moves = places.moves(
+        f"{asked}:{position}:{kept.week}", today, [r.player.player_id for r in rows]
+    )
+    return [
+        RankedPlayer(
+            rank=rank,
+            player_id=r.player.player_id,
+            name=r.player.name,
+            position=str(r.player.position),
+            team=r.player.team,
+            injury=r.player.injury,
+            opponent=r.opponent,
+            home=r.home,
+            kickoff=r.kickoff,
+            state=r.state,
+            points=r.points,
+            scored=kept.scored.get(r.player.player_id),
+            move=moves.get(r.player.player_id),
+        )
+        for rank, r in enumerate(rows[:most], 1)
+    ]

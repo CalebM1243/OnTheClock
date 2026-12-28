@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from pydantic import SecretStr
 from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.saved_league import SavedLeagues
 from ontheclock.sealing import DataKey
 
 LEAGUE = "/api/v1/account/league"
@@ -75,6 +77,28 @@ def test_the_newest_choice_replaces_the_one_before(api: TestClient, keys: dict[s
     _put(api, SLEEPER, keys["jake"])
     _put(api, ESPN, keys["jake"])
     assert _get(api, keys["jake"]).json() == ESPN
+
+
+def test_the_sleeper_name_is_kept_when_another_site_is_picked(
+    app: FastAPI, api: TestClient, keys: dict[str, str]
+) -> None:
+    """A person with leagues on both sites: Your career still has their Sleeper name."""
+    store: AccountStore = app.state.accounts
+    saved = SavedLeagues(store)
+    jake = store.get("jake").id
+    assert saved.sleeper_name(jake) is None
+    _put(api, ESPN, keys["jake"])
+    assert saved.sleeper_name(jake) is None
+    _put(api, SLEEPER, keys["jake"])
+    _put(api, ESPN, keys["jake"])
+    _put(api, {**ESPN, "leagueId": "99"}, keys["jake"])  # and the next one after it
+    assert saved.sleeper_name(jake) == "Some_Manager"
+    assert _get(api, keys["jake"]).json() == {**ESPN, "leagueId": "99"}
+    assert saved.sleeper_name(store.get("sam").id) is None
+    exported = api.get("/api/v1/account/data", headers=_bearer(keys["jake"])).json()
+    assert "Some_Manager" in json.dumps(exported)
+    _put(api, {**SLEEPER, "username": "Other_Name"}, keys["jake"])
+    assert saved.sleeper_name(jake) == "Other_Name"
 
 
 @pytest.mark.parametrize(
