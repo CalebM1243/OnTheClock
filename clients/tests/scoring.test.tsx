@@ -27,6 +27,8 @@ const player = (id: string, rank: number, position = "TE"): BoardPlayer => ({
   positionTier: 1,
   adp: 61.2,
   adpGap: null,
+  adpChange: null,
+  injury: null,
   label: null,
 });
 
