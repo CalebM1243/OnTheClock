@@ -175,6 +175,9 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "GET /rewind/sleeper/drafts",
         "GET /rewind/{platform}/{draft_id}",
         "GET /rewind/sleeper/{draft_id}/hindsight",
+        "GET /rewind/espn/drafts",
+        "GET /rewind/espn/{league_id}/{season}",
+        "GET /rewind/espn/{league_id}/{season}/hindsight",
     ),
 }
 

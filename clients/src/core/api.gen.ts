@@ -741,6 +741,20 @@ export interface EndedByHand {
   readonly ended: number;
 }
 
+export interface EspnHindsightOut {
+  readonly margin: number;
+  readonly notes: readonly string[];
+  readonly picks: readonly HindsightPickOut[];
+  readonly place: number;
+  readonly points: number;
+  readonly realPlace: number;
+  readonly realPoints: number;
+  readonly rounds: number;
+  readonly season: string;
+  readonly seat: number;
+  readonly teams: number;
+}
+
 export interface EspnLeagueKept {
   readonly drafted: boolean | null;
   readonly guillotine: boolean;
@@ -777,6 +791,23 @@ export interface EspnPracticeLeague {
   readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
+}
+
+export interface EspnRewindOut {
+  readonly fellBack: number;
+  readonly gone: number;
+  readonly notes: readonly string[];
+  readonly oddsNote: string | null;
+  readonly picks: readonly RewindPickOut[];
+  readonly rounds: number;
+  readonly scoring: string;
+  readonly season: string;
+  readonly seat: number;
+  readonly strategy: string;
+  readonly substitutions: number;
+  readonly teams: number;
+  readonly totals: Readonly<Partial<Record<string, RewindTotalsOut>>>;
+  readonly week: string | null;
 }
 
 /**
