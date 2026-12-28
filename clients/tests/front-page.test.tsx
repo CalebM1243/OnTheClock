@@ -420,3 +420,14 @@ describe("trying a draft without an account", () => {
     expect(document.querySelector('a[href="try/"]')).toBeNull();
   });
 });
+
+describe("grading a finished draft", () => {
+  it("is offered only where the server does it", () => {
+    page(probe("open"));
+    expect(screen.queryByRole("link", { name: /Grade a finished draft/ })).toBeNull();
+    cleanup();
+    page(probe("open", { gradeDraft: true }));
+    const link = screen.getByRole("link", { name: /Grade a finished draft/ });
+    expect(link.getAttribute("href")).toBe("grade/");
+  });
+});

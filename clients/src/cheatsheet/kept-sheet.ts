@@ -16,6 +16,8 @@ export interface KeptSheet {
   /** A rookie draft's one list, best first; empty otherwise. */
   readonly placed: readonly Row[];
   readonly notes: readonly string[];
+  /** An auction's money plan, a line a spot; empty otherwise. */
+  readonly money?: readonly string[];
   /** The sheet as a spreadsheet, saved from the kept page itself: no script, no signal. */
   readonly file: { readonly name: string; readonly text: string };
   /** The person's own mark on a player. */
@@ -86,9 +88,15 @@ function byPlace(sheet: KeptSheet): string {
   return `<section id="place"><h2>By place</h2><ol>${rows.join("")}</ol></section>`;
 }
 
+function money(sheet: KeptSheet): string {
+  if (sheet.money === undefined || sheet.money.length === 0) return "";
+  return `<section id="money"><h2>Your money</h2>${paragraphs(sheet.money)}</section>`;
+}
+
 function jumps(sheet: KeptSheet): string {
   const links = sheet.groups.map((g) => `<a href="#${g.position}">${g.position}</a>`);
   if (sheet.windows.length > 0) links.push('<a href="#picks">Picks</a>');
+  if ((sheet.money?.length ?? 0) > 0) links.push('<a href="#money">Money</a>');
   return `<nav aria-label="Jump to">${links.join("")}</nav>`;
 }
 
@@ -128,6 +136,7 @@ export function keptHtml(sheet: KeptSheet): string {
     picks(sheet) +
     byPlace(sheet) +
     sheet.groups.map((group) => position(group, sheet)).join("") +
+    money(sheet) +
     `<footer>${paragraphs(sheet.notes)}<p>Players in a tier are about equal. ` +
     "This sheet is kept on your phone and holds the numbers of the moment it was made.</p>" +
     '<p><a href="cheatsheet/">Back to Handcuff</a></p></footer></main></body></html>'
