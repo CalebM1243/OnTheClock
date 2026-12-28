@@ -1,7 +1,7 @@
 {
   "label": "Rookies",
   "report": "Rookies",
-  "related": ["/app/draft-class/", "/app/moves/"],
+  "related": ["/app/draft-class/", "/app/moves/", "/app/next-season/"],
   "menu": {
     "section": "Prep",
     "order": 35
