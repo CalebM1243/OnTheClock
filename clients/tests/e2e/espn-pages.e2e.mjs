@@ -21,6 +21,7 @@ import { readPages } from "../../scripts/pages.mjs";
 import { PHONE, WAIT, check, serve } from "./audit.mjs";
 import { espnLeague } from "./league-fixture.mjs";
 import { ACCOUNT, BOARD, DYNASTY, answers, scoreboard } from "./screens.mjs";
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
 const LAPTOP = { viewport: { width: 1366, height: 768 } };
@@ -61,6 +62,7 @@ const PAGES = {
     hindsight: { shows: NAMED, general: "Sleeper drafts are found here too" },
     moves: { general: "the clubs are from Sleeper's list of players" },
     new: { general: "it tells of both sites" },
+    "next-season": { general: "the early drafts are Sleeper's" },
     privacy: { general: "it names both sites" },
     rankings: { general: "the projections are Sleeper's" },
     rewind: { shows: NAMED, general: "Sleeper drafts are found here too" },
@@ -209,6 +211,25 @@ const GENERAL = {
     "/api/v1/dynasty/trade-values": DYNASTY,
     "/api/v1/rewind": ["2025"],
     "/api/v1/nfl/outlook": OUTLOOK,
+    "/api/v1/early-picks": EARLY_PICKS,
+    "/api/v1/draft-class": {
+        year: 2026,
+        years: [2026],
+        players: [
+            {
+                name: "Made Up",
+                position: "WR",
+                college: "Nowhere State",
+                height: 73,
+                weight: 200,
+                round: 1,
+                pick: 10,
+                club: "DET",
+                tests: [],
+                alike: [],
+            },
+        ],
+    },
     "/api/v1/nfl/playoffs": PLAYOFFS,
     "/api/v1/nfl/playoffs/mine": { failed: false, players: [] },
     "/api/v1/playoff-pool": POOL,
