@@ -13517,6 +13517,35 @@
     "title": "MatchupSideOut",
     "type": "object"
    },
+   "MeetingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "rivalPoints": {
+      "title": "Rivalpoints",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "points",
+     "rivalPoints"
+    ],
+    "title": "MeetingOut",
+    "type": "object"
+   },
    "MessageOut": {
     "additionalProperties": false,
     "properties": {
@@ -20748,6 +20777,28 @@
      "advisedTitle"
     ],
     "title": "RewindTotalsOut",
+    "type": "object"
+   },
+   "RivalGamesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/MeetingOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "games",
+     "seasons"
+    ],
+    "title": "RivalGamesOut",
     "type": "object"
    },
    "RivalriesOut": {
@@ -33743,6 +33794,71 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/rivalries/{team}/games": {
+   "get": {
+    "operationId": "espn_rival_games_api_v1_espn_leagues__league_id__rivalries__team__games_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Team",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "With",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rival Games",
+    "tags": [
+     "rivalries"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/rostered": {
    "get": {
     "operationId": "espn_rostered_api_v1_espn_leagues__league_id__rostered_get",
@@ -40638,6 +40754,71 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/rivalries/{team}/games": {
+   "get": {
+    "operationId": "sleeper_rival_games_api_v1_sleeper_leagues__league_id__rivalries__team__games_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Team",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "With",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Rival Games",
+    "tags": [
+     "rivalries"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/rules": {
    "get": {
     "description": "This Sleeper league's lineup, scoring, pickups, trades and season.",
@@ -43310,6 +43491,73 @@
      }
     },
     "summary": "Yahoo Rivalries",
+    "tags": [
+     "yahoo leagues"
+    ]
+   }
+  },
+  "/api/v1/yahoo/leagues/{league_id}/rivalries/{team}/games": {
+   "get": {
+    "operationId": "yahoo_rival_games_api_v1_yahoo_leagues__league_id__rivalries__team__games_get",
+    "parameters": [
+     {
+      "description": "from the league list",
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "description": "from the league list",
+       "pattern": "^\\d{10,13}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "Team",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with",
+      "required": true,
+      "schema": {
+       "maximum": 1000,
+       "minimum": 0,
+       "title": "With",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalGamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Yahoo Rival Games",
     "tags": [
      "yahoo leagues"
     ]

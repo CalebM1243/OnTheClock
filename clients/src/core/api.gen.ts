@@ -2348,6 +2348,13 @@ export interface MatchupSideOut {
   readonly teamId: string;
 }
 
+export interface MeetingOut {
+  readonly points: number;
+  readonly rivalPoints: number;
+  readonly season: number;
+  readonly week: number;
+}
+
 export interface MessageOut {
   readonly at: number;
   readonly body: string;
@@ -3604,6 +3611,11 @@ export interface RewindTotalsOut {
   readonly realTitle: number | null;
   readonly realWinRate: number | null;
   readonly weeks: number;
+}
+
+export interface RivalGamesOut {
+  readonly games: readonly MeetingOut[];
+  readonly seasons: number;
 }
 
 export interface RivalriesOut {
