@@ -172,6 +172,8 @@ export function Leagues(props: {
   readonly espn: readonly EspnCareerLeague[];
   /** Leagues too old to have been read. */
   readonly older: number;
+  /** With no record yet, the Sleeper name each league's own link opens it as. */
+  readonly linkAs: string | null;
 }): JSX.Element {
   const note = props.totals === null ? null : notCounted(props.totals, props.older);
   return (
@@ -180,7 +182,15 @@ export function Leagues(props: {
       <ul class="ocr-leagues">
         {props.leagues.map((league) => (
           <li key={league.leagueId}>
-            <strong>{league.name}</strong>
+            <strong>
+              {props.linkAs === null ? (
+                league.name
+              ) : (
+                <a href={`/app/league/#week/sleeper/${league.leagueId}/${props.linkAs}`}>
+                  {league.name}
+                </a>
+              )}
+            </strong>
             <span>
               {league.season} · {leagueLine(league)}
             </span>

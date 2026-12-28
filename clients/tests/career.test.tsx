@@ -274,3 +274,77 @@ describe("ESPN titles", () => {
     expect(both.titles?.map((t) => t.name)).toEqual(["Sunday Club", "Friday Club (ESPN)"]);
   });
 });
+
+describe("a first season", () => {
+  const nothing = totals({
+    seasons: [],
+    leagues: 0,
+    wins: 0,
+    losses: 0,
+    playoffs: 0,
+    titles: 0,
+    best: null,
+    worst: null,
+    taken: [],
+  });
+  const playing = league({ kind: "playing", title: false, season: "2026" });
+  const first = (over: Partial<Career> = {}) =>
+    career({ read: 1, total: 1, totals: nothing, leagues: [playing], ...over });
+  const noZeros = () => {
+    expect(screen.queryByText(/0 wins/)).toBeNull();
+    expect(screen.queryByText("0 of 0")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Titles" })).toBeNull();
+  };
+
+  it("says so instead of zeros, offers no card, and links to the league", async () => {
+    page(first());
+    expect(await screen.findByText(/^Your first season is still on/)).toBeTruthy();
+    noZeros();
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Sunday Club" }).getAttribute("href")).toBe(
+      "/app/league/#week/sleeper/1/made-up",
+    );
+    expect(screen.getByText("2026 · In progress")).toBeTruthy();
+  });
+
+  it("shows the numbers once one league is finished", async () => {
+    page(career({ totals: totals({ leagues: 1 }), leagues: [playing, league({ leagueId: "2" })] }));
+    expect(await screen.findByText(/1 league,/)).toBeTruthy();
+    expect(screen.queryByText(/first season/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Sunday Club" })).toBeNull();
+  });
+
+  it("says why where no league is of a counted kind, and keeps a title", async () => {
+    const apart = league({ kind: "apart" });
+    page(first({ totals: { ...nothing, apart: 1, titles: 1 }, leagues: [apart] }));
+    expect(
+      await screen.findByText(/^These leagues aren't counted here\. 1 best ball/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/first season/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Titles" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
+  });
+
+  it("doesn't call it a first season beside an older league that wasn't counted", async () => {
+    const old = league({ leagueId: "2", kind: "left_out", title: false });
+    page(first({ read: 2, total: 2, leagues: [playing, old] }));
+    expect(await screen.findByText("Your record goes here once this season ends.")).toBeTruthy();
+  });
+
+  it("shows ESPN seasons as before, with the sentence for Sleeper alone", async () => {
+    espn = [espnLeague()];
+    page(first());
+    expect(await screen.findByRole("heading", { name: /^On ESPN, against/ })).toBeTruthy();
+    expect(screen.getByText(/^Your first season is still on/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
+    noZeros();
+  });
+
+  it("says nothing of seasons while leagues are still being read", async () => {
+    page(first({ read: 0, total: 3, leagues: [], stopped: true }));
+    expect(await screen.findByText(/0 of 3 leagues read/)).toBeTruthy();
+    expect(screen.queryByText(/first season/)).toBeNull();
+    noZeros();
+  });
+});

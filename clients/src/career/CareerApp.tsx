@@ -21,7 +21,7 @@ import { espnTitles, type EspnTitle } from "./espn";
 import type { Asking, EspnLoaded } from "./load";
 import { EspnNumbers, Leagues, Numbers, Seasons, Shelf, Taken } from "./Sections";
 import { useCareer, useEspnCareer } from "./use-career";
-import { ADD_SLEEPER, headline, NO_NAME } from "./words";
+import { ADD_SLEEPER, hasTitle, headline, NO_NAME, nothingYet } from "./words";
 
 export interface CareerAppProps {
   readonly serverUrl: string;
@@ -118,41 +118,72 @@ function Told(props: ToldProps): JSX.Element {
   );
 }
 
+/** Your Sleeper record. `counted` only once a league has been counted, since a card of
+ * zeros says nothing (#2672); `nothing` says why there is none, once every league is read. */
+function sleeperRecord(career: Career): {
+  readonly totals: CareerTotals | null;
+  readonly counted: CareerTotals | null;
+  readonly nothing: string | null;
+  readonly read: boolean;
+} {
+  const totals = career.total === 0 ? null : (career.totals ?? null);
+  const counted = totals !== null && totals.leagues > 0 ? totals : null;
+  const read = career.read >= career.total;
+  const nothing =
+    totals !== null && counted === null && read
+      ? nothingYet(career.leagues ?? [], totals, career.older)
+      : null;
+  return { totals, counted, nothing, read };
+}
+
 /** The numbers, the share button and the leagues, of whichever sites there are. */
 function Mine(props: ToldProps): JSX.Element {
   const { career } = props;
   const espn = props.espn.kind === "ok" ? props.espn.leagues : [];
   const leagues = career.leagues ?? [];
-  // Sleeper's numbers, when there is a name with leagues under it.
-  const totals = career.total === 0 ? null : (career.totals ?? null);
-  const any = totals !== null || espn.length > 0;
+  const sleeper = sleeperRecord(career);
+  const { totals, counted } = sleeper;
   const titles = espnTitles(espn);
   return (
     <>
-      {totals !== null && (
-        <>
-          <p class="ocr-headline">
-            {headline({ ...totals, titles: totals.titles + titles.length })}
-          </p>
-          <Numbers totals={totals} espnTitles={titles.length} />
-        </>
-      )}
-      {props.espn.kind !== "ok" && (
-        <p role="status">
-          Your ESPN seasons didn't load.{" "}
-          <button type="button" class="ot-btn" onClick={props.onEspnRetry}>
-            Try again
-          </button>
-        </p>
-      )}
+      {counted !== null && <Headline totals={counted} espnTitles={titles.length} />}
+      {sleeper.nothing !== null && <p class="ots-card">{sleeper.nothing}</p>}
+      {props.espn.kind !== "ok" && <EspnFailed onRetry={props.onEspnRetry} />}
       {espn.length > 0 && <EspnNumbers leagues={espn} />}
-      {any && career.read >= career.total && (
-        <Share totals={totals} leagues={leagues} espn={espn} />
+      {(counted !== null || espn.length > 0) && sleeper.read && (
+        <Share totals={counted} leagues={counted === null ? [] : leagues} espn={espn} />
       )}
-      {totals !== null && <Past totals={totals} leagues={leagues} espn={titles} />}
-      {/* With ESPN alone, a shelf only where there is something on it: "None" isn't known. */}
-      {totals === null && titles.length > 0 && <Shelf leagues={[]} espn={titles} />}
-      {any && <Leagues leagues={leagues} totals={totals} espn={espn} older={career.older} />}
+      <Past totals={counted} leagues={leagues} espn={titles} />
+      {(totals !== null || espn.length > 0) && (
+        <Leagues
+          leagues={leagues}
+          totals={counted}
+          espn={espn}
+          older={career.older}
+          linkAs={counted === null ? career.name : null}
+        />
+      )}
+    </>
+  );
+}
+
+function EspnFailed({ onRetry }: { readonly onRetry: () => void }): JSX.Element {
+  return (
+    <p role="status">
+      Your ESPN seasons didn't load.{" "}
+      <button type="button" class="ot-btn" onClick={onRetry}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+function Headline(props: { readonly totals: CareerTotals; readonly espnTitles: number }) {
+  const { totals, espnTitles } = props;
+  return (
+    <>
+      <p class="ocr-headline">{headline({ ...totals, titles: totals.titles + espnTitles })}</p>
+      <Numbers totals={totals} espnTitles={espnTitles} />
     </>
   );
 }
@@ -188,12 +219,17 @@ function Share(props: {
   );
 }
 
-/** What only Sleeper can say: titles, final records and draft picks. */
+/** What only Sleeper can say: titles, final records and draft picks. With no record, a
+ * shelf only where there is something on it: "None" isn't known. */
 function Past(props: {
-  readonly totals: CareerTotals;
+  readonly totals: CareerTotals | null;
   readonly leagues: NonNullable<Career["leagues"]>;
   readonly espn: readonly EspnTitle[];
-}): JSX.Element {
+}): JSX.Element | null {
+  if (props.totals === null) {
+    const any = props.espn.length > 0 || hasTitle(props.leagues);
+    return any ? <Shelf leagues={props.leagues} espn={props.espn} /> : null;
+  }
   return (
     <>
       <Shelf leagues={props.leagues} espn={props.espn} />
