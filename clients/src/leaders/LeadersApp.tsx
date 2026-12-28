@@ -21,6 +21,7 @@ import { cardData } from "./card";
 import { LeadersView } from "./LeadersView";
 import { leaguePath, loadLeaders, type Asked, type Loaded, type Week } from "./load";
 import { heading, weekFromHash, weekHash } from "./words";
+import { Note } from "../league/Note";
 
 /** The address after the `#`, and a way to hear it change. */
 export interface Hash {
@@ -97,7 +98,7 @@ function Shown(props: {
           />
         )}
       </div>
-      {note !== null && <p role="status">{note}</p>}
+      {note !== null && <Note words={note} />}
       {leaders.soFar && (
         <p role="status">So far: games are still on. The picture can be shared once they end.</p>
       )}

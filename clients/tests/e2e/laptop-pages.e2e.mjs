@@ -64,6 +64,14 @@ try {
     const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
     check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
 
+    await page.goto(`${base}/board/`);
+    await page.locator(".otb-row").first().waitFor();
+    const [chart, order] = await Promise.all(
+        [".otb-strip", ".otb-order"].map((part) => page.locator(part).boundingBox()),
+    );
+    check(chart.height <= 100, `board: the tier chart stays low (${chart.height} px)`);
+    check(order.y < chart.y + chart.height, "board: the order choice stands beside the chart");
+
     await page.goto(`${base}/draft-order/`);
     const [teams, how] = await Promise.all(
         ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),

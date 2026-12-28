@@ -86,7 +86,8 @@ describe("hosting a draft", () => {
     press("Undo");
     for (let at = 88; at < picks; at += 1) draftPlayer(at);
     expect(screen.getByText("The draft is done.")).toBeTruthy();
-    // Change the first pick.
+    // Change the first pick, on the board again.
+    press("Board");
     press(/^1\.01 M\. Up000x.*Team 1$/);
     const change = within(screen.getByRole("region", { name: "Change a pick" }));
     const box = change.getByRole("searchbox", { name: "Player" });
@@ -98,6 +99,7 @@ describe("hosting a draft", () => {
     expect(kept.picks["90"]?.player.name).toBe("Made Up089x");
     first.unmount();
     open(storage, offline);
+    press("Board");
     expect(screen.getByRole("button", { name: /^1\.01 M\. Up199x.*Team 1$/ })).toBeTruthy();
     expect(screen.getByText("The draft is done.")).toBeTruthy();
   }, 30_000);

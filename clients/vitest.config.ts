@@ -11,6 +11,10 @@ const DRAWN_BY_VITE = [
 ];
 /** ESLint finds its parser from the file's own address, which fails there too. */
 const RUNS_ESLINT = "tests/function-size.test.ts";
+/** Draws every picture the app ships, a pixel at a time. In a shared test window each look
+ * at a global costs many times more: 28 s for the file against 7 s here, and one test of it
+ * ran past its ten seconds on a busy machine (12-28). */
+const DRAWS_PICTURES = "tests/app-head.test.ts";
 
 export default defineConfig({
   plugins: [preact()],
@@ -28,14 +32,18 @@ export default defineConfig({
           pool: "vmForks",
           vmMemoryLimit: "1GB",
           include: ["tests/**/*.test.{ts,tsx}"],
-          exclude: [...defaultExclude, ...DRAWN_BY_VITE, RUNS_ESLINT],
+          exclude: [...defaultExclude, ...DRAWN_BY_VITE, RUNS_ESLINT, DRAWS_PICTURES],
           // Loaded anew for each file: kept, it holds on to the first file's window.
           server: { deps: { inline: [/@testing-library/] } },
         },
       },
       {
         extends: true,
-        test: { name: "own", pool: "forks", include: [...DRAWN_BY_VITE, RUNS_ESLINT] },
+        test: {
+          name: "own",
+          pool: "forks",
+          include: [...DRAWN_BY_VITE, RUNS_ESLINT, DRAWS_PICTURES],
+        },
       },
     ],
     setupFiles: ["tests/setup.ts"],
@@ -44,9 +52,14 @@ export default defineConfig({
     hookTimeout: 10_000,
     teardownTimeout: 5_000,
     restoreMocks: true,
+    // On GitHub a passing run lists no file: the log stays short, and a failure is not
+    // buried. What a test writes (a warning from Preact) is still shown.
+    reporters: process.env.CI ? ["dot", "github-actions"] : ["default"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
+      // The table has a row for nearly every file, so on GitHub only the four totals.
+      reporter: [process.env.CI ? "text-summary" : "text", "html", "clover", "json"],
       // Glue that only runs inside a browser extension or the demo page; their
       // logic lives in the files next to them, which are covered.
       exclude: [

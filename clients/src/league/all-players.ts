@@ -199,9 +199,10 @@ export const cheerFor = (rows: readonly PlayerRow[]): readonly PlayerRow[] =>
 export const bothWays = (rows: readonly PlayerRow[]): readonly PlayerRow[] =>
   rows.filter((row) => row.starts.length > 0 && row.against.length > 0);
 
-/** "Starts in 2, bench in 1". */
-export function heldText(row: PlayerRow): string {
+/** "Starts in 2, bench in 1"; with one league there is nothing to count. */
+export function heldText(row: PlayerRow, oneLeague = false): string {
   const starts = row.starts.length;
+  if (oneLeague) return starts === 0 ? "On your bench" : "Starting";
   const bench = row.bench.length;
   if (starts === 0) return `Bench in ${bench}`;
   return bench === 0 ? `Starts in ${starts}` : `Starts in ${starts}, bench in ${bench}`;
