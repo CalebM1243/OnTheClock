@@ -1,4 +1,4 @@
-// The League pages under More come as one extra script (issue #1072): each one opens from
+// Each League page under More comes as a script of its own, fetched when opened: each opens from
 // the list and again after a reload, with its styles, and a script that doesn't arrive is
 // recovered from.
 //
@@ -24,7 +24,7 @@ const PAGES = [
     "Managers",
     "Draft vs reality",
 ];
-const SCRIPT = /\/assets\/more-pages-[\w-]+\.js$/;
+const SCRIPT = /\/assets\/LuckTab-[\w-]+\.js$/;
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });

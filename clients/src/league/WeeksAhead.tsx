@@ -22,7 +22,6 @@ import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 import { loadWeeksAhead, type LoadedWeeks } from "./weeks-ahead-load";
 import { openTags, weeksSentence } from "./weeks-ahead-words";
-import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 
 export const BYES_UNKNOWN = "Byes aren't known right now, so none are shown.";
 export const USUAL_GAME =
@@ -206,5 +205,4 @@ function WeeksPanel(props: TabProps): JSX.Element {
 export const weeksTab: LeagueTab = {
   ...MORE.weeks,
   panel: (props) => <WeeksPanel {...props} />,
-  css: WEEKS_AHEAD_CSS,
 };
