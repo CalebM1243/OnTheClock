@@ -83,6 +83,7 @@ const WORDS = {
     "See how your draft would have gone with Handcuff.",
   ],
   picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
+  "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],

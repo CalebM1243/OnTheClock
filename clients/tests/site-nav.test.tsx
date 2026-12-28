@@ -55,6 +55,7 @@ describe("SiteNav", () => {
           "trending",
           "corrections",
           "career",
+          "playoff-pool",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {

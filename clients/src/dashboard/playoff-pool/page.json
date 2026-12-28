@@ -1,0 +1,21 @@
+{
+  "label": "Playoff pool",
+  "report": "Playoff pool",
+  "menu": {
+    "section": null,
+    "order": 125
+  },
+  "footer": {
+    "order": 22
+  },
+  "search": {
+    "order": 125,
+    "icon": "trending-up",
+    "words": "playoffs pool january"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Who will score most over the whole NFL playoffs, for your playoff pool."
+}
