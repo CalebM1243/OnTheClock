@@ -418,14 +418,20 @@ export function benchRows(both: MatchupOut): readonly Row[] {
 
 type Heads = readonly [string, string];
 
-/** The columns' names: "Your" and "Their" in my own game, else the teams'. */
+/** The columns' names: "Your" and "Their" in my own game. In another, each team's name alone,
+ * which is all a narrow column has room for; a lineup nobody set says it is the best one. */
 export function headsOf(both: MatchupOut, rival: boolean): { starters: Heads; bench: Heads } {
-  const [mine, theirs] = rival
-    ? [`${both.mine.name}'s`, `${both.theirs.name}'s`]
-    : ["Your", "Their"];
+  if (!rival) {
+    return {
+      starters: [`Your ${kind(both.mine)} lineup`, `Their ${kind(both.theirs)} lineup`],
+      bench: ["Your bench", "Their bench"],
+    };
+  }
+  const named = (side: MatchupSideOut): string =>
+    side.shown === "set" ? side.name : `${side.name} (best)`;
   return {
-    starters: [`${mine} ${kind(both.mine)} lineup`, `${theirs} ${kind(both.theirs)} lineup`],
-    bench: [`${mine} bench`, `${theirs} bench`],
+    starters: [named(both.mine), named(both.theirs)],
+    bench: [both.mine.name, both.theirs.name],
   };
 }
 

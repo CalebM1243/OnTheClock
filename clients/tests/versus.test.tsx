@@ -536,12 +536,12 @@ describe("stepping through every game of the league (#2005)", () => {
     press("Previous game"); // already at the first
     expect(at()).toBe("1 of 3");
     press("Next game");
-    await shows("Third's best lineup");
+    await shows("Third (best)");
     expect(at()).toBe("2 of 3");
     press("Next game");
-    await shows("Fifth's");
+    await shows("Fifth (best)");
     press("Previous game");
-    await shows("Third's");
+    await shows("Third (best)");
     press("Back to your game");
     await shows("Your set lineup");
     expect(matchups(asked)).toEqual(["", "?team=3", "?team=5"]);
@@ -558,11 +558,11 @@ describe("stepping through every game of the league (#2005)", () => {
     await see();
     expect(document.body.textContent).toContain("Your set lineup isn't your best one.");
     press("Next game");
-    await shows("Third's");
+    await shows("Third (best)");
     const root = document.querySelector(".otvs-page")?.cloneNode(true) as HTMLElement;
     root.querySelectorAll("style").forEach((style) => style.remove());
     const page = root.textContent ?? "";
-    expect(heads()).toEqual(["Third's best lineup", "Slot", "Fourth's set lineup"]);
+    expect(heads()).toEqual(["Third (best)", "Slot", "Fourth"]);
     expect(page.replace("Back to your game", "")).not.toMatch(/\b(you|your|their lineup)\b/i);
     expect(page).toContain("Third's set lineup isn't known here, so this is their best one.");
     expect(document.querySelector(".otvs-page .otl-seeboth, .otvs-link")).toBeNull();
@@ -575,7 +575,7 @@ describe("stepping through every game of the league (#2005)", () => {
   it("opens any game from its score, and returns the focus to that score", async () => {
     await open({ lineup: tab, games, at: "week" });
     fireEvent.click(await screen.findByRole("button", { name: "See lineups: Fifth and Sixth" }));
-    await shows("Fifth's");
+    await shows("Fifth (best)");
     expect(document.querySelector(".otvs-at")?.textContent).toBe("3 of 3");
     history.back();
     await waitFor(() => expect(screen.queryByRole("table", { name: "Starters" })).toBeNull());
@@ -589,7 +589,7 @@ describe("stepping through every game of the league (#2005)", () => {
       at: "week",
     });
     fireEvent.click(await screen.findByRole("button", { name: "See lineups: Third and Fourth" }));
-    await shows("Third's");
+    await shows("Third (best)");
     expect(document.querySelector(".otvs-at")?.textContent).toBe("1 of 2");
     expect(screen.queryByRole("button", { name: "Back to your game" })).toBeNull();
   });
