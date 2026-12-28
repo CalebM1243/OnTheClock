@@ -2,6 +2,7 @@
  * window, where a tap changes a pick; on the TV they are only read. */
 import type { JSX } from "preact";
 
+import { ClubMark } from "./ClubMark";
 import { shortName } from "./exports";
 import { type Draft, onClock, pickAt, pickLabel, type Setup, teamName } from "./model";
 
@@ -39,7 +40,8 @@ function Cell(props: {
 }): JSX.Element {
   const { draft, onPick } = props;
   const pickNo = pickAt(draft.setup, props.round, props.column);
-  const position = draft.picks[pickNo]?.player.position.toLowerCase();
+  const player = draft.picks[pickNo]?.player;
+  const position = player?.position.toLowerCase();
   return (
     <td data-pos={position} data-now={pickNo === props.now ? "" : undefined}>
       {onPick === undefined ? (
@@ -56,6 +58,7 @@ function Cell(props: {
           </span>
         </button>
       )}
+      {player !== undefined && <ClubMark key={player.id} team={player.team} />}
     </td>
   );
 }
