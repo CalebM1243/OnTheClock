@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { noteShared, type ShareHow } from "../core/reports";
 import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { showDialog, useOverPage, useSlide } from "../site/over-page";
-import { HEIGHT, loadFonts, WIDTH, type Card } from "./canvas";
+import { fitScale, HEIGHT, loadFonts, WIDTH, type Card } from "./canvas";
 import { canShareFile, downloadFile, shareFile } from "./hand-over";
 import { SHARE_STYLES } from "./styles";
 
@@ -26,10 +26,13 @@ interface Picture {
 async function picture(card: Card): Promise<Picture> {
   await loadFonts();
   const canvas = document.createElement("canvas");
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  const [width, height] = card.size ?? [WIDTH, HEIGHT];
+  const scale = fitScale(width, height);
+  canvas.width = Math.floor(width * scale);
+  canvas.height = Math.floor(height * scale);
   const context = canvas.getContext("2d");
   if (context === null) throw new Error("no canvas");
+  if (scale < 1) context.scale(scale, scale);
   card.draw(context);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   if (blob === null) throw new Error("no picture");
@@ -177,7 +180,11 @@ export function ShareSheet(props: {
       {props.card === null ? (
         <p role="status">{props.nothing}</p>
       ) : made ? (
-        <img src={made.url} alt={made.card.alt} />
+        <img
+          src={made.url}
+          alt={made.card.alt}
+          style={made.card.size && { aspectRatio: made.card.size.join(" / ") }}
+        />
       ) : (
         <div class="ots-cardshare-wait" role="status">
           {made === false ? "This browser couldn't make the picture." : "Drawing your card…"}
