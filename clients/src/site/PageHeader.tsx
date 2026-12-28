@@ -128,6 +128,7 @@ export function PageHeader(props: {
   const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
   const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
   const help = helpOf(props.page, props.help);
+  const extra = props.class === undefined ? "" : ` ${props.class}`;
   return (
     <>
       <TopLine page={props.page} extra={extra} />
