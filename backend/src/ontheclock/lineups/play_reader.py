@@ -109,8 +109,9 @@ def _packed_chunks(response: httpx.Response) -> Iterator[bytes]:
     return response.iter_bytes(CHUNK)
 
 
-Build = Callable[[Iterator[Play], Mapping[str, str]], dict[str, Any]]
-"""Turns the season's plays and ids into what is kept; it has a ``"through"`` week."""
+Build = Callable[[Iterator[Play], list[dict[str, str]]], dict[str, Any]]
+"""Turns the season's plays and roster rows into what is kept; it has a ``"through"``
+week."""
 
 
 def download(
@@ -127,8 +128,8 @@ def download(
             return None
         roster = client.get(ROSTER_URL.format(season=season))
         roster.raise_for_status()
-        ids = sleeper_ids(csv.DictReader(roster.text.splitlines()))
-        kept = build(plays_of(chunks, columns), ids)
+        listed = list(csv.DictReader(roster.text.splitlines()))
+        kept = build(plays_of(chunks, columns), listed)
     return {**kept, "season": season, "etag": tag}
 
 

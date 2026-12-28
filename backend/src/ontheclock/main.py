@@ -84,6 +84,7 @@ from ontheclock.api import (
     near_goal,
     nfl_games,
     nfl_roles,
+    offenses,
     player,
     player_list,
     playoff_odds,
@@ -290,7 +291,7 @@ async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
     count the night's plays for the page on chances near the goal line."""
     task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
     try:
-        async with near_goal.counting_nightly(app):
+        async with near_goal.counting_nightly(app), offenses.counting_nightly(app):
             yield
     finally:
         task.cancel()
@@ -597,6 +598,7 @@ def create_app(
         lineup.router,
         nfl_games.router,
         near_goal.router,
+        offenses.router,
         nfl_roles.router,
         alerts.router,
         board.router,

@@ -12,7 +12,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from ontheclock.lineups.play_reader import Play, club, download
+from ontheclock.lineups.play_reader import Play, club, download, sleeper_ids
 
 ZONES = (20, 10, 5)
 COLUMNS = (
@@ -88,7 +88,7 @@ def count(plays: Iterator[Play], ids: Mapping[str, str]) -> dict[str, Any]:
 
 
 def fetch(season: int, seen: str | None) -> dict[str, Any] | None:
-    return download(season, COLUMNS, count, seen)
+    return download(season, COLUMNS, lambda plays, roster: count(plays, sleeper_ids(roster)), seen)
 
 
 @dataclass(frozen=True)
