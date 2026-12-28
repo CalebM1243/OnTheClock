@@ -105,8 +105,10 @@ export function Taken({
 export function Leagues(props: {
   readonly leagues: readonly CareerLeague[];
   readonly totals: CareerTotals;
+  /** Leagues too old to have been read. */
+  readonly older: number;
 }): JSX.Element {
-  const note = notCounted(props.totals);
+  const note = notCounted(props.totals, props.older);
   return (
     <section class="ots-card ocr-card" aria-labelledby="ocr-leagues">
       <h2 id="ocr-leagues">All leagues</h2>
