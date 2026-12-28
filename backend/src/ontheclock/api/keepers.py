@@ -34,12 +34,17 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.projections import listed_places
+from ontheclock.api.league_names import team_names_of_league
+from ontheclock.api.powerrank import get_store_of
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.transactions import EspnLeagueId, get_card_store_of
 from ontheclock.api.turns import TooManyWaiting, Turns
-from ontheclock.api.waivers import _caller_key, league_place
+from ontheclock.api.waivers import _caller_key, get_espn_news, get_espn_store_of, league_place
 from ontheclock.domain.enums import DraftType, RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.recommend.keeper_league import (
+    OMITTED,
     LeagueFormat,
     NotYourLeagueError,
     ReadCandidate,
@@ -60,6 +65,7 @@ from ontheclock.recommend.keepers import (
     plan_auction,
     plan_snake,
 )
+from ontheclock.recommend.keepers_espn import NoRulesError, espn_everyone
 from ontheclock.recommend.keepers_everyone import (
     Ask,
     DynastyLeagueError,
@@ -83,6 +89,7 @@ from ontheclock.sessions.advice import (
 from ontheclock.sessions.sheet import SHEET_SLOTS, check_slots, quarterbacks_of
 from ontheclock.valuation.findings import Finding
 from ontheclock.valuation.value import Baseline
+from ontheclock.waivers.espn import EspnWaiverSnapshot
 
 router = APIRouter(
     prefix="/api/v1",
@@ -507,6 +514,8 @@ class EveryoneOut(DomainModel):
     rounds_earlier: int
     teams: list[TeamGuess]
     back: list[BackPlayer]
+    unmatched: int = Field(default=0, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """ESPN: rostered players we couldn't match, left out (left out when none)."""
 
 
 class _Guesses:
@@ -689,6 +698,18 @@ async def everyone_keeps(
             read = await read_everyone(client, league_id, user, rounds_earlier)
     except DynastyLeagueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await _everyone(request, advice, read, league_id, max_keepers, rounds_earlier)
+
+
+async def _everyone(
+    request: Request,
+    advice: AdviceService,
+    read: EveryoneRead,
+    key: str,
+    max_keepers: int | None,
+    rounds_earlier: int,
+) -> EveryoneOut:
+    """``key``: names the league, so one of its askers works it out at a time."""
     most = max_keepers or read.format.max_keepers
     out = EveryoneOut(
         league_name=read.name,
@@ -704,6 +725,66 @@ async def everyone_keeps(
         return out
     inputs = await _inputs(advice)
     table = _Table(read, inputs, most or MAX_KEEPERS)
-    async with _guesses(request).lock(league_id):
+    async with _guesses(request).lock(key):
         teams = [await _team_guess(request, table, team) for team in read.teams]
     return out.model_copy(update={"teams": teams, "back": _back(table, teams)})
+
+
+NO_ESPN_READ = "No ESPN read of this league yet: open it on ESPN with the extension."
+NO_ESPN_DRAFT = "No past draft read yet: open the league's history on ESPN with the extension."
+NOT_KEEPER = "This league keeps no players, as ESPN tells it."
+NO_RULES = "ESPN didn't send this league's scoring. Update the extension and open the league."
+
+
+@router.get(
+    "/keepers/espn/{league_id}/everyone",
+    response_model=EveryoneOut,
+    dependencies=[restored(Kind.HISTORY, Kind.WAIVERS), Depends(league_place)],
+)
+async def espn_everyone_keeps(
+    request: Request,
+    league_id: EspnLeagueId,
+    advice: Annotated[AdviceService, Depends(get_advice)],
+    rounds_earlier: Annotated[int, Query(alias="roundsEarlier", ge=0, le=5)] = 0,
+    max_keepers: Annotated[int | None, Query(alias="maxKeepers", ge=1, le=MAX_KEEPERS)] = None,
+) -> EveryoneOut:
+    """The same for an ESPN keeper league, from what the extension sent: the rosters of its
+    last read and the costs from the last finished draft. Nothing is kept."""
+    caller = _caller_key(request)
+    kept = get_espn_store_of(request.app).get(caller, league_id)
+    sent = b"" if kept is None else kept.sent()
+    if not sent:
+        raise HTTPException(status_code=404, detail=NO_ESPN_READ)
+    card = get_card_store_of(request.app).get(caller, league_id)
+    draft = None if card is None else card.picks
+    if draft is None:
+        raise HTTPException(status_code=404, detail=NO_ESPN_DRAFT)
+    snapshot = EspnWaiverSnapshot.model_validate_json(sent)
+    shape = kept.shape if kept is not None else None
+    keepers = None if shape is None else shape.keepers
+    if keepers is None:
+        history = get_store_of(request.app).get(caller, league_id)
+        keepers = None if history is None else history.keepers
+    if keepers == 0:
+        raise HTTPException(status_code=422, detail=NOT_KEEPER)
+    news = get_espn_news(request.app)
+    index = None if news is None else await news.player_index()
+    if index is None:
+        raise HTTPException(status_code=503, detail="Player names couldn't be read. Try again.")
+    try:
+        found = espn_everyone(
+            snapshot,
+            draft,
+            index,
+            team_names_of_league(request.app, caller, league_id),
+            keepers=keepers,
+            drafted=None if shape is None else shape.drafted,
+            name=None if shape is None else shape.name,
+            rounds_earlier=rounds_earlier,
+        )
+    except NoRulesError as exc:
+        raise HTTPException(status_code=422, detail=NO_RULES) from exc
+    out = await _everyone(
+        request, advice, found.read, f"espn:{caller}:{league_id}", max_keepers, rounds_earlier
+    )
+    return out.model_copy(update={"unmatched": found.unmatched})

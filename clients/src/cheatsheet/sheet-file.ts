@@ -14,6 +14,8 @@ export interface SheetFile {
   readonly standsIn: boolean;
   readonly auction: boolean;
   readonly tags: ReadonlyMap<string, PlayerTag>;
+  /** The ids of "My list", in its order (#2538). */
+  readonly listOrder?: readonly string[];
 }
 
 /** Excel reads a file as UTF-8 only when it starts with this mark. */
@@ -68,6 +70,9 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
     ["Your tag", tag],
     ["Your note", note],
   ];
+  const places = new Map((file.listOrder ?? []).map((id, i) => [id, i + 1]));
+  const listColumn: readonly Column[] =
+    places.size === 0 ? [] : [["My list", (row) => places.get(row.id) ?? ""]];
   return [
     ["Rank", (_, rank) => rank],
     ["Player", (row) => row.name],
@@ -80,6 +85,7 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
     ...(file.auction ? prices : []),
     // Only for someone who has marked or written something.
     ...(rows.some((row) => tag(row) !== "" || note(row) !== "") ? mine : []),
+    ...listColumn,
   ];
 }
 
