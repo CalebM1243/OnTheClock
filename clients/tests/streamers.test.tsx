@@ -122,6 +122,7 @@ describe("the page", () => {
     app(() => json(200, ANSWER));
     await screen.findByRole("table");
     expect(names()).toEqual(["KC defense", "BUF defense", "NYJ defense"]);
+    expect(document.querySelectorAll("tbody th .ont-logo")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Week 12" }));
     expect(names()[0]).toBe("BUF defense");
     fireEvent.click(screen.getByRole("button", { name: "Best two weeks together" }));

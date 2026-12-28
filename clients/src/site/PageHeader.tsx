@@ -106,6 +106,9 @@ const HELP_OF: Partial<Record<SitePage, string>> = {
   trending: "trending",
   corrections: "corrections",
   career: "career",
+  "playoff-pool": "playoff-pool",
+  "nfl-playoffs": "nfl-playoffs",
+  standings: "standings",
 };
 
 function helpOf(page: SitePage | null, given?: string): string | undefined {
