@@ -16,6 +16,8 @@ export interface KeptSheet {
   /** A rookie draft's one list, best first; empty otherwise. */
   readonly placed: readonly Row[];
   readonly notes: readonly string[];
+  /** The sheet as a spreadsheet, saved from the kept page itself: no script, no signal. */
+  readonly file: { readonly name: string; readonly text: string };
   /** The person's own mark on a player. */
   readonly markOf: (row: Row) => "target" | "avoid" | undefined;
 }
@@ -105,6 +107,7 @@ li { padding: 3px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhe
 small { color: var(--muted); }
 em { font-style: normal; font-weight: 700; }
 a { color: inherit; }
+.save { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; position: sticky; top: 0; padding: 4px 0; background: var(--bg); }
 nav a { flex: 1 0 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; font-weight: 700; text-decoration: none; }
 section { scroll-margin-top: 56px; }
@@ -119,6 +122,8 @@ export function keptHtml(sheet: KeptSheet): string {
     `<title>Cheat sheet · Handcuff</title><style>${STYLE}</style></head><body><main>` +
     `<h1>${escaped(sheet.title)}</h1><p><strong>Made ${escaped(sheet.made)}</strong></p>` +
     paragraphs(sheet.facts) +
+    `<p><a class="save" download="${escaped(sheet.file.name)}" ` +
+    `href="data:text/csv;charset=utf-8,${encodeURIComponent(sheet.file.text)}">Save as a spreadsheet</a></p>` +
     jumps(sheet) +
     picks(sheet) +
     byPlace(sheet) +

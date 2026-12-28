@@ -49,6 +49,9 @@ export const STORY_CSS = `${LEAD_CSS}
 .otw-copy .otl-refresh { min-height: 44px; }
 .otw-copy .ots-cardshare-open { margin: 0; }
 .otw-copy { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; }
+.otl-game .otw-open { align-self: flex-start; min-height: 44px; }
+/* Paper keeps the recap as it was: no lineups, opened or not. */
+@media print { .otl-game :is(.otw-open, .otw-past) { display: none; } }
 .otw-chat { white-space: pre-wrap; background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: var(--ot-space-3) 0; overflow-wrap: anywhere; }
 /* Next week's games are two names each: beside each other where there is one column. */
 @media (max-width: 899.98px) {
