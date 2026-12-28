@@ -38,6 +38,7 @@ import { LuckPanel } from "./Luck";
 import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
+import { WhatIfPage } from "./WhatIfPage";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -101,8 +102,13 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
-    if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
-    return <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />;
+    const trades =
+      whatif === null ? (
+        <NoWhatIf card={card} platform={platform} />
+      ) : (
+        <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
+      );
+    return <WhatIfPage card={card} trades={trades} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
   return <CardView card={card} lately={lately(props, card)} />;
@@ -132,7 +138,8 @@ function Race(props: {
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
-  if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
+  if (props.as === "regret")
+    return <RegretPanel regret={card.regret} label={label} mine={card.mine} />;
   if (props.as === "luck")
     return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
   const standings = {

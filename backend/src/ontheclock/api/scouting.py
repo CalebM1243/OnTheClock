@@ -12,11 +12,12 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
-from pydantic import Field
+from pydantic import Field, ValidationError, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -91,6 +92,28 @@ class EspnScoutingSnapshot(ExtensionModel):
     seasons: list[EspnPastSeason] = Field(default_factory=list, max_length=MAX_PAST_SEASONS)
     drafted: bool | None = None
     """ESPN's ``draftDetail.drafted`` of the league page; ``None`` from older extensions."""
+    unread: list[str] = Field(default_factory=list)
+    """A line for each past season that couldn't be read; never taken from the request."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _leave_out_unread_seasons(cls, data: Any) -> Any:
+        """One past season that can't be read loses that season, not all of them."""
+        if not isinstance(data, dict):
+            return data
+        seasons = data.get("seasons")
+        if not isinstance(seasons, list) or len(seasons) > MAX_PAST_SEASONS:
+            return {**data, "unread": []}
+        kept: list[EspnPastSeason] = []
+        unread: list[str] = []
+        for season in seasons:
+            try:
+                kept.append(EspnPastSeason.model_validate(season))
+            except ValidationError:
+                year = season.get("season") if isinstance(season, dict) else None
+                named = isinstance(year, str) and re.fullmatch(r"\d{4}", year)
+                unread.append(f"{year if named else 'A past season'}: couldn't be read")
+        return {**data, "seasons": kept, "unread": unread}
 
 
 RAN_OUT = (
@@ -141,7 +164,7 @@ async def espn_scouting_from_snapshot(
         Leaguemate(str(team.id), team.owner_key, team.name, None)
         for team in sorted(snapshot.teams, key=lambda t: t.id)
     ]
-    report = await service.espn(mates, drafts, notes)
+    report = await service.espn(mates, drafts, (*notes, *snapshot.unread))
     # The draft to come: this season's until it is held.
     coming = snapshot.season if snapshot.drafted is False else snapshot.season + 1
     styles = await service.espn_styles(mates, drafts, str(coming))

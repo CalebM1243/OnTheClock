@@ -78,6 +78,8 @@ class PracticeSettings(DomainModel):
     team: str | None = Field(default=None, max_length=40)
     """With ``sleeper_league``: which team is the person's (a roster id from the
     league's team list)."""
+    without_kept: bool = False
+    """With ``sleeper_league``: leave the league's kept players in the draft."""
     espn_league: str | None = Field(default=None, pattern=r"^\d{1,12}$")
     """An ESPN league the person's extension sent from a league page (see
     :mod:`ontheclock.practice.espn`): its settings and teams replace the ones above."""
