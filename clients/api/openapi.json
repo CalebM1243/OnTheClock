@@ -1669,6 +1669,12 @@
       "title": "Positiontier",
       "type": "integer"
      },
+     "rookie": {
+      "default": false,
+      "title": "Rookie",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "team": {
       "anyOf": [
        {
@@ -6079,6 +6085,13 @@
       "title": "Grade",
       "type": "string"
      },
+     "lineup": {
+      "items": {
+       "$ref": "#/components/schemas/SlotStrength"
+      },
+      "title": "Lineup",
+      "type": "array"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -6094,8 +6107,23 @@
       "title": "Players",
       "type": "array"
      },
+     "playoffs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playoffs"
+     },
      "points": {
       "title": "Points",
+      "type": "number"
+     },
+     "winRate": {
+      "title": "Winrate",
       "type": "number"
      }
     },
@@ -6104,6 +6132,9 @@
      "name",
      "grade",
      "points",
+     "winRate",
+     "playoffs",
+     "lineup",
      "players"
     ],
     "title": "GradeTeam",
