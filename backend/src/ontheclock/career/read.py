@@ -52,7 +52,7 @@ async def listed(
         lists[season] = [
             {key: league.get(key) for key in ("league_id", "season", "name", "status", "settings")}
             for league in _rows(found)
-            if str(league.get("league_id", "")).isdigit()
+            if str(league.get("league_id", "")).isdecimal()
         ]
         if season == current:
             held["listedAt"] = now.isoformat()
@@ -69,7 +69,7 @@ async def _one(
     bracket = await _get(client, f"/league/{league_id}/winners_bracket")
     picks: list[Any] = []
     for draft in _rows(await _get(client, f"/league/{league_id}/drafts")):
-        if str(draft.get("draft_id", "")).isdigit():
+        if str(draft.get("draft_id", "")).isdecimal():
             picks += _rows(await _get(client, f"/draft/{draft['draft_id']}/picks"))
     return record_of(league, rosters, bracket, picks, user_id, current)
 
