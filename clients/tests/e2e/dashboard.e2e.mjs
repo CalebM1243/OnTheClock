@@ -348,6 +348,13 @@ async function main() {
         // after the 15 s of silence, and says it again as "now" once it is back. The
         // clock is shown from the board, before the advice has arrived: wait for the
         // advice too, or there is nothing on the card to age.
+        // And for the last board's advice: "Best pick now" is already up for the board before
+        // it, and with the last board in but not its advice the card says "Your pick", which
+        // is what a slow WebKit was cut off in the middle of (12-28).
+        await page
+            .getByText(/Round 2, pick 1/)
+            .first()
+            .waitFor();
         await page.getByLabel("Best pick now").waitFor();
         // WebKit's offline does not hold back a live connection, and the panel tries again
         // within a second: refused here too, or a slow runner looks once it is back.
