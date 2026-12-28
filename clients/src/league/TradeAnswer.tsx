@@ -92,7 +92,7 @@ export function Result(props: {
           week's bye is known.
         </p>
       )}
-      <Trust analysis={analysis} judged={judged} />
+      <Trust analysis={analysis} judged={judged} espn={props.go.platform === "espn"} />
     </section>
   );
 }
@@ -137,6 +137,7 @@ function Next(props: {
 function Trust(props: {
   readonly analysis: TradeAnalysisOut;
   readonly judged: boolean;
+  readonly espn: boolean;
 }): JSX.Element {
   const { analysis, judged } = props;
   return (
@@ -155,6 +156,7 @@ function Trust(props: {
           How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
           that weren't used to choose it, this number named the side that gained more 60% of the
           time. It's far from a sure call: injuries and the managers' later moves change a lot.
+          {props.espn ? " Not tested on ESPN leagues." : ""}
         </p>
       )}
     </More>

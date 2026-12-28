@@ -78,7 +78,7 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   const { power } = loaded;
   return (
     <>
-      <PowerView power={power} />
+      <PowerView power={power} platform={platform} />
       <StrengthsCard
         loaded={strengths.loaded}
         names={power.teams}
@@ -213,7 +213,7 @@ export function PlaceChart(props: {
   );
 }
 
-function PowerView(props: { readonly power: Power }): JSX.Element {
+function PowerView(props: { readonly power: Power; readonly platform: Platform }): JSX.Element {
   const { power } = props;
   const teams = power.teams.length;
   const said = callouts(power.teams);
@@ -253,7 +253,9 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
           how many of the other teams each team would have beaten each week, with recent weeks
           counting more (a week's weight halves every 6 weeks). Ties go to points per game. On 40
           real Sleeper seasons this predicted the rest of the regular season better than the
-          win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points a game.
+          win-loss record did.
+          {props.platform === "espn" ? " Not tested on ESPN leagues." : ""} League average:{" "}
+          {power.leagueAveragePoints.toFixed(1)} points a game.
           {power.includesPlayoffs ? " Includes playoff weeks." : ""}
         </p>
       </More>
