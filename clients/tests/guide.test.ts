@@ -118,6 +118,8 @@ describe("the user guide", () => {
  * the source file that draws it. Rename a button and this fails until the guide follows. */
 const SCREEN_WORDS: ReadonlyArray<readonly [string, string]> = [
   ["See both lineups", "src/league/MatchupCard.tsx"],
+  ["Players you follow", "src/league/Followed.tsx"],
+  ["Lately", "src/league/Lately.tsx"],
   ["Find a trade", "src/league/TradeSend.tsx"],
   ["Sign out everywhere else", "src/account/AccountApp.tsx"],
   ["Turn on alerts", "src/league/PhoneAlerts.tsx"],
