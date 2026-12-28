@@ -46,6 +46,8 @@ import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan"
 import { KeepSheet } from "./KeepSheet";
 import { SaveSheet } from "./SaveSheet";
 import { MyListBlock, MyListSwitch, useMyList, type MyListState } from "./MyListBlock";
+import { PlayerOpener } from "../player/Tap";
+import { SheetName } from "./SheetName";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
 import { roundPick } from "../core/round-pick";
@@ -567,7 +569,7 @@ function PlayerName(props: {
   return (
     <span class="cs-player">
       <Mark kind={markOf(props.tags, row)} />
-      {row.name}
+      <SheetName {...row} />
       {row.team !== null && <small> {row.team}</small>}
       {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
@@ -631,7 +633,7 @@ function Names(props: {
         <Fragment key={r.id}>
           {i > 0 && ", "}
           <Mark kind={markOf(props.tags, r)} />
-          {r.name}
+          <SheetName {...r} />
         </Fragment>
       ))}
     </>
@@ -975,7 +977,12 @@ function MarksNote(props: {
       {out.length > 0 && (
         <p class="cs-hurt">
           Your targets who are out:{" "}
-          {out.map((r) => `${r.name} (${(r.injury ?? "").trim()})`).join(", ")}
+          {out.map((r, i) => (
+            <Fragment key={r.id}>
+              {i > 0 && ", "}
+              <SheetName {...r} /> ({(r.injury ?? "").trim()})
+            </Fragment>
+          ))}
         </p>
       )}
       {missing > 0 && (
@@ -1155,53 +1162,55 @@ export function Sheet(props: {
     return keptPage(props.made, parts, tags, props.dynasty === true, at, file(), money, mine);
   };
   return (
-    <article class="cs-sheet" aria-label="Draft cheat sheet">
-      <SheetHead
-        made={props.made}
-        dynasty={props.dynasty === true}
-        onBack={props.onBack}
-        onPrint={props.onPrint}
-        onSpot={props.onSpot}
-        mine={mine}
-        keep={keep}
-        file={file}
-      />
-      <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
-      <MyListBlock mine={mine} auction={auction !== null} />
-      <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
-      {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
-      <div class="cs-grid">
-        {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
-        {groups.map((g) => (
-          <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
+    <PlayerOpener platform="sleeper">
+      <article class="cs-sheet" aria-label="Draft cheat sheet">
+        <SheetHead
+          made={props.made}
+          dynasty={props.dynasty === true}
+          onBack={props.onBack}
+          onPrint={props.onPrint}
+          onSpot={props.onSpot}
+          mine={mine}
+          keep={keep}
+          file={file}
+        />
+        <Jumps groups={groups} picks={windows.length > 0} money={plan !== null} />
+        <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+        <MyListBlock mine={mine} auction={auction !== null} />
+        {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}
+        <div class="cs-grid">
+          {placed.length > 0 && <ByPlace rows={placed} auction={auction !== null} tags={tags} />}
+          {groups.map((g) => (
+            <PositionCard key={g.position} group={g} auction={auction !== null} tags={tags} />
+          ))}
+        </div>
+        {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
+        <WindowsTable windows={windows} tags={tags} />
+        <DotKey windows={windows} predicted={report !== null} />
+        {windows.length > 0 && report === null && (
+          <p class="cs-foot">
+            No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
+          </p>
+        )}
+        {windows.length === 0 && auction === null && rookie === undefined && (
+          <p class="cs-foot">
+            We can't say who lasts: there are no predictions or average picks for this draft
+            {noOddsText(props.made)}.
+          </p>
+        )}
+        {projectionNotes(served).map((note) => (
+          <p key={note} class="cs-foot">
+            {note}
+          </p>
         ))}
-      </div>
-      {plan !== null && <MoneyPlan plan={plan} readAt={served.projections.readAt} />}
-      <WindowsTable windows={windows} tags={tags} />
-      <DotKey windows={windows} predicted={report !== null} />
-      {windows.length > 0 && report === null && (
         <p class="cs-foot">
-          No pick predictions{noOddsText(props.made)}, so every pick here is a rougher guess.
+          Players in a tier are about equal: take the last one of a tier before you move to another
+          position. Printed from Handcuff
+          {auction !== null &&
+            "; prices run from what others will likely pay to the most worth bidding"}
+          .
         </p>
-      )}
-      {windows.length === 0 && auction === null && rookie === undefined && (
-        <p class="cs-foot">
-          We can't say who lasts: there are no predictions or average picks for this draft
-          {noOddsText(props.made)}.
-        </p>
-      )}
-      {projectionNotes(served).map((note) => (
-        <p key={note} class="cs-foot">
-          {note}
-        </p>
-      ))}
-      <p class="cs-foot">
-        Players in a tier are about equal: take the last one of a tier before you move to another
-        position. Printed from Handcuff
-        {auction !== null &&
-          "; prices run from what others will likely pay to the most worth bidding"}
-        .
-      </p>
-    </article>
+      </article>
+    </PlayerOpener>
   );
 }
