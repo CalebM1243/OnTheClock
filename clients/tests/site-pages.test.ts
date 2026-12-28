@@ -18,6 +18,7 @@ const TODAYS_ADDRESSES = [
   "/app/board/",
   "/app/cheatsheet/",
   "/app/dynasty/",
+  "/app/rankings/",
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",
@@ -122,5 +123,7 @@ describe("every page's header", () => {
     // page of someone with no league; the 20th is Touchdown luck, /app/touchdowns/, reached
     // from search; the 21st, /app/moves/, from the League page once a season is over).
     expect(seen).toHaveLength(21);
+    // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer).
+    expect(seen).toHaveLength(19);
   });
 });

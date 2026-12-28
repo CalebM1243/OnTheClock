@@ -76,6 +76,7 @@ const WORDS = {
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   stats: [
     "How it did",
     "Sign in to see how it did",

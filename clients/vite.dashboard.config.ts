@@ -84,6 +84,7 @@ export default defineConfig({
         board: resolve(root, "board/index.html"),
         rookies: resolve(root, "rookies/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
+        rankings: resolve(root, "rankings/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         "trade-check": resolve(root, "trade-check/index.html"),
         start: resolve(root, "start/index.html"),
