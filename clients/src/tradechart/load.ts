@@ -5,7 +5,7 @@
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
-import { LOAD_TIMEOUT_MS, type KeepersFetch, type Loaded } from "../keepers/load";
+import { LOAD_TIMEOUT_MS, type KeepersFetch, type Loaded } from "../keepers/ask";
 import type { LeagueChoice } from "../league/choice";
 import type { LeagueSetup } from "../site/league-setup";
 import { readableDetail } from "../site/problem-words";

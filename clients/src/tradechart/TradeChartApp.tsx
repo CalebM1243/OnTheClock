@@ -8,7 +8,7 @@ import { useState } from "preact/hooks";
 
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import type { KeepersFetch } from "../keepers/load";
+import type { KeepersFetch } from "../keepers/ask";
 import { loadChoice } from "../league/choice";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { LeagueBar } from "../site/LeagueBar";

@@ -11,13 +11,8 @@ import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { espnId } from "./EspnFill";
 import { NumberField } from "./fields";
 import { knownLeague } from "./known-league";
-import {
-  DEFAULT_EXTRAS,
-  loadEspnEveryone,
-  loadEveryone,
-  type Failure,
-  type KeepersFetch,
-} from "./load";
+import { type Failure, type KeepersFetch } from "./ask";
+import { DEFAULT_EXTRAS, loadEspnEveryone, loadEveryone } from "./load";
 
 export interface OthersProps {
   readonly serverUrl: string;
