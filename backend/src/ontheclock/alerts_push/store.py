@@ -364,6 +364,7 @@ class PushStore:
                 "drafts",
                 "messages",
                 "statuses",
+                "finals",
             ):
                 db.execute(f"DELETE FROM {table}")  # noqa: S608
             self._new_key(db)

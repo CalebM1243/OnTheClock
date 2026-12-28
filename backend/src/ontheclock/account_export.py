@@ -23,6 +23,7 @@ from fastapi import FastAPI
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.alerts_push import status_news
+from ontheclock.alerts_push.store import PushStore
 from ontheclock.api import advice_record, board, followed, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
@@ -125,6 +126,17 @@ def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _final_scores(store: PushStore, account_id: int) -> list[dict[str, Any]]:
+    """The final scores held for the account and not yet sent (issue #2120)."""
+    kept = store.final_memory(account_id)
+    held = kept.get("held", []) if isinstance(kept, dict) else []
+    return [
+        {"platform": x.get("platform"), "leagueId": x.get("league"), "text": x.get("text")}
+        for x in held
+        if isinstance(x, dict)
+    ]
+
+
 def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
     store = getattr(app.state, "alerts_store", None)
     if store is None:
@@ -143,6 +155,7 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
         "playerStatuses": status_news.readable(
             status_news.Memory.from_json(store.status_memory(account_id))
         ),
+        "finalScoresWaiting": _final_scores(store, account_id),
         "leagues": [
             {
                 "platform": one.platform,
@@ -306,6 +319,7 @@ TABLES: Mapping[str, str] = {
     "account_alerts": "phone-alerts",
     "drafts": "phone-alerts",
     "statuses": "phone-alerts",
+    "finals": "phone-alerts",
     "messages": "phone-alerts",
     "reports": "problem-reports",
     "connections": "claude-connector",
