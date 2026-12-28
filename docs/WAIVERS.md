@@ -2031,6 +2031,12 @@ code gave before the split.
   Waivers and Lineup tabs), and his expected points for this week and each later week the
   page counts. `thisWeekSource` and `laterWeeksSource` say where each number comes from; in
   a Sleeper league the later weeks come from Sleeper alone.
+- `GET .../leagues/{id}/players?user=&position=&who=&over=&sort=&page=`: every player of the
+  league, fifty a page, for "All players" (`api/player_list.py`, issue #2008). `who` is `all`,
+  `free`, `taken` or `mine`; `over` is `season`, `4` or `1` (the weeks behind us); `sort` is
+  `points`, `per_game`, `ahead` (this week, as the Waivers page shows it) or `name`. The points
+  are added up as the player view adds them. It gives no advice. One league is worked out once
+  and kept a minute. ESPN players with no sure match are left out and counted (`hidden`).
 - `GET .../leagues/{id}/free?user=&position=` (Sleeper) and `.../free?position=` (ESPN): the
   league's free players to browse, for the "Best free players" card on the Waivers tab
   (`waivers/free_list.py`). With `position` (QB, RB, WR, TE, K or DEF) the 25 free players
@@ -2043,6 +2049,13 @@ code gave before the split.
   moves the page names. The roster's worth and the free agents' level are read once per
   list (`_Pricer`), not once per player as `Helper.add_value` does, so a list of 25
   answers in about 0.2 seconds; the helper itself is untouched.
+  On the page (`clients/src/league/FreePlayers.tsx`, #1961) each is a slim row: his points this
+  week and "+0.9 for you". What the gains share (the weeks, the drop, "None is worth a claim
+  yet") is said once over the list, and the figures of a player who helps open his row, one at
+  a time, with the whole sentence and "Drop someone else". The look-up field stands in this
+  card (Yahoo, with no list, keeps it as a card of its own). With no move to make, the moves
+  card above is one calm row and its "About these numbers" fold moves to the foot of this
+  card. From two columns up the card stands under the moves, in the wide column.
 - `GET .../leagues/{id}/drops?user=&add=` (Sleeper) and `.../drops?add=` (ESPN): what adding
   one free player is worth with each player of the roster dropped in turn, for "Drop someone
   else" under a player of that card (`waivers/drop_choices.py`). Each line is the swap
@@ -2051,6 +2064,14 @@ code gave before the split.
   (locked, worth keeping, a position limit, one we can't value) has no gain and says why
   (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
   the free list it is priced on a thread in the caller's turn.
+- `GET`, `PUT` and `DELETE .../leagues/{id}/followed[/{playerId}]` (Sleeper's `GET` and `PUT`
+  take `user=`): the players the caller follows in this league (issue #1980; `followed.py`,
+  `api/followed.py`), at most 30 a league, sealed on disk in `followed.sqlite3`. `GET` says
+  of each what the `player` answer says (status, owner, `addable`) with `thisWeek` and
+  `ahead` (the weeks the page counts), in the order followed; the league is read once for
+  all of them, and not at all when nobody is followed. A followed player now on your team
+  leaves the list. One no longer in the league's player list stays, with `listed: false`
+  and his name as last known, until removed.
 - `GET .../leagues/{id}/players/{playerId}?user=` (Sleeper) and `.../players/{playerId}` (ESPN):
   what the player view shows (`api/player.py`). `ahead` is the answer above, `restPoints` its weeks
   after this one, and `games` and `season` are this season's weeks so far in the league's scoring
@@ -2170,3 +2191,19 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   **Untested on real data:** no backtest of ours covers these days, so the advice before week 1
   is untested; the day Sleeper's calendar turns, and whether Sleeper serves week 1 projections
   in `pre`, are checks in #244. If Sleeper serves none, the pages keep today's sentence.
+
+## Weeks ahead (issue #1978)
+
+`GET /api/v1/{sleeper|espn}/leagues/{league}/weeks-ahead` (and the page of that name under
+More) shows every week left after this one: the best lineup by expected points, who is on a
+bye, and the starting slots nobody on the roster with more than 0 expected points can fill.
+It is worked out by `waivers/weeks_ahead.py` from the same `Context` the pickup pages use,
+so it reads nothing new and changes no advice number.
+
+- A later week's points are `outlook`: each player's usual game, with byes and injuries
+  counted, not that week's own projection.
+- Players in an injured reserve slot are not in the lineups and are named in no week.
+- A slot that no player in the league's numbers could ever fill (a Sleeper league's
+  defensive slots) is left out.
+- A team that has been knocked out gets no weeks, with the reason.
+

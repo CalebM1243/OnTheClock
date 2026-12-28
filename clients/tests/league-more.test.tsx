@@ -51,16 +51,21 @@ describe("the League page's buttons and the More list", () => {
         "luck",
         "managers",
         "moves",
+        "nfl-games",
         "odds",
+        "players",
         "power",
         "recap",
         "regret",
         "rivalries",
+        "league-history",
+        "league-rules",
         "standings",
         "trade",
         "waivers",
         "week",
         "week-recap",
+        "weeks-ahead",
         "whatif",
         "whos-left",
       ].sort(),
@@ -77,17 +82,23 @@ describe("the League page's buttons and the More list", () => {
     for (const gone of ["odds", "power", "luck", "rivalries", "whatif"]) {
       expect(guillotine).not.toContain(gone);
     }
-    expect(moreGroups(null).map((g) => g.title)).toEqual(["Looking back"]);
+    expect(moreGroups(null).map((g) => g.title)).toEqual(["This week", "Looking back"]);
     expect(moreGroups("usual")).toBe(MORE_GROUPS);
     expect(
-      [...MAIN_TABS.map((t) => t.id), ...underMore, "whos-left", "dynasty-roster"].sort(),
+      [
+        ...MAIN_TABS.map((t) => t.id),
+        ...underMore,
+        "whos-left",
+        "dynasty-roster",
+        "players",
+      ].sort(),
     ).toEqual(TABS.map((t) => t.id).sort());
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);
     for (const tab of MAIN_TABS) expect(isMoreTab(tab.id)).toBe(false);
   });
 
-  it("gives every page under More a one-line description, in two named groups", () => {
-    expect(MORE_GROUPS.map((g) => g.title)).toEqual(["The race", "Looking back"]);
+  it("gives every page under More a one-line description, in three named groups", () => {
+    expect(MORE_GROUPS.map((g) => g.title)).toEqual(["This week", "The race", "Looking back"]);
     for (const { items } of MORE_GROUPS) {
       for (const { about } of items) {
         expect(about.length).toBeGreaterThan(15);
@@ -112,11 +123,11 @@ describe("the League page's buttons and the More list", () => {
     const list = screen.getByRole("region", { name: "More" });
     expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
     expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
-    expect(within(list).getAllByRole("button")).toHaveLength(12);
+    expect(within(list).getAllByRole("button")).toHaveLength(16);
     const luck = within(list).getByRole("button", { name: "Luck" });
-    expect(luck.textContent).toContain("wins they didn't earn");
+    expect(luck.textContent).toContain("Wins that luck gave or took");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");
-    expect(document.getElementById("otl-about-luck")?.textContent).toContain("wins");
+    expect(document.getElementById("otl-about-luck")?.textContent).toContain("luck");
   });
 
   it("opens a page from the list with More still marked, and a way back", async () => {

@@ -8,6 +8,7 @@ import {
   fetchNext,
   firstPaths,
   hasRoom,
+  LANES,
   NEXT,
   openingPart,
   prepareNext,
@@ -201,7 +202,7 @@ describe("the next page's code", () => {
     );
   }
 
-  it("is fetched one file at a time, each once, and stops at the first failure", async () => {
+  it("is fetched each file once, and stops at the first failure", async () => {
     serve({ league: ["assets/a.js", "assets/b.js"], main: ["assets/b.js", "assets/c.js"] });
     await fetchNext("/app/", sent as unknown as typeof fetch);
     expect(asked()).toEqual([
@@ -215,6 +216,52 @@ describe("the next page's code", () => {
     sent.mockRejectedValue(new Error("offline"));
     await expect(fetchNext("/app/", sent as unknown as typeof fetch)).resolves.toBeUndefined();
     expect(asked()).toHaveLength(1);
+  });
+
+  it("asks for a few files of code at a time, never more, and for every one", async () => {
+    const names = Array.from({ length: 23 }, (_, at) => `assets/f${at}.js`);
+    const waiting: (() => void)[] = [];
+    let open = 0;
+    let most = 0;
+    sent.mockImplementation((url) => {
+      if (url.endsWith("next.json"))
+        return Promise.resolve(new Response(JSON.stringify({ league: names })));
+      if (!url.includes("/assets/")) return Promise.resolve(new Response(""));
+      open += 1;
+      most = Math.max(most, open);
+      return new Promise<Response>((answer) => {
+        waiting.push(() => {
+          open -= 1;
+          answer(new Response(""));
+        });
+      });
+    });
+    const done = fetchNext("/app/", sent as unknown as typeof fetch);
+    await vi.waitFor(() => expect(waiting).toHaveLength(LANES));
+    // The pages went one by one before any code; now the lanes are full and wait.
+    expect(asked().slice(0, 6)).toEqual(["/app/next.json", ...PAGES]);
+    while (waiting.length > 0) {
+      waiting.shift()?.();
+      await Promise.resolve();
+      await new Promise((turn) => setTimeout(turn, 0));
+    }
+    await done;
+    expect(most).toBe(LANES);
+    expect(asked().slice(6).sort()).toEqual(names.map((name) => `/app/${name}`).sort());
+  });
+
+  it("asks for no more code once one file could not be had", async () => {
+    const names = Array.from({ length: 40 }, (_, at) => `assets/f${at}.js`);
+    sent.mockImplementation((url) =>
+      url.endsWith("next.json")
+        ? Promise.resolve(new Response(JSON.stringify({ league: names })))
+        : url.endsWith("f1.js")
+          ? Promise.reject(new Error("offline"))
+          : Promise.resolve(new Response("")),
+    );
+    await expect(fetchNext("/app/", sent as unknown as typeof fetch)).resolves.toBeUndefined();
+    // Only what the lanes had already asked for when the failure came back.
+    expect(asked().filter((url) => url.includes("/assets/")).length).toBeLessThanOrEqual(2 * LANES);
   });
 
   it("is the bar's five places and no other, the page a person is on left out", async () => {

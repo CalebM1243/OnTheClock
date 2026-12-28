@@ -28,8 +28,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: webstore-${{ github.ref }}
+  group: webstore-${{ github.event_name == 'push' && github.sha || github.ref }}
   # A newer push replaces a pull request's run; main and uploads are never cancelled.
+  # Each push is its own group, or GitHub drops the run waiting in a shared one (12-27).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -7,15 +7,20 @@ export const SCOUTING_CSS = `
 .ots-card h2.osc-headline { margin: 0; font-size: var(--ot-text-xl); line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
 .osc-fold { margin-top: var(--ot-space-2); }
 .osc-fold > summary, .osc-nopattern > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); cursor: pointer; }
-.osc-mates { list-style: none; margin: 0; padding-top: 0; padding-bottom: 0; }
-.osc-mates > li + li { border-top: 1px solid var(--ot-line); }
+.osc-mates { padding-top: 0; padding-bottom: 0; }
+.osc-mates ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.osc-mates li + li, .osc-mates ul + ul { border-top: 1px solid var(--ot-line); }
+.osc-mates ul:empty { display: none; }
+/* Two columns: draft order down the first, then down the second. */
+@media (min-width: 900px) { .osc-mates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-8); align-items: start; } .osc-mates ul + ul { border-top: 0; } .osc-mates .osc-rounds { grid-template-columns: minmax(0, 1fr); } }
 .ots-frame .osc-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 56px; box-sizing: border-box; padding: var(--ot-space-2) 0; line-height: 1.3; color: var(--ot-text); }
 summary.osc-row .osc-slot { margin-left: -10px; }
 .osc-slot { flex: none; min-width: 26px; text-align: center; color: var(--ot-text-2); font: 700 var(--ot-text-lg)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; }
 .osc-who { flex: 1; min-width: 0; }
 .ots-card .osc-who h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); letter-spacing: 0; overflow-wrap: anywhere; }
 .osc-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ot-space-2); margin-top: 2px; font-size: var(--ot-text-xs); color: var(--ot-muted); }
-.osc-top { flex: none; display: flex; align-items: center; gap: var(--ot-space-2); } .osc-top b { min-width: 36px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.osc-mate { position: relative; } .osc-mate:has(> .osc-top) .osc-row { padding-right: 92px; }
+.osc-top { position: absolute; top: 0; right: 0; height: 56px; display: flex; align-items: center; gap: var(--ot-space-2); pointer-events: none; } .osc-top .ot-tap { pointer-events: auto; } .osc-top b { min-width: 36px; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .osc-open { display: flex; flex-direction: column; gap: var(--ot-space-3); padding: var(--ot-space-1) 0 var(--ot-space-4); }
 .osc-dots { display: inline-flex; gap: 3px; }
 @media (max-width: 640px) { .osc-dots { display: none; } }

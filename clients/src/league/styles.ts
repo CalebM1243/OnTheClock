@@ -86,6 +86,21 @@ export const LEAGUE_CSS = `
 @media print { .otl-pull, .otl-leaving { display: none; } }
 /* The stuck tab row is glass: the page shows through it, blurred, as it passes under. Solid
    where the browser can't blur or the person asks for less see-through. */
+/* The score under the stuck tabs once the matchup card is gone (ScorePin.tsx): phones only.
+   Out of the flow, so nothing in the page moves when it comes. */
+.otl-pin { display: none; }
+@media ${PHONE} {
+  .otl-pin { display: block; position: fixed; z-index: 4; left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + var(--otl-stick-h, 48px)); }
+  .otl-pinbar { display: flex; align-items: center; gap: var(--ot-space-2); width: 100%; min-height: 40px; box-sizing: border-box; padding: var(--ot-space-1) var(--ot-space-3); border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; background: var(--ot-bg); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; animation: ot-in var(--ot-fast) ease-out; }
+  .ots-frame .otl-pinbar:active { transform: none; }
+  .otl-pin-score { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .otl-pin-score [data-behind], .otl-pin-to { color: var(--ot-muted); }
+  .otl-pin-ours { color: var(--ot-muted); white-space: nowrap; }
+  .otl-pin-said { margin-left: auto; font-weight: 600; white-space: nowrap; }
+  html:has(.otl-stick:not([data-loose])):has(.otl-pinbar) { scroll-padding-top: calc(var(--otl-stick-h, 48px) + 40px + var(--ot-space-2) + env(safe-area-inset-top, 0px)); }
+}
+@media (max-width: 340px) { .otl-pinbar .ots-team { display: none; } }
+@media (max-width: 300px) { .otl-pin-rest { display: none; } }
 @media ${PHONE} {
   @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .otl-stick[data-stuck], .otl-stick[data-stuck]::before { background: color-mix(in srgb, var(--ot-bg) 72%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
@@ -215,13 +230,15 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
 .otl-menu-tile { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 40px; height: 40px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-accent-mark); }
 .otl-menu-figure { flex: 0 0 auto; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otl-menu-go { display: inline-flex; flex: 0 0 auto; color: var(--ot-muted); }
+.otl-menu-new { animation: ot-in var(--ot-fast) ease-out; }
 @media ${TWO_FROM} {
   .otl-menu.otl-menu { gap: var(--ot-space-6); padding: var(--ot-space-5); }
   .otl-menu ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-3)); }
   .ots-frame .otl-menu button { height: 100%; padding: var(--ot-space-3); border: 0; border-radius: var(--ot-radius-md); }
   .ots-frame .otl-menu button:hover { background: var(--ot-raised); }
   .otl-menu-go { display: none; }
-  .ots-frame .otl-menu button { align-items: flex-start; }
+  /* As tall with what a page is about as with your figure under the name. */
+  .ots-frame .otl-menu button { align-items: flex-start; min-height: 7rem; }
   .otl-menu-text { justify-content: flex-start; }
   /* The figure under the name: at the tile's far end it would stand by the next tile's icon. */
   .ots-frame .otl-menu button:has(> .otl-menu-figure) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: start; gap: var(--ot-space-1) var(--ot-space-3); }
@@ -251,6 +268,8 @@ section.otl-over h2 { margin: 0; color: var(--ot-bad); }
   .ots-frame .otl-go:not(.otl-send-row *) { bottom: env(safe-area-inset-bottom, 0px); margin-inline: calc(-1 * var(--ot-space-1)); padding: var(--ot-space-2) var(--ot-space-1); }
   .ots-frame.ots-frame .otl-wv-left > .otl-go, .ots-frame.ots-frame .otl-lineup-left > .otl-go { margin-top: 0; }
   :is(.otl-wv-left, .otl-lineup-left) > .otl-go[data-sticking="true"] { background: var(--ot-bg); }
+  /* A lead card is tinted, so no flat box suits it: the amber button stands alone there. With a count over it, the box stays. */
+  .otl-leadcard > .otl-go[data-sticking="true"]:not(:has(.otl-go-count)):has([data-kind="primary"]) { background: none; }
   :is(.otl-jobs, .otl-swaps) :is(a, button) { scroll-margin-bottom: 72px; }
 }
 @media (max-height: 450px) and (pointer: coarse) { .otl-go.otl-go:not(.otl-send-row *) { position: static; } }

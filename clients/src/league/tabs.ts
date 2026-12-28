@@ -30,43 +30,51 @@ export interface MoreGroup {
 
 export const MORE_GROUPS: readonly MoreGroup[] = [
   {
+    // The NFL's own games, for every kind of league (issue #2035).
+    title: "This week",
+    items: [{ ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" }],
+  },
+  {
     title: "The race",
     items: [
       { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
+      { ...more("weeks"), about: "Byes and open spots in the weeks to come.", icon: "clock" },
       {
         ...more("odds"),
-        about: "Who makes the playoffs, who wins the title.",
+        about: "Playoff and title chances.",
         icon: "trending-up",
       },
       { ...more("power"), about: "Which teams are strongest right now.", icon: "list-ordered" },
       {
         ...more("luck"),
-        about: "Who got wins they didn't earn, and who got robbed.",
+        about: "Wins that luck gave or took.",
         icon: "clover",
       },
+      { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
     ],
   },
   {
     title: "Looking back",
     items: [
       { ...more("rivalries"), about: "Your record against each leaguemate.", icon: "swords" },
+      { ...more("history"), about: "Champions and all-time records.", icon: "clock" },
       {
         ...more("story"),
-        about: "Every game, awards, and text for the group chat.",
+        about: "Every game and award, to share.",
         icon: "book-open",
       },
       { ...more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
-      { ...more("whatif"), about: "The standings with the trades switched off.", icon: "undo-2" },
+      { ...more("whatif"), about: "Standings without the trades.", icon: "undo-2" },
       {
         ...more("regret"),
-        about: "Points left on the bench, and losses that cost.",
+        about: "Points left on the bench.",
         icon: "armchair",
       },
-      { ...more("recap"), about: "Awards: best trade, best pickup, most active.", icon: "award" },
+      { ...more("recap"), about: "The season's awards.", icon: "award" },
       { ...more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
       {
         ...more("draft"),
-        about: "Each team's draft graded on the season.",
+        about: "Drafts, graded on the season.",
         icon: "clipboard-list",
       },
     ],
@@ -101,12 +109,13 @@ export function moreGroups(play: Play | null): readonly MoreGroup[] {
   if (play === "usual") return MORE_GROUPS;
   if (play === "best" || play === "settled") return MORE_GROUPS.map(withoutLineups);
   const guillotine = play === "guillotine";
-  return MORE_GROUPS.map((group, i) => ({
+  const weeks = MORE_GROUPS.flatMap((group) => group.items).filter((item) => item.page === "weeks");
+  return MORE_GROUPS.map((group) => ({
     title: group.title,
     items:
-      i === 0
+      group.title === "The race"
         ? guillotine
-          ? [WHOS_LEFT]
+          ? [WHOS_LEFT, ...weeks, ...group.items.filter((item) => item.page === "rules")]
           : []
         : (guillotine ? group : withoutRegret(group)).items.filter(
             (item) => item.tab.needsOpponents !== true,
@@ -180,12 +189,17 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
   WHOS_LEFT.tab,
   DYNASTY_ROSTER.tab,
+  // Opened from Waivers, not from a row under More.
+  more("players").tab,
 ];
 
 /** The page a fresh visit opens on. */
 export const FIRST_TAB: LeagueTab = thisWeekTab;
 
-/** True for a page that is opened from the More list. */
+/** Pages opened from one of the four tabs, by the tab each goes back to. */
+export const UNDER: Readonly<Partial<Record<string, string>>> = { [MORE.players.id]: "waivers" };
+
+/** True for a page that is opened from the More list, or lies past it in the row. */
 export function isMoreTab(id: string): boolean {
   return !MAIN_TABS.some((tab) => tab.id === id);
 }

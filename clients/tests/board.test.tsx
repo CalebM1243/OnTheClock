@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import { BOARD_CSS } from "../src/board/styles";
@@ -250,6 +250,8 @@ function server(
       const body = JSON.parse(init.body ?? "{}") as { tag: string | null; note: string };
       puts.push(body);
       const id = decodeURIComponent(url.split("/").at(-1) ?? "");
+      // Both empty removes the note, as the server does.
+      if (body.tag === null && body.note === "") return json(null);
       return json({
         playerId: id,
         tag: body.tag,
@@ -296,10 +298,10 @@ describe("BoardApp", () => {
     await screen.findByText("“my guy”");
     expect(puts).toEqual([{ tag: "target", note: "my guy" }]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     const sleepers = screen.getByRole("region", { name: /Bargains/ });
     expect(within(sleepers).getByText("Player 2")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
+    fireEvent.click(screen.getByRole("button", { name: "Movers" }));
     expect(
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
@@ -367,7 +369,7 @@ describe("BoardApp", () => {
     await screen.findByText("Overall tiers");
     // Said beside the count, not only in the fold under the list; the other views say it too.
     expect(screen.getByText("· 2026 projections, until 2027's are out")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Moving up & down" }));
+    fireEvent.click(screen.getByRole("button", { name: "Movers" }));
     expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
     expect(screen.getByText("IR, 2026")).toBeTruthy();
@@ -587,5 +589,323 @@ describe("a hurt target", () => {
     expect(tagged.map((t) => t?.replace(/Target|Edit$/g, "").replace(/Note$/, ""))).toEqual(
       plain.map((t) => t?.replace(/Note$/, "")),
     );
+  });
+});
+
+describe("the star on the Board page", () => {
+  const note = (tag: NoteOut["tag"], text = ""): NoteOut => ({
+    playerId: "sleeper:1",
+    tag,
+    note: text,
+    updatedAt: "2026-12-16T00:00:00Z",
+  });
+  const star = (): HTMLElement => screen.getByRole("button", { name: "Player 1 on my list" });
+  const pressed = (): string | null => star().getAttribute("aria-pressed");
+  const open = async (fetch: BoardFetch): Promise<void> => {
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
+  };
+  const sent = (puts: unknown[], count: number): Promise<void> =>
+    waitFor(() => expect(puts).toHaveLength(count), { timeout: 3000 });
+  /** A server whose saves answer only when told to. */
+  function held(notes: NoteOut[] = []) {
+    const inner = server(BOARD, notes);
+    const waiting: ((ok: boolean) => void)[] = [];
+    const fetch: BoardFetch = (url, init) => {
+      if (init.method !== "PUT") return inner.fetch(url, init);
+      return new Promise((resolve) => {
+        waiting.push((ok) =>
+          resolve(ok ? inner.fetch(url, init) : { status: 500, json: () => Promise.resolve(null) }),
+        );
+      });
+    };
+    const answer = async (ok: boolean): Promise<void> => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(0), { timeout: 3000 });
+      await act(() => Promise.resolve(waiting.shift()?.(ok)));
+    };
+    return { fetch, puts: inner.puts, waiting, answer };
+  }
+
+  it("puts a player on the list and takes him off, with no badge to repeat it", async () => {
+    const { fetch, puts } = server();
+    await open(fetch);
+    expect(pressed()).toBe("false");
+    fireEvent.click(star());
+    expect(pressed()).toBe("true");
+    await sent(puts, 1);
+    expect(screen.queryByText("Target")).toBeNull();
+    fireEvent.click(star());
+    expect(pressed()).toBe("false");
+    await sent(puts, 2);
+    expect(puts).toEqual([
+      { tag: "target", note: "" },
+      { tag: null, note: "" },
+    ]);
+  });
+
+  it.each([
+    ["target", "true", null],
+    ["sleeper", "true", null],
+    ["watch", "true", null],
+    ["avoid", "false", "target"],
+  ] as const)("starts from the tag %s and keeps the written note", async (tag, shows, sends) => {
+    const { fetch, puts } = server(BOARD, [note(tag, "my guy")]);
+    await open(fetch);
+    await screen.findByText("“my guy”");
+    expect(pressed()).toBe(shows);
+    fireEvent.click(star());
+    await sent(puts, 1);
+    expect(puts).toEqual([{ tag: sends, note: "my guy" }]);
+    expect(screen.getByText("“my guy”")).toBeTruthy();
+  });
+
+  it("waits for the notes before saving, so a note is never written over", async () => {
+    const inner = server(BOARD, [note("watch", "keep me")]);
+    let release = (): void => undefined;
+    const fetch: BoardFetch = (url, init) =>
+      url.endsWith("/notes") && init.method !== "PUT"
+        ? new Promise((resolve) => {
+            release = () => resolve(inner.fetch(url, init));
+          })
+        : inner.fetch(url, init);
+    await open(fetch);
+    fireEvent.click(star());
+    expect(inner.puts).toEqual([]);
+    await act(() => Promise.resolve(void release()));
+    await sent(inner.puts, 1);
+    expect(inner.puts).toEqual([{ tag: "watch", note: "keep me" }]);
+  });
+
+  it("goes back when the save fails, says so, and works on the next tap", async () => {
+    const { fetch, answer, puts } = held();
+    await open(fetch);
+    fireEvent.click(star());
+    expect(pressed()).toBe("true");
+    await answer(false);
+    await waitFor(() => expect(pressed()).toBe("false"));
+    expect(star().title).toBe("Not saved. Tap to try again.");
+    fireEvent.click(star());
+    await answer(true);
+    await sent(puts, 1);
+    expect(pressed()).toBe("true");
+    expect(star().title).toBe("On my list");
+  });
+
+  it("ends in the state of the last of two quick presses", async () => {
+    const { fetch, answer, puts, waiting } = held();
+    await open(fetch);
+    fireEvent.click(star());
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    fireEvent.click(star());
+    expect(pressed()).toBe("false");
+    // The second waits its turn: two saves are never in the air for one player.
+    expect(waiting).toHaveLength(1);
+    await answer(true);
+    await answer(true);
+    await sent(puts, 2);
+    expect(puts.at(-1)).toEqual({ tag: null, note: "" });
+    expect(pressed()).toBe("false");
+  });
+
+  it("says nothing of a failure that a later press has replaced", async () => {
+    const { fetch, answer, waiting } = held();
+    await open(fetch);
+    fireEvent.click(star());
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    fireEvent.click(star());
+    await answer(false);
+    await answer(true);
+    expect(pressed()).toBe("false");
+    expect(star().title).toBe("Add to my list");
+  });
+
+  it("keeps a row in My notes until its removal is saved", async () => {
+    const { fetch, answer } = held([note("target")]);
+    await open(fetch);
+    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    await screen.findByRole("button", { name: "Player 1 on my list" });
+    fireEvent.click(star());
+    expect(pressed()).toBe("false");
+    await answer(false);
+    await waitFor(() => expect(pressed()).toBe("true"));
+    expect(star().title).toBe("Not saved. Tap to try again.");
+    fireEvent.click(star());
+    await answer(true);
+    await screen.findByText(/Press the star beside a player/);
+  });
+
+  it("is in every view", async () => {
+    const { fetch } = server();
+    await open(fetch);
+    for (const name of ["Bargains", "Movers"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(screen.getAllByRole("button", { name: / on my list$/ }).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("is not there for a signed-out visitor", async () => {
+    const fetch: BoardFetch = () =>
+      Promise.resolve({ status: 401, json: () => Promise.resolve({}) });
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText(/sign in/i, { selector: "h1, h2" }, { timeout: 3000 });
+    expect(screen.queryByRole("button", { name: / on my list$/ })).toBeNull();
+  });
+});
+
+describe("the star and the pencil's form", () => {
+  it("agree, and a note written after a star keeps the tag", async () => {
+    const { fetch, puts } = server();
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
+    fireEvent.click(screen.getByRole("button", { name: "Player 1 on my list" }));
+    await waitFor(() => expect(puts).toHaveLength(1), { timeout: 3000 });
+    fireEvent.click(screen.getByRole("button", { name: "Edit note on Player 1" }));
+    expect(screen.getByLabelText<HTMLInputElement>("Target").checked).toBe(true);
+    fireEvent.input(screen.getByLabelText("Note (only you see it)"), {
+      target: { value: "my guy" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("“my guy”");
+    expect(puts.at(-1)).toEqual({ tag: "target", note: "my guy" });
+    expect(screen.getByText("Target", { selector: ".otb-badge" })).toBeTruthy();
+  });
+});
+
+describe("the board in draft order", () => {
+  // Value order is the reverse of the order they usually go.
+  const ORDERED: BoardOut = {
+    ...BOARD,
+    players: Array.from({ length: 6 }, (_, i) =>
+      player(i + 1, { adp: i === 5 ? null : 6 - i, position: i % 2 === 0 ? "RB" : "WR" }),
+    ),
+  };
+  const setup = (extra: object = {}): Memory => {
+    const storage = new Memory();
+    storage.setItem(
+      "ontheclock.setup.v1",
+      JSON.stringify({ source: { kind: "typed" }, teams: 4, slot: 2, ...extra }),
+    );
+    return storage;
+  };
+  const open = async (storage: Memory, board: BoardOut = ORDERED): Promise<void> => {
+    render(
+      <BoardApp serverUrl="https://otc.example" storage={storage} fetch={server(board).fetch} />,
+    );
+    await screen.findByText(/players in \d+ tiers?/, {}, { timeout: 3000 });
+  };
+  const inOrder = (): void => {
+    fireEvent.click(screen.getByRole("button", { name: "In draft order" }));
+  };
+  const read = (): string[] =>
+    [...document.querySelectorAll(".otb-block h3, .otb-block .otb-name")].map(
+      (e) => e.textContent ?? "",
+    );
+
+  it("sorts by the usual pick, marks the picks and keeps the value rank", async () => {
+    await open(setup());
+    expect(screen.getByRole("button", { name: "By value" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    inOrder();
+    expect(read()).toEqual([
+      "Your pick 1.02 2nd overall",
+      "Player 5",
+      "Player 4",
+      "Player 3",
+      "Player 2",
+      "Player 1",
+      "No usual pick",
+      "Player 6",
+    ]);
+    expect(screen.getByText("Where players usually go. It is not our ranking.")).toBeTruthy();
+    expect(screen.queryByText(/Set your draft spot/)).toBeNull();
+    expect(screen.queryByText("Tier 1")).toBeNull();
+    expect(document.querySelector(".otb-rank")?.textContent).toBe("5");
+  });
+
+  it("remembers the choice on this device", async () => {
+    const storage = setup();
+    await open(storage);
+    inOrder();
+    cleanup();
+    render(
+      <BoardApp serverUrl="https://otc.example" storage={storage} fetch={server(ORDERED).fetch} />,
+    );
+    await screen.findByText("Draft order", {}, { timeout: 3000 });
+  });
+
+  it("keeps the lines when one position is shown", async () => {
+    await open(setup());
+    inOrder();
+    fireEvent.click(screen.getByRole("button", { name: "WR" }));
+    expect(screen.getByText("WR draft order")).toBeTruthy();
+    expect(read()).toEqual([
+      "Your pick 1.02 2nd overall",
+      "Player 4",
+      "Player 2",
+      "No usual pick",
+      "Player 6",
+    ]);
+  });
+
+  it("asks for the draft spot when it isn't set, and opens it", async () => {
+    await open(setup({ slot: 0 }));
+    inOrder();
+    expect(screen.queryByText(/Your pick/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Set your draft spot" }));
+    await screen.findByRole("button", { name: "Done" }, { timeout: 3000 });
+  });
+
+  it("is not offered in an auction, or when nobody has a usual pick", async () => {
+    await open(setup({ auction: true }));
+    expect(screen.queryByRole("button", { name: "In draft order" })).toBeNull();
+    cleanup();
+    await open(setup(), { ...ORDERED, players: ORDERED.players.map((p) => ({ ...p, adp: null })) });
+    expect(screen.queryByRole("button", { name: "In draft order" })).toBeNull();
+  });
+});
+
+describe("where a player stands at his position, in his view (#1967)", { timeout: 15_000 }, () => {
+  const BACKS: BoardOut = {
+    ...BOARD,
+    players: [1, 2, 3, 4, 5].map((n) =>
+      player(n, {
+        position: "RB",
+        value: 100 - n * 10,
+        positionTier: n < 3 ? 1 : 2,
+        overallTier: n < 3 ? 1 : 2,
+      }),
+    ),
+  };
+
+  async function view(name: string) {
+    const { fetch } = server(BACKS);
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("Overall tiers");
+    fireEvent.click(screen.getByRole("button", { name: `${name}, player details` }));
+    return await screen.findByRole("dialog", { name });
+  }
+
+  it("shows the chart, the sentences, those around him and where he goes", async () => {
+    const sheet = await view("Player 1");
+    expect(within(sheet).getByText("Running backs by value")).toBeTruthy();
+    expect(sheet.querySelectorAll(".otv-drop")).toHaveLength(5);
+    expect(sheet.querySelector(".otv-drop-chart")?.getAttribute("aria-hidden")).toBe("true");
+    expect(within(sheet).getByText("Next: Player 2, 10 points of value less.")).toBeTruthy();
+    expect(within(sheet).getByText("1 more in his tier after him.")).toBeTruthy();
+    expect(within(sheet).getByText(/^Usually goes at 1\.01\./)).toBeTruthy();
+    expect(within(sheet).getByRole("list").querySelectorAll("li")).toHaveLength(3);
+  });
+
+  it("steps to a neighbor in the same view, with his name focused and his note", async () => {
+    const sheet = await view("Player 1");
+    fireEvent.click(within(sheet).getByRole("button", { name: /Player 3/ }));
+    const name = within(sheet).getByRole("heading", { level: 2, name: "Player 3" });
+    expect(document.activeElement).toBe(name);
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(within(sheet).getByText("Next: Player 4, 10 points of value less.")).toBeTruthy();
+    expect(within(sheet).getByText("2 more in his tier after him.")).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole("button", { name: "Write a note" }));
+    await waitFor(() => expect(document.activeElement?.id).toBe("otb-note-sleeper3"));
   });
 });

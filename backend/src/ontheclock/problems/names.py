@@ -22,6 +22,7 @@ LEAGUE_TABS = (
     "power",
     "luck",
     "rivalries",
+    "league-history",
     "moves",
     "whatif",
     "regret",
@@ -29,8 +30,12 @@ LEAGUE_TABS = (
     "recap",
     "managers",
     "draft",
+    "league-rules",
     "whos-left",
     "dynasty-roster",
+    "players",
+    "weeks-ahead",
+    "nfl-games",
     "more",
 )
 """The League page's tab ids (``clients/src/league/tabs.ts``)."""

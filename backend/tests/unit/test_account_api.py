@@ -103,6 +103,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-trades",
         "espn-transactions",
         "espn-waivers",
+        "followed-players",
         "league-imports",
         "phone-alerts",
         "practice-drafts",
@@ -160,8 +161,13 @@ def test_an_account_sees_what_is_kept_about_it(
             "count": 0,
         },
         {"what": "ESPN leagues read for waiver advice", "count": 2},
+        {"what": "Players you follow in your leagues", "count": 0},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
-        {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
+        {
+            "what": "Phone alerts: your phones, your leagues and the last two weeks of "
+            "messages, encrypted",
+            "count": 0,
+        },
         {"what": "Practice drafts being held", "count": 0},
         {"what": "ESPN leagues sent for practice drafts", "count": 0},
         {"what": "Problem reports you sent", "count": 0},

@@ -172,6 +172,10 @@ async function seeYourLeague(run) {
         (await page.getByLabel("See your own league first").inputValue()) === "me_myself",
         "a visitor who looked is still a stranger next time, with their name in the box",
     );
+    check(
+        await page.evaluate(() => !document.documentElement.hasAttribute("data-known")),
+        "and is not marked as known, so nothing of the app is fetched ahead for them",
+    );
     // Sharing: the link is this page's own address with the name and league after the #,
     // and opening it shows that league at once.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);

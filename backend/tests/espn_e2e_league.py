@@ -1,0 +1,743 @@
+"""Writes what the real server answers for a made-up ESPN league, for the browser check of every
+League page (clients/tests/e2e/espn-league.e2e.mjs, issue #1927).
+
+    cd backend && uv run python -m tests.espn_e2e_league OUT.json
+
+The league is made up here (teams, players and scores are invented) and goes through the
+server's own endpoints, as the extension's reads do, with Sleeper answered by the fake of the
+tests and the clock held in week 11 of 2026, on a Sunday with games on. The browser check runs
+it each time, so the answers are never committed and never old.
+
+It has what differs on ESPN: team numbers with a gap (1 to 13 without 7), team defenses
+(negative numbers), a player on IR, one with no picture, and player numbers Sleeper doesn't
+use.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import httpx
+import respx
+import time_machine
+from fastapi.testclient import TestClient
+
+from ontheclock.adapters.espn.mapping import PRO_TEAMS
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.adapters.espn.schemas import EspnScoringItem
+from ontheclock.adapters.sleeper import whole
+from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
+from ontheclock.lineups.espn_count import league_pay, row_points
+from ontheclock.lineups.game_clock import GameClock
+from ontheclock.lineups.live import OVER
+from ontheclock.main import create_app
+from ontheclock.waivers import espn_whole
+from ontheclock.waivers.matchup import Game, Venue, WeekLines
+from tests.conftest import FakeSleeperAPI
+
+LEAGUE = "24681357"
+SEASON = 2026
+WEEK = 11
+REGULAR_WEEKS = 14
+NOW = datetime(2026, 11, 22, 19, 40, tzinfo=UTC)
+"""A Sunday early afternoon: the first games are on, the late ones to come."""
+READ_AT = NOW - timedelta(minutes=50)
+TEAM_IDS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]
+"""Twelve teams numbered with a gap, as a league that replaced a team has them."""
+MINE = 4
+TEAM_NAMES = [
+    "Paper Lanterns",
+    "Gravel Road Gang",
+    "Night Shift",
+    "Your Team",
+    "Lighthouse Keepers",
+    "The Longshot Society of Upper Creek",
+    "Tin Whistle",
+    "Cold Brew Crew",
+    "Marble Run",
+    "Harbor Fog",
+    "Last Stop",
+    "Quiet Thunder",
+]
+# ESPN's defaultPositionId.
+QB, RB, WR, TE, K, DST = 1, 2, 3, 4, 5, 16
+POSITIONS = {QB: Position.QB, RB: Position.RB, WR: Position.WR, TE: Position.TE, K: Position.K}
+ROSTER = [QB, QB, RB, RB, RB, RB, RB, WR, WR, WR, WR, WR, TE, TE, K, DST]
+STARTING = [(0, QB), (2, RB), (2, RB), (4, WR), (4, WR), (6, TE), (23, RB), (16, DST), (17, K)]
+SLOTS = {"0": 1, "2": 2, "4": 2, "6": 1, "16": 1, "17": 1, "20": 7, "21": 1, "23": 1}
+EXPECTED = {QB: 17.0, RB: 10.0, WR: 10.0, TE: 7.0, K: 8.0, DST: 7.0}
+FIRST = [
+    "Alden",
+    "Bram",
+    "Corwin",
+    "Dario",
+    "Emmett",
+    "Fenn",
+    "Garrick",
+    "Hollis",
+    "Ivo",
+    "Jasper",
+    "Keir",
+    "Lazlo",
+    "Merritt",
+    "Niles",
+    "Orrin",
+    "Piers",
+    "Quill",
+    "Rowan",
+    "Stellan",
+    "Tobin",
+    "Ulric",
+    "Vance",
+    "Wilder",
+    "Xander",
+    "Yancey",
+    "Zeke",
+]
+LAST = [
+    "Ashgrove",
+    "Birchall",
+    "Copeland",
+    "Dunmore",
+    "Eastwick",
+    "Fairbanks",
+    "Greaves",
+    "Holloway",
+    "Ingram",
+    "Jessup",
+    "Kettering",
+    "Lockhart",
+    "Marwood",
+    "Northgate",
+    "Oakes",
+    "Pemberton",
+    "Quimby",
+    "Ravensworth",
+    "Sutcliffe",
+    "Thorne",
+    "Underhill",
+    "Vickers",
+    "Whitlock",
+    "Yardley",
+    "Zeller",
+]
+PRO = sorted(PRO_TEAMS)
+BYES = {13: (1, 2), 14: (3, 4)}
+"""Week -> pro team numbers without a game."""
+NO_PICTURE = "Zeke Nopicture"
+
+
+def rng(*seed: object) -> random.Random:
+    return random.Random("/".join(map(str, seed)))  # noqa: S311 - made-up scores
+
+
+def player_name(n: int) -> str:
+    return f"{FIRST[n % len(FIRST)]} {LAST[(n * 7 + n // len(FIRST)) % len(LAST)]}"
+
+
+def make_players() -> tuple[dict[int, dict[str, Any]], dict[int, list[int]], list[int]]:
+    """Everyone by ESPN number, each team's roster, and the free players."""
+    players: dict[int, dict[str, Any]] = {}
+    count = 0
+
+    def add(position: int, pro: int, strength: float) -> int:
+        nonlocal count
+        count += 1
+        if position == DST:
+            pid = -16000 - pro
+            name = f"{PRO_TEAMS[pro]} D/ST"
+        else:
+            pid = 90_000 + count
+            name = player_name(count)
+        mean = round(EXPECTED[position] * strength, 2)
+        players[pid] = {"id": pid, "position": position, "pro": pro, "mean": mean, "name": name}
+        return pid
+
+    rosters: dict[int, list[int]] = {}
+    for place, team in enumerate(TEAM_IDS):
+        rosters[team] = []
+        seen: dict[int, int] = {}
+        for position in ROSTER:
+            depth = seen[position] = seen.get(position, 0) + 1
+            pro = PRO[(place + 32 - 1) % 32] if position == DST else PRO[(count * 5 + 3) % 32]
+            strength = 1.5 - depth * 0.17 + rng(team, position, depth).random() * 0.35
+            rosters[team].append(add(position, pro, strength))
+    # My team has a player on IR besides its sixteen, and one with no picture.
+    ir = add(WR, PRO[9], 1.1)
+    players[ir]["injury"] = "INJURY_RESERVE"
+    rosters[MINE].append(ir)
+    players[rosters[MINE][11]]["name"] = NO_PICTURE
+    players[rosters[MINE][3]]["injury"] = "QUESTIONABLE"
+    free = [
+        # The best free man of each position is worth a move: the Waivers page has some.
+        add(
+            position,
+            PRO[(12 + n * 3) % 32] if position != DST else PRO[13 + n],
+            1.9 if n == 0 else 0.9 - n * 0.06,
+        )
+        for position in (QB, RB, WR, TE, K, DST)
+        for n in range(8)
+    ]
+    return players, rosters, free
+
+
+def schedule() -> dict[int, list[tuple[int, int]]]:
+    """Every week's games: a round robin of the twelve, then it starts over."""
+    out: dict[int, list[tuple[int, int]]] = {}
+    ring = list(TEAM_IDS)
+    for week in range(1, REGULAR_WEEKS + 1):
+        half = len(ring) // 2
+        out[week] = [(ring[i], ring[-1 - i]) for i in range(half)]
+        ring = [ring[0], ring[-1], *ring[1:-1]]
+    return out
+
+
+def scored(player: dict[str, Any], week: int) -> float:
+    wobble = 0.35 + rng(player["id"], week).random() * 1.3
+    return float(round(player["mean"] * wobble, 2))
+
+
+def lineup_of(roster: list[int], players: dict[int, dict[str, Any]]) -> list[tuple[int, int]]:
+    """(player, slot) of the best starters by their averages; IR players sit out."""
+    left = sorted(
+        (p for p in roster if players[p].get("injury") != "INJURY_RESERVE"),
+        key=lambda p: -players[p]["mean"],
+    )
+    seats = []
+    for slot, position in STARTING:
+        flex = (RB, WR, TE) if slot == 23 else (position,)
+        pid = next(p for p in left if players[p]["position"] in flex)
+        left.remove(pid)
+        seats.append((pid, slot))
+    return seats
+
+
+class Season:
+    """The made-up season so far: every week's scores and every team's record."""
+
+    def __init__(self) -> None:
+        self.players, self.rosters, self.free = make_players()
+        self.games = schedule()
+        self.lineups = {t: lineup_of(r, self.players) for t, r in self.rosters.items()}
+        self.results: list[dict[str, Any]] = []
+        for week in range(1, WEEK):
+            for home, away in self.games[week]:
+                self.results.append(
+                    {
+                        "week": week,
+                        "home": home,
+                        "away": away,
+                        "homeScore": self.score(home, week),
+                        "awayScore": self.score(away, week),
+                    }
+                )
+
+    def score(self, team: int, week: int) -> float:
+        return round(sum(scored(self.players[p], week) for p, _ in self.lineups[team]), 2)
+
+    def record(self, team: int) -> tuple[int, int, float]:
+        wins = losses = 0
+        points = 0.0
+        for g in self.results:
+            if team in (g["home"], g["away"]):
+                mine, theirs = (g["homeScore"], g["awayScore"])
+                if team == g["away"]:
+                    mine, theirs = theirs, mine
+                wins, losses = wins + (mine > theirs), losses + (mine < theirs)
+                points += mine
+        return wins, losses, round(points, 2)
+
+    def opponent(self, team: int) -> int:
+        return next(a if h == team else h for h, a in self.games[WEEK] if team in (h, a))
+
+
+def kickoffs() -> dict[int, datetime]:
+    """This week, by pro team number: Thursday's game is over, the early games are on, the
+    late ones are still to come."""
+    thursday = datetime(2026, 11, 20, 1, 15, tzinfo=UTC)
+    early = datetime(2026, 11, 22, 18, 0, tzinfo=UTC)
+    late = datetime(2026, 11, 22, 21, 25, tzinfo=UTC)
+    return {pro: thursday if n < 2 else early if n < 18 else late for n, pro in enumerate(PRO)}
+
+
+def opposite(pro: int) -> int:
+    n = PRO.index(pro)
+    return PRO[n ^ 1]
+
+
+class Lines:
+    """The NFL schedule the server reads: pairs of neighbouring pro team numbers."""
+
+    def now(self) -> datetime:
+        return NOW
+
+    async def byes(self, season: int) -> dict[str, int]:
+        return {PRO_TEAMS[p]: week for week, pros in BYES.items() for p in pros}
+
+    async def week(self, season: int, week: int) -> WeekLines:
+        games = {}
+        for pro in PRO:
+            if pro in BYES.get(week, ()):
+                continue
+            home = PRO.index(pro) % 2 == 0
+            games[PRO_TEAMS[pro]] = Game(
+                -3 if home else 3,
+                44,
+                home,
+                kickoffs()[pro] + timedelta(weeks=week - WEEK),
+                Venue(PRO_TEAMS[pro if home else opposite(pro)]),
+            )
+        return WeekLines(games, NOW)
+
+
+async def clock_feed(season: int, week: int) -> object:
+    """The live scores: what the game clock says of the games on and over."""
+    rows = []
+    for n in range(0, 32, 2):
+        home, away = PRO[n], PRO[n + 1]
+        kickoff = kickoffs()[home]
+        if week != WEEK or kickoff > NOW:
+            continue
+        over = NOW - kickoff > timedelta(hours=4)
+        rows.append(
+            {
+                "metadata": {
+                    "home_team": PRO_TEAMS[home],
+                    "away_team": PRO_TEAMS[away],
+                    "home_score": 13 + n % 9,
+                    "away_score": 7 + n % 11,
+                    "is_over": over,
+                    "is_in_progress": not over,
+                    "quarter_num": 2,
+                    "time_remaining": "07:42",
+                }
+            }
+        )
+    return rows
+
+
+def sleeper_row(player: dict[str, Any], week: int) -> dict[str, Any]:
+    """His week as Sleeper's stats have it, near what he scored on ESPN."""
+    points = scored(player, week)
+    position = player["position"]
+    stats: dict[str, float] = {"gp": 1.0, "gms_active": 1.0}
+    if position == QB:
+        stats |= {"pass_yd": round(points * 14), "pass_td": float(int(points // 9))}
+    elif position == K:
+        stats |= {"fgm": float(int(points // 3)), "fga": float(int(points // 3) + 1)}
+    elif position == DST:
+        stats |= {"sack": 2.0, "int": 1.0, "pts_allow": 17.0, "yds_allow": 310.0}
+    elif position == RB:
+        stats |= {"rush_att": 12.0, "rush_yd": round(points * 6), "rec": 2.0, "rec_yd": 14.0}
+    else:
+        stats |= {"rec": float(int(points // 3)), "rec_tgt": 8.0, "rec_yd": round(points * 6)}
+    stats["pts_ppr"] = stats["pts_std"] = points
+    key = sleeper_key(player)
+    team = PRO_TEAMS[player["pro"]]
+    label = "DEF" if position == DST else POSITIONS[position].value
+    return {
+        "player_id": key,
+        "team": team,
+        "stats": stats,
+        "player": {"position": label, "team": team},
+        "updated_at": int(NOW.timestamp() * 1000),
+    }
+
+
+def sleeper_key(player: dict[str, Any]) -> str:
+    return PRO_TEAMS[player["pro"]] if player["position"] == DST else f"s{player['id']}"
+
+
+class Index:
+    """Sleeper's players, so that ESPN's are matched to them by name and position."""
+
+    def __init__(self, season: Season) -> None:
+        self.found = SleeperIndex(
+            [
+                SleeperPlayer(
+                    sleeper_key(p),
+                    p["name"],
+                    POSITIONS[p["position"]],
+                    PRO_TEAMS[p["pro"]],
+                    8,
+                )
+                for p in season.players.values()
+                if p["position"] != DST
+            ]
+        )
+
+    async def index(self, *, again: bool = False) -> SleeperIndex:
+        return self.found
+
+
+def projections(season: Season) -> list[dict[str, Any]]:
+    """Sleeper's projections for this week and the season, which the injury news comes with."""
+    rows = []
+    for p in season.players.values():
+        row = sleeper_row(p, WEEK)
+        first, _, last = p["name"].partition(" ")
+        row["player"] |= {"first_name": first, "last_name": last}
+        row["stats"] = {"pts_std": p["mean"], "pts_ppr": p["mean"]}
+        rows.append(row)
+    return rows
+
+
+def mock_stats(fake: FakeSleeperAPI, season: Season) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        week = int(request.url.path.rsplit("/", 1)[1])
+        rows = [
+            sleeper_row(p, week)
+            for p in season.players.values()
+            if week < WEEK or (week == WEEK and kickoffs()[p["pro"]] <= NOW)
+        ]
+        return httpx.Response(200, json=rows)
+
+    fake.router.get(url__regex=r".*/stats/nfl/.*").mock(side_effect=answer)
+    fake.router.get(url__regex=r".*/projections/.*").mock(
+        return_value=httpx.Response(200, json=projections(season))
+    )
+    # ESPN's own public projections: none, so the values of the extension's read stand.
+    fake.router.get(url__regex=r".*espn\.com/.*").mock(return_value=httpx.Response(404))
+    fake.responses["/state/nfl"] = {
+        "season": str(SEASON),
+        "season_type": "regular",
+        "week": WEEK,
+    }
+
+
+# ------------------------------------------------------------------- the extension's reads
+
+
+def scoring_items() -> list[dict[str, Any]]:
+    """Full PPR, four points a passing touchdown: statId and points."""
+    pays = {3: 0.04, 4: 4, 20: -2, 24: 0.1, 25: 6, 42: 0.1, 43: 6, 53: 1, 72: -2, 80: 3, 99: 1}
+    pays |= {95: 2, 96: 2, 89: 5, 90: 4, 91: 3, 92: 1}
+    return [{"statId": stat, "points": points} for stat, points in pays.items()]
+
+
+def espn_points(player: dict[str, Any]) -> float:
+    """ESPN's points for him at the read. A finished game's are exactly what his stats pay
+    in the league's scoring, or the server finds its own count off and leaves it out
+    (#2052); a game still on has about half so far."""
+    if READ_AT - kickoffs()[player["pro"]] < OVER:
+        return round(scored(player, WEEK) * 0.5, 2)
+    items = [EspnScoringItem.model_validate(item) for item in scoring_items()]
+    pay = league_pay(SimpleNamespace(scoring_items=items))  # type: ignore[arg-type]
+    assert pay is not None
+    points = row_points(sleeper_row(player, WEEK), pay, defense=player["position"] == DST)
+    assert points is not None
+    return points
+
+
+def snapshot_player(season: Season, pid: int) -> dict[str, Any]:
+    p = season.players[pid]
+    now_week = kickoffs()[p["pro"]] <= NOW
+    projected = round(p["mean"] * (0.9 + rng(pid, "p").random() * 0.2), 2)
+    left = REGULAR_WEEKS + 3 - WEEK + 1
+    free = pid in season.free
+    return {
+        "id": pid,
+        "fullName": p["name"],
+        "defaultPositionId": p["position"],
+        "proTeamId": p["pro"],
+        "injuryStatus": p.get("injury", "ACTIVE"),
+        "projected": 0 if p.get("injury") == "INJURY_RESERVE" else projected,
+        "seasonProjected": round(projected * left, 2),
+        "seasonPerGame": projected,
+        **({"actual": espn_points(p)} if now_week else {}),
+        **({"status": "WAIVERS" if pid % 4 == 0 else "FREEAGENT"} if free else {}),
+        **({"rosterLocked": now_week} if pid in season.rosters[MINE] else {}),
+    }
+
+
+def waivers_snapshot(season: Season) -> dict[str, Any]:
+    teams = []
+    for place, team in enumerate(TEAM_IDS):
+        wins, losses, points = season.record(team)
+        roster = season.rosters[team]
+        teams.append(
+            {
+                "id": team,
+                "name": TEAM_NAMES[place],
+                "players": roster,
+                "reserve": [
+                    p for p in roster if season.players[p].get("injury") == "INJURY_RESERVE"
+                ],
+                "starters": [p for p, _ in season.lineups[team]],
+                "wins": wins,
+                "losses": losses,
+                "ties": 0,
+                "pointsFor": points,
+                "faabSpent": place * 3,
+                "waiverRank": place + 1,
+                "eliminatedInWeek": 0,
+            }
+        )
+    everyone = [p for r in season.rosters.values() for p in r] + season.free
+    return {
+        "season": SEASON,
+        "name": "Sunday Made-Up League",
+        "keeperCount": 0,
+        "period": WEEK,
+        "teamId": MINE,
+        "lineupSlotCounts": SLOTS,
+        "faabBudget": 100,
+        "faabSpent": 9,
+        "teams": teams,
+        "players": [snapshot_player(season, p) for p in everyone],
+        "regularWeeks": REGULAR_WEEKS,
+        "playoffTeams": 6,
+        "matchupWeeks": 1,
+        "opponentTeamId": season.opponent(MINE),
+        "games": season.games[WEEK],
+        "finalScoringPeriod": 17,
+        "firstScoringPeriod": 1,
+        "scoringType": "H2H_POINTS",
+        "scoringItems": scoring_items(),
+        "leagueType": 3,
+        "drafted": True,
+        "tradeDeadline": int(datetime(2026, 12, 2, 17, 0, tzinfo=UTC).timestamp() * 1000),
+        "actuals": True,
+        "lineup": [
+            {
+                "playerId": p,
+                "slotId": slot,
+                "locked": kickoffs()[season.players[p]["pro"]] <= NOW,
+            }
+            for p, slot in season.lineups[MINE]
+        ],
+    }
+
+
+def moves(season: Season) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for week in range(1, WEEK):
+        r = rng("moves", week)
+        team = TEAM_IDS[r.randrange(12)]
+        kind = "waiver" if week % 2 else "free_agent"
+        gets = season.free[r.randrange(len(season.free))]
+        gives = season.rosters[team][r.randrange(2, 14)]
+        out.append(
+            {
+                "kind": kind,
+                "week": week,
+                "sides": [{"team": team, "gets": [gets], "gives": [gives]}],
+            }
+        )
+    for week, a, b, slot in ((3, 4, 8, 4), (6, 13, 2, 8), (8, 4, 11, 9)):
+        give, get = season.rosters[b][slot], season.rosters[a][slot]
+        out.append(
+            {
+                "kind": "trade",
+                "week": week,
+                "sides": [
+                    {"team": a, "gets": [get], "gives": [give]},
+                    {"team": b, "gets": [give], "gives": [get]},
+                ],
+            }
+        )
+    return out
+
+
+def held(season: Season, team: int, week: int) -> dict[int, int]:
+    """Who stood in for whom on ``team`` in ``week``: a trade made later had not happened
+    yet, so each player it brought was still the one it took away."""
+    before: dict[int, int] = {}
+    for move in moves(season):
+        if move["kind"] == "trade" and week < move["week"]:
+            for side in move["sides"]:
+                if side["team"] == team:
+                    before[side["gets"][0]] = side["gives"][0]
+    return before
+
+
+def team_week(season: Season, team: int, week: int) -> dict[str, Any]:
+    then = held(season, team, week)
+    roster = [then.get(p, p) for p in season.rosters[team]]
+    return {
+        "id": team,
+        "players": roster,
+        "starters": [then.get(p, p) for p, _ in season.lineups[team]],
+        "points": {str(p): scored(season.players[p], week) for p in roster},
+    }
+
+
+def history_snapshot(season: Season) -> dict[str, Any]:
+    weeks = [
+        {"week": week, "teams": [team_week(season, team, week) for team in TEAM_IDS]}
+        for week in range(1, WEEK)
+    ]
+    picks: list[dict[str, int]] = []
+    for round_ in range(16):
+        order = TEAM_IDS if round_ % 2 == 0 else TEAM_IDS[::-1]
+        for team in order:
+            picks.append(
+                {
+                    "pick": len(picks) + 1,
+                    "round": round_ + 1,
+                    "team": team,
+                    "player": season.rosters[team][(round_ * 5) % 16],
+                }
+            )
+    return {
+        "season": SEASON,
+        "lineupSlotCounts": SLOTS,
+        "weeks": weeks,
+        "moves": moves(season),
+        "players": [
+            {"id": p["id"], "fullName": p["name"], "defaultPositionId": p["position"]}
+            for p in season.players.values()
+        ],
+        "draft": picks,
+        "draftAuction": False,
+        "keeperCount": 0,
+        "games": season.results,
+        "pairings": [
+            {"week": week, "home": home, "away": away}
+            for week in range(WEEK, REGULAR_WEEKS + 1)
+            for home, away in season.games[week]
+        ],
+        "playoffReseed": False,
+        "playoffRoundWeeks": [1, 1, 1],
+        "regularWeeks": REGULAR_WEEKS,
+        "playoffTeams": 6,
+        "finalScoringPeriod": 17,
+        "teams": [{"id": t, "name": n} for t, n in zip(TEAM_IDS, TEAM_NAMES, strict=True)],
+        "leagueName": "Sunday Made-Up League",
+        "teamId": MINE,
+    }
+
+
+def rivalries_snapshot(season: Season) -> dict[str, Any]:
+    return {
+        "teams": TEAM_IDS,
+        "myTeam": MINE,
+        "seasons": [{"season": SEASON, "games": season.results}],
+        "leftOut": 0,
+    }
+
+
+# ------------------------------------------------------------------------------ answers
+
+
+def keep(out: dict[str, Any], api: TestClient, what: str, **params: Any) -> Any:
+    """The answer of one GET under the league, filed as the browser check looks it up:
+    the path below the league, then its query."""
+    response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/{what}", params=params)
+    assert response.status_code == 200, f"{what} {params}: {response.status_code} {response.text}"
+    query = "&".join(f"{k}={v}" for k, v in params.items())
+    out[f"{what}?{query}" if query else what] = response.json()
+    return response.json()
+
+
+def answers(api: TestClient, season: Season) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for name in (
+        "lineup",
+        "lineup/matchup",
+        "weeks-ahead",
+        "story",
+        "power",
+        "strengths",
+        "rivalries",
+        "transactions",
+    ):
+        keep(out, api, name)
+    for name in ("draft-report", "trade-league"):
+        keep(out, api, name)
+    ideas = api.post(f"/api/v1/espn/leagues/{LEAGUE}/trade-ideas", json={"team": str(MINE)})
+    assert ideas.status_code == 200, ideas.text
+    out["trade-ideas"] = ideas.json()
+    keep(out, api, "rules")
+    keep(out, api, "playoff-odds")
+    keep(out, api, "playoff-odds", team=MINE)
+    waivers = keep(out, api, "waivers")
+    keep(out, api, "trade-offers", team=MINE)
+    # Every free player a page lists offers the other drops; the first under each position
+    # may be opened.
+    adds = {m["add"]["playerId"] for m in waivers["moves"] + waivers["streams"]}
+    listed_free = set(adds)
+    for position in (None, "QB", "RB", "WR", "TE", "K", "DEF"):
+        listed = keep(out, api, "free", **({} if position is None else {"position": position}))
+        listed_free |= {p["player"]["playerId"] for p in listed["players"]}
+        adds |= {p["player"]["playerId"] for p in listed["players"][:3]}
+    for add in sorted(listed_free):
+        keep(out, api, "drops", add=add)
+    for pid in sorted({str(p) for p in season.rosters[MINE]} | adds):
+        keep(out, api, f"players/{pid}")
+    # A free player's view also asks what he would change.
+    for add in sorted(adds):
+        keep(out, api, "swap", add=add)
+    # "Compare with another player" asks by name.
+    keep(out, api, "player", name=season.players[season.rosters[MINE][2]]["name"])
+    teams = {t["teamId"]: t for t in out["trade-league"]["teams"]}
+    other = str(season.opponent(MINE))
+    trade = {
+        "teamA": str(MINE),
+        "teamB": other,
+        "aGives": [teams[str(MINE)]["players"][0]["playerId"]],
+        "bGives": [teams[other]["players"][0]["playerId"]],
+    }
+    response = api.post(f"/api/v1/espn/leagues/{LEAGUE}/trade-analysis", json=trade)
+    assert response.status_code == 200, response.text
+    out["trade-analysis"] = response.json()
+    # Who is still to play comes in an order that changes from run to run: kept by name.
+    for key in ("leftNames", "opponentLeftNames"):
+        out["lineup"]["live"][key].sort(key=lambda p: p["name"])
+    return out
+
+
+def build() -> dict[str, Any]:
+    season = Season()
+    # A made-up week has a few hundred players: the checks for a short answer stand down,
+    # as they do in the tests (tests/conftest.py).
+    real = espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED
+    espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED = 99, 0, 0
+    try:
+        with respx.mock(assert_all_called=False) as router:
+            fake = FakeSleeperAPI(router)
+            mock_stats(fake, season)
+            app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+            app.state.game_lines = Lines()
+            app.state.game_clock = GameClock(clock_feed, lambda: NOW)
+            with TestClient(app) as api:
+                app.state.advice = SimpleNamespace(players=Index(season))
+                with time_machine.travel(READ_AT, tick=False):
+                    for name, snapshot in (
+                        ("waivers", waivers_snapshot(season)),
+                        ("transactions", history_snapshot(season)),
+                        ("rivalries", rivalries_snapshot(season)),
+                    ):
+                        sent = api.post(f"/api/v1/espn/leagues/{LEAGUE}/{name}", json=snapshot)
+                        assert sent.status_code == 200, f"{name}: {sent.text}"
+                with time_machine.travel(NOW, tick=False):
+                    found = answers(api, season)
+                    listed = api.get("/api/v1/espn/leagues").json()
+                    practice = api.get("/api/v1/practice/espn-leagues")
+    finally:
+        espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED = real
+    return {
+        "leagueId": LEAGUE,
+        "now": NOW.isoformat().replace("+00:00", "Z"),
+        "myTeam": MINE,
+        "noPicture": str(next(p for p, v in season.players.items() if v["name"] == NO_PICTURE)),
+        "leagues": listed,
+        "practiceLeagues": practice.json() if practice.status_code == 200 else [],
+        "answers": found,
+    }
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m tests.espn_e2e_league OUT.json")
+    out = Path(sys.argv[1])
+    data = build()
+    out.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n", "utf-8")
+    print(f"{out}: {len(data['answers'])} answers, {out.stat().st_size / 1024:.0f} KB")

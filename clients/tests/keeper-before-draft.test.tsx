@@ -101,9 +101,17 @@ describe("a keeper league before its draft", () => {
     const row = (n: number) => screen.getByText(`Player ${n}`).closest("li")?.textContent;
     expect(row(2)).not.toMatch(/Overpriced/);
     expect(row(3)).toMatch(/Overpriced/);
-    fireEvent.click(screen.getByRole("button", { name: "Bargains & overpriced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     expect(screen.getByText("Player 3")).toBeTruthy();
     expect(screen.queryByText("Player 2")).toBeNull();
+  });
+
+  it("keeps the mark in draft order", async () => {
+    await tierList({ leagueKind: "keeper", kept: ["2"] });
+    await waitFor(() => expect(screen.getAllByText("Kept")).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "In draft order" }));
+    expect(screen.getByText("Draft order")).toBeTruthy();
+    expect(screen.getByText("Player 2").closest("li")?.dataset.kept).toBe("true");
   });
 
   it("marks nobody and says so while keepers aren't set", async () => {

@@ -245,12 +245,22 @@ TWO_WEEKS_OPEN = (
 
 
 @dataclass(frozen=True, slots=True)
+class Mention:
+    """A player a sentence names, so the page can open him from it."""
+
+    name: str
+    """As the sentence writes it."""
+    player_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class GameText:
     game: int
     """Index into the week's ``games``."""
     situation: str
     headline: str
     text: str
+    players: tuple[Mention, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -338,6 +348,10 @@ def short_names(facts: WeekFacts, limit: int = NAME_LIMIT) -> dict[int, str]:
 
 def situation_of(g: GameFacts, awards: Sequence[Award], week_scores: Sequence[float]) -> str:
     """The most newsworthy true thing about a game."""
+    if g.unsure:
+        if g.half == 1:
+            return "half_unsure"
+        return "total_level" if g.winner is None else "total_only"
     if g.half == 1:
         return "half_level" if g.margin == 0 else "first_half"
     if g.half == 2:
@@ -396,6 +410,21 @@ def _fields(g: GameFacts, names: Mapping[int, str]) -> dict[str, str]:
     return out
 
 
+def _mentions(g: GameFacts, template: str) -> tuple[Mention, ...]:
+    """The players whose names fill ``template``."""
+    swap = g.second.swap
+    filled = {
+        "{star}": g.first.starters[0] if g.first.starters else None,
+        "{out}": swap.out if swap else None,
+        "{into}": swap.into if swap else None,
+    }
+    return tuple(
+        Mention(_clean(p.name), p.player_id)
+        for blank, p in filled.items()
+        if blank in template and p is not None and p.player_id
+    )
+
+
 def _usable(situation: str, g: GameFacts) -> str:
     """Fall back to a plainer situation when a blank would be empty."""
     if situation in ("narrow", "blowout", "plain") and not g.first.starters:
@@ -414,7 +443,26 @@ NO_STAR = (
 )
 
 
-_OTHER_TABLES = {"no_star": NO_STAR, "half_level": HALF_LEVEL, "two_weeks_open": TWO_WEEKS_OPEN}
+HALF_UNSURE = (
+    ("{w} and {l}: halfway", "The first of two weeks is played."),
+    ("Week 1 of 2: {w} and {l}", "There is a week of this matchup still to come."),
+    ("{w} and {l} play on", "Their matchup lasts two weeks, and one is done."),
+)
+TOTAL_ONLY = (
+    ("{w} beat {l}", "{wt} to {lt} over both weeks."),
+    ("{w} won it over {l}", "Over two weeks: {wt} to {lt}."),
+    ("It went to {w}", "{wt} to {lt} against {l} over two weeks."),
+)
+TOTAL_LEVEL = (("{w} and {l}: level", "{wt} to {lt} over both weeks."),)
+"""A two-week matchup told by its totals alone (:attr:`GameFacts.unsure`)."""
+_OTHER_TABLES = {
+    "no_star": NO_STAR,
+    "half_level": HALF_LEVEL,
+    "two_weeks_open": TWO_WEEKS_OPEN,
+    "half_unsure": HALF_UNSURE,
+    "total_only": TOTAL_ONLY,
+    "total_level": TOTAL_LEVEL,
+}
 
 
 def game_texts(facts: WeekFacts, limit: int = NAME_LIMIT) -> tuple[GameText, ...]:
@@ -433,7 +481,8 @@ def game_texts(facts: WeekFacts, limit: int = NAME_LIMIT) -> tuple[GameText, ...
         headline, text = table[(base + n) % len(table)]
         f = _fields(g, names)
         rank = ORDER.index(s) if s in ORDER else (-1 if s == "tie" else len(ORDER))
-        out.append((rank, i, GameText(i, s, headline.format_map(f), text.format_map(f))))
+        words = GameText(i, s, headline.format_map(f), text.format_map(f), _mentions(g, text))
+        out.append((rank, i, words))
     out.sort(key=lambda r: (r[0], r[1]))
     return tuple(r[2] for r in out)
 
@@ -548,6 +597,8 @@ def _chat_lines(
         game = facts.games[g.game]
         a, b = game.first, game.second
         a_pts, b_pts = _game_pts(game)
+        if game.unsure:  # the totals alone, once both weeks are in
+            a_pts, b_pts = _total_pts(game) or (a_pts, b_pts)
         lines.append(
             f"{g.headline}: {names.get(a.team) or _plain(a.name, limit)} {a_pts}, "
             f"{names.get(b.team) or _plain(b.name, limit)} {b_pts}{_chat_half(game)}"
@@ -582,12 +633,21 @@ def _chat_half(g: GameFacts) -> str:
     """What the group chat line adds for one week of a two-week matchup."""
     if g.half == 1:
         return " (week 1 of 2)"
+    if g.unsure:
+        return " (both weeks)"
     totals = _total_pts(g)
     return "" if totals is None else f" (both weeks {totals[0]} to {totals[1]})"
 
 
 def _ai_game(g: GameFacts) -> list[str]:
     first, second = _side_line(g.first), _side_line(g.second)
+    if g.unsure:
+        totals = _total_pts(g)
+        said = "not over yet" if totals is None else f"both weeks {totals[0]} to {totals[1]}"
+        return [
+            f"Game of two weeks, {said}. Say nothing about who won or led either week: {first}",
+            f"  and {second}",
+        ]
     if g.half == 1:
         ahead = "level with" if g.margin == 0 else "ahead of"
         return [

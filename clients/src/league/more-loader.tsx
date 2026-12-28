@@ -28,13 +28,18 @@ export const loadMorePages = more.load;
 
 /** Each page as it reads after "We couldn't load ". */
 const WHAT: Record<MoreId, string> = {
+  nfl: "NFL games",
+  players: "the players",
   who: "who's left",
+  rules: "the league's rules",
   roster: "your dynasty roster",
   standings: "the standings",
+  weeks: "the weeks ahead",
   odds: "playoff odds",
   power: "power rankings",
   luck: "the luck page",
   rivalries: "rivalries",
+  history: "league history",
   moves: "trades and pickups",
   whatif: "the what if page",
   regret: "lineup regret",

@@ -346,6 +346,8 @@ Tuesday evening.
   line alone until midnight Eastern). Its record is apart from the kickoff, Sunday and
   late-look ones, saved before sending; a push that failed for every phone doesn't count
   as sent.
+* **Followed players** (issue #1987): below the league's moves, or alone when there are
+  none, a followed player who is free now is named. See "Players you follow" below.
 
 ### New since Wednesday (Thursday, Friday and Saturday evening, issue #1882)
 
@@ -375,6 +377,24 @@ earlier test of Thursday and Saturday looks without any site number found +0.15 
 Sleeper's midweek number it can't be tested on past seasons: nobody saved those numbers
 before 14 December 2026. The 2027 season is the first that can show it (issue #1883). It
 costs up to three messages a week.
+
+### Players you follow (issue #1987)
+
+The evening-before message and the Thursday to Saturday looks also say when a player followed
+on the Waivers tab (`docs/WAIVERS.md`) comes free. No new kind of message and no new switch:
+the lines go under the league's moves, and go alone when there is no move to tell. The
+windows and the limit of one message a league a day are unchanged.
+
+| | |
+|---|---|
+| Words | "Player A, whom you follow, is free now." or "Player A, whom you follow, is on waivers until Wed 3 AM." (no time when it isn't sure). At most two lines a league, then "and 1 more you follow."; one left out that way is named at a later look |
+| Once | told once each time he comes free. Seen on a team again, he is told of the next time. One who was free when he was followed counts as told, and so does one the message names as a move (he isn't named twice) |
+| Never | when it can't be told whether he can be added or claimed; from an ESPN read more than a day old; for a guillotine team that is out, a season that is over, pickups switched off or a muted league |
+| Cost | the answer comes from the read the message already makes. Nobody followed: the messages are exactly what they were |
+
+A player is marked told before the message goes out, so a restart says nothing twice, and
+unmarked again when it reached no phone. A look happens only when the message's own does, so
+one who is added and dropped between two looks isn't noticed.
 
 ### The late looks (Sleeper leagues only)
 
@@ -498,6 +518,37 @@ The encryption is written on `cryptography` and `httpx`, which the server alread
 and checked byte for byte against the RFC 8291 example; `pywebpush` would have added
 `aiohttp`, `requests` and more to the image.
 
+## Reaching the phone, clearing itself, and the test (issue #1924)
+
+**The standard message.** Since iOS 18.4 Safari can show a "declarative" push and open its
+page even when our worker is gone or fails ([W3C Push API](https://www.w3.org/TR/push-api/),
+[WebKit](https://webkit.org/?p=16535)). Without it such an alert is lost, and Apple can stop
+delivery after a push that shows nothing. Every message gets this form where it leaves the
+server (`declared` in `webpush.py`, called by `Sender.send`), beside the fields it had, which
+every other browser reads. It needs the server's https address (`ONTHECLOCK_PUBLIC_URL`,
+else Railway's domain). The text goes twice, so a message over 3,000 bytes that way goes
+without the new part; text is never cut. A recap for very many leagues with long emoji names
+is such a message. Safari hands the worker the notification and no data, and `sw.js` reads
+either.
+
+**Old alerts.** A message carries `until`, the moment it stops mattering: the kickoff, the
+claim run, the last draft's start or the last trade deadline it names. A recap, the test and
+account messages have none. A worker can't wake at a set time, so an alert past its time comes
+down at the next push, or when the app comes to the front (`app-mode.js` tells the worker).
+The kickoff reminder also takes down the messages it repeats: those with the same `thread`
+(one kickoff, the same leagues). Every `tag` stays unique. A line that is never repeated ("No
+one on your bench can fill in") goes with the message the reminder replaces.
+
+**The test alert.** The worker tells our open pages when a push tagged `test` arrives. The
+card and the Account page then say "It arrived.", or after 15 seconds that it hasn't, with
+what to check.
+
+**Only a real iPhone can confirm:** that iOS shows the standard message when the worker fails
+and opens the right page on a tap; that the worker is given `event.notification` as the
+specification says; that closing an alert and the number on the icon behave there; and that
+the test alert's answer reaches the Home Screen app. Alerts also need the server's data key
+(#216).
+
 ## No signal
 
 The app opened from the home screen registers the worker (`boot-guard.js` loads
@@ -506,6 +557,14 @@ be fetched (no network, 12 seconds of silence, or a 502, 503 or 504 during a dep
 worker shows `offline.html`, which reloads by itself when the phone is back online or the
 server answers again (asked every 15 seconds). Pages are always asked of the network first
 and are never cached, so a deploy still reaches phones at once. Only `offline.html` and `offline.js` are kept (and the record below).
+
+One more page can be kept, only when the person asks: **Keep on this phone** on the cheat
+sheet writes it to its own cache (`otc-sheet-v1`, `site/kept-sheet-store.ts`) at
+`/app/kept-sheet.html`, registering the worker if need be and asking nothing about alerts.
+The worker answers that address from the cache only, with a policy that lets the page load
+and run nothing, and the "No signal" screen then has **Open your cheat sheet**. An update
+of the worker keeps it; **Remove**, signing out, another key and deleting the account
+remove it.
 
 **To switch it off** (the worker is what a broken screen would break): ship `sw.js` without
 its `fetch` listener. The file is served with `no-cache` and is fetched again on each
@@ -615,6 +674,30 @@ most one an hour, which counts everything since the last; nothing from 10 PM to 
 Central (it goes at 8). It holds numbers only, never a name or an email. The switch and a
 test button are on `/admin/usage`, and a tap opens that page. It needs the accounts file,
 the data key and `ONTHECLOCK_USAGE_COUNTS` on.
+
+## Reading them again (issue #1981)
+
+An alert swiped away, or sent while the phone was off, can be read on the Account page:
+"Messages from the last two weeks", at the end of the alerts card. It lists the time (in the
+phone's zone), the title and the text, newest first. A tap goes where the alert's tap goes. Once
+the message's `until` has passed it is dim, says what it was for ("before kickoff, Sun 1:00 PM")
+and leads nowhere. **Not delivered** marks one no phone's push service took. "Sent" means the
+push service took it, not that the phone showed it.
+
+This week says "An alert didn't reach your phone. Read it." when one composed today reached no
+phone. It comes with the lineup's answer (`missedAlertAt`), so nothing moves.
+
+* Each of the four senders (the loop, the recap, the draft reminders, the trade deadline) calls
+  `alerts_push/kept_messages.py` once per message. The test alert and the messages to the
+  operator are not kept.
+* Table `messages` in `phone_alerts.sqlite3`: at most 40 an account and 14 days, checked at each
+  write and by the daily clean-up. The words are sealed with the data key and never logged.
+* A message with a tag already kept replaces it, and a later try replaces the one no phone took
+  about the same leagues and kickoffs.
+* A write that fails never stops a message.
+* Nothing Yahoo said is written down ([YAHOO_SEASON.md](YAHOO_SEASON.md)): a message about a
+  Yahoo league is kept with its time and link, without its words.
+* `GET /api/v1/alerts/messages` reads them; `DELETE` on the same path empties the list.
 
 ## Limits that keep it safe
 

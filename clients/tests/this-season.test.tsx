@@ -70,17 +70,19 @@ describe("a league's kind, as this device was told", () => {
 
 describe("the More list", () => {
   it("puts the dynasty roster under its own heading, above The race, in a dynasty league alone", () => {
-    const [own, race, back] = moreRows("usual", true);
+    const [own, week, race, back] = moreRows("usual", true);
     expect(own?.title).toBe("Your players");
     expect(own?.items.map((i) => i.tab.label)).toEqual(["Your dynasty roster"]);
     expect(own?.items[0]?.about).toBe("What your players are worth over the next seasons.");
-    expect(race).toEqual(moreGroups("usual")[0]);
-    expect(back).toEqual(moreGroups("usual")[1]);
+    expect(week).toEqual(moreGroups("usual")[0]);
+    expect(race).toEqual(moreGroups("usual")[1]);
+    expect(back).toEqual(moreGroups("usual")[2]);
     expect(moreRows("usual", false)).toBe(moreGroups("usual"));
     expect(moreRows("guillotine", true).map((g) => g.items[0]?.tab.id)).toEqual([
       "dynasty-roster",
+      "nfl-games",
       "whos-left",
-      moreGroups("guillotine")[1]?.items[0]?.tab.id,
+      moreGroups("guillotine")[2]?.items[0]?.tab.id,
     ]);
   });
 
@@ -161,9 +163,10 @@ describe("the tiers of a dynasty league", () => {
   } as unknown as BoardOut;
   const notes = { byId: new Map() } as never;
 
-  it("end the count line with the way to the values that look further", () => {
+  it("say over the list, with the way to the values that look further", () => {
     render(<TiersView board={board} notes={notes} onSeeNotes={() => undefined} dynasty />);
-    expect(screen.getByRole("status").textContent).toMatch(/one season only · Dynasty values$/);
+    const line = screen.getByRole("link", { name: "Dynasty values" }).closest("p");
+    expect(line?.textContent).toBe("One season only · Dynasty values");
     const link = screen.getByRole("link", { name: "Dynasty values" });
     expect(link.getAttribute("href")).toBe("/app/dynasty/");
   });

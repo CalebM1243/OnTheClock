@@ -2662,6 +2662,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
+| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
@@ -2854,6 +2855,8 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   framing, no `<base>`), a year on hashed assets and `no-cache` on everything else but
   the five pages of the bottom bar: a browser may keep one of those for five minutes
   (`PAGE_CACHE`), so a tap on the bar draws the page it fetched ahead without asking first.
+  A browser that takes brotli gets each script as the build packed it (`api/packed.py`,
+  `NAME.js.br` beside the script); any other gets the script as built.
 * CI builds the image and runs `deploy/smoke-test.sh` against it, the way Railway runs
   it, on every change to `backend/`, `clients/` or `deploy/`.
 

@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { AXE_RULES } from "./audit.mjs";
+
 import { panelOf } from "./panel.mjs";
 import { standInServer } from "./server.mjs";
 
@@ -95,10 +97,9 @@ async function main() {
         check(true, "a first install opens the settings page with a welcome");
         // The settings page meets the same accessibility rules as the panel (a11y.e2e.mjs).
         await welcome.evaluate(readFileSync(AXE, "utf8"));
-        const audit = await welcome.evaluate(() =>
-            globalThis.axe.run(document, {
-                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
-            }),
+        const audit = await welcome.evaluate(
+            (rules) => globalThis.axe.run(document, { runOnly: rules }),
+            AXE_RULES,
         );
         const small = await welcome.evaluate(() =>
             [...document.querySelectorAll("button, a, summary, input")]
@@ -108,7 +109,7 @@ async function main() {
         );
         check(
             audit.violations.length === 0 && small.length === 0,
-            `the settings page passes WCAG 2.1 AA and the target sizes (${JSON.stringify([
+            `the settings page passes WCAG 2.2 AA and the target sizes (${JSON.stringify([
                 audit.violations.map((v) => v.id),
                 small,
             ])})`,
@@ -133,14 +134,13 @@ async function main() {
             "a server without Google sign-in asks for the access key in step 1, not with a Google button",
         );
         await keyOnly.evaluate(readFileSync(AXE, "utf8"));
-        const keyAudit = await keyOnly.evaluate(() =>
-            globalThis.axe.run(document, {
-                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
-            }),
+        const keyAudit = await keyOnly.evaluate(
+            (rules) => globalThis.axe.run(document, { runOnly: rules }),
+            AXE_RULES,
         );
         check(
             keyAudit.violations.length === 0,
-            `the access key settings page passes WCAG 2.1 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
+            `the access key settings page passes WCAG 2.2 AA (${JSON.stringify(keyAudit.violations.map((v) => v.id))})`,
         );
         await context.route(`${DEFAULT_SERVER}/healthz`, (route) =>
             route.fulfill({ contentType: "application/json", body: "{}" }),

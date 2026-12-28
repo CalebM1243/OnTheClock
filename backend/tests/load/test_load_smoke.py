@@ -51,6 +51,8 @@ async def test_the_sunday_load_test_runs_four_accounts() -> None:
         sunday=4,
         window=5.0,
         stay=0.0,
+        live=False,
+        pace=0.0,
         alert_wait=40.0,
         cpus="",
         advice_workers=1,
@@ -64,3 +66,34 @@ async def test_the_sunday_load_test_runs_four_accounts() -> None:
     assert result["sleeperCallsPerAccount"]["mean"] > 5
     assert result["alertsSent"] >= 2, result  # both accounts with alerts on were told
     assert result["alertAccountsReached"] == 2
+
+
+@pytest.mark.chaos
+@pytest.mark.timeout(240)  # a server to start, six accounts, a few reads again
+async def test_the_live_sunday_load_test_runs_six_accounts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ESPN players are matched to Sleeper's through the news service, which tests switch off.
+    monkeypatch.setenv("ONTHECLOCK_ESPN_INJURY_NEWS", "true")
+    args = argparse.Namespace(
+        sunday=6,
+        window=3.0,
+        stay=7.0,
+        live=True,
+        pace=2.0,
+        alert_wait=0.0,
+        cpus="",
+        advice_workers=1,
+        max_advised=0,
+        server_log=None,
+    )
+    result = await run(args)
+    assert result["setupProblems"] == [], result["setupProblems"]
+    assert result["refused"] == 0, result["refusalNotes"]
+    assert result["unknownPaths"] == {}, result["unknownPaths"]
+    assert result["seconds"]["again"]["p95"] is not None
+    seen = result["answersWith"]
+    assert seen["statLines"] > 0, seen
+    assert seen["minutesLeft"] > 0, seen
+    assert result["espnAccounts"] == 2
+    assert seen["espnCounted"] == seen["espnLineups"] > 0, seen

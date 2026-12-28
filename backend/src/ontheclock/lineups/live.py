@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -19,7 +19,7 @@ from scipy.special import gammainc, ndtr
 
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Live
-from ontheclock.lineups.odds import MIN_SHAPE, SYMMETRIC, Spread
+from ontheclock.lineups.odds import MIN_SHAPE, SYMMETRIC, Spread, total, win_chance
 from ontheclock.waivers.defenders import SITS_OUT, Defender
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
@@ -221,3 +221,28 @@ class Remaining:
 
 def _varies(left: Spread) -> bool:
     return left.mean > 0.0 and left.variance > 0.0
+
+
+@dataclass(frozen=True)
+class Side:
+    """One lineup of a game at this moment."""
+
+    points: float
+    """What it has scored."""
+    left: tuple[tuple[Position | None, Spread], ...]
+    """What each player has still to score."""
+    scores: bool = False
+    """Games have started and their scores are counted."""
+
+    def total(self) -> Spread:
+        rest = total(spread for _, spread in self.left)
+        return Spread(self.points + rest.mean, rest.variance)
+
+
+def side_chance(mine: Side, theirs: Side) -> float:
+    """The chance ``mine`` outscores ``theirs``, as the Lineup tab works it out: a bell
+    curve, or each player's own curve when few are left."""
+    left = sum(spread.mean > 0.0 for _, spread in (*mine.left, *theirs.left))
+    if not (mine.scores or theirs.scores) or left >= FEW_LEFT:
+        return win_chance(mine.total(), theirs.total())
+    return Remaining().chance(mine.left, theirs.left, mine.points - theirs.points)

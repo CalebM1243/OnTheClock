@@ -20,6 +20,7 @@ export const LEAGUE_TAB_NAMES = [
   "power",
   "luck",
   "rivalries",
+  "league-history",
   "moves",
   "whatif",
   "regret",
@@ -27,8 +28,12 @@ export const LEAGUE_TAB_NAMES = [
   "recap",
   "managers",
   "draft",
+  "league-rules",
   "whos-left",
   "dynasty-roster",
+  "players",
+  "weeks-ahead",
+  "nfl-games",
   "more",
 ] as const;
 

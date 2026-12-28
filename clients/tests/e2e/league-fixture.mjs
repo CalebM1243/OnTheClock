@@ -3,7 +3,11 @@
 // seeded generator so runs are identical. `extremes: true` gives the same league with
 // the values charts find hardest: very long team names, huge and tiny numbers, all of
 // one sign, ties and a team with nothing at all.
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { TRADES_CARD } from "./trades-fixture.mjs";
 
 const NAMES = Object.values(TRADES_CARD.teamNames);
@@ -283,6 +287,42 @@ export function draftReport(extremes = false) {
             best: [...picks.filter((p) => p.round === r + 1)].sort((a, b) => b.over - a.over)[0],
         })),
     };
+}
+
+/** The NFL's week: one game on, one still to come, one over. Made up. */
+export function nflGames() {
+    const game = (away, home, over) => ({
+        ...{ away, home, kickoff: "2026-12-20T18:00:00Z", state: "before", channel: "FOX" },
+        ...{ awayScore: null, homeScore: null, time: null, ball: null, redZone: false },
+        ...{ awayRecord: "8-6", homeRecord: "4-9-1" },
+        ...over,
+    });
+    return {
+        week: lineupAdvice().week,
+        scores: true,
+        asOf: null,
+        games: [
+            game("KC", "BUF", {
+                ...{ state: "on", awayScore: 17, homeScore: 24, time: "Q3 4:12" },
+                ...{ ball: "KC", redZone: true },
+            }),
+            game("PHI", "DAL", { kickoff: "2026-12-20T21:25:00Z", channel: "CBS" }),
+            game("SF", "SEA", { state: "over", awayScore: 31, homeScore: 13 }),
+        ],
+    };
+}
+
+/** Where each team stands at each position: every place used once. */
+export function strengths() {
+    const usual = { QB: 18, RB: 31, WR: 34, TE: 9, K: 8, DEF: 7 };
+    const teams = Array.from({ length: TEAMS }, (_, i) => ({
+        team: i + 1,
+        positions: Object.entries(usual).map(([position, points], row) => {
+            const place = ((i * (row * 2 + 1) + row) % TEAMS) + 1;
+            return { position, points: tenth(points * (1.25 - place / (TEAMS * 2))), place };
+        }),
+    }));
+    return { week: WEEKS + 1, weeks: 14 - WEEKS, teams };
 }
 
 /** This week's power rankings with how each team moved. */
@@ -609,6 +649,26 @@ function luck(extremes, rnd) {
     };
 }
 
+/** Three weeks still to play: every team meets another in each. */
+function gamesAhead(extremes) {
+    return [1, 2, 3].flatMap((later) =>
+        Array.from({ length: TEAMS / 2 }, (_, i) => {
+            const [team, opponent] = [i + 1, ((i + later) % (TEAMS / 2)) + TEAMS / 2 + 1];
+            const chance = extremes && i === 3 ? 1 : 0.35 + i * 0.06;
+            const week = WEEKS + later;
+            return [
+                { week, team, opponent, chance },
+                {
+                    week,
+                    team: opponent,
+                    opponent: team,
+                    chance: Math.round((1 - chance) * 100) / 100,
+                },
+            ];
+        }).flat(),
+    );
+}
+
 /** Playoff and title odds after each week, with the biggest swings. */
 export function playoffOdds(extremes = false) {
     const rnd = random(17);
@@ -635,8 +695,10 @@ export function playoffOdds(extremes = false) {
     return {
         weeks,
         playoffTeams: 6,
-        regularWeeks: WEEKS,
+        regularWeeks: WEEKS + 3,
         inSeason: true,
+        medianGame: extremes,
+        ahead: gamesAhead(extremes),
         mine: 4,
         teamNames: Object.fromEntries(
             (extremes ? LONG_NAMES : NAMES).map((n, i) => [String(i + 1), n]),
@@ -649,6 +711,78 @@ export function playoffOdds(extremes = false) {
             { team: 7, week: 3, change: -0.18 },
         ],
     };
+}
+
+/** One side of a drawn bracket's game (issue #2037). */
+const side = (team, seed, extra) => ({
+    team,
+    seed,
+    points: null,
+    chance: null,
+    either: [],
+    ...extra,
+});
+const waiting = (either) => side(null, null, { either });
+const match = (a, b, winner = null) => ({ a, b, winner });
+const round = (name, weeks, games, extra) => ({
+    name,
+    weeks,
+    games,
+    weeksPlayed: 0,
+    current: false,
+    ...extra,
+});
+
+/** Six teams: two byes, the quarterfinals played, the semifinals open. */
+function drawnRounds(extremes) {
+    const played = (team, seed, points) => side(team, seed, { points });
+    return [
+        round(
+            "quarterfinals",
+            [15],
+            [
+                match(side(4, 1), null, 4),
+                match(played(9, 4, 128.4), played(1, 5, 101.2), 9),
+                match(side(2, 2), null, 2),
+                match(played(6, 3, 117.62), played(7, 6, 117.58), 6),
+            ],
+            { weeksPlayed: 1 },
+        ),
+        round(
+            "semifinals",
+            [16],
+            [
+                match(
+                    side(4, 1, { chance: extremes ? 0.999 : 0.62 }),
+                    side(9, 4, { chance: extremes ? 0.001 : 0.38 }),
+                ),
+                match(side(2, 2, { chance: 0.55 }), side(6, 3, { chance: 0.45 })),
+            ],
+            { current: true },
+        ),
+        round("final", [17], [match(waiting([4, 9]), waiting([2, 6]))]),
+    ];
+}
+
+/** The same bracket played to the end: 9 won the title. */
+function finishedRounds(extremes) {
+    const [first, semis] = drawnRounds(extremes);
+    const played = (team, seed, points) => side(team, seed, { points });
+    return [
+        first,
+        {
+            ...semis,
+            current: false,
+            weeksPlayed: 1,
+            games: [
+                match(played(4, 1, 108.3), played(9, 4, 131.9), 9),
+                match(played(2, 2, 122.0), played(6, 3, 96.4), 2),
+            ],
+        },
+        round("final", [17], [match(played(2, 2, 104.7), played(9, 4, 140.1), 9)], {
+            weeksPlayed: 1,
+        }),
+    ];
 }
 
 /** The same league once its playoffs have started: semifinals, two teams on a bye,
@@ -670,6 +804,8 @@ export function playoffOddsInPlayoffs(extremes = false) {
     return {
         ...base,
         inSeason: false,
+        regularWeeks: WEEKS,
+        ahead: [],
         bracket: {
             round: "semifinals",
             week: 16,
@@ -678,6 +814,8 @@ export function playoffOddsInPlayoffs(extremes = false) {
             twoWeek: false,
             note: null,
             caveats: extremes ? ["rebuilt from the seeds", "ESPN brackets are untested"] : [],
+            reseed: false,
+            rounds: drawnRounds(extremes),
             teams: [
                 row(4, {
                     title: 0.38,
@@ -709,7 +847,8 @@ export function playoffOddsOver(extremes = false) {
         const [state, outRound] = ends[row.team] ?? ["out", row.outRound];
         return { ...row, title: state === "champion" ? 1 : 0, state, outRound, opponent: null };
     });
-    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams } };
+    const rounds = finishedRounds(extremes);
+    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams, rounds } };
 }
 
 /** Head-to-head records of every pair of teams, with the names managers gave the teams
@@ -754,6 +893,92 @@ export function rivalries(extremes = false) {
         myTeam: 4,
         teamNames: Object.fromEntries(names.map((n, i) => [String(i + 1), n])),
         readAt: null,
+    };
+}
+
+/** Champions, all-time records and the best and worst of them, with the same names. */
+export function leagueRules(extremes = false) {
+    const row = (label, value) => ({ label, value });
+    const long = extremes ? "bonus_punt_return_yd_50p" : "punt_yd_avg_50p";
+    return {
+        different: [
+            "Tight ends get 0.5 points extra for a catch.",
+            "Two quarterbacks can start.",
+            "A passing touchdown is worth 6 points.",
+        ],
+        groups: [
+            {
+                title: "Lineup",
+                closed: false,
+                rows: [
+                    row("Quarterback", "1"),
+                    row("Running back", "2"),
+                    row("Wide receiver", "2"),
+                    row("Super flex (QB, RB, WR or TE)", "1"),
+                    row("Bench", "6"),
+                ],
+            },
+            {
+                title: "Passing",
+                closed: false,
+                rows: [
+                    row("Passing yards", "1 point for each 25 passing yards"),
+                    row("Passing touchdown", "6 points"),
+                    row("Interception thrown", "-2 points"),
+                ],
+            },
+            {
+                title: "Defense",
+                closed: false,
+                rows: [
+                    row("Sack", "1 point"),
+                    row(
+                        "By points allowed",
+                        "0: 10, 1 to 6: 7, 7 to 13: 4, 14 to 20: 1, 21 to 27: 0, 35 or more: -4",
+                    ),
+                ],
+            },
+            { title: "Defenders", closed: true, rows: [row("Solo tackle", "1.5 points")] },
+            { title: "Other", closed: false, rows: [row(long, "2 points")] },
+            {
+                title: "Season",
+                closed: false,
+                rows: [row("Playoffs start", "Week 15"), row("Playoff teams", "6")],
+            },
+        ],
+        partial: false,
+        bestBall: false,
+        readAt: null,
+    };
+}
+
+export function history(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const record = (team, wins, losses, season = null) => ({
+        team,
+        wins,
+        losses,
+        ties: team === 4 ? 1 : 0,
+        pointsPerGame: 90 + wins / 2,
+        seasons: season === null ? 6 : 1,
+        season,
+    });
+    return {
+        champions: [
+            { season: 2025, team: 4, former: false },
+            { season: 2024, team: 1, former: false },
+            { season: 2023, team: null, former: true },
+            { season: 2022, team: null, former: false },
+        ],
+        records: Array.from({ length: TEAMS }, (_, i) => record(i + 1, 52 - i * 3, 28 + i * 3)),
+        best: record(1, 13, 1, 2024),
+        worst: record(TEAMS, 2, 12, 2023),
+        winningRun: { team: 1, season: 2024, games: 9 },
+        losingRun: { team: TEAMS, season: 2023, games: 8 },
+        firstSeason: 2021,
+        lastSeason: 2026,
+        myTeam: 4,
+        teamNames: names,
     };
 }
 
@@ -932,6 +1157,44 @@ export function bothLineups(extremes = false) {
 
 /** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
  * `extremes`: very long names, certain odds, and nothing to change. */
+/** Weeks ahead: a tight end on a bye in week 10, a kicker spot open in week 11. */
+export function weeksAhead(extremes = false) {
+    const player = (name, position) => ({
+        playerId: name,
+        name: extremes ? `${name} Featherstonehaugh-Worthington III` : name,
+        position,
+        team: "KC",
+        injury: null,
+    });
+    const roster = [
+        ["QB", player("Quinn Alpha", "QB"), 18.4],
+        ["RB", player("Rex One", "RB"), 13.1],
+        ["WR", player("Walt One", "WR"), 12.2],
+        ["TE", player("Tom End", "TE"), 8.6],
+        ["FLEX", player("Rex Two", "RB"), 9.9],
+        ["K", player("Ken Kicks", "K"), 7.5],
+    ];
+    const bye = {
+        10: [player("Tom End", "TE"), player("Rex Two", "RB"), player("Sam Wide", "WR")],
+    };
+    const gone = { 10: "TE", 11: "K" };
+    const week = (n) => {
+        const lineup = roster
+            .filter(([slot]) => slot !== gone[n])
+            .map(([slot, who, points]) => ({ slot, player: who, points }));
+        const points = Math.round(lineup.reduce((sum, seat) => sum + seat.points, 0) * 10) / 10;
+        const open = gone[n] === undefined ? [] : [gone[n]];
+        return { week: n, points, byes: bye[n] ?? [], open, lineup };
+    };
+    return {
+        week: 9,
+        weeks: [10, 11, 12, 13, 14, 15, 16, 17].map(week),
+        byesKnown: true,
+        out: null,
+        projectionsAt: "2026-11-08T12:00:00Z",
+    };
+}
+
 export function lineupAdvice(extremes = false, guillotine = false, fine = false) {
     const player = (name, position, projected, injury = null) => ({
         playerId: name,
@@ -1203,6 +1466,20 @@ export function playerView() {
                       line: `${12 + (i % 9)} car, ${Math.round(p * 4)} yds${p > 15 ? ", 1 TD" : ""} \u00b7 ${1 + (i % 4)} rec (${3 + (i % 4)} tgt), ${Math.round(p * 1.5)} yds \u00b7 ${58 + i}% snaps`,
                   }),
         })),
+        // A back who has had more of the work in his last games.
+        usage: points.flatMap((p, i) =>
+            p === null
+                ? []
+                : [
+                      {
+                          week: i + 1,
+                          snaps: (i > 11 ? 74 : 50) + (i % 4),
+                          targets: 3 + (i % 4),
+                          carries: 12 + (i % 9),
+                          nearGoal: i % 4,
+                      },
+                  ],
+        ),
         season: { games: 13, points: 198.8, perGame: 15.3, rank: 11, ranked: 92 },
         // What is new about him: all three facts, the longest the line gets.
         latest: {
@@ -1324,4 +1601,57 @@ export function freePlayer() {
             projectionsAt: null,
         },
     };
+}
+
+/** Has this commit's server answer for the made-up ESPN league, now, so no answers are kept
+ * in the repository: two pull requests can't collide on them, and they are never older than
+ * the server (a committed copy broke main on 27 December). Needs `uv` and `backend/`. */
+function madeByTheServer() {
+    const folder = mkdtempSync(join(tmpdir(), "espn-league-"));
+    const file = join(folder, "answers.json");
+    // None of the settings a shell may hold for a real server.
+    const env = Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith("ONTHECLOCK_")),
+    );
+    try {
+        const made = spawnSync(
+            "uv",
+            ["run", "--locked", "python", "-m", "tests.espn_e2e_league", file],
+            {
+                cwd: fileURLToPath(new URL("../../../backend/", import.meta.url)),
+                env,
+                encoding: "utf8",
+                timeout: 150_000,
+            },
+        );
+        if (made.status !== 0)
+            throw new Error(
+                `the server could not answer for the made-up ESPN league: ${made.error?.message ?? made.stderr}`,
+            );
+        return JSON.parse(readFileSync(file, "utf8"));
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+}
+
+/** The made-up ESPN league beside the Sleeper one above (issue #1927): what the real server
+ * answers for it, written by backend/tests/espn_e2e_league.py. Twelve teams numbered 1 to 13
+ * without 7, in week 11 with games on. `answer` takes a request's path and query, without the
+ * origin; `null` is a question this league has no answer for, which the check counts as a
+ * fault. */
+export function espnLeague() {
+    const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
+    const under = `/api/v1/espn/leagues/${league.leagueId}/`;
+    const answer = (path) => {
+        if (path === "/api/v1/espn/leagues") return leagues;
+        if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
+        if (!path.startsWith(under)) return null;
+        const asked = decodeURIComponent(path.slice(under.length));
+        return answers[asked] ?? answers[asked.split("?")[0]] ?? null;
+    };
+    // The name the player's view's "Compare with another player" is given.
+    const compared = Object.keys(answers)
+        .find((key) => key.startsWith("player?name="))
+        .slice("player?name=".length);
+    return { ...league, compared, answer };
 }

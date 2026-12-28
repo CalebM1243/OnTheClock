@@ -26,10 +26,15 @@ const PAGES = [
 ];
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
+    "NFL games",
+    "Standings",
+    "Weeks ahead",
     "Playoff odds",
     "Power rankings",
     "Luck",
+    "League rules",
     "Rivalries",
+    "League history",
     "Trades and pickups",
     "What if",
     "Lineup regret",
@@ -45,12 +50,17 @@ const ANSWERS = {
     "/lineup/matchup": made.bothLineups,
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
+    "/strengths": made.strengths,
+    "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
+    "/history": made.history,
+    "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,
     "/trade-ideas": made.tradeIdeas,
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
+    "/nfl/games": made.nflGames,
 };
 
 const json = (route, body, status = 200) =>
@@ -276,7 +286,7 @@ async function compareTwo(page) {
     await press(["Lineup"])(page);
     const fold = page.locator("details.otl-any");
     await fold.locator("summary").click();
-    const faces = fold.locator(".otl-any-faces button");
+    const faces = fold.locator(".otl-any-faces button[aria-pressed]");
     await faces.nth(0).click();
     await faces.nth(1).click();
     await fold.locator("table").waitFor();

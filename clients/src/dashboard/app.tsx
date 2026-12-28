@@ -355,6 +355,8 @@ function EspnDraftsFor(props: {
   readonly league: LeagueKind;
   /** A Sleeper league is the chosen one. */
   readonly quiet: boolean;
+  /** An access key was on this device when the page opened. */
+  readonly hold: boolean;
 }): JSX.Element {
   const { setup, signedIn } = props;
   const typed = props.token.trim();
@@ -367,6 +369,7 @@ function EspnDraftsFor(props: {
       onFollow={(found) => setup.onFollowEspn(found, signedIn ? "" : typed)}
       league={props.league}
       quiet={props.quiet}
+      hold={props.hold}
       onEspn={loadPlatform(setup.storage) === "espn"}
     />
   );
@@ -504,6 +507,7 @@ function Setup(props: SetupProps): JSX.Element {
       signedIn={signedIn}
       league={league}
       quiet={sleeper}
+      hold={props.remembered.token.trim() !== ""}
     />
   );
   // A device with a way in has the sign-in at the foot; a key turned away brings it back up.

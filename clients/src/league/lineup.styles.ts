@@ -100,7 +100,8 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-seats .otl-slot .op-pos { display: block; margin-top: 2px; }
 /* What he has done in his game: under his name, in the text's own color, so it reads before his game's score. */
 .otl-seat-did { display: block; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 500; line-height: 1.3; font-variant-numeric: tabular-nums; }
-.otl-seat-did > span { display: inline-block; white-space: pre; }
+/* Each part stays whole on a line; one too long for the row wraps inside itself, never widening the card. */
+.otl-seat-did > span { display: inline-block; white-space: pre-wrap; }
 .otl-seat-under { display: block; color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 500; line-height: 1.3; white-space: nowrap; }
 .otl-best { container-type: inline-size; }
 .otl-seats .otl-seat .otl-slot { width: max(44px, 3.3em); min-width: 0; }
@@ -179,15 +180,21 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-watch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
 .ots-card .otl-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; margin: 0; }
 .ots-frame details.otl-any { margin: calc(-1 * var(--ot-space-1)) 0 calc(-1 * var(--ot-space-4)); border-top: 1px solid var(--ot-line); }
+/* The share button stands between the table and "Compare two of your players". */
+.ots-frame .ots-cardshare-open + details.otl-any { margin-top: var(--ot-space-3); }
 .ots-frame details.otl-any > summary { display: flex; align-items: center; min-height: 44px; padding: 0; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ots-frame details.otl-any[open] { padding-bottom: var(--ot-space-3); }
 .otl-any-faces .op-lead { margin: 0; }
+.otl-any-faces li { position: relative; }
+:is(#app, .ots-frame) .otl-any-faces li > .ot-tap { position: absolute; z-index: 1; top: 3px; left: 50%; translate: -50% 0; margin: 0; padding: 0; }
+.otl-any-faces li > .ot-tap .ot-tap-over { width: 44px; height: 44px; }
 .otl-any h3 { margin: var(--ot-space-4) 0 var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .otl-any-table { scroll-margin: var(--ot-space-4) 0 80px; }
 .otl-any-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(92 * var(--ot-u))), 1fr)); gap: var(--ot-space-2); list-style: none; margin: 0; padding: 0; }
-.ots-frame .otl-any-faces button { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); width: 100%; min-width: 0; height: 100%; padding: var(--ot-space-2) 2px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: none; box-shadow: none; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); line-height: 1.2; white-space: normal; cursor: pointer; }
-.ots-frame .otl-any-faces button[aria-pressed="true"] { border-color: var(--ot-accent-mark); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); background: var(--ot-raised); }
-.ots-frame .otl-any-faces button[aria-pressed="true"] .op-disc { background-color: var(--ot-surface); }
+.ots-frame .otl-any-faces button:not(.ot-tap) { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-1); width: 100%; min-width: 0; height: 100%; padding: var(--ot-space-2) 2px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: none; box-shadow: none; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); line-height: 1.2; white-space: normal; cursor: pointer; }
+.ots-frame .otl-any-faces button:not(.ot-tap)[aria-pressed="true"] { border-color: var(--ot-accent-mark); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); background: var(--ot-raised); }
+.ots-frame .otl-any-faces button:not(.ot-tap)[aria-pressed="true"] .op-disc { background-color: var(--ot-surface); }
+@media (forced-colors: active) { .ots-frame .otl-any-faces button:not(.ot-tap)[aria-pressed="true"] { border: 3px solid Highlight; } }
 .otl-any-name { max-width: 100%; overflow-wrap: anywhere; text-align: center; font-weight: 600; }
 .otl-any-pts { font-size: var(--ot-text-xs); color: var(--ot-muted); font-variant-numeric: tabular-nums; }
 /* Lineup in one column: one card for all there is to do, and closed lines for the rest. */
@@ -210,4 +217,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .ots-frame .otl-options details.otl-any > summary { min-height: 52px; font-size: var(--ot-text-md); font-weight: 650; }
 .ots-frame details.otl-alerts > summary h2 { flex: 1; margin: 0; }
 .otl-alerts-on { color: var(--ot-good); font-weight: 650; }
+.otl-weeks-ahead { margin: 0; }
+:is(#app, .ots-frame) .otl-weeks-link { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.otl-weeks-link::after { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin-left: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 `;

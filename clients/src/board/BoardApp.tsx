@@ -12,20 +12,15 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { rememberBoardPath } from "../core/early";
-import type { BoardOut, BoardPlayer, NoteOut, SheetSettings } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, SheetSettings } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import {
-  TOO_MANY,
-  boardPath,
-  loadBoard,
-  loadNotes,
-  saveNote,
-  type BoardFetch,
-  type Format,
-  type Result,
-} from "./load";
+import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard } from "./model";
+import { useNotes, type NotesState } from "./use-notes";
+import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
+import { spotPicks } from "../core/pick-order";
+import { StarContext } from "../ui/tags";
 import { NotesView } from "./NotesView";
 import {
   AuctionContext,
@@ -64,15 +59,13 @@ export interface BoardAppProps {
   readonly wait?: (ms: number) => Promise<void>;
 }
 
-/** How long a load waits after a 429 before it goes on. */
-const RATE_WAIT_MS = 65_000;
-
 type View = "tiers" | "gaps" | "movers" | "notes";
-/** The page's views, in the order of their buttons. */
+/** The page's views, in the order of their buttons. One word or two each, so all four are in
+sight on a phone; each view's own headings say the rest. */
 export const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
   { id: "tiers", label: "Tiers" },
-  { id: "gaps", label: "Bargains & overpriced" },
-  { id: "movers", label: "Moving up & down" },
+  { id: "gaps", label: "Bargains" },
+  { id: "movers", label: "Movers" },
   { id: "notes", label: "My notes" },
 ];
 
@@ -204,7 +197,7 @@ function priceWords(read: Read, setup: LeagueSetup): string {
   return `prices for ${settings.teams} teams with ${money}${budget} each${yours}`;
 }
 
-/** The same words on their own, for the views with no count line to join. */
+/** Whose money the prices are for, over every view. */
 function PriceLine({ words }: { readonly words: string }): JSX.Element {
   return <p class="otb-count">{`${words.charAt(0).toUpperCase()}${words.slice(1)}.`}</p>;
 }
@@ -266,6 +259,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setToken(key);
   };
   const listed = useListed(board, rookies, setup.slots);
+  const [needSpot, setNeedSpot] = useState(0);
+  const spot = useDraftSpot(storage, setup, rookies, () => setNeedSpot((n) => n + 1));
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
   if (signedOut) {
     const wrong = board?.kind === "needs-key" && board.wrongKey;
@@ -283,6 +278,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           serverUrl={serverUrl}
           token={token}
           fetch={fetch}
+          needSpot={needSpot}
         />
         <DraftsOnly setup={setup} storage={storage} />
         <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
@@ -290,27 +286,48 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
         )}
         <KeptNotes keeping={keeping} />
-        {auction !== null && shown !== "tiers" && <PriceLine words={auction.words} />}
-        <AuctionContext.Provider value={auction}>
-          <KeptContext.Provider value={kept}>
-            <RookiesContext.Provider value={rookies}>
-              <Body
-                board={listed}
-                view={shown}
-                twoQb={lineupOf(setup.slots) === "2qb"}
-                dynasty={sourceIsDynasty(storage, setup.source)}
-                notes={notes}
-                onKey={useKey}
-                onSeeNotes={() => setView("notes")}
-                onRetry={() => setAttempt((n) => n + 1)}
-              />
-            </RookiesContext.Provider>
-          </KeptContext.Provider>
-        </AuctionContext.Provider>
+        {auction !== null && <PriceLine words={auction.words} />}
+        <StarContext.Provider value={notes.star}>
+          <DraftSpotContext.Provider value={spot}>
+            <AuctionContext.Provider value={auction}>
+              <KeptContext.Provider value={kept}>
+                <RookiesContext.Provider value={rookies}>
+                  <Body
+                    board={listed}
+                    view={shown}
+                    twoQb={lineupOf(setup.slots) === "2qb"}
+                    dynasty={sourceIsDynasty(storage, setup.source)}
+                    notes={notes}
+                    onKey={useKey}
+                    onSeeNotes={() => setView("notes")}
+                    onRetry={() => setAttempt((n) => n + 1)}
+                  />
+                </RookiesContext.Provider>
+              </KeptContext.Provider>
+            </AuctionContext.Provider>
+          </DraftSpotContext.Provider>
+        </StarContext.Provider>
         <SiteFooter />
       </PlayerOpener>
     </div>
   );
+}
+
+/** What "In draft order" needs of the league; null in an auction or before a rookie
+ * draft, where there is no such order. */
+function useDraftSpot(
+  storage: TextStore,
+  setup: LeagueSetup,
+  rookies: boolean,
+  setSpot: () => void,
+): DraftSpot | null {
+  const { teams, slot, linear, slots, auction } = setup;
+  const rounds = Object.values(slots).reduce((sum, n) => sum + (n ?? 0), 0);
+  const picks = useMemo(
+    () => spotPicks(teams, rounds, slot, linear === true),
+    [teams, rounds, slot, linear],
+  );
+  return auction || rookies ? null : { picks, setSpot, storage };
 }
 
 function ViewChoice(props: {
@@ -348,86 +365,6 @@ function PoolLine(props: {
   );
 }
 
-interface NotesState extends NoteActions {
-  readonly problem: string;
-}
-
-/** The person's notes: read once per key, saved one at a time. A failed save keeps
- * what was there and says why. */
-function useNotes(props: BoardAppProps, token: string, attempt: number): NotesState {
-  const { serverUrl, fetch } = props;
-  const [byId, setById] = useState<ReadonlyMap<string, NoteOut>>(new Map());
-  const [problem, setProblem] = useState("");
-  const [readFailed, setReadFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void loadNotes(fetch, serverUrl, token).then((result) => {
-      if (!live) return;
-      setReadFailed(result.kind !== "ok");
-      if (result.kind !== "ok") return;
-      setById(new Map(result.value.map((n) => [n.playerId, n])));
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, attempt]);
-  const save: NoteActions["save"] = async (playerId, tag, note) => {
-    const result = await saveNote(fetch, serverUrl, token, playerId, tag, note);
-    if (result.kind !== "ok") {
-      setProblem(result.kind === "problem" ? result.message : "Your access key is needed.");
-      return false;
-    }
-    setProblem("");
-    setById((old) => {
-      const next = new Map(old);
-      if (result.value === null) next.delete(playerId);
-      else next.set(playerId, result.value);
-      return next;
-    });
-    return true;
-  };
-  const readAll: NoteActions["readAll"] = async () => {
-    const result = await loadNotes(fetch, serverUrl, token);
-    setReadFailed(result.kind !== "ok");
-    if (result.kind !== "ok") return null;
-    const all = new Map(result.value.map((n) => [n.playerId, n]));
-    setById(all);
-    return all;
-  };
-  const restore: NoteActions["restore"] = async (list, onWait) => {
-    const wait = props.wait ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-    let done = 0;
-    for (const n of list) {
-      let result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
-      // The server takes about 240 requests a minute from one address: wait, then go on.
-      for (
-        let tries = 0;
-        tries < 3 && result.kind === "problem" && result.message === TOO_MANY;
-        tries++
-      ) {
-        onWait?.();
-        await wait(RATE_WAIT_MS);
-        result = await saveNote(fetch, serverUrl, token, n.playerId, n.tag, n.note);
-      }
-      if (result.kind !== "ok")
-        return {
-          done,
-          failed: result.kind === "problem" ? result.message : "Your access key is needed.",
-        };
-      const saved = result.value;
-      setById((old) => {
-        const next = new Map(old);
-        if (saved === null) next.delete(n.playerId);
-        else next.set(n.playerId, saved);
-        return next;
-      });
-      done += 1;
-    }
-    return { done, failed: null };
-  };
-  return { byId, save, readFailed, readAll, restore, problem };
-}
-
 function Body(props: {
   readonly board: Result<BoardOut> | null;
   readonly view: View;
@@ -452,7 +389,7 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
-      {props.view === "tiers" ? null : <StandIn board={board.value} />}
+      <StandIn board={board.value} />
       <Chosen
         board={board.value}
         view={props.view}
@@ -499,7 +436,8 @@ function Chosen(props: {
   }
 }
 
-/** Said above the other views (the tiers say it in their count), not only in the fold under it, when another season's numbers stand in. */
+/** Said above every view, not only after the list or in the fold under it, when another
+ * season's numbers stand in. */
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;

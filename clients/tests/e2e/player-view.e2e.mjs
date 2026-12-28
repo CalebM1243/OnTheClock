@@ -138,6 +138,17 @@ async function tour(browser, base, device, settings, scheme) {
         if (wide > 1) problems.push(`the game log is ${wide}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `log-${device}-${scheme}.png`) });
+        // How he is used, under the log: all his games, no wider than the sheet.
+        const used = sheet.locator(".otv-usage");
+        await used.locator("button").evaluate((button) => button.scrollIntoView({ block: "end" }));
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `used-${device}-${scheme}.png`) });
+        await used.getByRole("button", { name: /^Show all/ }).click();
+        await used.locator("tbody tr").last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        const over = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+        if (over > 1) problems.push(`the usage table is ${over}px wider than the sheet`);
         await page.goBack();
         await sheet.waitFor({ state: "detached" });
         if ((await page.locator(".otl-job").count()) === 0) problems.push("Back left the page");
@@ -340,6 +351,34 @@ async function search(browser, base) {
     }
 }
 
+/** A lineup whose first player's game is on, with a long line about it that has no dot to
+ * break at (a defense's). */
+function playing() {
+    const lineup = lineupAdvice(false);
+    const [first, ...rest] = lineup.best;
+    const { kickoff: _, ...player } = first.player;
+    const line = "18 pts allowed, 2 sacks, 2 takeaways, 1 blocked kick, 1 TD";
+    const on = { ...player, locked: true, scored: 12.5, line };
+    return { ...lineup, best: [{ ...first, player: on }, ...rest] };
+}
+
+/** The long line wraps inside its row: the points stay inside the Best lineup card. */
+async function longLine(browser, base, device, settings) {
+    const page = await openLeague(browser, base, settings, "dark");
+    try {
+        await page.route("**/api/v1/**/lineup?*", (route) => json(route, playing()));
+        await page.reload();
+        await tab(page, "Lineup");
+        await page.locator(".otl-seat-did").first().waitFor();
+        const over = await page
+            .locator(".otl-best")
+            .evaluate((card) => card.scrollWidth - card.clientWidth);
+        check(over <= 1, `a long game line stays in the Best lineup card, ${device} (${over}px)`);
+    } finally {
+        await page.context().close();
+    }
+}
+
 async function main() {
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
     const server = await serve(join(root, "dist/dashboard"));
@@ -364,6 +403,8 @@ async function main() {
             problems.length === 0,
             `the player view opens, closes and passes the checks${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
+        await longLine(browser, base, "phone", PHONE);
+        await longLine(browser, base, "360px", SMALL_PHONE);
         await search(browser, base);
         await motion(browser, base, "no-preference");
         await motion(browser, base, "reduce");

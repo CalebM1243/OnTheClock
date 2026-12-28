@@ -1,14 +1,17 @@
-/** The two sheets: what each card asks before it is drawn. */
+/** The sheets: what each card asks before it is drawn. */
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
+import type { LineupOut, PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
 import { loadPicked, savePicked } from "../league/PlayoffOdds";
+import { UNFLATTERING, type SeasonResult } from "../league/season-result";
 import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
+import { lineupCard, lineupData } from "./lineup-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
+import { seasonCard, seasonData } from "./season-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
 import { titleCard, titleData, type TitleData } from "./title-card";
@@ -101,6 +104,41 @@ export function ChanceSheet(props: {
   return data === null ? null : <Titled data={data} onClose={props.onClose} />;
 }
 
+/** Your season. What doesn't flatter is off until it is ticked, each time the sheet opens. */
+export function SeasonSheet(props: {
+  readonly result: SeasonResult;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { result } = props;
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const card = useMemo(
+    () => seasonCard(seasonData(result, ticked)),
+    [JSON.stringify(result), ticked],
+  );
+  const tick = (id: string, on: boolean): void => {
+    const next = new Set(ticked);
+    if (on) next.add(id);
+    else next.delete(id);
+    setTicked(next);
+  };
+  return (
+    <ShareSheet card={card} onClose={props.onClose}>
+      {result.awards
+        .filter((a) => UNFLATTERING.has(a.id))
+        .map((a) => (
+          <label key={a.id}>
+            Add "{a.title}"
+            <input
+              type="checkbox"
+              checked={ticked.has(a.id)}
+              onChange={(e) => tick(a.id, e.currentTarget.checked)}
+            />
+          </label>
+        ))}
+    </ShareSheet>
+  );
+}
+
 /** A guillotine week is the league's news, not one team's: nothing to pick. */
 export function ChopSheet(props: {
   readonly story: WeekStory;
@@ -162,4 +200,12 @@ export function WeekSheet(props: {
       {card !== null && <LeaveOutSwitch on={leaveOut} onChange={setLeaveOut} />}
     </ShareSheet>
   );
+}
+
+export function LineupSheet(props: {
+  readonly lineup: LineupOut;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const card = useMemo(() => lineupCard(lineupData(props.lineup)), [props.lineup]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
 }

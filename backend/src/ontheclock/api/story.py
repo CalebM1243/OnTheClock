@@ -28,7 +28,9 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api import playoff_odds, rivalries, transactions, waivers
 from ontheclock.api.league_names import own_team
+from ontheclock.api.look_back import history_is_current
 from ontheclock.api.security import bearer, limit_client, require_token, same_origin
+from ontheclock.api.transactions import OMITTED_WHEN_OFF
 from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import RECAP_AI, feature_on
@@ -67,7 +69,7 @@ class StoryPlayerLineOut(DomainModel):
     points: float
     player_id: str | None = None
     nfl_team: str | None = None
-    """His team now, for his picture; absent for the bench and for ESPN's history."""
+    """His team now, for his picture; absent for the bench."""
 
 
 class StorySwapOut(DomainModel):
@@ -124,6 +126,10 @@ class StoryGameOut(DomainModel):
     """One week of a two-week playoff matchup: see :class:`GameFacts`."""
     total_first: float | None = None
     total_second: float | None = None
+    unsure: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """A two-week matchup that only its totals can be told by."""
 
 
 class StoryAwardEntryOut(DomainModel):
@@ -180,12 +186,20 @@ class StoryChopFinishOut(DomainModel):
     name: str = ""
 
 
+class StoryMentionOut(DomainModel):
+    name: str
+    """As the sentence writes it."""
+    player_id: str
+
+
 class GameTextOut(DomainModel):
     game: int
     """Index into ``games``."""
     situation: str
     headline: str
     text: str
+    players: list[StoryMentionOut] = Field(default_factory=list)
+    """The players ``text`` names, for their views; empty for a written one."""
 
 
 class RecapOut(DomainModel):
@@ -328,9 +342,13 @@ def sleeper_words() -> Iterator[None]:
         ) from exc
 
 
-TWO_WEEK_RECAP = "The recap covers one week, and some of this league's matchups last two."
-"""An ESPN league with two-week matchups: the only card kept without a story. The page
-shows this sentence as it is (``noRecapSentence`` in ``clients/src/league/season-over.ts``)."""
+TWO_WEEK_RECAP = (
+    "The recap covers one week (two in the playoffs), and some of this league's matchups "
+    "last longer."
+)
+"""An ESPN league with a regular-season matchup over a week, or a playoff one over two: the
+only card kept without a story. The page shows this sentence as it is
+(``noRecapSentence`` in ``clients/src/league/season-over.ts``)."""
 
 
 def choose(card: Card, week: int | None) -> WeekFacts:
@@ -536,6 +554,9 @@ async def espn_story(
 ) -> WeekStory:
     caller = _caller_key(request)
     kept = store.get(caller, league_id)
+    # Before week 1 is played there is no history to read: the page says when it starts.
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
     if kept is None:
         raise HTTPException(
             status_code=404,

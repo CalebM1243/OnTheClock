@@ -1,6 +1,6 @@
 // Accessibility of the panel and the phone page, in a real Chromium: every state of
 // the demo panel on every tab, on a desktop and on a phone, and the dashboard's own
-// pages, checked against WCAG 2.1 A and AA (and axe's best practices) with axe-core.
+// pages, checked against WCAG 2.2 A and AA (and axe's best practices) with axe-core.
 // Then each control's size: at least 24 by 24 px (WCAG 2.2's minimum), 40 px high on
 // a touch screen where the panel promises finger-sized targets.
 //
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { still } from "./audit.mjs";
+import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
@@ -113,6 +113,32 @@ const ACCOUNT_STATES = {
     "signed-out": answering(401, { detail: "Missing or wrong API key." }),
     "signed-in": answering(200, ACCOUNT),
     "shared-key": answering(409, { detail: "This key isn't an account." }),
+};
+
+/** The account page with the alerts card's list of messages open: one that no phone took and
+ * one past. */
+const MESSAGE = {
+    at: 1765749600,
+    kind: "kickoff",
+    title: "Fix your lineup by 1:00 PM",
+    body: "Sam Sample is out. Start Alex Example (+8.4).",
+    url: "/app/league/#lineup",
+};
+const MESSAGES = [
+    { ...MESSAGE, until: 4102444800, sent: false },
+    { ...MESSAGE, until: 1765753200, sent: true },
+];
+const withMessages = async (page) => {
+    await answering(200, ACCOUNT)(page);
+    const json = (body) => ({ contentType: "application/json", body: JSON.stringify(body) });
+    await page.route("**/api/v1/alerts", (route) =>
+        route.fulfill(
+            json({ available: true, reason: null, publicKey: null, devices: 0, leagues: [] }),
+        ),
+    );
+    await page.route("**/api/v1/alerts/messages", (route) =>
+        route.fulfill(json({ messages: MESSAGES })),
+    );
 };
 
 /** A league's waiver advice, as the server answers it. */
@@ -250,9 +276,15 @@ const boardShown = (view) => ({
     },
     act: async (page) => {
         await page.locator(".otb-tier").first().waitFor();
-        if (view === "editor")
-            await page.getByRole("button", { name: "Edit note on Player 1" }).click();
-        else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
+        if (view === "editor") {
+            // A phone has no pencil: the note is written from the player view.
+            const pencil = page.getByRole("button", { name: "Edit note on Player 1" });
+            if (await pencil.isVisible()) await pencil.click();
+            else {
+                await page.getByRole("button", { name: "Player 1, player details" }).click();
+                await page.getByRole("button", { name: "Write a note" }).click();
+            }
+        } else if (view === "league") await page.getByRole("button", { name: "Change" }).click();
         else if (view !== "tiers")
             await page.getByRole("button", { name: view, exact: true }).click();
     },
@@ -425,7 +457,15 @@ const DYNASTY_VALUES = {
         team: "KC",
         place: i + 1,
         value: Math.round(300 * Math.exp(-(i + 1) / 47)),
+        // Some rose, some fell, one is new: the badges and the Movers view.
+        ...(i === 39
+            ? { change: { places: null, value: null, new: true } }
+            : i % 3 === 0
+              ? { change: { places: (i % 2 === 0 ? 1 : -1) * (i + 3), value: i % 2 ? -8 : 8 } }
+              : {}),
     })),
+    changeDays: 30,
+    countingSince: "2026-12-28",
     picks: [1, 2, 3, 4].flatMap((round) =>
         [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((slot) => ({
             round,
@@ -490,6 +530,42 @@ const dynastyShown = {
         if (wide.length > 0)
             throw new Error(`dynasty tables too wide on a phone: ${wide.join("; ")}`);
         await page.getByRole("button", { name: "Player values" }).waitFor();
+    },
+};
+
+/** The dynasty page's movers, one row opened to the player's line. */
+const moversShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/dynasty/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(
+                    route.request().url().includes("/history")
+                        ? {
+                              playerId: "p0",
+                              format: "1qb",
+                              points: [
+                                  { day: "2026-12-28", value: 250, place: 4 },
+                                  { day: "2027-01-12", value: 270, place: 2 },
+                                  { day: "2027-01-27", value: 294, place: 1 },
+                              ],
+                          }
+                        : DYNASTY_VALUES,
+                ),
+            }),
+        ),
+    act: async (page) => {
+        await page.getByRole("button", { name: "Movers" }).click();
+        await page
+            .getByRole("button", { name: /^Line for / })
+            .first()
+            .click();
+        await page.locator(".otdy-spark").waitFor();
+        const over = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        if (over > 1) throw new Error(`the movers are ${over} px wider than the screen`);
     },
 };
 
@@ -628,7 +704,7 @@ const compareShown = {
         await page.getByRole("button", { name: "Back" }).click();
         const fold = page.locator("details.otl-any");
         await fold.locator("summary").click();
-        const faces = fold.locator(".otl-any-faces button");
+        const faces = fold.locator(".otl-any-faces button[aria-pressed]");
         await faces.nth(0).click();
         await faces.nth(1).click();
         await fold.locator("table").waitFor();
@@ -827,13 +903,14 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
             selector,
         );
         await still(page);
+        await unpin(page);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
-            (scope) =>
+            ({ scope, rules }) =>
                 globalThis.axe.run(scope ? document.querySelector(scope) : document, {
-                    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+                    runOnly: rules,
                 }),
-            selector,
+            { scope: selector, rules: AXE_RULES },
         );
         const found = result.violations.flatMap((violation) =>
             violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),
@@ -1058,6 +1135,8 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
             const { prepare, act } = dynastyShown;
             screen(`dashboard /dynasty/ with a trade ${name}`, url, device, null, prepare, act);
+            const moved = [moversShown.prepare, moversShown.act];
+            screen(`dashboard /dynasty/ movers ${name}`, url, device, null, ...moved);
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [
@@ -1146,14 +1225,7 @@ async function main(colorScheme) {
             screens += 1;
         }
         // The prep board: tiers (note editor open), bargains, movers and notes.
-        for (const view of [
-            "tiers",
-            "editor",
-            "league",
-            "Bargains & overpriced",
-            "Moving up & down",
-            "My notes",
-        ])
+        for (const view of ["tiers", "editor", "league", "Bargains", "Movers", "My notes"])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
@@ -1171,6 +1243,14 @@ async function main(colorScheme) {
                 const url = `http://127.0.0.1:${dashboard.address().port}/account/`;
                 screen(`dashboard /account/ ${state} ${name}`, url, device, null, prepare);
             }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/account/#alert-messages`;
+            const listed = (page) => page.getByText("Not delivered.").waitFor();
+            screen(`dashboard /account/ messages ${name}`, url, device, null, withMessages, listed);
+        }
         // The smallest common phone (360 px): nothing in the panel may stick out past its
         // right edge, where it is cut off and can't be scrolled to. On the report tab the
         // first team is opened too, since its lineup table only shows when opened (it
@@ -1320,7 +1400,7 @@ async function main(colorScheme) {
         for (const lines of await Promise.all(queued)) problems.push(...lines);
         check(
             problems.length === 0,
-            `${screens} screens pass WCAG 2.1 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+            `${screens} screens pass WCAG 2.2 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
     } finally {
         await browser.close();

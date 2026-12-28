@@ -5,7 +5,8 @@
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
-import { StandingsPanel } from "./Standings";
+import { LiveStandingsPanel, StandingsPanel } from "./Standings";
+import type { TabProps } from "./types";
 import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -17,6 +18,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
 import { Faces, Face } from "./faces";
+import { withNames } from "../player/Tap";
 import { Charts } from "./Charts";
 import {
   extrasWords,
@@ -52,6 +54,8 @@ export interface TransactionsProps {
   readonly onKey: (key: string) => void;
   /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
+  /** What Standings needs to add this week's scores; without it, it shows the card alone. */
+  readonly page?: Pick<TabProps, "storage" | "now"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck" | "standings";
 }
@@ -92,7 +96,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (isRace(props.as)) {
     const asking = { fetch, serverUrl, token, platform, leagueId, username };
-    return <Race card={card} platform={platform} as={props.as} asking={asking} />;
+    return <Race card={card} platform={platform} as={props.as} asking={asking} page={props.page} />;
   }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
@@ -112,21 +116,30 @@ function Race(props: {
   readonly platform: Platform;
   readonly as: "luck" | "standings" | "regret";
   readonly asking?: RosterAsking | undefined;
+  readonly page: TransactionsProps["page"];
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
   if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
   if (props.as === "luck")
     return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
+  const standings = {
+    luck: card.luck,
+    label,
+    platform,
+    mine: card.mine,
+    playoffTeams: card.whatif?.playoffTeams,
+    asking: props.asking,
+    regret: card.regret,
+  };
+  const { asking, page } = props;
+  if (asking === undefined || page === undefined) return <StandingsPanel {...standings} />;
   return (
-    <StandingsPanel
-      luck={card.luck}
-      label={label}
-      platform={platform}
-      mine={card.mine}
-      playoffTeams={card.whatif?.playoffTeams}
-      asking={props.asking}
-      regret={card.regret}
+    <LiveStandingsPanel
+      {...standings}
+      asking={asking}
+      page={page}
+      regularWeeks={card.whatif?.regularWeeks}
     />
   );
 }
@@ -342,13 +355,18 @@ function Pickups(props: {
               {shown.map((move, index) => {
                 const side = move.sides[0] as CardMoveOut["sides"][number];
                 return (
-                  <li key={index} class="otl-pickup">
+                  <li key={index} class="otl-pickup ot-taps">
                     <Faces names={side.gets} players={side.getsPlayers} />
                     <div class="otl-team-words">
                       <strong class="otl-team-name">{side.gets.join(", ")}</strong>
                       <span class="otl-team-sub">
                         {teamLabel(names, side.team)} · week {move.week}
-                        {side.gives.length > 0 ? ` · dropped ${side.gives.join(", ")}` : ""}
+                        {side.gives.length > 0 && (
+                          <>
+                            {" · dropped "}
+                            {withNames(side.gives.join(", "), side.givesPlayers ?? [])}
+                          </>
+                        )}
                       </span>
                     </div>
                     <Gain points={move.swing} />
@@ -414,7 +432,9 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
   // On a phone the biggest gap is the very next thing: the first trade of the list.
   const wide = useTwoColumns();
   const { bestTrader, worstTrader, bestPickup, biggestTrade } = leaderboard(card);
-  if ([bestTrader, worstTrader, bestPickup, biggestTrade].every((one) => one === null)) return null;
+  // A heading with no tile under it is no card: a phone shows no tile for the biggest gap.
+  const gap = wide ? biggestTrade : null;
+  if ([bestTrader, worstTrader, bestPickup, gap].every((one) => one === null)) return null;
   return (
     <section class="ots-card otl-leadcard" aria-labelledby="otl-lead-title">
       <h2 id="otl-lead-title" data-page-heading>
@@ -438,7 +458,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
           ),
         )}
         {bestPickup !== null && <PickupTile pick={bestPickup} names={names} />}
-        {biggestTrade !== null && wide && <GapTile move={biggestTrade} names={names} />}
+        {gap !== null && <GapTile move={gap} names={names} />}
       </ul>
     </section>
   );
@@ -454,7 +474,7 @@ function Tile(props: {
   readonly tone: Tone;
 }): JSX.Element {
   return (
-    <li>
+    <li class="ot-taps">
       {props.picture}
       <span class="otl-team-words">
         <span class="otl-kicker">{props.kicker}</span>
@@ -518,7 +538,7 @@ function SideColumn(props: {
         <ul class="otl-players">
           {side.gets.map((name, i) => (
             <li key={`${name}-${i}`} class="ot-taps">
-              <Face name={name} player={side.getsPlayers?.[i]} opens />
+              <Face name={name} player={side.getsPlayers?.[i]} />
               <span>{name}</span>
             </li>
           ))}

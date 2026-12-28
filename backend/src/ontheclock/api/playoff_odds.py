@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -84,6 +84,14 @@ class OddsSwingOut(DomainModel):
     """Playoff odds after ``week`` minus after the week before (a fraction)."""
 
 
+class OddsGameOut(DomainModel):
+    week: int
+    team: int
+    opponent: int
+    chance: float
+    """Chance that ``team`` wins this game (a fraction)."""
+
+
 class BracketTeamOut(DomainModel):
     team: int
     title: float
@@ -101,6 +109,34 @@ class BracketTeamOut(DomainModel):
     """Empty or ruled-out spots in the lineup (``basis`` ``lineup`` only)."""
     title_if_filled: float | None = None
     """The title chance with every hole filled from the bench, when a team still in has one."""
+
+
+class BracketSideOut(DomainModel):
+    team: int | None = None
+    """``None``: not known yet."""
+    seed: int | None = None
+    points: float | None = None
+    """Points scored in this round so far."""
+    chance: float | None = None
+    """Chance to win this game, while it is open in the round being played."""
+    either: list[int] = Field(default_factory=list)
+    """For an unknown side: the two teams whose winner it will be, when known."""
+
+
+class BracketGameOut(DomainModel):
+    a: BracketSideOut
+    b: BracketSideOut | None = None
+    """``None``: a bye."""
+    winner: int | None = None
+
+
+class BracketRoundOut(DomainModel):
+    name: str
+    weeks: list[int]
+    games: list[BracketGameOut]
+    """In bracket order: games ``2k`` and ``2k + 1`` feed game ``k`` of the next round."""
+    weeks_played: int = 0
+    current: bool = False
 
 
 class BracketOut(DomainModel):
@@ -121,6 +157,10 @@ class BracketOut(DomainModel):
     note: str | None = None
     """Why the numbers are what they are, when that isn't the usual."""
     caveats: list[str] = Field(default_factory=list)
+    rounds: list[BracketRoundOut] = Field(default_factory=list)
+    """The bracket to draw, first round first."""
+    reseed: bool = False
+    """The best seed left plays the worst each round: later pairings aren't fixed."""
 
     @classmethod
     def of(cls, report: BracketReport) -> BracketOut:
@@ -146,6 +186,8 @@ class BracketOut(DomainModel):
             two_week=report.two_week,
             note=report.note,
             caveats=list(report.caveats),
+            rounds=[BracketRoundOut.model_validate(asdict(r)) for r in report.rounds],
+            reseed=report.reseed,
         )
 
 
@@ -164,6 +206,11 @@ class PlayoffOdds(DomainModel):
     read_at: datetime
     bracket: BracketOut | None = None
     """Once the playoffs have started: who is still in and the chance of each at the title."""
+    ahead: list[OddsGameOut] = Field(default_factory=list)
+    """Each team's regular-season games still to play. A bye has no entry, and a week whose
+    pairings aren't known has none at all."""
+    median_game: bool = False
+    """Each week also holds a game against the league's median score (not in ``ahead``)."""
 
     @classmethod
     def of(cls, report: OddsReport, mine: int | None) -> PlayoffOdds:
@@ -181,6 +228,13 @@ class PlayoffOdds(DomainModel):
             team_names={str(k): v for k, v in report.team_names.items()},
             read_at=report.read_at,
             bracket=None if report.bracket is None else BracketOut.of(report.bracket),
+            ahead=[
+                OddsGameOut(
+                    week=g.week, team=g.team, opponent=g.opponent, chance=round(g.chance, 2)
+                )
+                for g in report.ahead
+            ],
+            median_game=report.median_game,
         )
 
 

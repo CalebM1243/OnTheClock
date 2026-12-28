@@ -28,7 +28,12 @@ export interface FileNote {
 }
 
 export type ParsedFile =
-  | { readonly kind: "ok"; readonly notes: readonly FileNote[] }
+  | {
+      readonly kind: "ok";
+      readonly notes: readonly FileNote[];
+      /** The order of "My list"; absent in a file from before there was one. */
+      readonly order?: readonly string[];
+    }
   | { readonly kind: "bad"; readonly message: string };
 
 const NOT_OURS = "This isn't a Handcuff notes file. Nothing was changed.";
@@ -38,6 +43,7 @@ export function notesFileText(
   notes: Iterable<NoteOut>,
   nameOf: (playerId: string) => string | undefined,
   savedAt: Date,
+  order: readonly string[] = [],
 ): string {
   const list = [...notes]
     .filter((n) => n.tag !== null || n.note !== "")
@@ -53,14 +59,20 @@ export function notesFileText(
       };
     });
   return JSON.stringify(
-    { kind: FILE_KIND, version: FILE_VERSION, savedAt: savedAt.toISOString(), notes: list },
+    {
+      kind: FILE_KIND,
+      version: FILE_VERSION,
+      savedAt: savedAt.toISOString(),
+      notes: list,
+      ...(order.length === 0 ? {} : { order }),
+    },
     null,
     2,
   );
 }
 
 export function notesFileName(savedAt: Date): string {
-  return `ontheclock-draft-notes-${savedAt.toISOString().slice(0, 10)}.json`;
+  return `handcuff-draft-notes-${savedAt.toISOString().slice(0, 10)}.json`;
 }
 
 const DAY_MS = 86_400_000;
@@ -88,8 +100,17 @@ function entryOf(raw: unknown): FileNote | undefined {
   };
 }
 
-/** The list of notes in a file's text, or the sentence to show. */
-function entriesOf(text: string): unknown[] | string {
+/** A file's order, checked; `null` when it is damaged. */
+function orderOf(raw: unknown): string[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_NOTES || new Set(raw).size !== raw.length)
+    return null;
+  const ids = raw as unknown[];
+  return ids.every((id) => typeof id === "string" && PLAYER_ID.test(id)) ? (ids as string[]) : null;
+}
+
+/** The notes and order in a file's text, or the sentence to show. */
+function entriesOf(text: string): { notes: unknown[]; order: unknown } | string {
   if (text.length > MAX_FILE_BYTES) return TOO_BIG_MESSAGE;
   let body: unknown;
   try {
@@ -104,16 +125,19 @@ function entriesOf(text: string): unknown[] | string {
     return "This notes file is from a different version of Handcuff. Nothing was changed.";
   if (file.notes.length > MAX_NOTES)
     return `This file has more than ${MAX_NOTES} notes, more than one account can hold. Nothing was changed.`;
-  return file.notes as unknown[];
+  return { notes: file.notes as unknown[], order: file.order };
 }
 
 /** Read a file's text back. Anything wrong gives one sentence and no notes at all. */
 export function parseNotesFile(text: string): ParsedFile {
   const entries = entriesOf(text);
   if (typeof entries === "string") return { kind: "bad", message: entries };
+  const order = orderOf(entries.order);
+  if (order === null)
+    return { kind: "bad", message: "The list order in this file is damaged. Nothing was changed." };
   const seen = new Set<string>();
   const notes: FileNote[] = [];
-  for (const [index, raw] of entries.entries()) {
+  for (const [index, raw] of entries.notes.entries()) {
     const entry = entryOf(raw);
     if (entry === undefined || seen.has(entry.playerId))
       return {
@@ -123,7 +147,7 @@ export function parseNotesFile(text: string): ParsedFile {
     seen.add(entry.playerId);
     if (entry.tag !== null || entry.note !== "") notes.push(entry); // empty: nothing to keep
   }
-  return { kind: "ok", notes };
+  return order.length === 0 ? { kind: "ok", notes } : { kind: "ok", notes, order };
 }
 
 export interface Plan {
@@ -157,6 +181,17 @@ export function planLoad(
     else keep += 1;
   }
   return { add, change, keep, same, tooMany: existing.size + add.length > MAX_NOTES };
+}
+
+/** The order loading a file's would leave: the file's, then anyone placed only here. `null`
+ * when that changes nothing. */
+export function orderToLoad(
+  current: readonly string[],
+  file: readonly string[],
+): readonly string[] | null {
+  if (file.length === 0) return null;
+  const next = [...file, ...current.filter((id) => !file.includes(id))];
+  return next.join() === current.join() ? null : next;
 }
 
 function count(n: number, one: string, many: string): string {

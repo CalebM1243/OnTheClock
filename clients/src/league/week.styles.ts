@@ -1,3 +1,4 @@
+import { CALM_CSS } from "./calm";
 import { MARKED_CSS } from "./marked.styles";
 import { WIDE_FROM } from "../site/wide";
 
@@ -9,7 +10,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
@@ -17,6 +18,8 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
 .ots-card.otl-claims .otl-note { margin: 0; }
+.otl-weekpage > .otl-missed { margin: 0; }
+.otl-missed a { display: inline-block; padding: 12px 0; margin: -12px 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
 .otl-match { position: relative; isolation: isolate; background: linear-gradient(var(--ot-lead-top), var(--ot-surface)); }
 /* The light is a layer of its own, so it can come up and go down: brighter while you lead, out while you are behind. */
@@ -233,11 +236,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-faces li[data-change="true"] .op-pic { border-radius: 50%; outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
 .otl-faces li[data-change="true"] .otl-nobody { border-color: var(--ot-accent-mark); }
 .ots-card .otl-starters-line { font-weight: 650; font-variant-numeric: tabular-nums; }
-/* Nothing to do: one row, with the starters right under it. */
-.otl-week.otl-flat { display: flex; flex-direction: column; justify-content: center; min-height: 48px; padding-block: var(--ot-space-2); }
-.otl-flat .otl-calm { flex-direction: row; justify-content: flex-start; padding: 0; text-align: left; }
-.otl-flat .otl-calm-mark { width: 32px; height: 32px; }
-.otl-flat .otl-calm-mark svg { width: 18px; height: 18px; }
+${CALM_CSS}
 .otl-underfoot > .otl-foot { margin: 0; padding-inline: var(--ot-space-4); }
 /* A small phone during games: the first row of points stays above the bottom bar. */
 @media (max-width: 520px) { .otl-starters[data-scores="true"] { gap: var(--ot-space-1); padding-top: var(--ot-space-2); } .otl-starters[data-scores="true"] .otl-face-pts { line-height: 1; } }
@@ -276,9 +275,6 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-foot { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-top: var(--ot-space-2); }
 .otl-foot:empty { display: none; }
 .ots-card .otl-foot > p { margin: 0; }
-.otl-calm { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); padding: var(--ot-space-5) var(--ot-space-4); text-align: center; }
-.otl-calm h2, .otl-calm p { margin: 0; max-width: 46ch; }
-.otl-calm-mark { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ot-good-bg); color: var(--ot-good); }
 .ots-card .otl-week-nothing { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-gone { display: flex; flex-direction: column; gap: var(--ot-space-3); align-items: flex-start; }
 .ots-card .otl-gone-place { margin: 0; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; }
@@ -376,4 +372,20 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match[data-small="true"][data-stage="before"] .otl-mside-under { display: none; }
 :is(.otl-match[data-small="true"], .otl-match[data-title]) .otl-vs { display: none; }
 .ots-card.otl-match[data-small="true"] .otl-odds-line strong { font-size: var(--ot-text-lg); }
+/* Around the league on a phone: score cards in a row, two in view and a part of the third. */
+.otl-otherscores { min-width: 0; }
+.otl-scoresbar { margin-bottom: var(--ot-space-1); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--ot-space-3); }
+.otl-scoresbar > h2 { margin: 0; }
+.ots-frame .otl-allscores { min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ots-card .otl-strip { list-style: none; display: flex; gap: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-4)); padding: var(--ot-space-1) var(--ot-space-4); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--ot-space-4); overscroll-behavior-x: contain; }
+.otl-strip > li { display: flex; flex: 0 0 min(calc(176 * var(--ot-u)), max(calc(144 * var(--ot-u)), 50% - 20px), 100% - 24px); min-width: 0; scroll-snap-align: start; }
+.ots-frame .otl-tile { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; gap: var(--ot-space-1); padding: var(--ot-space-2); border: 0; border-radius: var(--ot-radius-md); background: var(--ot-raised); color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.otl-tile-side { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.otl-tile .ots-team { --d: 22px; }
+.otl-tile-place { flex: none; min-width: 1.2em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.otl-tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere; line-height: 1.2; }
+.otl-tile-pts { flex: none; font-family: var(--ot-font-head); font-size: var(--ot-text-md); font-weight: 700; font-variant-numeric: tabular-nums; }
+.otl-tile-side[data-behind="true"] :is(.otl-tile-name, .otl-tile-pts) { color: var(--ot-muted); }
+.otl-tile-side[data-won="true"] .otl-tile-name { font-weight: 600; }
+.otl-tile-under { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;

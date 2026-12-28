@@ -19,6 +19,7 @@ from typing import Protocol
 from urllib.parse import quote
 
 from ontheclock.adapters.fair import alert_turn
+from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.loop import MAX_LINES, PLATFORMS, clock_text, in_zone
 from ontheclock.alerts_push.names import clean_title
 from ontheclock.alerts_push.store import (
@@ -435,7 +436,10 @@ async def deliver(
     # without a sound. The league is named as the store hashes it.
     first = min((note for _, note in due), key=lambda note: note.start)
     told["tag"] += f"-{store.tag_of(first.platform, first.league_id)}"
-    payload = json.dumps(told, ensure_ascii=False).encode()
+    # On the screen until the last draft it names has started.
+    until = int(max(note.start for _, note in due))
+    whole = {**told, "until": until}
+    payload = json.dumps(whole, ensure_ascii=False).encode()
     ttl = max(60, int(min(note.start for _, note in due) - now))
     outcomes = []
     for device in await asyncio.to_thread(store.devices, account):
@@ -443,6 +447,17 @@ async def deliver(
         outcomes.append(outcome)
         if outcome is Delivery.GONE:
             await asyncio.to_thread(store.remove, account, device.endpoint)
+    await kept_messages.keep(
+        store,
+        account,
+        whole,
+        sent=Delivery.SENT in outcomes,
+        about=[
+            f"draft:{store.tag_of(note.platform, note.league_id)}:{what}:{note.start}"
+            for what, note in due
+        ],
+        yahoo=any(note.platform == "yahoo" for _, note in due),
+    )
     if Delivery.SENT in outcomes and delivered is not None:
         await asyncio.to_thread(delivered, account)
     return not outcomes or Delivery.SENT in outcomes or Delivery.FAILED not in outcomes

@@ -6,6 +6,8 @@
  */
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
+import { Bracket } from "./Bracket";
+import { GamesLeft } from "./GamesLeft";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -135,6 +137,7 @@ function OddsView(props: {
   };
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   const own = ownChance(odds, metric, picked);
+  const drawn = (odds.bracket?.rounds ?? []).length > 0;
   return (
     <div class="otl-page" data-cols="">
       <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otl-odds-title">
@@ -142,10 +145,13 @@ function OddsView(props: {
           {odds.bracket ? "Your title chance" : `${label}, week by week`}
         </h2>
         <OwnChance odds={odds} own={own} bar={own === null ? null : chanceOf(odds, metric, own)} />
+        <Bracket odds={odds} />
+        {drawn && <h3 class="otl-bk-title">Chances at the title</h3>}
         <BracketList odds={odds} picked={picked} />
         <ShareChance odds={odds} team={subjectOf(odds, picked)} />
       </section>
       <div class="otl-col">
+        <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
         <section class="ots-card" aria-labelledby="otl-oddsline-title">
           <div class="otl-headline">
             <h2 id="otl-oddsline-title">
@@ -189,6 +195,11 @@ function MetricSwitch(props: {
       ))}
     </div>
   );
+}
+
+/** Whose games are listed: the team tapped in the list below, else your own. */
+function chosenTeam(odds: Odds, picked: number | null): number | null {
+  return odds.teams.some((t) => t.team === picked) ? picked : subjectOf(odds, null);
 }
 
 /** The chance behind the big text, from 0 to 1, for its bar; null when there is none to

@@ -11,13 +11,38 @@ export const FIND_CSS = `
 .otl-find-wait { color: var(--ot-muted); }
 .otl-find .otl-rows { margin-top: var(--ot-space-2); }
 .otl-find-state { display: block; color: var(--ot-text); font-weight: 600; }
+/* The same field inside the free players card. */
+.ots-frame .otl-find-in { display: block; margin-bottom: var(--ot-space-1); }
 /* "Best free players" (FreePlayers.tsx). The positions scroll sideways where they don't fit. */
 .ots-frame .otl-free { grid-template-columns: minmax(0, 1fr); }
+/* The title, with the way to every player at its end. */
+.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); margin-bottom: var(--ot-space-2); }
+/* The button leans into the card's top padding: the first free player stays on the first screen. */
+.otl-free-head button { margin-top: calc(-1 * var(--ot-space-3)); }
+.otl-free-head h2 { margin: 0; }
 .otl-free-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otl-free-tabs button { flex: 1 0 auto; min-width: 40px; min-height: 44px; padding: 0 var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-free-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .otl-free-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
+@media (forced-colors: active) { .otl-free-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-free-lead { margin-block: var(--ot-space-1) var(--ot-space-3); }
+/* A free player: one slim row, his name on the left and his figures on the right. */
+.otl-advice.otl-slim { padding: var(--ot-space-2) 0; }
+.otl-slim-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; }
+.otl-slim-row > .otl-half { flex: 1 1 0; }
+.otl-slim .op-pic { --d: 40px; }
+.otl-slim-open, .otl-slim-plain { display: flex; flex: none; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; }
+.otl-slim-open { gap: var(--ot-space-2); padding: 0; border: 0; background: transparent; color: var(--ot-text); font: inherit; cursor: pointer; }
+.otl-slim-open::after { content: ""; width: 7px; height: 7px; border: solid var(--ot-muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.otl-slim-open[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+/* The same room without the chevron, so the points stand in one column. */
+.otl-slim-plain { padding-right: calc(var(--ot-space-2) + 10px); }
+.otl-slim-figs { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.otl-slim-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
+.otl-slim-gain { color: var(--ot-gain); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-slim-more { padding-top: var(--ot-space-2); }
+.otl-slim-more > p { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 /* A lost read stands as tall as the wait for it did: the page under it doesn't move. */
 .otl-free [aria-busy="true"], .otl-free > [aria-live]:has(> .ots-problem-row) { display: flow-root; min-height: 120px; }
 .otl-free .otl-drops-box [aria-busy="true"] { min-height: 44px; }

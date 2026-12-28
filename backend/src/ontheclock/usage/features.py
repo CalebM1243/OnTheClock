@@ -114,7 +114,12 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/free", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/followed", Feature.WAIVERS),
+    **_both("PUT", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
+    **_both("DELETE", f"{_LEAGUE}/followed/{{player_id}}", Feature.WAIVERS),
     **_all("GET", f"{_LEAGUE}/trade-league", Feature.TRADES),
     **_all("POST", f"{_LEAGUE}/trade-analysis", Feature.TRADES),
     **_all("POST", f"{_LEAGUE}/trade-ideas", Feature.TRADES),
@@ -128,7 +133,14 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     ),
     **_all("GET", f"{_LEAGUE}/playoff-odds", Feature.PLAYOFF_ODDS),
     **_all("GET", f"{_LEAGUE}/power", Feature.POWER_RANKINGS),
+    **_both("GET", f"{_LEAGUE}/strengths", Feature.POWER_RANKINGS),
     **_all("GET", f"{_LEAGUE}/rivalries", Feature.RIVALRIES),
+    # No Yahoo twin: the champions and records are read for Sleeper and ESPN only.
+    **_each(
+        Feature.RIVALRIES,
+        f"GET /sleeper{_LEAGUE}/history",
+        f"GET /espn{_LEAGUE}/history",
+    ),
     **_all("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
     **_all("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
     **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
@@ -138,6 +150,8 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         Feature.PREP_BOARD,
         "GET /board",
         "GET /board/notes",
+        "GET /board/notes/order",
+        "PUT /board/notes/order",
         "PUT /board/notes/{player_id}",
         "DELETE /board/notes/{player_id}",
     ),
@@ -151,6 +165,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_each(
         Feature.DYNASTY,
         "GET /dynasty/trade-values",
+        "GET /dynasty/values/{player_id}/history",
         "POST /dynasty/trade-check",
         "GET /sleeper/leagues/{league_id}/dynasty-roster",
     ),
@@ -174,6 +189,11 @@ def _not(reason: str, *routes: str) -> dict[tuple[str, str], str]:
 _UPLOAD = "sent by the extension, which also does it by itself"
 
 NOT_COUNTED: Mapping[tuple[str, str], str] = {
+    **_not(
+        "a page to look something up on, with no part of its own in the totals",
+        f"GET /sleeper{_LEAGUE}/rules",
+        f"GET /espn{_LEAGUE}/rules",
+    ),
     **_not(
         "the try without an account: counted on its own (usage.note_try, #1188)",
         "GET /try",
@@ -246,6 +266,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /alerts/leagues/leave",
         "POST /alerts/off",
         "POST /alerts/test",
+        "GET /alerts/messages",
+        "DELETE /alerts/messages",
     ),
     **_not(
         "about the app, not a part of it",
@@ -258,6 +280,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /problems/mine",
         "POST /page-errors",
         "POST /usage/shared",
+    ),
+    **_not(
+        "the NFL's own scores: no league in it, and no feature bit of its own", "GET /nfl/games"
     ),
 }
 

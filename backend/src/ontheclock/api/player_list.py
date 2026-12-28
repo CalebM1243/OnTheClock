@@ -1,0 +1,431 @@
+"""All players of one league in one list to sort and filter (issue #2008). Read-only and no
+new advice: who has each player is the Waivers page's reading of the league, his points are
+the games the player view shows (:mod:`ontheclock.waivers.player_list`).
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/players?user=``
+* ``GET /api/v1/espn/leagues/{league_id}/players``
+
+One league is worked out once, kept :data:`KEPT_SECONDS`, and filtered and sorted in
+memory for each question after that."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from ontheclock.adapters.errors import AdapterError
+from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.api.listed import DEFENDER, UNKNOWN_PLAYER, listed_players
+from ontheclock.api.player import _sleeper_stats
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.swap import (
+    FreePosition,
+    SleeperLeagueId,
+    SleeperUser,
+    _espn_kept,
+    _sleeper,
+    get_swap_reads,
+)
+from ontheclock.api.turns import turns_of
+from ontheclock.api.waivers import (
+    EspnLeagueId,
+    Lines,
+    _caller_key,
+    _settled,
+    get_waivers,
+    league_place,
+    shown_of,
+)
+from ontheclock.domain.models import DomainModel
+from ontheclock.features import STAND_IN, feature_on
+from ontheclock.league_copies import Kind, restored
+from ontheclock.waivers.addable import Add
+from ontheclock.waivers.espn_form import league_scoring_of
+from ontheclock.waivers.espn_news import sleeper_id
+from ontheclock.waivers.espn_store import Kept
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.player_list import (
+    PAGE_SIZE,
+    Listed,
+    Over,
+    Sort,
+    Status,
+    Who,
+    chosen,
+    first_week,
+    played_totals,
+    rows,
+)
+from ontheclock.waivers.service import WaiverService
+from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.swap import Context
+from ontheclock.waivers.swap_espn import kept_context
+from ontheclock.waivers.swap_sleeper import SwapReads
+
+_log = logging.getLogger(__name__)
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["waivers"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+KEPT_SECONDS = 60.0
+KEPT_LEAGUES = 8
+
+
+class PlayerRowOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    team: str | None
+    injury: str | None
+    status: Status
+    owner: str | None
+    """The team that has him, when ``status`` is ``taken``."""
+    addable: Add | None
+    """For a free player: ``claim`` (on waivers) and ``no`` (locked today) as the Waivers
+    page tells them."""
+    games: int
+    points: float | None
+    per_game: float | None
+    """Both ``None``: he has no games in the weeks asked for."""
+    expected: float | None
+    """Points expected this week, as the Waivers page shows them."""
+    bye: int | None
+
+
+class PlayerListOut(DomainModel):
+    week: int
+    weeks: int
+    """The weeks of the season whose points are counted; 0 before week 1 is over, when
+    there is no list, and when ``scored`` is false."""
+    scored: bool
+    """False: this season's scores can't be read, so nobody's points are shown."""
+    first_week: int
+    """The first week the points count."""
+    page: int
+    total: int
+    """How many players match, on all pages."""
+    more: bool
+    hidden: int
+    """ESPN leagues: players left out because we can't tell who they are."""
+    players: list[PlayerRowOut]
+
+
+@dataclass(frozen=True)
+class League:
+    """One league worked out: everything a question about it is answered from."""
+
+    week: int
+    stats: SeasonStats | None
+    players: tuple[Listed, ...]
+    hidden: int = 0
+
+    @property
+    def scored(self) -> bool:
+        """Whether there are games to add up."""
+        stats = self.stats
+        return stats is not None and any(
+            stats.shown_points(week) for week in range(1, stats.weeks + 1)
+        )
+
+
+class Leagues:
+    """The last few leagues worked out, each kept :data:`KEPT_SECONDS`."""
+
+    def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
+        self._monotonic = monotonic
+        self._kept: OrderedDict[tuple[object, ...], tuple[League, float]] = OrderedDict()
+
+    def get(self, key: tuple[object, ...]) -> League | None:
+        now = self._monotonic()
+        for old in [k for k, (_, at) in self._kept.items() if now - at >= KEPT_SECONDS]:
+            del self._kept[old]
+        found = self._kept.get(key)
+        return None if found is None else found[0]
+
+    def put(self, key: tuple[object, ...], league: League) -> None:
+        self._kept[key] = (league, self._monotonic())
+        self._kept.move_to_end(key)
+        while len(self._kept) > KEPT_LEAGUES:
+            self._kept.popitem(last=False)
+
+
+def _leagues(request: Request) -> Leagues:
+    leagues: Leagues | None = getattr(request.app.state, "player_lists", None)
+    if leagues is None:
+        leagues = request.app.state.player_lists = Leagues()
+    return leagues
+
+
+def _listed(
+    context: Context,
+    player_id: str,
+    name: str,
+    position: str | None,
+    team: str | None,
+    known: LivePlayer | None,
+    stats_key: str | None,
+    shown: Mapping[str, LivePlayer],
+) -> Listed:
+    status: Status = "free"
+    owner = None
+    if player_id in context.mine:
+        status = "yours"
+    elif (owner := context.owners.get(player_id)) is not None:
+        status = "taken"
+    expected = None
+    if known is not None:
+        number = shown_of(shown.get(player_id, known))
+        expected = number.projected if number.counted is None else number.counted
+    return Listed(
+        player_id=player_id,
+        name=name,
+        position=position,
+        team=team,
+        injury=None if known is None else known.injury,
+        status=status,
+        owner=owner,
+        addable=context.addable.get(player_id) if status == "free" else None,
+        expected=expected,
+        bye=None if known is None else known.bye_week,
+        stats_key=stats_key,
+    )
+
+
+def _where(known: LivePlayer) -> str | None:
+    return None if known.position is None else known.position.value
+
+
+def _sleeper_league(
+    context: Context,
+    stats: SeasonStats | None,
+    listed: Mapping[str, object],
+    shown: Mapping[str, LivePlayer],
+) -> League:
+    """Everyone the Waivers page knows, on a roster, or with a game this season."""
+    played = {} if stats is None else played_totals(stats, 1)
+    found = []
+    for player_id in {*context.players, *played, *context.mine, *context.owners}:
+        known = context.players.get(player_id)
+        entry = listed.get(player_id)
+        name = None if known is None or known.name in (player_id, DEFENDER) else known.name
+        name = name or getattr(entry, "name", None)
+        if known is not None:
+            position, team = _where(known), known.team
+        else:
+            where = None if stats is None else stats.positions.get(player_id)
+            where = where or getattr(entry, "position", None)
+            position = None if where is None else where.value
+            team = getattr(entry, "team", None)
+        rostered = player_id in context.mine or player_id in context.owners
+        # Without a club, a game or a roster spot, he is nobody anyone is looking for.
+        if not rostered and (name is None or (team is None and player_id not in played)):
+            continue
+        name = name or UNKNOWN_PLAYER
+        found.append(_listed(context, player_id, name, position, team, known, player_id, shown))
+    return League(context.view.week, stats, tuple(found))
+
+
+@dataclass(frozen=True)
+class _Espn:
+    """What an ESPN league's list is made from, read before its turn on a thread."""
+
+    keys: Mapping[str, str | None] | None
+    """By ESPN id, the id Sleeper knows him by; ``None``: no sure match. All of it
+    ``None`` when Sleeper's players can't be read, so nobody can be matched."""
+    stats: SeasonStats | None
+
+
+def _espn_league(context: Context, read: _Espn) -> League:
+    found = []
+    hidden = 0
+    for player_id, known in context.players.items():
+        key = None
+        if read.keys is not None:
+            key = read.keys.get(player_id)
+            if key is None:
+                hidden += 1
+                continue
+        found.append(
+            _listed(context, player_id, known.name, _where(known), known.team, known, key, {})
+        )
+    return League(context.view.week, read.stats, tuple(found), hidden)
+
+
+async def _espn_read(request: Request, service: WaiverService, kept: Kept) -> _Espn:
+    """Who each ESPN player is, and the season's games in this league's scoring. Both are
+    extras, as on the player view: without them the list has no points."""
+    snapshot = kept.snapshot
+    advice = getattr(request.app.state, "advice", None)
+    if snapshot is None or advice is None:
+        return _Espn(None, None)
+    try:
+        index = await advice.players.index()
+    except (AdapterError, ValueError) as exc:
+        _log.warning("an ESPN league's players could not be matched (%s)", type(exc).__name__)
+        index = None
+    if index is None:
+        return _Espn(None, None)
+    keys = {str(p.id): defense_team(p.id) or sleeper_id(p, index) for p in snapshot.players}
+    scoring = league_scoring_of(snapshot)
+    stats = None
+    try:
+        state = await service.nfl_week()
+        # As the player view: a week ahead of the NFL's would empty the store the
+        # Sleeper pages use.
+        current = state is not None and state[0] == str(snapshot.season)
+        if scoring is not None and state is not None and current and snapshot.period <= state[1]:
+            stats = await service.season_stats(state[0], state[1], scoring)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("an ESPN league's games could not be read (%s)", type(exc).__name__)
+    return _Espn(keys, stats)
+
+
+def _answer(
+    league: League, position: str | None, who: Who, over: Over, sort: Sort, page: int
+) -> PlayerListOut:
+    stats = league.stats if league.scored else None
+    if stats is None and league.week <= 1:
+        # Week 1 isn't over: there is nothing to sort by yet.
+        return PlayerListOut(
+            week=league.week,
+            weeks=0,
+            scored=True,
+            first_week=1,
+            page=1,
+            total=0,
+            more=False,
+            hidden=0,
+            players=[],
+        )
+    weeks = 0 if stats is None else stats.weeks
+    first = first_week(weeks, over)
+    every = rows(league.players, {} if stats is None else played_totals(stats, first))
+    found = chosen(every, position=position, who=who, sort=sort)
+    start = (page - 1) * PAGE_SIZE
+    return PlayerListOut(
+        week=league.week,
+        weeks=weeks,
+        scored=stats is not None,
+        first_week=first,
+        page=page,
+        total=len(found),
+        more=start + PAGE_SIZE < len(found),
+        hidden=league.hidden,
+        players=[
+            PlayerRowOut(
+                player_id=row.player.player_id,
+                name=row.player.name,
+                position=row.player.position,
+                team=row.player.team,
+                injury=row.player.injury,
+                status=row.player.status,
+                owner=row.player.owner,
+                addable=row.player.addable,
+                games=row.games,
+                points=row.points,
+                per_game=row.per_game,
+                expected=row.player.expected,
+                bye=row.player.bye,
+            )
+            for row in found[start : start + PAGE_SIZE]
+        ],
+    )
+
+
+@dataclass(frozen=True)
+class Question:
+    position: FreePosition | None = None
+    who: Who = "all"
+    over: Over = "season"
+    sort: Sort = "points"
+    page: Annotated[int, Query(ge=1, le=1000)] = 1
+
+
+Asked = Annotated[Question, Depends()]
+
+
+async def _answered(request: Request, league: League, asked: Question) -> PlayerListOut:
+    return await turns_of(request.app).run(
+        _caller_key(request),
+        _answer,
+        league,
+        asked.position,
+        asked.who,
+        asked.over,
+        asked.sort,
+        asked.page,
+    )
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/players",
+    response_model=PlayerListOut,
+    dependencies=[Depends(league_place)],
+)
+async def sleeper_player_list(
+    request: Request,
+    league_id: SleeperLeagueId,
+    user: SleeperUser,
+    asked: Asked,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+    reads: Annotated[SwapReads, Depends(get_swap_reads)],
+) -> PlayerListOut:
+    """Every player in this Sleeper league, fifty a page."""
+    owner = feature_on(request, STAND_IN)
+    key = (_caller_key(request), "sleeper", league_id, user.casefold(), owner)
+    leagues = _leagues(request)
+    league = leagues.get(key)
+    if league is None:
+        context = await _sleeper(request, league_id, user, service, lines, reads)
+        season, stats = await _sleeper_stats(service, league_id)
+        shown = await service.shown_numbers(
+            league_id, season, context.view.week, lines=lines, owner=owner
+        )
+        listed = listed_players(request.app)
+        league = await turns_of(request.app).run(
+            _caller_key(request), _sleeper_league, context, stats, listed, shown
+        )
+        if league.scored:  # a failed read is tried again at the next question
+            leagues.put(key, league)
+    return await _answered(request, league, asked)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/players",
+    response_model=PlayerListOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_player_list(
+    request: Request,
+    league_id: EspnLeagueId,
+    asked: Asked,
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+) -> PlayerListOut:
+    """As :func:`sleeper_player_list`, for a league the extension read on ESPN."""
+    kept, snapshot = await _espn_kept(request, league_id)
+    key = (_caller_key(request), "espn", league_id, kept.read_at, kept.checked)
+    leagues = _leagues(request)
+    league = leagues.get(key)
+    if league is None:
+        games = await lines.week(kept.season, kept.period)
+        byes = await lines.byes(kept.season)
+        read = await _espn_read(request, service, kept)
+        settled = await _settled(snapshot, lines)
+        turns = turns_of(request.app)
+        caller = _caller_key(request)
+        context = await turns.run(caller, kept_context, kept, games, lines.now(), byes, settled)
+        league = await turns.run(caller, _espn_league, context, read)
+        if league.scored:  # a failed read is tried again at the next question
+            leagues.put(key, league)
+    return await _answered(request, league, asked)

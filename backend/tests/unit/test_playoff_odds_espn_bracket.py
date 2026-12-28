@@ -524,3 +524,17 @@ def test_the_loser_of_a_decided_game_is_out_in_its_round_while_others_are_open()
     assert by[1].out_round == "semifinals"
     assert by[4].win_this == 1.0
     assert by[3].state == by[2].state == "in"
+
+
+def test_espns_own_games_are_drawn_round_by_round_to_the_champion() -> None:
+    """Issue #2037: the bracket is drawn from the games ESPN listed, a hand-made result
+    and all, with the winner of each on to the next round."""
+    semis = [EspnGame(4, 4, 1, 130.0, 80.0), EspnGame(4, 3, 2, 120.0, 100.0)]
+    final = [EspnGame(5, 3, 1, 90.0, 110.0)]
+    listed = [_b(4, 4, 1, L), _b(4, 3, 2, W), _b(5, 3, 1, L)]
+    first, last = _report(_snapshot(4, 4, [*semis, *final], listed)).rounds
+    # Team 4 is the top seed; team 1 won although it scored less, as ESPN says.
+    assert [(g.a.team, g.b.team, g.winner) for g in first.games] == [(4, 1, 1), (3, 2, 3)]
+    assert [(g.a.team, g.b.team, g.winner) for g in last.games] == [(1, 3, 1)]
+    assert (first.weeks, last.weeks) == ((4,), (5,))
+    assert first.games[0].a.points == 130.0

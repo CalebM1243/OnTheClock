@@ -19,6 +19,8 @@ import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Platform, type Scouted } from "./load";
+import { shortHabits } from "./short-habit";
+import { TeamDisc } from "../site/TeamDisc";
 import { EmptyState } from "../site/PageTitle";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
@@ -299,6 +301,7 @@ export function Report(props: {
         <h2 id="osc-summary-title" class="osc-headline">
           {seasonsText(report)}
         </h2>
+        {hintWords(report) !== null && <p class="otl-note">{hintWords(report)}</p>}
         {unusedWords(report).map((words) => (
           <p key={words} class="otl-note">
             {words}
@@ -329,7 +332,27 @@ export function Report(props: {
 /** Whether a leaguemate's row has anything to say: a past draft or a predicted pick. */
 const known = (mate: LeaguemateReport): boolean => mate.seasons > 0 || mate.earlyPicks.length > 0;
 
-/** Round 1, then a row for each leaguemate that opens. */
+/** The seasons most leaguemates with a past draft have (the longer one when it is a tie),
+ * or 0 when none has one. */
+function usualSeasons(mates: readonly LeaguemateReport[]): number {
+  const counts = new Map<number, number>();
+  for (const { seasons } of mates) {
+    if (seasons > 0) counts.set(seasons, (counts.get(seasons) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+}
+
+/** How far to trust habits from so little, said once for the page; null from three drafts
+ * on. A row with fewer drafts than most says so itself. */
+export function hintWords(report: ScoutingReport): string | null {
+  const usual = usualSeasons(report.leaguemates);
+  if (usual === 1) return "From 1 past draft, so take these as hints.";
+  if (usual === 2) return "From 2 past drafts, so these are likely, not sure.";
+  return null;
+}
+
+/** Round 1, then a row for each leaguemate that opens: two columns on a wide screen, read
+ * down and then across, so an opened row grows in its own column. */
 function Board(props: {
   readonly report: ScoutingReport;
   readonly mySlot: number | null;
@@ -337,22 +360,32 @@ function Board(props: {
   readonly why?: string;
 }): JSX.Element {
   const { report } = props;
+  const mates = inDraftOrder(report.leaguemates);
+  const half = Math.ceil(mates.length / 2);
+  const past = mates.some((m) => m.seasons > 0);
+  const usual = usualSeasons(mates);
   return (
     <>
       <FirstRound report={report} why={props.why} />
       {report.leaguemates.some(known) && (
-        <ul class="ots-card osc-mates" aria-label="Leaguemates">
-          {inDraftOrder(report.leaguemates).map((mate) => (
-            <li key={mate.managerId}>
-              <Mate
-                mate={mate}
-                teams={report.teams}
-                past={report.leaguemates.some((m) => m.seasons > 0)}
-                mine={props.mySlot !== null && mate.teamSlot === props.mySlot}
-              />
-            </li>
+        <div class="ots-card osc-mates">
+          {[mates.slice(0, half), mates.slice(half)].map((column, c) => (
+            <ul key={c} aria-label={c === 0 ? "Leaguemates" : "More leaguemates"}>
+              {column.map((mate, i) => (
+                <li key={mate.managerId}>
+                  <Mate
+                    mate={mate}
+                    teams={report.teams}
+                    past={past}
+                    short={mate.seasons > 0 && mate.seasons < usual}
+                    disc={mate.teamSlot ?? c * half + i + 1}
+                    mine={props.mySlot !== null && mate.teamSlot === props.mySlot}
+                  />
+                </li>
+              ))}
+            </ul>
           ))}
-        </ul>
+        </div>
       )}
     </>
   );
@@ -439,14 +472,19 @@ function FirstRound(props: {
 /** How many of three dots a confidence fills. */
 const DOTS: Readonly<Record<string, number>> = { none: 0, low: 1, medium: 2, high: 3 };
 
-/** One leaguemate: a row that opens to habits and likely picks. The person's own is open. */
-function Mate(props: {
+interface RowProps {
   readonly mate: LeaguemateReport;
-  readonly teams: number;
   /** Whether anyone here has a past draft: each row then says what is known of theirs. */
   readonly past: boolean;
+  /** Fewer past drafts than most here: the row says how sure that is. */
+  readonly short: boolean;
+  /** The number the team's disc takes its color from. */
+  readonly disc: number;
   readonly mine: boolean;
-}): JSX.Element {
+}
+
+/** One leaguemate: a row that opens to habits and likely picks. The person's own is open. */
+function Mate(props: RowProps & { readonly teams: number }): JSX.Element {
   const { mate } = props;
   const title = `osc-mate-${mate.managerId}`;
   if (!known(mate)) {
@@ -455,6 +493,7 @@ function Mate(props: {
         <div class="osc-row">
           <RowTop {...props} title={title} />
         </div>
+        <Likeliest {...props} />
       </article>
     );
   }
@@ -469,17 +508,13 @@ function Mate(props: {
           {mate.earlyPicks.length > 0 && <Early mate={mate} teams={props.teams} />}
         </div>
       </details>
+      <Likeliest {...props} />
     </article>
   );
 }
 
-/** A row's closed face: pick, team, what is known of the past, the likeliest first pick. */
-function RowTop(props: {
-  readonly mate: LeaguemateReport;
-  readonly past: boolean;
-  readonly mine: boolean;
-  readonly title: string;
-}): JSX.Element {
+/** A row's closed face: pick, disc, team, how they draft, the likeliest first pick. */
+function RowTop(props: RowProps & { readonly title: string }): JSX.Element {
   const { mate, mine, past } = props;
   const first = mate.earlyPicks.find((pick) => pick.likely.length > 0)?.likely[0];
   return (
@@ -490,27 +525,49 @@ function RowTop(props: {
           {mate.teamSlot}
         </span>
       )}
+      <TeamDisc team={props.disc} name={mate.teamName} mine={mine} size="s" plain />
       <span class="osc-who">
         <h2 id={props.title}>
           {mate.teamName}
           {mine && " (you)"}
         </h2>
-        {past || first === undefined ? (
-          <Confidence mate={mate} />
-        ) : (
+        {!past && first !== undefined ? (
           <span class="osc-under">{first.name}</span>
+        ) : (
+          <span class="osc-under">
+            {mate.seasons === 0 ? "No past drafts here" : shortHabits(mate.habits) || LIKE_REST}
+          </span>
         )}
+        {props.short && <Confidence mate={mate} />}
       </span>
-      {first !== undefined && (
-        <span class="osc-top" title={likelyText(first)}>
-          <PlayerPic source="sleeper" player={{ ...first, team: first.nflTeam }} size="s" />
-          {past && <span class="ot-sr">{first.name} </span>}
-          <b>{shareText(first.probability)}</b>
-        </span>
-      )}
     </>
   );
 }
+
+/** The likeliest first pick, at the row's end. Beside the summary and not inside it: his
+ * picture is a button of its own. */
+function Likeliest(props: {
+  readonly mate: LeaguemateReport;
+  readonly teams: number;
+  readonly past: boolean;
+}): JSX.Element | null {
+  const early = props.mate.earlyPicks.find((pick) => pick.likely.length > 0);
+  const first = early?.likely[0];
+  if (early === undefined || first === undefined) return null;
+  return (
+    <span class="osc-top" title={likelyText(first)}>
+      <Tap
+        alone
+        player={tapped(first, pickLabel(early, props.teams))}
+        pic={<PlayerPic source="sleeper" player={{ ...first, team: first.nflTeam }} size="s" />}
+      />
+      {props.past && <span class="ot-sr">{first.name} </span>}
+      <b>{shareText(first.probability)}</b>
+    </span>
+  );
+}
+
+const LIKE_REST = "Drafts like the rest";
 
 function Confidence({ mate }: { readonly mate: LeaguemateReport }): JSX.Element {
   return (

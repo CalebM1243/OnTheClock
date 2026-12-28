@@ -4,7 +4,7 @@ export const LOBBY_CSS = `
 .ots-frame > .otd-setup.otd-lobby { gap: var(--ot-space-3); }
 /* How tall the card will be isn't known while its shape waits, so what is under it waits too,
    for four seconds at most (also with less motion: this is a delay, not a movement). */
-.otd-lobby:has(> .ots-skel) > .otd-other, .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
+.otd-lobby:has(> .ots-skel) > :is(.otd-other, .otd-who-foot, .otd-privacy), .otd-lobby:has(> .ots-skel) ~ :is(.otd-tiles, .ot-sitefoot) { animation: otd-late 1ms 4s both !important; }
 @keyframes otd-late { from { visibility: hidden; } to { visibility: visible; } }
 .otd-lobby p { margin: 0; }
 .otd-lead { display: flex; flex-direction: column; gap: var(--ot-space-4); }

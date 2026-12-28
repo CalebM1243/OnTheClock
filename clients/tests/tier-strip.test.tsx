@@ -66,13 +66,20 @@ describe("the value chart", () => {
     head.id = tierHeadId(2);
     head.tabIndex = -1;
     head.scrollIntoView = vi.fn();
-    document.body.append(head);
+    const tiers = document.createElement("div");
+    const section = document.createElement("section");
+    section.className = "otb-tier";
+    section.append(head);
+    tiers.append(section);
+    document.body.append(tiers);
     render(<TierStrip tiers={[tier(1, 1), tier(2, 3)]} />);
     expect(screen.getByRole("button", { name: "Tier 1, 1 player" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tier 2, 3 players" }));
     expect(document.activeElement).toBe(head);
     expect(head.scrollIntoView).toHaveBeenCalled();
-    head.remove();
+    // Every tier is drawn first, or Safari lands short of the one asked for.
+    expect(tiers.hasAttribute("data-jumped")).toBe(true);
+    tiers.remove();
   });
 
   it("is not drawn for one tier, or while searching", () => {

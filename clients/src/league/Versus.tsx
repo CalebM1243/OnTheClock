@@ -24,7 +24,7 @@ import { GainsOf, useGain } from "./gain";
 import { BEAT, useMove } from "../ui/motion";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
-import { Pic } from "./pics";
+import { ScorePin } from "./ScorePin";
 import { SlotName } from "./slot-name";
 import { notRated, onHisBye, rowWhen, seatStage, type SeatStage } from "./seat-game";
 import { useShort } from "./two-columns";
@@ -209,8 +209,8 @@ function Man(props: {
   if (player.position === null) {
     const points = player.scored?.toFixed(1);
     return (
-      <span class="otvs-man" data-lower={isLower(player, props.other)}>
-        <Pic player={player} />
+      <span class="otvs-man ot-taps" data-lower={isLower(player, props.other)}>
+        <Tap player={player} />
         <span class="otvs-name">{player.name}</span>
         <span class="otvs-line">
           <span class={points ? "otvs-pts" : "otvs-meta"}>{points ?? "not rated"}</span>
@@ -510,6 +510,7 @@ export function Versus(props: VersusProps): JSX.Element {
         kept={props.read.kept === true}
         pickup={props.pickup}
       />
+      <ScorePin lineup={lineup} />
       <Body {...props} />
     </div>
   );

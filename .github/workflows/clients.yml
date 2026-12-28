@@ -103,11 +103,11 @@ jobs:
           npm run package:extension
           test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
-  # Four parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
+  # Five parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
   # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the
-  # accessibility pass, the League pages, the slowest of the others and the rest. One run
-  # outgrew its 6 minute limit on 12-23, and the rest without "slow" did on 12-26. Each part
-  # builds on its own, which takes seconds.
+  # accessibility pass, the League pages, the slowest of the others, the next slowest ("walks")
+  # and the rest. One run outgrew its 6 minute limit on 12-23, the rest without "slow" did on
+  # 12-26, and without "walks" on 12-27. Each part builds on its own, which takes seconds.
   e2e:
     name: the extension and the dashboard in a real browser (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -115,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a11y, league, slow, rest]
+        part: [a11y, league, slow, walks, rest]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -154,6 +154,50 @@ jobs:
             echo "the connection check passed against a server that drops every connection"
             exit 1
           fi
+
+  # Every League page of the made-up ESPN league. The server writes its answers first
+  # (league-fixture.mjs), so unlike the parts above this runs for a server change too.
+  e2e-espn:
+    name: the ESPN League pages against the real server's answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py espn-pages
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        if: steps.affected.outputs.run == 'true'
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          cd ../backend && uv sync --locked
+      - name: Install Chromium
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 6
+        run: ../.github/scripts/install-browser.sh chromium
+      - name: Build the dashboard
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:dashboard
+      - name: Run them
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 5
+        run: npm run test:e2e:espn
 
   # The same page checks that need no extension, in WebKit: every browser on an iPhone uses
   # Safari's engine, and Chromium alone cannot see a fault that only it has (#1219 is one).

@@ -6,12 +6,13 @@
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
-import { useCallback, useContext, useState } from "preact/hooks";
+import { useCallback, useContext, useRef, useState } from "preact/hooks";
 
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
 import type { SheetProps } from "./PlayerSheet";
+import type { Standing } from "../board/standing";
 
 /** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
@@ -38,16 +39,21 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** Where he stands at his position; worked out only when his view opens. */
+  readonly standing?: () => Standing;
+  /** The view's facts for one of the players around him. */
+  readonly open?: (playerId: string) => TapPlayer | null;
 }
 
 /** `from`: the button that was tapped. Safari gives a clicked button no focus, so the view
  * can't find it by itself to open beside it and to hand the focus back. */
 type Open = (player: TapPlayer, from: HTMLElement) => Promise<void>;
 const OpenPlayer = createContext<Open | null>(null);
-const LeavePlayer = createContext<() => void>(() => undefined);
+type Leave = (then?: () => void) => void;
+const LeavePlayer = createContext<Leave>(() => undefined);
 
-/** Closes the open view, if any (the draft: your turn has started). */
-export function useLeavePlayer(): () => void {
+/** Closes the open view, if any (the draft: your turn has started), then runs `then`. */
+export function useLeavePlayer(): Leave {
   return useContext(LeavePlayer);
 }
 
@@ -94,6 +100,67 @@ export function Tap(props: {
   );
 }
 
+/** A name inside a sentence, as a button that reads like the words around it. A span and not
+ * a `<button>`: a button can't break across two lines, and the words must wrap as they did.
+ * Without an opener or an id it is plain text. Not inside another button, link or `summary`. */
+export function TapName(props: {
+  readonly player: TapPlayer;
+  /** What the sentence calls him, where that isn't his whole name. */
+  readonly children?: ComponentChildren;
+}): JSX.Element {
+  const { player } = props;
+  const words = props.children ?? player.name;
+  const open = useContext(OpenPlayer);
+  const [busy, setBusy] = useState(false);
+  if (open === null || player.playerId === "") return <>{words}</>;
+  const press = (from: HTMLElement): void => {
+    setBusy(true);
+    void open(player, from).then(() => setBusy(false));
+  };
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      class="ot-tapname"
+      data-player={player.playerId}
+      aria-haspopup="dialog"
+      aria-busy={busy}
+      onClick={(e) => press(e.currentTarget)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault(); // Space would scroll the page
+        press(e.currentTarget);
+      }}
+    >
+      {words}
+    </span>
+  );
+}
+
+/** A player a sentence names. */
+export type Named = Pick<TapPlayer, "name" | "playerId"> & Partial<TapPlayer>;
+
+/** A sentence of ours with each of these players' names made a `TapName`. Only for words the
+ * page filled with those very players: free text is never searched for names. */
+export function withNames(
+  text: string,
+  players: readonly (Named | null | undefined)[],
+): ComponentChildren {
+  // The longest first: "Josh Allen" must not be taken out of a "Josh Allenby".
+  const named = players
+    .filter((p): p is Named => !!p && p.name !== "" && p.playerId !== "")
+    .sort((a, b) => b.name.length - a.name.length);
+  const [first, ...rest] = named;
+  if (first === undefined) return text;
+  const parts = text.split(first.name);
+  return parts.flatMap((part, i) => {
+    const before = withNames(part, rest);
+    if (i === 0) return [before];
+    const player = { position: null, team: null, ...first };
+    return [<TapName key={i} player={player} />, before];
+  });
+}
+
 /** Why the view's script didn't come: the page itself still does, so the app was updated and
  * the old script is gone; or it doesn't, and the connection is the trouble. */
 async function whyMissing(): Promise<"updated" | "offline"> {
@@ -134,7 +201,7 @@ function Failed(props: { readonly missing: Missing; readonly onClose: () => void
 }
 
 export function PlayerOpener(
-  props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving"> & {
+  props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft"> & {
     readonly children: ComponentChildren;
   },
 ): JSX.Element {
@@ -149,25 +216,40 @@ export function PlayerOpener(
     return import("./PlayerSheet").then(
       (module) => {
         setSheet(() => module.PlayerSheet);
-        setTapped({ player, from });
+        // A name tapped inside the view shows him there; closing still returns to the page.
+        const within = from.closest("dialog.otv") !== null;
+        setTapped((was) => ({ player, from: within && was !== null ? was.from : from }));
       },
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );
   };
-  const leave = useCallback(() => setLeaving(true), []);
+  const left = useRef<(() => void) | undefined>(undefined);
+  const leave = useCallback<Leave>((then) => {
+    left.current = then;
+    setLeaving(true);
+  }, []);
   return (
     <OpenPlayer.Provider value={open}>
       <LeavePlayer.Provider value={leave}>
         {children}
         {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
         {Sheet !== null && tapped !== null && (
-          <Sheet {...place} {...tapped} leaving={leaving} onClose={() => setTapped(null)} />
+          <Sheet
+            {...place}
+            {...tapped}
+            leaving={leaving}
+            onLeft={left.current}
+            onClose={() => setTapped(null)}
+          />
         )}
       </LeavePlayer.Provider>
     </OpenPlayer.Provider>
   );
 }
 
+/* `.ot-tapname`: padding on words in a line makes them easier to hit and moves nothing.
+ * `.ot-tap-over`: the picture's own size, for a `Tap` laid over a button that draws it.
+ * The narrow who-lasts table hides its pictures (ui/styles.ts): the button lies on the name. */
 export const TAP_CSS = `
 .ot-taps { position: relative; }
 :is(#app, .ots-frame) .ot-tap { display: inline-block; flex: none; min-height: 0; margin: -8px; padding: 8px; border: 0; border-radius: var(--ot-radius-md); background: none; color: inherit; line-height: 0; cursor: pointer; }
@@ -180,7 +262,13 @@ export const TAP_CSS = `
 .ot-tap:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 .ot-tap:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); transition-duration: 0s; }
 .ot-tap[aria-busy="true"] .op-pic { opacity: .55; }
-.ot-taps :is(a, button:not(.ot-tap), select, input) { position: relative; z-index: 1; }
+.ot-taps :is(a, button:not(.ot-tap), select, input, .ot-tapname) { position: relative; z-index: 1; }
+.ot-tapname { padding: 5px 0; border-radius: var(--ot-radius-sm); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ot-tapname:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 0; }
+.ot-tapname[aria-busy="true"] { opacity: .55; }
+@media (hover: hover) { .ot-tapname:hover { text-decoration-color: currentColor; } }
+.ot-tap-over { display: block; width: var(--d, 40px); height: var(--d, 40px); }
+@container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .otc-player { position: relative; } :is(#app, .ots-frame) .otc-table[data-cols="odds"] .otc-starred .ot-tap { position: absolute; inset: 0; margin: 0; padding: 0; } }
 @media (hover: hover) { .ot-tap:hover .op-disc { box-shadow: 0 0 0 2px var(--ot-line-strong); } .ot-taps:has(> .ot-tap:hover) strong { text-decoration: underline; text-underline-offset: 3px; } }
 .ot-tap-failed { position: fixed; z-index: 40; left: var(--ot-space-3); right: var(--ot-space-3); bottom: max(var(--ot-space-4), env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: var(--ot-space-2) var(--ot-space-2) var(--ot-space-2) var(--ot-space-4); display: flex; align-items: center; gap: var(--ot-space-2); border-radius: var(--ot-radius-md); background: var(--ot-bad-bg); color: var(--ot-text); }
 .ot-tap-failed p { flex: 1; min-width: 0; margin: 0; }

@@ -21,6 +21,7 @@ from ontheclock.prediction import forget
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import GameLines, LinesError
 from tests import offline
+from tests.hand_clock import hand_clock  # noqa: F401  (a fixture)
 from tests.heavy_first import HEAVY_FILES, shard_of
 
 # From import, not a fixture: a server's background read can start after its test ended.

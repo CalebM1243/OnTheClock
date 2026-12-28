@@ -25,6 +25,7 @@ export const ODDS_CSS = `
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }
 .ots-frame .otl-legend button[aria-pressed="true"] { background: var(--ot-raised); box-shadow: inset 3px 0 0 var(--ot-series-2); }
 .otl-legend button[aria-pressed="true"] .otl-meter > span { background: var(--ot-series-2); }
+@media (forced-colors: active) { .ots-frame .otl-legend button[aria-pressed="true"] { border: 3px solid Highlight; } }
 .otl-legend .otl-fig-num { min-width: 44px; text-align: right; }
 .ots-card .otl-group + .otl-swings { margin-top: var(--ot-space-2); }
 .otl-swings { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
@@ -33,6 +34,9 @@ export const ODDS_CSS = `
 .otl-scroll { position: relative; overflow-x: auto; }
 .otl-odds-table th, .otl-odds-table td { white-space: nowrap; }
 .otl-odds-table td.num { text-align: right; }
+.otl-left .otl-meter { max-width: 14rem; }
+.otl-left .otl-place .otl-fig-under { font-family: var(--ot-font); font-weight: 600; }
+.otl-left-now { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: var(--ot-control); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .otl-now { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ot-space-3) var(--ot-space-5); }
 .otl-now-about { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; }
 .otl-now-num { font-family: var(--ot-font-head); font-size: min(var(--ot-text-big), 16vw); line-height: .9; font-weight: 700; color: var(--ot-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -53,6 +57,8 @@ export const ODDS_CSS = `
 .ots-frame .otl-odds-table th[scope="row"] { position: sticky; left: 0; min-width: 84px; max-width: 132px; background: var(--ot-surface); text-align: left; white-space: normal; overflow-wrap: break-word; }
 .otl-odds-table thead th:first-child { box-sizing: border-box; position: sticky; left: 0; background: var(--ot-surface); }
 .otl-bk { margin-top: var(--ot-space-4); }
+.ots-card .otl-bk-title { margin: var(--ot-space-5) 0 0; font-size: var(--ot-text-md); }
+.ots-card .otl-bk-title + .otl-bk { margin-top: var(--ot-space-2); }
 .otl-bk-list + .otl-bk-out { margin-top: var(--ot-space-3); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
 .otl-bk-out { margin: 0 0 var(--ot-space-2); padding: 0; list-style: none; }
 .otl-bk-out { color: var(--ot-text-2); overflow-wrap: anywhere; }

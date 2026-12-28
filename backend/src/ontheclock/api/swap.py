@@ -53,6 +53,8 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
 from ontheclock.waivers.drop_choices import DropChoice, DropChoices, drop_choices
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.free_list import FreeList, FreePlayer, free_players
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
@@ -346,17 +348,31 @@ def _found(context: Context, query: str) -> LivePlayer:
         ) from None
 
 
-def _swap_of(context: Context, add: str, drop: str | None) -> SwapAnswer:
+def _swap_of(context: Context, add: LivePlayer, drop: LivePlayer | None) -> SwapAnswer:
+    return SwapAnswer.of(swap(context, add, drop), context.read_at)
+
+
+async def _swap_in_turn(
+    request: Request, context: Context, add: str, drop: str | None
+) -> SwapAnswer:
+    """The swap priced on a thread, in the caller's turn (as the free list is). Who the
+    names mean is settled first, so a name nobody has is answered at once."""
     added = _found(context, add)
     dropped = None if drop is None else _found(context, drop)
-    return SwapAnswer.of(swap(context, added, dropped), context.read_at)
+    return await turns_of(request.app).run(_caller_key(request), _swap_of, context, added, dropped)
 
 
-def _look_of(context: Context, name: str) -> PlayerAnswer:
-    return PlayerAnswer.of(look(context, _found(context, name)), context.read_at)
+def _look_of(context: Context, player: LivePlayer) -> PlayerAnswer:
+    return PlayerAnswer.of(look(context, player), context.read_at)
 
 
-async def _as_pages_print[Printed: (PlayerAnswer, FreePlayersAnswer)](
+async def _look_in_turn(request: Request, context: Context, name: str) -> PlayerAnswer:
+    """One player's answer worked out as :func:`_swap_in_turn` works out a swap."""
+    player = _found(context, name)
+    return await turns_of(request.app).run(_caller_key(request), _look_of, context, player)
+
+
+async def _as_pages_print[Printed: DomainModel](
     request: Request,
     service: WaiverService,
     league_id: str,
@@ -367,7 +383,11 @@ async def _as_pages_print[Printed: (PlayerAnswer, FreePlayersAnswer)](
     """``answer`` with the number the pages print for this week beside the one the advice
     uses, where they differ (issue #1470)."""
     shown = await service.shown_numbers(
-        league_id, context.season, answer.week, lines=lines, owner=feature_on(request, STAND_IN)
+        league_id,
+        context.season,
+        context.view.week,
+        lines=lines,
+        owner=feature_on(request, STAND_IN),
     )
     return with_shown(answer, shown)
 
@@ -435,7 +455,7 @@ async def sleeper_swap(
     Waivers page prices a move, and whether the league allows it. ``drop`` left out: the
     page's own drop when the roster is full."""
     context = await _sleeper(request, league_id, user, service, lines, reads)
-    return _swap_of(context, add, drop)
+    return await _swap_in_turn(request, context, add, drop)
 
 
 @router.get(
@@ -454,7 +474,7 @@ async def sleeper_player(
 ) -> PlayerAnswer:
     """One player's status in this league and his expected points, as the pages show them."""
     context = await _sleeper(request, league_id, user, service, lines, reads)
-    answer = _look_of(context, name)
+    answer = await _look_in_turn(request, context, name)
     return await _as_pages_print(request, service, league_id, context, lines, answer)
 
 
@@ -499,18 +519,24 @@ async def sleeper_drops(
     return await _drops_in_turn(request, context, add)
 
 
-async def _espn(request: Request, league_id: str, lines: Lines) -> Context:
-    """The kept league worked out as the ESPN Waivers tab works it (a 404 before the
-    extension has read it; a 409 once its week has passed)."""
+async def _espn_kept(request: Request, league_id: str) -> tuple[Kept, EspnWaiverSnapshot]:
+    """The caller's kept league (a 404 before the extension has read it; a 409 once its
+    week has passed)."""
     kept = await current_league(request, league_id)
     if kept is None or kept.snapshot is None:
         raise HTTPException(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
+    return kept, kept.snapshot
+
+
+async def _espn(request: Request, league_id: str, lines: Lines) -> Context:
+    """The kept league worked out as the ESPN Waivers tab works it."""
+    kept, snapshot = await _espn_kept(request, league_id)
     games = await lines.week(kept.season, kept.period)
     byes = await lines.byes(kept.season)
-    settled = await _settled(kept.snapshot, lines)
+    settled = await _settled(snapshot, lines)
     return await turns_of(request.app).run(
         _caller_key(request),
         kept_context,
@@ -535,7 +561,7 @@ async def espn_swap(
     drop: DropQuery = None,
 ) -> SwapAnswer:
     """As :func:`sleeper_swap`, for a league the extension read on ESPN."""
-    return _swap_of(await _espn(request, league_id, lines), add, drop)
+    return await _swap_in_turn(request, await _espn(request, league_id, lines), add, drop)
 
 
 @router.get(
@@ -547,7 +573,7 @@ async def espn_player(
     request: Request, league_id: EspnLeagueId, name: PlayerQuery, lines: Lines
 ) -> PlayerAnswer:
     """As :func:`sleeper_player`, for a league the extension read on ESPN."""
-    return _look_of(await _espn(request, league_id, lines), name)
+    return await _look_in_turn(request, await _espn(request, league_id, lines), name)
 
 
 @router.get(

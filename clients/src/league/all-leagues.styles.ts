@@ -1,6 +1,20 @@
 /** The page of all your leagues: one short card a league, so three or four fit a phone. */
 export const ALL_LEAGUES_CSS = `
 .ots-frame .ola-sum { margin: 0; text-wrap: balance; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); line-height: 1.15; font-weight: 700; color: var(--ot-text); }
+.olp { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
+.olp > .otl-back, .ola-players { align-self: flex-start; }
+.olp-list, .olp-short ul, .olp-row ul { list-style: none; margin: 0; padding: 0; }
+.ots-frame .olp-short { margin: 0; padding: var(--ot-space-3) var(--ot-space-4); }
+.ots-card.olp-short h2 { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-sm); }
+.olp-short li span, .olp-club, .olp-held { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.olp-row { border-top: 1px solid var(--ot-line); }
+.olp-row summary { min-height: 44px; padding: var(--ot-space-2) 0; cursor: pointer; }
+.olp-line { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; gap: var(--ot-space-1) var(--ot-space-3); width: calc(100% - 2em); min-width: 0; }
+.olp-words { flex: 1 1 9em; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.olp-held b { color: var(--ot-bad); font-weight: 600; }
+.olp-points { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.olp-row ul { padding: 0 0 var(--ot-space-2); }
+.olp-row li a { display: inline-block; min-width: 0; padding: 12px 0; overflow-wrap: anywhere; }
 .ola-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 @media (min-width: 900px) { .ola-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ot-space-4); } }
 .ots-frame .ola-list > .ola-card { position: relative; display: flex; flex-direction: column; gap: var(--ot-space-2); margin: 0; padding: var(--ot-space-3) var(--ot-space-4); min-width: 0; }

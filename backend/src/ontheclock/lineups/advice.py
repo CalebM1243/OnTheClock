@@ -18,7 +18,7 @@ from scipy.optimize import linear_sum_assignment
 
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
-from ontheclock.lineups.live import FEW_LEFT, Remaining
+from ontheclock.lineups.live import FEW_LEFT, Remaining, Side
 from ontheclock.lineups.odds import Spread, doubtful_spread, player_spread, total, win_chance
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.defenders import SITS_OUT
@@ -216,6 +216,14 @@ class _Roster:
 
     def spread(self, lineup: Collection[str]) -> Spread:
         return total(self.score(p) for p in lineup)
+
+    def side(self, lineup: Collection[str]) -> Side:
+        live = self.week.live
+        return Side(
+            points=sum(self.banked(p) for p in lineup),
+            left=tuple((self.positions.get(p), self.left(p)) for p in lineup),
+            scores=live is not None and live.scores,
+        )
 
     def locked(self, by_seat: Sequence[str]) -> dict[int, str]:
         """Seat -> the starter who stays in it once games have started: his own has, or he
@@ -1211,9 +1219,10 @@ class SetPoints:
     """The same with every hole filled from the bench."""
     holes: tuple[str, ...]
     """Each empty or scoreless spot, in words (``no K set``, ``Name (Out)``)."""
-    left: float = 1.0
-    """The share of the week's uncertainty still to play: 1 before the first kickoff,
-    0 once every game of the lineup is over."""
+    side: Side
+    """The set lineup: what it has scored, and what each player has left."""
+    filled_side: Side
+    """The same with every hole filled from the bench."""
 
 
 def set_lineup_points(week: LineupWeek) -> SetPoints:
@@ -1236,13 +1245,13 @@ def set_lineup_points(week: LineupWeek) -> SetPoints:
         if best is not None and full.points(best) > 0.0:
             fills.append(best)
             taken.add(best)
-    now = full.spread(lineup)
-    whole = _Roster(replace(week, live=None)).spread(lineup).variance
+    side, filled_side = full.side(lineup), full.side([*lineup, *fills])
     return SetPoints(
-        mean=now.mean,
-        filled=full.spread([*lineup, *fills]).mean,
+        mean=side.total().mean,
+        filled=filled_side.total().mean,
         holes=tuple(holes),
-        left=1.0 if whole <= 0.0 else min(1.0, max(0.0, now.variance / whole)),
+        side=side,
+        filled_side=filled_side,
     )
 
 
