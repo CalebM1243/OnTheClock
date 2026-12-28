@@ -18,7 +18,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
+import { bothLineups, lineupAdvice, otherGames } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -696,6 +696,22 @@ const bothShown = {
     },
 };
 
+/** The same, stepped on to another game of the league (#2005). */
+const rivalShown = {
+    prepare: async (page) => {
+        await bothShown.prepare(page);
+        await page.route("**/api/v1/sleeper/leagues/*/lineup?*", (route) =>
+            route.fulfill({ json: { ...lineupAdvice(), ...otherGames() } }),
+        );
+    },
+    act: async (page) => {
+        await bothShown.act(page);
+        await page.getByRole("button", { name: "Next game" }).click();
+        await page.getByRole("button", { name: "Back to your game" }).waitFor();
+        await page.getByRole("table", { name: "Starters" }).waitFor();
+    },
+};
+
 /** "Compare two of your players" under the best lineup, with two chosen (#1605). */
 const compareShown = {
     prepare: bothShown.prepare,
@@ -1212,6 +1228,14 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = bothShown;
             screen(`dashboard /league/ both lineups ${name}`, url, device, null, prepare, act);
+            screen(
+                `dashboard /league/ another game ${name}`,
+                url,
+                device,
+                null,
+                rivalShown.prepare,
+                rivalShown.act,
+            );
         }
         // Two of your own players compared.
         for (const [name, device] of [
