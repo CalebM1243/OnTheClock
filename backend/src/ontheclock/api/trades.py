@@ -5,6 +5,8 @@
   Sleeper is read by the server (``?user=`` marks the person's own team); ESPN is the
   league the extension last sent (the same snapshot as the waiver helper's, kept in
   memory).
+  Once a Sleeper league's season is over, its rosters as they ended with each player's
+  points of the season, and ``over``: the analyzer and the ideas stay closed (#2497).
 * ``POST /api/v1/{sleeper|espn}/leagues/{league_id}/trade-analysis``: for a swap of
   players between two teams, each side's value over the rest of the regular season:
   the change in its best-lineup points plus a quarter of the players' expected points
@@ -39,7 +41,8 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.listed import listed_players, with_defenders, with_names
+from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.listed import listed_players, read_players, with_defenders, with_names
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
@@ -89,9 +92,10 @@ from ontheclock.trades.offers import (
     Status,
 )
 from ontheclock.trades.points import PlayerPoints
-from ontheclock.trades.sleeper import TRADES_OFF, TradeService
+from ontheclock.trades.sleeper import TRADES_OFF, Finished, TradeService
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.player_list import NONE_PLAYED, Played, played_totals
 from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
@@ -119,6 +123,11 @@ class TradePlayerOut(DomainModel):
     )
     """A player we have no numbers for in a league that starts individual defenders: the
     pages say so instead of showing 0 (issue #1538)."""
+    season_points: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """A finished league's: what he scored over the season in its scoring (``None``: not
+    known). ``ros_points`` is 0 then."""
 
 
 class TradeTeamOut(DomainModel):
@@ -156,6 +165,11 @@ class TradeLeagueOut(DomainModel):
         default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
     )
     """What to know about the numbers before going by them: no injury news, or an older read."""
+    over: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The season is over, in the server's words: the rosters are as they ended, and the
+    analyzer and the ideas stay closed."""
 
 
 class TradeRequest(DomainModel):
@@ -432,6 +446,68 @@ async def sleeper_trade_league(
     service: Annotated[TradeService, Depends(get_trades)],
     user: SleeperUser | None = None,
 ) -> TradeLeagueOut:
+    try:
+        return await open_trade_league(request, league_id, service, user)
+    except HTTPException as refused:
+        if refused.status_code != 409:
+            raise
+        finished = await service.finished(league_id, user)
+        if finished is None:
+            raise
+    from ontheclock.api.player import _sleeper_stats  # player reads lineup, which reads this
+
+    season, stats, *_ = await _sleeper_stats(service.waivers, league_id)
+    totals = {} if season is None or stats is None else played_totals(stats, 1)
+    known = await read_players(request.app)
+    return await asyncio.to_thread(finished_out, finished, known, totals)
+
+
+def finished_out(
+    finished: Finished, known: Mapping[str, SleeperPlayer], totals: Mapping[str, Played]
+) -> TradeLeagueOut:
+    """A finished league's teams, each with the season's scorers first."""
+
+    def player(player_id: str) -> TradePlayerOut:
+        entry, played = known.get(player_id), totals.get(player_id)
+        position = None if entry is None or entry.position is None else entry.position.value
+        return TradePlayerOut(
+            player_id=player_id,
+            name=(None if entry is None else entry.name) or player_id,
+            position=position,
+            team=None if entry is None else entry.team,
+            injury=None,
+            ros_points=0.0,
+            season_points=None if played is None else round(played.points, 1),
+        )
+
+    teams = []
+    for team in finished.teams:
+        ordered = sorted(
+            team.players, key=lambda p: (p not in totals, -totals.get(p, NONE_PLAYED).points, p)
+        )
+        teams.append(
+            TradeTeamOut(
+                team_id=team.team_id,
+                label=team.label,
+                mine=team.mine,
+                record=team.record,
+                players=[player(p) for p in ordered],
+                reserve=sorted(set(team.reserve)),
+            )
+        )
+    return TradeLeagueOut(
+        week=finished.final_week,
+        weeks_counted=0,
+        teams=teams,
+        projections_at=None,
+        over=finished.over,
+    )
+
+
+async def open_trade_league(
+    request: Request, league_id: str, service: TradeService, user: str | None
+) -> TradeLeagueOut:
+    """The teams of a league still being played, with what each player is expected to do."""
     league = await _sleeper_league(service, league_id, user, owner=feature_on(request, STAND_IN))
     out = await asyncio.to_thread(league_out, league)
     if notes := news_notes(service.waivers, league.season, league.week):
