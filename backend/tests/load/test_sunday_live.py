@@ -20,6 +20,7 @@ REPO = Path(__file__).parents[3]
 # Whole paths, so .github/scripts/affected.py's test sees which files are read here.
 LIVE_PACE = "clients/src/league/live-pace.ts"
 KEEP_CURRENT = "clients/src/league/keep-current.tsx"
+DOCKERFILE = "backend/Dockerfile"
 
 
 def _milliseconds(file: str, name: str) -> float:
@@ -168,3 +169,9 @@ def test_every_page_of_a_visit_has_an_answer_in_both_kinds_of_league(
                     answer = api.get(asked)
                     assert answer.status_code == 200, f"{asked}: {answer.text[:200]}"
         assert not fake.unknown, dict(fake.unknown)
+
+
+def test_the_server_under_load_has_the_images_memory_settings() -> None:
+    image = (REPO / DOCKERFILE).read_text()
+    for name, value in sunday.IMAGE_MEMORY.items():
+        assert f"{name}={value}" in image, name

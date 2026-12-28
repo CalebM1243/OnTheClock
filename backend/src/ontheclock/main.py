@@ -35,6 +35,7 @@ from ontheclock import (
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.fair import AccountScope, FairTurns
@@ -3183,8 +3184,9 @@ def _start_practice(
     reports: ReportService,
 ) -> PracticeParts:
     parts = practice_parts(
-        settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
-    )
+        settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate,
+        espn_players=app.state.sleeper_players.index_now,
+    )  # fmt: skip
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
     app.state.first_rounds = FirstRounds(
         app.state.practice_drafts, advice, busy=lambda: _drafts_under_way(app) > 0
@@ -3209,6 +3211,7 @@ def practice_parts(
     *,
     gate: Gate,
     reports: ReportService | None = None,
+    espn_players: Callable[[], SleeperIndex | None] = lambda: None,
 ) -> PracticeParts:
     """The practice side of the server: the drafts the server holds and plays the
     computer seats of, one hub following them (one session per draft, like Sleeper's),
@@ -3223,6 +3226,7 @@ def practice_parts(
         season=current_draft_season,
         limits=limits,
         extra_players=advice.projected_players,
+        espn_players=espn_players,
     )
     hub = DraftHub(
         drafts.source_for,

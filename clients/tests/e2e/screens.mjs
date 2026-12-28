@@ -278,6 +278,7 @@ export const SCREENS = [
         "scoring",
         "stats",
         "strategies",
+        "team-names",
         "rewind",
         "seasons",
         "draft-order",
