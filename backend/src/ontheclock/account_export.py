@@ -442,6 +442,7 @@ TABLES: Mapping[str, str] = {
     "lines": "chance-lines",
     "recaps": "shared-recaps",
     "picks": "game-picks",
+    "prizes": "prizes",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
