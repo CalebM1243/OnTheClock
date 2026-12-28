@@ -3,18 +3,20 @@
 Public, counted against the per-client limit, answered from what the keeper holds: nothing
 is read for a visitor. The newest class also names who else is at each man's position on the club
 that drafted him, by Sleeper's depth chart as held: today's chart, so no older class has it.
+The names go only to a signed-in caller, as the chart does on ``/api/v1/nfl/teams``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import cache
 from typing import Final
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from ontheclock import nfl_team
 from ontheclock.api.listed import listed_players
-from ontheclock.api.security import limit_client
+from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import name_key
 from ontheclock.draft_class import FIRST_YEAR, TESTS, DraftClasses, Prospect
@@ -22,6 +24,7 @@ from ontheclock.rookies.draft_picks import club_code
 from ontheclock.sessions.espn_players import SleeperPlayerList
 
 CACHE: Final = "public, max-age=3600"
+OWN_CACHE: Final = "private, max-age=3600"
 TEAMMATES: Final = 3
 """Named at most: the first on the chart."""
 
@@ -144,7 +147,15 @@ def _charts(request: Request) -> Charts | None:
     if held is None:
         return None
     players, depth, conditions = listed_players(request.app), held.depth(), held.conditions()
-    return lambda club: nfl_team.depth_of(club, players, depth, conditions)
+    return cache(lambda club: nfl_team.depth_of(club, players, depth, conditions))
+
+
+def _signed_in(request: Request) -> bool:
+    try:
+        require_token(request)
+    except HTTPException:
+        return False
+    return True
 
 
 @router.get("/draft-class", response_model=DraftClass, dependencies=[Depends(limit_client)])
@@ -153,6 +164,10 @@ async def draft_class(
     response: Response,
     year: int | None = Query(default=None, ge=FIRST_YEAR, le=2100),
 ) -> DraftClass:
-    found = shown(request.app.state.draft_class.classes, year, _charts(request))
-    response.headers["Cache-Control"] = CACHE if found.players else "no-store"
+    signed_in = _signed_in(request)
+    charts = _charts(request) if signed_in else None
+    found = shown(request.app.state.draft_class.classes, year, charts)
+    kept = OWN_CACHE if signed_in else CACHE
+    response.headers["Cache-Control"] = kept if found.players else "no-store"
+    response.headers["Vary"] = "Authorization, Cookie"
     return found

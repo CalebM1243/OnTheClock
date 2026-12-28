@@ -5,8 +5,14 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
 from ontheclock import nfl_team
+from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.draft_class import shown, teammates
+from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.draft_class import (
     ClassKeeper,
     DraftClasses,
@@ -15,6 +21,7 @@ from ontheclock.draft_class import (
     inches,
     joined,
 )
+from ontheclock.main import create_app
 
 
 def combine(name: str, year: int, pos: str = "WR", pfr: str = "", **more: str) -> dict[str, str]:
@@ -128,3 +135,35 @@ def test_the_newest_class_names_who_else_is_at_the_position_on_his_club() -> Non
 def test_no_teammates_without_a_pick_or_a_club_we_know() -> None:
     for player in (_wr("Undrafted", 2026, 4.4), _drafted("Gone", 2026, "OAKLAND")):
         assert teammates(player, _charts) == ()
+
+
+class _Held:
+    """Sleeper's list as held, with one receiver on the Chiefs."""
+
+    def positions(self) -> dict[str, SleeperPlayer]:
+        return {"1": SleeperPlayer("1", "Old Hand", Position.WR, "KC")}
+
+    def depth(self) -> dict[str, tuple[str, int]]:
+        return {"1": ("WR", 1)}
+
+    def conditions(self) -> dict[str, object]:
+        return {}
+
+
+def test_only_a_signed_in_caller_is_told_who_else_is_on_the_chart() -> None:
+    app = create_app(
+        Settings(environment="test", api_token=SecretStr("k" * 40), api_requests_per_minute=1000)
+    )
+    with TestClient(app) as api:
+        app.state.sleeper_players = _Held()
+        app.state.draft_class.classes = DraftClasses((_drafted("New Man", 2026),))
+        out = api.get("/api/v1/draft-class")
+        wrong = api.get("/api/v1/draft-class", headers={"Authorization": "Bearer nope"})
+        signed = api.get("/api/v1/draft-class", headers={"Authorization": f"Bearer {'k' * 40}"})
+    assert out.json()["players"][0]["teammates"] == []
+    assert wrong.status_code == 200
+    assert wrong.json()["players"][0]["teammates"] == []
+    assert signed.json()["players"][0]["teammates"] == ["Old Hand"]
+    assert out.headers["Cache-Control"].startswith("public")
+    assert signed.headers["Cache-Control"].startswith("private")
+    assert "Cookie" in signed.headers["Vary"]

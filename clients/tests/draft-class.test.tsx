@@ -119,6 +119,16 @@ describe("the page", () => {
     expect(screen.getAllByText(/^Also at /)).toHaveLength(1);
   });
 
+  it("sends the remembered key, so the answer can name teammates", async () => {
+    const fetch = vi.fn(answering(CLASS));
+    render(<DraftClassApp serverUrl="https://example.test" fetch={fetch} token="key" />);
+    await screen.findByText("Quick Sam");
+    expect(fetch).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headers: { Authorization: "Bearer key" } }),
+    );
+  });
+
   it("asks for another year when one is chosen", async () => {
     const fetch = vi.fn(answering(CLASS));
     show(fetch);
