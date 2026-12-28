@@ -72,7 +72,7 @@ import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader"
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { YahooLeftOut } from "./YahooLeague";
 import { YahooSource } from "./YahooSource";
-import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
+import { FIRST_TAB, MAIN_TABS, TABS, UNDER, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { pageTitle } from "../site/name";
@@ -161,6 +161,23 @@ function tabLabel(view: string, first = FIRST_TAB.label): string {
   if (view === PLAYERS_ID) return PLAYERS_LABEL;
   if (view === FIRST_TAB.id) return first;
   return view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
+}
+
+/** "‹ More" over a page under More; "‹ Waivers" over one opened from a tab. */
+function WayBack(props: {
+  readonly view: string;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element | null {
+  const { view, onOpen } = props;
+  if (!isMoreTab(view)) return null;
+  const under = UNDER[view];
+  return (
+    <Back
+      to={under === undefined ? "More" : tabLabel(under)}
+      title={tabLabel(view)}
+      onBack={() => onOpen(under ?? MORE_ID)}
+    />
+  );
 }
 
 function ViewTitle(props: { readonly view: string; readonly first: string }): JSX.Element {
@@ -332,7 +349,7 @@ function OpenPage(
   }
   return (
     <PlayerOpener {...shared} view={view} onOpenTab={onOpen}>
-      {isMoreTab(view) && <Back to="More" title={tabLabel(view)} onBack={() => onOpen(MORE_ID)} />}
+      <WayBack view={view} onOpen={onOpen} />
       <Guard key={view} from={from} what={tabLabel(view)}>
         <OpponentsGate
           {...shared}

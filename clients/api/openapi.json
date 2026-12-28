@@ -98,6 +98,16 @@
     "title": "AccountDataOut",
     "type": "object"
    },
+   "Add": {
+    "enum": [
+     "now",
+     "claim",
+     "no",
+     "unknown"
+    ],
+    "title": "Add",
+    "type": "string"
+   },
    "Advice": {
     "additionalProperties": false,
     "properties": {
@@ -4739,6 +4749,13 @@
      "headline": {
       "title": "Headline",
       "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/StoryMentionOut"
+      },
+      "title": "Players",
+      "type": "array"
      },
      "situation": {
       "title": "Situation",
@@ -9496,6 +9513,63 @@
     "title": "PlayerLatest",
     "type": "object"
    },
+   "PlayerListOut": {
+    "additionalProperties": false,
+    "properties": {
+     "firstWeek": {
+      "title": "Firstweek",
+      "type": "integer"
+     },
+     "hidden": {
+      "title": "Hidden",
+      "type": "integer"
+     },
+     "more": {
+      "title": "More",
+      "type": "boolean"
+     },
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PlayerRowOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "boolean"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "scored",
+     "firstWeek",
+     "page",
+     "total",
+     "more",
+     "hidden",
+     "players"
+    ],
+    "title": "PlayerListOut",
+    "type": "object"
+   },
    "PlayerMatchup": {
     "additionalProperties": false,
     "description": "His team's game this week.",
@@ -9708,6 +9782,147 @@
      "nflTeam"
     ],
     "title": "PlayerRef",
+    "type": "object"
+   },
+   "PlayerRowOut": {
+    "additionalProperties": false,
+    "properties": {
+     "addable": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Add"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "bye": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bye"
+     },
+     "expected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owner"
+     },
+     "perGame": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pergame"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "status": {
+      "enum": [
+       "yours",
+       "free",
+       "taken"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "status",
+     "owner",
+     "addable",
+     "games",
+     "points",
+     "perGame",
+     "expected",
+     "bye"
+    ],
+    "title": "PlayerRowOut",
     "type": "object"
    },
    "PlayerSeason": {
@@ -10144,6 +10359,30 @@
     ],
     "title": "Position",
     "type": "string"
+   },
+   "PositionStrengthOut": {
+    "additionalProperties": false,
+    "properties": {
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "points",
+     "place"
+    ],
+    "title": "PositionStrengthOut",
+    "type": "object"
    },
    "PowerRankings": {
     "additionalProperties": false,
@@ -14270,6 +14509,25 @@
     "title": "StoryLastWeekOut",
     "type": "object"
    },
+   "StoryMentionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "playerId"
+    ],
+    "title": "StoryMentionOut",
+    "type": "object"
+   },
    "StoryNextGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -14786,6 +15044,33 @@
      "finding"
     ],
     "title": "Strategy",
+    "type": "object"
+   },
+   "StrengthsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamStrengthOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "teams"
+    ],
+    "title": "StrengthsOut",
     "type": "object"
    },
    "SwapAnswer": {
@@ -15318,6 +15603,28 @@
      "rosterSpotsLeft"
     ],
     "title": "TeamState",
+    "type": "object"
+   },
+   "TeamStrengthOut": {
+    "additionalProperties": false,
+    "properties": {
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PositionStrengthOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "positions"
+    ],
+    "title": "TeamStrengthOut",
     "type": "object"
    },
    "TradeAnalysisOut": {
@@ -20001,6 +20308,133 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/players": {
+   "get": {
+    "description": "As :func:`sleeper_player_list`, for a league the extension read on ESPN.",
+    "operationId": "espn_player_list_api_v1_espn_leagues__league_id__players_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     {
+      "in": "query",
+      "name": "who",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "free",
+        "taken",
+        "mine"
+       ],
+       "title": "Who",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "over",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "4",
+        "1"
+       ],
+       "title": "Over",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "points",
+       "enum": [
+        "points",
+        "per_game",
+        "ahead",
+        "name"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Player List",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/players/{player_id}": {
    "get": {
     "description": "As :func:`sleeper_player_view`, for a league the extension read on ESPN.",
@@ -20573,6 +21007,49 @@
     "summary": "Espn Story",
     "tags": [
      "week story"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/strengths": {
+   "get": {
+    "operationId": "espn_strengths_api_v1_espn_leagues__league_id__strengths_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrengthsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Strengths",
+    "tags": [
+     "power rankings"
     ]
    }
   },
@@ -23716,6 +24193,145 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/players": {
+   "get": {
+    "description": "Every player in this Sleeper league, fifty a page.",
+    "operationId": "sleeper_player_list_api_v1_sleeper_leagues__league_id__players_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "QB",
+          "RB",
+          "WR",
+          "TE",
+          "K",
+          "DEF"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Position"
+      }
+     },
+     {
+      "in": "query",
+      "name": "who",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "free",
+        "taken",
+        "mine"
+       ],
+       "title": "Who",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "over",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "4",
+        "1"
+       ],
+       "title": "Over",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "points",
+       "enum": [
+        "points",
+        "per_game",
+        "ahead",
+        "name"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "page",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Page",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerListOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Player List",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/players/{player_id}": {
    "get": {
     "description": "One player in this league: who has him, what he has scored and what he is expected\nto score.",
@@ -24110,6 +24726,49 @@
     "summary": "Sleeper Story",
     "tags": [
      "week story"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/strengths": {
+   "get": {
+    "operationId": "sleeper_strengths_api_v1_sleeper_leagues__league_id__strengths_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrengthsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Strengths",
+    "tags": [
+     "power rankings"
     ]
    }
   },

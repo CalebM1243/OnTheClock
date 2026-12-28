@@ -32,6 +32,7 @@ LEAGUE_TABS = (
     "draft",
     "whos-left",
     "dynasty-roster",
+    "players",
     "weeks-ahead",
     "more",
 )
