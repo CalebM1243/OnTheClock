@@ -370,6 +370,9 @@ def _rows(body: bytes) -> list[dict[str, str]]:
                 # For the week-18 settled seeds, which do without them.
                 "result": row.get("result") or "",
                 "game_type": row.get("game_type") or "REG",
+                # For the playoff bracket (lineups/nfl_bracket.py).
+                "home_score": row.get("home_score") or "",
+                "away_score": row.get("away_score") or "",
                 # For the rain rule (lineups/rain.py), which does without them.
                 **{k: row.get(k) or "" for k in _VENUE_COLUMNS},
             }
@@ -524,6 +527,11 @@ class GameLines:
             found = await self._sleeper_times(season, week)
             return [(away, home, at) for (away, home), at in (found or {}).items()]
         return await asyncio.to_thread(parse_pairs, kept.rows, season, week)
+
+    async def rows(self) -> list[dict[str, str]] | None:
+        """Every season's games as the file has them; ``None`` when it can't be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        return None if kept is None else kept.rows
 
     async def upcoming(self) -> Slate | None:
         """The week with the next game to start (``None``: no schedule, or the season

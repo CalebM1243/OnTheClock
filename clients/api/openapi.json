@@ -10588,6 +10588,183 @@
     "title": "PlayoffOdds",
     "type": "object"
    },
+   "PlayoffPoolOut": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/PoolClubOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/PoolPlayerOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "waiting",
+       "open",
+       "over"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "status",
+     "champion",
+     "clubs",
+     "players"
+    ],
+    "title": "PlayoffPoolOut",
+    "type": "object"
+   },
+   "PoolClubOut": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "title": "Champion",
+      "type": "number"
+     },
+     "conference": {
+      "title": "Conference",
+      "type": "string"
+     },
+     "conferenceFinal": {
+      "title": "Conferencefinal",
+      "type": "number"
+     },
+     "divisional": {
+      "title": "Divisional",
+      "type": "number"
+     },
+     "gamesLeft": {
+      "title": "Gamesleft",
+      "type": "number"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "seed": {
+      "title": "Seed",
+      "type": "integer"
+     },
+     "superBowl": {
+      "title": "Superbowl",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "conference",
+     "seed",
+     "out",
+     "gamesLeft",
+     "divisional",
+     "conferenceFinal",
+     "superBowl",
+     "champion"
+    ],
+    "title": "PoolClubOut",
+    "type": "object"
+   },
+   "PoolPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "final": {
+      "title": "Final",
+      "type": "number"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "gamesLeft": {
+      "title": "Gamesleft",
+      "type": "number"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "perGame": {
+      "title": "Pergame",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "perGame",
+     "games",
+     "gamesLeft",
+     "expected",
+     "injury",
+     "final",
+     "out"
+    ],
+    "title": "PoolPlayerOut",
+    "type": "object"
+   },
    "Position": {
     "description": "A player's fantasy position. IDP positions are grouped the way Sleeper groups them.",
     "enum": [
@@ -22127,6 +22304,54 @@
     "summary": "Page Error",
     "tags": [
      "counts"
+    ]
+   }
+  },
+  "/api/v1/playoff-pool": {
+   "get": {
+    "operationId": "playoff_pool_route_api_v1_playoff_pool_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffPoolOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Playoff Pool Route",
+    "tags": [
+     "nfl"
     ]
    }
   },
