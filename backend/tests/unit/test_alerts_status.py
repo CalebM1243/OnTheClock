@@ -326,3 +326,17 @@ def test_the_kept_statuses_go_with_the_account(store: PushStore) -> None:
     assert store.status_memory(1) is not None
     store.delete_account(1)
     assert store.status_memory(1) is None
+
+
+def test_nothing_to_report_on_is_still_looked_at_only_every_half_hour(store: PushStore) -> None:
+    made = world(store)
+    check(made)
+    known = Memory.from_json(store.status_memory(1))
+    made.reads["1"] = Read(failed=True)
+    made.now += timedelta(minutes=30)
+    before = made.asked
+    check(made)
+    assert made.asked == before + 1
+    after = Memory.from_json(store.status_memory(1))
+    assert after.at > known.at
+    assert after.known == known.known
