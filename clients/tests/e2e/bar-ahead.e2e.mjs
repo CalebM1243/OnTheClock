@@ -70,6 +70,9 @@ async function visitor(browser, known) {
     const context = await contextWithStore(browser, PHONE);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
+    // A browser records 250 requests and then drops the rest; the pages' code is more
+    // files than that, and the wait below reads the last of them from the record.
+    await page.addInitScript(() => globalThis.performance.setResourceTimingBufferSize(2000));
     if (known)
         await page.addInitScript(() => {
             if (globalThis.localStorage.getItem("ontheclock.dashboard.v1") === null)
