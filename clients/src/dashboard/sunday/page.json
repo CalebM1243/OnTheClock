@@ -1,6 +1,7 @@
 {
   "label": "Sunday on the TV",
   "report": "Sunday on the TV",
+  "related": ["/app/outlook/", "/app/leaders/", "/app/schedule/"],
   "menu": null,
   "footer": null,
   "search": null,

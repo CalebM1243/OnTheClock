@@ -11,6 +11,7 @@ import { noteOpened, opened, OPENED_KEY } from "../src/everything/opened";
 import { fitting, FITS } from "../src/everything/season";
 import { LEAGUE_PLACES } from "../src/site/jump-list";
 import { SeeAlso } from "../src/site/SeeAlso";
+import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 
 afterEach(() => {
   cleanup();
@@ -107,16 +108,60 @@ describe("the page", () => {
 });
 
 describe("see also", () => {
-  it("names up to three of the same group and notes the page", () => {
-    render(<SeeAlso address="/app/board/" />);
-    const links = within(screen.getByRole("navigation", { name: "See also" })).getAllByRole("link");
-    expect(links).toHaveLength(3);
-    expect(links.map((a) => a.getAttribute("href"))).not.toContain("/app/board/");
+  const offered = (address: string) => {
+    render(<SeeAlso address={address} />);
+    const nav = screen.queryByRole("navigation", { name: "See also" });
+    return nav === null
+      ? []
+      : within(nav)
+          .getAllByRole("link")
+          .map((a) => a.getAttribute("href"));
+  };
+
+  it("offers the pages chosen for this one and notes it as opened", () => {
+    expect(offered("/app/board/")).toEqual([
+      "/app/cheatsheet/",
+      "/app/rankings/",
+      "/app/practice/",
+    ]);
     expect(localStorage.getItem(OPENED_KEY)).toContain("/app/board/");
   });
 
-  it("is absent on a page Everything doesn't list", () => {
-    render(<SeeAlso address="/app/privacy/" />);
-    expect(screen.queryByRole("navigation")).toBeNull();
+  it("offers what needs no account on the front page, and nothing to someone signed in", () => {
+    expect(offered("/app/")).toEqual(["/app/host/", "/app/draft-order/", "/app/guide/"]);
+    cleanup();
+    localStorage.setItem(SIGNED_IN_NOTE, "1");
+    expect(offered("/app/")).toEqual([]);
+  });
+
+  it("is absent where there is no page", () => {
+    expect(offered("/app/nothing/")).toEqual([]);
+  });
+});
+
+/** Pages no "See also" offers, each with why. */
+const NEVER_OFFERED: Readonly<Record<string, string>> = {
+  "/app/recap/": "opens only from a shared week's own link",
+};
+/** Pages for leagues that keep players: only each other offer them. */
+const KEPT = ["/app/dynasty/", "/app/keepers/"];
+
+describe("what each page offers (#2643)", () => {
+  const pages = readPages();
+  const addresses = pages.map((p) => p.address);
+
+  it.each(pages.map((p) => [p.address, p] as const))("%s", (address, page) => {
+    const related = page.related ?? [];
+    expect([2, 3]).toContain(related.length);
+    expect(new Set(related).size).toBe(related.length);
+    expect(related).not.toContain(address);
+    for (const other of related) expect(addresses).toContain(other);
+    if (!KEPT.includes(address)) expect(related.filter((r) => KEPT.includes(r))).toEqual([]);
+  });
+
+  it("offers every page from some other one", () => {
+    const offeredSomewhere = new Set(pages.flatMap((p) => p.related ?? []));
+    const left = addresses.filter((a) => !offeredSomewhere.has(a) && !NEVER_OFFERED[a]);
+    expect(left).toEqual([]);
   });
 });

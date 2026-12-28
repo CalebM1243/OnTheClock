@@ -1,6 +1,7 @@
 {
   "label": "Terms",
   "report": "Terms",
+  "related": ["/app/privacy/", "/app/guide/"],
   "menu": null,
   "footer": {
     "order": 40

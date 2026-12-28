@@ -1,6 +1,7 @@
 {
   "label": "Draft class",
   "report": "Draft class",
+  "related": ["/app/rookies/", "/app/scouting/", "/app/hindsight/"],
   "menu": null,
   "footer": null,
   "search": {

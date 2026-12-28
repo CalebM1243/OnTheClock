@@ -1,6 +1,7 @@
 {
   "label": "Shared recap",
   "report": "Shared recap",
+  "related": ["/app/sample/", "/app/league/"],
   "menu": null,
   "footer": null,
   "search": null,

@@ -1,6 +1,7 @@
 {
   "label": "Dynasty trades",
   "report": "Dynasty trades",
+  "related": ["/app/keepers/", "/app/trade-chart/", "/app/trade-check/"],
   "menu": {
     "section": null,
     "order": 120

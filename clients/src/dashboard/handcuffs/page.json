@@ -1,6 +1,7 @@
 {
   "label": "Handcuffs",
   "report": "Handcuffs",
+  "related": ["/app/injuries/", "/app/roles/", "/app/teams/"],
   "menu": null,
   "footer": null,
   "search": {

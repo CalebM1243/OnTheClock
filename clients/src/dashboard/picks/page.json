@@ -1,6 +1,7 @@
 {
   "label": "Pick the winners",
   "report": "Pick the winners",
+  "related": ["/app/survivor/", "/app/outlook/", "/app/standings/"],
   "menu": null,
   "footer": null,
   "search": {

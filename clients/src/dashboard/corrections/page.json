@@ -1,6 +1,7 @@
 {
   "label": "Score corrections",
   "report": "Score corrections",
+  "related": ["/app/leaders/", "/app/record/", "/app/sunday/"],
   "menu": {
     "section": null,
     "order": 128

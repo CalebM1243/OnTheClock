@@ -50,5 +50,9 @@ export const everythingRows = (pages) =>
             p.everything.added ?? "",
         ]);
 
+/** `[address, label, related]` of every page: what "See also" offers at its foot. */
+export const relatedRows = (pages) =>
+    pages.map((p) => [addressOfFolder(p.folder), p.label, p.related ?? []]);
+
 /** `[folder, name]`: what a problem report calls each page. */
 export const reportRows = (pages) => pages.map((p) => [p.folder, p.report]);

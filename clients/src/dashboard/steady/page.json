@@ -1,6 +1,7 @@
 {
   "label": "Steady or up and down",
   "report": "Steady or up and down",
+  "related": ["/app/rankings/", "/app/start/"],
   "menu": null,
   "footer": null,
   "search": {

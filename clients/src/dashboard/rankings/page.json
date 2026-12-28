@@ -1,6 +1,7 @@
 {
   "label": "Rankings",
   "report": "Rankings",
+  "related": ["/app/start/", "/app/trade-chart/", "/app/steady/"],
   "menu": {
     "section": null,
     "order": 124

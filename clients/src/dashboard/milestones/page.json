@@ -1,6 +1,7 @@
 {
   "label": "Milestones",
   "report": "Milestones",
+  "related": ["/app/leaders/", "/app/moves/", "/app/teams/"],
   "menu": null,
   "footer": null,
   "search": {

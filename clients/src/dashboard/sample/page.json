@@ -1,6 +1,7 @@
 {
   "label": "Sample league",
   "report": "Sample league",
+  "related": ["/app/all/", "/app/try/", "/app/league/"],
   "menu": {
     "section": null,
     "order": 148

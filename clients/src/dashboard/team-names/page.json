@@ -1,6 +1,7 @@
 {
   "label": "Team names",
   "report": "Team names",
+  "related": ["/app/picks/", "/app/guillotine/", "/app/draft-order/"],
   "menu": null,
   "footer": null,
   "search": {

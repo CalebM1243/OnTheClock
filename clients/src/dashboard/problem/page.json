@@ -1,6 +1,7 @@
 {
   "label": "Report a problem",
   "report": "Report a problem",
+  "related": ["/app/guide/", "/app/privacy/"],
   "menu": null,
   "footer": {
     "order": 60

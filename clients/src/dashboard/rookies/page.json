@@ -1,6 +1,7 @@
 {
   "label": "Rookies",
   "report": "Rookies",
+  "related": ["/app/draft-class/", "/app/moves/"],
   "menu": {
     "section": "Prep",
     "order": 35

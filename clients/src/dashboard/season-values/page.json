@@ -2,6 +2,7 @@
   "id": "season-values",
   "label": "Steals and busts",
   "report": "Steals and busts",
+  "related": ["/app/grade/", "/app/hindsight/", "/app/season/"],
   "menu": {
     "section": null,
     "order": 134
