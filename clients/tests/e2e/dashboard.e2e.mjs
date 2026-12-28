@@ -93,13 +93,15 @@ async function shortest(page, selector) {
 
 async function main() {
     check(existsSync(join(dashboard, "index.html")), "the dashboard has been built");
-    const { server, hellos } = standInServer(recorded, {
+    const answers = {
+        refuseChannel: false,
         staticDir: dashboard,
         askSleeper: true,
         stats: { body: scoreboard, token: TOKEN },
         strategies: { body: strategies, token: TOKEN },
         mine: { body: MINE, token: TOKEN },
-    });
+    };
+    const { server, hellos } = standInServer(recorded, answers);
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
     const browser = await launchBrowser();
@@ -134,7 +136,10 @@ async function main() {
         const wakeLocks = () => page.evaluate(() => globalThis.__wakeLocks.size);
         const problems = [];
         page.on("pageerror", (error) => problems.push(String(error)));
+        let wentOffline = false;
         page.on("console", (message) => {
+            // The tries the stand-in refuses while the phone is offline are meant to fail.
+            if (wentOffline && message.text().startsWith("WebSocket connection to ")) return;
             if (message.type() === "error") problems.push(message.text());
         });
         // The pictures' two servers answer with an empty drawing: nothing leaves the test.
@@ -344,6 +349,10 @@ async function main() {
         // clock is shown from the board, before the advice has arrived: wait for the
         // advice too, or there is nothing on the card to age.
         await page.getByLabel("Best pick now").waitFor();
+        // WebKit's offline does not hold back a live connection, and the panel tries again
+        // within a second: refused here too, or a slow runner looks once it is back.
+        answers.refuseChannel = true;
+        wentOffline = true;
         await context.setOffline(true);
         const lost = Date.now();
         await page
@@ -360,6 +369,7 @@ async function main() {
         if (process.env.OTC_SHOTS) {
             await page.screenshot({ path: join(process.env.OTC_SHOTS, "lost-connection.png") });
         }
+        answers.refuseChannel = false;
         await context.setOffline(false);
         await page.getByLabel("Best pick now").waitFor();
         check(true, "back online it reconnects at once and the advice is current again");
