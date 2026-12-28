@@ -1110,3 +1110,31 @@ describe("an alert that reached no phone", () => {
     expect(line()).toBeNull();
   });
 });
+
+describe("the number on the app's icon (issue #2041)", () => {
+  afterEach(() => Reflect.deleteProperty(navigator, "setAppBadge"));
+
+  const badge = () => {
+    const set = vi.fn((_n: number) => Promise.resolve());
+    Object.defineProperty(navigator, "setAppBadge", { value: set, configurable: true });
+    return set;
+  };
+  const claims: WaiverAdvice = {
+    ...ADVICE,
+    moves: [
+      { ...move("Claim Me", "Drop Me", 3), addable: "claim", claimRuns: "2026-12-30T09:00:00Z" },
+    ],
+    irReturns: [{ player: wp("Back Again"), drop: null, toIr: null, noRoom: true }],
+  };
+
+  it.each([
+    ["holes, lineup changes, pickups and a defense", ADVICE],
+    ["a claim and a player to take out of IR", claims],
+  ])("is the number of jobs listed: %s", async (_what, advice) => {
+    const set = badge();
+    app(ok(LINEUP, advice));
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith(rows().length));
+  });
+});

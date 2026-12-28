@@ -98,6 +98,9 @@ class OddsReport:
     ``week`` as a league week and ``team`` and ``opponent`` as team numbers."""
     median_game: bool = False
     """Each week also holds a game against the league's median score."""
+    own_order: bool = False
+    """The league's table is not only wins then points scored (it has divisions)."""
+    best_ball: bool = False
 
 
 def report_of(
@@ -291,6 +294,11 @@ class OddsService:
             now=datetime.now(UTC),
         )
         names = await read_team_names(self._client, league_id, rosters)
+        report = replace(
+            report,
+            own_order=bool(divisions),
+            best_ball=obj(league.get("settings")).get("best_ball") == 1,
+        )
         if not report.in_season:
             report = replace(
                 report,
