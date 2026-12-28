@@ -140,12 +140,18 @@ function plain(
   line?: string,
   shape: Shape = "both",
   above?: JSX.Element,
+  back = false,
 ): FirstScreen {
   return {
     view: (
       <Frame page={page}>
-        <PageHeader page={page} heading={null} />
-        {title !== null && (
+        <PageHeader
+          page={page}
+          heading={back ? title : null}
+          back={back}
+          {...(line === undefined ? {} : { line })}
+        />
+        {!back && title !== null && (
           <PageTitle line={line} said={saidAbove(page, title)}>
             {title}
           </PageTitle>
@@ -300,6 +306,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Every NFL team: who is hurt, who is next up and who it plays.",
       "rows",
       <LeagueLine />,
+      true,
     ),
   ),
   "/stats/index.html": titled(

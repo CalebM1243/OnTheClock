@@ -6,10 +6,11 @@
  * group's pages sits between the header and the title, in the same place on every page, with the page you are on marked: the pages stay
  * separate, each at its own address.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useState, useEffect } from "preact/hooks";
 
 import { Brand } from "./Brand";
+import { PageBack } from "./PageBack";
 import { PageTitle } from "./PageTitle";
 import { browserStore, storageBlocked } from "./browser-store";
 import { watchLeaving } from "./left-elsewhere";
@@ -82,6 +83,17 @@ export const BLOCKED_STORAGE =
 /** The pages where forgetting matters. */
 const REMEMBERS: readonly (SitePage | null)[] = ["league", "panel", "practice"];
 
+/** The title with the way back beside it, on a page that has one. */
+function Backed(props: { readonly back: boolean; readonly children: ComponentChildren }) {
+  if (!props.back) return <>{props.children}</>;
+  return (
+    <div class="ots-backed">
+      <PageBack />
+      {props.children}
+    </div>
+  );
+}
+
 export function PageHeader(props: {
   /** Which page this is (null: none, as on the account page). */
   readonly page: SitePage | null;
@@ -95,6 +107,8 @@ export function PageHeader(props: {
   /** Pages of the group to leave out of the row of links (Draft rewind, until a season is
    * ready to replay). The page you are on is never left out. */
   readonly hide?: readonly SitePage[];
+  /** A page beside League: a way back above its title. */
+  readonly back?: boolean;
   /** Extra classes (the cheat sheet hides the header when printing). */
   readonly class?: string;
 }): JSX.Element {
@@ -121,15 +135,17 @@ export function PageHeader(props: {
           ))}
         </nav>
       )}
-      {heading !== null &&
-        heading !== "" &&
-        (TITLE_UNSEEN.includes(props.page) ? (
-          <h1 class="ot-sr">{heading}</h1>
-        ) : (
-          <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
-            {heading}
-          </PageTitle>
-        ))}
+      <Backed back={props.back === true}>
+        {heading !== null &&
+          heading !== "" &&
+          (TITLE_UNSEEN.includes(props.page) ? (
+            <h1 class="ot-sr">{heading}</h1>
+          ) : (
+            <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
+              {heading}
+            </PageTitle>
+          ))}
+      </Backed>
     </>
   );
 }
