@@ -7,6 +7,7 @@ import { parseDeepLink } from "../src/league/deep-link";
 import { onGameWish, takeGameWish, wishGame } from "../src/league/game-wish";
 import { markOf, NflGameSheet, noteOf } from "../src/league/NflGame";
 import { NflWeek } from "../src/league/NflGames";
+import type { TabProps } from "../src/league/types";
 import { loadNflBox } from "../src/league/nfl-load";
 import { NOBODY, type Sides } from "../src/league/nfl-mine";
 
@@ -162,7 +163,7 @@ function sheet(answer: NflBoxOut) {
   const step = vi.fn();
   render(
     <NflGameSheet
-      {...({ serverUrl: "https://s", token: "k", platform: "sleeper", now: () => 0 } as never)}
+      {...({ serverUrl: "https://s", token: "k", platform: "sleeper", now: () => 0 } as TabProps)}
       fetch={answering(200, answer)}
       game={{ week: 9, home: "TB" }}
       leagueId="12"

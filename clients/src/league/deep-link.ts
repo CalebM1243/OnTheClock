@@ -77,7 +77,19 @@ function nameIn(part: string | undefined): string | null {
 /** What a league number looks like where the address carries nothing else. */
 const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
+/** `#nfl-games/{week}/{home}`; null when the address names no game. */
+function gameLink(hash: string): DeepLink | null {
+  const [, week, home] = /^#?nfl-games\/([1-9]|1[0-8])\/([A-Z]{2,3})$/.exec(hash) ?? [];
+  if (week === undefined || home === undefined) return null;
+  const game = { week: Number(week), home };
+  return { tab: MORE.nfl.id, platform: null, leagueId: null, username: null, game };
+}
+
 export function parseDeepLink(hash: string): DeepLink | null {
+  return gameLink(hash) ?? pageLink(hash);
+}
+
+function pageLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
   if (tab === "player") {
     const find = nameIn(platform);
@@ -86,10 +98,6 @@ export function parseDeepLink(hash: string): DeepLink | null {
   }
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
-  if (tab === MORE.nfl.id && /^([1-9]|1[0-8])$/.test(platform ?? "")) {
-    const home = /^[A-Z]{2,3}$/.test(leagueId ?? "") ? leagueId : undefined;
-    return home === undefined ? none : { ...none, game: { week: Number(platform), home } };
-  }
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;
     if (username === undefined || !validUsername(username)) return { ...none, platform };
