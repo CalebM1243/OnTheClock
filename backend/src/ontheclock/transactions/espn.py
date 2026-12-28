@@ -279,6 +279,26 @@ def espn_teams(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dic
     return teams
 
 
+def espn_sleeper_ids(snapshot: EspnHistorySnapshot, index: SleeperIndex | None) -> dict[str, str]:
+    """Sleeper's number for each player of the history, by ESPN id (a defense's is its
+    club). No sure match, or no list: no entry."""
+    if index is None:
+        return {}
+    found: dict[str, str] = {}
+    for player in snapshot.players:
+        club = defense_team(player.id)
+        if club is not None:
+            found[str(player.id)] = club
+            continue
+        match = index.by_espn_id(player.id)
+        position = POSITIONS.get(player.default_position_id)
+        if match is None and position is not None:
+            match = index.by_name(player.full_name, position, None)
+        if match is not None:
+            found[str(player.id)] = match.player_id
+    return found
+
+
 def espn_about(
     snapshot: EspnHistorySnapshot, teams: Mapping[str, str]
 ) -> Callable[[str], tuple[str | None, str | None]]:

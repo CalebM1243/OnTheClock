@@ -23,7 +23,12 @@ from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_se
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
 from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
-from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
+from ontheclock.inseason.seasons import (
+    LeagueKindCode,
+    LeagueSeason,
+    TransactionStatus,
+    finite_numbers,
+)
 from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
@@ -32,6 +37,7 @@ from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
+from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of, counted_trades
 from ontheclock.transactions.season import (
@@ -74,6 +80,22 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
 def _knocked_out(season: LeagueSeason) -> dict[int, int]:
     """In a guillotine league: team -> the week it went out."""
     return {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week}
+
+
+def _sleeper_paths(
+    data: SeasonData, moves: list[Move], season: LeagueSeason
+) -> dict[str, PlayerPath]:
+    bids = {
+        (week.week, team, player): t.bid
+        for week in season.weeks
+        for t in week.transactions
+        if t.status is TransactionStatus.COMPLETE and t.bid is not None
+        for player, team in t.adds.items()
+    }
+    draft = season.draft
+    picks = [] if draft is None else picks_of(draft)
+    auction = draft is not None and draft.type == "auction"
+    return paths_of(data, moves, picks, bids=bids, auction=auction)
 
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
@@ -301,6 +323,7 @@ class TransactionService:
         return replace(
             card,
             trades_closed=trades_closed(league, upto),
+            paths=await asyncio.to_thread(_sleeper_paths, data, moves_in, league_season),
             whatif_extras=beside_players(counted, extras.money),
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
