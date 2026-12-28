@@ -17,6 +17,12 @@ export interface ChatHead {
   readonly address: string;
 }
 
+/** What a page needs for its button: the league's name, and team names without "(you)". */
+export interface ChatFacts {
+  readonly league: string | null;
+  readonly label: (team: number) => string;
+}
+
 const LONGEST = 30;
 
 /** One line, cut at 30 letters. */
