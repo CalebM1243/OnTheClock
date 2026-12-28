@@ -92,8 +92,10 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    nfl_box,
     nfl_byes,
     nfl_games,
+    nfl_outlook,
     nfl_roles,
     player,
     player_list,
@@ -102,7 +104,9 @@ from ontheclock.api import (
     practice,
     problems,
     rewind,
+    rewind_espn,
     rivalries,
+    rookies,
     scouting,
     share,
     sheet,
@@ -126,6 +130,7 @@ from ontheclock.api import (
 from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api import nfl_team as nfl_team_api
+from ontheclock.api import player_seasons as player_seasons_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -141,8 +146,10 @@ from ontheclock.api.security import (
     may_read_owned,
 )
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
+from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
 from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
@@ -228,6 +235,7 @@ from ontheclock.transactions.store import CardStore
 from ontheclock.trydraft.build import PackBuilder
 from ontheclock.trydraft.keeper import PackKeeper, builder_make, models_fingerprint
 from ontheclock.trydraft.pack import PackStore
+from ontheclock.waivers import past_seasons
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
@@ -305,13 +313,14 @@ PROBE_DELAY_SECONDS = 20.0
 
 @asynccontextmanager
 async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
-    """Read two of nflverse's public files a little after a start and then on their own
-    clocks: the depth charts for the handcuffs page, and the practice report, whose earlier
-    days are gone at the source (issue #2197)."""
+    """Read a little after a start and then on their own clocks: the depth charts for the
+    handcuffs page, each finished season for the player view, and the practice report,
+    whose earlier days are gone at the source (issue #2197)."""
     app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
     tasks = [
         asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
+        asyncio.create_task(app.state.past_seasons.run(), name="past-seasons"),
     ]
     try:
         async with _corrections_kept(app, app.state.settings):
@@ -633,11 +642,14 @@ def create_app(
         player.router,
         nfl_team_api.router,
         allowed_api.router,
+        player_seasons_api.router,
         player_list.router,
         transactions.router,
         league_rules.router,
+        rewind_espn.router,
         rewind.router,
         hindsight.router,
+        rookies.router,
         rivalries.router,
         keepers.router,
         trade_check.router,
@@ -654,6 +666,8 @@ def create_app(
         nfl_games.router,
         nfl_roles.router,
         corrections.router,
+        nfl_box.router,
+        nfl_outlook.router,
         alerts.router,
         board.router,
         channel.router,
@@ -675,12 +689,20 @@ def create_app(
     ):
         app.include_router(router)
     practice.add_coded_errors(app)
-    handcuffs_api.add_public_routes(app, settings.kept_dir)
+    _add_kept_reads(app, settings)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
     return app
+
+
+def _add_kept_reads(app: FastAPI, settings: Settings) -> None:
+    """What is read in the background and kept: the handcuffs list and past seasons."""
+    handcuffs_api.add_public_routes(app, settings.kept_dir)
+    app.state.past_seasons = past_seasons.PastSeasons(
+        settings.kept_dir, lambda: getattr(app.state, "sleeper_client", None)
+    )
 
 
 def _add_pages(app: FastAPI, settings: Settings, listing: SearchListing) -> None:
@@ -761,9 +783,11 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
     )
+    app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
     try:
         yield
@@ -773,7 +797,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
+        app.state.early_picks = None
         app.state.value_history = None
+        app.state.club_changes = None
         notes.close()
         offers.close()
 
@@ -2794,6 +2820,8 @@ def _advice_parts(
                 advice,
                 lambda: getattr(app.state, "adp_history", None),
                 dynasty=functools.partial(_keep_dynasty_values, app, projections),
+                clubs=functools.partial(_keep_club_changes, app, advice.players),
+                early=lambda: getattr(app.state, "early_picks", None),
             ).run(),
             name="adp-snapshots",
         )
@@ -2806,6 +2834,16 @@ async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today
     history: ValueHistory | None = getattr(app.state, "value_history", None)
     if history is not None:
         await keep_today(history, projections, today)
+
+
+async def _keep_club_changes(app: FastAPI, players: SleeperPlayerList, today: date) -> None:
+    """The day's club changes, beside the ADP copy (:mod:`ontheclock.club_changes`)."""
+    held: ClubChanges | None = getattr(app.state, "club_changes", None)
+    if held is None or held.looked(today):
+        return
+    index = await players.todays()
+    if index is not None:
+        await asyncio.to_thread(held.look, index.players, today)
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
