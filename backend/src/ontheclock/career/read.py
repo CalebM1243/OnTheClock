@@ -20,6 +20,9 @@ FIRST_SEASON = 2017
 MOST_LEAGUES = 60
 AT_A_TIME = 6
 PLAYING_AGAIN = timedelta(hours=6)
+SETTINGS = ("type", "best_ball", "start_week", "last_scored_leg")
+"""What a league's kind is told from. The rest of its settings isn't kept."""
+MOST_NAME = 80
 
 Held = dict[str, Any]
 """``username``, ``userId``, ``lists`` (season -> its leagues as listed), ``leagues``
@@ -37,6 +40,17 @@ async def _get(client: SleeperClient, path: str) -> Any:
         return []
 
 
+def _kept(league: Mapping[str, Any]) -> dict[str, Any]:
+    settings = obj(league.get("settings"))
+    return {
+        "league_id": league["league_id"],
+        "season": league.get("season"),
+        "name": str(league.get("name") or "")[:MOST_NAME],
+        "status": league.get("status"),
+        "settings": {key: settings[key] for key in SETTINGS if key in settings},
+    }
+
+
 async def listed(
     client: SleeperClient, held: Held, current: str, now: datetime
 ) -> list[dict[str, Any]]:
@@ -50,10 +64,8 @@ async def listed(
             continue
         found = await _get(client, f"/user/{held['userId']}/leagues/nfl/{season}")
         lists[season] = [
-            {key: league.get(key) for key in ("league_id", "season", "name", "status", "settings")}
-            for league in _rows(found)
-            if str(league.get("league_id", "")).isdecimal()
-        ]
+            _kept(league) for league in _rows(found) if str(league.get("league_id", "")).isdecimal()
+        ][:MOST_LEAGUES]
         if season == current:
             held["listedAt"] = now.isoformat()
     return [league for season in sorted(lists, reverse=True) for league in lists[season]][

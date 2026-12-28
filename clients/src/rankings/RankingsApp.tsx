@@ -30,6 +30,7 @@ import {
 import { amongWords, asked, query, shownOf, SHOWS, type Show } from "./show";
 import { loadWhose, loadWhoseLine, type Whose } from "./whose";
 import { PlayerMeta } from "../ui/PlayerMeta";
+import { WHY_RANKINGS } from "../site/why-differ";
 
 export interface RankingsAppProps {
   readonly serverUrl: string;
@@ -278,6 +279,7 @@ function Body(props: {
           whose={whose ?? null}
         />
       )}
+      <p class="ots-meaning">{WHY_RANKINGS}</p>
     </>
   );
 }

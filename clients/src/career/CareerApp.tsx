@@ -1,11 +1,11 @@
 /**
  * Your career (issue #2224), at /app/career/: every Sleeper league and season you have
- * played. Your own only: it is not a page to look anyone up.
+ * played, and the ESPN seasons whose games are saved for you (#2537). Your own only: it is not a page to look anyone up.
  */
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { Career } from "../core/api.gen";
+import type { Career, CareerTotals, EspnCareerLeague } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { loadChoice } from "../league/choice";
 import { Loading } from "../league/Loading";
@@ -16,10 +16,10 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
-import type { Asking } from "./load";
-import { Leagues, Numbers, Seasons, Shelf, Taken } from "./Sections";
-import { useCareer } from "./use-career";
-import { headline, NO_NAME } from "./words";
+import type { Asking, EspnLoaded } from "./load";
+import { EspnNumbers, Leagues, Numbers, Seasons, Shelf, Taken } from "./Sections";
+import { useCareer, useEspnCareer } from "./use-career";
+import { ADD_SLEEPER, headline, NO_NAME } from "./words";
 
 export interface CareerAppProps {
   readonly serverUrl: string;
@@ -43,11 +43,7 @@ export function CareerApp(props: CareerAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader
-          page="career"
-          heading="Your career"
-          line="Every league and season you have played."
-        />
+        <PageHeader page="career" heading="Your career" line="Your leagues, season by season." />
         <div class="ots-page">
           <Read
             serverUrl={props.serverUrl}
@@ -67,7 +63,8 @@ function Read(
   props: Asking & { readonly username: string; readonly onLock: (wrongKey: boolean) => void },
 ): JSX.Element {
   const { found, again } = useCareer(props, props.username);
-  if (found === null) {
+  const espn = useEspnCareer(props);
+  if (found === null || espn.found === null) {
     return (
       <Loading shape="card" timed={false}>
         Reading your leagues…
@@ -80,55 +77,118 @@ function Read(
   if (found.kind !== "ok") {
     return <Problem page what="your career" message={found.message} onRetry={again} />;
   }
-  return <Told career={found.career} onRetry={again} />;
+  return <Told career={found.career} onRetry={again} espn={espn.found} onEspnRetry={espn.again} />;
 }
 
-function Told(props: { readonly career: Career; readonly onRetry: () => void }): JSX.Element {
+interface ToldProps {
+  readonly career: Career;
+  readonly onRetry: () => void;
+  readonly espn: EspnLoaded;
+  readonly onEspnRetry: () => void;
+}
+
+function Told(props: ToldProps): JSX.Element {
   const { career } = props;
-  const { totals, leagues } = career;
-  if (career.name === null) {
+  if (career.name === null && props.espn.kind === "ok" && props.espn.leagues.length === 0) {
     return (
       <p class="ots-card">
         {NO_NAME} <a href="/app/league/">Go to League</a>
       </p>
     );
   }
-  const reading = career.read < career.total;
   return (
     <>
-      {(reading || career.stopped) && (
-        <p role="status">
-          {career.read} of {career.total} leagues read.
-          {career.stopped && (
-            <>
-              {" "}
-              Sleeper stopped answering.{" "}
-              <button type="button" class="ot-btn" onClick={props.onRetry}>
-                Try again
-              </button>
-            </>
-          )}
+      {(career.read < career.total || career.stopped) && (
+        <Progress career={career} onRetry={props.onRetry} />
+      )}
+      {career.name !== null && career.total === 0 && (
+        <p class="ots-card">No Sleeper leagues found for {career.name}.</p>
+      )}
+      <Mine {...props} />
+      {career.name === null && (
+        <p class="ots-card">
+          {ADD_SLEEPER} <a href="/app/league/">Go to League</a>
         </p>
       )}
-      {totals === null || totals === undefined || leagues === undefined ? null : career.total ===
-        0 ? (
-        <p class="ots-card">No Sleeper leagues found for {career.name}.</p>
-      ) : (
+    </>
+  );
+}
+
+/** The numbers, the share button and the leagues, of whichever sites there are. */
+function Mine(props: ToldProps): JSX.Element {
+  const { career } = props;
+  const espn = props.espn.kind === "ok" ? props.espn.leagues : [];
+  const leagues = career.leagues ?? [];
+  // Sleeper's numbers, when there is a name with leagues under it.
+  const totals = career.total === 0 ? null : (career.totals ?? null);
+  const any = totals !== null || espn.length > 0;
+  return (
+    <>
+      {totals !== null && (
         <>
           <p class="ocr-headline">{headline(totals)}</p>
           <Numbers totals={totals} />
-          {!reading && (
-            <ShareButton
-              load={() => import("./ShareCareer").then((m) => m.CareerSheet)}
-              sheet={{ totals, leagues }}
-            />
-          )}
-          <Shelf leagues={leagues} />
-          <Seasons totals={totals} />
-          <Taken players={totals.taken} />
-          <Leagues leagues={leagues} totals={totals} />
         </>
       )}
+      {props.espn.kind !== "ok" && (
+        <p role="status">
+          Your ESPN seasons didn't load.{" "}
+          <button type="button" class="ot-btn" onClick={props.onEspnRetry}>
+            Try again
+          </button>
+        </p>
+      )}
+      {espn.length > 0 && <EspnNumbers leagues={espn} />}
+      {any && career.read >= career.total && (
+        <Share totals={totals} leagues={leagues} espn={espn} />
+      )}
+      {totals !== null && <Past totals={totals} leagues={leagues} />}
+      {any && <Leagues leagues={leagues} totals={totals} espn={espn} older={career.older} />}
+    </>
+  );
+}
+
+function Progress(props: { readonly career: Career; readonly onRetry: () => void }): JSX.Element {
+  const { career } = props;
+  return (
+    <p role="status">
+      {career.read} of {career.total} leagues read.
+      {career.stopped && (
+        <>
+          {" "}
+          Sleeper stopped answering.{" "}
+          <button type="button" class="ot-btn" onClick={props.onRetry}>
+            Try again
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
+function Share(props: {
+  readonly totals: CareerTotals | null;
+  readonly leagues: NonNullable<Career["leagues"]>;
+  readonly espn: readonly EspnCareerLeague[];
+}): JSX.Element {
+  return (
+    <ShareButton
+      load={() => import("./ShareCareer").then((m) => m.CareerSheet)}
+      sheet={{ totals: props.totals, leagues: props.leagues, espn: props.espn }}
+    />
+  );
+}
+
+/** What only Sleeper can say: titles, final records and draft picks. */
+function Past(props: {
+  readonly totals: CareerTotals;
+  readonly leagues: NonNullable<Career["leagues"]>;
+}): JSX.Element {
+  return (
+    <>
+      <Shelf leagues={props.leagues} />
+      <Seasons totals={props.totals} />
+      <Taken players={props.totals.taken} />
     </>
   );
 }

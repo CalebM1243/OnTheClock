@@ -85,9 +85,14 @@ describe("the pictures", () => {
   const splashes = SCREENS.flatMap((screen) =>
     SPLASH_MODES.map((mode) => ({ screen, mode, name: splashName(screen, mode) })),
   );
-  it.each(splashes)("opens on $name as the code draws it", ({ screen, mode, name }) => {
-    expect(file(name).equals(splashPng(screen, mode))).toBe(true);
-  });
+  // Drawing a whole screen takes over ten seconds with coverage on a busy machine.
+  it.each(splashes)(
+    "opens on $name as the code draws it",
+    ({ screen, mode, name }) => {
+      expect(file(name).equals(splashPng(screen, mode))).toBe(true);
+    },
+    30_000,
+  );
 
   const squares: [string, () => Buffer][] = [
     ...APP_ICON_SIZES.map((size): [string, () => Buffer] => [`${size}`, () => appIconPng(size)]),

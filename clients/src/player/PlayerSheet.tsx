@@ -32,6 +32,8 @@ import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
 import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
 import { playerHash } from "./address";
+import { rememberOpened } from "../site/lately";
+import { browserStore } from "../site/browser-store";
 import type { Around } from "./list";
 import { arrowStep, stepAt, Steps } from "./Steps";
 
@@ -601,6 +603,40 @@ function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | nul
   return Part === null ? null : <Part usage={props.usage} />;
 }
 
+/** His earlier seasons, folded: the script and the numbers come when it is opened. */
+function Earlier(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./EarlierSeasons"))["Past"] | null>(null);
+  const { fetch, serverUrl, storage, token, platform, player } = props.place;
+  const { view, leagueId } = props.loaded;
+  if (fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined || platform === "yahoo") return null;
+  const open = (event: Event): void => {
+    if (Part !== null || !(event.currentTarget as HTMLDetailsElement).open) return;
+    import("./EarlierSeasons").then(
+      (module) => setPart(() => module.Past),
+      () => undefined,
+    );
+  };
+  return (
+    <details class="otv-past-box" onToggle={open}>
+      <summary>Earlier seasons</summary>
+      {Part !== null && (
+        <Part
+          key={player.playerId}
+          at={{ fetch, serverUrl, storage, token, platform, leagueId }}
+          playerId={player.playerId}
+          now={view.season}
+          team={known(player, view).team ?? null}
+          position={view.ahead?.player.position ?? player.position}
+        />
+      )}
+    </details>
+  );
+}
+
 /** How often he has had a good week, under his game log: its script comes only when he has
  * played a game. */
 function GoodWeeks(props: {
@@ -702,6 +738,7 @@ function Body(props: {
         position={view.ahead?.player.position ?? props.place.player.position}
       />
       <Used usage={view.usage} />
+      <Earlier place={props.place} loaded={props.loaded} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
@@ -898,6 +935,18 @@ function named(player: TapPlayer, loaded: LoadedPlayer | null): TapPlayer {
     : player;
 }
 
+/** Kept for site search's "Opened lately". A page that brings its own numbers is a prep
+ * page, whose ids are Sleeper's. */
+function useOpenedLately(place: SheetProps): SheetProps {
+  const { player, platform } = place;
+  useEffect(() => {
+    const { playerId, name, position, team, facts } = player;
+    const whose = facts === undefined ? platform : "sleeper";
+    rememberOpened(browserStore(), { playerId, name, position, team, platform: whose });
+  }, [player.playerId, player.name, platform]);
+  return place;
+}
+
 /** Where to ask about him: his own league, when the list he stands in spans several. */
 function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   const { at } = player;
@@ -938,7 +987,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const { player, stepped, setStepped, box, close } = useShownPlayer(props);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const place = placeFor(props, named(player, loaded));
-  const { platform, storage } = place;
+  const { platform, storage } = useOpenedLately(place);
   useEffect(() => {
     if (props.leaving === true) close(props.onLeft);
   }, [props.leaving]);

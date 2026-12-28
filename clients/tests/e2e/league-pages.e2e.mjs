@@ -61,6 +61,7 @@ const TABS = [
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
     ["defenses", "What defenses give up", "points given up"],
+    ["who-is-hurt", "Who is hurt", "On your team"],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
 ];
@@ -999,9 +1000,8 @@ function screens() {
                 .getByText(/Last read on ESPN 9 days ago/)
                 .first()
                 .waitFor();
-            // The chooser stays open after switching platform; open it if it is not.
+            // The chooser stays open over the page, but its list can come after the line.
             const chooser = page.getByRole("list", { name: "Your ESPN leagues" });
-            if ((await chooser.count()) === 0) await switchLeague(page).click();
             await chooser.waitFor();
         },
         verify: async (page) => {
