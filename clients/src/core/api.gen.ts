@@ -389,6 +389,25 @@ export interface ConfidenceOut {
   readonly rate: number;
 }
 
+export interface CorrectedPlayer {
+  readonly after: number;
+  readonly before: number;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly stats: readonly StatChange[];
+  readonly team: string | null;
+}
+
+export interface CorrectionsOut {
+  readonly comparedAt: string | null;
+  readonly copied: boolean;
+  readonly players: readonly CorrectedPlayer[];
+  readonly season: number | null;
+  readonly week: number | null;
+  readonly weeks: readonly number[];
+}
+
 export interface DeleteRequest {
   readonly confirm: string;
 }
@@ -1455,6 +1474,14 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+export interface MatchupChange {
+  readonly after: number;
+  readonly before: number;
+  readonly changed: boolean;
+  readonly opponentAfter: number | null;
+  readonly opponentBefore: number | null;
 }
 
 /**
@@ -2605,6 +2632,12 @@ export interface StartOut {
   readonly after: number;
   readonly before: number;
   readonly player: TradePlayerOut;
+}
+
+export interface StatChange {
+  readonly after: number;
+  readonly before: number;
+  readonly stat: string;
 }
 
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;

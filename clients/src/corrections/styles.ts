@@ -1,0 +1,10 @@
+export const CORRECTIONS_CSS = `
+.osc-card h2 { margin: 0 0 var(--ot-space-2); }
+.osc-players, .osc-mine { list-style: none; margin: 0; padding: 0; }
+.osc-players li { display: flex; gap: var(--ot-space-3); align-items: center;
+  padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
+.osc-who { display: flex; flex-direction: column; min-width: 0; }
+.osc-who small, .osc-stat, .osc-note { color: var(--ot-muted); }
+.osc-mine p { margin: 0 0 var(--ot-space-3); }
+.osc-week { display: flex; gap: var(--ot-space-2); align-items: center; }
+`;

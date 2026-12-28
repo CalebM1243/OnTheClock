@@ -35,6 +35,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // leaguemates' habits before a draft), the handcuffs page (handcuffs/index.html, at
 // /app/handcuffs/: every team's backup running back), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
+// score corrections (corrections/index.html, at /app/corrections/),
 // What's new (new/index.html, at /app/new/) and
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
 const root = resolve(import.meta.dirname, "src/dashboard");
@@ -80,6 +81,7 @@ export default defineConfig({
         keepers: resolve(root, "keepers/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
+        corrections: resolve(root, "corrections/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
         terms: resolve(root, "terms/index.html"),
