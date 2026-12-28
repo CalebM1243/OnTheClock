@@ -295,6 +295,7 @@ export interface BoardPlayer {
   readonly points: number;
   readonly position: string | null;
   readonly positionTier: number;
+  readonly rookie?: boolean;
   readonly team: string | null;
   readonly value: number;
   readonly valueRank: number;

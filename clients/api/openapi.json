@@ -1647,6 +1647,12 @@
       "title": "Positiontier",
       "type": "integer"
      },
+     "rookie": {
+      "default": false,
+      "title": "Rookie",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "team": {
       "anyOf": [
        {

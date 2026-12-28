@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Req
 from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
+from ontheclock.api.lineup import OMITTED
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.board.adp_history import AdpHistory
@@ -82,6 +83,8 @@ class BoardPlayer(DomainModel):
     adp_change: float | None = None
     """Places gained on the list over ``adp_days`` days (negative: fell); ``None``: no
     history for him yet."""
+    rookie: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """One of the season's rookies, as ``pool=rookies`` picks them."""
 
 
 class BoardOut(DomainModel):
@@ -227,7 +230,8 @@ async def board(
             slots=own,
         )
         span = next(iter(made.moves.values())).days if made.moves else None
-        only = rookie_keys(inputs.payload.rows, int(wanted)) if pool == "rookies" else None
+        new = rookie_keys(inputs.payload.rows, int(wanted))
+        only = new if pool == "rookies" else None
         players: list[BoardPlayer] = []
         for row in made.rows:
             if only is not None and row.player_id not in only:
@@ -252,6 +256,7 @@ async def board(
                     label=row.label if only is None else None,
                     injury=row.injury,
                     adp_change=None if move is None else round(move.change, 1),
+                    rookie=row.player_id in new,
                 )
             )
         return BoardOut(
