@@ -3176,6 +3176,7 @@ export interface WeeksAheadAnswer {
   readonly byesKnown: boolean;
   readonly out: string | null;
   readonly projectionsAt: string | null;
+  readonly unratedDefenders: boolean;
   readonly week: number;
   readonly weeks: readonly AheadWeek[];
 }

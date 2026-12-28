@@ -135,6 +135,11 @@ def test_a_team_knocked_out_or_without_players_has_no_weeks() -> None:
 def test_a_slot_nobody_in_the_numbers_could_fill_is_left_out() -> None:
     found = weeks_ahead(_context((S.QB, S.LB), _player("q", QB, 20)))
     assert _open(found, 9) == []
+    assert found.unrated
+
+
+def test_only_a_defender_spot_left_out_is_said() -> None:
+    assert not weeks_ahead(_context((S.QB, S.K), _player("q", QB, 20))).unrated
 
 
 def test_a_weeks_points_are_its_lineups_and_the_bids_own_total() -> None:

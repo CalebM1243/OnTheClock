@@ -89,6 +89,8 @@ class WeeksAheadAnswer(DomainModel):
     out: str | None
     """Why this team has no weeks to plan (it has been knocked out)."""
     projections_at: datetime | None
+    unrated_defenders: bool
+    """Defender spots are left out of every week: we have no numbers for them."""
 
 
 def _answer_of(context: Context) -> WeeksAheadAnswer:
@@ -99,6 +101,7 @@ def _answer_of(context: Context) -> WeeksAheadAnswer:
         byes_known=found.byes_known,
         out=found.out,
         projections_at=context.read_at,
+        unrated_defenders=found.unrated,
     )
 
 

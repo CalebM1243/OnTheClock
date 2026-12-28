@@ -15,6 +15,8 @@ from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import SeatView, seated_lineup
 from ontheclock.waivers.swap import Context
 
+DEFENDER_SPOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
+
 
 @dataclass(frozen=True)
 class Seated:
@@ -44,6 +46,8 @@ class WeeksAhead:
     """The schedule was read, so an empty list of byes means there are none."""
     out: str | None = None
     """Why this team has no weeks to plan (it has been knocked out)."""
+    unrated: bool = False
+    """The league starts defenders we have no numbers for: no week's points count them."""
 
 
 def weeks_ahead(context: Context) -> WeeksAhead:
@@ -53,7 +57,8 @@ def weeks_ahead(context: Context) -> WeeksAhead:
         return WeeksAhead(view.week, (), byes_known, context.out)
     seats = _rated(context)
     later = tuple(_week(context, seats, week) for week in view.remaining if week > view.week)
-    return WeeksAhead(view.week, later, byes_known)
+    left = Counter(view.seats) - Counter(seats)
+    return WeeksAhead(view.week, later, byes_known, unrated=bool(left.keys() & DEFENDER_SPOTS))
 
 
 def _rated(context: Context) -> tuple[RosterSlot, ...]:

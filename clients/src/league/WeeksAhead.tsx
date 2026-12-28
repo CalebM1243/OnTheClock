@@ -25,6 +25,7 @@ import { openTags, weeksSentence } from "./weeks-ahead-words";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 
 export const BYES_UNKNOWN = "Byes aren't known right now, so none are shown.";
+export const DEFENDERS_LEFT_OUT = "No week's points count defenders: we don't rate them.";
 export const USUAL_GAME =
   "Later weeks are each player's usual game, with byes and injuries counted.";
 
@@ -149,6 +150,7 @@ export function WeeksView(props: {
         ))}
       </ul>
       <p class="otl-note">{USUAL_GAME}</p>
+      {ahead.unratedDefenders && <p class="otl-note">{DEFENDERS_LEFT_OUT}</p>}
     </section>
   );
 }

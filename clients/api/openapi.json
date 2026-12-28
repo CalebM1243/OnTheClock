@@ -17739,6 +17739,10 @@
       ],
       "title": "Projectionsat"
      },
+     "unratedDefenders": {
+      "title": "Unrateddefenders",
+      "type": "boolean"
+     },
      "week": {
       "title": "Week",
       "type": "integer"
@@ -17756,7 +17760,8 @@
      "weeks",
      "byesKnown",
      "out",
-     "projectionsAt"
+     "projectionsAt",
+     "unratedDefenders"
     ],
     "title": "WeeksAheadAnswer",
     "type": "object"

@@ -5,7 +5,13 @@ import type { AheadWeek, WeeksAheadAnswer } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { MORE_GROUPS, moreGroups } from "../src/league/tabs";
-import { BYES_UNKNOWN, USUAL_GAME, WeeksView, weeksTab } from "../src/league/WeeksAhead";
+import {
+  BYES_UNKNOWN,
+  DEFENDERS_LEFT_OUT,
+  USUAL_GAME,
+  WeeksView,
+  weeksTab,
+} from "../src/league/WeeksAhead";
 import { openTags, weeksSentence } from "../src/league/weeks-ahead-words";
 
 afterEach(cleanup);
@@ -46,6 +52,7 @@ const answer = (weeks: AheadWeek[], over: Partial<WeeksAheadAnswer> = {}): Weeks
   byesKnown: true,
   out: null,
   projectionsAt: null,
+  unratedDefenders: false,
   ...over,
 });
 
@@ -119,6 +126,15 @@ describe("the rows", () => {
   it("says byes aren't known rather than none", () => {
     render(<WeeksView ahead={answer([week(9)], { byesKnown: false })} toWaivers={undefined} />);
     expect(screen.getByText(BYES_UNKNOWN)).toBeTruthy();
+  });
+
+  it("says when defenders are left out of the points", () => {
+    const view = render(<WeeksView ahead={answer([week(9)])} toWaivers={undefined} />);
+    expect(screen.queryByText(DEFENDERS_LEFT_OUT)).toBeNull();
+    view.rerender(
+      <WeeksView ahead={answer([week(9)], { unratedDefenders: true })} toWaivers={undefined} />,
+    );
+    expect(screen.getByText(DEFENDERS_LEFT_OUT)).toBeTruthy();
   });
 
   it("has an empty state with nothing left, and for a team that is out", () => {
