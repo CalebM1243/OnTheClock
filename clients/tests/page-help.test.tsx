@@ -32,6 +32,7 @@ const PAGES = [
   "hindsight",
   "picks",
   "everything",
+  "draftclass",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",
   ...Object.values(MORE).map((page) => `league/${page.id}`),
