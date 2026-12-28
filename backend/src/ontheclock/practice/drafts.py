@@ -1403,7 +1403,7 @@ class PracticeDrafts:
         espn: bool = False,
         styles: TeamStyles | None = None,
     ) -> PracticeDraft:
-        seats = await self._seats(context, me, owner, client, left_out)
+        seats = await self._seats(context, me, owner, client, left_out, espn=espn, styles=styles)
         return seats.new(rng)
 
     async def _seats(
@@ -1413,6 +1413,9 @@ class PracticeDrafts:
         owner: object | None,
         client: str,
         left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
     ) -> Rehearsals:
         """Everything a practice snake draft of ``context`` is made from, read once."""
         notes: list[str] = list(left_out)
