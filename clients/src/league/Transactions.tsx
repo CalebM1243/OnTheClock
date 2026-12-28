@@ -126,7 +126,8 @@ function Race(props: {
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
-  if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
+  if (props.as === "regret")
+    return <RegretPanel regret={card.regret} label={label} mine={card.mine} />;
   if (props.as === "luck")
     return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
   const standings = {
