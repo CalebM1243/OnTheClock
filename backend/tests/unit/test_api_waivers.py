@@ -386,6 +386,7 @@ def test_week_eighteen_is_advised_without_reading_a_nineteenth(league: FakeSleep
     assert any("/18" in u for u in urls), urls
 
 
+@pytest.mark.rule
 def test_the_service_timings_and_budget_floor_are_the_documented_ones() -> None:
     from ontheclock.waivers import service
 

@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/before_push.py"
+      - ".github/scripts/test_before_push.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -19,6 +21,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/before_push.py"
+      - ".github/scripts/test_before_push.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -73,6 +77,11 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_check_merged.py
+      - name: The before-you-push check's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_before_push.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .

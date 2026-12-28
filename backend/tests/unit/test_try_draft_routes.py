@@ -207,6 +207,7 @@ def test_a_feature_not_meant_for_strangers_is_never_on_for_one(level: Level) -> 
     assert features.names_for_strangers() == []
 
 
+@pytest.mark.rule
 def test_only_the_try_draft_is_meant_for_strangers() -> None:
     assert [n for n, f in FEATURES.items() if f.strangers] == [TRY_DRAFT]
     assert FEATURES[TRY_DRAFT].default == "off"

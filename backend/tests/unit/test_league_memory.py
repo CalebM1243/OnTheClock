@@ -745,6 +745,7 @@ def _stores_hold(app: Any, account: int) -> bool:
     )
 
 
+@pytest.mark.rule
 def test_every_league_page_answers_the_same_after_the_league_left_memory(
     tmp_path: Path,
     accounts: dict[str, dict[str, str]],  # noqa: F811

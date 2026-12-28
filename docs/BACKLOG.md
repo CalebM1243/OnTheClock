@@ -56,7 +56,8 @@ Saved searches (bookmark them):
 
 1. **Claim**: swap `status: ready` for `status: in-progress` and comment
    `Claimed by thread "<thread title>"`. One thread per item.
-2. **Work**: one draft PR per item (or several stacked PRs for an L or XL). Put
+2. **Work**: before each push run `python3 .github/scripts/before_push.py` (about a minute;
+   `--all` adds types and page weight). One draft PR per item (or several stacked PRs for an L or XL). Put
    `Closes #N` in the PR body so the merge closes the item. The usual PR rules apply
    (draft first, the reviewer thread reviews, review findings are fixed in the same PR,
    the reviewer merges). If main has moved since its checks ran, the reviewer first runs

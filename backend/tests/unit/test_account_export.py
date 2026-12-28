@@ -118,6 +118,7 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     return [pair.access, pair.refresh, f"{PUSH_ADDRESS}-{who}", f"{YAHOO_TOKEN}-{who}"]
 
 
+@pytest.mark.rule
 def test_every_holder_gives_its_contents_or_says_why_not(app: FastAPI) -> None:
     """A new holder must be added to account_export.EXPORTS, or to ONLY_COUNTED with the
     reason its contents are left out."""

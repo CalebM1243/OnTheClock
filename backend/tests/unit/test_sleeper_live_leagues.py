@@ -46,6 +46,7 @@ def _assert_private(text: str) -> None:
         assert secret not in low
 
 
+@pytest.mark.rule
 def test_good_answers_pass_on_every_league_route() -> None:
     report = _run()
     assert report.problems == []

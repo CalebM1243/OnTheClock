@@ -216,6 +216,7 @@ def open_routes(app: FastAPI, client: TestClient, extra: dict[str, str]) -> list
     return open_ones
 
 
+@pytest.mark.rule
 def test_every_http_route_refuses_a_caller_without_a_key(
     server: tuple[FastAPI, TestClient],
 ) -> None:
@@ -224,6 +225,7 @@ def test_every_http_route_refuses_a_caller_without_a_key(
     assert open_ones == [], "routes that answer without a key: " + "; ".join(open_ones)
 
 
+@pytest.mark.rule
 @pytest.mark.parametrize("prefix", ["otm_", "otmr_"])
 def test_every_route_refuses_a_connector_shaped_token(
     server: tuple[FastAPI, TestClient], prefix: str
@@ -250,6 +252,7 @@ def test_the_mcp_endpoint_refuses_a_caller_without_a_token(
         assert "resource_metadata" in answer.headers["www-authenticate"]
 
 
+@pytest.mark.rule
 def test_every_websocket_closes_on_a_caller_without_a_key(
     server: tuple[FastAPI, TestClient],
 ) -> None:
@@ -264,6 +267,7 @@ def test_every_websocket_closes_on_a_caller_without_a_key(
         assert closed.value.code in WEBSOCKET_CLOSED, f"{path} closed with {closed.value.code}"
 
 
+@pytest.mark.rule
 def test_public_routes_give_nothing_away(server: tuple[FastAPI, TestClient]) -> None:
     _, client = server
     # /healthz says only its status without the status token.

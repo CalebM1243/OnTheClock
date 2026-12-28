@@ -114,6 +114,7 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
     return out
 
 
+@pytest.mark.rule
 def test_every_league_page_answers_the_same_after_a_restart(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:

@@ -46,6 +46,7 @@ from tests.unit.test_signin import (
 # ------------------------------------------------------------------ the lists
 
 
+@pytest.mark.rule
 def test_every_api_route_is_counted_or_says_why_not(tmp_path: Path) -> None:
     app = create_app(every_feature(tmp_path))
     with TestClient(app):
