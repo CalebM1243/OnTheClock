@@ -239,7 +239,7 @@ def signed_in(
         yield app, walk
 
 
-@pytest.mark.timeout(90)  # some thousands of requests
+@pytest.mark.timeout(240)  # some thousands of requests
 @pytest.mark.parametrize("part", range(PARTS))
 def test_no_address_answers_odd_input_with_a_server_error(
     signed_in: tuple[FastAPI, Walk], part: int

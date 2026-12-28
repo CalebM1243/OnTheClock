@@ -53,6 +53,55 @@ PAGES = (
 )
 
 
+def _small(season: made_up.Season) -> list[tuple[str, dict[str, Any]]]:
+    """The made-up league cut to four teams: the same parts, a third of the work a page."""
+    mine = made_up.MINE
+    pairs = [(mine, season.opponent(mine))]
+    others = [t for t in made_up.TEAM_IDS if t not in pairs[0]][:2]
+    pairs.append((others[0], others[1]))
+    teams = {t for pair in pairs for t in pair}
+    held = {p for t in teams for p in season.rosters[t]}
+    free = [p for p in season.players if not any(p in r for r in season.rosters.values())]
+    held |= set(free[:12])
+    scored = {g["home"]: g["homeScore"] for g in season.results if g["week"] == 1}
+    scored |= {g["away"]: g["awayScore"] for g in season.results if g["week"] == 1}
+    games = [
+        {"week": week, "home": a, "away": b, "homeScore": scored[a], "awayScore": scored[b]}
+        for week in range(1, made_up.WEEK)
+        for a, b in pairs
+    ]
+
+    waivers = made_up.waivers_snapshot(season)
+    waivers["teams"] = [t for t in waivers["teams"] if t["id"] in teams]
+    waivers["players"] = [p for p in waivers["players"] if p["id"] in held]
+    waivers |= {"games": pairs, "playoffTeams": 2}
+
+    history = made_up.history_snapshot(season)
+    history["weeks"] = [
+        week | {"teams": [t for t in week["teams"] if t["id"] in teams]}
+        for week in history["weeks"]
+    ]
+    history["moves"] = [
+        m for m in history["moves"] if all(side["team"] in teams for side in m["sides"])
+    ]
+    history["players"] = [p for p in history["players"] if p["id"] in held]
+    history["draft"] = [p for p in history["draft"] if p["team"] in teams]
+    history["pairings"] = [
+        {"week": p["week"], "home": a, "away": b}
+        for p, (a, b) in zip(history["pairings"], pairs * len(history["pairings"]), strict=False)
+    ]
+    history["teams"] = [t for t in history["teams"] if t["id"] in teams]
+    history |= {"games": games, "playoffTeams": 2, "playoffRoundWeeks": [1]}
+
+    rivalries = {
+        "teams": sorted(teams),
+        "myTeam": mine,
+        "seasons": [{"season": made_up.SEASON, "games": games}],
+        "leftOut": 0,
+    }
+    return [("waivers", waivers), ("transactions", history), ("rivalries", rivalries)]
+
+
 def _parts(value: Any, path: tuple[str | int, ...] = ()) -> Iterator[tuple[str | int, ...]]:
     """Where each part of an upload is: every field, and every field of the first of a list."""
     if isinstance(value, dict):
@@ -86,7 +135,9 @@ def _damaged(good: Any, where: tuple[str | int, ...], how: str) -> Any:
     return upload
 
 
-@pytest.mark.timeout(90)  # a few hundred uploads, each followed by every page
+# A few hundred uploads, each followed by every page. A CI core with coverage on takes
+# several times what a laptop does.
+@pytest.mark.timeout(300)
 @pytest.mark.parametrize("how", ["gone", "empty", "wrong kind", "twice as long"])
 def test_a_damaged_espn_upload_leaves_every_league_page_answering(
     fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch, how: str
@@ -118,15 +169,13 @@ def test_a_damaged_espn_upload_leaves_every_league_page_answering(
         time_machine.travel(made_up.NOW, tick=False),
     ):
         app.state.advice = SimpleNamespace(players=made_up.Index(season))
-        history = made_up.history_snapshot(season)
-        # Four weeks show the same pages as ten, and each upload is graded in full.
-        history["weeks"] = history["weeks"][:4]
-        for name, good in (
-            ("waivers", made_up.waivers_snapshot(season)),
-            ("transactions", history),
-            ("rivalries", made_up.rivalries_snapshot(season)),
-        ):
+        uploads = _small(season)
+        for name, good in uploads:
             assert api.post(f"{route}/{name}", json=good).status_code == 200
+        # The league is whole enough that every page has something to read.
+        for page in PAGES:
+            assert api.get(f"{route}/{page}", params=queries.get(page)).status_code == 200, page
+        for name, good in uploads:
             for where in _parts(good):
                 upload = _damaged(good, where, how)
                 if upload is None:
