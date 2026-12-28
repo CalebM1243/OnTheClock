@@ -1905,6 +1905,8 @@ export interface MatchupChange {
 export interface MatchupOut {
   readonly current: boolean;
   readonly mine: MatchupSideOut;
+  readonly moments?: readonly MomentOut[];
+  readonly momentsSince?: string;
   readonly seats: readonly MatchupSeatOut[];
   readonly theirs: MatchupSideOut;
   readonly week: number;
@@ -1937,7 +1939,8 @@ export interface MessageOut {
     | "draft"
     | "deadline"
     | "recap"
-    | "status";
+    | "status"
+    | "final";
   readonly sent: boolean;
   readonly title: string;
   readonly until: number | null;
@@ -1946,6 +1949,14 @@ export interface MessageOut {
 
 export interface MessagesOut {
   readonly messages: readonly MessageOut[];
+}
+
+export interface MomentOut {
+  readonly at: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly side: "mine" | "theirs";
+  readonly words: string;
 }
 
 /**

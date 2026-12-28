@@ -37,7 +37,7 @@ import { Messages } from "./Messages";
 
 export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
 export const WAIVERS_LABEL = "Waivers and trade deadline";
-export const RECAP_LABEL = "Week recap";
+export const RECAP_LABEL = "Your final score, and Tuesday's recap";
 export const STATUS_LABEL = "When my player's status changes";
 export const DRAFTS_LABEL = "Before my drafts";
 export const ALL_LABEL = "All my leagues";
@@ -65,7 +65,7 @@ const NOTES = {
   kickoff: "A starter who is out, or a swap worth a point or more",
   waivers:
     "Before claims run and before your trade deadline. Also says when a player you follow is free",
-  recap: "Tuesday, when last week's recap is ready",
+  recap: "The score once your matchup is decided, and the recap when it's ready",
   status: "Ruled out, on injured reserve or back, Tuesday to Saturday. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
 } as const;
