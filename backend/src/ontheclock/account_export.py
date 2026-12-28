@@ -2,7 +2,8 @@
 
 Every holder of :mod:`ontheclock.account_data` is either in :data:`EXPORTS`, which gives
 what it keeps in words a person can read, or in :data:`ONLY_COUNTED` with the reason its
-contents are left out. ``test_account_export.py`` fails on a holder that is in neither.
+contents are left out. ``test_account_export.py`` fails on a holder that is in neither, and
+on a database table that is in neither :data:`TABLES` nor :data:`TABLES_LEFT_OUT`.
 
 Never a secret: no export returns an access key or its print, a session, a phone's push
 address or keys, or a Yahoo or connector token. Other people's text (league and team names,
@@ -21,9 +22,11 @@ from fastapi import FastAPI
 
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.alerts_push import status_news
 from ontheclock.api import advice_record, board, followed, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
+from ontheclock.story.shared import SharedStore
 from ontheclock.usage.features import Feature, name_of
 
 log = logging.getLogger(__name__)
@@ -77,6 +80,26 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
     }
+
+
+def _shared_recaps(app: FastAPI, account_id: int, names: Names) -> Any:
+    """The links the person made, without their addresses (who has one can read it)."""
+    store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+    if store is None:
+        return []
+    found = []
+    for kept in store.of_account(caller_key(account_id)):
+        recap = json.loads(kept.body)
+        found.append(
+            {
+                "season": recap.get("season"),
+                "week": recap.get("week"),
+                "leagueName": recap.get("leagueName"),
+                "made": kept.made.isoformat(),
+                "expires": kept.expires.isoformat(),
+            }
+        )
+    return found
 
 
 def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -138,6 +161,9 @@ def _phone_alerts(app: FastAPI, account_id: int, names: Names) -> Any:
             "sleeperUsername": setting.username,
             "timeZone": setting.zone,
         },
+        "playerStatuses": status_news.readable(
+            status_news.Memory.from_json(store.status_memory(account_id))
+        ),
         "leagues": [
             {
                 "platform": one.platform,
@@ -246,6 +272,7 @@ EXPORTS: Mapping[str, Export] = {
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
+    "shared-recaps": _shared_recaps,
     "advice-record": _advice_record,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
@@ -287,6 +314,64 @@ ONLY_COUNTED: Mapping[str, str] = {
         "Weekly copies of ESPN's player projections, kept under a scrambled league id. "
         "Nothing about you is in them."
     ),
+}
+
+TABLES: Mapping[str, str] = {
+    "saved_leagues": "saved-league",
+    "draft_readings": "draft-reading",
+    "notes": "board-notes",
+    "list_order": "board-notes",
+    "followed": "followed-players",
+    "offers": "trade-offers",
+    "devices": "phone-alerts",
+    "leagues": "phone-alerts",
+    "account_alerts": "phone-alerts",
+    "drafts": "phone-alerts",
+    "statuses": "phone-alerts",
+    "messages": "phone-alerts",
+    "reports": "problem-reports",
+    "connections": "claude-connector",
+    "settings": "claude-connector",
+    "yahoo": "yahoo-sign-in",
+    "marks": "usage-days",
+    "copies": "espn-league-copies",
+    "imports": "league-imports",
+    "weeks": "advice-record",
+    "recaps": "shared-recaps",
+}
+"""Every table that keeps something about a person, and the holder whose export gives it.
+``test_account_export.py`` fails on a table that is neither here nor in the next."""
+
+_NO_ONE = "Nothing in it belongs to one account."
+TABLES_LEFT_OUT: Mapping[str, str] = {
+    "accounts": "Given as 'account' at the top of the file, without the key's print.",
+    "sessions": "Given as 'signIns' at the top of the file, without the sessions' prints.",
+    "allowed_emails": "The invite list: the account's own address is at the top of the file.",
+    "tokens": "Secrets: the prints of the connected apps' keys.",
+    "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
+    "gone": "Marks of which league reads ran out, so a page can say so.",
+    "account_features": "Which extra features the operator switched on.",
+    "open_accounts": "A mark that the account was made while sign-up was open.",
+    "account_deliveries": "The last time a phone alert was delivered, to tell unused accounts.",
+    "unused_watch": "Marks of the check for unused accounts.",
+    **{
+        name: _NO_ONE
+        for name in (
+            "file_id",
+            "not_given",
+            "signup_days",
+            "unused_state",
+            "server",
+            "totals",
+            "signups",
+            "waiting",
+            "telling",
+            "turned_away",
+            "page_errors",
+            "shares",
+            "tried",
+        )
+    },
 }
 
 ON_THE_LOOP = frozenset({*ONLY_COUNTED, "espn-waivers"})

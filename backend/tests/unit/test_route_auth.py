@@ -74,6 +74,8 @@ PUBLIC: dict[tuple[str, str], str] = {
     "for the report page (nothing else)",
     ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
     "only, 12 kB, every field checked, limits per account, address and day (#1162)",
+    ("GET", "/api/v1/recaps/{recap_id}"): "a week recap someone chose to share, by its random "
+    "address; team names only, behind the switch recap_link, off by default (#2151)",
     ("GET", "/api/v1/try"): "the try-draft's saved first board, for people without an "
     "account; behind the switch try_draft, off by default (#1185)",
     ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "

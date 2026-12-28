@@ -9,9 +9,9 @@ export const TEAM_CSS = `
 .otm-part h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; margin-bottom: var(--ot-space-2); }
 .otm .otm-line strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otm-rows { margin: 0; padding: 0; list-style: none; }
-.otm-rows li { display: flex; align-items: baseline; gap: var(--ot-space-3); padding: 6px 0; border-top: 1px solid var(--ot-line); }
+.otm-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--ot-space-3); padding: 6px 0; border-top: 1px solid var(--ot-line); }
 .otm-week { flex: none; width: 4.2em; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
-.otm-what { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.otm-what { flex: 1 1 7em; min-width: 0; overflow-wrap: anywhere; }
 .otm-what [data-result="W"] { color: var(--ot-good); font-weight: 600; }
 .otm-what [data-result="L"] { color: var(--ot-bad); font-weight: 600; }
 .otm-score { flex: none; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
