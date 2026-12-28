@@ -42,6 +42,17 @@ export interface ReportPick {
   readonly words: string;
 }
 
+/** One of the league's steals or reaches. */
+export interface ReportSwing {
+  readonly key: string;
+  readonly player: ReportPlayer;
+  /** Who took him. */
+  readonly team: string;
+  readonly mine: boolean;
+  /** "pick 61, usually 38", or the auction's two prices. */
+  readonly words: string;
+}
+
 export interface ReportSlotRow {
   readonly key: string;
   readonly label: string;
@@ -112,6 +123,11 @@ export interface ReportView {
   readonly left: readonly LeftRow[];
   /** The draft's season, which a list of byes must match. */
   readonly season: string;
+  /** The league's biggest steals and earliest reaches; none in a report without them. */
+  readonly steals: readonly ReportSwing[];
+  readonly reaches: readonly ReportSwing[];
+  /** What the two lists are measured against. */
+  readonly swingNote: string;
 }
 
 const WAITING = "The draft is over. Working out the draft report…";
@@ -376,7 +392,47 @@ function notes(served: ServedReport): string[] {
   return out;
 }
 
-function shareText(rows: readonly ReportTeamRow[], served: ServedReport): string {
+type Swings = Pick<ReportView, "steals" | "reaches" | "swingNote">;
+
+function swings(
+  report: DraftReport,
+  rows: readonly ReportTeamRow[],
+  snapshot: DraftSnapshot | null,
+): Swings {
+  const auction = report.draftType === "auction";
+  const unit = auction ? "dollars" : "picks";
+  const listed = (picks: DraftReport["steals"]): ReportSwing[] =>
+    // A server older than this client sends neither list.
+    (picks ?? []).map((pick) => {
+      const row = rows.find((team) => team.key === pick.managerId);
+      const player = finderFor(snapshot, pick.managerId)(pick.playerName, pick.position);
+      return {
+        key: `${pick.managerId}:${pick.pickNo ?? pick.playerName}`,
+        player,
+        team: row?.name ?? "",
+        mine: row?.mine ?? false,
+        words: pickWords(pick, unit),
+      };
+    });
+  const against = auction ? "what he usually costs" : "where he usually goes";
+  return {
+    steals: listed(report.steals),
+    reaches: listed(report.reaches),
+    swingNote: `Against ${against}. It says nothing about how good he will be.`,
+  };
+}
+
+function swingLines(title: string, rows: readonly ReportSwing[]): string[] {
+  if (rows.length === 0) return [];
+  const lines = rows.map((r, i) => `${i + 1}. ${r.player.name} (${r.team}): ${r.words}`);
+  return ["", title, ...lines];
+}
+
+function shareText(
+  rows: readonly ReportTeamRow[],
+  served: ServedReport,
+  { steals, reaches }: Swings,
+): string {
   const { guillotine } = served.report;
   const playoffs = served.report.playoffTeams !== null;
   const lines = rows.map((row) => {
@@ -386,7 +442,8 @@ function shareText(rows: readonly ReportTeamRow[], served: ServedReport): string
     const odds = playoffs ? `, playoffs ${row.playoffs ?? "–"}, title ${row.title ?? "–"}` : "";
     return `${row.rank}. ${row.name}: ${row.grade} (wins ${row.winRate} of weekly matchups${odds})`;
   });
-  return ["Draft report (Handcuff)", ...lines].join("\n");
+  const extra = [...swingLines("Steals", steals), ...swingLines("Reaches", reaches)];
+  return ["Draft report (Handcuff)", ...lines, ...extra].join("\n");
 }
 
 /** A dynasty league's season, the one year its grades are for; else null. */
@@ -428,6 +485,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
   const rows = report.teams.map((team) => teamRow(team, teams, slot, snapshot));
   const mine = rows.find((row) => row.mine) ?? null;
   const own = report.teams.find((team) => slot !== null && team.slot === slot);
+  const league = swings(report, rows, snapshot);
   return {
     status: "ready",
     key: `${report.draftId}:${report.engineVersion}`,
@@ -444,7 +502,8 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     caveat: mine === null ? null : RUNS_HIGH,
     notes: notes(served),
     how: how(served, mine !== null),
-    shareText: shareText(rows, served),
+    ...league,
+    shareText: shareText(rows, served, league),
   };
 }
 
@@ -457,6 +516,9 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     mine: null,
     left: [],
     season: "",
+    steals: [],
+    reaches: [],
+    swingNote: "",
     guillotine: false,
     weeks: 0,
     inLeague: false,

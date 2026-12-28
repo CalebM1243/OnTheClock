@@ -854,10 +854,12 @@ export interface DraftReport {
   readonly left?: readonly LeftPlayer[];
   readonly medianGame: boolean;
   readonly playoffTeams: number | null;
+  readonly reaches?: readonly LeaguePick[];
   readonly regularWeeks: number;
   readonly reseed: boolean;
   readonly roundWeeks: readonly number[];
   readonly seasons: number;
+  readonly steals?: readonly LeaguePick[];
   readonly teams: readonly TeamReport[];
 }
 
@@ -1866,6 +1868,20 @@ export interface LeagueOwners {
   readonly known: boolean;
   readonly players: Readonly<Partial<Record<string, PlayerOwner>>>;
   readonly readAt: string | null;
+}
+
+/**
+ * One of the league's steals or reaches. `gain` here is the whole gap, not clipped.
+ */
+export interface LeaguePick {
+  readonly adp: number;
+  readonly expectedPrice: number | null;
+  readonly gain: number;
+  readonly managerId: string;
+  readonly paid: number | null;
+  readonly pickNo: number | null;
+  readonly playerName: string;
+  readonly position: Position | null;
 }
 
 export interface LeagueReadOut {

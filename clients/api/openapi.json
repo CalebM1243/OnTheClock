@@ -4836,6 +4836,15 @@
       ],
       "title": "Playoffteams"
      },
+     "reaches": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LeaguePick"
+      },
+      "title": "Reaches",
+      "type": "array",
+      "x-omitted": true
+     },
      "regularWeeks": {
       "title": "Regularweeks",
       "type": "integer"
@@ -4856,6 +4865,15 @@
      "seasons": {
       "title": "Seasons",
       "type": "integer"
+     },
+     "steals": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LeaguePick"
+      },
+      "title": "Steals",
+      "type": "array",
+      "x-omitted": true
      },
      "teams": {
       "items": {
@@ -10689,6 +10707,80 @@
      "readAt"
     ],
     "title": "LeagueOwners",
+    "type": "object"
+   },
+   "LeaguePick": {
+    "additionalProperties": false,
+    "description": "One of the league's steals or reaches. ``gain`` here is the whole gap, not clipped.",
+    "properties": {
+     "adp": {
+      "title": "Adp",
+      "type": "number"
+     },
+     "expectedPrice": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expectedprice"
+     },
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "paid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paid"
+     },
+     "pickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickno"
+     },
+     "playerName": {
+      "title": "Playername",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "playerName",
+     "position",
+     "adp",
+     "gain",
+     "managerId"
+    ],
+    "title": "LeaguePick",
     "type": "object"
    },
    "LeagueReadOut": {
