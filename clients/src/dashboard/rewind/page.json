@@ -1,7 +1,7 @@
 {
   "label": "Your past draft",
   "report": "Your past draft",
-  "related": ["/app/hindsight/", "/app/grade/"],
+  "related": ["/app/hindsight/", "/app/season-values/"],
   "menu": {
     "section": "How it did",
     "order": 100

@@ -1,7 +1,7 @@
 {
   "label": "Best possible draft",
   "report": "Best possible draft",
-  "related": ["/app/rewind/", "/app/season-values/", "/app/grade/"],
+  "related": ["/app/rewind/", "/app/season-values/"],
   "menu": null,
   "footer": null,
   "search": {

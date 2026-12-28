@@ -154,6 +154,8 @@ describe("see also", () => {
 /** Pages no "See also" offers, each with why. */
 const NEVER_OFFERED: Readonly<Record<string, string>> = {
   "/app/recap/": "opens only from a shared week's own link",
+  "/app/try/": "behind the try_draft switch, off unless turned on: it would be a resting page",
+  "/app/grade/": "behind the grade_draft switch, off unless turned on: it would be a resting page",
 };
 /** Pages for leagues that keep players: only each other offer them. */
 const KEPT = ["/app/dynasty/", "/app/keepers/"];

@@ -1,7 +1,7 @@
 {
   "label": "Extension page",
   "report": "Extension page",
-  "related": ["/app/practice/", "/app/try/", "/app/"],
+  "related": ["/app/practice/", "/app/"],
   "menu": null,
   "footer": null,
   "search": {
