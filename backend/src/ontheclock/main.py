@@ -1652,6 +1652,21 @@ def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_cards(app: FastAPI, holders: AccountDataHolders) -> None:
+    def card_count(account_id: int) -> int:
+        return transactions.get_card_store_of(app).count(caller_key(account_id))
+
+    def card_forget(account_id: int) -> int:
+        return transactions.get_card_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-transactions",
+        "ESPN league trades and pickups graded",
+        count=card_count,
+        forget=card_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -1674,13 +1689,6 @@ def _add_account_data(app: FastAPI) -> None:
     _add_lineup_data(app, holders)
 
     app.state.espn_transactions = CardStore()
-
-    def card_count(account_id: int) -> int:
-        return transactions.get_card_store_of(app).count(caller_key(account_id))
-
-    def card_forget(account_id: int) -> int:
-        return transactions.get_card_store_of(app).forget(caller_key(account_id))
-
     _register_rivalries(app, holders)
     _register_scouting(app, holders)
     app.state.power_store = PowerStore()
@@ -1702,12 +1710,7 @@ def _add_account_data(app: FastAPI) -> None:
     _register_champions(app, holders)
     usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
-    holders.register(
-        "espn-transactions",
-        "ESPN league trades and pickups graded",
-        count=card_count,
-        forget=card_forget,
-    )
+    _register_cards(app, holders)
 
     holders.register(
         "espn-waivers",
