@@ -16,9 +16,12 @@ import { SiteFooter } from "../ui/SiteNav";
 import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFirst } from "./grid";
 import { type Loaded, loadStreamers, streamersPath } from "./load";
 import { ClubLogo } from "../teams/ClubLogo";
+import { MoreRight } from "../site/MoreRight";
 import { WHY_STREAMERS } from "../site/why-differ";
 
 export interface StreamersAppProps {
+  /** The page\'s own query. */
+  readonly search?: string;
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
@@ -61,8 +64,12 @@ function useSpots(loaded: Loaded | null, spot: Spot, setSpot: (spot: Spot) => vo
   return spots;
 }
 
+/** The position the address names (`?position=K`), defenses otherwise. */
+const askedSpot = (search: string | undefined): Spot =>
+  new URLSearchParams(search).get("position") === "K" ? "K" : "DEF";
+
 export function StreamersApp(props: StreamersAppProps): JSX.Element {
-  const [spot, setSpot] = useState<Spot>("DEF");
+  const [spot, setSpot] = useState<Spot>(() => askedSpot(props.search));
   const [attempt, setAttempt] = useState(0);
   const loaded = useGrid(props, spot, attempt);
   const spots = useSpots(loaded, spot, setSpot);
@@ -188,7 +195,7 @@ function Grid({ answer, spot }: { readonly answer: StreamersAnswer; readonly spo
     <>
       {why !== null && <p class="ost-why">{why}</p>}
       <Sort order={order} two={answer.weeks.length > 1} onOrder={setOrder} />
-      <div class="ost-scroll" tabIndex={0} role="region" aria-label="Weeks ahead">
+      <MoreRight scroll="ost-scroll" label="Weeks ahead">
         <table class="ost-grid">
           <thead>
             <tr>
@@ -208,7 +215,7 @@ function Grid({ answer, spot }: { readonly answer: StreamersAnswer; readonly spo
             ))}
           </tbody>
         </table>
-      </div>
+      </MoreRight>
       <About answer={answer} spot={spot} />
     </>
   );
@@ -223,9 +230,17 @@ function Line(props: {
   return (
     <tr data-holder={row.holder ?? undefined}>
       <th scope="row">
-        <ClubLogo code={row.team} />
-        <span class="ost-name">{row.name}</span>
-        {holder !== null && <span class="ost-holder">{holder}</span>}
+        <span class="ost-who">
+          <ClubLogo code={row.team} />
+          <span class="ost-words">
+            <span class="ost-name ot-keep">{row.name}</span>
+            {holder !== null && (
+              <span class="ost-holder ot-cut" title={holder}>
+                {holder}
+              </span>
+            )}
+          </span>
+        </span>
       </th>
       {row.cells.map((cell) => (
         <td key={cell.week} data-shade={shade(cell.points)}>

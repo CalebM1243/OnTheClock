@@ -2052,7 +2052,17 @@ describe("an ESPN league's teams", () => {
       return Promise.resolve({ status: 404, json: () => Promise.resolve({}) });
     };
     await loadTradeLeague(fetch, "https://ontheclock.example", "k", "espn", "123", null);
-    await loadTradeLeague(fetch, "https://ontheclock.example", "k", "espn", "123", null, 100, true);
+    await loadTradeLeague(
+      fetch,
+      "https://ontheclock.example",
+      "k",
+      "espn",
+      "123",
+      null,
+      100,
+      false,
+      true,
+    );
     expect(asked).toEqual(["/trade-league?rosters=true", "/trade-league"]);
   });
 });

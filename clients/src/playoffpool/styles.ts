@@ -4,6 +4,9 @@ export const POOL_CSS = `
 .pp-bracket { display: flex; align-items: center; min-height: 44px; }
 .pp-clubs, .pp-best, .pp-list { list-style: none; margin: 0; padding: 0; }
 .pp-clubs, .pp-best { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ot-space-2); }
+.pp-clubs li, .pp-best li { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
+.pp-club { min-width: 0; }
+.pp-clubs li[data-out] .ont-logo { opacity: 0.5; }
 .pp-clubs li[data-out] strong { color: var(--ot-muted); font-weight: 400; }
 .pp-seed { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .pp-under { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); overflow-wrap: anywhere; }

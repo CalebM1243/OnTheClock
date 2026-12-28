@@ -36,7 +36,7 @@ export function Players(props: Props): JSX.Element {
     <section class="ots-card ot-start-players" aria-labelledby="ot-start-players">
       <h2 id="ot-start-players">Players</h2>
       {count > 0 && (
-        <ul class="ot-start-list">
+        <ul class="ot-start-list ot-keeps">
           {ids.map((id) => (
             <Row
               key={id}
@@ -153,7 +153,7 @@ function Search(props: Props & { readonly label: string }): JSX.Element {
       )}
       {shown?.length === 0 && <p class="otl-note">Nobody by that name.</p>}
       {shown !== undefined && shown.length > 0 && (
-        <ul class="ot-start-found">
+        <ul class="ot-start-found ot-keeps">
           {shown.map((p) => (
             <li key={p.playerId}>
               <button
