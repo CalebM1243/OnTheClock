@@ -10,7 +10,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otjn, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }

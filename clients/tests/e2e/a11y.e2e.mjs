@@ -18,7 +18,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice, otherGames } from "./league-fixture.mjs";
+import { bothLineups, justNow, lineupAdvice, otherGames } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -712,6 +712,35 @@ const rivalShown = {
     },
 };
 
+/** This week while a game is on, with "Just now" under the score (#2007). */
+const justNowShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            const { lineup, both } = justNow();
+            if (pathname.endsWith("/lineup/matchup")) return route.fulfill({ json: both });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineup });
+            return route.fulfill({ status: 503, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "This week", exact: true }).click();
+        await page.getByRole("button", { name: "Show all" }).click();
+        // As in "compare two": the card's link is pressed anywhere on its card.
+        await page.locator(".otl-seeboth").evaluate((e) => e.remove());
+    },
+};
+
 /** "Compare two of your players" under the best lineup, with two chosen (#1605). */
 const compareShown = {
     prepare: bothShown.prepare,
@@ -1235,6 +1264,14 @@ async function main(colorScheme) {
                 null,
                 rivalShown.prepare,
                 rivalShown.act,
+            );
+            screen(
+                `dashboard /league/ just now ${name}`,
+                url,
+                device,
+                null,
+                justNowShown.prepare,
+                justNowShown.act,
             );
         }
         // Two of your own players compared.
