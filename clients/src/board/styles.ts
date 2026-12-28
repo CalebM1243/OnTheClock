@@ -80,6 +80,8 @@ export const BOARD_CSS = `
 @media (min-width: 760px) and (max-width: 899.98px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 58px 44px; gap: 0 8px; padding-right: 0; } }
 @media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 110px; } }
 @media (min-width: 1600px) { .otb-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Bargains and Movers stand in two halves on a wide screen: each half is one column of rows, or a name gets no room. */
+.ots-two .otb-rows { grid-template-columns: minmax(0, 1fr); }
 @media (prefers-reduced-motion: no-preference) {
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }
 }

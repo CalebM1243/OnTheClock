@@ -51,6 +51,10 @@ class CallerLeagues[L]:
             return None
         return kept[0]
 
+    def ids(self, caller: str) -> list[str]:
+        """The leagues kept for ``caller``, the latest last."""
+        return list(self._by_caller.get(caller, {}))
+
     def count(self, caller: str) -> int:
         return len(self._by_caller.get(caller, {}))
 
