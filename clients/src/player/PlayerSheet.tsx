@@ -217,12 +217,27 @@ function Tile(props: {
   readonly under: readonly string[];
   /** The line saying where a game still on stands, which is colored. */
   readonly live?: string | undefined;
+  /** Tapping the number shows what it is made of. */
+  readonly tap?: { readonly open: boolean; readonly toggle: () => void } | undefined;
 }): JSX.Element {
+  const { tap } = props;
   return (
     <div class="otv-tile">
       <dt>{props.name}</dt>
       <dd>
-        <strong>{props.value}</strong>{" "}
+        {tap === undefined ? (
+          <strong>{props.value}</strong>
+        ) : (
+          <button
+            type="button"
+            class="otv-tap-points"
+            aria-label={`${props.value} points: what they are made of`}
+            aria-expanded={tap.open}
+            onClick={tap.toggle}
+          >
+            <strong>{props.value}</strong>
+          </button>
+        )}{" "}
         {props.under.map((line) => (
           <span key={line} data-live={line === props.live}>
             {line}{" "}
@@ -302,17 +317,27 @@ function laterWords(view: PlayerView): string {
   return first === last ? `Week ${first}` : `Weeks ${first}–${last}`;
 }
 
+/** This week's number can be taken apart once he has points in his game. */
+function scoredSoFar(view: PlayerView): Now | null {
+  const now = nowOf(view);
+  return now === null || now.points === null || satOut(view, now) ? null : now;
+}
+
 function Tiles(props: {
   readonly view: PlayerView;
   readonly team: string | null;
   readonly position: string | null;
+  readonly parts?: Parts | undefined;
 }): JSX.Element | null {
   const { view, position } = props;
   const { ahead, season } = view;
   const thisWeek = ahead?.weeks.find((w) => w.week === ahead.week);
+  const [open, setOpen] = useState(false);
+  const now = props.parts === undefined ? null : scoredSoFar(view);
+  const tap = now === null ? undefined : { open, toggle: () => setOpen(!open) };
   const tiles = [
     thisWeek !== undefined && (
-      <Tile key="now" name="This week" {...nowWords(view, thisWeek, props.team)} />
+      <Tile key="now" name="This week" {...nowWords(view, thisWeek, props.team)} tap={tap} />
     ),
     view.restPoints !== null && (
       <Tile
@@ -331,7 +356,53 @@ function Tiles(props: {
       />
     ),
   ].filter((tile) => tile !== false);
-  return tiles.length === 0 ? null : <dl class="otv-tiles">{tiles}</dl>;
+  if (tiles.length === 0) return null;
+  return (
+    <>
+      <dl class="otv-tiles">{tiles}</dl>
+      {open && now !== null && thisWeek !== undefined && props.parts?.(thisWeek.week, !now.final)}
+    </>
+  );
+}
+
+type Parts = (week: number, soFar?: boolean) => JSX.Element;
+
+/** What a week's points are made of; its script comes at the first tap. */
+function PartsSlot(props: {
+  readonly place: PlayerPlace;
+  readonly leagueId: string;
+  readonly playerId: string;
+  readonly week: number;
+  readonly soFar: boolean;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./PointsFrom"))["PointsFrom"] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    import("./PointsFrom").then(
+      (module) => setPart(() => module.PointsFrom),
+      () => setFailed(true),
+    );
+  }, []);
+  if (failed) return <p class="otv-note">That didn't load. Try again later.</p>;
+  return Part === null ? null : <Part {...props} />;
+}
+
+/** The way to ask what his points are made of; Yahoo has no answer to ask for. */
+function partsFor(place: SheetProps, leagueId: string): Parts | undefined {
+  const { fetch, serverUrl, storage, token, platform, player } = place;
+  if (fetch === undefined || serverUrl === undefined) return undefined;
+  if (storage === undefined || token === undefined || platform === "yahoo") return undefined;
+  const at = { fetch, serverUrl, storage, token, platform };
+  return (week, soFar = false) => (
+    <PartsSlot
+      key={week}
+      place={at}
+      leagueId={leagueId}
+      playerId={player.playerId}
+      week={week}
+      soFar={soFar}
+    />
+  );
 }
 
 type Ready = Extract<LoadedPlayer, { kind: "ok" }>;
@@ -486,6 +557,7 @@ function Body(props: {
   const weeks = weeksOf(view);
   const empty = view.ahead === null && view.season === null;
   const latest = latestWords(view.latest);
+  const parts = partsFor(props.place, props.loaded.leagueId);
   return (
     <div class="otv-body" data-came>
       {view.closed !== null && <p class="otv-note">{notReady({ detail: view.closed }).message}</p>}
@@ -493,6 +565,7 @@ function Body(props: {
         view={view}
         team={known(props.place.player, view).team ?? null}
         position={view.ahead?.player.position ?? props.place.player.position}
+        parts={parts}
       />
       {latest.length > 0 && (
         <p class="otv-latest">
@@ -505,7 +578,7 @@ function Body(props: {
       {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
-      <GameLog weeks={weeks} />
+      <GameLog weeks={weeks} parts={parts} />
       <Used usage={view.usage} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>

@@ -1873,6 +1873,18 @@ export interface PlayoffOdds {
   readonly weeks: readonly number[];
 }
 
+export interface PointsFrom {
+  readonly differs: boolean;
+  readonly parts: readonly PointsPart[];
+  readonly total: number | null;
+  readonly week: number;
+}
+
+export interface PointsPart {
+  readonly points: number;
+  readonly what: string;
+}
+
 /**
  * A player's fantasy position. IDP positions are grouped the way Sleeper groups them.
  */
