@@ -16,6 +16,7 @@ import { loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { wasSignedIn } from "../site/signed-in-note";
 import { useAddedRows } from "../ui/added-rows";
 import { SiteFooter } from "../ui/SiteNav";
 import {
@@ -28,6 +29,7 @@ import {
 } from "./load";
 import { loadWhose, type Whose } from "./whose";
 import { PlayerMeta } from "../ui/PlayerMeta";
+import { WHY_RANKINGS } from "../site/why-differ";
 
 export interface RankingsAppProps {
   readonly serverUrl: string;
@@ -126,7 +128,7 @@ function useWhose(props: RankingsAppProps, token: string): Whose | null {
   const { serverUrl, storage, fetch } = props;
   const [whose, setWhose] = useState<Whose | null>(null);
   useEffect(() => {
-    if (token === "") return;
+    if (token === "" && !wasSignedIn(storage)) return;
     let live = true;
     void loadWhose(storage, fetch, serverUrl, token).then((found) => {
       if (live) setWhose(() => found);
@@ -217,7 +219,12 @@ function Body(props: {
     return <p class="ots-card">Nobody at this position has points expected.</p>;
   }
   const key = `${props.choice.position} ${props.choice.span} ${props.choice.scoring}`;
-  return <List key={key} rankings={rankings} whose={props.whose} />;
+  return (
+    <>
+      <List key={key} rankings={rankings} whose={props.whose} />
+      <p class="ots-meaning">{WHY_RANKINGS}</p>
+    </>
+  );
 }
 
 function List(props: { readonly rankings: Rankings; readonly whose: Whose | null }): JSX.Element {
@@ -314,7 +321,8 @@ function Row(props: {
           {player.name}
           {mark !== null && <span class="otrk-mark">{mark === "yours" ? "Yours" : "Free"}</span>}
         </span>
-        <PlayerMeta player={player} notes={[game === "" ? null : game]} />
+        <PlayerMeta player={player} />
+        {game !== "" && <span class="otrk-game">{game}</span>}
       </span>
       <span class="otrk-figs">
         <span class="otrk-points">

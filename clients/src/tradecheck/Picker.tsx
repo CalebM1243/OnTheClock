@@ -94,7 +94,7 @@ export function Picker(props: {
   return (
     <div class="ottc-side">
       <h2>{props.title}</h2>
-      <ul class="ottc-picked">
+      <ul class="ottc-picked ot-keeps">
         {props.picked.map((p) => (
           <li key={p.playerId}>
             <PlayerCell source="sleeper" player={p} />

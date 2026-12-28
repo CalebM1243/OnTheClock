@@ -181,8 +181,9 @@ def test_bad_requests(league: FakeSleeperAPI, body: dict[str, Any], status: int)
 @pytest.mark.parametrize(
     ("change", "status"),
     [
-        ({"/state/nfl": {"season": "2026", "season_type": "post", "week": 18}}, 409),
-        ({"/state/nfl": {"season": "2027", "season_type": "regular", "week": 1}}, 409),
+        # over: the rosters to look back at (#2497)
+        ({"/state/nfl": {"season": "2026", "season_type": "post", "week": 18}}, 200),
+        ({"/state/nfl": {"season": "2027", "season_type": "regular", "week": 1}}, 200),
         ({f"/league/{LEAGUE}/rosters": {"oops": 1}}, 502),
         ({"/user/me_user": {"user_id": "999", "username": "me_user"}}, 200),
     ],

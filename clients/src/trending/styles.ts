@@ -14,5 +14,6 @@ export const TRENDING_CSS = `
 .ott-count { flex: none; width: 76px; display: flex; flex-direction: column; align-items: flex-end; gap: var(--ot-space-1); font-variant-numeric: tabular-nums; }
 .ott-bar { display: block; width: 100%; height: 6px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); }
 .ott-bar span { display: block; height: 100%; margin-left: auto; border-radius: var(--ot-radius-sm); background: var(--ot-text-2); }
+@media (max-width: 359px) { .ott-row { gap: var(--ot-space-2); } .ott-count { width: 56px; } }
 @media (forced-colors: active) { .ott-bar span { background: CanvasText; forced-color-adjust: none; } }
 `;

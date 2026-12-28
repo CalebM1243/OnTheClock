@@ -351,7 +351,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/career/index.html": gated(
     "career",
-    plain("career", "Your career", "Every league and season you have played.", "card"),
+    plain("career", "Your career", "Your leagues, season by season.", "card"),
   ),
   "/schedule/index.html": gated(
     "schedule",
@@ -431,6 +431,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "rows",
     ),
   ),
+  "/injuries/index.html": gated(
+    "injuries",
+    plain(null, "Practice report", "Who practiced on which day, and who plays.", "rows"),
+  ),
   "/dynasty/index.html": gated(
     "dynasty",
     plain(
@@ -462,6 +466,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/sample/index.html": plain(null, null, undefined, "card"),
   "/recap/index.html": {
     ...plain(null, "Week recap", undefined, "card"),
     css: SITE_CSS + RECAP_CSS,
