@@ -284,6 +284,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "POST /page-errors",
         "POST /usage/shared",
     ),
+    **_not(
+        "the NFL's own scores: no league in it, and no feature bit of its own", "GET /nfl/games"
+    ),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}
