@@ -15,7 +15,14 @@ import { chromium } from "playwright-core";
 
 import { standInServer } from "../tests/e2e/server.mjs";
 import { saveWebp } from "./webp.mjs";
-import { GUIDE_NOW, guideLineup, guideWaivers } from "./guide-league.mjs";
+import {
+    GUIDE_NOW,
+    guideLineup,
+    guidePlayers,
+    guideRules,
+    guideWaivers,
+    guideWeeksAhead,
+} from "./guide-league.mjs";
 import { hideResearch } from "./no-research.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -39,6 +46,12 @@ const LEAGUE_SHOTS = [
     ["league-this-week.webp", "This week"],
     ["league-lineup.webp", "Lineup"],
     ["league-waivers.webp", "Waivers"],
+];
+/** Pictures of League pages opened by their address: [file, address after the #]. */
+const PAGE_SHOTS = [
+    ["league-weeks-ahead.webp", "weeks-ahead"],
+    ["league-players.webp", "players"],
+    ["league-rules.webp", "league-rules"],
 ];
 /** How much of a phone page a picture shows, in pixels. */
 const PHONE_PART = 640;
@@ -185,6 +198,9 @@ function answer(url) {
     if (url.includes("/board/notes")) return [];
     if (url.includes("/board?")) return BOARD;
     if (url.includes("/lineup")) return guideLineup();
+    if (url.includes("/weeks-ahead")) return guideWeeksAhead();
+    if (url.includes("/rules")) return guideRules();
+    if (url.includes("/players?")) return guidePlayers();
     if (/\/waivers|\/leagues\/\d+\?/.test(url)) return guideWaivers();
     return null;
 }
@@ -232,6 +248,13 @@ async function pageShots(browser) {
         for (const [file, tab] of LEAGUE_SHOTS) {
             const bar = page.getByRole("group", { name: "Section" });
             await bar.getByRole("button", { name: tab, exact: true }).click();
+            await page.waitForTimeout(1200);
+            await shotFrom(page, file, '[aria-label="Section"]', PHONE_PART);
+        }
+        for (const [file, address] of PAGE_SHOTS) {
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.goto(`${base}/league/index.html#${address}`);
+            await page.getByRole("heading", { level: 2 }).first().waitFor({ timeout: WAIT });
             await page.waitForTimeout(1200);
             await shotFrom(page, file, '[aria-label="Section"]', PHONE_PART);
         }

@@ -1,8 +1,10 @@
 import { WIDE_FROM } from "../site/wide";
 import { CHARTKIT_CSS } from "./chartkit.styles";
+import { RESULT_BOARD_CSS } from "./result-board.styles";
 /** Draft-vs-reality: green for beating the slot, red for falling short, always beside a
  * signed number (never color alone). */
 export const DRAFT_CSS = `${CHARTKIT_CSS}
+${RESULT_BOARD_CSS}
 .otv-grid { stroke: var(--ot-grid); stroke-width: 1; }
 .otv-tick { fill: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otv-curve { stroke: var(--ot-text); stroke-width: 2; stroke-dasharray: 6 4; }

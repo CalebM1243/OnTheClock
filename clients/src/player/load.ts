@@ -53,7 +53,7 @@ export const asking = (platform: Platform, username: string): string =>
   platform === "sleeper" ? `?user=${encodeURIComponent(username)}` : "";
 
 /** The league whose page he was opened from: its id and the way to ask for him. */
-async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string } | string> {
+export async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string } | string> {
   if (place.platform !== "espn") {
     const choice = chosenLeague(place.storage, place.platform);
     if (choice === null) return NOT_HIM;
