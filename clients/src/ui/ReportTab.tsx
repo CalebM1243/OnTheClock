@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
 import { Empty, Notes } from "./common";
-import { Pic } from "./pics";
+import { Face } from "./MyTeam";
 import { Pos } from "./words";
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
@@ -92,7 +92,7 @@ function Who({ slot }: { readonly slot: ReportSlotRow }) {
   return (
     <span class="otc-lineup-who">
       {who !== null ? (
-        <Pic player={who} size="s" />
+        <Face player={who} size="s" />
       ) : slot.open ? (
         <span class="otc-sheet-hole" aria-hidden="true" />
       ) : null}
@@ -150,7 +150,7 @@ function LineupTable({
 function MarketRow({ pick }: { readonly pick: ReportPick }) {
   return (
     <li>
-      <Pic player={pick.player} size="s" />
+      <Face player={pick.player} size="s" />
       <span class="otc-lineup-words">
         <span class="otc-lineup-sub">{pick.what}</span>
         <span class="otc-lineup-name">{pick.player.name}</span>

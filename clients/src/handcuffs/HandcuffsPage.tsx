@@ -11,6 +11,7 @@ import { nameMatches, searchForm } from "../core/finder";
 import { NextStep } from "../site/NextStep";
 import { PageHeader } from "../site/PageHeader";
 import { REPO_URL } from "../stats/words";
+import { PlayerOpener, TapName } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -21,6 +22,18 @@ export const FIND = "Find your running back";
 export const NO_MATCH = "No starter or backup by that name.";
 /** How long the box must hold still before the number of matches is said. */
 export const SAY_COUNT_MS = 700;
+
+/** A back's name, a way into his picture and team where the list has his id. */
+function Back(props: {
+  readonly name: string;
+  readonly id: string | null | undefined;
+  readonly role: string;
+  readonly team: string;
+}): JSX.Element {
+  const { name, id, role, team } = props;
+  const facts = { tiles: [{ name: "Role", value: role }] };
+  return <TapName player={{ playerId: id ?? "", name, position: "RB", team, facts }} />;
+}
 
 export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element {
   const code = team.logo.toUpperCase();
@@ -34,8 +47,12 @@ export function TeamRow({ team }: { readonly team: HandcuffTeam }): JSX.Element 
       />
       <span class="oth-who">
         <span class="oth-team">{team.name}</span>
-        <b>{team.starter}</b>
-        <span class="oth-backup">Backup: {team.backup}</span>
+        <b>
+          <Back name={team.starter} id={team.starterId} role="Starter" team={code} />
+        </b>
+        <span class="oth-backup">
+          Backup: <Back name={team.backup} id={team.backupId} role="Backup" team={code} />
+        </span>
       </span>
     </li>
   );
@@ -196,48 +213,51 @@ export function HandcuffsPage(props: {
   // gap under the title. While the list is still being read the room is kept.
   const nothingToFind = props.missing === true || list?.teams.length === 0;
   return (
-    <div class="ots-frame">
-      <PageHeader
-        page={null}
-        heading={HEADING}
-        line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
-      />
-      <div class="ots-page">
-        {nothingToFind ? null : <Find teams={list?.teams ?? []} />}
-        <Answer />
-        <HowOften />
-        <PickedUpLate />
-        <EveryTeam list={list} />
-        <details class="ots-card oth-fold">
-          <summary>How this works</summary>
-          <p>
-            The draft test forced the advice to take the backup of its best running back in the last
-            six rounds, in real Sleeper drafts scored on real results.
-          </p>
-          <p>
-            "How often it matters" counts all 32 starters, not only drafted ones, in regular fantasy
-            weeks. The starter is the one on the Week 1 depth chart. "Missed" means no touches that
-            week. Only the named backup is counted, not whoever else stepped in.
-          </p>
-          <p>
-            "Picking him up late" adds the backup to teams in real past leagues and works out their
-            title chance with and without him. It is a second look at results, not a promise.
-          </p>
-          <p>
-            Depth charts come from{" "}
-            <a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">
-              nflverse
-            </a>{" "}
-            (CC BY 4.0) and are read once a day.
-          </p>
-          <p>
-            <a href={`${REPO_URL}docs/STRATEGIES.md`} rel="noreferrer">
-              How we tested
-            </a>
-          </p>
-        </details>
+    <PlayerOpener platform="sleeper">
+      <div class="ots-frame">
+        <PageHeader
+          page={null}
+          heading={HEADING}
+          line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
+        />
+        <div class="ots-page">
+          {nothingToFind ? null : <Find teams={list?.teams ?? []} />}
+          <Answer />
+          <HowOften />
+          <PickedUpLate />
+          <EveryTeam list={list} />
+          <details class="ots-card oth-fold">
+            <summary>How this works</summary>
+            <p>
+              The draft test forced the advice to take the backup of its best running back in the
+              last six rounds, in real Sleeper drafts scored on real results.
+            </p>
+            <p>
+              "How often it matters" counts all 32 starters, not only drafted ones, in regular
+              fantasy weeks. The starter is the one on the Week 1 depth chart. "Missed" means no
+              touches that week. Only the named backup is counted, not whoever else stepped in.
+            </p>
+            <p>
+              "Picking him up late" adds the backup to teams in real past leagues and works out
+              their title chance with and without him. It is a second look at results, not a
+              promise.
+            </p>
+            <p>
+              Depth charts come from{" "}
+              <a href="https://github.com/nflverse/nflverse-data" rel="noreferrer">
+                nflverse
+              </a>{" "}
+              (CC BY 4.0) and are read once a day.
+            </p>
+            <p>
+              <a href={`${REPO_URL}docs/STRATEGIES.md`} rel="noreferrer">
+                How we tested
+              </a>
+            </p>
+          </details>
+        </div>
+        <SiteFooter from="handcuffs" />
       </div>
-      <SiteFooter from="handcuffs" />
-    </div>
+    </PlayerOpener>
   );
 }
