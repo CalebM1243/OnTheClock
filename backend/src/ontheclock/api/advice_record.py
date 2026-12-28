@@ -61,6 +61,12 @@ def alert_keeper(app: FastAPI) -> AlertKeeper:
     return keep
 
 
+def kept_under(caller: Caller) -> str:
+    """Whose rows these are. Without an account ``caller.key`` is the client's address,
+    which must not be written down, so the server's owner has one name."""
+    return "local" if caller.account is None else caller.key
+
+
 def _man(player: LineupPlayerOut) -> Man:
     return Man(player.player_id, player.name, player.position, player.team)
 
@@ -135,7 +141,7 @@ async def _keep(
         swaps = _from_answer(out, kickoffs, now)
         store = get_record_of(request.app)
         await asyncio.to_thread(
-            store.keep, caller.key, platform, league_id, week, swaps, kickoffs, now
+            store.keep, kept_under(caller), platform, league_id, week, swaps, kickoffs, now
         )
         await forget_if_deleted(request.app, account)
     except Exception as exc:
