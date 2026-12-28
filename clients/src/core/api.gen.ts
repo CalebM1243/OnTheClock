@@ -945,16 +945,21 @@ export interface EspnPracticeLeague {
   readonly draftSlot: number | null;
   readonly draftType: string;
   readonly drafted: boolean;
+  readonly keeperLeague: boolean;
+  readonly kept: readonly PracticeKept[];
+  readonly keptTeams: readonly PracticeTeam[];
   readonly leagueId: string;
   readonly name: string;
   readonly passTd: 4 | 6 | null;
   readonly readAgeSeconds: number;
+  readonly rounds: number;
   readonly scoring: "ppr" | "half" | "std" | null;
   readonly season: number;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
+  readonly yourTeamId: string | null;
 }
 
 export interface EspnRewindOut {
@@ -2427,6 +2432,7 @@ export interface PowerTeamOut {
 export interface PracticeKept {
   readonly name: string;
   readonly nflTeam: string | null;
+  readonly playerId: string;
   readonly position: string | null;
   readonly round: number | null;
   readonly teamId: string;
@@ -2473,7 +2479,9 @@ export interface PracticeTeam {
 
 export interface PracticeTeams {
   readonly defenders: number;
+  readonly keeperLeague: boolean;
   readonly kept: readonly PracticeKept[];
+  readonly rounds: number;
   readonly teams: readonly PracticeTeam[];
 }
 

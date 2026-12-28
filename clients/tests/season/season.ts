@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { devices, type BrowserContext, type Page, type Request } from "playwright-core";
 
 import { launchBrowser } from "../e2e/browser.mjs";
+import { EARLY_PAGES, earlyFaults, extensionRead, type Stage } from "./before.ts";
 import { ESPN_LEAGUE_ID, espnRead } from "./espn.ts";
 import { checkFixed, checkKnown, faultsOnPage, FIXED, isFaultStatus, KNOWN } from "./checks.ts";
 import { SLOTS } from "./league.ts";
@@ -40,6 +41,8 @@ interface Moment {
   readonly compare?: true;
   /** The league as ESPN: the extension reads it `readAgo` minutes before the pages open. */
   readonly espn?: { readonly readAgo: number };
+  /** The ESPN league before week 1 (before.ts): its own pages, and what is sent. */
+  readonly stage?: Stage;
 }
 
 const SLEEPER = `sleeper/${LEAGUE_ID}/${USERNAME}`;
@@ -54,11 +57,46 @@ const FIRST_TAB = ["Your draft", "This week", "Off-season"];
 
 const MOMENTS: readonly Moment[] = [
   {
+    name: "ESPN renewed, no date",
+    at: "2027-06-10T12:00:00-05:00",
+    tabs: [],
+    expect: /./,
+    when: "before",
+    espn: FRESH,
+    stage: "renewed",
+  },
+  {
+    name: "ESPN draft date set",
+    at: "2027-07-20T12:00:00-05:00",
+    tabs: [],
+    expect: /./,
+    when: "before",
+    espn: FRESH,
+    stage: "dated",
+  },
+  {
+    name: "ESPN draft order set",
+    at: "2027-08-23T12:00:00-05:00",
+    tabs: [],
+    expect: /./,
+    when: "before",
+    espn: FRESH,
+    stage: "ordered",
+  },
+  {
     name: "before the draft",
     at: "2027-08-24T13:00:00-05:00",
     tabs: ["Your draft"],
     expect: /Draft in 4 days/,
     when: "before",
+  },
+  {
+    name: "ESPN drafted, no week yet",
+    at: "2027-08-30T12:00:00-05:00",
+    tabs: [],
+    expect: /./,
+    espn: FRESH,
+    stage: "drafted",
   },
   {
     name: "week 1",
@@ -279,8 +317,17 @@ async function openTab(page: Page, name: string): Promise<void> {
 
 /** What the extension does: check the read against the server's model, then send it as the
  * signed-in person. */
-async function sendEspn(sleeper: Sleeper, moment: string, cookie: string, run: Run): Promise<void> {
-  for (const [route, snapshot] of espnRead(sleeper, clock())) {
+async function sendEspn(sleeper: Sleeper, moment: Moment, cookie: string, run: Run) {
+  // In week 1 the draft part is sent again beside the weekly ones, as the extension does.
+  const draft =
+    moment.stage !== undefined || moment.name === "ESPN week 1"
+      ? await extensionRead(sleeper, moment.stage ?? "drafted")
+      : [];
+  const read =
+    moment.stage === undefined
+      ? [...draft.filter(([route]) => route === "practice"), ...espnRead(sleeper, clock())]
+      : draft;
+  for (const [route, snapshot] of read) {
     const body = JSON.stringify(snapshot);
     const headers = { "content-type": "application/json", cookie, origin: APP };
     const checked = await fetch(`${APP}/_model?route=${route}`, { method: "POST", headers, body });
@@ -289,7 +336,7 @@ async function sendEspn(sleeper: Sleeper, moment: string, cookie: string, run: R
         `the model check failed: ${checked.status} ${(await checked.text()).slice(0, 300)}`,
       );
     const { faults } = (await checked.json()) as { faults: string[] };
-    run.faults.push(...faults.map((fault) => `${moment}: ${route} upload: ${fault}`));
+    run.faults.push(...faults.map((fault) => `${moment.name}: ${route} upload: ${fault}`));
     const sent = await fetch(`${APP}/api/v1/espn/leagues/${ESPN_LEAGUE_ID}/${route}`, {
       method: "POST",
       headers,
@@ -297,7 +344,7 @@ async function sendEspn(sleeper: Sleeper, moment: string, cookie: string, run: R
     });
     if (!sent.ok) {
       const why = (await sent.text()).slice(0, 300);
-      run.faults.push(`${moment}: ${route} upload refused: ${sent.status} ${why}`);
+      run.faults.push(`${moment.name}: ${route} upload refused: ${sent.status} ${why}`);
     }
   }
 }
@@ -329,7 +376,11 @@ interface Run {
 /** Requests with no answer yet: named when a page never gets past waiting. */
 const asked = new Set<Request>();
 
-async function watch(context: BrowserContext, moment: string, run: Run): Promise<void> {
+const WEEKLY_PART = /\/api\/v1\/espn\/leagues\/\d+\/(lineup|waivers|scouting|story)\b/;
+
+async function watch(context: BrowserContext, at: Moment, run: Run): Promise<void> {
+  const moment = at.name;
+  const early = at.stage !== undefined;
   await context.route(
     (url) => url.hostname !== "127.0.0.1",
     (route) =>
@@ -345,6 +396,8 @@ async function watch(context: BrowserContext, moment: string, run: Run): Promise
   context.on("requestfailed", (request) => asked.delete(request));
   context.on("response", (response) => {
     const url = response.url();
+    // A league with no weekly part yet answers 404 for it, and the page says so in words.
+    if (early && response.status() === 404 && WEEKLY_PART.test(url)) return;
     if (url.startsWith(APP) && !url.includes("/auth/session") && isFaultStatus(response.status())) {
       run.faults.push(`${moment}: ${response.status()} ${url.slice(APP.length, APP.length + 120)}`);
     }
@@ -357,11 +410,14 @@ type Job =
   | { readonly more: MorePage }
   | { readonly label: string; readonly path: string };
 
-const jobsAt = (moment: Moment): Job[] => [
-  ...moment.tabs.map((tab) => ({ tab })),
-  ...MORE_PAGES.map((more) => ({ more })),
-  ...ELSEWHERE.map(([label, path]) => ({ label, path })),
-];
+const jobsAt = (moment: Moment): Job[] =>
+  moment.stage
+    ? EARLY_PAGES.map(([label, path]) => ({ label, path }))
+    : [
+        ...moment.tabs.map((tab) => ({ tab })),
+        ...MORE_PAGES.map((more) => ({ more })),
+        ...ELSEWHERE.map(([label, path]) => ({ label, path })),
+      ];
 
 const leaguePath = (moment: Moment) => `#lineup/${moment.espn ? ESPN : SLEEPER}`;
 
@@ -425,6 +481,23 @@ async function judge(page: Page, moment: Moment, name: string, run: Run): Promis
     when: moment.when ?? "season",
     ...(first ? { expect: moment.expect } : {}),
   });
+  if (moment.stage) {
+    const errors = await page.locator(".ots-problem, .otd-problem").count();
+    // A phone draws the league's name from `data-name` (CSS), which is not page text.
+    const names = await page
+      .locator("[data-name]")
+      .evaluateAll((all) => all.map((e) => e.getAttribute("data-name") ?? ""));
+    const all = `${names.join(" ")} | ${text}`;
+    faults.push(
+      ...earlyFaults({
+        where: `${moment.name}, ${name}`,
+        stage: moment.stage,
+        page: name,
+        text: all,
+        errorCards: errors,
+      }),
+    );
+  }
   if (faults.length) await page.screenshot({ path: join(OUT, `${slug}.png`), fullPage: true });
   run.faults.push(...faults);
 }
@@ -537,7 +610,7 @@ async function onPhone(
   });
   context.setDefaultTimeout(8000);
   await context.clock.install({ time: new Date(clock()) });
-  await watch(context, moment.name, run);
+  await watch(context, moment, run);
   try {
     await work(await context.newPage());
   } catch (error) {
@@ -564,13 +637,26 @@ async function main(): Promise<void> {
     await waitForServer(server.log);
     if (!(await fetch(`${APP}/_allow`, { method: "POST" })).ok)
       throw new Error("could not invite the person");
-    let signedIn: SignedIn | undefined;
+    // The extension sends as the signed-in person, so sign in before the first moment.
+    let signedIn: SignedIn | undefined = await onPhone(
+      browser,
+      MOMENTS[0] as Moment,
+      undefined,
+      run,
+      (page) => arrive(page, MOMENTS[0] as Moment, run),
+    );
     for (const moment of MOMENTS) {
       if (moment.espn) {
         await moveClock(before(moment.at, moment.espn.readAgo));
+        // Weeks pass between the early moments: the sign-in may have run out.
+        if (moment.stage) {
+          signedIn = await onPhone(browser, moment, signedIn, run, (page) =>
+            arrive(page, moment, run),
+          );
+        }
         const cookie = signedIn?.cookies.map((c) => `${c.name}=${c.value}`).join("; ") ?? "";
         sleeper.league.draftIfDue(clock());
-        await sendEspn(sleeper, moment.name, cookie, run);
+        await sendEspn(sleeper, moment, cookie, run);
       }
       await moveClock(moment.at);
       // Each moment has many pages: several phones look at once.
@@ -586,9 +672,12 @@ async function main(): Promise<void> {
       );
       signedIn = states[0];
       // Alone, after the others: setting the lineup changes what they would read.
-      await onPhone(browser, moment, signedIn, run, (page) =>
-        checkMoment(page, moment, sleeper, run),
-      );
+      // Before week 1 there is no More list and nothing filed to look for.
+      if (!moment.stage) {
+        await onPhone(browser, moment, signedIn, run, (page) =>
+          checkMoment(page, moment, sleeper, run),
+        );
+      }
       if (moment.compare) {
         await onPhone(browser, moment, signedIn, run, (page) => compareLeagues(page, run));
       }
