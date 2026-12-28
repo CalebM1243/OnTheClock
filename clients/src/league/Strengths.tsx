@@ -183,6 +183,8 @@ export const STRENGTHS_CSS = `
 .otl-str-pick select { flex: 1 1 12em; min-width: 0; max-width: 24em; }
 .ots-card .otl-str-said { margin: var(--ot-space-2) 0 0; font-weight: 650; }
 .otl-str-rows { list-style: none; margin: 0; padding: 0; max-width: 640px; }
+/* A laptop's card is wide: two positions side by side, not six short lines down its left half. */
+@media (min-width: 900px) { .otl-str-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-6); max-width: none; } .otl-str-rows > li:nth-child(2) { border-top: 0; } }
 .otl-str-rows > li { display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-3); align-items: baseline; padding: var(--ot-space-2) 0; }
 .otl-str-rows > li + li { border-top: 1px solid var(--ot-line); }
 .otl-str-rows strong { min-width: 3em; }

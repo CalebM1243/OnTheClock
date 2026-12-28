@@ -90,7 +90,10 @@ export const DYNASTY_CSS = `
 /* On a phone the list says "↑ 4" beside the place, so the names keep their room. */
 @media (max-width: 520px) { .otdy-rank .otdy-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .otdy-spark { display: block; width: 100%; max-width: 320px; height: 48px; }
-@media (max-width: 420px) { .otdy-movedrow { grid-template-columns: minmax(0, 1fr) auto auto; } .otdy-movedrow .op-cell { grid-column: 1 / -1; } }
+/* A phone: the value and the move stack between the name and the button, so a row stays two lines. */
+@media (max-width: 420px) { .otdy-movedrow { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: 2px; } .otdy-movedrow .op-cell { grid-area: 1 / 1 / span 2; } .otdy-movedrow strong { grid-area: 1 / 2; align-self: end; } .otdy-movedrow .otdy-move { grid-area: 2 / 2; justify-self: end; align-self: start; } .otdy-open { grid-area: 1 / 3 / span 2; } }
+/* The narrowest phones, or larger text: the name gets a line of its own. */
+@media (max-width: 22em) { .otdy-movedrow { grid-template-columns: minmax(0, 1fr) auto auto; } .otdy-movedrow .op-cell { grid-area: 1 / 1 / auto / -1; } .otdy-movedrow strong { grid-area: 2 / 2; align-self: center; } .otdy-movedrow .otdy-move { grid-area: 2 / 1; justify-self: start; align-self: center; } .otdy-open { grid-area: 2 / 3; } }
 /* Wide enough for a long bar: it fills the row from beside the name to the number. */
 @media (min-width: 700px) {
   .otdy-valcell { width: 55%; }
