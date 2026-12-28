@@ -746,3 +746,16 @@ the spot a two-for-one frees counts as a free player. With your team it is the c
 your best lineup, worked out as the Trades tab does; it equals that tab's answer when the
 free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
 picks are refused.
+
+## The trade chart
+
+`GET /api/v1/trade-chart` and the page `/app/trade-chart/` give every quarterback, running
+back, receiver and tight end one number, from the values a trade without a league is checked
+with (`trades/chart.py`): his points above the free level over the weeks left, on a scale
+where the best player is 100. The best 150 are listed. It is shown in weeks 1 to 16.
+
+"Since last week" compares with the numbers first seen the week before, kept for each
+scoring in leagues of 8, 10, 12 and 14 teams. Other sizes show no change.
+
+Adding up a side misleads when one side has more players, because a roster spot is used. The
+page says so and shows the trade check's answer beside the totals.

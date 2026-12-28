@@ -75,7 +75,7 @@ function Chart(
           " Changes since last week show once there is a week to compare with."}
       </p>
       <Listing players={chart.players} rows={sides} />
-      <p class="otl-note">
+      <p class="otl-note ottb-more">
         For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
       </p>
     </>

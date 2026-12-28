@@ -32,7 +32,7 @@ router = APIRouter(
     tags=["trade-chart"],
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
-CLOSED = "The trade chart opens again with week 1 of next season."
+CLOSED = "The trade chart opens with week 1 of the season."
 Scoring = Literal["ppr", "half", "std"]
 RECEPTION = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LeagueId = Annotated[str | None, Query(alias="leagueId", pattern=r"^\d{1,25}$")]
