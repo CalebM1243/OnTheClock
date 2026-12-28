@@ -21,7 +21,7 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import position_of
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.weeks import in_week_order, read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
@@ -230,9 +230,15 @@ class TransactionService:
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
         weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(1, upto + 1):
-            matchups = await self._week(league_id, "matchups", number, league, state)
-            moves = await self._week(league_id, "transactions", number, league, state)
+        got = await in_week_order(
+            self._client,
+            (
+                self._week(league_id, kind, number, league, state)
+                for number in range(1, upto + 1)
+                for kind in ("matchups", "transactions")
+            ),
+        )
+        for number, matchups, moves in zip(range(1, upto + 1), got[::2], got[1::2], strict=True):
             if not isinstance(matchups, list) or not isinstance(moves, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (with_set_scores(matchups), moves)
