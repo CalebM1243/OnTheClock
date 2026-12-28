@@ -53,7 +53,7 @@ def test_the_rivalries_of_a_league_read_in_its_last_week_are_kept_for_months(
     with server(tmp_path) as api:
         _send(api, jake, 16)  # weeks 1 to 16 of a 17-week league
         assert api.get(ROUTES + "rivalries", headers=jake).status_code == 200
-    assert _kinds(tmp_path) == ["history_over", "rivalries_over"]
+    assert _kinds(tmp_path) == ["history_over", "rivalries_over", "scores"]
     with server(tmp_path) as api:  # a restart: the file brings it back
         assert api.get(ROUTES + "rivalries", headers=jake).status_code == 200
 
@@ -102,7 +102,7 @@ def test_another_seasons_games_do_not_borrow_this_seasons_long_history(
         said = api.post(ROUTES + "rivalries", json=games, headers=jake)
         assert said.status_code == 200, said.text
         assert _lives(api) == [KEEP_SECONDS]
-    assert _kinds(tmp_path) == ["history_over", "rivalries"]
+    assert _kinds(tmp_path) == ["history_over", "rivalries", "scores"]
 
 
 def test_a_read_in_week_10_is_kept_for_a_week_only(
@@ -111,7 +111,7 @@ def test_a_read_in_week_10_is_kept_for_a_week_only(
     jake = accounts["jake"]
     with server(tmp_path) as api:
         _send(api, jake, 10)
-    assert _kinds(tmp_path) == ["history", "rivalries"]
+    assert _kinds(tmp_path) == ["history", "rivalries", "scores"]
 
 
 def test_the_rivalries_alone_are_kept_for_a_week(
