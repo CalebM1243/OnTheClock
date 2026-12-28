@@ -17,12 +17,14 @@ export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
-/** Yahoo is switched off and has no weeks ahead to read, so no row. */
+/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. */
 const shownOn = (
   platform: TabProps["platform"],
   items: readonly MoreItem[],
 ): readonly MoreItem[] =>
-  platform === "yahoo" ? items.filter((item) => item.page !== "weeks") : items;
+  platform === "yahoo"
+    ? items.filter((item) => item.page !== "weeks" && item.page !== "rules")
+    : items;
 
 export function MoreList(
   props: Parameters<typeof usePlay>[0] &

@@ -28,6 +28,7 @@ export const LEAGUE_TAB_NAMES = [
   "recap",
   "managers",
   "draft",
+  "league-rules",
   "whos-left",
   "dynasty-roster",
   "players",
