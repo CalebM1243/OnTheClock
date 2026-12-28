@@ -85,6 +85,7 @@ PREVIEWED: Final = tuple(
         "dynasty",
         "extension",
         "hindsight",
+        "host",
         "keepers",
         "league",
         "practice",

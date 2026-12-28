@@ -128,6 +128,11 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "clock",
     href: "/app/outlook/",
     words: "rain expected points forecast temperature",
+    label: "Host a draft",
+    where: "Prep",
+    icon: "users",
+    href: "/app/host/",
+    words: "living room tv board offline type picks party",
   },
   {
     label: "What's new",

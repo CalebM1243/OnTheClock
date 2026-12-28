@@ -100,6 +100,7 @@ export default defineConfig({
         teams: resolve(root, "teams/index.html"),
         try: resolve(root, "try/index.html"),
         sunday: resolve(root, "sunday/index.html"),
+        host: resolve(root, "host/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         hindsight: resolve(root, "hindsight/index.html"),
         outlook: resolve(root, "outlook/index.html"),

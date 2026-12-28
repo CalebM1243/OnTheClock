@@ -117,6 +117,7 @@ describe("every page's header", () => {
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
     // /app/new/; the 19th is the game weather page, /app/outlook/).
     // /app/new/).
+    // /app/new/; the 19th is Host a draft, /app/host/).
     expect(seen).toHaveLength(19);
   });
 });

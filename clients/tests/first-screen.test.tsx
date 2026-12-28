@@ -34,6 +34,7 @@ import { Skeleton } from "../src/site/Skeleton";
 /** Pages without a shape of their own: the script-free ones, the ones the build draws whole
  * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header,
  * and Sunday on the TV. */
+ * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header. */
 const WITHOUT = [
   "guide",
   "privacy",
@@ -44,6 +45,7 @@ const WITHOUT = [
   "try",
   "hindsight",
   "sunday",
+  "host",
 ];
 
 describe("the first screens", () => {
