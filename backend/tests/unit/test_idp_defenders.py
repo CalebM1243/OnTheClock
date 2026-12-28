@@ -65,10 +65,10 @@ async def test_a_practice_league_read_counts_defender_spots(
 ) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
     held = drafts(sleeper=sleeper_client)
-    teams, defenders = await held.peek_league_lineup(LEAGUE)
+    teams, defenders, _ = await held.peek_league_lineup(LEAGUE)
     assert (len(teams), defenders) == (12, 0)
     league = load_sleeper("league_snake_3rr", "league")
     league["roster_positions"] = [*IDP_LINEUP, "BN"]
     fake_sleeper.responses[f"/league/{LEAGUE}"] = league
-    teams, defenders = await held.peek_league_lineup(LEAGUE)
+    teams, defenders, _ = await held.peek_league_lineup(LEAGUE)
     assert (len(teams), defenders) == (12, 5)

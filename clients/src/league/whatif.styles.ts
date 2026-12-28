@@ -34,5 +34,20 @@ export const WHATIF_CSS = `
 .otw-trade input:checked::after { transform: translateX(18px); background: var(--ot-bg); }
 .otw-trade input:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .otw-trade input, .otw-trade input::after { transition: none; } }
+.otw-views { margin-bottom: var(--ot-space-3); }
+.ots-card .otw-yours { list-style: none; margin: 0; padding: 0; }
+.otw-yours li { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; border-top: 1px solid var(--ot-line); }
+.otw-yours li:first-child { border-top: 0; }
+.otw-yours .otw-whose { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.otw-yours strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.otw-yours li[data-real] .otw-whose { font-weight: 700; }
+.otw-scroll { position: relative; overflow-x: auto; }
+.ots-frame .otw-swaps { display: table; width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
+.ots-frame .otw-swaps :is(th, td) { padding: var(--ot-space-1) var(--ot-space-2); border: 0; border-top: 1px solid var(--ot-line); background: none; text-align: center; vertical-align: middle; white-space: nowrap; font-size: var(--ot-text-sm); font-weight: 400; text-transform: none; letter-spacing: 0; }
+.ots-frame .otw-swaps tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--ot-surface); text-align: left; max-width: 11em; }
+.ots-frame .otw-swaps tbody th .otl-team-name { max-width: 7.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ots-frame .otw-swaps :is(td, thead th)[data-mine], .ots-frame .otw-swaps tbody tr[data-mine] :is(th, td) { background: var(--ot-inset); }
+.ots-frame .otw-swaps td[data-real] { font-weight: 700; color: var(--ot-text); box-shadow: inset 0 -2px 0 var(--ot-accent-mark); }
+@media (forced-colors: active) { .ots-frame .otw-swaps td[data-real] { border-bottom: 2px solid CanvasText; } }
 @media (forced-colors: active) { .otw-trade input { appearance: auto; } .otw-trade input::after { display: none; } }
 `;
