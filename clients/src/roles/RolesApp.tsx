@@ -6,16 +6,15 @@ import type { NewTeamOut, NflRolesOut, RoleOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
-import { loadTradeLeague } from "../league/trade-load";
 import { PlayerOpener, TapName, type TapPlayer } from "../player/Tap";
-import { loadSetupWithLeague } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadRoles, type LoadedRoles } from "./load";
-import { ownersOf, type Owner } from "./owners";
+import type { Owner } from "./owners";
+import { useOwners, type OwnerOf } from "./use-owners";
 import * as words from "./words";
 
 export const SHOWN = 20;
@@ -26,32 +25,6 @@ export interface RolesAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
-}
-
-type OwnerOf = (player: RoleOut | NewTeamOut) => Owner;
-
-/** Who has whom in the saved league; `null` while it is read, or without one. */
-function useOwners(props: RolesAppProps, token: string): OwnerOf | null {
-  const [owners, setOwners] = useState<OwnerOf | null>(null);
-  useEffect(() => {
-    let live = true;
-    const { source } = loadSetupWithLeague(props.storage);
-    setOwners(null);
-    if (source.kind !== "sleeper" && source.kind !== "espn") return undefined;
-    const user =
-      source.kind === "sleeper" ? props.storage.getItem("ontheclock.league.sleeperUser") : null;
-    void loadTradeLeague(props.fetch, props.serverUrl, token, source.kind, source.id, user).then(
-      (loaded) => {
-        // A league that can't be read costs only the owners' names.
-        if (live && loaded.kind === "ok")
-          setOwners(() => ownersOf(loaded.league, source.kind === "espn"));
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [props.serverUrl, token]);
-  return owners;
 }
 
 export function RolesApp(props: RolesAppProps): JSX.Element {
@@ -82,7 +55,7 @@ export function RolesApp(props: RolesAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page={null} title={words.HEADING} line={words.LINE} />
+        <PageHeader page={null} back title={words.HEADING} help="roles" line={words.LINE} />
         <div class="ots-page otro">
           <Body loaded={loaded} owners={owners} onRetry={() => setAttempt((n) => n + 1)} />
         </div>
@@ -222,11 +195,14 @@ function Row(props: {
     <li class="otro-row">
       <PlayerPic player={tap} source="sleeper" size="s" />
       <span class="otro-who">
-        <b>
+        <b class="ot-keep">
           <TapName player={tap} />
         </b>
-        <span class="otro-club">
-          {player.position}, {player.team}
+        <span class="otro-club ot-cut">
+          <span class="op-pos" data-pos={player.position}>
+            {player.position}
+          </span>{" "}
+          {player.team}
           {owner === null ? "" : ` · ${words.ownerWords(owner)}`}
         </span>
         {props.children}

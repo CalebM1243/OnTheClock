@@ -15,7 +15,6 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { loadPrizes, savePrizes, type LoadedPrizes } from "./prizes-load";
 import { chatText, labelOf, money, moneyLines, nameOf, resultOf } from "./prizes-words";
-import { PRIZES_CSS } from "./prizes.styles";
 import { PrizesEdit } from "./PrizesEdit";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
@@ -171,5 +170,4 @@ function PrizesPanel(props: TabProps): JSX.Element {
 export const prizesTab: LeagueTab = {
   ...MORE.prizes,
   panel: (props) => <PrizesPanel {...props} />,
-  css: PRIZES_CSS,
 };

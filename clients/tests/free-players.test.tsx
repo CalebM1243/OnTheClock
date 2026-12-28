@@ -44,6 +44,8 @@ const row = (name: string, over: Partial<FreePlayerOut> = {}): FreePlayerOut => 
   drop: null,
   toIr: null,
   clearsFloor: null,
+  kickoff: null,
+  state: "unknown",
   ...over,
 });
 
@@ -54,6 +56,7 @@ const answer = (over: Partial<FreePlayersAnswer> = {}): FreePlayersAnswer => ({
   players: [row("Kenny Gainwell")],
   positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
   projectionsAt: null,
+  inPlay: false,
   ...over,
 });
 
@@ -235,6 +238,15 @@ describe("the card", () => {
     expect(view.rows()[0]).toContain("9.4");
     expect(view.rows()[0]).toContain("points this week");
     expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("leads to the free players over the rest of the season, the position kept", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer()) });
+    await settled();
+    const link = () => view.getByRole("link", { name: "Rest of the season" });
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest");
+    fireEvent.click(view.tab("RB"));
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest&position=RB");
   });
 
   it("asks for a position when its button is pressed, once", async () => {
@@ -632,5 +644,39 @@ describe("the moves card with nothing to claim", () => {
     const view = tab(given);
     expect(flat(view)).toBeNull();
     expect(view.queryByTestId("foot")?.textContent ?? "").toBe("");
+  });
+});
+
+describe("how owned a free player is", () => {
+  const listed = answer({
+    players: [
+      row("Kenny Gainwell", { owned: 62, started: 41, gain: 0.9, addable: "now" }),
+      row("Not Listed", { gain: null }),
+    ],
+  });
+
+  it("stands on his row, and with his starts in the opened one", async () => {
+    const view = card({ "free?user=Me_1": reply(200, listed) });
+    await settled();
+    const [first, second] = view.rows();
+    expect(first).toContain("62% owned");
+    expect(second).not.toContain("owned");
+    fireEvent.click(view.getByRole("button", { name: /points this week, Kenny Gainwell/ }));
+    expect(view.rows()[0]).toContain("Owned in 62%, started in 41%.");
+    expect(view.container.textContent).not.toContain("Owned is on Sleeper");
+  });
+
+  it("is called Sleeper's in an ESPN league", async () => {
+    const view = card({ "leagues/12/free": reply(200, listed) }, "espn");
+    await settled();
+    expect(view.container.textContent).toContain("Owned is on Sleeper.");
+    fireEvent.click(view.getByRole("button", { name: /points this week, Kenny Gainwell/ }));
+    expect(view.rows()[0]).toContain("Owned on Sleeper in 62%, started in 41%.");
+  });
+
+  it("says nothing without a number", async () => {
+    const view = card({ "leagues/12/free": reply(200, answer()) }, "espn");
+    await settled();
+    expect(view.container.textContent).not.toMatch(/owned|Owned/);
   });
 });

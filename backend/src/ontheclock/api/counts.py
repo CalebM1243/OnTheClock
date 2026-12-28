@@ -69,6 +69,7 @@ CARDS = (
     "title-chance",
     "champion",
     "season",
+    "picks",
 )
 
 Place = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._-]{1,80}\.js:\d{1,7}:\d{1,7}$")]

@@ -20,6 +20,7 @@ import { loadSetupWithLeague } from "../site/league-link";
 import { practiceHref } from "../site/practice-link";
 import { loadScouting, shareText, type Platform, type Scouted } from "./load";
 import { shortHabits } from "./short-habit";
+import { FirstPicks, firstPicksOf } from "./FirstPicks";
 import { TeamDisc } from "../site/TeamDisc";
 import { EmptyState } from "../site/PageTitle";
 import { Empty } from "../site/Empty";
@@ -149,6 +150,21 @@ function Scout(
   const scouted = useScouting(props, props.platform, props.leagueId, attempt);
   if (scouted?.kind === "ok" && scouted.report.leaguemates.every((m) => m.seasons === 0)) {
     return <NoPast {...props} report={scouted.report} />;
+  }
+  if (scouted?.kind === "problem" && scouted.notYet) {
+    return (
+      <Empty
+        heading="No scouting report yet"
+        headingId="osc-empty-title"
+        action={{
+          label: "Practice against this league",
+          href: practiceHref(props.platform, props.leagueId),
+        }}
+        link={{ label: "Look again", onClick: () => setAttempt((n) => n + 1) }}
+      >
+        {scouted.message}
+      </Empty>
+    );
   }
   return (
     <Body
@@ -330,7 +346,8 @@ export function Report(props: {
 }
 
 /** Whether a leaguemate's row has anything to say: a past draft or a predicted pick. */
-const known = (mate: LeaguemateReport): boolean => mate.seasons > 0 || mate.earlyPicks.length > 0;
+const known = (mate: LeaguemateReport): boolean =>
+  mate.seasons > 0 || mate.earlyPicks.length > 0 || firstPicksOf(mate).length > 0;
 
 /** The seasons most leaguemates with a past draft have (the longer one when it is a tie),
  * or 0 when none has one. */
@@ -505,6 +522,7 @@ function Mate(props: RowProps & { readonly teams: number }): JSX.Element {
         </summary>
         <div class="osc-open">
           {mate.seasons > 0 && <Habits mate={mate} />}
+          <FirstPicks mate={mate} />
           {mate.earlyPicks.length > 0 && <Early mate={mate} teams={props.teams} />}
         </div>
       </details>

@@ -16,9 +16,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from pydantic import Field
 from pydantic.config import JsonDict
 
@@ -31,8 +31,11 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.store import PushStore
-from ontheclock.api.espn_count import counted, espn_lined
+from ontheclock.api.advice_record import keep_after
+from ontheclock.api.chance_line import chance_after
+from ontheclock.api.espn_count import counted, espn_lined, espn_scorer
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
+from ontheclock.api.moments import MomentOut, moments_of
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.stat_lines import lined
@@ -63,9 +66,11 @@ from ontheclock.lineups.advice import (
 )
 from ontheclock.lineups.around import TeamScore, around_league
 from ontheclock.lineups.espn import get_lineup_store_of
+from ontheclock.lineups.espn_count import Count
 from ontheclock.lineups.game_clock import GAME_MINUTES, Clock, GameClock, minutes_left
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
+from ontheclock.lineups.moments import Stats
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.rain import PLACES, rained
@@ -689,6 +694,15 @@ class MatchupOut(DomainModel):
     seats: list[MatchupSeatOut]
     current: bool
     """The scores are as of now, not of an older ESPN read."""
+    moments: list[MomentOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """My own game, once somebody has points: what just changed for a starter, newest
+    first. An ESPN league only where its scores are our running count."""
+    moments_since: datetime | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Since when changes have been watched for."""
 
 
 NO_MATCHUP = "There is no opponent to compare lineups with this week."
@@ -922,6 +936,42 @@ async def _matchup(
     return with_names(out, listed)
 
 
+async def _with_moments(
+    request: Request, out: MatchupOut, week: LineupWeek, count: Count | None = None
+) -> MatchupOut:
+    """``out`` with "Just now". A Sleeper league scores by its own settings; an ESPN one
+    only with our running count, and by the rules that count uses."""
+    starters: dict[str, tuple[str, Literal["mine", "theirs"]]] = {}
+    for seat in out.seats:
+        for player, side in ((seat.mine, "mine"), (seat.theirs, "theirs")):
+            if player is None:
+                continue
+            key = player.player_id if count is None else count.sleeper_ids.get(player.player_id)
+            if key is not None:
+                starters[key] = (player.player_id, cast(Literal["mine", "theirs"], side))
+    score = _scorer(request, week, count, starters)
+    if score is None:
+        return out
+    found = await moments_of(request, week.season, week.week, starters, score, out)
+    if found is None:
+        return out
+    return out.model_copy(update={"moments": found[0], "moments_since": found[1]})
+
+
+def _scorer(
+    request: Request,
+    week: LineupWeek,
+    count: Count | None,
+    starters: Mapping[str, tuple[str, str]],
+) -> Callable[[str], Callable[[Stats], float]] | None:
+    if count is None:
+        scoring = week.scoring
+        if not scoring:
+            return None
+        return lambda _: lambda stats: sum(scoring.get(k, 0.0) * v for k, v in stats.items())
+    return espn_scorer(request, week, {k: v[0] for k, v in starters.items()})
+
+
 def get_lineups(request: Request) -> LineupService:
     service: LineupService | None = getattr(request.app.state, "lineups", None)
     if service is None:
@@ -957,6 +1007,20 @@ async def _espn_week(request: Request, league_id: str) -> LineupWeek:
     return week
 
 
+async def sleeper_advice(
+    request: Request, league_id: str, user: str, service: LineupService, refresh: bool = False
+) -> tuple[LineupWeek, LineupOut]:
+    """The Lineup answer of a Sleeper-shaped league, with the week it was worked out from
+    (Yahoo's leagues are answered the same way, and nothing of theirs is kept)."""
+    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
+    out = await _answer(request, week, listed_players(request.app))
+    out = await _missed(request, await lined(request, out, week.season, week.week))
+    notes = news_notes(service.waivers, week.season, week.week)
+    if notes:
+        out = out.model_copy(update={"notes": [*notes, *out.notes]})
+    return week, out
+
+
 async def espn_counted_points(
     request: Request, league_id: str, player_id: str, week: int
 ) -> float | None:
@@ -981,13 +1045,13 @@ async def sleeper_lineup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
+    background: BackgroundTasks,
     refresh: bool = False,
 ) -> LineupOut:
-    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
-    out = await _answer(request, week, listed_players(request.app))
-    out = await _missed(request, await lined(request, out, week.season, week.week))
-    notes = news_notes(service.waivers, week.season, week.week)
-    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
+    week, out = await sleeper_advice(request, league_id, user, service, refresh)
+    keep_after(request, background, "sleeper", league_id, week, out, user)
+    chance_after(request, background, "sleeper", league_id, week, out, user)
+    return out
 
 
 @router.get(
@@ -1004,7 +1068,8 @@ async def sleeper_matchup(
 ) -> MatchupOut:
     week = _game_of(await _sleeper_week(request, league_id, user, service), team)
     out = await _matchup(request, week, listed_players(request.app))
-    return await lined(request, out, week.season, week.week)
+    out = await lined(request, out, week.season, week.week)
+    return out if team is not None else await _with_moments(request, out, week)
 
 
 @router.get(
@@ -1012,7 +1077,9 @@ async def sleeper_matchup(
     response_model=LineupOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
-async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
+async def espn_lineup(
+    request: Request, league_id: EspnId, background: BackgroundTasks
+) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
     caller = _caller_key(request)
     week = get_lineup_store_of(request.app).get(caller, league_id)
@@ -1028,6 +1095,8 @@ async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
             update={"live": out.live.model_copy(update={"counted_since": count.since})}
         )
     out = await _missed(request, await espn_lined(request, out, week, count))
+    keep_after(request, background, "espn", league_id, week, out)
+    chance_after(request, background, "espn", league_id, week, out)
     kept = get_espn_store_of(request.app).get(caller, league_id)
     notes = [] if kept is None else espn_notes(request.app, caller, kept)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
@@ -1043,4 +1112,7 @@ async def espn_matchup(request: Request, league_id: EspnId, team: OtherTeam = No
     week, count = await counted(
         request, week, _caller_key(request), league_id, get_game_lines(request)
     )
-    return await espn_lined(request, await _matchup(request, week, {}), week, count)
+    out = await espn_lined(request, await _matchup(request, week, {}), week, count)
+    if team is not None or count is None:
+        return out
+    return await _with_moments(request, out, week, count)

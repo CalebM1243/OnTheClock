@@ -36,6 +36,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
       { ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" },
       { ...more("claims"), about: "Who got whom, and for how much.", icon: "arrow-left-right" },
       { ...more("allowed"), about: "Points each defense has given up.", icon: "list-ordered" },
+      { ...more("hurt"), about: "Hurt players, yours first.", icon: "users" },
     ],
   },
   {
@@ -54,6 +55,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Wins that luck gave or took.",
         icon: "clover",
       },
+      { ...more("injuries"), about: "Points lost to players out hurt.", icon: "triangle-alert" },
       { ...more("prizes"), about: "Who has paid and who has won what.", icon: "trophy" },
       { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
     ],
@@ -69,6 +71,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Every game and award, to share.",
         icon: "book-open",
       },
+      { ...more("awards"), about: "What each team has won, week by week.", icon: "trophy" },
       { ...more("moves"), about: "Every trade and pickup, graded.", icon: "arrow-left-right" },
       { ...more("whatif"), about: "Standings without the trades.", icon: "undo-2" },
       {
@@ -78,6 +81,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
       },
       { ...more("recap"), about: "The season's awards.", icon: "award" },
       { ...more("built"), about: "Where each team's points came from.", icon: "users" },
+      { ...more("stars"), about: "The best starter at every spot.", icon: "trophy" },
       { ...more("managers"), about: "Each manager's habits and lineup skill.", icon: "users" },
       {
         ...more("draft"),
@@ -196,8 +200,9 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
   WHOS_LEFT.tab,
   DYNASTY_ROSTER.tab,
-  // Opened from Waivers, not from a row under More.
+  // Opened from Waivers and from a team's view, not from a row under More.
   more("players").tab,
+  more("compare").tab,
 ];
 
 /** The page a fresh visit opens on. */

@@ -22,7 +22,6 @@ import {
   viewOf,
   type Source,
 } from "./built-words";
-import { BUILT_CSS } from "./built.styles";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
 import { MORE } from "./more-meta";
@@ -237,5 +236,4 @@ function BuiltPanel(props: TabProps): JSX.Element {
 export const builtTab: LeagueTab = {
   ...MORE.built,
   panel: (props) => <BuiltPanel {...props} />,
-  css: BUILT_CSS,
 };

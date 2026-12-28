@@ -48,7 +48,8 @@ function sentencesSayingServer(path: string): string[] {
   return found;
 }
 
-describe("the words people see", () => {
+// Reads every source file: past 10 s on a slow CI runner (12-28).
+describe("the words people see", { timeout: 30_000 }, () => {
   it('never speak of a "server"', () => {
     const said = sources(SRC)
       .map((path) => [relative(SRC, path).replaceAll("\\", "/"), path] as const)

@@ -156,7 +156,17 @@ class YahooPlayerResolver:
         )
 
 
-def room_places(players: Iterable[YahooPlayer], resolver: YahooPlayerResolver) -> RoomList:
+def _advice_name(index: SleeperIndex | None, key: str) -> str | None:
+    """Sleeper's spelling of the player ``key``, which is the advice's."""
+    known = None if index is None else index.players.get(key)
+    return None if known is None else known.name
+
+
+def room_places(
+    players: Iterable[YahooPlayer],
+    resolver: YahooPlayerResolver,
+    index: SleeperIndex | None = None,
+) -> RoomList:
     """Yahoo's own overall rank as a room list: each player's place, by the id the pick
     models know him by (his Sleeper id, a defense's team), with his name, position and
     team so the players the models' ADP table lacks can be added to it. A player's place
@@ -176,7 +186,7 @@ def room_places(players: Iterable[YahooPlayer], resolver: YahooPlayerResolver) -
         best[key] = ListedPlayer(
             player_id=key,
             place=float(place),
-            name=ref.name,
+            name=_advice_name(index, key) or ref.name,
             position=ref.position,
             nfl_team=ref.nfl_team,
         )

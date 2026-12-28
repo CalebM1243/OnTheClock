@@ -1,0 +1,23 @@
+{
+  "label": "Season cards",
+  "report": "Season cards",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 152,
+    "icon": "award",
+    "label": "Your season",
+    "words": "cards year wrapped",
+    "where": "How it did"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "How did my season go, in cards?",
+    "icon": "award"
+  },
+  "description": "Your fantasy football season as a few cards, to swipe through and send."
+}

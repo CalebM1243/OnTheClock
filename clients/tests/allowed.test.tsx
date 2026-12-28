@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AllowedOut, LineupPlayerOut } from "../src/core/api.gen";
 import { loadAllowed } from "../src/league/allowed-load";
@@ -64,7 +64,7 @@ describe("the League page", () => {
     expect(items).toHaveLength(3);
     // Al Arm (BUF) plays KC this week: he is on KC's row.
     expect(items[0]?.textContent).toContain("Your starters here: Al Arm");
-    expect(items[0]?.textContent).toContain("22.4 a game · last four 23.4 · Plays BUF");
+    expect(items[0]?.textContent).toContain("Last four 23.4 · Plays BUF22.4 a game");
     expect(items[2]?.textContent).toContain("· Bye");
   });
 
@@ -97,5 +97,67 @@ describe("the club page", () => {
     expect(container.textContent).toBe("");
     rerender(<GivenUp team="NYG" found={FOUND} />);
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("logos and the wide table", () => {
+  const wide = (): void => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  const rowOf = (name: RegExp): string =>
+    screen.getByRole("rowheader", { name }).closest("tr")?.textContent ?? "";
+  const clubs = (): (string | null)[] =>
+    screen.getAllByRole("link", { name: /Chiefs|Bills|49ers/ }).map((a) => a.textContent);
+
+  it("has a logo on a narrow screen and no table", () => {
+    const { container } = render(<AllowedView found={FOUND} starters={[]} />);
+    expect(container.querySelectorAll("li .ont-logo")).toHaveLength(3);
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("shows every position at once, with a dash for a club a position lacks", () => {
+    wide();
+    const { container } = render(<AllowedView found={FOUND} starters={[]} />);
+    expect(screen.queryByRole("listitem")).toBeNull();
+    expect(container.querySelectorAll("tbody .ont-logo")).toHaveLength(3);
+    expect(rowOf(/Chiefs/)).toContain("BUF22.4 1st20.0 2nd");
+    expect(rowOf(/49ers/)).toContain("Bye12.0 3rd—");
+  });
+
+  it("sorts by the pressed position and marks its column", () => {
+    wide();
+    render(<AllowedView found={FOUND} starters={[]} />);
+    const sorted = (): string[] =>
+      screen
+        .getAllByRole("columnheader")
+        .filter((th) => th.getAttribute("aria-sort") === "descending")
+        .map((th) => th.textContent ?? "");
+    expect(sorted()).toEqual(["QB"]);
+    expect(clubs()[0]).toContain("Chiefs");
+    fireEvent.click(screen.getByRole("button", { name: "RB" }));
+    expect(sorted()).toEqual(["RB"]);
+    expect(clubs()[0]).toContain("Bills");
+    expect(clubs()[2]).toContain("49ers");
+  });
+
+  it("names your starters once each, under the club they play", () => {
+    wide();
+    const back = { playerId: "p2", name: "Bo Back", position: "RB", team: "BUF" };
+    render(<AllowedView found={FOUND} starters={[starter, back as LineupPlayerOut]} />);
+    expect(rowOf(/Chiefs/)).toContain("Your starters here: Al Arm, Bo Back");
+    expect(screen.getAllByText(/Al Arm/)).toHaveLength(1);
+  });
+
+  it("drops the opponent column once no games are left", () => {
+    wide();
+    render(<AllowedView found={{ ...FOUND, opponents: {} }} starters={[]} />);
+    expect(screen.queryByRole("columnheader", { name: "Plays" })).toBeNull();
+    expect(screen.queryByText("Bye")).toBeNull();
   });
 });

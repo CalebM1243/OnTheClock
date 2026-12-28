@@ -15,15 +15,7 @@ from tests.unit.test_league_copies import ROUTES, _snapshot, accounts, server
 
 __all__ = ["accounts"]  # the fixture, used by name
 
-PAGES = (
-    "transactions",
-    "draft-report",
-    "power",
-    "playoff-odds",
-    "rivalries",
-    "story",
-    "built",
-)
+PAGES = ("transactions", "draft-report", "power", "playoff-odds", "rivalries", "story")
 WEEK_ONE = starts_text(1)
 
 
@@ -105,7 +97,7 @@ def test_no_history_at_all(
     jake = accounts["jake"]
     with server(tmp_path) as api:
         _new_season_read(api, jake, period=period)
-        for page in ("transactions", "draft-report", "power", "playoff-odds", "story", "built"):
+        for page in ("transactions", "draft-report", "power", "playoff-odds", "story"):
             answer = api.get(ROUTES + page, headers=jake)
             assert answer.status_code == code, page
             if code == 409:

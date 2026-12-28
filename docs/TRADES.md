@@ -559,6 +559,19 @@ stronger. When nothing passes, the page says so: "No offer for X passes our chec
 one hurts you, costs them more than 2 points a week, or doesn't look like trades people
 make." No new data is kept, and nothing is ever sent to the league.
 
+## A position back, and players to keep (#2316, 28 Dec 2026)
+
+"Find a trade" has a row, **Best overall / QB / RB / WR / TE** (the positions the league
+starts), with "thin" beside the person's weakest one when it is in the lower half of the
+league (from `GET .../strengths`; never chosen for them), and "Keep these": up to five of
+their players, remembered on the device for each league. `trade-ideas` takes `wants` and
+`keep`, on every platform. `keep` players are in no idea, given or dropped. With `wants`,
+every idea gets a player of that position who starts for the person, by the finder's own
+lineup, in at least half of the weeks counted, and one team may have two ideas. A named
+player wins over a position. The checks are the same, so with neither field the answer is
+as before, and nothing that would fail today can appear. The narrowed lists were **not
+measured** on past seasons, and the page says so.
+
 ## Who starts more or less (#781, 23 Dec 2026)
 
 The analyzer's number says how much a lineup changes, not where. Under each side's number
@@ -755,3 +768,16 @@ the spot a two-for-one frees counts as a free player. With your team it is the c
 your best lineup, worked out as the Trades tab does; it equals that tab's answer when the
 free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
 picks are refused.
+
+## The trade chart
+
+`GET /api/v1/trade-chart` and the page `/app/trade-chart/` give every quarterback, running
+back, receiver and tight end one number, from the values a trade without a league is checked
+with (`trades/chart.py`): his points above the free level over the weeks left, on a scale
+where the best player is 100. The best 150 are listed. It is shown in weeks 1 to 16.
+
+"Since last week" compares with the numbers first seen the week before, kept for each
+scoring in leagues of 8, 10, 12 and 14 teams. Other sizes show no change.
+
+Adding up a side misleads when one side has more players, because a roster spot is used. The
+page says so and shows the trade check's answer beside the totals.

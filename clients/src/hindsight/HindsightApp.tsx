@@ -9,8 +9,15 @@ import type { FunctionComponent, JSX } from "preact";
 import type { HindsightOut, HindsightPickOut, HindsightPlayerOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Loading } from "../league/Loading";
-import { draftName, DraftsBody, USER_KEY, UserForm } from "../rewind/DraftPicker";
-import { loadDrafts, validUsername, type LoadedDrafts, type RewindFetch } from "../rewind/load";
+import {
+  draftName,
+  DraftsBody,
+  USER_KEY,
+  useDrafts,
+  UserForm,
+  type Lists,
+} from "../rewind/DraftPicker";
+import { validUsername, type DraftRef, type RewindFetch } from "../rewind/load";
 import { noSeasons, useSeasons } from "../rewind/ready";
 import { Empty } from "../site/Empty";
 import { Icon } from "../site/Icon";
@@ -31,15 +38,18 @@ export interface HindsightProps {
   readonly search: string;
 }
 
-interface Chosen {
-  readonly draftId: string;
-  readonly name: string;
-}
+type Chosen = DraftRef & { readonly name: string };
 
-/** The draft the address names, if it is a draft id. */
+/** The draft the address names, if it is one: a Sleeper draft id, or with `site=espn` a
+ * league's id and its season. */
 export function askedDraft(search: string): Chosen | null {
-  const id = new URLSearchParams(search).get("draft") ?? "";
-  return /^\d{1,25}$/.test(id) ? { draftId: id, name: "Your draft" } : null;
+  const query = new URLSearchParams(search);
+  const id = query.get("draft") ?? "";
+  if (!/^\d{1,25}$/.test(id)) return null;
+  const site = query.get("site") === "espn" ? "espn" : "sleeper";
+  const season = query.get("season") ?? "";
+  if (site === "espn" && !/^\d{4}$/.test(season)) return null;
+  return { site, draftId: id, season, name: "Your draft" };
 }
 
 type Sheet = FunctionComponent<{ readonly best: HindsightOut; readonly onClose: () => void }>;
@@ -110,7 +120,11 @@ function Pick({ pick }: { readonly pick: HindsightPickOut }): JSX.Element {
   );
 }
 
-function Best({ best }: { readonly best: HindsightOut }): JSX.Element {
+function Best({
+  best,
+}: {
+  readonly best: HindsightOut & { readonly notes?: readonly string[] };
+}): JSX.Element {
   return (
     <>
       <section class="ots-card otbd-summary" aria-labelledby="otbd-summary-title">
@@ -120,6 +134,11 @@ function Best({ best }: { readonly best: HindsightOut }): JSX.Element {
         </p>
         <p class="ots-meaning">{realWords(best)}</p>
         <p class="ots-meaning">{NOBODY} The others' picks stay as they were.</p>
+        {best.notes?.map((line) => (
+          <p key={line} class="ots-meaning">
+            {line}
+          </p>
+        ))}
         <Share best={best} />
       </section>
       <section class="ots-card" aria-labelledby="otbd-picks-title">
@@ -149,13 +168,13 @@ function Panel(
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadHindsight(fetch, serverUrl, token, draft.draftId, user).then((result) => {
+    void loadHindsight(fetch, serverUrl, token, draft, user).then((result) => {
       if (live) setLoaded(result);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, user, draft.draftId, attempt]);
+  }, [fetch, serverUrl, token, user, draft, attempt]);
   return (
     <>
       <button type="button" class="otbd-back" onClick={props.onBack}>
@@ -179,33 +198,10 @@ function Panel(
   );
 }
 
-/** The person's drafts, read once a username and the seasons are known. */
-function useDrafts(
-  props: HindsightProps,
-  token: string,
-  user: string,
-  ready: boolean,
-  attempt: number,
-): LoadedDrafts | null {
-  const [drafts, setDrafts] = useState<LoadedDrafts | null>(null);
-  useEffect(() => {
-    if (user === "" || !ready) return undefined;
-    let live = true;
-    setDrafts(null);
-    void loadDrafts(props.fetch, props.serverUrl, token, user).then((result) => {
-      if (live) setDrafts(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [props.fetch, props.serverUrl, token, user, ready, attempt]);
-  return drafts;
-}
-
 /** Whose drafts, then which one. */
 function Choose(props: {
   readonly user: string;
-  readonly drafts: LoadedDrafts | null;
+  readonly lists: Lists;
   readonly onUser: (user: string) => void;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
@@ -216,17 +212,23 @@ function Choose(props: {
       <section class="ots-card">
         <UserForm user={props.user} onChoose={props.onUser} />
       </section>
-      {props.user !== "" && (
-        <DraftsBody
-          loaded={props.drafts}
-          onKey={props.onKey}
-          onRetry={props.onRetry}
-          onPick={(draft) => props.onPick({ draftId: draft.draftId, name: draftName(draft) })}
-        />
-      )}
+      <DraftsBody
+        lists={props.lists}
+        user={props.user}
+        onKey={props.onKey}
+        onRetry={props.onRetry}
+        onPick={(draft) => {
+          const { site, draftId, season } = draft;
+          props.onPick({ site, draftId, season, name: draftName(draft) });
+        }}
+      />
     </>
   );
 }
+
+/** A Sleeper draft needs a username; an ESPN league's is the account's own. */
+const shownDraft = (chosen: Chosen | null, user: string): Chosen | null =>
+  chosen !== null && (chosen.site === "espn" || user !== "") ? chosen : null;
 
 export function HindsightApp(props: HindsightProps): JSX.Element {
   const { storage, fetch, serverUrl } = props;
@@ -240,7 +242,7 @@ export function HindsightApp(props: HindsightProps): JSX.Element {
   const seasons = useSeasons(fetch, serverUrl, token);
   const none = noSeasons(seasons);
   const ready = seasons !== null && seasons.kind !== "needs-key" && !none;
-  const drafts = useDrafts(props, token, user, ready && chosen === null, attempt);
+  const lists = useDrafts(props, token, user, ready && chosen === null, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -255,12 +257,14 @@ export function HindsightApp(props: HindsightProps): JSX.Element {
     const wrong = seasons?.kind === "needs-key" && seasons.wrongKey;
     return <SignInPage page="rewind" wrongKey={wrong} onKey={useKey} />;
   }
-  const shown = user === "" ? null : chosen;
+  const shown = shownDraft(chosen, user);
   return (
     <div class="ots-frame">
       <PageHeader
         page="rewind"
+        back
         heading="Your best possible draft"
+        help="hindsight"
         line="The team you could have had from your picks, if you had known."
       />
       {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
@@ -275,7 +279,7 @@ export function HindsightApp(props: HindsightProps): JSX.Element {
       {ready && shown === null && (
         <Choose
           user={user}
-          drafts={drafts}
+          lists={lists}
           onUser={choose}
           onKey={useKey}
           onRetry={() => setAttempt((n) => n + 1)}

@@ -1,0 +1,8 @@
+{
+  "name": "Everything",
+  "href": "/app/all/",
+  "answers": "Every page here, sorted by what you want to know.",
+  "read": "Type in the box to narrow the list. New marks a page added lately.",
+  "source": "Each page's own name and one line about it.",
+  "limits": "It lists pages, not players. Use Search to find a player."
+}

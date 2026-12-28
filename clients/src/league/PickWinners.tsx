@@ -28,6 +28,7 @@ import {
   verdict,
   whateverHappens,
 } from "./pick-winners";
+import { TeamTap } from "./TeamTap";
 
 export interface PickSource {
   readonly serverUrl: string;
@@ -248,6 +249,13 @@ function Table(props: {
           data-mine={row.team === team ? "" : undefined}
         >
           <span class="otl-place">{at + 1}</span>
+          <TeamTap
+            team={row.team}
+            name={teamLabelFor(odds.teamNames, row.team, odds.mine)}
+            mine={row.team === odds.mine}
+            size="s"
+            alone
+          />
           <span class="otl-team-words">
             <strong class="otl-team-name">
               {teamLabelFor(odds.teamNames, row.team, odds.mine)}

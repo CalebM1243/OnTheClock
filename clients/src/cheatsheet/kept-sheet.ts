@@ -1,6 +1,7 @@
 /** The cheat sheet as one finished page, kept on the phone for a draft with no signal
  * (#1985): no script, no picture, no outside address, its own short styles for a dark and a
  * light screen. Pure: the sheet on the screen goes in, HTML comes out, every name escaped. */
+import { entryFacts, unknownWords, type Listed } from "./my-list";
 import { priceText, type PositionTiers, type Row, type Window } from "./sheet";
 
 export interface KeptSheet {
@@ -16,6 +17,12 @@ export interface KeptSheet {
   /** A rookie draft's one list, best first; empty otherwise. */
   readonly placed: readonly Row[];
   readonly notes: readonly string[];
+  /** An auction's money plan, a line a spot; empty otherwise. */
+  readonly money?: readonly string[];
+  /** The sheet as a spreadsheet, saved from the kept page itself: no script, no signal. */
+  readonly file: { readonly name: string; readonly text: string };
+  /** "My list" (#2538); absent or empty, nothing of it is written. */
+  readonly mine?: Listed;
   /** The person's own mark on a player. */
   readonly markOf: (row: Row) => "target" | "avoid" | undefined;
 }
@@ -84,9 +91,29 @@ function byPlace(sheet: KeptSheet): string {
   return `<section id="place"><h2>By place</h2><ol>${rows.join("")}</ol></section>`;
 }
 
+function myList(sheet: KeptSheet): string {
+  const { entries, unknown } = sheet.mine ?? { entries: [], unknown: 0 };
+  if (entries.length === 0 && unknown === 0) return "";
+  const rows = entries.map((e) => {
+    const price = e.price === null ? "" : priceText(e.price, e.bidUpTo);
+    const note = e.note === "" ? "" : ` · ${escaped(e.note)}`;
+    return `<li>${escaped(e.name)} <small>${escaped(entryFacts(e, sheet.auction, price))}${note}</small></li>`;
+  });
+  const rest = unknown === 0 ? "" : paragraphs([unknownWords(unknown)]);
+  return `<section id="mine"><h2>My list</h2><ol>${rows.join("")}</ol>${rest}</section>`;
+}
+
+function money(sheet: KeptSheet): string {
+  if (sheet.money === undefined || sheet.money.length === 0) return "";
+  return `<section id="money"><h2>Your money</h2>${paragraphs(sheet.money)}</section>`;
+}
+
 function jumps(sheet: KeptSheet): string {
   const links = sheet.groups.map((g) => `<a href="#${g.position}">${g.position}</a>`);
+  const listed = (sheet.mine?.entries.length ?? 0) + (sheet.mine?.unknown ?? 0);
+  if (listed > 0) links.unshift('<a href="#mine">List</a>');
   if (sheet.windows.length > 0) links.push('<a href="#picks">Picks</a>');
+  if ((sheet.money?.length ?? 0) > 0) links.push('<a href="#money">Money</a>');
   return `<nav aria-label="Jump to">${links.join("")}</nav>`;
 }
 
@@ -105,6 +132,7 @@ li { padding: 3px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhe
 small { color: var(--muted); }
 em { font-style: normal; font-weight: 700; }
 a { color: inherit; }
+.save { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; position: sticky; top: 0; padding: 4px 0; background: var(--bg); }
 nav a { flex: 1 0 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; font-weight: 700; text-decoration: none; }
 section { scroll-margin-top: 56px; }
@@ -119,10 +147,14 @@ export function keptHtml(sheet: KeptSheet): string {
     `<title>Cheat sheet · Handcuff</title><style>${STYLE}</style></head><body><main>` +
     `<h1>${escaped(sheet.title)}</h1><p><strong>Made ${escaped(sheet.made)}</strong></p>` +
     paragraphs(sheet.facts) +
+    `<p><a class="save" download="${escaped(sheet.file.name)}" ` +
+    `href="data:text/csv;charset=utf-8,${encodeURIComponent(sheet.file.text)}">Save as a spreadsheet</a></p>` +
     jumps(sheet) +
+    myList(sheet) +
     picks(sheet) +
     byPlace(sheet) +
     sheet.groups.map((group) => position(group, sheet)).join("") +
+    money(sheet) +
     `<footer>${paragraphs(sheet.notes)}<p>Players in a tier are about equal. ` +
     "This sheet is kept on your phone and holds the numbers of the moment it was made.</p>" +
     '<p><a href="cheatsheet/">Back to Handcuff</a></p></footer></main></body></html>'

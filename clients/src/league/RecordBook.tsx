@@ -17,7 +17,6 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { against, KINDS, nameThen, sourceWords, when } from "./record-words";
 import { loadRecords, type LoadedRecords } from "./records-load";
-import { RECORDS_CSS } from "./records.styles";
 import { Stale } from "./Stale";
 import { Figure, TeamRow } from "./TeamRow";
 import type { LeagueTab, TabProps } from "./types";
@@ -182,5 +181,4 @@ function RecordPanel(props: TabProps): JSX.Element {
 export const recordsTab: LeagueTab = {
   ...MORE.records,
   panel: (props) => <RecordPanel {...props} />,
-  css: RECORDS_CSS,
 };

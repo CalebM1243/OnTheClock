@@ -224,6 +224,21 @@ async def test_weeks_ahead_names_the_byes_and_open_spots(
     ]
 
 
+@pytest.mark.parametrize("platform", ["espn", "sleeper"])
+async def test_a_finished_season_has_no_free_agents_to_add(
+    open_env: OpenEnv,  # noqa: F811
+    season: Routes,
+    platform: str,
+) -> None:
+    said = "This league's season ended after week 17."
+    season.answers["players"] = Answer(200, players_route(over=said))
+    async with open_env() as env, connected(env) as client:
+        result = await client.call_tool("free_agents", league_kwargs(platform))
+    assert result.is_error
+    assert said in text_of(result)
+    assert "Free 0" not in text_of(result)
+
+
 @pytest.mark.parametrize("tool", ["matchup", "standings", "free_agents", "weeks_ahead"])
 async def test_nothing_to_show_is_a_message_and_a_broken_route_an_error(
     open_env: OpenEnv,  # noqa: F811

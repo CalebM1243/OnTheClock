@@ -144,9 +144,10 @@ def espn_built(
     store: Annotated[CardStore, Depends(get_card_store)],
 ) -> BuiltOut:
     kept = store.get(_caller_key(request), league_id)
-    # Asked first even with nothing kept: before week 1 it answers "starts once week 1".
-    current = history_is_current(request, league_id, None if kept is None else kept.season)
-    if kept is None or not current:
+    # Asked first: in week 1 it answers that the page starts later, kept read or none.
+    if not history_is_current(request, league_id, None if kept is None else kept.season):
+        kept = None
+    if kept is None:
         raise HTTPException(
             status_code=404,
             detail="No ESPN read of this league's moves yet: open it on ESPN with the extension.",

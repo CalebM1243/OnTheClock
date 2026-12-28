@@ -14,7 +14,6 @@ import { PlayerMeta } from "../ui/PlayerMeta";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { highlights, otherText, runDay, teamName, wonText } from "./claims-words";
 import { loadClaims, type LoadedClaims } from "./claims-load";
-import { CLAIMS_CSS } from "./claims.styles";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
 import { MORE } from "./more-meta";
@@ -86,7 +85,7 @@ function Lead(props: {
       <h2 id="otcn-title" data-page-heading>
         Week {week}
       </h2>
-      {night.runs.length === 0 && <p>Nobody put in a claim in week {week}.</p>}
+      {night.runs.length === 0 && <p>Nobody put in a claim that week.</p>}
       {top.length > 0 && (
         <dl class="otcn-top">
           {top.map(({ title, claimed, words }) => (
@@ -212,5 +211,4 @@ function ClaimsPanel(props: TabProps): JSX.Element {
 export const claimsTab: LeagueTab = {
   ...MORE.claims,
   panel: (props) => <ClaimsPanel {...props} />,
-  css: CLAIMS_CSS,
 };

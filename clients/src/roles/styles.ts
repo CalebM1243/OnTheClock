@@ -1,4 +1,6 @@
-export const ROLES_CSS = `
+import { NARROW_CSS } from "../site/narrow.styles";
+
+export const ROLES_CSS = `${NARROW_CSS}
 .otro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 .otro-note { margin: 0; color: var(--ot-text-2); }
 .otro-card { min-width: 0; }

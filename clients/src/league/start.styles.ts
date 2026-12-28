@@ -1,7 +1,8 @@
 /** The start page (choosing a league), the ESPN steps, and the page before a draft. */
+import { CALENDAR_CSS } from "../site/calendar.styles";
 import { TEAM_DISC_CSS } from "../site/TeamDisc";
 
-export const START_CSS = `${TEAM_DISC_CSS}
+export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-start, .otl-predraft { display: grid; gap: var(--ot-space-3); min-width: 0; align-items: start; }
 .otl-start > *, .otl-predraft > * { min-width: 0; }
 .otl-start h2, .otl-predraft h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
@@ -77,6 +78,15 @@ export const START_CSS = `${TEAM_DISC_CSS}
 .otl-draft-lead .otl-draft-links + p { margin: var(--ot-space-3) 0 0; }
 .otl-around li { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 60px; }
 @media (max-width: 899px) { .otl-around li:nth-child(n + 5) { display: none; } }
+.otl-around h3 { margin: var(--ot-space-3) 0 0; font-size: var(--ot-text-sm); }
+.ots-frame .otl-rounds { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.otl-rounds button { flex: none; }
+.ots-frame .otl-rounds button[aria-selected="true"] { background: var(--ot-text); color: var(--ot-bg); }
+@media (forced-colors: active) { .ots-frame .otl-rounds button[aria-selected="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+.otl-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
+.otl-panels > div { grid-area: 1 / 1; min-width: 0; }
+.otl-panels > [data-off] { visibility: hidden; }
+.otl-tagged { flex: none; margin-left: auto; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-around li + li { border-top: 1px solid var(--ot-line); }
 .otl-around-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); }
 .otl-around-head span { flex: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }

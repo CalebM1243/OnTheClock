@@ -2,12 +2,14 @@
  * with your own headline where this device has one (more-facts.ts) and else the question
  * it answers. A list in the page, not a pop-up. */
 import type { JSX } from "preact";
-import { useEffect } from "preact/hooks";
+import { useContext, useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
-import { loadMorePages } from "./more-loader";
+import { OnlyPages } from "./limit";
+import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
+import { OFF_SEASON } from "./off-season";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
 
@@ -22,13 +24,17 @@ export const MORE_TITLE_ID = "otl-more-title";
 const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
   items.filter(
     (item) =>
-      (platform !== "yahoo" ||
-        (item.page !== "weeks" &&
-          item.page !== "rules" &&
-          item.page !== "built" &&
-          item.page !== "prizes")) &&
+      (platform !== "yahoo" || !["weeks", "rules", "built", "hurt", "prizes"].includes(item.page)) &&
       (platform === "sleeper" || item.page !== "claims"),
   );
+
+/** The rows of a page that has only some of them; a heading left with none goes. */
+function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | null) {
+  if (only === null) return groups;
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter(({ page }) => only.has(page)) }))
+    .filter((group) => group.items.length > 0);
+}
 
 export function MoreList(
   props: Parameters<typeof usePlay>[0] &
@@ -37,17 +43,23 @@ export function MoreList(
   const lines = useLinesNow(props);
   const play = usePlay(props);
   const dynasty = dynastyLeague(props);
-  const rows = moreRows(play, dynasty, knownNoMoves(props));
+  const only = useContext(OnlyPages);
+  const rows = onlyPages(moreRows(play, dynasty, knownNoMoves(props)), only);
   const fromCard = rows.some((group) =>
     group.items.some(({ page }) => page === "standings" || page === "luck" || page === "regret"),
   );
   // Off the season, or before the draft, the first tab is called something else.
   const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
   const read = useFirstLines(props, play !== null && playing && fromCard);
-  // Fetched while the person reads the list; a failure is said when a page is opened.
+  // While the person reads the list: what every page here shares, and the one script behind
+  // Standings and seven more of the pages (MovesPanel), so those open at once. The other
+  // pages' code waits until theirs is opened.
   useEffect(() => {
-    loadMorePages().catch(() => undefined);
+    loadMorePage("standings").catch(() => undefined);
   }, []);
+  // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
+  // failure is said when the page is opened.
+  const soon = (page: MoreItem["page"]): void => void loadMorePage(page).catch(() => undefined);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
       {rows.map((group) => (
@@ -56,6 +68,8 @@ export function MoreList(
           <ul>
             {shownOn(props.platform, group.items)
               .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
+              // Nothing is left to come once the season is known to be over (issue #2500).
+              .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON)
               .map(({ tab, page, about, icon }) => (
                 <li key={tab.id}>
                   <button
@@ -63,6 +77,8 @@ export function MoreList(
                     aria-label={tab.label}
                     aria-describedby={`otl-about-${tab.id}`}
                     onClick={() => props.onPick(tab.id)}
+                    onPointerDown={() => soon(page)}
+                    onFocus={() => soon(page)}
                   >
                     <span class="otl-menu-tile">
                       <Icon name={icon} size={22} />
@@ -83,6 +99,9 @@ export function MoreList(
           </ul>
         </div>
       ))}
+      <a class="otl-menu-all" href="/app/all/">
+        Everything in Handcuff
+      </a>
     </section>
   );
 }

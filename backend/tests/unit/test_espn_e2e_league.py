@@ -12,7 +12,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 
+
+# Starts a second Python and a whole server: 14 to 30 s alone, over the usual 30 s on a busy runner.
+@pytest.mark.timeout(120)
 def test_the_server_answers_for_the_made_up_league(tmp_path: Path) -> None:
     # The generator as the browser check runs it: none of the settings the tests give a server.
     env = {k: v for k, v in os.environ.items() if not k.startswith("ONTHECLOCK_")}

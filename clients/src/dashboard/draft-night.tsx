@@ -7,7 +7,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { EspnLeagueKept, SleeperUserLeague } from "../core/api.gen";
+import type { SleeperUserLeague } from "../core/api.gen";
 import { wasRead, type SleeperLeagueRead } from "../league/draft-state";
 import {
   canTryAgain,
@@ -17,6 +17,7 @@ import {
   loadPlatform,
   SLEEPER_DOWN,
   type Failure,
+  type ListedEspnLeague,
   type LoadedLeagues,
   type LoadedUserLeagues,
 } from "../league/load";
@@ -37,10 +38,11 @@ import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
 import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
 import { useLookAgain } from "./look-again";
-import { nextDrafts, type NextDraft } from "./next-drafts";
+import { espnDrafts, nextDrafts, soonest, type NextDraft } from "./next-drafts";
 import { LOBBY_CSS } from "./lobby.styles";
+import { LEFT_CSS } from "../ui/left-over.styles";
 import type { TextStore } from "./remembered";
-import { keepEspnLeagues, keptEspnLeague } from "../site/espn-names";
+import { keepEspnLeagues, keptEspnLeague, keptEspnLeagues } from "../site/espn-names";
 import { chosenEspnLeague } from "../league/espn-choice";
 
 export type LoadLeagues = (username: string, token: string) => Promise<LoadedUserLeagues>;
@@ -192,11 +194,12 @@ interface Finished {
   readonly season?: string;
 }
 
-/** The ESPN league shown, when ESPN is the platform on the League page. */
-function useEspnLeague(props: DraftNightProps, look: number): Answer<EspnLeagueKept> {
+/** The account's ESPN leagues. Read on every platform: an ESPN draft to come stands with
+ * Sleeper's (#2377). */
+function useEspnLeagues(props: DraftNightProps, look: number): Answer<readonly ListedEspnLeague[]> {
   const { storage, loadEspn, token, ready } = props;
   const read =
-    loadEspn !== undefined && ready && loadPlatform(storage) === "espn"
+    loadEspn !== undefined && ready
       ? () =>
           loadEspn(token).then((got) => {
             if (got.kind !== "ok") return failedList(got);
@@ -208,21 +211,38 @@ function useEspnLeague(props: DraftNightProps, look: number): Answer<EspnLeagueK
                 ...(l.name ? { name: l.name } : {}),
               })),
             );
-            const chosen = storage.getItem(ESPN_CHOICE_KEY);
-            return got.leagues.find((l) => l.leagueId === chosen) ?? got.leagues[0] ?? null;
+            return got.leagues;
           })
       : null;
   return useAnswer(read, [loadEspn, token, ready], look);
 }
 
+/** The ESPN league shown when ESPN is the platform on the League page. */
+function shownEspn(
+  storage: TextStore,
+  leagues: readonly ListedEspnLeague[] | null | undefined,
+): ListedEspnLeague | null | undefined {
+  if (!leagues) return leagues;
+  const chosen = storage.getItem(ESPN_CHOICE_KEY);
+  return leagues.find((l) => l.leagueId === chosen) ?? leagues[0] ?? null;
+}
+
+/** Whether the card waits for the ESPN list: where this browser goes by ESPN or has seen an
+ * ESPN league. Otherwise the list may only add to the page. */
+function awaitsEspn(props: DraftNightProps): boolean {
+  if (props.loadEspn === undefined) return false;
+  if (loadPlatform(props.storage) === "espn") return true;
+  return keptEspnLeagues(props.storage).length > 0;
+}
+
 /** Drafted as ESPN last said, or on this device since that was read. */
-function espnDrafted(props: DraftNightProps, shown: EspnLeagueKept): boolean {
+function espnDrafted(props: DraftNightProps, shown: ListedEspnLeague): boolean {
   if (shown.drafted !== false) return shown.drafted === true;
   const league = { ...shown, season: String(shown.season) };
   return draftedSinceRead(props.storage, league, props.who ?? null) !== null;
 }
 
-function espnFinished(props: DraftNightProps, shown: EspnLeagueKept): Finished | null {
+function espnFinished(props: DraftNightProps, shown: ListedEspnLeague): Finished | null {
   const done = shown.seasonOver ? "over" : espnDrafted(props, shown) ? "drafted" : null;
   if (done === null) return null;
   // ESPN names no draft this page could open again.
@@ -240,7 +260,7 @@ function reportOf(chosen: SleeperLeagueRead | null): string | null {
 function finishedOf(
   props: DraftNightProps,
   chosen: SleeperLeagueRead | null | undefined,
-  espn: EspnLeagueKept | null | undefined,
+  espn: ListedEspnLeague | null | undefined,
 ): Finished | null | undefined {
   const platform = loadPlatform(props.storage);
   if (platform === "espn") return espn ? espnFinished(props, espn) : espn;
@@ -429,8 +449,20 @@ function NewSeasonCard(props: {
 /** Make `league` the one the Board shows, then open the Board. */
 function openBoard(props: DraftNightProps, league: NextLeague): void {
   const { storage, leagueUser } = props;
-  // The chosen league is the Board's already, and an ESPN one is chosen on the League page.
-  if (league.platform === "espn" || leagueUser === null) {
+  if (league.platform === "espn") {
+    // The chosen league is the Board's already.
+    if (league.chosen) {
+      location.assign("/app/board/");
+      return;
+    }
+    void import("../site/league-link").then((link) => {
+      link.rememberEspn(storage, league.leagueId);
+      link.rememberPlatform(storage, "espn");
+      location.assign("/app/board/");
+    });
+    return;
+  }
+  if (leagueUser === null) {
     location.assign("/app/board/");
     return;
   }
@@ -499,21 +531,36 @@ function chosenNext(
 }
 
 /** The league's name as the server says it, else as this browser last knew it. */
-function espnName(storage: TextStore, shown: EspnLeagueKept | null | undefined) {
+function espnName(storage: TextStore, shown: ListedEspnLeague | null | undefined) {
   return shown ? (shown.name ?? keptEspnLeague(storage, shown.leagueId)?.name) : undefined;
 }
 
-function espnNext(storage: TextStore, shown: EspnLeagueKept | null | undefined): NextLeague | null {
-  if (!shown || shown.drafted !== false || shown.seasonOver) return null;
+/** A league's card from what the list says of it. */
+function espnLeague(storage: TextStore, league: ListedEspnLeague, chosen: boolean): NextLeague {
+  const auction = league.draftType === "auction";
+  const offline = league.draftType === "offline";
+  const slot = auction || offline ? undefined : league.draftSlot;
   return {
     platform: "espn",
-    leagueId: shown.leagueId,
-    name: espnName(storage, shown) ?? "Your ESPN league",
+    leagueId: league.leagueId,
+    name: espnName(storage, league) ?? "Your ESPN league",
     draftId: null,
     onNow: false,
-    ...(shown.teams === null ? {} : { teams: shown.teams }),
-    chosen: true,
+    ...(league.draftAt === undefined ? {} : { start: league.draftAt }),
+    ...(slot === undefined ? {} : { slot }),
+    ...(auction ? { order: { type: "auction", slot: null } as const } : {}),
+    ...(offline ? { offline } : {}),
+    ...(league.teams === null ? {} : { teams: league.teams }),
+    chosen,
   };
+}
+
+function espnNext(
+  storage: TextStore,
+  shown: ListedEspnLeague | null | undefined,
+): NextLeague | null {
+  if (!shown || shown.drafted !== false || shown.seasonOver) return null;
+  return espnLeague(storage, shown, true);
 }
 
 /** What the page is, as far as is known:
@@ -527,6 +574,8 @@ export interface DraftNight {
   readonly stage?: "before" | "after" | "over" | undefined;
   /** Whose league the page is about, for the ESPN sentence. */
   readonly platform: "sleeper" | "espn" | "yahoo";
+  /** The card is about an ESPN draft to come: it says how that draft shows up here. */
+  readonly espnCard?: boolean;
   /** A live ESPN draft is shown inside the card, not above it. */
   readonly holdsLive?: boolean;
   readonly top: JSX.Element | null;
@@ -577,7 +626,7 @@ function Next(props: {
  * with grey shapes. */
 function waitsFor(props: DraftNightProps): boolean {
   if (!props.ready) return props.expecting === true;
-  return props.leagueId !== null || loadPlatform(props.storage) === "espn";
+  return props.leagueId !== null || awaitsEspn(props);
 }
 
 /** A Sleeper league seen in season, before (or without) this visit's answer: its card. A
@@ -719,7 +768,7 @@ function plainForm(props: DraftNightProps, platform: DraftNight["platform"]): Dr
 /** What was read of the person's leagues; `undefined` for a read still on its way. */
 interface Reads {
   readonly chosen: SleeperLeagueRead | null | undefined;
-  readonly espn: EspnLeagueKept | null | undefined;
+  readonly espn: ListedEspnLeague | null | undefined;
   readonly finished: Finished | null | undefined;
   /** This year's league was found: the card about it says the rest. */
   readonly newSeason: boolean;
@@ -796,6 +845,48 @@ function lobbyOf(
   };
 }
 
+/** Every draft still to come, Sleeper's and ESPN's, soonest first. */
+function draftsToCome(
+  props: DraftNightProps,
+  list: readonly SleeperUserLeague[] | null | undefined,
+  leagues: readonly ListedEspnLeague[] | null | undefined,
+): readonly NextDraft[] {
+  const now = Date.now();
+  const coming = (leagues ?? []).filter((l) => {
+    const league = { ...l, season: String(l.season) };
+    return draftedSinceRead(props.storage, league, props.who ?? null) === null;
+  });
+  return soonest([...(list ? nextDrafts(list, now) : []), ...espnDrafts(coming, now)]);
+}
+
+/** The card's league for the draft that is first. */
+function leagueFor(
+  props: DraftNightProps,
+  first: NextDraft,
+  known: {
+    readonly chosen: SleeperLeagueRead | null | undefined;
+    readonly leagues: readonly ListedEspnLeague[] | null | undefined;
+    readonly espn: ListedEspnLeague | null | undefined;
+  },
+): NextLeague {
+  const league =
+    first.platform === "espn"
+      ? known.leagues?.find((l) => l.leagueId === first.leagueId)
+      : undefined;
+  if (league === undefined) return listed(props, first, known.chosen);
+  const own = league.leagueId === known.espn?.leagueId && siteOf(props.storage) === "espn";
+  return espnLeague(props.storage, league, own);
+}
+
+/** Whether the chosen Sleeper league's own read is still out: it holds the person's spot, and
+ * its card waits for it, so nothing on it moves afterwards. */
+const spotToCome = (
+  props: DraftNightProps,
+  first: NextDraft | undefined,
+  chosen: SleeperLeagueRead | null | undefined,
+): boolean =>
+  first?.platform !== "espn" && first?.leagueId === props.leagueId && chosen === undefined;
+
 /** The top of the page: the next draft, or what comes after it. */
 export function useDraftNight(props: DraftNightProps): DraftNight {
   const [due, setDue] = useState<number | null>(null);
@@ -803,12 +894,13 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
   const answers = {
     list: useLeagueList(props, look),
     chosen: useChosen(props, look),
-    espn: useEspnLeague(props, look),
+    espn: useEspnLeagues(props, look),
     yahoo: useYahoo(props, look),
   };
   const list = answers.list.value;
   const chosen = answers.chosen.value;
-  const espn = answers.espn.value;
+  const leagues = answers.espn.value;
+  const espn = shownEspn(props.storage, leagues);
   const finished = finishedOf(props, chosen, espn);
   useRememberDrafted(props, finished);
   const platform = siteOf(props.storage);
@@ -817,15 +909,14 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     found === null ? null : (
       <NewSeasonCard page={props} found={found} name={chosen?.name ?? null} plain={plain} />
     );
-  const [first, ...others] = list ? nextDrafts(list, Date.now()) : [];
+  const [first, ...others] = draftsToCome(props, list, leagues);
   const start = first?.start ?? null;
   useEffect(() => setDue(start), [start]);
-  // The chosen league's own read holds the person's spot: its card waits for that read, so
-  // nothing on it moves afterwards.
-  const waits = first?.leagueId === props.leagueId && chosen === undefined;
+  const unsure = leagues === undefined && awaitsEspn(props);
+  const waits = spotToCome(props, first, chosen);
   // A draft still to come goes first, whatever has happened in another league.
-  if (first !== undefined && !waits) {
-    const league = listed(props, first, chosen);
+  if (first !== undefined && !waits && !unsure) {
+    const league = leagueFor(props, first, { chosen, leagues, espn });
     // The card is about this year's league already: a second one would say it twice.
     const after = isThisYears(found, first) ? (
       <NewSeasonCard page={props} found={found} name={null} plain line />
@@ -833,9 +924,10 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
       renewed(true)
     );
     const top = <Next page={props} league={league} others={others} after={after} look={look} />;
-    return { kind: "lobby", platform, stage: "before", top };
+    const espnCard = league.platform === "espn";
+    return { kind: "lobby", platform, stage: "before", espnCard, top };
   }
-  const pending = [waits ? undefined : null, list, finished].includes(undefined);
+  const pending = [waits || unsure ? undefined : null, list, finished].includes(undefined);
   const elsewhere = mayNameAnother(props, list, first);
   const about =
     yahooPage(props, answers.yahoo.value) ?? stillReading(props, platform, pending, elsewhere);
@@ -851,6 +943,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
 
 export const DRAFT_NIGHT_CSS =
   LOBBY_CSS +
+  LEFT_CSS +
   `
 .otd-other button[type="submit"] { display: block; width: 100%; margin-top: var(--ot-space-3); }
 /* The plain one is the lead card's last line: the next-step link with its arrow (#1593). */

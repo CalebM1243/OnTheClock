@@ -13,7 +13,5 @@
   ".": 300,
   "board": 300,
   "dynasty+later": 300,
-  "league": 600,
-  ". +boot-app": 300,
-  ". +open": 300
+  "league": 600
 }

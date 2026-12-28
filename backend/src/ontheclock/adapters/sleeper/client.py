@@ -46,6 +46,7 @@ from ontheclock.adapters.sleeper.schemas import (
     SleeperTradedPick,
     SleeperUser,
 )
+from ontheclock.route_times import SLEEPER, waiting
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,8 @@ MAX_PROJECTION_BYTES = 20_000_000
 MAX_PLAYERS_BYTES = 30_000_000
 """Sleeper's player list is about 5 MB (December 2026)."""
 MAX_LINES_BYTES = 40_000_000
+MAX_OWNERSHIP_BYTES = 2 * 1024 * 1024
+"""A week's ownership of every player was about 30 kB (December 2026)."""
 MAX_SCORES_BYTES = 2 * 1024 * 1024
 """Every sport's open lines were about 4.6 MB (December 2026)."""
 _SEASON = re.compile(r"\d{4}")
@@ -459,6 +462,46 @@ class SleeperClient:
             fresh=True,
         )
 
+    async def get_raw_playoff_scores(self, season: int, week: int) -> Any:
+        """One playoff round's games, unparsed (weeks count from 1 again), from where
+        :meth:`get_raw_scores` reads."""
+        if not 2000 <= season <= 2100 or not 1 <= week <= 4:
+            raise ValueError("not a playoff round")
+        return await self._get_json(
+            f"/scores/nfl/post/{season}/{week}",
+            base_url=self._projections_url,
+            max_bytes=MAX_SCORES_BYTES,
+            fresh=True,
+        )
+
+    async def get_raw_playoff_stats(self, season: int, week: int) -> Any:
+        """Every player's stats of one playoff round, unparsed: the row shape of
+        :meth:`get_raw_week_stats`."""
+        if not 2000 <= season <= 2100 or not 1 <= week <= 4:
+            raise ValueError("not a playoff round")
+        asked = "&".join(f"position[]={position}" for position in SEASON_POSITIONS)
+        return await self._get_json(
+            f"/stats/nfl/{season}/{week}?season_type=post&{asked}",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
+
+    async def get_raw_ownership(self, season: str, week: int) -> Any:
+        """In what share of leagues each player is owned and started in one regular-season
+        week, unparsed: ``{player id: {"owned", "started"}}``. Not part of the published
+        API; a week with no list yet is :class:`NotFoundError`."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        return await self._get_json(
+            f"/players/nfl/research/regular/{season}/{week}",
+            base_url=self._weekly_projections_url,
+            max_bytes=MAX_OWNERSHIP_BYTES,
+        )
+
     async def get_raw_lines(self) -> Any:
         """The open over/under lines Sleeper shows on single players, every sport,
         unparsed. Where Sleeper's apps read them: not part of the published API."""
@@ -469,6 +512,10 @@ class SleeperClient:
             off_loop=True,
             fresh=True,
         )
+
+    def waiting(self) -> int:
+        """Calls queued for their turn at the limiter (0 without one that says)."""
+        return getattr(self._limiter, "waiting", lambda: 0)()
 
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
@@ -494,16 +541,19 @@ class SleeperClient:
         shown = redact_ids(path) if redact else path
         last_error = "no attempts made"
         for attempt in range(1, self._max_attempts + 1):
-            if self._limiter is not None:
-                await self._limiter.acquire()
             try:
-                # Merged into the path's own query: httpx's ``params=`` would replace it.
-                target = (
-                    httpx.URL(url).copy_merge_params({FRESH_PARAM: str(next(self._fresh_tokens))})
-                    if fresh
-                    else url
-                )
-                response = await self._http.get(target)
+                with waiting(SLEEPER):  # the wait for a place in our budget too
+                    if self._limiter is not None:
+                        await self._limiter.acquire()
+                    # Merged into the path's own query: httpx's ``params=`` would replace it.
+                    target = (
+                        httpx.URL(url).copy_merge_params(
+                            {FRESH_PARAM: str(next(self._fresh_tokens))}
+                        )
+                        if fresh
+                        else url
+                    )
+                    response = await self._http.get(target)
             except httpx.TransportError as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
                 if redact:
