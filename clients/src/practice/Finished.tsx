@@ -4,6 +4,8 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { AuctionOut } from "../core/api.gen";
+import { BoardButton } from "../share/BoardButton";
+import type { BoardData } from "../share/board-data";
 import {
   startPractice,
   type Client,
@@ -123,6 +125,8 @@ export function Finished(props: {
   /** The person's money at the end; null after a snake draft. */
   readonly auction: AuctionOut | null;
   readonly mine: readonly PracticePick[];
+  /** Its whole board, for the picture; null until every pick is in. */
+  readonly board?: BoardData | null;
   /** This draft as it is kept; null until its report is in. */
   readonly result: PastDraft | null;
   /** The server said there will be no report. */
@@ -158,6 +162,7 @@ export function Finished(props: {
       </div>
       {result === null ? null : <PastChart draft={result} past={past} />}
       {props.auction === null ? null : <Spent auction={props.auction} mine={props.mine} />}
+      {props.board ? <BoardButton board={props.board} /> : null}
       {props.settings === null ? null : (
         <Again
           api={props.api}
