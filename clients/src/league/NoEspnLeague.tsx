@@ -28,7 +28,7 @@ export function NoEspnLeague(props: {
       <p>
         Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
         seconds later.
-        <GetExtension />
+        <GetExtension /> Or <a href="/app/sample/">walk through a sample league</a>.
       </p>
       {token !== "" && (
         <p>

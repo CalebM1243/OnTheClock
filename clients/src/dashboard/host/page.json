@@ -19,5 +19,6 @@
     "line": "Can we draft around the TV?"
   },
   "sharePicture": "share-host.png",
-  "description": "Host a fantasy football draft at home: type the picks in and show the draft board on your TV."
+  "description": "Host a fantasy football draft at home: type the picks in and show the draft board on your TV.",
+  "open": true
 }

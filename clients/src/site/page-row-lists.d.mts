@@ -19,8 +19,9 @@ export interface Described {
         readonly icon?: string;
         readonly added?: string;
     } | null;
+    readonly open?: boolean;
 }
-export type EverythingRow = readonly [string, string, string, string, string, string];
+export type EverythingRow = readonly [string, string, string, string, string, string, boolean];
 export function everythingRows(pages: readonly Described[]): EverythingRow[];
 export type MenuRow = readonly [string, string, string];
 export type FooterRow = readonly [string, string];

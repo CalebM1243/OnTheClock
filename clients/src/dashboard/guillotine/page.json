@@ -22,5 +22,6 @@
     "a11y": false
   },
   "sharePicture": "share-guillotine.png",
-  "description": "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout."
+  "description": "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
+  "open": true
 }

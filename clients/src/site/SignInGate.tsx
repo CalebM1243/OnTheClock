@@ -6,6 +6,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { accountWords } from "../dashboard/front/account-words";
+import { sampleAddress } from "../sample/pages";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
 import { GatePicture } from "./GatePicture";
@@ -194,6 +195,17 @@ function Offer(props: {
   );
 }
 
+/** A look at the sample league before signing in, on the tab that was asked for: the one
+ * in the address, or the one the person will be brought back to. */
+function SampleFirst(): JSX.Element {
+  const asked = window.location.hash.replace(/^#/, "").split("/")[0] || returnTab(window);
+  return (
+    <a class="ots-gate-sample" href={sampleAddress(asked)}>
+      See a sample league first
+    </a>
+  );
+}
+
 export function SignInPage(props: {
   readonly page: GatedPage;
   readonly wrongKey: boolean;
@@ -245,6 +257,8 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          {/* Not for someone whose sign-in just ran out: they know the app. */}
+          {props.page === "league" && !ended && <SampleFirst />}
           <GatePicture page={props.page} ended={ended} />
         </section>
       )}

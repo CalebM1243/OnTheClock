@@ -3,8 +3,10 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { TextStore } from "../dashboard/remembered";
+import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { ESPN_CHOICE_KEY, loadChoice, YAHOO_CHOICE_KEY } from "../league/choice";
+import { sampleAddress } from "../sample/pages";
+import { useProbeState } from "../site/account-probe";
 import { Icon } from "../site/Icon";
 import { usePins, type Pins } from "../site/pinned";
 import { PageHeader } from "../site/PageHeader";
@@ -24,6 +26,8 @@ interface Shared {
   readonly pins: Pins;
   readonly editing: boolean;
   readonly onPin: (href: string) => void;
+  /** Known to be signed out: the pages that need no account say so. */
+  readonly signedOut: boolean;
 }
 
 function Row({
@@ -31,7 +35,7 @@ function Row({
   moving,
   ...shared
 }: Shared & { readonly entry: Entry; readonly moving?: readonly string[] | undefined }) {
-  const { now, onOpen, pins, editing } = shared;
+  const { now, onOpen, pins, editing, signedOut } = shared;
   const pinned = pins.list.includes(entry.href);
   return (
     <li class={editing ? "ota-editing" : undefined}>
@@ -43,6 +47,7 @@ function Row({
           <span class="ota-name">
             {entry.label}
             {isNew(entry, now) && <span class="ota-new">New</span>}
+            {signedOut && entry.open && <span class="ota-new">No account needed</span>}
           </span>
           <span class="ota-line">{entry.line}</span>
         </span>
@@ -146,6 +151,21 @@ function connected(storage: TextStore): boolean {
   }
 }
 
+/** What the League pages need, and to someone signed out, where to look around first. */
+function LeagueNote({ signedOut }: { readonly signedOut: boolean }): JSX.Element {
+  return (
+    <p class="ota-note">
+      The League pages need your league connected.
+      {signedOut && (
+        <>
+          {" "}
+          <a href={sampleAddress(null)}>Look around on a sample league.</a>
+        </>
+      )}
+    </p>
+  );
+}
+
 function Groups({ linked, ...shared }: Shared & { readonly linked: boolean }): JSX.Element {
   return (
     <>
@@ -157,7 +177,7 @@ function Groups({ linked, ...shared }: Shared & { readonly linked: boolean }): J
               <h2>{group}</h2>
             </summary>
             {!linked && entries.some((e) => e.league) && (
-              <p class="ota-note">The League pages need your league connected.</p>
+              <LeagueNote signedOut={shared.signedOut} />
             )}
             <List entries={entries} {...shared} />
           </details>
@@ -190,8 +210,12 @@ export function EverythingApp(props: {
   const [editing, setEditing] = useState(false);
   const [full, setFull] = useState(false);
   const pins = usePins(props.storage);
+  const [keyed] = useState(() => loadRemembered(props.storage).token !== "");
+  const probe = useProbeState();
+  const signedOut = !keyed && probe?.google === true && !probe.signedIn;
   const shared = {
     now,
+    signedOut,
     onOpen: (href: string) => noteOpened(props.storage, href),
     pins,
     editing,

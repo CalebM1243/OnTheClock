@@ -11,5 +11,6 @@
   },
   "everything": null,
   "sharePicture": "share-grade.png",
-  "description": "Paste a finished Sleeper draft's link and see every team's grade."
+  "description": "Paste a finished Sleeper draft's link and see every team's grade.",
+  "open": true
 }

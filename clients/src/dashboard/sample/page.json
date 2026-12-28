@@ -17,5 +17,6 @@
     "a11y": false
   },
   "everything": null,
-  "description": "Walk through a made-up fantasy football league: lineup, waivers, standings and recap, with no account."
+  "description": "Walk through a made-up fantasy football league: lineup, waivers, standings and recap, with no account.",
+  "open": true
 }

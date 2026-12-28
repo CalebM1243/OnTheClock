@@ -23,6 +23,7 @@ export interface PageFacts {
         readonly added?: string;
     } | null;
     readonly description?: string;
+    readonly open?: boolean;
 }
 export const PAGES_ROOT: string;
 export const SECTIONS: readonly string[];

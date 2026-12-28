@@ -46,6 +46,8 @@ const OPTIONAL = {
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
     related: (v) => Array.isArray(v) && v.every((a) => /^\/app\/([a-z-]+\/)?$/.test(a)),
+    /** Opens without an account; tests/e2e/open-pages.e2e.mjs holds it true. */
+    open: flag,
     sharePicture: (v) => /^share-[a-z-]+\.png$/.test(v),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
