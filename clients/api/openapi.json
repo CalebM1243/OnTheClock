@@ -6704,6 +6704,12 @@
       },
       "title": "Teams",
       "type": "array"
+     },
+     "unmatched": {
+      "default": 0,
+      "title": "Unmatched",
+      "type": "integer",
+      "x-omitted": true
      }
     },
     "required": [
@@ -31307,6 +31313,80 @@
      }
     },
     "summary": "Keeper Plan",
+    "tags": [
+     "keepers"
+    ]
+   }
+  },
+  "/api/v1/keepers/espn/{league_id}/everyone": {
+   "get": {
+    "description": "The same for an ESPN keeper league, from what the extension sent: the rosters of its\nlast read and the costs from the last finished draft. Nothing is kept.",
+    "operationId": "espn_everyone_keeps_api_v1_keepers_espn__league_id__everyone_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "roundsEarlier",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 5,
+       "minimum": 0,
+       "title": "Roundsearlier",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "maxKeepers",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 6,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Maxkeepers"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EveryoneOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Everyone Keeps",
     "tags": [
      "keepers"
     ]
