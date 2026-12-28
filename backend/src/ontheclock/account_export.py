@@ -20,7 +20,7 @@ from fastapi import FastAPI
 
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api import board, followed, trades, waivers
+from ontheclock.api import board, followed, playoff_odds, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.usage.features import Feature, name_of
@@ -83,6 +83,14 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
     return [
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
+    ]
+
+
+def _champions(app: FastAPI, account_id: int, names: Names) -> Any:
+    leagues = playoff_odds.get_champion_store_of(app).everything(caller_key(account_id))
+    return [
+        {"league": number, "champions": [asdict(one) for one in champions]}
+        for number, champions in enumerate(leagues, start=1)
     ]
 
 
@@ -227,6 +235,7 @@ EXPORTS: Mapping[str, Export] = {
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
+    "espn-champions": _champions,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,

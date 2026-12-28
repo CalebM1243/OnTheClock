@@ -1,7 +1,7 @@
 /**
  * League history (issue #1410): every champion, everyone's all-time record, and the best and
- * worst of it, from the same games as Rivalries. ESPN doesn't say who won, so an ESPN
- * league has no champions.
+ * worst of it, from the same games as Rivalries. An ESPN league's champions are the ones
+ * written down since ESPN decided a final the extension read (issue #2338).
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -74,7 +74,7 @@ export function HistoryView(props: {
   readonly platform: Platform;
 }): JSX.Element {
   const { data, platform } = props;
-  if (seasonsIn(data) < 2) {
+  if (seasonsIn(data) < 2 && data.champions.length === 0) {
     return (
       <Empty heading="This page needs a second season.">
         It will list champions and everyone's all-time record once there are two.
@@ -103,27 +103,40 @@ function Champions(props: PartProps & { readonly platform: Platform }): JSX.Elem
       <h2 id="otlh-champions" data-page-heading>
         Champions
       </h2>
-      {platform === "espn" ? (
-        <p class="otl-note">ESPN doesn't say who won each season, so champions aren't listed.</p>
-      ) : data.champions.length === 0 ? (
-        <p class="otl-note">No season of this league has finished yet.</p>
+      {data.champions.length === 0 ? (
+        <p class="otl-note">{noChampions(platform)}</p>
       ) : (
-        <ol class="otl-teams">
-          {data.champions.map((champion) => (
-            <li key={champion.season}>
-              <ChampionRow champion={champion} names={names} />
-            </li>
-          ))}
-        </ol>
+        <>
+          <ol class="otl-teams">
+            {data.champions.map((champion) => (
+              <li key={champion.season}>
+                <ChampionRow champion={champion} data={data} names={names} />
+              </li>
+            ))}
+          </ol>
+          {platform === "espn" && <p class="otl-note">{knownSince(data.champions)}</p>}
+        </>
       )}
     </section>
   );
 }
 
-function ChampionRow(props: {
-  readonly champion: ChampionOut;
-  readonly names: TeamNames;
-}): JSX.Element {
+const noChampions = (platform: Platform): string =>
+  platform === "espn"
+    ? "No champion yet. One is listed once ESPN has decided a final and you open your league there."
+    : "No season of this league has finished yet.";
+
+const knownSince = (champions: readonly ChampionOut[]): string =>
+  `Known since ${Math.min(...champions.map((c) => c.season))}. Earlier winners aren't listed.`;
+
+/** The team's name that season, marked as yours when it still goes by it. */
+function championName(champion: ChampionOut, team: number, props: PartProps): string {
+  const { name } = champion;
+  const unchanged = !name || name === props.data.teamNames?.[String(team)];
+  return unchanged ? teamLabel(props.names, team) : name;
+}
+
+function ChampionRow(props: PartProps & { readonly champion: ChampionOut }): JSX.Element {
   const { season, team, former } = props.champion;
   const year = <span class="otlh-year">{season}</span>;
   if (team === null || team === undefined) {
@@ -135,7 +148,7 @@ function ChampionRow(props: {
   }
   return (
     <>
-      {year} <TeamRow team={team} name={teamLabel(props.names, team)} />
+      {year} <TeamRow team={team} name={championName(props.champion, team, props)} />
     </>
   );
 }

@@ -31,6 +31,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "It is deleted after 400 days and with your account",
     ),
     "claude-connector": ("the server keeps a list of the apps connected to the account",),
+    "espn-champions": ("Who won an ESPN league's title",),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
     "espn-lineups": ("lineup tab also keeps each team's starters and who plays whom this week",),
     "followed-players": ("Players you follow in a league",),

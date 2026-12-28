@@ -166,6 +166,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.playoffodds.champions import CHAMPIONS_FILE, ChampionStore
 from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
@@ -687,6 +688,17 @@ def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> Fo
     ) or FollowStore(None, key=key)
 
 
+def _open_champions(app: FastAPI, beside: Path | None, key: DataKey | None) -> ChampionStore:
+    """Who won each ESPN league's title: a file beside the accounts file, as the followed
+    players are kept (else memory only)."""
+    if beside is None:
+        return ChampionStore(None, key=key)
+    path = beside.with_name(CHAMPIONS_FILE)
+    return opened_or_replaced(
+        lambda: ChampionStore(path, key=key), path, "champions", app.state.data_health
+    ) or ChampionStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -721,11 +733,14 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         None if beside is None else beside.with_name(VALUES_FILE)
     )
     followed_store = app.state.followed = _open_followed(app, beside, key)
+    champion_store = app.state.champions = _open_champions(app, beside, key)
     try:
         yield
     finally:
         app.state.followed = None
         followed_store.close()
+        app.state.champions = None
+        champion_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1527,6 +1542,27 @@ def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_champions(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Who won each ESPN league's title (playoffodds/champions.py)."""
+
+    def champions_count(account_id: int) -> int:
+        return playoff_odds.get_champion_store_of(app).count(caller_key(account_id))
+
+    def champions_forget(account_id: int) -> int:
+        gone = playoff_odds.get_champion_store_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "espn-champions",
+        "Who won your ESPN leagues' titles",
+        count=champions_count,
+        forget=champions_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
@@ -1619,6 +1655,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_players_marked(app, holders)
+    _register_champions(app, holders)
     usage.add_holder(app, holders)
     _register_trade_offers(app, holders)
     holders.register(

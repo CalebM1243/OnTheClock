@@ -1999,6 +1999,18 @@
       "title": "Former",
       "type": "boolean"
      },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name",
+      "x-omitted": true
+     },
      "season": {
       "title": "Season",
       "type": "integer"

@@ -188,7 +188,7 @@ under `/data` needs an entry there.
 | `espn_leagues.sqlite3` | leagueCopies | 20 | the owner is told | a person's |
 | `imports.sqlite3` | sharedDrafts | 20 | the owner is told | a person's |
 | `notes.sqlite3` | notes | 10 | the owner is told | a person's |
-| `followed.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
+| `followed.sqlite3`, `champions.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, champions, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
 | `problems.sqlite3`, `usage.sqlite3` | problems, usage | 10 each | the owner is told | a person's |
 | `espn-numbers/` | espnNumbers | 20 | its oldest copies go | only copy |
 | `captures/` | captures | 300 | saving stops | only copy |

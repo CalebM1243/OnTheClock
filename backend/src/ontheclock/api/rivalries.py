@@ -32,11 +32,14 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.look_back import ANY_SEASON, history_is_current
 from ontheclock.api.my_team import MyUser, sleeper_my_team
+from ontheclock.api.playoff_odds import get_champion_store_of
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.transactions import OMITTED_WHEN_OFF
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.playoffodds.champions import Titled
 from ontheclock.rivalry.compute import Game, Pair
 from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
 from ontheclock.rivalry.history import Champion, History, Record, Run, history
@@ -158,15 +161,24 @@ class ChampionOut(DomainModel):
     """This season's number of the winner; ``None``: not known, or ``former``."""
     former: bool = False
     """A manager who has left the league (never named)."""
+    name: str | None = Field(
+        default=None, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """ESPN only: the team's name that season."""
 
     @classmethod
     def of(cls, champion: Champion) -> ChampionOut:
         return cls(season=champion.season, team=champion.team, former=champion.former)
 
+    @classmethod
+    def named(cls, champion: Titled) -> ChampionOut:
+        """An ESPN champion, with the name the team had that season."""
+        return cls(season=champion.season, team=champion.team, name=champion.name or None)
+
 
 class HistoryOut(DomainModel):
     champions: list[ChampionOut]
-    """Finished seasons, newest first. Always empty for ESPN, which doesn't say."""
+    """Finished seasons, newest first. For ESPN, only the seasons written down here."""
     records: list[RecordOut]
     best: RecordOut | None = None
     worst: RecordOut | None = None
@@ -354,7 +366,9 @@ def espn_history_kept(
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> HistoryOut:
     value = _named(request, league_id, _espn_kept(request, league_id, store).value)
-    return HistoryOut.of(value, value.my_team)
+    out = HistoryOut.of(value, value.my_team)
+    kept = get_champion_store_of(request.app).of_league(_caller_key(request), league_id)
+    return out.model_copy(update={"champions": [ChampionOut.named(one) for one in kept]})
 
 
 def _espn_kept(request: Request, league_id: str, store: RivalryStore) -> KeptRivalries:

@@ -52,7 +52,11 @@ everyone's all-time record, and the best season, the worst one and the longest r
   answer, so it asks Sleeper and ESPN for nothing more. No Yahoo route.
 * Champions come from Sleeper's `metadata.latest_league_winner_roster_id` of each
   finished season and follow the manager, not the roster number. One who has left shows
-  as "a former manager". ESPN doesn't say who won, so ESPN leagues list none.
+  as "a former manager".
+* ESPN keeps no such word, so for an ESPN league the winner of the final is written down
+  (team number and that season's name) when a league history with a decided final is
+  uploaded (`playoffodds/champions.py`, issue #2338). The list starts with the first season
+  read that way.
 * Records count regular seasons, at most 6, of managers still in the league. A season
   counts for best and worst only with at least half the games of the fullest one.
 * With one season the page says it needs a second, and More leaves it out once it knows.
