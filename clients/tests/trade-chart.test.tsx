@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
 import { tradeChartCard } from "../src/share/trade-chart-card";
-import { DEFAULT_SETUP } from "../src/site/league-setup";
+import { DEFAULT_SETUP, SETUP_KEY } from "../src/site/league-setup";
 import { chartPath, changeWords, signed, weeksWords } from "../src/tradechart/load";
 import { TradeChartApp } from "../src/tradechart/TradeChartApp";
 import { CARRY_KEY, takeTrade } from "../src/tradecheck/carry";
@@ -47,32 +47,39 @@ function store(): TextStore & { kept: Map<string, string> } {
   };
 }
 
-function server(chart: { status: number; body: unknown }) {
+interface Said {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+function server(chart: Said, owners: Said = { status: 404, body: {} }) {
   return vi.fn((url: string, _init: { body?: string }) => {
-    const found = url.includes("/trade-chart")
-      ? chart
-      : url.includes("/trade-check")
-        ? {
-            status: 200,
-            body: {
-              week: 9,
-              weeksCounted: 6,
-              change: -6,
-              withTeam: false,
-              give: [],
-              get: [],
-              dropped: [],
-              projectionsAt: null,
-              notes: [],
-            },
-          }
-        : { status: 404, body: {} };
+    const found = url.includes("/owners")
+      ? owners
+      : url.includes("/trade-chart")
+        ? chart
+        : url.includes("/trade-check")
+          ? {
+              status: 200,
+              body: {
+                week: 9,
+                weeksCounted: 6,
+                change: -6,
+                withTeam: false,
+                give: [],
+                get: [],
+                dropped: [],
+                projectionsAt: null,
+                notes: [],
+              },
+            }
+          : { status: 404, body: {} };
     return Promise.resolve({ status: found.status, json: () => Promise.resolve(found.body) });
   });
 }
 
-function open(chart: unknown = CHART, status = 200, storage = store()) {
-  const fetch = server({ status, body: chart });
+function open(chart: unknown = CHART, status = 200, storage = store(), owners?: Said) {
+  const fetch = server({ status, body: chart }, owners);
   render(<TradeChartApp serverUrl="https://h.test" storage={storage} fetch={fetch} />);
   return { fetch, storage };
 }
@@ -105,6 +112,41 @@ describe("the trade chart page", () => {
     expect(screen.getByText("Yours")).toBeTruthy();
     expect(screen.getByText(/Values are for the 6 weeks left/)).toBeTruthy();
     expect(screen.queryByText("Most leagues don't trade any more.")).toBeNull();
+  });
+
+  it("marks your own players in an ESPN league, whatever Sleeper league was chosen", async () => {
+    const storage = store();
+    const setup = { ...DEFAULT_SETUP, source: { kind: "espn", id: "24681357" } };
+    storage.setItem(SETUP_KEY, JSON.stringify(setup));
+    storage.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: "900000000000000001", username: "me" }),
+    );
+    const chart = { ...CHART, players: CHART.players.map((p) => ({ ...p, mine: false })) };
+    const owners = {
+      known: true,
+      readAt: null,
+      players: { "1": { status: "yours", team: null }, "3": { status: "taken", team: "Gravy" } },
+    };
+    const { fetch } = open(chart, 200, storage, { status: 200, body: owners });
+    const mine = await screen.findByText("Yours");
+    expect(mine.closest("li")?.textContent).toContain("Top Back");
+    expect(screen.getAllByText("Yours")).toHaveLength(1);
+    const asked = fetch.mock.calls.map((call) => call[0]);
+    expect(asked.find((url) => url.includes("/trade-chart"))).not.toContain("leagueId");
+    expect(asked.some((url) => url.includes("/espn/leagues/24681357/owners?ids="))).toBe(true);
+  });
+
+  it("marks nobody when the ESPN league can't be read", async () => {
+    const storage = store();
+    const setup = { ...DEFAULT_SETUP, source: { kind: "espn", id: "13572468" } };
+    storage.setItem(SETUP_KEY, JSON.stringify(setup));
+    const chart = { ...CHART, players: CHART.players.map((p) => ({ ...p, mine: false })) };
+    const { fetch } = open(chart, 200, storage);
+    expect(await screen.findByText("Top Back")).toBeTruthy();
+    await waitFor(() => expect(fetch.mock.calls.some((c) => c[0].includes("/owners"))).toBe(true));
+    expect(screen.queryByText("Yours")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("adds up both sides and warns when one has more players", async () => {
