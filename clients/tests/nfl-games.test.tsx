@@ -6,6 +6,7 @@ import type { LineupPlayerOut, MatchupOut, NflGameOut, NflGamesOut } from "../sr
 import { inGame, NOBODY, sidesOf } from "../src/league/nfl-mine";
 import { askAgainIn, grouped, kickoffHeading, stateWords } from "../src/league/nfl-words";
 import { nflTab, NflWeek } from "../src/league/NflGames";
+import { PlayerOpener } from "../src/player/Tap";
 import type { TabProps } from "../src/league/types";
 
 afterEach(cleanup);
@@ -125,6 +126,23 @@ describe("the page", () => {
     expect(card.textContent).toContain("On your bench: B. Waits");
     const yours = within(card).getByRole("list", { name: "Yours, starting in this game" });
     expect(yours.textContent).toContain("A. Field");
+  });
+
+  it("opens a benched player from the name, like every player's name", () => {
+    render(
+      <PlayerOpener
+        platform="sleeper"
+        fetch={() => new Promise<never>(() => undefined)}
+        storage={store()}
+        serverUrl="https://x.test"
+      >
+        <NflWeek games={week([game()])} sides={sidesOf(both, null)} />
+      </PlayerOpener>,
+    );
+    const bench = document.querySelector<HTMLElement>(".otl-nfl-bench")!;
+    expect(bench.textContent).toBe("On your bench: B. Waits");
+    const name = within(bench).getByRole("button", { name: "B. Waits" });
+    expect(name.dataset.player).toBe("3");
   });
 
   it("says when there are no scores, and when there are no games", async () => {

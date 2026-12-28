@@ -401,6 +401,41 @@ LOW_DISK_MB = 200
 """Free space under which the server alerts: the stores stop saving at 100 MB."""
 
 
+def _sizes(body: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """``diskUse``: ``(MB held, its limit)`` by store."""
+    use = body.get("diskUse")
+    stores = use.get("stores") if isinstance(use, dict) else None
+    if not isinstance(stores, dict):
+        return {}
+    found: dict[str, tuple[float, float]] = {}
+    for name, entry in stores.items():
+        used = entry.get("usedMb") if isinstance(entry, dict) else None
+        limit = entry.get("limitMb") if isinstance(entry, dict) else None
+        if isinstance(used, (int, float)) and isinstance(limit, (int, float)):
+            found[str(name)] = (used, limit)
+    return found
+
+
+def _largest(sizes: dict[str, tuple[float, float]]) -> str:
+    top = sorted(sizes.items(), key=lambda x: -x[1][0])[:3]
+    said = ", ".join(f"{name} {used:.0f} MB" for name, (used, _) in top)
+    return f" Largest: {said}." if said else ""
+
+
+def _over_limit(body: dict[str, Any]) -> list[str]:
+    """A store a good deal over its limit: by 30%, as most trim by file length and the
+    count is of disk blocks."""
+    return [
+        trouble(
+            f"Store {name} is over its limit",
+            f"It holds {used:.0f} MB, and {limit:.0f} MB was expected at most.",
+            "See docs/CAPACITY.md, 'What is on the volume'.",
+        )
+        for name, (used, limit) in _sizes(body).items()
+        if limit > 0 and used > limit * 1.3
+    ]
+
+
 def _store_alerts(body: dict[str, Any]) -> list[str]:
     """A store holding 80% or more of its total (docs/CAPACITY.md)."""
     found: list[str] = []
@@ -409,10 +444,12 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
         found.append(
             trouble(
                 "Disk nearly full",
-                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB).",
+                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB)."
+                + _largest(_sizes(body)),
                 "Make the volume bigger in Railway (docs/CAPACITY.md, 'Saved ESPN data').",
             )
         )
+    found += _over_limit(body)
     use = body.get("storeUse")
     if not isinstance(use, dict):
         return found

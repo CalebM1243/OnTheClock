@@ -224,3 +224,11 @@ export function hurtTargetsText(hurt: HurtTargets): string {
   const names = hurt.out.map((p) => `${p.name}${p.injury ? ` (${p.injury})` : ""}`).join(", ");
   return `${n} of your ${hurt.targets} target${hurt.targets === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} out: ${names}.`;
 }
+
+/** His place by value among those who play his position. */
+export function positionRank(player: BoardPlayer, players: readonly BoardPlayer[]): number {
+  const ahead = players.filter(
+    (p) => p.position === player.position && p.valueRank < player.valueRank,
+  );
+  return ahead.length + 1;
+}

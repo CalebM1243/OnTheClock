@@ -198,6 +198,7 @@ describe("the end of a draft", () => {
   const finished = (props: Partial<Parameters<typeof Finished>[0]> = {}) => (
     <Finished
       api={client(() => ({ status: 201 })).api}
+      draftId="practice-1"
       teams={12}
       auction={null}
       mine={[]}

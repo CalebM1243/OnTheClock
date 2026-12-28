@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from pydantic import Field
 from pydantic.config import JsonDict
 
@@ -70,7 +70,7 @@ from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.rain import PLACES, rained
-from ontheclock.lineups.side_by_side import Side, side_by_side
+from ontheclock.lineups.side_by_side import Side, of_team, side_by_side
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.lineups.subs import auto_subs
 from ontheclock.waivers.matchup import GameLines, WeekLines
@@ -901,6 +901,18 @@ async def _missed(request: Request, out: LineupOut) -> LineupOut:
     return out if at is None else out.model_copy(update={"missed_alert_at": at})
 
 
+OtherTeam = Annotated[str | None, Query(pattern=r"^[0-9]{1,4}$")]
+"""Another team of the league, by its number: the answer is that team's game."""
+NO_SUCH_TEAM = "That team isn't in this league."
+
+
+def _game_of(week: LineupWeek, team: str | None) -> LineupWeek:
+    found = week if team is None else of_team(week, team)
+    if found is None:
+        raise HTTPException(status_code=404, detail=NO_SUCH_TEAM)
+    return found
+
+
 async def _matchup(
     request: Request, week: LineupWeek, listed: Mapping[str, SleeperPlayer]
 ) -> MatchupOut:
@@ -988,8 +1000,9 @@ async def sleeper_matchup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
+    team: OtherTeam = None,
 ) -> MatchupOut:
-    week = await _sleeper_week(request, league_id, user, service)
+    week = _game_of(await _sleeper_week(request, league_id, user, service), team)
     out = await _matchup(request, week, listed_players(request.app))
     return await lined(request, out, week.season, week.week)
 
@@ -1028,8 +1041,8 @@ async def espn_lineup(
     response_model=MatchupOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
-async def espn_matchup(request: Request, league_id: EspnId) -> MatchupOut:
-    week = await _espn_week(request, league_id)
+async def espn_matchup(request: Request, league_id: EspnId, team: OtherTeam = None) -> MatchupOut:
+    week = _game_of(await _espn_week(request, league_id), team)
     week, count = await counted(
         request, week, _caller_key(request), league_id, get_game_lines(request)
     )
