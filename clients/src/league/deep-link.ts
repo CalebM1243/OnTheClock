@@ -23,6 +23,7 @@ import { MORE } from "./more-meta";
 const MORE_LINKED = [
   "players",
   "standings",
+  "weeks",
   "odds",
   "power",
   "rules",
