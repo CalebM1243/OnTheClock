@@ -4,10 +4,6 @@ import { ordinal } from "../core/ordinal";
 
 export const NO_NAME =
   "Choose one of your Sleeper leagues on the League page, and your career shows here.";
-/** Said to someone whose chosen league is on ESPN and who has given no Sleeper name. */
-export const ESPN_ONLY =
-  "Your career is made from Sleeper leagues only, so your ESPN league isn't in it. Its " +
-  "past seasons are under League history, on the League page.";
 export const NOTE = "Sleeper leagues only. A team you took over part way counts its whole record.";
 
 const many = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`;
