@@ -16,7 +16,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, Message, Setting, opened_push_store
+from ontheclock.alerts_push.store import (
+    MAX_DEVICES,
+    PUSH_FILE,
+    Kind,
+    Message,
+    Setting,
+    opened_push_store,
+)
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
 from ontheclock.damaged import DataHealth
@@ -394,6 +401,24 @@ def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> N
             store.signing_key()
         assert store.count(1) == 1
         assert store.delete_account(1) == 1
+
+
+def test_a_dropped_phones_note_goes_with_the_account_and_stays_through_the_switches(
+    tmp_path: Path,
+) -> None:
+    with opened_push_store(tmp_path / PUSH_FILE, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        for account in (1, 2):
+            store.add(account, Subscription.checked(_endpoint(f"a{account}"), UA_PUBLIC, AUTH))
+            store.drop_gone(account, _endpoint(f"a{account}"))
+        kinds: tuple[Kind, ...] = ("kickoff", "waivers", "recap", "status", "scores")
+        for kind in kinds:
+            for on in (True, False):
+                store.set_kind(1, kind, on)
+        assert store.dropped_at(1) is not None
+        store.delete_account(1)
+        assert store.dropped_at(1) is None
+        assert store.dropped_at(2) is not None
 
 
 def test_a_file_that_is_no_database_is_moved_aside(tmp_path: Path) -> None:

@@ -706,7 +706,6 @@ class PushStore:
                 db.execute("DELETE FROM statuses WHERE account = ?", (account,))
             if kind == "scores" and not on:
                 db.execute("DELETE FROM scores WHERE account = ?", (account,))
-            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
 
     def score_memory(self, account: int) -> object:
         """What the touchdown check has told the account, or ``None``."""
@@ -1312,6 +1311,7 @@ class PushStore:
             db.execute("DELETE FROM statuses WHERE account = ?", (account,))
             db.execute("DELETE FROM finals WHERE account = ?", (account,))
             db.execute("DELETE FROM scores WHERE account = ?", (account,))
+            db.execute("DELETE FROM dropped_phones WHERE account = ?", (account,))
             gone += db.execute("DELETE FROM messages WHERE account = ?", (account,)).rowcount
         self._erase()
         return gone
