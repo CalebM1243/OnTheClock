@@ -18,10 +18,18 @@ afterEach(() => {
 
 const PAGES = [
   ...ALL_PAGES.filter((p) => p.page !== "guide" && p.page !== "league").map((p) =>
-    p.page === "panel" ? "dashboard" : p.page,
+    p.page === "panel" ? "dashboard" : p.page === "draft-order" ? "order" : p.page,
   ),
   "guillotine",
   "handcuffs",
+  // Pages kept out of the menu's list.
+  "outlook",
+  "roles",
+  "tradecheck",
+  "start",
+  "sunday",
+  "host",
+  "hindsight",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),
   "league/leagues",
   ...Object.values(MORE).map((page) => `league/${page.id}`),

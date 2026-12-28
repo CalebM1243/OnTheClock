@@ -35,7 +35,7 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(23);
+    expect(league.length).toBe(24);
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
@@ -97,7 +97,7 @@ describe("finding a place", () => {
   });
 
   it("finds the newer pages and parts of pages", () => {
-    expect(names("bye")).toEqual(["Weeks ahead"]);
+    expect(names("bye")).toEqual(["Weeks ahead", "NFL teams", "NFL schedule"]);
     expect(names("your players")[0]).toBe("Your players");
     expect(names("bracket")).toEqual(["Playoff odds"]);
     expect(names("movers")).toEqual(["Dynasty movers"]);
@@ -182,7 +182,7 @@ describe("the search box", () => {
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
     const rows = view.getAllByRole("option");
-    expect(rows.length).toBeLessThan(7);
+    expect(rows.length).toBeLessThan(8);
     expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 

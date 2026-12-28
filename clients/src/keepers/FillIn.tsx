@@ -45,6 +45,8 @@ type Said =
     };
 
 export interface LeagueReader {
+  /** The "rounds earlier" rule of the last read asked for. */
+  readonly earlier: number;
   readonly said: (place: Place) => Said | null;
   readonly read: (
     place: Place,
@@ -82,6 +84,7 @@ export function useLeagueReader(props: ReaderProps): LeagueReader {
   const now = useRef(props);
   now.current = props;
   const busy = useRef(false);
+  const [rule, setRule] = useState(0);
   const lastRead = useRef<readonly Candidate[] | null>(null);
   const waiting = useRef<(() => void) | null>(null);
   // The keeper rules as they were before a league's own replaced them.
@@ -100,6 +103,7 @@ export function useLeagueReader(props: ReaderProps): LeagueReader {
     if (busy.current) return;
     busy.current = true;
     waiting.current = null;
+    setRule(earlier);
     setTold({ place, said: { kind: "busy" } });
     const { fetch, serverUrl, token } = now.current;
     const mineAsked = ++asked.current;
@@ -149,6 +153,7 @@ export function useLeagueReader(props: ReaderProps): LeagueReader {
   };
 
   return {
+    earlier: rule,
     leave,
     said: (place) => (told?.place === place ? told.said : null),
     read,

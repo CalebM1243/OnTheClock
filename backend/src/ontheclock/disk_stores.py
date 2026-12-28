@@ -66,6 +66,7 @@ STORES: tuple[Store, ...] = (
     _db("sharedDrafts", "imports.sqlite3", 20),
     _db("notes", "notes.sqlite3", 10),
     _db("followed", "followed.sqlite3", 5),
+    _db("adviceRecord", "advice_record.sqlite3", 20),
     _db("tradeOffers", "trade_offers.sqlite3", 5),
     _db("connector", "connector.sqlite3", 5),
     _db("yahoo", "yahoo.sqlite3", 5),
@@ -87,6 +88,8 @@ STORES: tuple[Store, ...] = (
     Store("rewind", ("rewind/*",), 60, TOLD, "only copy"),
     _db("adpHistory", "adp_history.json", 10, "only copy"),
     _db("dynastyValues", "dynasty_values.json", 10, "only copy"),
+    _db("clubChanges", "club_changes.json", 10, "only copy"),
+    _db("earlyPicks", "early_picks.json", 10, "only copy"),
     Store(
         "secrets",
         ("profile_exclusions*", "profile_salt*", "import_salt*"),

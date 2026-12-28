@@ -96,6 +96,11 @@ const HELP_OF: Partial<Record<SitePage, string>> = {
   rewind: "rewind",
   dynasty: "dynasty",
   account: "account",
+  rookies: "rookies",
+  "draft-order": "order",
+  teams: "teams",
+  scoring: "scoring",
+  schedule: "schedule",
 };
 
 function helpOf(page: SitePage | null, given?: string): string | undefined {
