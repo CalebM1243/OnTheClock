@@ -25,10 +25,14 @@ from ontheclock.domain.events import (
     PicksInvalidated,
     StatusChanged,
 )
-from ontheclock.domain.models import DraftContext, DraftPick
+from ontheclock.domain.models import DraftContext, DraftPick, PlayerRef
 
 
 class PracticeSource:
+    players: tuple[PlayerRef, ...] = ()
+    """The names behind the ids of a kept player who costs no pick (the hub's board knows
+    him by id alone)."""
+
     def __init__(self, context: DraftContext) -> None:
         self.context = context
         self._log: list[DraftEvent] = [ContextLoaded(context=context)]

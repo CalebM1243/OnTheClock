@@ -117,6 +117,7 @@ from ontheclock.waivers.stand_in import (
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
 from ontheclock.waivers.team_advice import ClaimNews, TeamAdvice
+from ontheclock.waivers.use_totals import StatRow
 from ontheclock.waivers.wednesday import WednesdayStore
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
@@ -891,6 +892,7 @@ class WaiverService:
             advice = keeping(advice)
         return replace(
             advice,
+            claim_place=_claim_place(read.league, read.team),
             news_window=None if read.window is None else read.window.value,
             refresh_seconds=read.fresh,
             weekly_source=read.source,
@@ -1224,10 +1226,25 @@ class WaiverService:
         season_rows = await self._rows(season, 0)
         return await self._played(season, week, season_rows, scoring)
 
+    async def played_rows(
+        self, season: str, week: int
+    ) -> tuple[list[list[SleeperStatRow]], int] | None:
+        """The rows of weeks 1 to ``week - 1`` and a number that grows when any of them
+        is read again; ``None`` when the server keeps no weekly stats."""
+        if self._weekly is None:
+            return None
+        rows = await asyncio.wait_for(self._weekly.played(season, week), WEEKLY_READ_SECONDS)
+        return rows, self._weekly.generation
+
     def week_stats(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
         """One player's stats in each week before ``week``, as :meth:`season_stats` just
         read them; nothing when they are not held."""
         return {} if self._weekly is None else self._weekly.stats_of(season, week, player_id)
+
+    def held_rows(self, season: str, week: int) -> Sequence[Sequence[StatRow]]:
+        """Everyone's rows of each week before ``week``, as :meth:`season_stats` just
+        read them; nothing when they are not held."""
+        return () if self._weekly is None else self._weekly.held_of(season, week)
 
     async def _played(
         self, season: str, week: int, season_rows: _Kept, scoring: ScoringSettings
@@ -1498,10 +1515,23 @@ class WaiverService:
         pool = advice.stream_pool
         named = [m.add for m in advice.moves] + ([] if pool is None else list(pool.free))
         teams = {p.player_id: p.team for p in named if advice.addable.get(p.player_id) == Add.CLAIM}
-        if not teams or advice.season is None:
+        if advice.season is None:
             return {}
-        numbers = range(max(1, advice.week - 1), advice.week + 1)
-        games = [await lines.week(advice.season, n) for n in numbers]
+        return await self.claim_runs_of(league_id, teams, advice.season, advice.week, lines)
+
+    async def claim_runs_of(
+        self,
+        league_id: str,
+        teams: Mapping[str, str | None],
+        season: int,
+        week: int,
+        lines: GameLines,
+    ) -> dict[str, datetime]:
+        """The same for ``teams`` (player id -> NFL team) of players who must be claimed."""
+        if not teams:
+            return {}
+        numbers = range(max(1, week - 1), week + 1)
+        games = [await lines.week(season, n) for n in numbers]
         try:
             league = await self._last_read(league_id)
             moves = [await self._transactions(league_id, n) for n in numbers]
@@ -1648,6 +1678,17 @@ class WaiverService:
         except (OverflowError, OSError, ValueError):
             return None
 
+    async def directory(self, season: str, week: int | None) -> dict[str, LivePlayer]:
+        """Every player the season's projections list, with week ``week``'s club and injury
+        where that week lists him. For pages with no league: scored in full PPR."""
+        table = league_scoring(1.0)
+        whole = await self._rows(season, 0)
+        players = live_players(whole.rows, None, whole.rows, table)
+        if week is not None:
+            this = await self._rows(season, week)
+            players.update(live_players(this.rows, None, whole.rows, table))
+        return players
+
     async def added_today(self, player_id: str) -> int | None:
         """How many times a player was added across Sleeper in the last day, when he is
         among the most added (the list the Waivers page already keeps); else ``None``."""
@@ -1771,6 +1812,14 @@ def last_regular_week(settings: Mapping[str, float]) -> int | None:
     if start is None or start != int(start) or not 2 <= start <= MAX_WEEK + 1:
         return None
     return int(start) - 1
+
+
+def _claim_place(league: Mapping[str, Any], team: Mapping[str, Any]) -> int | None:
+    """Your place in the claim order where claims go by order, not by bids."""
+    if obj(league.get("settings")).get("waiver_type") not in (0, 1):
+        return None
+    place = obj(team.get("settings")).get("waiver_position")
+    return place if isinstance(place, int) and place > 0 else None
 
 
 def _budget_total(settings: Mapping[str, float]) -> int | None:

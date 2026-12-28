@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { BoardFetch } from "../src/board/load";
 import type { SeasonValueOut, SeasonValuesOut } from "../src/core/api.gen";
-import { loadSeasonValues } from "../src/seasonvalues/load";
-import { figure, listed, roundsOf, rowWords } from "../src/seasonvalues/model";
-import { FIRST, SeasonValuesApp } from "../src/seasonvalues/SeasonValuesApp";
+import { loadSeasonValues } from "../src/season-values/load";
+import { figure, listed, roundsOf, rowWords } from "../src/season-values/model";
+import { FIRST, SeasonValuesApp } from "../src/season-values/SeasonValuesApp";
 import { seasonValuesCard, under } from "../src/share/season-values-card";
 
 afterEach(cleanup);

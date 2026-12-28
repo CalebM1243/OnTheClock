@@ -135,12 +135,9 @@ function oneClaim(claim: { player: ReturnType<typeof man>; dropped: ReturnType<t
 
 /** Where a League file may draw a picture that opens nobody, and why. */
 const BARE_PICTURES: Readonly<Record<string, string>> = {
-  "AllLeagues.tsx": "the whole card is a link to that league, whose page then opens him",
+  "AllLeagues.tsx": "a Yahoo card: there is no player view to ask for",
   "CompareAny.tsx": "the tile picks him; a Tap is laid over the picture",
   "TradePicker.tsx": "the whole tile picks him for the trade; once chosen, his row opens him",
-  "WeeksAhead.tsx": "the byes stand in the summary that opens the week: no button inside one",
-  "YourPlayers.tsx":
-    "the row is a summary, and its player may be of another league and site than the view reads",
 };
 
 it("no League page draws a player's picture that doesn't open him", () => {

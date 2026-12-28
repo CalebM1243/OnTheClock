@@ -214,8 +214,11 @@ class Remaining:
                 low, chances = -(low + len(chances) - 1), chances[::-1]
             first += low
             margin_curve = fftconvolve(margin_curve, chances)
-        edges = (first + np.arange(len(margin_curve)) + 0.5) * STEP
-        below = np.interp(-ahead, edges, np.cumsum(margin_curve), left=0.0, right=1.0)
+        # From the lower edge of the first step, where nothing is below, so that a level
+        # game reads the same from both sides.
+        edges = (first + np.arange(len(margin_curve) + 1) - 0.5) * STEP
+        steps = np.concatenate(([0.0], np.cumsum(margin_curve)))
+        below = np.interp(-ahead, edges, steps, left=0.0, right=1.0)
         return float(min(1.0, max(0.0, 1.0 - below)))
 
 

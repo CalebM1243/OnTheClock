@@ -1,7 +1,7 @@
 /** The picture of the top five steals, busts or undrafted players (issue #2183). */
 import type { SeasonValueOut, SeasonValuesOut } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
-import { figure, type Shown } from "../seasonvalues/model";
+import { figure, type Shown } from "../season-values/model";
 import {
   background,
   box,

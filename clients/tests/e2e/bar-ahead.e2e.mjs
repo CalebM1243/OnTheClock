@@ -70,6 +70,9 @@ async function visitor(browser, known) {
     const context = await contextWithStore(browser, PHONE);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
+    // The check below finds the last file in the browser's list of requests, which WebKit
+    // stops filling at 150; the bar's pages are now more files than that.
+    await page.addInitScript(() => globalThis.performance.setResourceTimingBufferSize(2000));
     if (known)
         await page.addInitScript(() => {
             if (globalThis.localStorage.getItem("ontheclock.dashboard.v1") === null)
@@ -159,9 +162,12 @@ async function aStranger(browser, base, asked) {
     const { context, page } = await visitor(browser, false);
     try {
         asked.length = 0;
+        await page.clock.install();
         await page.goto(`${base}/app/`);
         await page.waitForLoadState("load");
-        await page.waitForTimeout(4000);
+        // Every timer due in 4 seconds runs, then what they asked for has time to leave.
+        await page.clock.runFor(4000);
+        await page.waitForTimeout(500);
         check(count(asked, "/app/next.json") === 0, "a stranger's browser fetches nothing ahead");
         check(
             BAR.slice(1).every((path) => count(asked, path) === 0),
