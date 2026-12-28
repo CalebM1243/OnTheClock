@@ -1,10 +1,10 @@
 {
-  ". +boot-app": 50,
-  "guide+later": 40,
-  "keepers+later": 40,
-  "league+later": 1100,
-  "privacy+later": 40,
-  "rewind+later": 30,
-  "scouting+later": 40,
-  "terms+later": 40
+  "account+later": 310,
+  "grade": 20,
+  "guide": 40,
+  "injuries+later": 270,
+  "practice+later": 260,
+  "sample+later": 1400,
+  "streamers+later": 270,
+  "teams+later": 270
 }
