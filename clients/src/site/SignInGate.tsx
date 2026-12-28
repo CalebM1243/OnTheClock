@@ -106,6 +106,7 @@ const WORDS = {
     "Sign in to see the practice report",
     "Who practiced on which day.",
   ],
+  sunday: ["Your Sunday", "Sign in to see your Sunday", "Which game to turn on."],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
     "How long out",
@@ -143,6 +144,11 @@ const WORDS = {
     "Sign in to see who is trending",
     "Whom everybody is adding and dropping, and whether he is free in your leagues.",
   ],
+  record: [
+    "Lineup record",
+    "Sign in to see your lineup record",
+    "Every swap we advised, and how it came out.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",
@@ -153,8 +159,10 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, best seasons, touchdown, club change and picks pages, so none for them. */
-type Unlisted = "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks";
+ * and the weather, injury, best seasons, touchdown, club change, picks and lineup record
+ * pages, so none for them. */
+type Unlisted =
+  "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks" | "record";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
@@ -163,9 +171,12 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "touchdowns",
   "moves",
   "picks",
+  "record",
 ]);
-export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted> | null =>
-  UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted>);
+export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted | "sunday"> | null => {
+  if (page === "sunday") return "league";
+  return UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted | "sunday">);
+};
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];

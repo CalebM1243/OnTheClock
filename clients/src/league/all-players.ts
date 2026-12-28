@@ -100,7 +100,7 @@ export interface PlayerRow {
 }
 
 type Part = "starts" | "bench" | "against";
-interface Seen {
+export interface Seen {
   readonly part: Part;
   readonly league: MyLeague;
   readonly player: Held;
@@ -128,7 +128,7 @@ function identity({ name, position, team }: Held): string | null {
 const own = (seen: Seen): string => `${seen.league.platform}:${seen.player.playerId}`;
 
 /** The sightings by man: across sites by identity, unless one site has two who share it. */
-function byMan(all: readonly Seen[]): ReadonlyMap<string, Seen[]> {
+export function byMan<S extends Seen>(all: readonly S[]): ReadonlyMap<string, S[]> {
   const ids = new Map<string, Map<Platform, Set<string>>>();
   for (const seen of all) {
     const who = identity(seen.player);
@@ -138,7 +138,7 @@ function byMan(all: readonly Seen[]): ReadonlyMap<string, Seen[]> {
     const mine = sites.get(seen.league.platform) ?? new Set<string>();
     sites.set(seen.league.platform, mine.add(seen.player.playerId));
   }
-  const rows = new Map<string, Seen[]>();
+  const rows = new Map<string, S[]>();
   for (const seen of all) {
     const who = identity(seen.player);
     const sites = who === null ? undefined : ids.get(who);
