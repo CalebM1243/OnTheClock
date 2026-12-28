@@ -102,6 +102,7 @@ from ontheclock.alerts_push.words import (
     THEN_START,
 )
 from ontheclock.api.advice_record import AlertKeeper
+from ontheclock.api.chance_line import ChanceKeeper
 from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
@@ -646,6 +647,7 @@ class AlertLoop:
         follows: FollowStore | None = None,
         follow_key: Callable[[int], str] = str,
         record: AlertKeeper | None = None,
+        chances: ChanceKeeper | None = None,
         over_teams: Callable[[int, int], Awaitable[set[str]]] | None = None,
         score_stats: StatsRead | None = None,
         espn_view: EspnViewer | None = None,
@@ -664,9 +666,10 @@ class AlertLoop:
         ``follows``: the followed players the evening messages speak of (``None``: none),
         kept under ``follow_key(account)``. ``record``: keeps the lineup advice worked out
         here (``None``: it isn't kept). ``over_teams``: the teams whose game the scores
-        feed says is over, for the final score (``None``: the clock alone). ``score_stats``:
-        the week's stats, for the touchdown alerts (``None``: there are none), and
-        ``espn_view`` what an ESPN league needs to use them."""
+        feed says is over, for the final score (``None``: the clock alone). ``chances``:
+        keeps the chance to win seen here (``None``: not kept). ``score_stats``: the week's
+        stats, for the touchdown alerts (``None``: there are none), and ``espn_view`` what an
+        ESPN league needs to use them."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -683,6 +686,7 @@ class AlertLoop:
         self.follows = follows
         self.follow_key = follow_key
         self.record = record
+        self.chances = chances
         self.statuses = StatusAlerts(
             store,
             Hooks(self._read_league, self._worked, self._names, self._send_news, open_link),
@@ -994,16 +998,18 @@ class AlertLoop:
     async def _keep_advice(
         self, account: int, league: League, week: LineupWeek, advice: Advice, slate: Slate
     ) -> None:
-        """Keep the swaps of ``advice`` for the person's record (issue #2142). A failure
-        costs that record only, never an alert."""
-        if self.record is None:
-            return
-        try:
-            await asyncio.to_thread(
-                self.record, account, league, week, advice, slate.kickoffs, self.clock()
-            )
-        except Exception as exc:
-            log.warning("phone alerts: lineup advice wasn't kept (%s)", type(exc).__name__)
+        """Keep the swaps of ``advice`` for the person's record (issue #2142) and the
+        chance it saw for the day's line (issue #2182). A failure costs what is kept
+        only, never an alert."""
+        for keep in (self.record, self.chances):
+            if keep is None:
+                continue
+            try:
+                await asyncio.to_thread(
+                    keep, account, league, week, advice, slate.kickoffs, self.clock()
+                )
+            except Exception as exc:
+                log.warning("phone alerts: a league's advice wasn't kept (%s)", type(exc).__name__)
 
     async def _worked(self, week: LineupWeek, slate: Slate) -> LineupWeek:
         """The week as the Lineup tab works it out: live numbers and the rain rule. Every
