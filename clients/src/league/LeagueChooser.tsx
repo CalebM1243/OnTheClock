@@ -53,7 +53,7 @@ import {
   type Problem,
 } from "./pasted";
 import type { TabHistory } from "./tab-history";
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import { useAccountProbe } from "../site/account-probe";
 import { siteName } from "./choice";
 import { YahooChooser } from "./YahooChooser";
@@ -885,6 +885,19 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   );
 }
 
+function NoEspnRead({ returning }: { readonly returning: boolean }): JSX.Element {
+  const has = useHasExtension();
+  const what = returning ? "What we read from ESPN has expired" : "No ESPN league yet";
+  return (
+    <>
+      {has
+        ? `${what}.`
+        : `${what}: open your league on ESPN in a browser where the Handcuff extension is signed in.`}
+      <GetExtension />
+    </>
+  );
+}
+
 /** No ESPN league of this season has been sent here yet. */
 function NoEspnLeagues(
   props: ChooserProps & { readonly returning: boolean; readonly onLook: () => void },
@@ -902,9 +915,7 @@ function NoEspnLeagues(
   return (
     <>
       <p class="ots-status">
-        {returning ? "What we read from ESPN has expired" : "No ESPN league yet"}: open your league
-        on ESPN in a browser where the Handcuff extension is signed in.
-        <GetExtension />
+        <NoEspnRead returning={returning} />
       </p>
       <NotRenewed leagueId={lastLeague} now={now} />
       <button type="button" class="ot-btn" onClick={props.onLook}>

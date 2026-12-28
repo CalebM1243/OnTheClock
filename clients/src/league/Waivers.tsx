@@ -46,7 +46,7 @@ import type {
   WaiverTrend,
 } from "../core/api.gen";
 import { ratesDefenders } from "../core/idp";
-import { GetExtension } from "../ui/GetExtension";
+import { GetExtension, useHasExtension } from "../ui/GetExtension";
 import { about, asShown, ifHePlays, shownPoints, sinceRead } from "./counted";
 import {
   howToAdd,
@@ -222,6 +222,7 @@ function NoEspnLeague(props: {
   readonly token: string;
 }): JSX.Element {
   const { storage, token, onRetry } = props;
+  const has = useHasExtension();
   if (espnLeagueWasKnown(storage, token)) {
     return <Stale message={EXPIRED_VISIT} leagueId={chosenEspnLeague(storage)} onAgain={onRetry} />;
   }
@@ -231,8 +232,9 @@ function NoEspnLeague(props: {
         No ESPN league yet
       </h2>
       <p>
-        Open your league on ESPN in the browser that has the Handcuff extension. It is here a few
-        seconds later.
+        {has
+          ? "It is here a few seconds after you do this."
+          : "Open your league on ESPN in the browser that has the Handcuff extension. It is here a few seconds later."}
         <GetExtension />
       </p>
       {token !== "" && (

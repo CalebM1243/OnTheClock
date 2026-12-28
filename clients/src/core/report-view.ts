@@ -19,6 +19,7 @@ import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import { DEFENDER_SLOTS } from "./idp";
 import { rookieDraft } from "./rookie";
+import { ESPN_FEED_ID } from "./ids";
 import type { OwnGrade } from "./grade-card";
 import type { DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
@@ -93,6 +94,8 @@ export interface ReportView {
   readonly weeks: number;
   /** The draft belongs to a league, so there is a season to go on to. */
   readonly inLeague: boolean;
+  /** The ESPN league's number, when the draft is an ESPN league's. */
+  readonly espnLeague?: string;
   /** The person's own grade as a picture to share; null when their team isn't known. */
   readonly gradeCard: OwnGrade | null;
   /** One line about the person's team, for the top of the tab. */
@@ -395,6 +398,15 @@ function onlySeason(state: DraftState): string | null {
   return context?.leagueKind === "dynasty" ? context.season : null;
 }
 
+const numbered = (id: string | null) => ({ espnLeague: String(id) });
+
+/** Whether the draft is a league's, and which ESPN league the followed feed is a draft of. */
+function leagueOf(context: { draftId: string; leagueId?: string | null } | undefined) {
+  const id = context?.leagueId ?? null;
+  const espn = context !== undefined && ESPN_FEED_ID.test(context.draftId);
+  return { inLeague: id !== null, ...(espn && /^\d{1,20}$/.test(id ?? "") ? numbered(id) : {}) };
+}
+
 /** The report tab, or null while the draft is on (there is no tab then). */
 export function reportView(state: DraftState, slot: number | null): ReportView | null {
   // A rookie draft isn't graded: no tab (#1577).
@@ -434,8 +446,8 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     message: null,
     rows,
     mine,
+    ...leagueOf(state.live?.snapshot.context),
     ...stillFree(report, own, snapshot),
-    inLeague: (state.live?.snapshot.context.leagueId ?? null) !== null,
     gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
     guillotine,
     weeks: report.regularWeeks,
