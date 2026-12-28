@@ -1,7 +1,9 @@
 {
-  ". +open": 220,
-  "keepers+later": 230,
-  "league+later": 1590,
-  "rewind+later": 230,
-  "scouting+later": 230
+  ". +boot-app": 200,
+  ". +open": 190,
+  "dynasty+later": 220,
+  "keepers+later": 210,
+  "league+later": 1540,
+  "rewind+later": 220,
+  "scouting+later": 210
 }
