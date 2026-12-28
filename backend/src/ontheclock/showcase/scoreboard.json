@@ -2,12 +2,12 @@
   "updated": "2026-12-14",
   "commit": "e7de469",
   "edge": {
-    "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points in each league's own scoring, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats, and cover these drafts only.",
+    "meaning": "Our advice drafts one team in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are what the players really scored that season, in each league's own scoring. Each week's lineup is set from preseason projections, and an empty spot gets the best free agent (no other pickups, no trades). The range is where the average most likely lies (95%), for these drafts only.",
     "source": "docs/SCOREBOARD.md",
     "rows": [
       {
         "season": "2025",
-        "scope": "test part, weeks 1-17",
+        "scope": "all leagues, weeks 1-17",
         "weeks": 17,
         "drafts": 1500,
         "seats": 1500,
@@ -37,7 +37,7 @@
       },
       {
         "season": "2026",
-        "scope": "test part, weeks 1-13",
+        "scope": "all leagues, weeks 1-13",
         "weeks": 13,
         "drafts": 1500,
         "seats": 1500,
@@ -67,20 +67,20 @@
       }
     ],
     "notes": [
-      "1,500 drafts per season, chosen by draft id before any result, from a crawl of 99,430 Sleeper drafts. Drafts used to tune the advice, and a sealed set kept for final tests, are left out.",
-      "2026 is still being played: 13 of 17 weeks, about +69 over a full season at the same rate. No 2026 draft was ever used to tune the advice.",
+      "1,500 drafts per season, chosen by draft id before any result, from a crawl of 99,430 Sleeper drafts. Drafts we set the advice up with, and a set kept for final tests, are left out.",
+      "2026 is still being played: 13 of 17 weeks, about +69 over a full season at the same rate. We set the advice up with no 2026 draft.",
       "Odds are the pick model's guesses of who the other managers take, from a model that never saw the season tested. They helped in 2025 and cost about 10 points in 2026; the advice without them is the steady part.",
-      "In any season the range is far wider, because every draft of a season shares the same player results: with pick odds -12 to +190 in 2025 and -17 to +123 in 2026 (the backtest's own scorer on the tune part's rosters, not the test part). Both seasons together still show an edge, about +78 (+10 to +146) per 17 weeks; what the pick odds add can't be told from luck.",
-      "Only 2025 and 2026 preseason projections are free of in-season knowledge, so earlier seasons are not tested."
+      "In any season the range is far wider, because every draft of a season shares the same player results: with pick odds -12 to +190 in 2025 and -17 to +123 in 2026 (worked out on the separate drafts we set the advice up with). Both seasons together still show an edge, about +78 (+10 to +146) per 17 weeks; what the pick odds add can't be told from luck.",
+      "Only for 2025 and 2026 do we have preseason projections that know nothing of the season itself, so earlier seasons are not tested."
     ]
   },
   "seasons": {
-    "meaning": "The same replays played as fantasy seasons: every team's weekly points (the same wire lineups) over 400 random schedules per league, seeded by wins, with Sleeper's playoff bracket on the real points of the last weeks. Weekly win rate is the share of the league's other teams outscored each week. Intervals are 95%, paired bootstrap over seats, on advice minus manager.",
+    "meaning": "The same replays played as fantasy seasons: every team's weekly points (lineups set as above) over 400 random schedules per league, seeded by wins, with Sleeper's playoff bracket on the real points of the last weeks. Weekly win rate is the share of the league's other teams outscored each week. The ranges (95%) are for the difference between the advice and the manager.",
     "source": "docs/SCOREBOARD.md",
     "rows": [
       {
         "season": "2025",
-        "scope": "test part, 14 + 3 weeks",
+        "scope": "all leagues, 14 + 3 weeks",
         "drafts": 600,
         "seats": 600,
         "regularWeeks": 14,
@@ -136,7 +136,7 @@
       },
       {
         "season": "2026",
-        "scope": "test part, 10 + 3 weeks",
+        "scope": "all leagues, 10 + 3 weeks",
         "drafts": 600,
         "seats": 600,
         "regularWeeks": 10,
@@ -192,19 +192,19 @@
       }
     ],
     "notes": [
-      "600 drafts per season: the first 600 of the scoreboard's 1,500 test-part drafts by draft id, one seat each, advice with pick odds against the real manager of that seat.",
+      "600 drafts per season: the first 600 of the 1,500 above, by draft number. One team in each, the advice with pick odds against that team's real manager.",
       "Drafts keep no playoff settings, so 6 teams make the playoffs in leagues of 10 or more and 4 otherwise. Ten-team leagues send 60% of teams, so across all league sizes a team makes it about 52% of the time by luck alone; 12-team leagues are shown on their own.",
       "2026 is still being played: its 13 weeks are a 10-week regular season and 3 playoff weeks.",
       "No hindsight waiver pickups, trades or real schedules: every team, the advice's and the managers', is treated the same way."
     ]
   },
   "auction": {
-    "meaning": "Our auction advice bids for one seat of real Sleeper auctions while every other team buys what it really bought, at the price it really paid. To get another team's player, the advice must bid over what that team would have paid: the price plus the headroom measured for its price band (18% for $40+ players up to 80-110% under $10, always at least $1), from how prices vary between 2024 rooms. Flat limits of 0%, 25% and 50% over the price show how much rests on that guess. Points are the season's actual points with wire lineups; intervals are 95%, bootstrap over auctions.",
+    "meaning": "Our auction advice bids for one team in real Sleeper auctions while every other team buys what it really bought, at the price it really paid. To get another team's player, the advice must bid over what that team would have paid: the price plus a margin (18% for players of $40 or more, up to 80-110% for players under $10, always at least $1), measured from how much prices differed between 2024 auctions. The same margin for every player, 0%, 25% or 50%, shows how much rests on that guess. Points are what the players really scored, with empty spots filled from free agents. Ranges are 95%.",
     "source": "docs/SCOREBOARD.md",
     "rows": [
       {
         "season": "2025",
-        "scope": "auctions, test part, weeks 1-17",
+        "scope": "auctions, weeks 1-17",
         "auctions": 218,
         "seats": 436,
         "headroom": null,
@@ -229,7 +229,7 @@
       },
       {
         "season": "2025",
-        "scope": "auctions, test part, weeks 1-17, flat 25%",
+        "scope": "auctions, weeks 1-17, flat 25%",
         "auctions": 218,
         "seats": 436,
         "headroom": 0.25,
@@ -254,7 +254,7 @@
       },
       {
         "season": "2025",
-        "scope": "auctions, test part, weeks 1-17, flat 50%",
+        "scope": "auctions, weeks 1-17, flat 50%",
         "auctions": 218,
         "seats": 436,
         "headroom": 0.5,
@@ -279,7 +279,7 @@
       },
       {
         "season": "2025",
-        "scope": "auctions, test part, weeks 1-17, flat 0%",
+        "scope": "auctions, weeks 1-17, flat 0%",
         "auctions": 218,
         "seats": 436,
         "headroom": 0.0,
@@ -304,7 +304,7 @@
       },
       {
         "season": "2026",
-        "scope": "auctions, test part, weeks 1-13",
+        "scope": "auctions, weeks 1-13",
         "auctions": 224,
         "seats": 448,
         "headroom": null,
@@ -329,7 +329,7 @@
       },
       {
         "season": "2026",
-        "scope": "auctions, test part, weeks 1-13, flat 25%",
+        "scope": "auctions, weeks 1-13, flat 25%",
         "auctions": 224,
         "seats": 448,
         "headroom": 0.25,
@@ -354,7 +354,7 @@
       },
       {
         "season": "2026",
-        "scope": "auctions, test part, weeks 1-13, flat 50%",
+        "scope": "auctions, weeks 1-13, flat 50%",
         "auctions": 224,
         "seats": 448,
         "headroom": 0.5,
@@ -379,7 +379,7 @@
       },
       {
         "season": "2026",
-        "scope": "auctions, test part, weeks 1-13, flat 0%",
+        "scope": "auctions, weeks 1-13, flat 0%",
         "auctions": 224,
         "seats": 448,
         "headroom": 0.0,
@@ -404,14 +404,14 @@
       }
     ],
     "notes": [
-      "Every usable test-part auction of the 2025 and 2026 crawl weeks, two seats each, with the advice as of the spend-down (PR 175), run after the rival limits were fixed.",
-      "2026 is the clean season: the advice's price constants were fitted on 2024 and 2025 rooms.",
+      "Every usable auction from the weeks we collected in 2025 and 2026, except those we set the advice up with. Two teams in each. The margins for other teams were set before the test was run.",
+      "2026 is the fairest test: the advice's prices were set from 2024 and 2025 auctions, so that season was new to it.",
       "The answer leans on what rivals would have paid: +122 to +135 if no rival would have paid a dollar more, +25 to +36 at 50% over.",
       "Nominations stay in their real order, so how the advice nominates is not tested."
     ]
   },
   "prediction": {
-    "meaning": "Every real pick of a season the model never saw, replayed: how likely the model thought the player who was really taken was (log-loss, lower is better), how often he was its first guess or among its first five, and the Brier score of \"is this player still there at my next pick\" (lower is better).",
+    "meaning": "Every real pick of a season the model never saw, replayed: how surprised the model was by the player who was really taken (lower is better), how often he was its first guess or among its first five, and how far off its chances were that a player is still there at your next pick (lower is better).",
     "source": "docs/SCOREBOARD.md",
     "rows": [
       {
@@ -449,15 +449,15 @@
         }
       }
     ],
-    "baselineName": "ADP baseline",
+    "baselineName": "Average pick alone",
     "modelName": "Archetypes"
   },
   "speed": {
-    "meaning": "Timed replays of real mock drafts through the server, pinned to one CPU as on the host. Time counts from the pick before your turn reaching the server. CI fails if a replay passes its budget.",
+    "meaning": "Real mock drafts replayed and timed on one processor core, as much as our live version has. Time counts from when we hear of the pick before yours. A version that goes over the limit fails our checks.",
     "source": "docs/SCOREBOARD.md",
     "budgetFirstSeconds": 6,
     "budgetOwnOddsSeconds": 12,
-    "measured": "2026-12-12, one CPU core",
+    "measured": "12 December 2026",
     "rows": [
       {
         "replay": "Sleeper 10x15 mock, slot 3",
@@ -506,7 +506,7 @@
       "id": "sleeper-lag",
       "value": "12 s → 0",
       "title": "Sleeper picks show up at once",
-      "detail": "Sleeper's API is cached for 15 to 30 seconds. In a live mock, picks showed up 12 seconds late on a plain read and at once with the cache skipped, which is how the server reads live drafts now.",
+      "detail": "What Sleeper sends can be 15 to 30 seconds old. In a live mock draft, picks showed up 12 seconds late that way, and at once when we asked for the newest copy. That is how we read live drafts now.",
       "source": "backend/src/ontheclock/adapters/sleeper/client.py",
       "quote": "showed up 12 s late on the plain URL and at once with this parameter"
     }

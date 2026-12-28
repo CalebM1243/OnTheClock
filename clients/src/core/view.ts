@@ -36,12 +36,20 @@ import {
   percent,
   pickLabel,
   points,
+  signedPoints,
   safeLink,
   slotName,
   slotsByManager,
 } from "./format";
 import type { GoneHit } from "./finder";
-import { openNow, openStarterFor, teamSheet, teamSize, type TeamSheet } from "./my-team";
+import {
+  limitNotes,
+  openNow,
+  openStarterFor,
+  teamSheet,
+  teamSize,
+  type TeamSheet,
+} from "./my-team";
 import { type NightPause, pausedMs, pausedUntil } from "./night-pause";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
@@ -199,6 +207,10 @@ export interface BestPick {
   readonly projectedPoints: number;
   readonly teamValue: number;
   readonly role: string;
+  /** What the band under the name says beside the role; null: the role alone. */
+  readonly band: LeadBand | null;
+  /** The other players within a toss-up of this one, by id. */
+  readonly level: readonly string[];
   readonly reasons: readonly string[];
   readonly findings: readonly FindingView[];
   readonly news: NewsView | null;
@@ -207,6 +219,16 @@ export interface BestPick {
    * (`tossUpLine`: 1 point for a quick answer, 3 for a whole-draft one): "Toss-up with
    * Saquon Barkley (0.9 points)", or "Toss-up with A and B" for a whole-draft answer; else null. */
   readonly tossUp: string | null;
+}
+
+/** The band of the best-pick card. In a draft the whole-draft check orders, how far ahead
+ * of the next player he is, or that it is a toss-up; in any other, what he adds. */
+export interface LeadBand {
+  readonly kind: "lead" | "toss" | "value";
+  readonly big: string;
+  readonly words: string;
+  /** A second, smaller line under `words`. */
+  readonly small: string | null;
 }
 
 /** What kind of dynasty draft this is, and how far to trust its multi-season numbers. */
@@ -474,8 +496,12 @@ export interface OpponentRow {
 export interface OpponentsView {
   readonly rows: readonly OpponentRow[];
   /** Every other team's pick before the person's next turn, in order, with who it
-   * will likely take (empty without fresh predictions, or on the person's turn). */
+   * will likely take (empty without fresh predictions). On the person's turn: the
+   * picks before the turn after it, see `onMyTurn`. */
   readonly upcoming: readonly UpcomingView[];
+  /** Set on the person's turn when `upcoming` names the picks that follow it: after
+   * this one turn, or after two in a row. */
+  readonly onMyTurn?: "once" | "twice" | undefined;
   /** Why there are no likely picks, when there are none to show. */
   readonly note: string | null;
   /** True when the person can say who makes a team's picks: a draft with a pick
@@ -532,6 +558,8 @@ export interface PanelView {
   readonly league: string | null;
   readonly teams: readonly TeamChoice[];
   readonly me: MyTeamView | null;
+  /** By position, what to say where the person's team is at the league's limit. */
+  readonly limits?: Readonly<Record<string, string>>;
   /** The chosen slot is not a team of this draft. */
   readonly slotProblem: string | null;
   readonly clock: ClockView | null;
@@ -1162,24 +1190,29 @@ function roleOf(option: Option, openSlots: readonly string[]): string {
 /** How many of each slot a team has open. */
 type TeamOpen = Readonly<Record<string, number | undefined>>;
 
+function starterReason(option: Option, teamOpen: TeamOpen | null, roleShown: boolean) {
+  const slot = option.slot === null ? "your lineup" : `your ${slotName(option.slot)} slot`;
+  if (option.replaces !== null && option.replaces !== "") {
+    return `Starts in ${slot}, moving ${option.replaces} to the bench.`;
+  }
+  if (option.slot !== null && teamOpen !== null && !((teamOpen[option.slot] ?? 0) > 0)) {
+    return `Good enough to start at ${slotName(option.slot)}.`;
+  }
+  return roleShown ? null : `Fills ${slot}.`;
+}
+
 /** What he would do on the team. `teamOpen`: the slots the team list beside it shows as
  * open, or null when no list is shown. The advice may hold a slot open that the list shows
- * filled (it expects better than the player in it), so "fills" is only said of an open one. */
+ * filled (it expects better than the player in it), so "fills" is only said of an open one.
+ * `roleShown`: the card already says where he starts, so nothing that only repeats it is
+ * said. */
 function roleReason(
   option: Option,
   openSlots: readonly string[],
   teamOpen: TeamOpen | null = null,
-): string {
-  if (option.role === "starter") {
-    const slot = option.slot === null ? "your lineup" : `your ${slotName(option.slot)} slot`;
-    if (option.replaces !== null && option.replaces !== "") {
-      return `Starts in ${slot}, moving ${option.replaces} to the bench.`;
-    }
-    if (option.slot !== null && teamOpen !== null && !((teamOpen[option.slot] ?? 0) > 0)) {
-      return `Good enough to start at ${slotName(option.slot)}.`;
-    }
-    return `Fills ${slot}.`;
-  }
+  roleShown = false,
+): string | null {
+  if (option.role === "starter") return starterReason(option, teamOpen, roleShown);
   const position = option.position ?? "player";
   const open = openSlotFor(option, openSlots);
   if (open !== null) {
@@ -1197,12 +1230,24 @@ const SURE_TO_LAST = 90;
 /** From this chance to last (whole percent, as shown) an option is "likely to last". */
 const LIKELY_TO_LAST = 65;
 
+/** The chances (whole percent, as shown) that are "about a coin flip". */
+const COIN_FROM = 45;
+const COIN_TO = 55;
+
+/** In a toss-up, another player at least this many points of a percent less likely to
+ * last is said to be likelier to be gone. */
+const LIKELIER_GONE_BY = 10;
+
 /** What `reasonsFor` also needs to know. */
 export interface ReasonExtras {
   /** The options after the best one, in order (the first four are looked at). */
   readonly rest?: readonly Option[];
   /** The badge above says the first two are a toss-up. */
   readonly tossUp?: boolean;
+  /** The band above says the lead over the next player. */
+  readonly leadShown?: boolean;
+  /** The card says the role: don't say which slot he starts in as well. */
+  readonly roleShown?: boolean;
   /** The pick on the clock is the first of two in a row, so the chance is about the pick
    * after both. */
   readonly pair?: boolean;
@@ -1317,8 +1362,35 @@ function staysReason(
     // at risk either: which of the two picks gets whom barely matters.
     return `${likely}. The order barely matters.`;
   }
-  if (shown >= LIKELY_TO_LAST) return `${likely}, but still the best value.`;
-  return `${likely}: about a coin flip.`;
+  // In a toss-up he is one of several, not the best value.
+  if (shown >= LIKELY_TO_LAST && extra.tossUp !== true)
+    return `${likely}, but still the best value.`;
+  if (shown >= COIN_FROM && shown <= COIN_TO) return `${likely}: about a coin flip.`;
+  return `${likely}.`;
+}
+
+/** "Smith-Njigba", "St. Brown", "Harrison Jr."; a defense (or one word) keeps its name. */
+function surname(name: string, position: string | null): string {
+  const space = name.indexOf(" ");
+  return position === "DEF" || space < 0 ? name : name.slice(space + 1);
+}
+
+/** The tie's one useful difference: which of the named players is likelier to be gone.
+ * It breaks no tie in the order. Null when no chance differs enough, or isn't known. */
+function goneSooner(
+  best: Option,
+  named: readonly Option[],
+  followingLabel: string | null,
+  extra: ReasonExtras,
+): string | null {
+  if (best.stays === null) return null;
+  const at = Math.round(best.stays * 100) - LIKELIER_GONE_BY;
+  const [soonest] = named
+    .filter((option) => option.stays !== null && Math.round(option.stays * 100) <= at)
+    .sort((a, b) => (a.stays ?? 0) - (b.stays ?? 0));
+  if (soonest === undefined) return null;
+  const next = followingLabel ?? (extra.nextTurn === true ? "your next turn" : "your next pick");
+  return `${surname(soonest.name, soonest.position)} is likelier to be gone by ${next}.`;
 }
 
 /** The opening of a reason about lasting, which says the chance and the pick by itself
@@ -1329,6 +1401,36 @@ export function leadPart(reason: string): string | null {
       reason,
     );
   return found?.[0] ?? null;
+}
+
+/** On the clock: the chance he lasts and, in a toss-up, who is likelier to be gone. */
+function lastingReasons(
+  best: Option,
+  runnerUp: Option | undefined,
+  followingLabel: string | null,
+  planned: boolean,
+  extra: ReasonExtras,
+): string[] {
+  const reasons: string[] = [];
+  if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
+  if (extra.tossUp === true) {
+    const options = [best, ...(extra.rest ?? (runnerUp === undefined ? [] : [runnerUp]))];
+    const sooner = goneSooner(best, namedInTossUp(options, planned), followingLabel, extra);
+    if (sooner !== null) reasons.push(sooner);
+  }
+  return reasons;
+}
+
+/** Off the clock: the chance he is there at the pick. */
+function thereReasons(best: Option, pickLabelText: string | null, extra: ReasonExtras): string[] {
+  // With nothing predicted every `pHere` is 1, which is no chance at all (#1576).
+  if (extra.unpredicted === true) return [];
+  const at = pickLabelText === null ? "your pick" : `your pick (${pickLabelText})`;
+  const reasons = [`${percent(best.pHere)} to be there at ${at}.`];
+  if (best.pTop !== null) {
+    reasons.push(`${percent(best.pTop)} to be your best option when it comes.`);
+  }
+  return reasons;
 }
 
 /** Plain-word reasons for the best option, from the numbers behind its score. At
@@ -1343,21 +1445,18 @@ export function reasonsFor(
   planned = false,
   extra: ReasonExtras = {},
 ): string[] {
-  const reasons: string[] = [];
-  if (onTheClock) {
-    if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
-  } else if (extra.unpredicted !== true) {
-    // With nothing predicted every `pHere` is 1, which is no chance at all (#1576).
-    const at = pickLabelText === null ? "your pick" : `your pick (${pickLabelText})`;
-    reasons.push(`${percent(best.pHere)} to be there at ${at}.`);
-    if (best.pTop !== null) {
-      reasons.push(`${percent(best.pTop)} to be your best option when it comes.`);
-    }
-  }
-  if (extra.rookie !== true) reasons.push(roleReason(best, openSlots, extra.teamOpen));
+  const reasons = onTheClock
+    ? lastingReasons(best, runnerUp, followingLabel, planned, extra)
+    : thereReasons(best, pickLabelText, extra);
+  const role =
+    extra.rookie === true
+      ? null
+      : roleReason(best, openSlots, extra.teamOpen, extra.roleShown === true);
+  if (role !== null) reasons.push(role);
   if (extra.open !== undefined && extra.open !== null) reasons.push(openSpotReason(extra.open));
   // A toss-up is said once, in its own badge; "x points ahead" would say the opposite.
-  const margin = extra.tossUp === true ? null : marginReason(best, runnerUp, onTheClock, planned);
+  const said = extra.tossUp === true || extra.leadShown === true;
+  const margin = said ? null : marginReason(best, runnerUp, onTheClock, planned);
   if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
 }
@@ -2075,6 +2174,8 @@ function bestPick(
     readonly openSlots: readonly string[];
     readonly reasons: readonly string[];
     readonly tossUp: string | null;
+    readonly band: LeadBand | null;
+    readonly level: readonly string[];
   },
 ): BestPick {
   return {
@@ -2086,6 +2187,8 @@ function bestPick(
     projectedPoints: first.points,
     teamValue: first.teamValue,
     role: roleOf(first, said.openSlots),
+    band: said.band,
+    level: said.level,
     reasons: said.reasons,
     findings: findingViews(first),
     news: newsView(news),
@@ -2212,6 +2315,17 @@ function goneLine(
   return `${gone.name} is gone (${team}, ${label}). He was first in your plan.`;
 }
 
+/** A row this many points behind the best, or fewer, is never held back. */
+const NEAR_BEST_POINTS = 5;
+
+/** Whether a row waits under "Show more" (issue #2462): well behind the best and in no
+ * hurry. By value and chance alone, the same at every position. A row whose gap or chance
+ * isn't known stays. Which rows show first and nothing else: no number or order changes. */
+export function waitsUnderMore(row: Pick<OptionRow, "behind" | "chance">): boolean {
+  if (row.behind === null || row.chance === null) return false;
+  return row.behind > NEAR_BEST_POINTS && Math.round(row.chance * 100) >= SURE_TO_LAST;
+}
+
 /** The options after the best one, as table rows (ranked from `from`). */
 function otherRows(
   options: readonly Option[],
@@ -2285,6 +2399,19 @@ export function tossUpLine(planned: boolean): number {
 /** The most names a toss-up says. */
 const TOSS_UP_NAMES = 2;
 
+/** Every option after the first that is within the toss-up line of it. */
+function levelWith(options: readonly Option[], planned: boolean): readonly Option[] {
+  const line = tossUpLine(planned);
+  return options
+    .slice(1)
+    .filter((option) => option.behindBest !== null && option.behindBest <= line);
+}
+
+/** The players the toss-up names. */
+function namedInTossUp(options: readonly Option[], planned: boolean): readonly Option[] {
+  return levelWith(options, planned).slice(0, planned ? TOSS_UP_NAMES : 1);
+}
+
 /** "Toss-up with NAME (0.9 points)" for a quick answer; for the whole-draft check's,
  * "Toss-up with NAME and NAME", with no number (it would say more than is known). Null
  * when the second option is further behind than the line (or there is none). */
@@ -2294,11 +2421,7 @@ export function tossUpWith(options: readonly Option[], planned: boolean): string
   if (second === undefined || second.behindBest === null) return null;
   if (second.behindBest > line) return null;
   if (planned) {
-    const names = options
-      .slice(1)
-      .filter((option) => option.behindBest !== null && option.behindBest <= line)
-      .slice(0, TOSS_UP_NAMES)
-      .map((option) => option.name);
+    const names = namedInTossUp(options, planned).map((option) => option.name);
     return `Toss-up with ${names.join(" and ")}`;
   }
   const gap = points(second.behindBest);
@@ -2489,6 +2612,8 @@ function waitedTooLong(state: DraftState, moment: AdviceMoment): boolean {
 
 /** What `cardWords` needs besides the advice and its options. */
 interface CardMoment {
+  /** The whole-draft check runs in this kind of draft. */
+  readonly checkRuns: boolean;
   readonly fresh: boolean;
   readonly yourTurn: boolean;
   readonly hasOdds: boolean;
@@ -2556,7 +2681,12 @@ function cardWords(
   served: ServedAdvice,
   options: readonly Option[],
   at: CardMoment,
-): { tossUp: string | null; reasons: string[] } {
+): {
+  tossUp: string | null;
+  band: LeadBand | null;
+  level: readonly string[];
+  reasons: string[];
+} {
   const draft = served.advice;
   const first = options[0] as Option;
   const planned = draft.advice.orderedBy === "planner";
@@ -2566,11 +2696,10 @@ function cardWords(
       ? tossUpWith(options, planned)
       : null;
   const rookie = served.dynasty?.kind === "rookie";
+  const { band, level } = cardBand(options, served, at, tossUp);
   if (at.yourTurn) {
-    return {
-      tossUp,
-      reasons: rookie ? [] : [roleReason(first, draft.advice.openSlots, at.teamOpen)],
-    };
+    const role = rookie ? null : roleReason(first, draft.advice.openSlots, at.teamOpen, true);
+    return { tossUp, band, level, reasons: role === null ? [] : [role] };
   }
   const reasons = reasonsFor(
     first,
@@ -2583,6 +2712,8 @@ function cardWords(
     {
       rest: options.slice(1, 5),
       tossUp: tossUp !== null,
+      leadShown: band?.kind === "lead",
+      roleShown: true,
       open: at.open,
       pair: at.waiting.pair,
       nextTurn: at.waiting.nextTurn,
@@ -2591,7 +2722,78 @@ function cardWords(
       rookie,
     },
   );
-  return { tossUp, reasons };
+  // Where the band doesn't say what he adds, "Why" does.
+  return { tossUp, band, level, reasons: withAdds(reasons, first, band, served, at.fresh) };
+}
+
+const AT_POSITION: Readonly<Record<string, string>> = {
+  QB: "quarterback",
+  RB: "running back",
+  WR: "wide receiver",
+  TE: "tight end",
+  K: "kicker",
+  DEF: "defense",
+};
+
+/** The band and who is level with the best. */
+function cardBand(
+  options: readonly Option[],
+  served: ServedAdvice,
+  at: CardMoment,
+  tossUp: string | null,
+): { band: LeadBand | null; level: readonly string[] } {
+  const planned = served.advice.advice.orderedBy === "planner";
+  const final = served.advice.onTheClock && at.fresh && planned;
+  return {
+    band: bandFor(options, served, { ordered: planned || at.checkRuns, final, tossUp }),
+    level: levelWith(options, planned).map((option) => option.playerId),
+  };
+}
+
+/** `reasons` with what he adds in words, where the band doesn't say it: on the clock with
+ * fresh advice, outside rookie drafts, and only where he adds anything. */
+function withAdds(
+  reasons: string[],
+  best: Option,
+  band: LeadBand | null,
+  served: ServedAdvice,
+  fresh: boolean,
+): string[] {
+  const elsewhere = band?.kind === "value" || served.dynasty?.kind === "rookie";
+  if (elsewhere || !fresh || !served.advice.onTheClock || !(best.teamValue >= 0.05)) return reasons;
+  const added = points(best.teamValue);
+  const at = AT_POSITION[best.position ?? ""] ?? "that position";
+  const word = added === "1" ? "point" : "points";
+  return [
+    ...reasons,
+    `Adds ${added} ${word} to your team against what you'd expect to get at ${at} later.`,
+  ];
+}
+
+/** The band: what he adds where the order isn't the whole-draft check's; where it is,
+ * the lead over the next player or the toss-up, and nothing until that answer is final. */
+function bandFor(
+  options: readonly Option[],
+  served: ServedAdvice,
+  at: { readonly ordered: boolean; readonly final: boolean; readonly tossUp: string | null },
+): LeadBand | null {
+  const [first, second] = options;
+  if (first === undefined) return null;
+  if (!at.ordered) {
+    const words = (served.dynasty ?? null) === null ? "points added" : "team value";
+    return { kind: "value", big: signedPoints(first.teamValue, "\u2212"), words, small: null };
+  }
+  if (!at.final || second === undefined || second.behindBest === null) return null;
+  if (at.tossUp !== null) {
+    return { kind: "toss", big: "Toss-up", words: at.tossUp.replace(/^Toss-up /, ""), small: null };
+  }
+  if (second.behindBest <= tossUpLine(true)) return null;
+  return {
+    kind: "lead",
+    big: String(Math.round(second.behindBest)),
+    words: `better than ${second.name}`,
+    small: "points over the season",
+  };
 }
 
 /** The answer on the clock is for the pick the person has just made (the board shows
@@ -2740,7 +2942,8 @@ function snakeAdvice(
   // Only a server that says so is waiting for a check; an older one never does.
   const checking = isChecking(served, fresh && !yourTurn);
   const pending = pendingFor(state, moment, lostFor, yourTurn || checking);
-  const { tossUp, reasons } = cardWords(served, options, {
+  const words = cardWords(served, options, {
+    checkRuns: wholeDraftCheckRuns(snapshot.context),
     fresh,
     yourTurn,
     hasOdds,
@@ -2774,8 +2977,7 @@ function snakeAdvice(
   );
   const best = bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
     openSlots: draft.advice.openSlots,
-    reasons,
-    tossUp,
+    ...words,
   });
   return {
     status: "ready",
@@ -2926,6 +3128,29 @@ function myNextPickNo(
   return mineNow ? followingPickNo : (mine?.nextPickNo ?? null);
 }
 
+/** On the person's turn the report lists the picks that follow it: whether they follow
+ * this one turn or two in a row (the list then starts after the second). */
+function followingTurns(
+  snapshot: DraftSnapshot,
+  report: AvailabilityReport,
+  managerId: string | null,
+): OpponentsView["onMyTurn"] {
+  const first = (report.upcomingPicks as AvailabilityReport["upcomingPicks"] | undefined)?.[0];
+  if (first === undefined || snapshot.onTheClock?.managerId !== managerId) return undefined;
+  const following = report.followingPickNo;
+  return following !== null && first.pickNo > following ? "twice" : "once";
+}
+
+/** The pick "before me" is measured against while the person is on the clock: the one
+ * after this turn, or after two in a row the one after both. */
+function measuredAgainst(
+  onMyTurn: OpponentsView["onMyTurn"],
+  report: AvailabilityReport | null,
+  followingPickNo: number | null,
+): number | null {
+  return onMyTurn === "twice" ? (report?.afterPickNo ?? null) : followingPickNo;
+}
+
 /** What the person has said, and is saying, about who makes the teams' picks. */
 interface Words {
   readonly said: Readonly<Record<number, Presence>> | null;
@@ -2949,7 +3174,9 @@ function opponentsView(
     fresh && report !== null && upcoming.length === 0
       ? likelyViews(report.currentPickLikely, nflTeams)
       : [];
-  const myNext = myNextPickNo(snapshot, managerId, followingPickNo);
+  const onMyTurn = mineReport ? followingTurns(snapshot, report, managerId) : undefined;
+  const measured = measuredAgainst(onMyTurn, report, followingPickNo);
+  const myNext = myNextPickNo(snapshot, managerId, measured);
   const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
   const habits = new Map(
     (report?.history?.managers ?? []).map((m) => [m.managerId, m.habits ?? []]),
@@ -2961,10 +3188,11 @@ function opponentsView(
       habits: (habits.get(row.managerId) ?? []).slice(0, 3),
     })),
     upcoming,
+    onMyTurn,
     note: opponentsNote(snapshot, report),
     canSay: settings.draftType !== "auction" && snapshot.status !== "complete",
     sayProblem: words.sayProblem,
-    notStarted: snapshot.status === "pre_draft",
+    notStarted: snapshot.status === "pre_draft" && onMyTurn === undefined,
   };
 }
 
@@ -3268,6 +3496,10 @@ export function buildView(
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
+    limits: limitNotes(
+      snapshot.context,
+      snapshot.teams.find((team) => team.managerId === managerId),
+    ),
     slotProblem: slotProblemOf(slot, managerId, teams.length),
     ...afterOwnDraft(snapshot, managerId, report, { ...said, clock }),
     hasOdds: snapshot.context.settings.draftType !== "auction",

@@ -3,13 +3,19 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { monthName, NewApp } from "../src/new/NewApp";
+import { NewApp } from "../src/new/NewApp";
 import { NEW_CSS } from "../src/new/styles";
+import { weeksOf } from "../src/new/weeks";
+import { PLACES } from "../src/site/jump-list";
+import { ADDED_PAGES, newPages } from "../src/site/new-pages";
 import { TWO_FROM } from "../src/site/wide";
 import { noteSignedIn, SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 import { BIG_NEWS, DOT_DAYS, hasNews, markNewsSeen, SEEN_KEY } from "../src/site/whats-new";
 import {
+  daysAgo,
   FILE_NAME,
+  GROUPS,
+  groupOf,
   newestFirst,
   WHATS_NEW,
   WHATS_NEW_FILES,
@@ -61,6 +67,15 @@ describe("the list", () => {
     }
   });
 
+  it("has its added pages named for search, which loads them without the words", () => {
+    const added = WHATS_NEW.flatMap((item) =>
+      item.page === undefined ? [] : [`${item.date} ${item.page}`],
+    );
+    expect(ADDED_PAGES.map((one) => `${one.date} ${one.page}`).sort()).toEqual(added.sort());
+    const places = PLACES.map((place) => place.href);
+    for (const one of ADDED_PAGES) expect(places).toContain(one.page);
+  });
+
   it("links only to pages that exist", () => {
     for (const item of WHATS_NEW) {
       const folder = item.href.split("#")[0]?.replace(/^\/app\//, "") ?? "?";
@@ -76,9 +91,10 @@ describe("the files behind the list", () => {
     expect(Object.keys(WHATS_NEW_FILES)).toHaveLength(WHATS_NEW.length);
     for (const [path, held] of Object.entries(WHATS_NEW_FILES)) {
       expect(path).toMatch(FILE_NAME);
-      expect(["big", "href", "text", "title"]).toEqual(
+      expect(["big", "group", "href", "page", "text", "title"]).toEqual(
         expect.arrayContaining(Object.keys(held).sort()),
       );
+      if (held.group !== undefined) expect(GROUPS).toContain(held.group);
       expect(held).toMatchObject({ title: expect.any(String), text: expect.any(String) });
       expect(held.href).toMatch(/^\/app\//);
     }
@@ -153,21 +169,90 @@ describe("the page", () => {
     expect(screen.getByRole("img", { name: "Something new" })).toBeTruthy();
   });
 
-  it("lists the changes by month and marks them seen", async () => {
+  it("marks everything seen, folded weeks too", async () => {
     const store = memory();
     render(<NewApp storage={store} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("What's new");
-    expect(screen.getByRole("heading", { name: monthName("2026-12-01") })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "This week" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /^Phone alerts before kickoff/ })).toBeTruthy();
     await new Promise((done) => setTimeout(done, 50));
     expect(store.getItem(SEEN_KEY)).toBe(WHATS_NEW[0]?.date);
   });
 });
 
+const NOW = new Date("2027-03-12T18:00:00Z");
+const change = (title: string, date: string, more: Partial<WhatsNew> = {}): WhatsNew => ({
+  ...entry(date),
+  title,
+  ...more,
+});
+
+describe("this week", () => {
+  const page = (entries: readonly WhatsNew[]) =>
+    render(<NewApp storage={memory()} entries={entries} now={NOW} />);
+  const opens = () => screen.queryAllByRole("link", { name: /^Open: / });
+
+  it("has no cards without a big change, only lines by group", () => {
+    page([change("A small one", "2027-03-11", { href: "/app/league/" })]);
+    expect(opens()).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Your league" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /A small one/ })).toBeTruthy();
+    expect(screen.queryByText("It changed.")).toBeNull();
+  });
+
+  it("gives one big change its sentence and a button", () => {
+    page([change("The big one", "2027-03-11", { big: true })]);
+    expect(opens().map((link) => link.getAttribute("aria-label"))).toEqual(["Open: The big one"]);
+    screen.getByText("It changed.");
+  });
+
+  it("shows three of five big ones as cards and the other two as lines", () => {
+    page(["A", "B", "C", "D", "E"].map((name) => change(name, "2027-03-11", { big: true })));
+    expect(opens()).toHaveLength(3);
+    expect(screen.getByRole("link", { name: /^D$/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^E$/ })).toBeTruthy();
+  });
+
+  it("says so in a week with nothing, and folds what came before", () => {
+    page([change("Old", "2027-03-01", { big: true })]);
+    screen.getByText("Nothing new in the last seven days.");
+    expect(opens()).toHaveLength(0);
+    const earlier = document.querySelector("details");
+    expect(earlier?.open).toBe(false);
+    expect(earlier?.querySelector("summary")?.textContent).toMatch(/^\w{3} \d+ to \w{3} \d+$/);
+  });
+
+  it("counts days on the reader's own calendar", () => {
+    const at = new Date(2027, 2, 12, 0, 30);
+    const late = { ...entry("2027-03-11"), at: new Date(2027, 2, 11, 23, 30).toISOString() };
+    expect(daysAgo(late, at)).toBe(1);
+    expect(weeksOf([late], at).earlier).toEqual([]);
+  });
+
+  it("takes the group from the file, else from the address", () => {
+    const from = (href: string) => groupOf(change("A", "2027-03-11", { href }));
+    expect(from("/app/account/#alerts")).toBe("Alerts");
+    expect(from("/app/league/#nfl-games")).toBe("NFL");
+    expect(from("/app/guillotine/")).toBe("Your league");
+    expect(from("/app/board/")).toBe("Draft");
+    expect(from("/app/")).toBe("Draft");
+    expect(from("/app/account/")).toBe("Small things");
+    expect(groupOf(change("A", "2027-03-11", { group: "NFL" }))).toBe("NFL");
+  });
+});
+
+describe("new in site search", () => {
+  it("is for two weeks", () => {
+    const pages = (date: string) => newPages(NOW, [{ date, page: "/app/board/" }]);
+    expect([...pages("2027-02-27")]).toEqual(["/app/board/"]);
+    expect(pages("2027-02-26").size).toBe(0);
+  });
+});
+
 describe("the page on a computer", () => {
-  it("lays each month out as two columns, and keeps the one-column cap below that", () => {
+  it("lays each group out as two columns, and keeps the one-column cap below that", () => {
     render(<NewApp storage={memory()} />);
-    for (const list of document.querySelectorAll(".otn-list"))
+    for (const list of document.querySelectorAll(".otn-list:not(.otn-bests)"))
       expect(list.classList.contains("ots-list2")).toBe(true);
     expect(NEW_CSS).toContain(`@media not all and ${TWO_FROM}`);
   });

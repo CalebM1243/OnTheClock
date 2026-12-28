@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+from collections.abc import Iterator
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
@@ -57,6 +58,7 @@ from tests.prediction_helpers import (
     follower,
     make_table,
     position_of,
+    quick_command_fits,
     small_drafts,
     small_world,
 )
@@ -541,6 +543,12 @@ def test_the_gain_of_the_share_is_judged_by_whole_drafts(
 
 
 FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def quick_fits() -> Iterator[None]:
+    with quick_command_fits():
+        yield
 
 
 @pytest.mark.timeout(120)

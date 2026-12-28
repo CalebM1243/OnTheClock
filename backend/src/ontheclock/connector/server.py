@@ -29,7 +29,7 @@ from starlette.applications import Starlette
 
 from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account
-from ontheclock.connector import season_tools, tools
+from ontheclock.connector import draft_tools, season_tools, tools
 from ontheclock.connector.inproc import Answer, call_api
 from ontheclock.connector.oauth import SCOPE, ConnectorAuth
 from ontheclock.connector.store import valid_sleeper_name
@@ -202,6 +202,7 @@ def build(app: FastAPI, auth: ConnectorAuth) -> Starlette:
     )
     tools.register(server, context)
     season_tools.register(server, context)
+    draft_tools.register(server, context)
 
     return server.streamable_http_app(
         stateless_http=True,

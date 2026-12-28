@@ -36,9 +36,10 @@ from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.playoffodds.champions import ChampionStore, Titled
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
-from ontheclock.playoffodds.espn_bracket import EspnBracketGame
+from ontheclock.playoffodds.espn_bracket import EspnBracketGame, field_from_espn
 from ontheclock.playoffodds.espn_title import (
     EspnTitleInputs,
     KeptLines,
@@ -54,7 +55,8 @@ from ontheclock.playoffodds.service import (
     report_of_games,
 )
 from ontheclock.playoffodds.store import KeptOdds, OddsStore
-from ontheclock.playoffodds.title import BracketReport
+from ontheclock.playoffodds.title import BracketReport, seed_order
+from ontheclock.playoffodds.weekly import SeasonGames
 from ontheclock.transactions.espn import team_names
 from ontheclock.waivers.matchup import GameLines
 
@@ -351,29 +353,9 @@ def espn_report_and_inputs(
     raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
     if not raw_games:
         return None, None
-    games = [EspnGame(g.week, g.home, g.away, g.home_score, g.away_score) for g in raw_games]
-    ahead: Sequence[Any] = getattr(snapshot, "pairings", None) or ()
-    pairings = [EspnPairing(p.week, p.home, p.away) for p in ahead]
     finished = max((w.week for w in snapshot.weeks), default=0)
-    teams = {t.id for w in snapshot.weeks for t in w.teams}
-    regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
     try:
-        season_games, done, ids = espn_games(
-            games,
-            teams=sorted(teams),
-            finished=finished,
-            regular_weeks=regular,
-            playoff_teams=getattr(snapshot, "playoff_teams", None),
-            pairings=pairings,
-            median_game=bool(getattr(snapshot, "median_game", False)),
-            divisions={
-                t.id: t.division
-                for t in getattr(snapshot, "teams", ())
-                if getattr(t, "division", None) is not None
-            },
-            reseed=bool(getattr(snapshot, "playoff_reseed", None)),
-            round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
-        )
+        season_games, done, ids = _espn_games(snapshot, raw_games, finished)
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
         inputs = None
         if not report.in_season:
@@ -382,10 +364,7 @@ def espn_report_and_inputs(
                 games=season_games,
                 ids=tuple(ids),
                 done=done,
-                listed=tuple(
-                    EspnBracketGame(g.week, g.home, g.away, g.winner)
-                    for g in getattr(snapshot, "bracket", None) or ()
-                ),
+                listed=_listed(snapshot),
                 reseed=bool(getattr(snapshot, "playoff_reseed", None)),
                 round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
                 finished=finished,
@@ -398,6 +377,67 @@ def espn_report_and_inputs(
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
         return None, None
+
+
+def _espn_games(
+    snapshot: Any, raw_games: Sequence[Any], finished: int
+) -> tuple[SeasonGames, int, list[int]]:
+    """The history's schedule as :func:`espn_games` reads it."""
+    games = [EspnGame(g.week, g.home, g.away, g.home_score, g.away_score) for g in raw_games]
+    ahead: Sequence[Any] = getattr(snapshot, "pairings", None) or ()
+    pairings = [EspnPairing(p.week, p.home, p.away) for p in ahead]
+    teams = {t.id for w in snapshot.weeks for t in w.teams}
+    regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
+    return espn_games(
+        games,
+        teams=sorted(teams),
+        finished=finished,
+        regular_weeks=regular,
+        playoff_teams=getattr(snapshot, "playoff_teams", None),
+        pairings=pairings,
+        median_game=bool(getattr(snapshot, "median_game", False)),
+        divisions={
+            t.id: t.division
+            for t in getattr(snapshot, "teams", ())
+            if getattr(t, "division", None) is not None
+        },
+        reseed=bool(getattr(snapshot, "playoff_reseed", None)),
+        round_weeks=tuple(getattr(snapshot, "playoff_round_weeks", None) or ()),
+    )
+
+
+def _listed(snapshot: Any) -> tuple[EspnBracketGame, ...]:
+    return tuple(
+        EspnBracketGame(g.week, g.home, g.away, g.winner)
+        for g in getattr(snapshot, "bracket", None) or ()
+    )
+
+
+def espn_champion(snapshot: Any) -> Titled | None:
+    """The champion of this history: ESPN's own winner of the final, with the name the team
+    had that season. ``None`` while the final is not decided (the higher score never counts),
+    without playoffs, or for a bracket that makes no sense."""
+    raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
+    listed = _listed(snapshot)
+    season = int(getattr(snapshot, "season", 0))
+    if not raw_games or not listed or not season:
+        return None
+    finished = max((w.week for w in snapshot.weeks), default=0)
+    try:
+        games, _done, ids = _espn_games(snapshot, raw_games, finished)
+        champion = field_from_espn(
+            listed,
+            seeded=seed_order(games, ids),
+            playoff_teams=games.fmt.playoff_teams,
+            regular_weeks=games.fmt.regular_weeks,
+            reseed=bool(getattr(snapshot, "playoff_reseed", None)),
+        ).champion
+    except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
+        log.info("ESPN history names no champion: %s", exc)
+        return None
+    if champion is None:
+        return None
+    return Titled(season, champion, team_names(snapshot).get(champion, ""))
 
 
 def _long_regular_matchups(snapshot: Any) -> bool:
@@ -429,6 +469,13 @@ def _week_scores(snapshot: Any) -> dict[tuple[int, int], float]:
         for t in w.teams
         if hasattr(t, "starters") and hasattr(t, "points")
     }
+
+
+def get_champion_store_of(app: FastAPI) -> ChampionStore:
+    store: ChampionStore | None = getattr(app.state, "champions", None)
+    if store is None:
+        store = app.state.champions = ChampionStore(None)
+    return store
 
 
 def keep_espn_odds(

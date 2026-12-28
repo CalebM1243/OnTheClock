@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { LuckOut, LuckTeamOut, RegretOut } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { askForWeek } from "./asked-week";
 import { ScrubFrame, ScrubLine, weekX } from "./chart-scrub";
 import { ChartBox, mainLines } from "./chartkit";
@@ -126,7 +126,13 @@ function Race(props: {
         {(made.tables[player.at] as readonly LuckTeamOut[]).map((team, place) => (
           <li key={team.team} data-team={team.team} data-mine={team.team === mine}>
             <span class="otl-wbw-place">{place + 1}</span>
-            <TeamDisc team={team.team} name={label(team.team)} mine={team.team === mine} size="s" />
+            <TeamTap
+              team={team.team}
+              name={label(team.team)}
+              mine={team.team === mine}
+              size="s"
+              alone
+            />
             <span class="otl-wbw-name">{label(team.team)}</span>
             <span class="otl-wbw-record">{record(team.wins, team.losses, team.ties)}</span>
           </li>

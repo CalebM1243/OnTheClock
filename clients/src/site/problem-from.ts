@@ -8,6 +8,7 @@
  * `backend/src/ontheclock/problems/names.py`; `tests/problem-from.test.ts` compares the
  * two, and a League tab added to `league/tabs.ts` fails it until it is listed.
  */
+import { REPORTS } from "./page-report-rows";
 
 /** The League page's tab ids (league/tabs.ts), plus the "More" list. */
 export const LEAGUE_TAB_NAMES = [
@@ -20,13 +21,19 @@ export const LEAGUE_TAB_NAMES = [
   "odds",
   "power",
   "luck",
+  "injury-luck",
   "rivalries",
   "league-history",
+  "records",
+  "waiver-results",
+  "built",
+  "awards",
   "moves",
   "whatif",
   "regret",
   "week-recap",
   "recap",
+  "all-league",
   "managers",
   "draft",
   "league-rules",
@@ -36,74 +43,40 @@ export const LEAGUE_TAB_NAMES = [
   "players",
   "weeks-ahead",
   "nfl-games",
+  "defenses",
+  "two-teams",
+  "who-is-hurt",
   "more",
 ] as const;
 
-export const PROBLEM_FROM = [
-  "panel",
-  "panel-espn",
-  "panel-sleeper",
-  "practice",
-  "keepers",
-  "board",
-  "league",
-  ...LEAGUE_TAB_NAMES.map((tab) => `league-${tab}` as const),
-  "scouting",
-  "dynasty",
-  "stats",
-  "strategies",
-  "handcuffs",
-  "guillotine",
-  "try",
-  "cheatsheet",
-  "rewind",
-  "guide",
-  "privacy",
-  "terms",
-  "new",
-  "account",
-  "extension",
-  "extension-settings",
-  "problem",
-  "front",
-  "other",
-] as const;
+// Each page names itself in a report (dashboard/<page>/page.json).
+const PAGE_WORDS: Readonly<Record<string, string>> = Object.fromEntries(
+  REPORTS.map(([folder, words]) => [folder || "panel", words]),
+);
 
-export type ProblemFrom = (typeof PROBLEM_FROM)[number];
+/** Places a report comes from that are no page of their own. */
+const OTHER_WORDS: Readonly<Record<string, string>> = {
+  "panel-espn": "Draft panel on ESPN",
+  "panel-sleeper": "Draft panel on Sleeper",
+  "extension-settings": "Extension settings",
+  front: "Front page",
+  other: "Other page",
+};
+
+export const PROBLEM_FROM: readonly string[] = [
+  ...Object.keys(PAGE_WORDS),
+  ...LEAGUE_TAB_NAMES.map((tab) => `league-${tab}`),
+  ...Object.keys(OTHER_WORDS),
+];
+
+export type ProblemFrom = string;
 
 // The footer of every page needs only these two, so they live in a module of their own:
 // this one (the whole list and the words) is for the report page.
 export { fromForPath, problemPath } from "./problem-path";
 
 /** The page's name in words, for the list "Sent with your report". */
-const WORDS: Readonly<Record<string, string>> = {
-  panel: "Draft panel",
-  "panel-espn": "Draft panel on ESPN",
-  "panel-sleeper": "Draft panel on Sleeper",
-  practice: "Practice",
-  keepers: "Keepers",
-  board: "Board",
-  league: "League",
-  scouting: "Scouting",
-  dynasty: "Dynasty trades",
-  stats: "How it did",
-  strategies: "Strategies",
-  handcuffs: "Handcuffs",
-  guillotine: "Guillotine calculator",
-  try: "Try a draft",
-  cheatsheet: "Sheet",
-  rewind: "Your past draft",
-  guide: "Guide",
-  privacy: "Privacy",
-  terms: "Terms",
-  new: "What's new",
-  account: "Account",
-  extension: "Extension page",
-  "extension-settings": "Extension settings",
-  problem: "Report a problem",
-  front: "Front page",
-  other: "Other page",
-};
+const WORDS: Readonly<Record<string, string>> = { ...PAGE_WORDS, ...OTHER_WORDS };
 
 /** The League page's name for one of its tabs: what `LeagueApp` writes for its footer
  * (`league-` and the open tab's id, which the page has already checked). */
@@ -112,7 +85,7 @@ export function leagueFrom(tab: string): ProblemFrom {
 }
 
 export function isProblemFrom(name: unknown): name is ProblemFrom {
-  return typeof name === "string" && (PROBLEM_FROM as readonly string[]).includes(name);
+  return typeof name === "string" && PROBLEM_FROM.includes(name);
 }
 
 /** A name from the list; anything else (a made-up `?from=`) is "other". */

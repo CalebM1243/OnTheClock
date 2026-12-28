@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -34,20 +35,33 @@ from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
-from ontheclock.waivers.season_end import LAST_NFL_WEEK
+from ontheclock.waivers.season_end import LAST_NFL_WEEK, final_week, season_over_text
 from ontheclock.waivers.service import (
     MAX_WEEK,
+    SEASON_IS_OVER,
     LeagueNotReadyError,
     WaiverService,
     season_weeks,
     settled,
     value,
+    week_to_advise,
 )
 
 MAX_TEAMS = 32
 TENDENCY_SECONDS = 3.0
 """How long the page waits for the weeks that say who tends to trade; then it shows no
 labels (they only add text)."""
+
+
+@dataclass(frozen=True)
+class Finished:
+    """A league whose season is over, to look back at: its rosters as they ended."""
+
+    over: str
+    """The sentence every page says about it."""
+    final_week: int
+    league: Mapping[str, Any]
+    teams: tuple[TradeTeam, ...]
 
 
 class TradeService:
@@ -103,6 +117,52 @@ class TradeService:
         read = replace(read, adp=adp, weekly_source=source, tendency=tendency, season=int(season))
         keeps = keeps_players(finite_numbers(league.get("settings")))
         return keeping(read) if keeps else read
+
+    async def finished(self, league_id: str, username: str | None) -> Finished | None:
+        """``league_id`` once its season is over (issue #2497), else ``None``: also when
+        that can't be told now. A renewed league has a new id, so this stays last
+        season's. A league that never drafted has nothing to look back at."""
+        client = self._waivers.client
+
+        async def who() -> str | None:
+            return None if username is None else (await client.get_user(username)).user_id
+
+        try:
+            league_r, rosters_r, users_r, state_r, who_r = await settled(
+                client.get_raw(f"/league/{league_id}"),
+                client.get_raw(f"/league/{league_id}/rosters"),
+                client.get_raw(f"/league/{league_id}/users"),
+                client.get_raw_nfl_state(),
+                who(),
+            )
+            league, rosters = obj(value(league_r)), value(rosters_r)
+            users, state = value(users_r), obj(value(state_r))
+            user_id = value(who_r)
+            if not isinstance(rosters, list) or not 2 <= len(rosters) <= MAX_TEAMS:
+                return None
+            names = owner_team_names(users)
+            teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
+        except (AdapterError, ValueError):
+            return None
+        if league.get("status") in ("pre_draft", "drafting") or not any(t.players for t in teams):
+            return None
+        settings = finite_numbers(league.get("settings"))
+        regular, _, playoffs = season_weeks(settings, len(teams))
+        final = final_week(regular, playoffs)
+        season, week = str(league.get("season") or ""), state.get("week")
+        over = None
+        if (
+            league.get("status") == "complete"
+            or week_to_advise(state, season, week, "", league=league)[1] == SEASON_IS_OVER
+        ):
+            over = season_over_text(final)
+        elif (
+            state.get("season_type") == "regular"
+            and str(state.get("season")) == season
+            and isinstance(week, int)
+        ):
+            over = league_over(league, rosters, week)
+        return None if over is None else Finished(over, final, league, teams)
 
     async def _tendency(
         self,

@@ -1,0 +1,8 @@
+{
+  "name": "Host a draft",
+  "href": "/app/host/",
+  "answers": "Run your league's draft on a shared screen.",
+  "read": "Type each pick in; the board fills by team and round.",
+  "source": "The picks you enter, kept in this browser.",
+  "limits": "It doesn't send picks to Sleeper or ESPN."
+}

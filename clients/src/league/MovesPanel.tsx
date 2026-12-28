@@ -7,11 +7,7 @@ import { usernameFor, type Platform } from "./load";
 import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
-import { PROFILES_CSS } from "./profiles.styles";
-import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
-import { TRADES_CSS } from "./trades.styles";
-import { WEEK_BY_WEEK_CSS } from "./week-by-week.styles";
 import type { LeagueTab } from "./types";
 import type { PanelProps } from "./Waivers";
 
@@ -24,6 +20,7 @@ export function MovesPanel(
       | "moves"
       | "managers"
       | "recap"
+      | "stars"
       | "whatif"
       | "draft"
       | "regret"
@@ -60,23 +57,19 @@ export function MovesPanel(
 export const movesTab: LeagueTab = {
   ...MORE.moves,
   panel: (props) => <MovesPanel {...props} as="moves" />,
-  css: TRADES_CSS,
 };
 
 export const recapTab: LeagueTab = {
   ...MORE.recap,
   panel: (props) => <MovesPanel {...props} as="recap" />,
-  css: RECAP_CSS,
 };
 
 export const managersTab: LeagueTab = {
   ...MORE.managers,
   panel: (props) => <MovesPanel {...props} as="managers" />,
-  css: PROFILES_CSS,
 };
 
 export const weeklyTab: LeagueTab = {
   ...MORE.weekly,
   panel: (props) => <MovesPanel {...props} as="weekly" />,
-  css: WEEK_BY_WEEK_CSS,
 };

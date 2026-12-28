@@ -559,6 +559,19 @@ stronger. When nothing passes, the page says so: "No offer for X passes our chec
 one hurts you, costs them more than 2 points a week, or doesn't look like trades people
 make." No new data is kept, and nothing is ever sent to the league.
 
+## A position back, and players to keep (#2316, 28 Dec 2026)
+
+"Find a trade" has a row, **Best overall / QB / RB / WR / TE** (the positions the league
+starts), with "thin" beside the person's weakest one when it is in the lower half of the
+league (from `GET .../strengths`; never chosen for them), and "Keep these": up to five of
+their players, remembered on the device for each league. `trade-ideas` takes `wants` and
+`keep`, on every platform. `keep` players are in no idea, given or dropped. With `wants`,
+every idea gets a player of that position who starts for the person, by the finder's own
+lineup, in at least half of the weeks counted, and one team may have two ideas. A named
+player wins over a position. The checks are the same, so with neither field the answer is
+as before, and nothing that would fail today can appear. The narrowed lists were **not
+measured** on past seasons, and the page says so.
+
 ## Who starts more or less (#781, 23 Dec 2026)
 
 The analyzer's number says how much a lineup changes, not where. Under each side's number
@@ -725,3 +738,46 @@ Client only: no number changes, and the first trade idea is the same.
   gain. Under 55% it is the coin-flip sentence, as
   before. The cards are headed "You" and the other team's name. With neither side yours,
   the wording is as before, with team names. Every note below the result is kept.
+
+## A trade without a league
+
+`POST /api/v1/trade-check` and the page `/app/trade-check/` check a trade from the names
+alone (`trades/no_league.py`): the league's size, scoring and lineup spots, up to five
+players a side, and if wanted the rest of your team. The numbers are the season's own that
+Trades reads, with the same injury return chances. Nobody says who is a free agent, so it
+is a guess: at each position the players with the most points still to come count as taken,
+and the rest set the free level. Fantasy weeks are 1 to 17.
+
+How many count as taken is fitted to the free level of 469 real 2025 Sleeper leagues at
+week 9 (418 of one paid contest and 51 others; a second contest with nine flex spots left
+out). It is fewer than real teams keep at running back and receiver, because they leave
+good players free that a list by points would take. On 60 of those leagues, against the
+free level of their real rosters:
+
+| | first guess (fill every roster spot) | fitted |
+|---|---|---|
+| Free level off, RB / WR (points a week) | 2.8 / 2.9 | 0.4 / 0.3 |
+| 1-for-1 answers with the wrong winner | 17% | 4% |
+| Answer off (points a week, 1-for-1) | 1.9 | 0.5 |
+
+Weeks 4 and 13, not used for the fit, gave 2 to 8% wrong winners and 0.6 points a week.
+The leagues were among those fitted, so expect a little worse elsewhere.
+
+Without your team each player is worth his points above that free level, week by week, so
+the spot a two-for-one frees counts as a free player. With your team it is the change in
+your best lineup, worked out as the Trades tab does; it equals that tab's answer when the
+free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
+picks are refused.
+
+## The trade chart
+
+`GET /api/v1/trade-chart` and the page `/app/trade-chart/` give every quarterback, running
+back, receiver and tight end one number, from the values a trade without a league is checked
+with (`trades/chart.py`): his points above the free level over the weeks left, on a scale
+where the best player is 100. The best 150 are listed. It is shown in weeks 1 to 16.
+
+"Since last week" compares with the numbers first seen the week before, kept for each
+scoring in leagues of 8, 10, 12 and 14 teams. Other sizes show no change.
+
+Adding up a side misleads when one side has more players, because a roster spot is used. The
+page says so and shows the trade check's answer beside the totals.

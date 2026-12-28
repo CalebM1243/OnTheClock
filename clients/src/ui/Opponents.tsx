@@ -10,7 +10,7 @@ import { percent } from "../core/format";
 import type { OpponentRow, OpponentsView, UpcomingView } from "../core/view";
 import { Empty, Notes } from "./common";
 import type { SayPresence } from "./Panel";
-import { beforeYou } from "./Rails";
+import { AsIf, beforeYou, laterTeams } from "./Rails";
 import { LikelyChips, Pos } from "./words";
 
 const PRESENCE_CHOICES: readonly {
@@ -163,6 +163,8 @@ interface RowProps {
   readonly row: OpponentRow;
   /** This team's picks before the person's next turn, with who it will likely take. */
   readonly picks: readonly UpcomingView[];
+  /** Likely picks as plain words, not chips: on the person's turn every team has them. */
+  readonly brief: boolean;
   readonly busy: boolean;
   readonly onSay: SayPresence | null;
   /** Set while this row's switch is open. */
@@ -219,7 +221,7 @@ function RowEnd(props: {
 }
 
 /** What stays under a row: habits from past drafts (when `habits`), and likely picks. */
-function Under({ row, picks, habits }: RowProps & { readonly habits: boolean }) {
+function Under({ row, picks, habits, brief }: RowProps & { readonly habits: boolean }) {
   return (
     <>
       {habits && row.habits.length > 0 ? (
@@ -231,9 +233,9 @@ function Under({ row, picks, habits }: RowProps & { readonly habits: boolean }) 
       ) : null}
       <LikelyChips likely={row.likely} />
       {picks.map((pick) => (
-        <div class="otc-opp-likely" key={pick.pickNo}>
+        <div class="otc-opp-likely" key={pick.pickNo} data-brief={String(brief)}>
           {picks.length > 1 ? <span class="otc-opp-at num">At {pick.pick}</span> : null}
-          <LikelyChips likely={pick.likely} />
+          <LikelyChips likely={pick.likely} short={brief} />
         </div>
       ))}
     </>
@@ -310,6 +312,7 @@ export function OpponentsTab({
             row={row}
             picks={later ? [] : opponents.upcoming.filter((p) => p.managerId === row.managerId)}
             key={row.managerId}
+            brief={opponents.onMyTurn !== undefined}
             busy={busy}
             onSay={onSay}
             open={open?.id === row.managerId ? open : null}
@@ -322,7 +325,12 @@ export function OpponentsTab({
   return (
     <div class="otc-fade">
       {hasMe && before.length > 0 ? (
-        <span class="otc-label">{beforeYou(before.length, opponents.notStarted)}</span>
+        <>
+          <span class="otc-label">
+            {beforeYou(before.length, opponents.notStarted, opponents.onMyTurn === "twice")}
+          </span>
+          <AsIf opponents={opponents} />
+        </>
       ) : null}
       {problem !== null && !inRow ? (
         <div class="otc-notice" data-kind="problem" role="alert">
@@ -331,7 +339,7 @@ export function OpponentsTab({
       ) : null}
       {list(before, false)}
       {hasMe && before.length > 0 && after.length > 0 ? (
-        <span class="otc-divider otc-label">After your next turn</span>
+        <span class="otc-divider otc-label">{laterTeams(opponents)}</span>
       ) : null}
       {list(after, true)}
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}

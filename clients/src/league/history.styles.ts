@@ -6,6 +6,7 @@ export const HISTORY_CSS = `
   .otlh > [aria-labelledby="otlh-all"] { grid-column: 2; grid-row: 1 / span 2; }
   .otlh > [aria-labelledby="otlh-marks"] { grid-column: 1; }
 }
+.otlh [aria-labelledby="otlh-champions"] .ots-icon { color: var(--ot-accent-text); }
 .otlh-year { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 2.8em; flex: none; }
 /* A long or rude team name takes two lines at most. */
 .otlh .otl-team-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

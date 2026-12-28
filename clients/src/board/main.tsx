@@ -1,6 +1,7 @@
 /** The prep board page: glue between the browser and `BoardApp`. */
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
+import { NEXT_STEP_CSS } from "../site/NextStep";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { STATS_CSS } from "../stats/styles";
 import { fetchEarly } from "../core/early";
@@ -22,6 +23,7 @@ if (host !== null) {
     STAR_CSS +
     BOARD_CSS +
     PLAYER_PIC_CSS +
+    NEXT_STEP_CSS +
     SITE_NAV_CSS +
     TAP_CSS;
   document.head.append(style);

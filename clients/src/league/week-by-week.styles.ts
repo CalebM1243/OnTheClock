@@ -1,5 +1,5 @@
 /** Week by week: the race's rows, the lines, and the grid that scrolls inside its card. */
-import { CHARTKIT_CSS } from "./chartkit";
+import { CHARTKIT_CSS } from "./chartkit.styles";
 
 export const WEEK_BY_WEEK_CSS = `${CHARTKIT_CSS}
 .otl-wbw { min-width: 0; }

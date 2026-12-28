@@ -8,7 +8,7 @@
  */
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
-import type { JSX } from "preact";
+import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { rememberBoardPath } from "../core/early";
@@ -16,12 +16,14 @@ import type { BoardOut, BoardPlayer, SheetSettings } from "../core/api.gen";
 import { sourceName } from "../core/words";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
-import { rookieBoard } from "./model";
+import { rookieBoard, listIsNewer } from "./model";
 import { useNotes, type NotesState } from "./use-notes";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
-import { NotesView } from "./NotesView";
+import { KindStore } from "./ChartChoice";
+import { PasteHost } from "./paste-host";
+import { NotesLater } from "./notes-later";
 import {
   AuctionContext,
   CompareHost,
@@ -36,6 +38,7 @@ import {
 import { KEEPERS_UNSET } from "../league/keeping";
 import type { Kept } from "./keeping-read";
 import { PageHeader } from "../site/PageHeader";
+import { ScheduleLink } from "../schedule/ScheduleLink";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
 import { DraftsOnly } from "../site/DraftsOnly";
@@ -50,7 +53,9 @@ import {
 import { sourceIsDynasty } from "../site/league-kind";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
+import { PickSource } from "./AveragePickLine";
 import { SiteFooter } from "../ui/SiteNav";
+import { HOST_DRAFT } from "../site/links-to";
 
 export interface BoardAppProps {
   readonly serverUrl: string;
@@ -231,6 +236,41 @@ function useBoard(
   return board;
 }
 
+/** What the views below read from around them. */
+function Sources(props: {
+  readonly storage: BoardAppProps["storage"];
+  readonly server: ComponentProps<typeof PickSource.Provider>["value"];
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  return (
+    <KindStore.Provider value={props.storage}>
+      <PickSource.Provider value={props.server}>{props.children}</PickSource.Provider>
+    </KindStore.Provider>
+  );
+}
+
+function BoardLinks(): JSX.Element {
+  return (
+    <>
+      <ScheduleLink />
+      <a class="ot-btn" data-wrap="true" href="/app/scoring/">
+        What your scoring changes
+      </a>
+      <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
+        Draw the draft order
+      </a>
+      <a class="ot-btn" data-wrap="true" href="/app/next-season/">
+        Next season's first picks
+      </a>
+      <p>
+        <a class="ots-asked" href={HOST_DRAFT}>
+          Run the draft here
+        </a>
+      </p>
+    </>
+  );
+}
+
 export function BoardApp(props: BoardAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
@@ -269,47 +309,50 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PlayerOpener platform="sleeper">
-        <PageHeader page={"board"} />
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          onSettled={settle}
-          storage={storage}
-          serverUrl={serverUrl}
-          token={token}
-          fetch={fetch}
-          needSpot={needSpot}
-        />
-        <DraftsOnly setup={setup} storage={storage} />
-        <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
-        {setup.rookie !== undefined && (
-          <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
-        )}
-        <KeptNotes keeping={keeping} />
-        {auction !== null && <PriceLine words={auction.words} />}
-        <StarContext.Provider value={notes.star}>
-          <DraftSpotContext.Provider value={spot}>
-            <AuctionContext.Provider value={auction}>
-              <KeptContext.Provider value={kept}>
-                <RookiesContext.Provider value={rookies}>
-                  <Body
-                    board={listed}
-                    view={shown}
-                    twoQb={lineupOf(setup.slots) === "2qb"}
-                    dynasty={sourceIsDynasty(storage, setup.source)}
-                    notes={notes}
-                    onKey={useKey}
-                    onSeeNotes={() => setView("notes")}
-                    onRetry={() => setAttempt((n) => n + 1)}
-                  />
-                </RookiesContext.Provider>
-              </KeptContext.Provider>
-            </AuctionContext.Provider>
-          </DraftSpotContext.Provider>
-        </StarContext.Provider>
-        <SiteFooter />
-      </PlayerOpener>
+      <Sources storage={props.storage} server={{ fetch, serverUrl, token }}>
+        <PlayerOpener platform="sleeper">
+          <PageHeader page={"board"} />
+          <LeagueBar
+            setup={setup}
+            onChange={setSetup}
+            onSettled={settle}
+            storage={storage}
+            serverUrl={serverUrl}
+            token={token}
+            fetch={fetch}
+            needSpot={needSpot}
+          />
+          <DraftsOnly setup={setup} storage={storage} />
+          <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
+          {setup.rookie !== undefined && (
+            <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
+          )}
+          <KeptNotes keeping={keeping} />
+          {auction !== null && <PriceLine words={auction.words} />}
+          <StarContext.Provider value={notes.star}>
+            <DraftSpotContext.Provider value={spot}>
+              <AuctionContext.Provider value={auction}>
+                <KeptContext.Provider value={kept}>
+                  <RookiesContext.Provider value={rookies}>
+                    <Body
+                      board={listed}
+                      view={shown}
+                      twoQb={lineupOf(setup.slots) === "2qb"}
+                      dynasty={sourceIsDynasty(storage, setup.source)}
+                      notes={notes}
+                      onKey={useKey}
+                      onSeeNotes={() => setView("notes")}
+                      onRetry={() => setAttempt((n) => n + 1)}
+                    />
+                  </RookiesContext.Provider>
+                </KeptContext.Provider>
+              </AuctionContext.Provider>
+            </DraftSpotContext.Provider>
+          </StarContext.Provider>
+          <BoardLinks />
+          <SiteFooter />
+        </PlayerOpener>
+      </Sources>
     </div>
   );
 }
@@ -391,16 +434,18 @@ function Body(props: {
         </p>
       )}
       <StandIn board={board.value} />
-      <CompareHost board={board.value} notes={notes}>
-        <Chosen
-          board={board.value}
-          view={props.view}
-          twoQb={props.twoQb}
-          dynasty={props.dynasty}
-          notes={notes}
-          onSeeNotes={props.onSeeNotes}
-        />
-      </CompareHost>
+      <PasteHost board={board.value} notes={notes}>
+        <CompareHost board={board.value} notes={notes}>
+          <Chosen
+            board={board.value}
+            view={props.view}
+            twoQb={props.twoQb}
+            dynasty={props.dynasty}
+            notes={notes}
+            onSeeNotes={props.onSeeNotes}
+          />
+        </CompareHost>
+      </PasteHost>
       <About board={board.value} twoQb={props.twoQb} />
     </>
   );
@@ -435,7 +480,7 @@ function Chosen(props: {
     case "movers":
       return <MoversView board={board} notes={notes} />;
     case "notes":
-      return <NotesView board={board} players={byId} notes={notes} />;
+      return <NotesLater board={board} players={byId} notes={notes} />;
   }
 }
 
@@ -444,6 +489,13 @@ function Chosen(props: {
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;
+  if (listIsNewer(board))
+    return (
+      <p class="otb-count">
+        Average picks are from early {board.adpSeason} drafts. Points are {board.season}&#39;s until
+        the new ones are out.
+      </p>
+    );
   return (
     <p class="otb-count">
       These are {board.season ?? "last"} season projections,{" "}
@@ -477,7 +529,8 @@ function About(props: { readonly board: BoardOut; readonly twoQb: boolean }): JS
         {season}
         {board.source ? ` from ${sourceName(board.source)}` : ""}, valued for your format the way
         the live advice does it{board.researchUsed ? ", with our research applied" : ""}. The
-        average pick, also called ADP, is from Sleeper's list for the format.
+        average pick, also called ADP, is from Sleeper's
+        {listIsNewer(board) ? ` ${board.adpSeason}` : ""} list for the format.
         {props.twoQb ? " There is no 2-QB list: this is the superflex one." : ""}
       </p>
       <p>

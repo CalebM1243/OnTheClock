@@ -49,7 +49,11 @@ ${FRAME_CSS}.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
 /* Windows contrast themes drop fills and colors: the current page keeps the only bar. */
 @media (forced-colors: active) { .ots-pages a { border-bottom-color: Canvas; text-decoration: none; } .ots-pages a[aria-current="page"] { border-bottom: 4px solid Highlight; } }
-@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } }
+.ots-backed { position: relative; }
+.ots-back { position: absolute; top: -4px; left: -12px; margin: 0; }
+.ots-back a { display: flex; align-items: center; justify-content: center; width: var(--ot-control); height: var(--ot-control); color: var(--ot-link); }
+.ots-backed .ots-title h1 { padding-left: 28px; }
+@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } .ots-pages:has(a:nth-child(6)) { justify-content: space-between; } .ots-pages:has(a:nth-child(6)) a { padding: 0 3px; } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 
@@ -253,6 +257,9 @@ const LEAGUE_BAR = `
 .ots-league-note { margin: 0; font-size: var(--ot-text-base); color: var(--ot-muted); }
 .ots-drafts-only { margin: 0 var(--ot-space-3); font-size: var(--ot-text-base); color: var(--ot-muted); }
 .ots-drafts-only strong { color: var(--ot-text); }
+/* A link offered where its question comes up (#2535): text, with a finger's room. */
+.ots-asked { display: inline-block; padding: 5px 0; margin: -5px 0; }
+@media (pointer: coarse) { .ots-asked { padding: 13px 0; margin: -8px 0; } }
 .ots-drafts-only a { display: inline-block; padding: 5px 0; margin: -5px 0; color: var(--ot-link); text-decoration: underline; }
 @media (pointer: coarse) { .ots-drafts-only a { padding: 13px 0; margin: -8px 0; } }
 /* On a phone the links stay in one line of their own. */

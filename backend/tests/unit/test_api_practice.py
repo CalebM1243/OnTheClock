@@ -200,7 +200,8 @@ def test_a_linear_league_is_practiced_in_the_same_order_every_round(
     fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [d | {"type": "linear"} for d in drafts]
     with practice_api(tmp_path) as api:
         listed = api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["teams"]
-        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": listed[4]["teamId"]})
+        # A team that traded none of its picks.
+        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": listed[3]["teamId"]})
         assert answer.status_code == 201, answer.text
         state = answer.json()
         first = state["picksMade"]

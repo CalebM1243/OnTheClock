@@ -1,7 +1,7 @@
 // The pages are set in the body size, not in the size meant for labels (issue #1831): on
-// This week, Lineup, Waivers and the trade ideas, on a phone and on a laptop, under 45% of
+// This week, Lineup, Waivers and the trade ideas, on a phone and on a laptop, under 42% of
 // the characters on screen are 13 px or smaller. Sentences are 15; column heads, a player's
-// club line, tags, tabs and the footer stay small. The trade checker is left out: it is a
+// club line, tags and tabs stay small. The footer, a list of links that grows with the pages, is not counted. The trade checker is left out: it is a
 // grid of faces, and a name under a face is a caption.
 //
 //   npm run build:dashboard && npm run build:demo && node tests/e2e/text-size.e2e.mjs
@@ -16,7 +16,7 @@ import { launchBrowser } from "./browser.mjs";
 import { PHONES, phone, screensOf, settled } from "./phone-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const LIMIT = 45;
+const LIMIT = 42;
 const SMALL_PX = 13;
 const SIZES = {
     phone: PHONES["390 px"],
@@ -39,7 +39,7 @@ export function smallShare(page, smallPx) {
         for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
             const text = node.textContent.trim();
             const parent = node.parentElement;
-            if (text === "" || parent === null || parent.closest("script, style") !== null)
+            if (text === "" || parent === null || parent.closest("script, style, footer") !== null)
                 continue;
             const box = parent.getBoundingClientRect();
             if (box.width <= 1 || box.height <= 1) continue;
