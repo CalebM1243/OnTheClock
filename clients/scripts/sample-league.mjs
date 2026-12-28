@@ -321,7 +321,7 @@ const lineup = {
     weeklySource: "sample",
     projectionsAt: READ_AT,
     around: {
-        asOf: READ_AT,
+        asOf: null,
         before: true,
         idle: [],
         games: TEAMS.filter((t) => t.id < opponent(WEEK, t.id)).map((t) => {

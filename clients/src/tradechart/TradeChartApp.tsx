@@ -19,7 +19,7 @@ import { Listing } from "./Listing";
 import { weeksWords } from "./load";
 import type { Side } from "./Rows";
 import { Sides } from "./Sides";
-import { useChart } from "./use";
+import { useChart, useMarked } from "./use";
 
 const LINE = "One number for every player: add up both sides of a trade.";
 const MOST = 5;
@@ -62,11 +62,12 @@ function Chart(
     readonly token: string;
   },
 ): JSX.Element {
-  const { chart } = props;
-  const sides = useSides(chart.players);
+  const players = useMarked(props, props.token, props.setup, props.chart.players);
+  const chart = { ...props.chart, players: [...players] };
+  const sides = useSides(players);
   return (
     <>
-      <Sides {...props} sides={sides} />
+      <Sides {...props} chart={chart} sides={sides} />
       {chart.late && <p class="otl-note">Most leagues don't trade any more.</p>}
       <p class="otl-note">
         Values are for {weeksWords(chart.weeksCounted)}, in your scoring. 100 is the best player and
@@ -74,7 +75,7 @@ function Chart(
         {chart.players.every((p) => p.change === null) &&
           " Changes since last week show once there is a week to compare with."}
       </p>
-      <Listing players={chart.players} rows={sides} />
+      <Listing players={players} rows={sides} />
       <p class="otl-note ottb-more">
         For draft picks and future years, use <a href="/app/dynasty/">Dynasty trades</a>.
       </p>
