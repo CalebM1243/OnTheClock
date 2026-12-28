@@ -97,6 +97,7 @@ from ontheclock.api import (
     playoff_odds,
     powerrank,
     practice,
+    prizes,
     problems,
     records,
     rewind,
@@ -173,6 +174,7 @@ from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.practice.espn import KeptLeague
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.prize_store import PRIZES_FILE, PrizeStore
 from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
@@ -604,6 +606,7 @@ def create_app(
         records.router,
         claims_night.router,
         built.router,
+        prizes.router,
         keepers.router,
         playoff_odds.router,
         powerrank.router,
@@ -691,6 +694,17 @@ def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> Fo
     ) or FollowStore(None, key=key)
 
 
+def _open_prizes(app: FastAPI, beside: Path | None, key: DataKey | None) -> PrizeStore:
+    """Each person's prizes and who has paid: a file beside the accounts file, as the
+    followed players are kept (else memory only)."""
+    if beside is None:
+        return PrizeStore(None, key=key)
+    path = beside.with_name(PRIZES_FILE)
+    return opened_or_replaced(
+        lambda: PrizeStore(path, key=key), path, "prizes", app.state.data_health
+    ) or PrizeStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -725,11 +739,14 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         None if beside is None else beside.with_name(VALUES_FILE)
     )
     followed_store = app.state.followed = _open_followed(app, beside, key)
+    prize_store = app.state.prizes = _open_prizes(app, beside, key)
     try:
         yield
     finally:
         app.state.followed = None
         followed_store.close()
+        app.state.prizes = None
+        prize_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1531,10 +1548,32 @@ def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_prizes(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The prizes and who has paid that a person typed (prize_store.py)."""
+
+    def prizes_count(account_id: int) -> int:
+        return prizes.get_prizes_of(app).count(caller_key(account_id))
+
+    def prizes_forget(account_id: int) -> int:
+        gone = prizes.get_prizes_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "prizes",
+        "Your leagues' prizes and who has paid",
+        count=prizes_count,
+        forget=prizes_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
+    _register_prizes(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

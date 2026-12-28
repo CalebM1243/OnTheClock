@@ -50,6 +50,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "phone-alerts": ("phone alerts", "push address"),
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),
+    "prizes": ("who has paid, as you typed them on the Prizes page",),
     "problem-reports": (
         'If you press "Report a problem"',
         "A report is deleted 30 days after it is done",

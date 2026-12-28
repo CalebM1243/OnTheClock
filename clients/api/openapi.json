@@ -4708,6 +4708,53 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FinishIn": {
+    "additionalProperties": false,
+    "description": "Who finished where, typed when the platform doesn't say.",
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "second": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Second"
+     },
+     "third": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Third"
+     }
+    },
+    "title": "FinishIn",
+    "type": "object"
+   },
    "FollowedAnswer": {
     "additionalProperties": false,
     "properties": {
@@ -11545,6 +11592,264 @@
     ],
     "title": "Presence",
     "type": "string"
+   },
+   "PrizeIn": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "title": "Amount",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "champion",
+       "second",
+       "third",
+       "most_points",
+       "best_record",
+       "weekly",
+       "last_place"
+      ],
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "amount"
+    ],
+    "title": "PrizeIn",
+    "type": "object"
+   },
+   "PrizeRowOut": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "title": "Amount",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "champion",
+       "second",
+       "third",
+       "most_points",
+       "best_record",
+       "weekly",
+       "last_place"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "margin": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Margin"
+     },
+     "open": {
+      "default": false,
+      "title": "Open",
+      "type": "boolean"
+     },
+     "provisional": {
+      "default": false,
+      "title": "Provisional",
+      "type": "boolean"
+     },
+     "record": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Record"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     },
+     "winners": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Winners",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kind",
+     "amount",
+     "winners"
+    ],
+    "title": "PrizeRowOut",
+    "type": "object"
+   },
+   "PrizeSetup": {
+    "additionalProperties": false,
+    "properties": {
+     "currency": {
+      "default": "$",
+      "enum": [
+       "$",
+       "\u00a3",
+       "\u20ac"
+      ],
+      "title": "Currency",
+      "type": "string"
+     },
+     "fee": {
+      "default": 0,
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "title": "Fee",
+      "type": "integer"
+     },
+     "finish": {
+      "$ref": "#/components/schemas/FinishIn"
+     },
+     "paid": {
+      "items": {
+       "maximum": 1000.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      "maxItems": 40,
+      "title": "Paid",
+      "type": "array"
+     },
+     "playoffWeeks": {
+      "default": false,
+      "title": "Playoffweeks",
+      "type": "boolean"
+     },
+     "prizes": {
+      "items": {
+       "$ref": "#/components/schemas/PrizeIn"
+      },
+      "maxItems": 20,
+      "title": "Prizes",
+      "type": "array"
+     }
+    },
+    "title": "PrizeSetup",
+    "type": "object"
+   },
+   "PrizeTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "won": {
+      "title": "Won",
+      "type": "number"
+     }
+    },
+    "required": [
+     "team",
+     "won"
+    ],
+    "title": "PrizeTeamOut",
+    "type": "object"
+   },
+   "PrizesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "expectedIn": {
+      "default": 0,
+      "title": "Expectedin",
+      "type": "integer"
+     },
+     "finishKnown": {
+      "default": false,
+      "title": "Finishknown",
+      "type": "boolean"
+     },
+     "offered": {
+      "default": 0,
+      "title": "Offered",
+      "type": "integer"
+     },
+     "paidIn": {
+      "default": 0,
+      "title": "Paidin",
+      "type": "integer"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/PrizeRowOut"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "setup": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PrizeSetup"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
+     },
+     "teams": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "totals": {
+      "items": {
+       "$ref": "#/components/schemas/PrizeTeamOut"
+      },
+      "title": "Totals",
+      "type": "array"
+     }
+    },
+    "required": [
+     "setup",
+     "teams"
+    ],
+    "title": "PrizesOut",
+    "type": "object"
    },
    "ProblemIn": {
     "additionalProperties": false,
@@ -21520,6 +21825,100 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/prizes": {
+   "get": {
+    "operationId": "espn_prizes_api_v1_espn_leagues__league_id__prizes_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrizesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Prizes",
+    "tags": [
+     "prizes"
+    ]
+   },
+   "put": {
+    "operationId": "espn_prizes_save_api_v1_espn_leagues__league_id__prizes_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrizeSetup"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrizesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Prizes Save",
+    "tags": [
+     "prizes"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/records": {
    "get": {
     "operationId": "espn_records_api_v1_espn_leagues__league_id__records_get",
@@ -25636,6 +26035,100 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/prizes": {
+   "get": {
+    "operationId": "sleeper_prizes_api_v1_sleeper_leagues__league_id__prizes_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrizesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Prizes",
+    "tags": [
+     "prizes"
+    ]
+   },
+   "put": {
+    "operationId": "sleeper_prizes_save_api_v1_sleeper_leagues__league_id__prizes_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrizeSetup"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrizesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Prizes Save",
+    "tags": [
+     "prizes"
     ]
    }
   },

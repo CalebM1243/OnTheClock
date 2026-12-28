@@ -851,6 +851,15 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+/**
+ * Who finished where, typed when the platform doesn't say.
+ */
+export interface FinishIn {
+  readonly champion: number | null;
+  readonly second: number | null;
+  readonly third: number | null;
+}
+
 export interface FollowedAnswer {
   readonly players: readonly FollowedPlayer[];
   readonly projectionsAt: string | null;
@@ -2052,6 +2061,51 @@ export interface PredictionScores {
  */
 export const Presence_VALUES = ["auto", "autopick", "present"] as const;
 export type Presence = (typeof Presence_VALUES)[number];
+
+export interface PrizeIn {
+  readonly amount: number;
+  readonly kind:
+    "champion" | "second" | "third" | "most_points" | "best_record" | "weekly" | "last_place";
+}
+
+export interface PrizeRowOut {
+  readonly amount: number;
+  readonly kind:
+    "champion" | "second" | "third" | "most_points" | "best_record" | "weekly" | "last_place";
+  readonly margin: number | null;
+  readonly open: boolean;
+  readonly provisional: boolean;
+  readonly record: string | null;
+  readonly value: number | null;
+  readonly week: number | null;
+  readonly winners: readonly number[];
+}
+
+export interface PrizeSetup {
+  readonly currency: "$" | "£" | "€";
+  readonly fee: number;
+  readonly finish: FinishIn;
+  readonly paid: readonly number[];
+  readonly playoffWeeks: boolean;
+  readonly prizes: readonly PrizeIn[];
+}
+
+export interface PrizeTeamOut {
+  readonly team: number;
+  readonly won: number;
+}
+
+export interface PrizesOut {
+  readonly expectedIn: number;
+  readonly finishKnown: boolean;
+  readonly offered: number;
+  readonly paidIn: number;
+  readonly rows: readonly PrizeRowOut[];
+  readonly setup: PrizeSetup | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly teams: readonly number[];
+  readonly totals: readonly PrizeTeamOut[];
+}
 
 /**
  * What the report page sends: the same object its list "Sent with your report"
