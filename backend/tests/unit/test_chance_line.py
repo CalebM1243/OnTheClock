@@ -37,6 +37,7 @@ from .test_alerts_loop import SUNDAY, a_out, week
 from .test_lineup_api import Rested
 
 NOW = SUNDAY
+TODAY = SUNDAY.date()
 
 
 def _game(scored: dict[str, float] | None = None, number: int = 4) -> LineupWeek:
@@ -113,7 +114,7 @@ def test_it_survives_a_restart_and_is_deleted_with_the_account(
     path = tmp_path / CHANCE_FILE
     store = ChanceStore(path, key)
     line = _add(None, 0, 1.0, 0.5, A=1.0)
-    store.update("a", "sleeper", "9", 2027, 4, lambda _: line)
+    store.update("a", "sleeper", "9", 2027, 4, lambda _: line, TODAY)
     store.close()
     again = ChanceStore(path, key)
     assert again.line("a", "sleeper", "9", 2027, 4) == line
@@ -135,7 +136,7 @@ def test_the_last_three_weeks_and_the_best_comeback_stay(lines: ChanceStore) -> 
     best = _add(_add(None, 0, 1.0, 0.1), 5, 2.0, 0.9)
     for number in range(1, 9):
         held = best if number == 2 else flat
-        lines.update("a", "sleeper", "9", 2027, number, _always(held))
+        lines.update("a", "sleeper", "9", 2027, number, _always(held), TODAY)
     kept = [n for n in range(1, 9) if lines.line("a", "sleeper", "9", 2027, n)]
     assert kept == [2, 6, 7, 8]
 
@@ -144,7 +145,27 @@ def test_an_account_has_a_limit(lines: ChanceStore, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr("ontheclock.lineups.chance_store.MAX_ROWS_PER_ACCOUNT", 2)
     line = _add(None, 0, 1.0, 0.5)
     for league in ("1", "2", "3"):
-        lines.update("a", "sleeper", league, 2027, 4, lambda _: line)
+        lines.update("a", "sleeper", league, 2027, 4, lambda _: line, TODAY)
+    assert lines.count("a") == 2
+
+
+def test_a_season_far_from_the_servers_is_not_kept(lines: ChanceStore) -> None:
+    line = _add(None, 0, 1.0, 0.5)
+    lines.update("a", "sleeper", "9", 2027, 4, _always(line), TODAY)
+    lines.update("a", "sleeper", "9", 2100, 4, _always(line), TODAY)
+    assert lines.count("a") == 1
+
+
+@pytest.mark.parametrize("limit", ["MAX_BYTES_PER_ACCOUNT", "MAX_BYTES"])
+def test_what_is_kept_has_a_limit_in_bytes(
+    lines: ChanceStore, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    line = _add(None, 0, 1.0, 0.5)
+    lines.update("a", "sleeper", "1", 2027, 4, _always(line), TODAY)
+    size = lines._db.execute("SELECT size FROM lines").fetchone()[0]
+    monkeypatch.setattr(f"ontheclock.lineups.chance_store.{limit}", size * 2)
+    for league in ("2", "3"):
+        lines.update("a", "sleeper", league, 2027, 4, _always(line), TODAY)
     assert lines.count("a") == 2
 
 

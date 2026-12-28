@@ -14,11 +14,12 @@ import sqlite3
 import threading
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from ontheclock.damaged import verify
 from ontheclock.lineups.chance_line import Line, Point, comeback
+from ontheclock.lineups.record_store import season_of
 from ontheclock.sealing import DataKey, SealError, is_sealed
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier
 
@@ -26,7 +27,9 @@ CHANCE_FILE = "chance_lines.sqlite3"
 WEEKS_KEPT = 3
 MAX_ROWS_PER_ACCOUNT = 100
 MAX_ROWS = 20_000
-"""All accounts' rows together: about half a gigabyte if every one were full."""
+MAX_BYTES_PER_ACCOUNT = 3 * 1024 * 1024
+MAX_BYTES = 200 * 1024 * 1024
+"""All accounts' rows together."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS lines (
@@ -35,11 +38,12 @@ CREATE TABLE IF NOT EXISTS lines (
     season INTEGER NOT NULL,
     week INTEGER NOT NULL,
     comeback REAL NOT NULL,
+    size INTEGER NOT NULL,
     data TEXT NOT NULL,
     PRIMARY KEY (account, league, season, week)
 );
 """
-_ONE = "SELECT data FROM lines WHERE account = ? AND league = ? AND season = ? AND week = ?"
+_ONE = "SELECT data, size FROM lines WHERE account = ? AND league = ? AND season = ? AND week = ?"
 
 
 class ChanceStore:
@@ -80,9 +84,14 @@ class ChanceStore:
         season: int,
         week: int,
         change: Callable[[Line | None], Line | None],
+        today: date,
     ) -> None:
         """Replace a week's line with what ``change`` makes of it, as one step. ``change``
-        giving ``None`` writes nothing."""
+        giving ``None`` writes nothing. ``today``: the server's date, which alone says
+        which seasons are old: a row's own season may come from an upload."""
+        current = season_of(today)
+        if abs(season - current) > 1:
+            return
         league = self._league(platform, league_id)
         row = (account, league, season, week)
         context = _context(row)
@@ -94,19 +103,33 @@ class ChanceStore:
             text = json.dumps(asdict(new), default=datetime.isoformat)
             if self._key is not None:
                 text = self._key.seal(text, context)
+            self._db.execute("DELETE FROM lines WHERE season < ?", (current,))
+            if self._too_big(account, len(text) - (0 if found is None else found[1])):
+                return
             self._db.execute(
-                "INSERT INTO lines (account, league, season, week, comeback, data) "
-                "VALUES (?,?,?,?,?,?) ON CONFLICT (account, league, season, week) "
-                "DO UPDATE SET comeback = excluded.comeback, data = excluded.data",
-                (*row, comeback(new), text),
+                "INSERT INTO lines (account, league, season, week, comeback, size, data) "
+                "VALUES (?,?,?,?,?,?,?) ON CONFLICT (account, league, season, week) "
+                "DO UPDATE SET comeback = excluded.comeback, size = excluded.size, "
+                "data = excluded.data",
+                (*row, comeback(new), len(text), text),
             )
             if found is None:
-                self._prune(account, league, season, week)
+                self._prune(account, league, week)
 
-    def _prune(self, account: str, league: str, season: int, week: int) -> None:
-        """Drop earlier seasons, and this league's weeks older than the last few but for
-        its best comeback. The caller holds the lock."""
-        self._db.execute("DELETE FROM lines WHERE season < ?", (season,))
+    def _too_big(self, account: str, more: int) -> bool:
+        """Whether ``more`` bytes would pass a limit; writing less is always allowed. The
+        caller holds the lock."""
+        if more <= 0:
+            return False
+        mine = "SELECT COALESCE(SUM(size), 0) FROM lines WHERE account = ?"
+        if self._db.execute(mine, (account,)).fetchone()[0] + more > MAX_BYTES_PER_ACCOUNT:
+            return True
+        every = "SELECT COALESCE(SUM(size), 0) FROM lines"
+        return bool(self._db.execute(every).fetchone()[0] + more > MAX_BYTES)
+
+    def _prune(self, account: str, league: str, week: int) -> None:
+        """Drop this league's weeks older than the last few but for its best comeback.
+        The caller holds the lock."""
         old = week - WEEKS_KEPT
         self._db.execute(
             "DELETE FROM lines WHERE account = ? AND league = ? AND week <= ? AND week NOT IN "

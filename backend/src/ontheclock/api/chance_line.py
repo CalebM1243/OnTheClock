@@ -61,6 +61,7 @@ def _keep_reading(
         week.season,
         week.week,
         lambda kept: with_reading(kept, week, reading, now),
+        now.date(),
     )
 
 
