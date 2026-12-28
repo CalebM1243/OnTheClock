@@ -9,7 +9,7 @@ made or not, good or bad.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from ontheclock.domain.enums import Position, RosterSlot
@@ -32,6 +32,8 @@ class PlayedWeek:
     """Everyone on another team."""
     points: Mapping[str, float]
     """Real points in the league's scoring; a player left out scored nothing."""
+    unknown: frozenset[str] = field(default_factory=frozenset)
+    """Players whose points that week can't be told: no pickup of theirs counts it."""
 
 
 @dataclass(frozen=True)
@@ -77,12 +79,14 @@ def grade_pickup(
     claim_failed: bool,
 ) -> GradedPickup:
     """``played``: the finished weeks that could be read, by week number."""
-    span = [played[w] for w in range(week, min(week + SPAN, LAST_WEEK + 1)) if w in played]
     add = pickup.add.player_id
-    mine = made_seen or any(add in w.mine for w in span)
+    wanted = {add} | ({pickup.drop.player_id} if pickup.drop else set())
+    finished = [played[w] for w in range(week, min(week + SPAN, LAST_WEEK + 1)) if w in played]
+    span = [w for w in finished if not wanted & w.unknown]
+    mine = made_seen or any(add in w.mine for w in finished)
     by: By | None = "you" if mine else None
-    if by is None and span:
-        by = "other" if any(add in w.others for w in span) else "nobody"
+    if by is None and finished:
+        by = "other" if any(add in w.others for w in finished) else "nobody"
     points = sum(_gain(pickup, seats, positions, w) for w in span) if span else None
     return GradedPickup(
         week,

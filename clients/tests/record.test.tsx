@@ -163,12 +163,12 @@ describe("the lineup record page", () => {
     expect(page).toContain("2 scored pickups: too few to judge by.");
     expect(page).toContain("Claimed, not won: 1.");
     expect(page).toContain("Week 4: add Eli East.");
-    expect(page).toContain("Not played yet");
+    expect(page).toContain("Not scored yet");
     expect(page).toContain("Nobody picked him up.");
     expect(page).toContain("+8.0 in 2 weeks");
   });
 
-  it("gives an average from ten, and none for ESPN", async () => {
+  it("gives an average from ten, and none without a read to score", async () => {
     const total = { advised: 12, made: 0, madePoints: 0, scored: 10, allPoints: 25, lost: 0 };
     expect(pickupLines(total)).toContain("That is 2.5 points a pickup.");
     show(RECORD, 200, { season: 2027, scored: false, pickups: [row(3, { points: null })], total });

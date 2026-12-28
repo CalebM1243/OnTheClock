@@ -71,7 +71,7 @@ export function missingLine(weeks: readonly number[]): string {
 /** Under this many scored pickups no average is given. */
 export const ENOUGH_PICKUPS = 10;
 export const NO_PICKUPS = "Starts with the next pickup Handcuff advises you.";
-export const NO_PICKUP_POINTS = "Points for ESPN pickups aren't scored yet.";
+export const NO_PICKUP_POINTS = "Open this league on your computer to score these pickups.";
 
 export const pickupHeadline = (total: PickupTotalOut): string =>
   `${counted(total.advised, "pickup")} advised, you made ${total.made}`;
@@ -99,8 +99,8 @@ export function pickupLine(row: PickupGradedOut): string {
   return `Week ${row.week}: add ${row.add.name}${out}.`;
 }
 
-export function pickupPoints(row: PickupGradedOut, scored: boolean): string {
-  if (row.points === null) return scored ? "Not played yet" : "Not scored";
+export function pickupPoints(row: PickupGradedOut): string {
+  if (row.points === null) return "Not scored yet";
   const sign = row.points > 0 ? "+" : "";
   return `${sign}${points(row.points)} in ${counted(row.weeks, "week")}`;
 }
