@@ -3,11 +3,9 @@
  * see it replayed with Handcuff's advice in your seat, pick by pick, scored on the
  * real season. Read-only.
  */
-import { isSleeperId } from "../site/sleeper-id";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { Problem } from "../site/Problem";
 import type { JSX } from "preact";
-import { usernameProblem } from "../core/username";
 import { useEffect, useState } from "preact/hooks";
 
 import type {
@@ -18,8 +16,8 @@ import type {
   RewindTotalsOut,
 } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { draftName, DraftsBody, USER_KEY, UserForm } from "./DraftPicker";
 import {
-  heldOn,
   LINEUPS,
   loadDrafts,
   loadRewind,
@@ -46,8 +44,6 @@ export interface RewindAppProps {
   readonly storage: TextStore;
   readonly fetch: RewindFetch;
 }
-
-const USER_KEY = "ontheclock.rewind.user.v1";
 
 export function RewindApp(props: RewindAppProps): JSX.Element {
   const { storage, fetch, serverUrl } = props;
@@ -171,107 +167,6 @@ function Start(props: {
   );
 }
 
-function UserForm(props: {
-  readonly user: string;
-  readonly onChoose: (user: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState(props.user);
-  const [problem, setProblem] = useState("");
-  return (
-    <form
-      class="otl-form otw-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const wrong = usernameProblem(value);
-        if (wrong !== null) {
-          setProblem(wrong.message);
-          return;
-        }
-        setProblem("");
-        props.onChoose(value.trim());
-      }}
-    >
-      <label>
-        Sleeper username
-        <input
-          autocomplete="username"
-          autocapitalize="off"
-          spellcheck={false}
-          maxLength={40}
-          value={isSleeperId(value) ? "" : value}
-          // People write their name as "@name"; Sleeper's names have no "@".
-          onInput={(event) =>
-            setValue((event.target as HTMLInputElement).value.replace(/^\s*@/, ""))
-          }
-        />
-      </label>
-      <button type="submit" class="ot-btn" data-kind="primary">
-        Find my drafts
-      </button>
-      {problem !== "" && (
-        <p class="otd-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </form>
-  );
-}
-
-function DraftsBody(props: {
-  readonly loaded: LoadedDrafts | null;
-  readonly onKey: (key: string) => void;
-  readonly onRetry: () => void;
-  readonly onPick: (draft: RewindDraftOut) => void;
-}): JSX.Element {
-  const { loaded } = props;
-  if (loaded === null) return <Loading shape="rows">Looking for your drafts…</Loading>;
-  if (loaded.kind === "needs-key")
-    return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
-  if (loaded.kind === "problem")
-    return <Problem page what="your drafts" message={loaded.message} onRetry={props.onRetry} />;
-  if (loaded.drafts.length === 0) {
-    return <p class="ots-status">No finished 2025 or 2026 Sleeper drafts for that username.</p>;
-  }
-  return (
-    <section class="ots-card" aria-labelledby="otw-drafts-title">
-      <h2 id="otw-drafts-title" class="otw-kicker">
-        Your drafts
-      </h2>
-      <ul class="otw-drafts">
-        {loaded.drafts.map((draft) => (
-          <li key={draft.draftId}>
-            <button
-              type="button"
-              class="otw-draft"
-              disabled={draft.problem !== null}
-              aria-describedby={draft.problem === null ? undefined : `otw-why-${draft.draftId}`}
-              onClick={() => props.onPick(draft)}
-            >
-              <b aria-hidden="true">{`’${draft.season.slice(-2)}`}</b>
-              <strong>{draftName(draft)}</strong>
-              <span>
-                {draft.season} · {heldOn(draft.startedAt)}
-                {draft.teams !== null && ` · ${draft.teams} teams`}
-                {draft.rounds !== null && `, ${draft.rounds} rounds`}
-              </span>
-            </button>
-            {draft.problem !== null && (
-              <p class="otw-why" id={`otw-why-${draft.draftId}`}>
-                {draft.problem}
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function draftName(draft: RewindDraftOut): string {
-  if (draft.mock) return "Mock draft";
-  return draft.name ?? "League draft";
-}
-
 function RewindPanel(props: {
   readonly serverUrl: string;
   readonly fetch: RewindFetch;
@@ -313,7 +208,14 @@ function RewindPanel(props: {
           onRetry={() => setAttempt((n) => n + 1)}
         />
       ) : (
-        <RewindView rewind={loaded.rewind} title={draftName(draft)} />
+        <>
+          <RewindView rewind={loaded.rewind} title={draftName(draft)} />
+          <p class="otw-best">
+            <a class="ot-btn" href={`/app/hindsight/?draft=${draft.draftId}`}>
+              Your best possible draft
+            </a>
+          </p>
+        </>
       )}
     </>
   );

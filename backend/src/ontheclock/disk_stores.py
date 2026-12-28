@@ -88,6 +88,7 @@ STORES: tuple[Store, ...] = (
     Store("rewind", ("rewind/*",), 60, TOLD, "only copy"),
     _db("adpHistory", "adp_history.json", 10, "only copy"),
     _db("dynastyValues", "dynasty_values.json", 10, "only copy"),
+    _db("earlyPicks", "early_picks.json", 10, "only copy"),
     Store(
         "secrets",
         ("profile_exclusions*", "profile_salt*", "import_salt*"),
