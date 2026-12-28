@@ -45,6 +45,11 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   ],
   stats: ["How the advice did in past drafts", "How sure that is", "How it was measured"],
   strategies: ["Which plans hurt", "Which may help", "What the advice does"],
+  leaders: ["The week's best team", "The leaders at each position", "How yours compared"],
+  corrections: ["Which scores changed", "By how much", "Whether your matchup turned"],
+  career: ["Your record in every league", "Titles and playoffs", "Season by season"],
+  picks: ["Who wins each game", "How sure you are", "Your record so far"],
+  trending: ["Who everybody is adding", "Who is being dropped", "Who is free in your leagues"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 

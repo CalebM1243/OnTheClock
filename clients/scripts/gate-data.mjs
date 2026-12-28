@@ -30,9 +30,13 @@ const some = (count, make) => Array.from({ length: count }, (_, i) => make(i));
 
 /** The test answers call their players "Player 1": every answer gets invented names. */
 export const invented = (body) =>
-    body.replace(/(?:\b(?:QB|RB|WR|TE|K) )?\bPlayer(?: Number)? (\d+)\b/g, (_, n) =>
-        who(Number(n)),
-    );
+    body
+        .replace(/Alexandrina Featherstonehaugh-Montgomery/g, who(0))
+        .replace(/The Extraordinarily Long Team Name/g, "Night Owls")
+        .replace(/\bBo Back\b/g, who(1))
+        .replace(/(?:\b(?:QB|RB|WR|TE|K) )?\bPlayer(?: Number)? (\d+)\b/g, (_, n) =>
+            who(Number(n)),
+        );
 
 const starter = (i, projected, more) => ({
     playerId: `s${i}`,
@@ -210,6 +214,46 @@ export const DRAFTS = [
     },
 ];
 
+const corrected = (i, before, after, stat) => ({
+    playerId: `c${i}`,
+    name: who(i),
+    position: ["QB", "RB", "WR"][i % 3],
+    team: club(i),
+    before,
+    after,
+    stats: [],
+    ...stat,
+});
+
+const season = (year, wins, losses) => ({ season: year, wins, losses, ties: 0 });
+
+const career = (i, name, place, wins, title) => ({
+    kind: "counted",
+    leagueId: `9000000000000000${i}`,
+    name,
+    season: String(2026 - i),
+    place,
+    teams: 12,
+    wins,
+    losses: 14 - wins,
+    ties: 0,
+    points: 1712.4 - i * 41,
+    pointsPlace: place + 1,
+    playoffs: place <= 6,
+    title,
+});
+
+const trend = (i) => ({
+    playerId: String(100 + i),
+    name: who(i + 3),
+    position: ["RB", "WR", "TE"][i % 3],
+    team: club(i),
+    injury: i === 2 ? "Questionable" : null,
+    count: 120000 - i * 14000,
+    opponent: `@ ${club(i + 2)}`,
+    fact: null,
+});
+
 /** Address pattern and answer, on top of the League pages' own. */
 export const EXTRA = [
     [
@@ -302,6 +346,49 @@ export const EXTRA = [
                 },
             ],
         },
+    ],
+    [
+        "**/api/v1/corrections?**",
+        {
+            comparedAt: "2027-10-07T14:00:00Z",
+            copied: true,
+            season: 2027,
+            week: 5,
+            weeks: [4, 5],
+            players: [corrected(0, 18.4, 20.4), corrected(1, 12.1, 11.1), corrected(2, 9, 9.6)],
+        },
+    ],
+    [
+        "**/api/v1/sleeper/career**",
+        {
+            name: "someone",
+            read: 3,
+            total: 3,
+            stopped: false,
+            leagues: [
+                career(0, "Sunday Night League", 1, 11, true),
+                career(1, "Office League", 4, 9, false),
+                career(2, "Old Friends", 2, 10, false),
+            ],
+            totals: {
+                leagues: 3,
+                apart: 0,
+                leftOut: 0,
+                wins: 30,
+                losses: 12,
+                ties: 0,
+                titles: 1,
+                playoffs: 3,
+                best: null,
+                worst: null,
+                seasons: [season("2026", 11, 3), season("2025", 9, 5), season("2024", 10, 4)],
+                taken: [],
+            },
+        },
+    ],
+    [
+        "**/api/v1/trending",
+        { hours: 24, week: 9, added: some(8, trend), dropped: some(4, (i) => trend(i + 8)) },
     ],
     ["**/api/v1/rewind", ["2026"]],
     ["**/api/v1/rewind/sleeper/drafts**", DRAFTS],

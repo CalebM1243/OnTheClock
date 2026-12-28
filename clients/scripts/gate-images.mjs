@@ -72,6 +72,11 @@ const PAGES = {
     timeout: { path: "how-long-out/", at: "h2:has-text('Hamstring')" },
     stats: { path: "stats/", at: "text=Draft advice vs the real managers" },
     strategies: { path: "strategies/", at: "text=Clearly hurts" },
+    leaders: { path: "leaders/", at: "section.onl-card" },
+    corrections: { path: "corrections/", at: ".osc-card:has(#osc-all-title)" },
+    career: { path: "career/", at: "main .ots-card" },
+    picks: { path: "picks/", at: "main section" },
+    trending: { path: "trending/", at: "main section" },
     roles: { path: "roles/", at: "main section" },
 };
 
@@ -168,7 +173,10 @@ async function picture(browser, base, name, scheme) {
         const page = await context.newPage();
         await open(page, base, PAGES[name]);
         const first = page.locator(PAGES[name].at).filter({ visible: true }).first();
-        await first.waitFor();
+        await first.waitFor().catch(async (error) => {
+            await page.screenshot({ path: "/tmp/gate/fail.png" });
+            throw error;
+        });
         await page.waitForTimeout(700);
         const box = await first.boundingBox();
         const png = await page.screenshot({
