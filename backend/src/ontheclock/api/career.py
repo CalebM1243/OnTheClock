@@ -17,6 +17,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.playoff_odds import get_champion_store_of
 from ontheclock.api.powerrank import get_store_of
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.sleeper import Client
@@ -27,6 +28,7 @@ from ontheclock.career.store import OWNER, CareerStore
 from ontheclock.career.summary import totals
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
+from ontheclock.playoffodds.champions import Titled
 from ontheclock.saved_league import USERNAME, SavedLeagues
 
 router = APIRouter(
@@ -196,6 +198,19 @@ def _espn_league_name(app: FastAPI, caller: str, league_id: str) -> str | None:
     return None if history is None else history.name
 
 
+def _titles(champions: list[Titled], my_team: int, latest: int) -> dict[int, bool]:
+    """Season -> whether you won it, where that is known. A champion kept without saying
+    whose it was is matched by team number only in the newest season, whose numbers are
+    the ones ``my_team`` uses."""
+    out: dict[int, bool] = {}
+    for one in champions:
+        if one.mine is not None:
+            out[one.season] = one.mine
+        elif one.season == latest:
+            out[one.season] = one.team == my_team
+    return out
+
+
 @espn_router.get(
     "/career",
     response_model=EspnCareer,
@@ -210,6 +225,8 @@ def espn_career(request: Request) -> EspnCareer:
         value = kept.value
         if value.my_team is None:
             continue
+        champions = get_champion_store_of(request.app).of_league(caller, league_id)
+        won = _titles(champions, value.my_team, value.latest_season)
         seasons = [
             EspnSeason(
                 season=str(s.season),
@@ -218,6 +235,7 @@ def espn_career(request: Request) -> EspnCareer:
                 ties=s.ties,
                 points_per_game=s.points_per_game,
                 games=s.games,
+                champion=won.get(s.season),
             )
             for s in my_seasons(value.games, value.my_team)
         ]
