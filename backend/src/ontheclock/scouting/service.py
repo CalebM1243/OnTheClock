@@ -62,9 +62,10 @@ UNREADABLE = (
     "The report can't be shown right now: the list of people who asked not to be "
     "profiled can't be read."
 )
-ESPN_EARLY = (
-    "Predicted picks for ESPN leagues are shown in the draft room's panel, "
-    "once the draft order is set."
+ESPN_EARLY = "Open your league's page on ESPN with the extension on, and the likely picks appear."
+ESPN_KEEPERS = (
+    "ESPN doesn't say who is kept before the draft, so likely picks are left out of a keeper "
+    "league."
 )
 
 YAHOO_NOTES = (
@@ -292,6 +293,39 @@ class ScoutingService:
         except (PredictionUnavailableError, ValueError) as exc:
             log.warning("scouting: no starting styles (%s)", type(exc).__name__)
             return None
+
+    async def espn_early(
+        self,
+        context: DraftContext,
+        styles: TeamStyles | None,
+        order_set: bool,
+    ) -> tuple[tuple[UpcomingPickOutlook, ...], str | None]:
+        """An ESPN draft's first rounds as they'll likely go, or why not. Each team starts
+        from ``styles``; without an order, round 1 is told by pick from nobody's habits."""
+        if self._models is None:
+            return (), "No pick model on this server: predicted picks are left out."
+        note = _early_note(context)
+        if note is not None:
+            return (), note
+        models = self._models
+        rounds = EARLY_ROUNDS if order_set else 1
+
+        def work(room_list: Mapping[str, float] | None) -> tuple[UpcomingPickOutlook, ...]:
+            model, _, _ = models.loaded()
+            priors = styles.starts(model) if styles is not None and order_set else None
+            return models.predictor_for(context).early_picks(
+                DraftEngine(context), rounds, priors=priors, room_list=room_list
+            )
+
+        listed = await self._listed(context)
+        try:
+            early = await asyncio.wait_for(asyncio.to_thread(work, listed), EARLY_SECONDS)
+        except (PredictionUnavailableError, ValueError, KeyError) as exc:
+            log.info("scouting: no predicted picks (%s)", type(exc).__name__)
+            return (), "This draft can't be predicted (its settings are outside the model's)."
+        except TimeoutError:
+            return (), "Predicted picks took too long this time; reload in a minute."
+        return early, None
 
     async def yahoo(
         self, league_id: str, left_out: Callable[[], Collection[str]]

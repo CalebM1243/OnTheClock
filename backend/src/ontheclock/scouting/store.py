@@ -25,6 +25,8 @@ class _Kept(NamedTuple):
     report: ScoutingReport
     keep: float
     styles: TeamStyles | None
+    likely: dict[object, ScoutingReport]
+    """The report with likely picks, by what it was made from (one kept)."""
 
 
 class ReportStore(LeagueMemory[_Kept]):
@@ -40,7 +42,20 @@ class ReportStore(LeagueMemory[_Kept]):
         keep: float = WEEK_SECONDS,
         styles: TeamStyles | None = None,
     ) -> None:
-        self._keep(caller, league_id, _Kept(self._monotonic() - age, report, keep, styles))
+        at = self._monotonic() - age
+        self._keep(caller, league_id, _Kept(at, report, keep, styles, {}))
+
+    def likely(self, caller: str, league_id: str, made_from: object) -> ScoutingReport | None:
+        kept = self._entry(caller, league_id)
+        return None if kept is None else kept.likely.get(made_from)
+
+    def keep_likely(
+        self, caller: str, league_id: str, made_from: object, report: ScoutingReport
+    ) -> None:
+        kept = self._entry(caller, league_id)
+        if kept is not None:
+            kept.likely.clear()
+            kept.likely[made_from] = report
 
     def styles(self, caller: str, league_id: str) -> TeamStyles | None:
         """The league's teams' starting styles, kept beside its report."""
