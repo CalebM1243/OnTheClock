@@ -511,7 +511,9 @@ describe("ESPN leagues", () => {
     const rows = screen.getAllByRole("article");
     expect(rows).toHaveLength(teams);
     expect(rows.every((row) => row.querySelector("details")?.open === false)).toBe(true);
-    const closed = rows[0]?.querySelector("summary")?.textContent;
+    // What shows while shut: the summary, and the likeliest pick beside it.
+    const shut = rows[0]?.querySelectorAll("summary.osc-row, .osc-top") ?? [];
+    const closed = [...shut].map((part) => part.textContent).join(" ");
     expect(closed).toContain("Team 1");
     expect(closed).toContain("Bijan Robinson");
     expect(closed).toContain("46%");

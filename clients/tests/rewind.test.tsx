@@ -292,6 +292,12 @@ describe("the page", () => {
     expect(store.getItem("ontheclock.rewind.user.v1")).toBe("caleb");
     fireEvent.click(screen.getByRole("button", { name: /Made-up league/ }));
     await screen.findByText("Pick by pick");
+    fireEvent.click(screen.getAllByRole("button", { name: "Player b, player details" })[0]!);
+    expect((await screen.findByRole("dialog")).textContent).toContain("Season80.0");
+    cleanup();
+    render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Made-up league/ }));
+    await screen.findByText("Pick by pick");
     fireEvent.click(screen.getByRole("button", { name: "← All my drafts" }));
     await waitFor(() => expect(screen.getByText("Your drafts")).toBeTruthy());
   });
