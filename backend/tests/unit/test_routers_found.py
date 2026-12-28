@@ -17,7 +17,7 @@ def test_every_router_in_the_package_is_served(tmp_path: Path) -> None:
     with TestClient(app):
         served = {getattr(route, "endpoint", None) for _, route in every_route(app)}
     missing = [
-        f"{module.__name__}.{name}: {route.path}"
+        f"{module.__name__}.{name}: {getattr(route, 'path', route)}"
         for module in api.modules()
         # Those put in by hand are often served only when something is set up.
         if getattr(module, "INCLUDE", None) is not api.placed_by_hand
