@@ -30,11 +30,13 @@ from ontheclock.inseason.seasons import (
     finite_numbers,
 )
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
 from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, newest, sleeper_moves
 from ontheclock.transactions.all_league import all_league_of
+from ontheclock.transactions.built import built_of
 from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
@@ -384,6 +386,16 @@ class TransactionService:
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
+        built = await asyncio.to_thread(
+            built_of,
+            data,
+            moves_in,
+            [] if league_season.draft is None else picks_of(league_season.draft),
+            last_week=schedule.regular_weeks,
+            dynasty=league_season.kind is LeagueKindCode.DYNASTY,
+            names=names,
+            about=about,
+        )
         card = card_of(
             report,
             names,
@@ -397,11 +409,15 @@ class TransactionService:
             story=story,
             extras=extras,
             season=int(season),
+            built=built,
             all_league=stars,
         )
         return replace(
             card,
             trades_closed=trades_closed(league, upto),
+            injuries=InjuryBase(
+                data, tuple(w for w in data.weeks if w <= schedule.regular_weeks), names
+            ),
             paths=await asyncio.to_thread(_sleeper_paths, data, moves_in, league_season),
             whatif_extras=beside_players(counted, extras.money),
             owners=rosters_by_owner(rosters),

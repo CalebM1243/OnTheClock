@@ -17,6 +17,7 @@ if (host !== null) {
     <RankingsApp
       serverUrl={location.origin}
       storage={browserStore()}
+      search={location.search}
       fetch={(url, init) => fetch(url, init)}
     />,
     host,

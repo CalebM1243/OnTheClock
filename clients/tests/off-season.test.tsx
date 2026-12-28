@@ -123,6 +123,7 @@ describe("a finished season in facts", () => {
       "draft",
       "rivalries",
       "history",
+      "records",
     ]);
     // A guillotine league has no head-to-head games to look back at.
     const chopped = looksBack(mySeason(ODDS, CARD), false);
@@ -136,11 +137,13 @@ describe("a finished season in facts", () => {
       "draft",
       "rivalries",
       "history",
+      "records",
     ]);
     expect(all.map((l) => l.figure?.text)).toEqual([
       "-2.5",
       "272",
       "+41.3",
+      undefined,
       undefined,
       undefined,
       undefined,

@@ -395,11 +395,11 @@ def test_the_service_timings_and_budget_floor_are_the_documented_ones() -> None:
     assert service.TRENDING_RETRY_SECONDS == 300.0
     assert service.MAX_WEEK == 18
     waiver = {"waiver_type": 2.0}
-    assert service._budget_left(waiver, {}) == 0  # no budget set reads as nothing
-    assert service._budget_left({**waiver, "waiver_budget": 100.0}, {}) == 100
+    assert service.budget_left_of(waiver, {}) == 0  # no budget set reads as nothing
+    assert service.budget_left_of({**waiver, "waiver_budget": 100.0}, {}) == 100
     over = {"waiver_budget_used": 150}
-    assert service._budget_left({**waiver, "waiver_budget": 100.0}, over) == 0
-    assert service._budget_left({"waiver_type": 0.0, "waiver_budget": 100.0}, {}) is None
+    assert service.budget_left_of({**waiver, "waiver_budget": 100.0}, over) == 0
+    assert service.budget_left_of({"waiver_type": 0.0, "waiver_budget": 100.0}, {}) is None
 
 
 def test_week_one_is_advised_and_only_this_and_next_week_are_read(league: FakeSleeperAPI) -> None:

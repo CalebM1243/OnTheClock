@@ -16,6 +16,7 @@ import io
 import json
 import logging
 import os
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
@@ -41,6 +42,7 @@ FIRST_YEAR: Final = 2000
 FULL_ENOUGH: Final = 1000
 """Fewer skill players than this across all years is a broken file."""
 ALIKE: Final = 3
+_SUFFIXES: Final = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 SETTLED_YEARS: Final = 3
 """A player built like another is from at least this many years before: he has a record."""
 
@@ -98,17 +100,45 @@ def _text(row: Mapping[str, str], name: str) -> str:
     return "" if value == "NA" else value
 
 
+def _plain(name: str) -> str:
+    """A name without its punctuation and "Jr." or "III", to match across the two files."""
+    words = [w.strip(".,").lower() for w in name.split()]
+    return "".join(c for w in words if w not in _SUFFIXES for c in w if c.isalpha())
+
+
+def _key(row: Mapping[str, str], name: str, position: str) -> tuple[int | None, str, str]:
+    return _whole(row.get("season")), _plain(_text(row, name)), _text(row, position)
+
+
+def _by_name(
+    combine: Sequence[Mapping[str, str]], drafted: Mapping[str, Mapping[str, str]]
+) -> dict[tuple[int | None, str, str], str]:
+    """The pick of a measured man the combine file gives no id (or another one): the one
+    pick of that year, name and position that no combine row claims by id, where only one
+    such combine row asks for it."""
+    claimed = {_text(row, "pfr_id") for row in combine} & drafted.keys()
+    picks: dict[tuple[int | None, str, str], list[str]] = {}
+    for pfr, row in drafted.items():
+        if pfr not in claimed:
+            picks.setdefault(_key(row, "pfr_player_name", "position"), []).append(pfr)
+    asking = Counter(
+        _key(row, "player_name", "pos") for row in combine if _text(row, "pfr_id") not in drafted
+    )
+    return {key: ids[0] for key, ids in picks.items() if len(ids) == 1 and asking[key] == 1}
+
+
 def joined(
     combine: Sequence[Mapping[str, str]], picks: Sequence[Mapping[str, str]]
 ) -> tuple[Prospect, ...]:
     """Everyone at the four positions who was measured or picked, from 2000 on. A man picked
     without a combine entry has no numbers; the files are joined on Pro Football Reference's
-    id only."""
+    id, else on year, name and position where that names one man (see :func:`_by_name`)."""
     drafted = {
         _text(row, "pfr_player_id"): row
         for row in picks
         if (_whole(row.get("season")) or 0) >= FIRST_YEAR and _text(row, "pfr_player_id")
     }
+    named = _by_name(combine, drafted)
     found: list[Prospect] = []
     measured: set[str] = set()
     for row in combine:
@@ -116,6 +146,8 @@ def joined(
         if year is None or year < FIRST_YEAR or position not in POSITIONS:
             continue
         pfr = _text(row, "pfr_id")
+        if pfr not in drafted:
+            pfr = named.get(_key(row, "player_name", "pos"), pfr)
         pick = drafted.get(pfr) if pfr else None
         if pfr:
             measured.add(pfr)
@@ -298,7 +330,8 @@ class ClassKeeper:
         fetch: Callable[[], tuple[Prospect, ...]] = download,
         today: Callable[[], date] = _today,
     ) -> None:
-        self._path = folder / "draft-class.json" if folder else None
+        # A new name whenever the join changes: outside spring a kept list is not read again.
+        self._path = folder / "draft-class-2.json" if folder else None
         self._fetch = fetch
         self._today = today
         self.classes: DraftClasses | None = self._read()

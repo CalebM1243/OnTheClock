@@ -4,6 +4,8 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { SteadyListOut, SteadyRowOut } from "../core/api.gen";
+import { PlayerMeta } from "../ui/PlayerMeta";
+import { PlayerPic } from "../ui/PlayerPic";
 import { emptyLine, sorted, teamLine, type Sort } from "./load";
 
 /** How many players show before "Show all". */
@@ -76,15 +78,26 @@ function Games({ row }: { row: SteadyRowOut }): JSX.Element {
 
 function Row(props: { row: SteadyRowOut; list: SteadyListOut; scale: Scale }): JSX.Element {
   const { row, list, scale } = props;
+  const player = {
+    playerId: row.playerId,
+    name: row.name,
+    position: list.position,
+    team: row.team,
+  };
   const missed = row.missed === 0 ? "" : `, ${row.missed} missed`;
   return (
     <li class="ots-card ostd-row">
-      <h2>
-        {row.name}
-        {row.mine && <span class="ostd-mine">Yours</span>}
-      </h2>
+      <div class="ostd-who">
+        <PlayerPic player={player} source="sleeper" />
+        <div class="ostd-name">
+          <h2>
+            {row.name}
+            {row.mine && <span class="ostd-mine">Yours</span>}
+          </h2>
+          <PlayerMeta player={player} />
+        </div>
+      </div>
       <p class="ostd-under">
-        {row.team === null ? "" : `${row.team} · `}
         {row.games} games{missed} · middle {oneDecimal(row.median)} · usually {Math.round(row.low)}{" "}
         to {Math.round(row.high)} · best {oneDecimal(row.best)} · worst {oneDecimal(row.worst)}
       </p>

@@ -129,6 +129,36 @@ async function namesOpen() {
     await context.close();
 }
 
+/** In the picks table a comma stays on the line of the name before it. */
+async function commasStay() {
+    const device = { ...PHONE, viewport: { width: 320, height: 700 } };
+    const { context, page } = await open(15, device);
+    await still(page);
+    const { commas, alone } = await page.locator(".cs-windows").evaluate((table) => {
+        const { document, NodeFilter } = globalThis;
+        const texts = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+        const middle = (box) => (box.top + box.bottom) / 2;
+        let commas = 0;
+        let alone = 0;
+        for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+            if (text.textContent !== ", ") continue;
+            let name = text.previousSibling;
+            while (name !== null && !name.classList?.contains("ot-tapname"))
+                name = name.previousSibling;
+            if (name === null) continue;
+            const comma = document.createRange();
+            comma.setStart(text, 0);
+            comma.setEnd(text, 1);
+            const last = [...name.getClientRects()].at(-1);
+            commas += 1;
+            if (Math.abs(middle(comma.getBoundingClientRect()) - middle(last)) > 8) alone += 1;
+        }
+        return { commas, alone };
+    });
+    check(commas > 0 && alone === 0, `commas on a line of their own: ${alone} of ${commas}`);
+    await context.close();
+}
+
 try {
     for (const [name, width, colorScheme] of [
         ["small", 320, "dark"],
@@ -149,6 +179,7 @@ try {
         await context.close();
     }
     await namesOpen();
+    await commasStay();
     const without = await pagesPrinted(0);
     const listed = await pagesPrinted(15);
     check(without === 1 && listed === 1, `one page without and with 15 (${without}, ${listed})`);
