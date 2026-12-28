@@ -20,7 +20,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const OWN_PARTS = {
-    a11y: ["a11y.e2e.mjs"],
+    // focus-sweep-2 is half of the focus sweep ("slow" has the other): beside each other in one
+    // job the halves starved each other and each took the 7 minutes the whole had (12-28).
+    a11y: ["a11y.e2e.mjs", "focus-sweep-2.e2e.mjs"],
     league: ["league-pages.e2e.mjs"],
     // Its own job: the server writes its answers first, so it needs Python (uv).
     espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
@@ -28,7 +30,6 @@ export const OWN_PARTS = {
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
         "focus-sweep.e2e.mjs",
-        "focus-sweep-2.e2e.mjs",
         "boot-guard.e2e.mjs",
         "crowding.e2e.mjs",
         "espn-league-note.e2e.mjs",
@@ -74,8 +75,8 @@ export const WEBKIT_FILES = [
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
 // a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
-// presses every control on every screen, half in each of its two files (the whole took over
-// 7 minutes on a loaded runner); each stops itself at 7.
+// presses every control on every screen, half in each of its two files, in different jobs (the
+// whole took over 7 minutes on a loaded runner); each stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
