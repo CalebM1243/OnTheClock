@@ -3,9 +3,11 @@
   "corrections+later": 20,
   "dynasty+later": 760,
   "leaders+later": 1400,
-  "new": 120,
+  "new": 180,
   "rewind+later": 350,
   "roles+later": 850,
   "scoring+later": 880,
-  "scouting+later": 250
+  "scouting+later": 250,
+  "board": 60,
+  "keepers": 80
 }
