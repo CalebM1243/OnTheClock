@@ -1,4 +1,6 @@
 export const ALLOWED_CSS = `
+.otl-allowed .ot-seg { display: flex; align-self: stretch; }
+.otl-allowed .ot-seg button { flex: 1 1 0; min-width: 0; padding: 0 var(--ot-space-2); }
 .otl-allowed ol { list-style: none; margin: 0; padding: 0; }
 .otl-allowed li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ot-space-1) var(--ot-space-2); padding: var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); }
 .otl-allowed li small { color: var(--ot-muted); font-size: var(--ot-text-xs); }
