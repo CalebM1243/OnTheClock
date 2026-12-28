@@ -209,6 +209,11 @@ class PracticeUndo(DomainModel):
     """The pick the page believes is the last; if it isn't, nothing changes (409)."""
 
 
+class PracticeAgain(DomainModel):
+    pick_no: int = Field(ge=1)
+    """One of the person's own picks in the finished draft."""
+
+
 class PracticeNominate(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
     max_bid: int = Field(ge=1, le=100_000)
@@ -633,6 +638,26 @@ async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) 
         return _state(await draft.undo(expected=body.last_pick_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/again", response_model=PracticeState, status_code=201)
+async def practice_again(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """Go back to one of the person's picks in a finished snake draft against computer
+    teams: a new draft with the same league, the picks before it as they were, and the
+    person on the clock. The finished draft stays."""
+    body = await _parse(request, PracticeAgain)
+    draft = _mine(request, drafts, draft_id)
+    caller = getattr(request.state, "caller", None)
+    try:
+        twin = await drafts.again(
+            draft,
+            body.pick_no,
+            owner=caller if isinstance(caller, Caller) else None,
+            client=client_address(request),
+        )
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+    return _state(await twin.view())
 
 
 @router.post("/{draft_id}/nominate", response_model=PracticeState)

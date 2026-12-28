@@ -220,6 +220,51 @@ async function scrollProblems(page, tell) {
     return problems;
 }
 
+/** "Big screen", for a TV: the board alone, every team across, a new pick held up, and
+ * Escape back to the page. No button on a screen too narrow to be joined to one. */
+async function bigProblems(page, settings, tell, shot) {
+    const button = page.getByRole("button", { name: "Big screen" });
+    if (settings.viewport.width < 1024)
+        return (await button.isVisible()) ? ["a narrow screen offers the big screen"] : [];
+    const problems = [];
+    for (const size of [settings.viewport, { width: 1920, height: 1080 }]) {
+        await page.setViewportSize(size);
+        tell(MADE, "drafting");
+        await button.click();
+        const screen = page.getByRole("dialog", { name: "Big screen draft board" });
+        await screen.locator("img.otp-face").first().waitFor();
+        tell(MADE + 1, "drafting");
+        await screen.locator(".otd-big-card").waitFor();
+        await page.waitForTimeout(400);
+        await shot(`big-pick-${size.width}`);
+        await screen.locator(".otd-big-card").waitFor({ state: "detached" });
+        const seen = await screen.evaluate((node) => {
+            const box = node.querySelector(".otp-grid-box");
+            return {
+                width: node.getBoundingClientRect().width,
+                over: box.scrollWidth - box.clientWidth,
+                private: node.querySelectorAll("[data-mine], [data-next], .otc, button").length,
+                board: box.clientHeight,
+                page: globalThis.innerWidth,
+            };
+        });
+        await shot(`big-${size.width}`);
+        if (seen.width < seen.page) problems.push("the big screen does not fill the window");
+        if (seen.over > 0) problems.push(`the big board runs ${seen.over} px over`);
+        if (seen.private !== 1)
+            problems.push(`${seen.private} marks or buttons on the TV, not Close alone`);
+        if (seen.board < size.height / 2) problems.push(`the big board is ${seen.board} px high`);
+        await page.keyboard.press("Escape");
+        await screen.waitFor({ state: "detached" });
+        const back = page.waitForFunction(
+            () => document.activeElement?.textContent === "Big screen",
+        );
+        if (!(await back.catch(() => null))) problems.push("focus did not return to the button");
+    }
+    await page.setViewportSize(settings.viewport);
+    return problems;
+}
+
 async function tour(browser, base, device, settings, scheme) {
     const context = await browser.newContext({ ...settings, colorScheme: scheme });
     const page = await context.newPage();
@@ -263,11 +308,10 @@ async function tour(browser, base, device, settings, scheme) {
         await page.getByRole("radio", { name: "Whole board" }).click();
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
-        problems.push(
-            ...(await scrollProblems(page, (made, status) => {
-                socket.send(JSON.stringify(live(made, status)));
-            })),
-        );
+        const tell = (made, status) => socket.send(JSON.stringify(live(made, status)));
+        problems.push(...(await bigProblems(page, settings, tell, shot)));
+        tell(MADE, "drafting");
+        problems.push(...(await scrollProblems(page, tell)));
         socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));
         socket.send(JSON.stringify(recorded.find((one) => one.type === "report")));
         await page.getByRole("tab", { name: "Report" }).waitFor();
