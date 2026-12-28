@@ -5,6 +5,8 @@
 import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
+import { chatLeague } from "./ChatCopy";
+import type { ChatFacts } from "./chat-text";
 import { LiveStandingsPanel, StandingsPanel } from "./Standings";
 import { Lately } from "./Lately";
 import type { TabProps } from "./types";
@@ -99,7 +101,13 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (isRace(props.as)) {
     const asking = { fetch, serverUrl, token, platform, leagueId, username };
-    return <Race card={card} platform={platform} as={props.as} asking={asking} page={props.page} />;
+    const chat = {
+      league: chatLeague(props.page?.storage, platform, leagueId),
+      // From the card as it came: the marked one says "(you)".
+      label: (t: number) => teamLabel(loaded.card.teamNames, t),
+    };
+    const race = { card, platform, asking, chat };
+    return <Race {...race} as={props.as} page={props.page} />;
   }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
@@ -136,13 +144,16 @@ function Race(props: {
   readonly as: "luck" | "standings" | "regret";
   readonly asking?: RosterAsking | undefined;
   readonly page: TransactionsProps["page"];
+  readonly chat: ChatFacts;
 }): JSX.Element {
-  const { card, platform } = props;
+  const { card, platform, chat } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
   if (props.as === "regret")
     return <RegretPanel regret={card.regret} label={label} mine={card.mine} />;
   if (props.as === "luck")
-    return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
+    return (
+      <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} chat={chat} />
+    );
   const standings = {
     luck: card.luck,
     label,
@@ -150,6 +161,7 @@ function Race(props: {
     mine: card.mine,
     playoffTeams: card.whatif?.playoffTeams,
     regret: card.regret,
+    chat,
   };
   const { asking, page } = props;
   if (asking === undefined || page === undefined) return <StandingsPanel {...standings} />;

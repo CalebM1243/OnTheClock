@@ -32,8 +32,9 @@ export function useKeptDraft(
     if (!following || draftId === null) return undefined;
     let stop: (() => void) | null = null;
     // Its code comes with the panel's, which asks for it, and again after a lost script.
-    const callOff = whenLive(({ draftRecordOf }) => {
+    const callOff = whenLive(({ draftRecordOf, noteMyPicks }) => {
       const keep = (): void => {
+        noteMyPicks(storage, store.state, draftId, slot);
         const record = draftRecordOf(store.state, { draftId, slot, who });
         if (record !== null) saveDraftRecord(storage, record);
       };
