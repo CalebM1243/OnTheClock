@@ -291,7 +291,7 @@ async def sleeper_preview(
         odds = await _extra(
             "playoff odds", lambda: playoff_odds.get_service(request).report(league_id, user)
         )
-        if odds is None:
+        if odds is None or week.week > odds[0].regular_weeks:  # the places are settled
             return None
         found = next((t for t in odds[0].teams if t.team == mine), None)
         return found.playoffs[-1] if found is not None and found.playoffs else None
@@ -316,7 +316,7 @@ async def espn_preview(request: Request, league_id: EspnId) -> PreviewOut:
 
     async def playoffs(mine: int) -> float | None:
         kept = playoff_odds.get_odds_store(request).get(caller, league_id)
-        if kept is None or kept.season != week.season:
+        if kept is None or kept.season != week.season or week.week > kept.report.regular_weeks:
             return None
         found = next((t for t in kept.report.teams if t.team == mine), None)
         return found.playoffs[-1] if found is not None and found.playoffs else None
