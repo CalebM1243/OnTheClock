@@ -13,8 +13,9 @@ import { CLUBS } from "../teams/clubs";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { loadAllowed, type LoadedAllowed } from "./allowed-load";
 import {
+  aGame,
   COUNTED,
-  figures,
+  lastFour,
   missingWords,
   placeWords,
   POSITION_NAMES,
@@ -59,11 +60,13 @@ function Row(props: {
         <ClubLink code={row.team}>{clubName(row.team)}</ClubLink>
         <br />
         <small>
-          {figures(row)}
+          {lastFour(row)}
           {opponent === undefined ? props.idle : ` · Plays ${opponent}`}
         </small>
       </span>
-      <span class="otl-allowed-place">{placeWords(row.place)}</span>
+      <span class="otl-allowed-figure">
+        <b>{aGame(row)}</b> <small>{placeWords(row.place)}</small>
+      </span>
       {props.facing.length > 0 && (
         <span class="otl-allowed-mine">
           Your starters here:{" "}

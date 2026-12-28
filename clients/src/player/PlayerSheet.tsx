@@ -23,11 +23,12 @@ import { sourceOf } from "../ui/pics";
 import { teamWash } from "../ui/team-colors";
 import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
+import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
 import { GameLog } from "./GameLog";
 import { latestWords } from "./latest";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
-import type { Facts, TapPlayer } from "./Tap";
+import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
 import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
 
@@ -402,7 +403,10 @@ function Actions(props: {
         See him on Waivers
       </button>
     ),
-  ].filter((button) => button !== false && button !== null);
+  ]
+    .filter((button) => button !== false && button !== null)
+    // Our other pages show the chosen league, which may not be his.
+    .filter((button) => player.at === undefined || button.key === "site");
   return buttons.length === 0 ? null : <div class="otv-actions">{buttons}</div>;
 }
 
@@ -639,12 +643,36 @@ function Shown(props: {
   );
 }
 
+/** The page's storage, saying `at` is the league chosen: whatever reads the choice then
+ * reads that one. Nothing is written. */
+function storageAt(
+  storage: NonNullable<SheetProps["storage"]>,
+  at: PlayerLeague,
+): NonNullable<SheetProps["storage"]> {
+  const chosen = new Map<string, string>();
+  const over = { setItem: (key: string, value: string) => void chosen.set(key, value) };
+  if (at.platform === "sleeper") saveChoice(over, at);
+  else if (at.platform === "yahoo") saveYahooChoice(over, { leagueId: at.leagueId, name: "" });
+  else over.setItem(ESPN_CHOICE_KEY, at.leagueId);
+  return { getItem: (key) => chosen.get(key) ?? storage.getItem(key) };
+}
+
+/** Where to ask about him: his own league, when the list he stands in spans several. */
+function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
+  const { at } = player;
+  if (at === undefined) return { ...props, player };
+  const { storage } = props;
+  const his = storage === undefined ? {} : { storage: storageAt(storage, at) };
+  return { ...props, ...his, player, platform: at.platform };
+}
+
 export function PlayerSheet(props: SheetProps): JSX.Element {
-  const { fetch, serverUrl, storage, token, platform } = props;
+  const { fetch, serverUrl, token } = props;
   // A player around him, chosen in the view: the sheet stays and shows that one.
   const [stepped, setStepped] = useState<{ from: TapPlayer; to: TapPlayer } | null>(null);
   const player = stepped?.from === props.player ? stepped.to : props.player;
-  const place = { ...props, player };
+  const place = placeFor(props, player);
+  const { platform, storage } = place;
   const { box, close } = useSheet(props);
   useEffect(() => {
     if (props.leaving === true) close(props.onLeft);
@@ -680,7 +708,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
     return () => {
       live = false;
     };
-  }, [player.playerId, platform, attempt]);
+  }, [player.playerId, platform, player.at?.leagueId, attempt]);
   return (
     <dialog
       ref={box}
