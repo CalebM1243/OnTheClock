@@ -118,6 +118,8 @@ describe("every page's header", () => {
     // /app/new/; the 19th is the best possible draft, /app/hindsight/).
     // /app/new/; the 19th is the trade check, /app/trade-check/, reached from site search).
     // /app/new/; the 19th is What your scoring changes).
+    // /app/new/; the 19th is "Who to start", /app/start/, reached from search and the League
+    // page of someone with no league).
     expect(seen).toHaveLength(19);
   });
 });

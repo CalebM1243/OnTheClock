@@ -12,6 +12,7 @@ const PAGES = [
     "/board/",
     "/practice/",
     "/keepers/",
+    "/start/",
     "/scouting/",
     "/cheatsheet/",
     "/stats/",

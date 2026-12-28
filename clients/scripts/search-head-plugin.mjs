@@ -37,6 +37,8 @@ export const DESCRIPTIONS = {
         "Practice your fantasy football draft against computer managers, with your league's settings.",
     "/trade-check/index.html":
         "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed.",
+    "/start/index.html":
+        "Who should you start? This week's expected points for any two to four players, in your scoring.",
     "/keepers/index.html":
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
     "/scouting/index.html":

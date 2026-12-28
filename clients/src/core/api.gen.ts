@@ -2628,6 +2628,21 @@ export interface StartOut {
   readonly player: TradePlayerOut;
 }
 
+export interface StartPlayer {
+  readonly counted: number | null;
+  readonly home: boolean | null;
+  readonly injury: string | null;
+  readonly kickoff: string | null;
+  readonly name: string | null;
+  readonly opponent: string | null;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly projected: number | null;
+  readonly rain: string | null;
+  readonly team: string | null;
+  readonly why: "unknown" | "bye" | "started" | "out" | "none" | null;
+}
+
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
 export type Status = (typeof Status_VALUES)[number];
 
@@ -3311,6 +3326,14 @@ export interface WhatIfTradeOut {
   readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
   readonly week: number;
+}
+
+export interface WhoToStartOut {
+  readonly asOf: string | null;
+  readonly message: string | null;
+  readonly players: readonly StartPlayer[];
+  readonly rainPending: boolean;
+  readonly week: number | null;
 }
 
 export interface WrittenGameOut {
