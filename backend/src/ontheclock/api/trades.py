@@ -55,7 +55,7 @@ from ontheclock.api.waivers import (
     news_notes,
     no_espn_read,
 )
-from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.league_copies import Kind, restored
@@ -473,6 +473,12 @@ class TradeIdeasRequest(DomainModel):
     """Only offers that get this player (he is on another team)."""
     give: Annotated[str, Field(min_length=1, max_length=40)] | None = None
     """Only offers that give this player (he is on the person's team)."""
+    wants: Literal["QB", "RB", "WR", "TE"] | None = None
+    """Only offers that bring a starter at this position."""
+    keep: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=40)]], Field(max_length=5)
+    ] = Field(default_factory=list)
+    """Players of the person's team no offer may give away."""
 
     @model_validator(mode="after")
     def _one_player(self) -> TradeIdeasRequest:
@@ -487,13 +493,30 @@ NO_MATCH = (
 )
 
 
-def _named_finder(find: Any, get: str | None, give: str | None) -> Any:
-    """``find`` asked for one named player; unnamed, ``find`` itself (so nothing changes)."""
+def _named_finder(
+    find: Any,
+    get: str | None,
+    give: str | None,
+    wants: str | None = None,
+    keep: Collection[str] = (),
+) -> Any:
+    """``find`` asked for one named player, a position or players to keep; asked for
+    nothing, ``find`` itself (so nothing changes)."""
+    asked: dict[str, Any] = {}
     if get is not None:
-        return partial(find, get=get)
+        asked["get"] = get
     if give is not None:
-        return partial(find, give=give)
-    return find
+        asked["give"] = give
+    if wants is not None:
+        asked["wants"] = Position(wants)
+    if keep:
+        asked["keep"] = frozenset(keep)
+    return partial(find, **asked) if asked else find
+
+
+def _asked(body: TradeIdeasRequest) -> tuple[str | None, str | None, str | None, tuple[str, ...]]:
+    """What was asked for, as the kept ideas are told apart."""
+    return body.get, body.give, body.wants, tuple(sorted(set(body.keep)))
 
 
 def _check_named(league: TradeLeague, body: TradeIdeasRequest) -> None:
@@ -747,8 +770,9 @@ async def _ideas_in(
     marks = await marked()
     if (why := unavailable(league)) is not None:
         return ideas_out(league, [], why, marks.view)
-    key = (_ideas_key(kept_as, body.team, league), marks.blocked, body.get, body.give)
-    named = _named_finder(find_trades, body.get, body.give) if body.get or body.give else None
+    key = (_ideas_key(kept_as, body.team, league), marks.blocked, *_asked(body))
+    named = _named_finder(find_trades, body.get, body.give, body.wants, body.keep)
+    named = None if named is find_trades else named
     async with _account_lock(app, _caller_key(request)):
         ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, named))
     return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)
@@ -1113,8 +1137,7 @@ async def espn_trade_ideas(
         bool(sleeper),
         _ideas_key(league_id, body.team, league),
         marks.blocked,
-        body.get,
-        body.give,
+        *_asked(body),
     )
     async with _account_lock(app, caller):
         if (ideas := _kept_ideas(app).get(key)) is None:
@@ -1157,6 +1180,8 @@ async def espn_trade_ideas(
                         partial(find_trades, board=made.board, untradeable=made.untradeable),
                         None if body.get is None else matches.ids[body.get],
                         None if body.give is None else matches.ids[body.give],
+                        body.wants,
+                        [matches.ids.get(p, UNMATCHED + p) for p in body.keep],
                     ),
                 ),
             )

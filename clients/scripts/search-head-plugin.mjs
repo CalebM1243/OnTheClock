@@ -31,20 +31,30 @@ export const DESCRIPTIONS = {
         "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
     "/sunday/index.html":
         "Every matchup of your fantasy football league, live on a TV: scores, players still to play and who is likelier to win.",
+    "/streamers/index.html":
+        "Every fantasy football defense and kicker for the next four weeks in one grid, with who is free in your league.",
     "/league/index.html":
         "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
     "/board/index.html":
         "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
+    "/rookies/index.html":
+        "This year's NFL rookies for fantasy football: depth chart place, our rank and average draft pick.",
     "/practice/index.html":
         "Practice your fantasy football draft against computer managers, with your league's settings.",
     "/trade-check/index.html":
         "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed.",
+    "/moves/index.html": "NFL players Sleeper lists at a new club, with what each left behind.",
+    "/touchdowns/index.html":
+        "Which players have scored more or fewer touchdowns than their chances were worth.",
     "/start/index.html":
         "Who should you start? This week's expected points for any two to four players, in your scoring.",
     "/keepers/index.html":
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
     "/scouting/index.html":
         "See how each manager in your fantasy football league has drafted in past seasons.",
+    "/draft-order/index.html":
+        "Draw your fantasy football draft order in front of the league, with equal or weighted odds. Free, no account.",
+    "/schedule/index.html": "The NFL schedule: every club's opponents, byes and weeks 15 to 17.",
     "/teams/index.html":
         "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
     "/scoring/index.html":
@@ -53,13 +63,24 @@ export const DESCRIPTIONS = {
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
+    "/season/index.html": "Your fantasy football season as a few cards, to swipe through and send.",
+    "/outlook/index.html":
+        "This week's NFL game weather and each club's expected points, on one page.",
+    "/how-long-out/index.html":
+        "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries.",
+    "/rankings/index.html":
+        "Fantasy football rankings for this week and the rest of the season, in your scoring.",
     "/dynasty/index.html":
         "Dynasty fantasy football player values, to check a trade before you offer it.",
+    "/host/index.html":
+        "Host a fantasy football draft at home: type the picks in and show the draft board on your TV.",
     "/extension/index.html":
         "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
     "/hindsight/index.html":
         "The best team you could have drafted from your spot, if you had known.",
+    "/recap/index.html": "A week of a fantasy football league, told in plain words.",
+    "/grade/index.html": "Paste a finished Sleeper draft's link and see every team's grade.",
     "/try/index.html":
         "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
     "/roles/index.html":

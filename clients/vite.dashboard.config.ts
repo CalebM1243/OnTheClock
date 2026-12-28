@@ -23,7 +23,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), "Who should I start?" (start/index.html, at
-// /app/start/), the
+// /app/start/), touchdown luck (touchdowns/index.html, at /app/touchdowns/), who changed clubs (moves/index.html, at /app/moves/), the
 // backup cheat sheet (cheatsheet/index.html, at /app/cheatsheet/), the privacy notice
 // (privacy/index.html, at /app/privacy/: plain HTML that reads without script, as anyone
 // may be sent its link) and the user guide (guide/index.html, at /app/guide/, the same; its
@@ -39,8 +39,12 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // at /app/scoring/), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
+// the draft order draw (draft-order/index.html, at /app/draft-order/: no account needed),
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account) and
 // Sunday on the TV (sunday/index.html, at /app/sunday/: the league's matchups on a big screen).
+// your season in cards (season/index.html, at /app/season/).
+// defenses and kickers ahead (streamers/index.html, at /app/streamers/).
+// The draft grade page (grade/index.html, at /app/grade/, behind the switch grade_draft).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -80,10 +84,15 @@ export default defineConfig({
         guillotine: resolve(root, "guillotine/index.html"),
         league: resolve(root, "league/index.html"),
         board: resolve(root, "board/index.html"),
+        rookies: resolve(root, "rookies/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
+        rankings: resolve(root, "rankings/index.html"),
+        "how-long-out": resolve(root, "how-long-out/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         "trade-check": resolve(root, "trade-check/index.html"),
         start: resolve(root, "start/index.html"),
+        touchdowns: resolve(root, "touchdowns/index.html"),
+        moves: resolve(root, "moves/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
         scoring: resolve(root, "scoring/index.html"),
@@ -94,14 +103,22 @@ export default defineConfig({
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
+        schedule: resolve(root, "schedule/index.html"),
         roles: resolve(root, "roles/index.html"),
         teams: resolve(root, "teams/index.html"),
+        recap: resolve(root, "recap/index.html"),
         try: resolve(root, "try/index.html"),
+        "draft-order": resolve(root, "draft-order/index.html"),
         sunday: resolve(root, "sunday/index.html"),
+        host: resolve(root, "host/index.html"),
+        streamers: resolve(root, "streamers/index.html"),
+        grade: resolve(root, "grade/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         hindsight: resolve(root, "hindsight/index.html"),
+        outlook: resolve(root, "outlook/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
+        season: resolve(root, "season/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.
         early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },

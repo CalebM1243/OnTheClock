@@ -105,6 +105,24 @@ export const CHEATSHEET_CSS = `
   .ots-frame .cs-windows th, .ots-frame .cs-windows td { color: var(--ot-text); border-bottom-color: var(--ot-line); }
   .ots-frame .cs-windows thead th { background: var(--ot-raised); }
 }
+.cs-money { break-inside: avoid; margin-top: 10px; }
+.cs-money h3 { margin: 0; font-size: 13px; border-bottom: 1px solid #111; }
+.cs-money p { margin: 4px 0; }
+.cs-money ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0 14px; }
+.cs-money li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; border-bottom: 1px solid #ccc; min-width: 0; }
+.cs-money li small { flex: 1; min-width: 8em; color: #444; }
+@media screen { .cs-money li small { order: 1; flex-basis: 100%; padding-bottom: 4px; } .cs-money li strong { font-size: var(--ot-text-base); } }
+.cs-money-starts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cs-money-starts button, .cs-money-steps button { min-width: 44px; min-height: 44px; border: 1px solid #b07a10; border-radius: var(--ot-radius-md); background: transparent; color: #7a5200; font-weight: 700; cursor: pointer; }
+.cs-money-starts button { padding: 0 var(--ot-space-3); }
+.cs-money-steps { display: flex; gap: 4px; margin: 2px 0 2px auto; }
+.cs-money-steps button:disabled { border-color: #ccc; color: #888; cursor: default; }
+@media screen and (max-width: 720px) {
+  .cs-money h3, .cs-money li { border-color: var(--ot-line-strong); }
+  .cs-money li small { color: var(--ot-muted); }
+  .cs-money-starts button, .cs-money-steps button { color: var(--ot-text); border-color: var(--ot-line-strong); }
+  .cs-money-steps button:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
+}
 @page { size: letter portrait; margin: 0.4in; }
 @media print {
   html, body { background: #fff !important; }
@@ -114,6 +132,8 @@ export const CHEATSHEET_CSS = `
   .cs-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; padding: 0; border-radius: 0; font-size: 8.5pt; line-height: 1.2; }
   .cs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }
   .ots-frame .cs-windows { font-size: 8.5pt; page-break-inside: avoid; }
+  .cs-money ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+  .cs-money li small { min-width: 0; }
   .cs-tier b { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 `;

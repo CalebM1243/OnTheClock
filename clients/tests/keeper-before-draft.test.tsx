@@ -41,6 +41,7 @@ const player = (n: number): BoardPlayer => ({
   label: n <= 3 ? "overvalued" : null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const BOARD: BoardOut = {
