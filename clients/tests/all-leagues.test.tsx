@@ -250,7 +250,10 @@ describe("the page of all leagues", () => {
     const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", FRIDAY) });
     const store = visit(at);
     await waitFor(() => expect(sum()).toBe("Both leagues need something"));
-    fireEvent.click(screen.getByRole("button", { name: "Two Starter, player details" }));
+    const picture = screen.getByRole("button", { name: "Two Starter, player details" });
+    // Not the whole card: the league's name must stay tappable.
+    expect(picture.dataset.alone).toBe("true");
+    fireEvent.click(picture);
     await screen.findByRole("dialog");
     await waitFor(() =>
       expect(at.urls.some((url) => url.includes(`/leagues/${id(2)}/players/`))).toBe(true),

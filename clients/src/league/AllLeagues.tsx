@@ -15,7 +15,7 @@ import { chooseLinked } from "./deep-link";
 import { browserTabHistory } from "./tab-history";
 
 import type { LineupOut } from "../core/api.gen";
-import { PlayerOpener, Tap } from "../player/Tap";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { Icon } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
@@ -365,7 +365,7 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
 function DropFirst(props: {
   readonly over: OverRosterOut;
   readonly more: number;
-  readonly Face: typeof Tap | typeof Pic;
+  readonly Face: Face;
 }): JSX.Element {
   const { over, more, Face } = props;
   const [player] = over.drop;
@@ -391,7 +391,7 @@ function DropFirst(props: {
 function FirstJob(props: {
   readonly job: Job;
   readonly more: number;
-  readonly Face: typeof Tap | typeof Pic;
+  readonly Face: Face;
 }): JSX.Element {
   const { job, more, Face } = props;
   const { first, second } = job;
@@ -480,7 +480,7 @@ function WeekPart(props: {
   readonly week: Exclude<LeagueWeek, { kind: "needs-key" }>;
   readonly now: number;
   readonly onAgain: () => void;
-  readonly Face: typeof Tap | typeof Pic;
+  readonly Face: Face;
 }): JSX.Element {
   const { week, onAgain, Face } = props;
   if (week.kind === "over") return <Quiet>The season is over.</Quiet>;
@@ -585,9 +585,13 @@ function behind(lineup: LineupOut | null): string {
   return at === "" ? "older scores" : `scores from ${at}`;
 }
 
-/** What draws a job's player: there is no player view to ask for on Yahoo. */
-const faceOn = (platform: MyLeague["platform"]): typeof Tap | typeof Pic =>
-  platform === "yahoo" ? Pic : Tap;
+type Face = (props: { readonly player: TapPlayer }) => JSX.Element;
+
+/** His picture alone opens him: the rest of the card opens the league. */
+const Opening: Face = ({ player }) => <Tap player={player} alone />;
+/** There is no player view to ask for on Yahoo. */
+const Picture: Face = ({ player }) => <Pic player={player} />;
+const faceOn = (platform: MyLeague["platform"]): Face => (platform === "yahoo" ? Picture : Opening);
 
 function LeagueCard(props: {
   readonly league: MyLeague;
