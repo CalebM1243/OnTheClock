@@ -24,6 +24,7 @@ const MORE_LINKED = [
   "nfl",
   "players",
   "standings",
+  "weeks",
   "odds",
   "power",
   "rules",
