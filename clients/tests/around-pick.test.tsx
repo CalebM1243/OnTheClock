@@ -11,6 +11,7 @@ import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
 afterEach(cleanup);
 
 const player = (n: number): BoardPlayer => ({
+  bye: null,
   adp: n,
   adpChange: null,
   adpGap: null,

@@ -121,7 +121,8 @@ export function WaiverMoneySheet(props: WaiverMoneyProps): JSX.Element {
 export function yourPlace(money: WaiverMoney): string {
   const mine = money.teams.find((t) => t.team === money.mine);
   if (money.budget === null) {
-    if (mine === undefined || mine.place === null) return "Your place in the claim order isn't known.";
+    if (mine === undefined || mine.place === null)
+      return "Your place in the claim order isn't known.";
     return `You claim ${ordinal(mine.place)}.`;
   }
   if (mine === undefined || mine.left === null) return "How much you have left isn't known.";
