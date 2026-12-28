@@ -294,15 +294,8 @@ describe("answers first, in plain words", () => {
     await screen.findByText(/^The model's first five guesses/);
   }
 
-  it("says who the real manager is under the main number", async () => {
+  it("keeps the any-season range folded under the main number", async () => {
     await shownBoard();
-    expect(
-      screen
-        .getByText(
-          /The real manager is whoever drafted that team, of any skill\. We have not shown that the draft advice beats the most active managers\.$/,
-        )
-        .closest("details"),
-    ).toBeNull();
     // How far another season could fall is in the first chart's fold.
     const range = BOARD.edge.rows[0]!.withOddsAnySeason;
     const words = screen.getByText(new RegExp("In any season, with its own breakouts"));
@@ -422,8 +415,7 @@ describe("How we tested", () => {
     await screen.findByText("How fast the advice arrives");
     const section = document.getElementById("how-we-tested")!;
     const text = section.textContent ?? "";
-    expect(text).toContain("of any skill");
-    expect(text).toContain("most active managers");
+    expect(text).toContain("replays are not results users got");
     expect(text).toContain("0.7 points a week");
     const head = headToHead(BOARD.seasons)!;
     expect(Math.round(head.titleLift * 100)).toBe(69);
