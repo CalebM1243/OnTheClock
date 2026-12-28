@@ -2847,6 +2847,17 @@
      "platform": {
       "$ref": "#/components/schemas/Platform"
      },
+     "positionLimits": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "propertyNames": {
+       "$ref": "#/components/schemas/Position"
+      },
+      "title": "Positionlimits",
+      "type": "object",
+      "x-omitted": true
+     },
      "roster": {
       "$ref": "#/components/schemas/RosterRequirements"
      },
