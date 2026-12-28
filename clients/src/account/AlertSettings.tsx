@@ -506,6 +506,22 @@ function Kinds(props: {
           </Fragment>
         );
       })}
+      <DraftSwitches storage={props.storage} settings={settings} status={status} />
+    </>
+  );
+}
+
+/** The two switches about a draft: the reminders before it, and the word that the person's
+ * pick is near. */
+function DraftSwitches(props: {
+  readonly storage: TextStore;
+  readonly settings: Settings;
+  readonly status: AlertsOut;
+}): JSX.Element {
+  const { status, settings } = props;
+  const { change, send } = settings;
+  return (
+    <>
       <Box
         id="drafts"
         settings={settings}

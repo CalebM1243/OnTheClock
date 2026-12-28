@@ -38,6 +38,8 @@ LOOK_SECONDS = 120.0
 """How often an account's Sleeper drafts are looked up."""
 SOON_SECONDS = 600.0
 """A draft is followed from this long before its time."""
+STALE_SECONDS = 86_400.0
+"""... and no longer once its time is this long past (it was never run)."""
 READ_SECONDS = 25.0
 FAST_CLOCK = 30
 SLOW_CLOCK = 600
@@ -147,9 +149,10 @@ class PickNear:
         setting = await asyncio.to_thread(self.store.setting, account)
         key = caller_key(account)
         out = await self.rooms.espn_rooms(key)
-        soon = self.clock() + SOON_SECONDS
+        now = self.clock()
         for draft in await self._sleeper(account, setting):
-            if draft.draft_id and draft.slot and draft.start <= soon:
+            due = now - STALE_SECONDS <= draft.start <= now + SOON_SECONDS
+            if draft.draft_id and draft.slot and due:
                 room = await self.rooms.sleeper_room(key, draft)
                 if room is not None:
                     out.append(room)

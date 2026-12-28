@@ -79,10 +79,11 @@ class Fakes:
     outcome: Delivery = Delivery.SENT
     looked: int = 0
     now: float = 1_000_000.0
+    start: float = 1_000_000.0
 
     async def sleeper_drafts(self, username: str) -> list[Upcoming]:
         self.looked += 1
-        return [Upcoming("sleeper", "1", "91", "Alpha", 0.0, self.slot, 0.0)]
+        return [Upcoming("sleeper", "1", "91", "Alpha", self.start, self.slot, 0.0)]
 
     async def sleeper_room(self, key: str, draft: Upcoming) -> Room:
         session: Any = SimpleNamespace(is_ready=True, engine=self.engine, draft_id=draft.draft_id)
@@ -216,6 +217,19 @@ def test_the_plan_is_the_first_three_unless_one_is_all_but_gone() -> None:
     assert planned_names((option("A", 0.0), *here[1:])) == ["B", "C"]
     assert planned_names(()) == []
     assert (lead_of(None), lead_of(0), lead_of(30), lead_of(31)) == (2, 2, 3, 2)
+
+
+@pytest.mark.parametrize(
+    ("start", "followed"),
+    [(0.0, False), (1_000_500.0, True), (1_000_700.0, False), (900_000.0, False)],
+    ids=["no time set", "about to start", "hours off", "never run, a day ago"],
+)
+async def test_only_a_draft_at_its_time_is_followed(
+    fakes: Fakes, start: float, followed: bool
+) -> None:
+    fakes.start, fakes.engine.made = start, 1
+    await fakes.tick()
+    assert bool(fakes.sent) is followed
 
 
 async def test_switched_off_says_nothing_and_looks_nothing_up(
