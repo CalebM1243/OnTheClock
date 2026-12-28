@@ -3,7 +3,11 @@
 // seeded generator so runs are identical. `extremes: true` gives the same league with
 // the values charts find hardest: very long team names, huge and tiny numbers, all of
 // one sign, ties and a team with nothing at all.
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { TRADES_CARD } from "./trades-fixture.mjs";
 
 const NAMES = Object.values(TRADES_CARD.teamNames);
@@ -1599,14 +1603,44 @@ export function freePlayer() {
     };
 }
 
+/** Has this commit's server answer for the made-up ESPN league, now, so no answers are kept
+ * in the repository: two pull requests can't collide on them, and they are never older than
+ * the server (a committed copy broke main on 27 December). Needs `uv` and `backend/`. */
+function madeByTheServer() {
+    const folder = mkdtempSync(join(tmpdir(), "espn-league-"));
+    const file = join(folder, "answers.json");
+    // None of the settings a shell may hold for a real server.
+    const env = Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith("ONTHECLOCK_")),
+    );
+    try {
+        const made = spawnSync(
+            "uv",
+            ["run", "--locked", "python", "-m", "tests.espn_e2e_league", file],
+            {
+                cwd: fileURLToPath(new URL("../../../backend/", import.meta.url)),
+                env,
+                encoding: "utf8",
+                timeout: 150_000,
+            },
+        );
+        if (made.status !== 0)
+            throw new Error(
+                `the server could not answer for the made-up ESPN league: ${made.error?.message ?? made.stderr}`,
+            );
+        return JSON.parse(readFileSync(file, "utf8"));
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+}
+
 /** The made-up ESPN league beside the Sleeper one above (issue #1927): what the real server
  * answers for it, written by backend/tests/espn_e2e_league.py. Twelve teams numbered 1 to 13
  * without 7, in week 11 with games on. `answer` takes a request's path and query, without the
  * origin; `null` is a question this league has no answer for, which the check counts as a
  * fault. */
 export function espnLeague() {
-    const file = new URL("./espn-league.json", import.meta.url);
-    const { answers, leagues, practiceLeagues, ...league } = JSON.parse(readFileSync(file, "utf8"));
+    const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
     const under = `/api/v1/espn/leagues/${league.leagueId}/`;
     const answer = (path) => {
         if (path === "/api/v1/espn/leagues") return leagues;
