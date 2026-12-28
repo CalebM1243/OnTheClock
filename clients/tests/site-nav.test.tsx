@@ -42,7 +42,9 @@ describe("SiteNav", () => {
   });
 
   it.each(
-    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring"].includes(p.page)).map((p) => p.page),
+    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "schedule"].includes(p.page)).map(
+      (p) => p.page,
+    ),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
     const marked = screen
@@ -76,6 +78,7 @@ describe("SiteNav", () => {
       "Keepers",
       "Scouting",
       "Sheet",
+      "Schedule",
     ]);
     expect(SITE_PAGES.find((s) => s.label === "How it did")?.pages.map((p) => p.label)).toEqual([
       "How it did",
@@ -97,6 +100,7 @@ describe("PageHeader", () => {
       "Keepers",
       "Scouting",
       "Sheet",
+      "Schedule",
     ]);
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
     expect(links.find((a) => a.getAttribute("aria-current") === "page")?.textContent).toBe(

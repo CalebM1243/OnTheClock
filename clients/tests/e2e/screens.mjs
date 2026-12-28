@@ -94,6 +94,19 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** Every club plays the next one, every week but one. */
+const CLUB_CODES = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"];
+const NFL_SCHEDULE = {
+    season: 2026,
+    week: 16,
+    clubs: CLUB_CODES.map((team, i) => ({
+        team,
+        weeks: Array.from({ length: 18 }, (_, w) =>
+            w === 6 ? null : { opponent: CLUB_CODES[i ^ 1], home: i % 2 === 0, neutral: w === 3 },
+        ),
+    })),
+};
+
 /** The players' and teams' pictures come from two servers: nothing here goes to them. */
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
@@ -108,6 +121,7 @@ export async function answers(page) {
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
+    await page.route("**/api/v1/nfl/schedule", (route) => json(route, NFL_SCHEDULE));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
     );
@@ -177,6 +191,7 @@ export const SCREENS = [
         "cheatsheet",
         "scouting",
         "teams",
+        "schedule",
         "scoring",
         "stats",
         "strategies",
