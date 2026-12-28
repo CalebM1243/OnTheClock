@@ -218,7 +218,7 @@ def parse_games(rows: Iterable[Mapping[str, str]], season: int) -> list[Schedule
         if row.get("season") != str(season) or not (row.get("week") or "").isdecimal():
             continue
         home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
-        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
         if home is None or away is None or kickoff is None:
             continue
         spread, result = _number(row.get("spread_line")), _number(row.get("result"))
@@ -438,13 +438,11 @@ def _rows(body: bytes) -> list[dict[str, str]]:
                 **{k: row[k] for k in _COLUMNS},
                 # For the week-18 settled seeds, which do without them.
                 "result": row.get("result") or "",
-                # For the NFL standings (lineups/nfl_standings.py).
+                # For the NFL standings and the playoff bracket (lineups/nfl_standings.py,
+                # lineups/nfl_bracket.py).
                 "away_score": row.get("away_score") or "",
                 "home_score": row.get("home_score") or "",
                 "game_type": row.get("game_type") or "REG",
-                # For the playoff bracket (lineups/nfl_bracket.py).
-                "home_score": row.get("home_score") or "",
-                "away_score": row.get("away_score") or "",
                 # For the rain rule (lineups/rain.py), which does without them.
                 **{k: row.get(k) or "" for k in _VENUE_COLUMNS},
             }

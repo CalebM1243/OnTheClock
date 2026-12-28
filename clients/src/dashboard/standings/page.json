@@ -3,11 +3,11 @@
   "report": "NFL standings",
   "menu": {
     "section": null,
-    "order": 125
+    "order": 133
   },
   "footer": null,
   "search": {
-    "order": 125,
+    "order": 146,
     "icon": "swords",
     "words": "nfl standings divisions conference record playoffs"
   },

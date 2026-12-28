@@ -3,13 +3,13 @@
   "report": "Playoffs",
   "menu": {
     "section": null,
-    "order": 127
+    "order": 132
   },
   "footer": {
     "order": 22
   },
   "search": {
-    "order": 127,
+    "order": 145,
     "icon": "trophy",
     "words": "bracket super bowl january"
   },

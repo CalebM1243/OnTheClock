@@ -27,6 +27,7 @@ import {
     nflBox,
     nflGames,
     otherGames,
+    weekPreview,
 } from "./league-fixture.mjs";
 import { answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
@@ -1027,6 +1028,38 @@ const startShown = {
     },
 };
 
+/** This week's preview, opened from the matchup card. */
+const previewShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            if (pathname.endsWith("/preview")) return route.fulfill({ json: weekPreview() });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
+            return route.fulfill({ status: 503, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Read the preview" }).click();
+        // The matchup card's other link is pressed anywhere on its card (a ::after), which the
+        // size check can't see; the card is behind the preview here.
+        await page.locator(".otl-seeboth").evaluate((e) => e.remove());
+        await page.getByRole("table", { name: "Expected points by position" }).waitFor();
+        await page
+            .locator("dialog.otl-pre")
+            .evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    },
+};
+
 /** The scouting page with a (synthetic) 12-team report on it. */
 const scoutingShown = {
     prepare: (page) =>
@@ -1618,6 +1651,15 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/#nfl-games/${lineupAdvice().week}/BUF`;
             const { prepare, act } = nflGameShown;
             screen(`dashboard /league/ one NFL game ${name}`, url, device, null, prepare, act);
+        }
+        // This week's preview.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = previewShown;
+            screen(`dashboard /league/ week preview ${name}`, url, device, null, prepare, act);
         }
         // Two of your own players compared.
         for (const [name, device] of [
