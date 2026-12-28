@@ -245,12 +245,22 @@ TWO_WEEKS_OPEN = (
 
 
 @dataclass(frozen=True, slots=True)
+class Mention:
+    """A player a sentence names, so the page can open him from it."""
+
+    name: str
+    """As the sentence writes it."""
+    player_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class GameText:
     game: int
     """Index into the week's ``games``."""
     situation: str
     headline: str
     text: str
+    players: tuple[Mention, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,6 +410,21 @@ def _fields(g: GameFacts, names: Mapping[int, str]) -> dict[str, str]:
     return out
 
 
+def _mentions(g: GameFacts, template: str) -> tuple[Mention, ...]:
+    """The players whose names fill ``template``."""
+    swap = g.second.swap
+    filled = {
+        "{star}": g.first.starters[0] if g.first.starters else None,
+        "{out}": swap.out if swap else None,
+        "{into}": swap.into if swap else None,
+    }
+    return tuple(
+        Mention(_clean(p.name), p.player_id)
+        for blank, p in filled.items()
+        if blank in template and p is not None and p.player_id
+    )
+
+
 def _usable(situation: str, g: GameFacts) -> str:
     """Fall back to a plainer situation when a blank would be empty."""
     if situation in ("narrow", "blowout", "plain") and not g.first.starters:
@@ -456,7 +481,8 @@ def game_texts(facts: WeekFacts, limit: int = NAME_LIMIT) -> tuple[GameText, ...
         headline, text = table[(base + n) % len(table)]
         f = _fields(g, names)
         rank = ORDER.index(s) if s in ORDER else (-1 if s == "tie" else len(ORDER))
-        out.append((rank, i, GameText(i, s, headline.format_map(f), text.format_map(f))))
+        words = GameText(i, s, headline.format_map(f), text.format_map(f), _mentions(g, text))
+        out.append((rank, i, words))
     out.sort(key=lambda r: (r[0], r[1]))
     return tuple(r[2] for r in out)
 

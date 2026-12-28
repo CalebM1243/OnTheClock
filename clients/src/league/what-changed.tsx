@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, LineupSwapOut, WaiverAdvice } from "../core/api.gen";
 import { sinceText } from "../core/clock";
+import { withNames, type Named } from "../player/Tap";
 import { focusHeading } from "../site/AgainButton";
 
 /** One thing that is new: a stable key (to see later whether it still holds), what to say,
@@ -16,6 +17,8 @@ export interface Item {
   readonly key: string;
   readonly text: string;
   readonly target: string;
+  /** The players the words name, so each opens his view. */
+  readonly who?: readonly (Named | null)[];
 }
 
 const MOST_NAMED = 2;
@@ -49,7 +52,8 @@ export function whatChanged(before: LineupOut, after: LineupOut): Item[] {
     if (hole.player !== null) {
       if (!hadPlayer.has(hole.player.playerId)) {
         const text = `${hole.player.name} is ${hole.reason}`;
-        items.push({ key: `hole:${hole.player.playerId}`, text, target: HOLES });
+        const who = [hole.player];
+        items.push({ key: `hole:${hole.player.playerId}`, text, target: HOLES, who });
       }
       continue;
     }
@@ -65,7 +69,8 @@ export function whatChanged(before: LineupOut, after: LineupOut): Item[] {
   }
   const hadSwap = new Set(before.changes.map(swapKey));
   for (const change of after.changes.filter((c) => !hadSwap.has(swapKey(c)))) {
-    items.push({ key: `swap:${swapKey(change)}`, text: swapText(change), target: CHANGES });
+    const who = [change.start, change.sit];
+    items.push({ key: `swap:${swapKey(change)}`, text: swapText(change), target: CHANGES, who });
   }
   return items;
 }
@@ -95,6 +100,7 @@ export function whatChangedWaivers(before: WaiverAdvice, after: WaiverAdvice): I
       key: `injury:${p.playerId}:${p.injury ?? ""}`,
       text: `${p.name} is now ${p.injury ?? ""}`,
       target: "otl-moves-title",
+      who: [p],
     }));
   // Two near-equal pickups swapping places is not news: only a top pickup not in the
   // earlier top three is.
@@ -102,7 +108,7 @@ export function whatChangedWaivers(before: WaiverAdvice, after: WaiverAdvice): I
   const hadTop = new Set(before.moves.slice(0, 3).map((m) => m.add.playerId));
   if (first !== undefined && !hadTop.has(first.playerId)) {
     const text = `the top pickup is now ${first.name}`;
-    items.push({ key: `top:${first.playerId}`, text, target: "otl-moves-title" });
+    items.push({ key: `top:${first.playerId}`, text, target: "otl-moves-title", who: [first] });
   }
   return items;
 }
@@ -202,7 +208,7 @@ export function WhatChanged(props: {
             {named.map((item, i) => (
               <Fragment key={item.key}>
                 {i > 0 && <span key={`sep:${item.key}`}>, </span>}
-                <span>{item.text}</span>
+                <span>{withNames(item.text, item.who ?? [])}</span>
               </Fragment>
             ))}
             {rest > 0 && <span key="more"> and {rest} more</span>}

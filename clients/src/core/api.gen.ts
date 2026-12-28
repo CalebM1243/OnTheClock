@@ -248,6 +248,12 @@ export interface BoardPlayer {
   readonly valueRank: number;
 }
 
+export interface BracketGameOut {
+  readonly a: BracketSideOut;
+  readonly b: BracketSideOut | null;
+  readonly winner: number | null;
+}
+
 /**
  * Who is still in once the playoffs have started, and each team's chance at the title
  * from where the bracket stands (`weeks`, `playoffs` and `title` above keep their
@@ -258,10 +264,28 @@ export interface BracketOut {
   readonly caveats: readonly string[];
   readonly note: string | null;
   readonly readAt: string;
+  readonly reseed: boolean;
   readonly round: string;
+  readonly rounds: readonly BracketRoundOut[];
   readonly teams: readonly BracketTeamOut[];
   readonly twoWeek: boolean;
   readonly week: number | null;
+}
+
+export interface BracketRoundOut {
+  readonly current: boolean;
+  readonly games: readonly BracketGameOut[];
+  readonly name: string;
+  readonly weeks: readonly number[];
+  readonly weeksPlayed: number;
+}
+
+export interface BracketSideOut {
+  readonly chance: number | null;
+  readonly either: readonly number[];
+  readonly points: number | null;
+  readonly seed: number | null;
+  readonly team: number | null;
 }
 
 export interface BracketTeamOut {
@@ -816,6 +840,7 @@ export interface GameOut {
 export interface GameTextOut {
   readonly game: number;
   readonly headline: string;
+  readonly players: readonly StoryMentionOut[];
   readonly situation: string;
   readonly text: string;
 }
@@ -1792,6 +1817,12 @@ export interface PlayoffOdds {
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
 
+export interface PositionStrengthOut {
+  readonly place: number;
+  readonly points: number;
+  readonly position: string;
+}
+
 export interface PowerRankings {
   readonly includesPlayoffs: boolean;
   readonly leagueAveragePoints: number;
@@ -2569,6 +2600,11 @@ export interface StoryLastWeekOut {
   readonly won: boolean | null;
 }
 
+export interface StoryMentionOut {
+  readonly name: string;
+  readonly playerId: string;
+}
+
 export interface StoryNextGameOut {
   readonly first: number;
   readonly firstName: string;
@@ -2657,6 +2693,12 @@ export interface Strategy {
   readonly withOdds: readonly SeasonResult[];
 }
 
+export interface StrengthsOut {
+  readonly teams: readonly TeamStrengthOut[];
+  readonly week: number;
+  readonly weeks: number;
+}
+
 export interface SwapAnswer {
   readonly add: WaiverPlayer;
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
@@ -2728,6 +2770,11 @@ export interface TeamState {
   readonly openStarters: number;
   readonly positionCounts: Readonly<Partial<Record<Position, number>>>;
   readonly rosterSpotsLeft: number;
+}
+
+export interface TeamStrengthOut {
+  readonly positions: readonly PositionStrengthOut[];
+  readonly team: number;
 }
 
 export interface TradeAnalysisOut {

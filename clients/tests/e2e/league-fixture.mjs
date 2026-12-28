@@ -308,6 +308,19 @@ export function nflGames() {
     };
 }
 
+/** Where each team stands at each position: every place used once. */
+export function strengths() {
+    const usual = { QB: 18, RB: 31, WR: 34, TE: 9, K: 8, DEF: 7 };
+    const teams = Array.from({ length: TEAMS }, (_, i) => ({
+        team: i + 1,
+        positions: Object.entries(usual).map(([position, points], row) => {
+            const place = ((i * (row * 2 + 1) + row) % TEAMS) + 1;
+            return { position, points: tenth(points * (1.25 - place / (TEAMS * 2))), place };
+        }),
+    }));
+    return { week: WEEKS + 1, weeks: 14 - WEEKS, teams };
+}
+
 /** This week's power rankings with how each team moved. */
 export function powerRankings(extremes = false) {
     const rnd = random(13);
@@ -696,6 +709,78 @@ export function playoffOdds(extremes = false) {
     };
 }
 
+/** One side of a drawn bracket's game (issue #2037). */
+const side = (team, seed, extra) => ({
+    team,
+    seed,
+    points: null,
+    chance: null,
+    either: [],
+    ...extra,
+});
+const waiting = (either) => side(null, null, { either });
+const match = (a, b, winner = null) => ({ a, b, winner });
+const round = (name, weeks, games, extra) => ({
+    name,
+    weeks,
+    games,
+    weeksPlayed: 0,
+    current: false,
+    ...extra,
+});
+
+/** Six teams: two byes, the quarterfinals played, the semifinals open. */
+function drawnRounds(extremes) {
+    const played = (team, seed, points) => side(team, seed, { points });
+    return [
+        round(
+            "quarterfinals",
+            [15],
+            [
+                match(side(4, 1), null, 4),
+                match(played(9, 4, 128.4), played(1, 5, 101.2), 9),
+                match(side(2, 2), null, 2),
+                match(played(6, 3, 117.62), played(7, 6, 117.58), 6),
+            ],
+            { weeksPlayed: 1 },
+        ),
+        round(
+            "semifinals",
+            [16],
+            [
+                match(
+                    side(4, 1, { chance: extremes ? 0.999 : 0.62 }),
+                    side(9, 4, { chance: extremes ? 0.001 : 0.38 }),
+                ),
+                match(side(2, 2, { chance: 0.55 }), side(6, 3, { chance: 0.45 })),
+            ],
+            { current: true },
+        ),
+        round("final", [17], [match(waiting([4, 9]), waiting([2, 6]))]),
+    ];
+}
+
+/** The same bracket played to the end: 9 won the title. */
+function finishedRounds(extremes) {
+    const [first, semis] = drawnRounds(extremes);
+    const played = (team, seed, points) => side(team, seed, { points });
+    return [
+        first,
+        {
+            ...semis,
+            current: false,
+            weeksPlayed: 1,
+            games: [
+                match(played(4, 1, 108.3), played(9, 4, 131.9), 9),
+                match(played(2, 2, 122.0), played(6, 3, 96.4), 2),
+            ],
+        },
+        round("final", [17], [match(played(2, 2, 104.7), played(9, 4, 140.1), 9)], {
+            weeksPlayed: 1,
+        }),
+    ];
+}
+
 /** The same league once its playoffs have started: semifinals, two teams on a bye,
  * a team out in the quarterfinals, the rest missed. */
 export function playoffOddsInPlayoffs(extremes = false) {
@@ -725,6 +810,8 @@ export function playoffOddsInPlayoffs(extremes = false) {
             twoWeek: false,
             note: null,
             caveats: extremes ? ["rebuilt from the seeds", "ESPN brackets are untested"] : [],
+            reseed: false,
+            rounds: drawnRounds(extremes),
             teams: [
                 row(4, {
                     title: 0.38,
@@ -756,7 +843,8 @@ export function playoffOddsOver(extremes = false) {
         const [state, outRound] = ends[row.team] ?? ["out", row.outRound];
         return { ...row, title: state === "champion" ? 1 : 0, state, outRound, opponent: null };
     });
-    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams } };
+    const rounds = finishedRounds(extremes);
+    return { ...base, bracket: { ...base.bracket, round: "done", week: null, teams, rounds } };
 }
 
 /** Head-to-head records of every pair of teams, with the names managers gave the teams

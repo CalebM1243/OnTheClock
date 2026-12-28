@@ -53,6 +53,12 @@ export const MOST_LOOKS = 240;
 
 /** Who moved it most: your best scorer since then when it went up, their team when down. */
 export interface Scorer {
+  /** Him, when it is a player of yours; their team has none. */
+  readonly player?: {
+    readonly playerId: string;
+    readonly position: string | null;
+    readonly team: string | null;
+  };
   readonly name: string;
   readonly by: number;
 }
@@ -131,7 +137,7 @@ function scorerSince(seen: Seen, lineup: LineupOut, up: boolean): Scorer | null 
         const before = player === null ? undefined : seen.points?.[player.playerId];
         return player === null || before === undefined
           ? []
-          : [{ name: player.name, by: (player.scored ?? 0) - before }];
+          : [{ name: player.name, player, by: (player.scored ?? 0) - before }];
       })
     : lineup.opponent === null || theirs === null || seen.theirs === undefined
       ? []

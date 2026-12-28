@@ -1432,6 +1432,40 @@
     "title": "BoardPlayer",
     "type": "object"
    },
+   "BracketGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "a": {
+      "$ref": "#/components/schemas/BracketSideOut"
+     },
+     "b": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BracketSideOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "a"
+    ],
+    "title": "BracketGameOut",
+    "type": "object"
+   },
    "BracketOut": {
     "additionalProperties": false,
     "description": "Who is still in once the playoffs have started, and each team's chance at the title\nfrom where the bracket stands (``weeks``, ``playoffs`` and ``title`` above keep their\nmeaning: the chances after each regular-season week).",
@@ -1467,9 +1501,21 @@
       "title": "Readat",
       "type": "string"
      },
+     "reseed": {
+      "default": false,
+      "title": "Reseed",
+      "type": "boolean"
+     },
      "round": {
       "title": "Round",
       "type": "string"
+     },
+     "rounds": {
+      "items": {
+       "$ref": "#/components/schemas/BracketRoundOut"
+      },
+      "title": "Rounds",
+      "type": "array"
      },
      "teams": {
       "items": {
@@ -1502,6 +1548,104 @@
      "teams"
     ],
     "title": "BracketOut",
+    "type": "object"
+   },
+   "BracketRoundOut": {
+    "additionalProperties": false,
+    "properties": {
+     "current": {
+      "default": false,
+      "title": "Current",
+      "type": "boolean"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/BracketGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     },
+     "weeksPlayed": {
+      "default": 0,
+      "title": "Weeksplayed",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "weeks",
+     "games"
+    ],
+    "title": "BracketRoundOut",
+    "type": "object"
+   },
+   "BracketSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "chance": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chance"
+     },
+     "either": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Either",
+      "type": "array"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "title": "BracketSideOut",
     "type": "object"
    },
    "BracketTeamOut": {
@@ -4565,6 +4709,13 @@
      "headline": {
       "title": "Headline",
       "type": "string"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/StoryMentionOut"
+      },
+      "title": "Players",
+      "type": "array"
      },
      "situation": {
       "title": "Situation",
@@ -10055,6 +10206,30 @@
     "title": "Position",
     "type": "string"
    },
+   "PositionStrengthOut": {
+    "additionalProperties": false,
+    "properties": {
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "points",
+     "place"
+    ],
+    "title": "PositionStrengthOut",
+    "type": "object"
+   },
    "PowerRankings": {
     "additionalProperties": false,
     "properties": {
@@ -14103,6 +14278,25 @@
     "title": "StoryLastWeekOut",
     "type": "object"
    },
+   "StoryMentionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "playerId"
+    ],
+    "title": "StoryMentionOut",
+    "type": "object"
+   },
    "StoryNextGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -14619,6 +14813,33 @@
      "finding"
     ],
     "title": "Strategy",
+    "type": "object"
+   },
+   "StrengthsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TeamStrengthOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "teams"
+    ],
+    "title": "StrengthsOut",
     "type": "object"
    },
    "SwapAnswer": {
@@ -15151,6 +15372,28 @@
      "rosterSpotsLeft"
     ],
     "title": "TeamState",
+    "type": "object"
+   },
+   "TeamStrengthOut": {
+    "additionalProperties": false,
+    "properties": {
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PositionStrengthOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "positions"
+    ],
+    "title": "TeamStrengthOut",
     "type": "object"
    },
    "TradeAnalysisOut": {
@@ -20409,6 +20652,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/strengths": {
+   "get": {
+    "operationId": "espn_strengths_api_v1_espn_leagues__league_id__strengths_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrengthsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Strengths",
+    "tags": [
+     "power rankings"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/swap": {
    "get": {
     "description": "As :func:`sleeper_swap`, for a league the extension read on ESPN.",
@@ -23950,6 +24236,49 @@
     "summary": "Sleeper Story",
     "tags": [
      "week story"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/strengths": {
+   "get": {
+    "operationId": "sleeper_strengths_api_v1_sleeper_leagues__league_id__strengths_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StrengthsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Strengths",
+    "tags": [
+     "power rankings"
     ]
    }
   },

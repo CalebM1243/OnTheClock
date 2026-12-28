@@ -4,14 +4,13 @@
  * draft slot returned across the league, and a hindsight grade per team.
  */
 import { Problem } from "../site/Problem";
-import { Tap } from "../player/Tap";
+import { Tap, withNames } from "../player/Tap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { SeasonDraftCurvePoint, SeasonDraftPick, SeasonDraftReport } from "../core/api.gen";
-import { Pic } from "../ui/pics";
 import { TeamDisc } from "../site/TeamDisc";
 import { ordinal } from "../core/ordinal";
 import { shortName } from "../core/short-name";
@@ -156,6 +155,16 @@ function pickBrief(pick: SeasonDraftPick, auction: boolean): string {
   return pickShort({ ...pick, name: shortName(pick.name, pick.position) }, auction);
 }
 
+/** The pick as a sentence names him: by his short name where the row uses that. */
+function namedPick(pick: SeasonDraftPick, short: boolean) {
+  return {
+    playerId: pick.playerId ?? "",
+    name: short ? shortName(pick.name, pick.position) : pick.name,
+    position: pick.position,
+    team: pick.club ?? null,
+  };
+}
+
 /** The picks behind a team's grade: a line each, or both on one where there is one column. */
 function BestAndWorst(props: {
   readonly team: SeasonDraftReport["teamDrafts"][number];
@@ -171,7 +180,10 @@ function BestAndWorst(props: {
     .filter((line) => line !== false)
     .map(({ word, pick }) => (
       <span key={word} class={short ? undefined : "otl-team-sub"}>
-        {word}: <span class="otv-pick">{said(pick, props.auction)}</span>
+        {word}:{" "}
+        <span class="otv-pick">
+          {withNames(said(pick, props.auction), [namedPick(pick, short)])}
+        </span>
       </span>
     ));
   if (!short) return <>{lines}</>;
@@ -276,8 +288,8 @@ function OwnPick(props: {
     team: pick.club ?? null,
   };
   return (
-    <li>
-      <Pic player={player} />
+    <li class="ot-taps">
+      <Tap player={player} />
       <span class="otl-team-words">
         <strong class="otl-team-name">{pick.name}</strong>{" "}
         <span class="otl-team-sub">
