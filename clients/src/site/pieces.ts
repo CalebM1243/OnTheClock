@@ -9,6 +9,7 @@ export const PIECES_CSS = `
 /* The key line is a 44 px target with its own air, so nothing is added around it. */
 .ots-gate .otd-setup { gap: var(--ot-space-2); }
 .ots-gate .otd-key { margin: 0; }
+.ots-gate .otd-key summary { padding: 0; }
 .ots-gate-art { width: 64px; height: 64px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .ots-gate-knob { fill: var(--ot-accent-mark); stroke: none; }
 .ots-problem { display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-6) var(--ot-space-4); text-align: center; background: var(--ot-surface); border-radius: var(--ot-radius-lg); color: var(--ot-text-2); box-shadow: var(--ot-card-shadow); }

@@ -37,7 +37,7 @@ html, body { height: 100%; }
 ${GOOGLE_CSS}
 .otd-key summary { cursor: pointer; color: var(--ot-muted); font-size: var(--ot-text-sm); min-height: 32px; }
 .otd-key label { margin-top: 10px; }
-@media (pointer: coarse) { .otd-key summary { min-height: var(--ot-control); line-height: var(--ot-control); padding: 0; } }
+@media (pointer: coarse) { .otd-key summary { min-height: var(--ot-control); line-height: var(--ot-control); } }
 .otd-who { color: var(--ot-text) !important; }
 .otd-privacy { margin: 8px 0 0; display: flex; flex-direction: column; border-top: 1px solid var(--ot-line); }
 .otd-privacy a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: var(--ot-text-base); font-weight: 500; text-decoration: none; }
