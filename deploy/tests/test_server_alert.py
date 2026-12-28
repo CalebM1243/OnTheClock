@@ -492,6 +492,7 @@ class OutsideSites(unittest.TestCase):
     HOURS: ClassVar[dict[str, int]] = {
         "sleeper": 6,
         "sleeperNumbers": 6,
+        "sleeperOwned": 48,
         "schedule": 48,
         "espnProjections": 48,
         "rain": 48,

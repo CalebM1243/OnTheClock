@@ -656,3 +656,28 @@ describe("once his game has started (issue #1440)", () => {
     expect(weeksOf(during({}))[3]).toMatchObject({ points: null, live: true });
   });
 });
+
+describe("how owned he is", () => {
+  const owned: PlayerView = { ...FREE, owned: 62, started: 41, ownedChange: 12 };
+  const tile = (sheet: HTMLElement, name: string) =>
+    within(sheet).getByText(name, { selector: "dt" }).parentElement!.textContent;
+
+  it("is a tile of its own, with his starts and a change worth naming", async () => {
+    const { sheet } = await open({ fetch: answers(owned) });
+    await within(sheet).findByText("Owned", { selector: "dt" });
+    expect(tile(sheet, "Owned")).toBe("Owned62% Started in 41% Up 12 since last week ");
+  });
+
+  it("is called Sleeper's in an ESPN league", async () => {
+    const league = { leagueId: "123", season: 2026, readAt: "2026-10-01T00:00:00Z" };
+    const fetch = answers([league], owned);
+    const { sheet } = await open({ fetch, platform: "espn", storage: store({}) });
+    await within(sheet).findByText("Owned on Sleeper", { selector: "dt" });
+  });
+
+  it("is left out without a number", async () => {
+    const { sheet } = await open({ fetch: answers(FREE) });
+    await within(sheet).findByText("This season", { selector: "dt" });
+    expect(within(sheet).queryByText(/^Owned/, { selector: "dt" })).toBeNull();
+  });
+});

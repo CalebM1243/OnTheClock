@@ -23,10 +23,10 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
-from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.lineup import OMITTED, PlayerGameOut, game_out, shown_clocks
 from ontheclock.api.listed import listed_depth, listed_players
+from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
     PlayerAnswer,
@@ -35,6 +35,7 @@ from ontheclock.api.swap import (
     _espn,
     _sleeper,
     get_swap_reads,
+    sleeper_key,
 )
 from ontheclock.api.waivers import (
     EspnLeagueId,
@@ -51,7 +52,6 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.live import share_left
 from ontheclock.waivers.espn_form import league_scoring_of
-from ontheclock.waivers.espn_news import sleeper_id
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import WeekLines
@@ -193,6 +193,17 @@ class PlayerView(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Set for a rostered player we have no numbers for at all (a defender, say)."""
+    owned: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """The percent of Sleeper leagues where somebody has him; left out when not listed."""
+    started: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    owned_change: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """``owned`` against the week before, in percent points."""
     latest: PlayerLatest | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -373,6 +384,15 @@ async def _latest(
     read that fails leaves it out."""
     if key is None:
         return view
+    owned = (await owned_now(request.app, service, [key], change=True)).get(key)
+    if owned is not None:
+        view = view.model_copy(
+            update={
+                "owned": owned.owned,
+                "started": owned.started,
+                "owned_change": owned.change,
+            }
+        )
     place = listed_depth(request.app, key)
     try:
         adds = await service.added_today(key)
@@ -509,16 +529,6 @@ async def _sleeper_scored(
 # ----------------------------------------------------------------------------- ESPN
 
 
-async def _sleeper_key(request: Request, player: Any) -> str | None:
-    """The id Sleeper knows an ESPN league's player by; ``None`` without a sure match."""
-    key = defense_team(player.id)
-    if key is None:
-        advice = getattr(request.app.state, "advice", None)
-        index = None if advice is None else await advice.players.index()
-        key = None if index is None else sleeper_id(player, index)
-    return key
-
-
 async def _espn_latest(
     request: Request, service: WaiverService, kept: Kept | None, view: PlayerView
 ) -> PlayerView:
@@ -528,7 +538,7 @@ async def _espn_latest(
     if player is None:
         return view
     try:
-        key = await _sleeper_key(request, player)
+        key = await sleeper_key(request, player)
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN player's news could not be read (%s)", type(exc).__name__)
         return view
@@ -553,7 +563,7 @@ async def _espn_past(
         state = await service.nfl_week()
         if state is None or state[0] != str(snapshot.season) or snapshot.period > state[1]:
             return _Past()
-        key = await _sleeper_key(request, player)
+        key = await sleeper_key(request, player)
         if key is None:
             return _Past()
         stats = await service.season_stats(state[0], state[1], scoring)

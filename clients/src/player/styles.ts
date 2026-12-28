@@ -34,6 +34,8 @@ export const SHEET_CSS = `${SHEET_MOTION}
 @keyframes otv-off { from { opacity: 1; } }
 .otv-body { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-4) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
 .otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); gap: var(--ot-space-2); }
+/* Four tiles stand two by two: three in a row would leave one alone under them. */
+.otv-tiles:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .otv-tile { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); min-width: 0; }
 .otv-tile dt { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.25; }
 .otv-tile strong { display: block; margin-top: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }

@@ -847,7 +847,9 @@ export interface FreePlayerOut {
   readonly clearsFloor: boolean | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number | null;
+  readonly owned?: number;
   readonly player: WaiverPlayer;
+  readonly started?: number;
   readonly thisWeek: number;
   readonly toIr: WaiverPlayer | null;
 }
@@ -1894,11 +1896,14 @@ export interface PlayerView {
   readonly latest?: PlayerLatest;
   readonly matchup: PlayerMatchup | null;
   readonly opponents: Readonly<Partial<Record<string, string>>>;
+  readonly owned?: number;
+  readonly ownedChange?: number;
   readonly owner: string | null;
   readonly playerId: string;
   readonly restPoints: number | null;
   readonly restWeeks: number;
   readonly season: PlayerSeason | null;
+  readonly started?: number;
   readonly status: "yours" | "free" | "taken" | null;
   readonly unrated?: PlayerUnrated;
   readonly usage?: readonly PlayerUsage[];

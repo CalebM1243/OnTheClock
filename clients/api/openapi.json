@@ -4728,8 +4728,32 @@
       ],
       "title": "Gain"
      },
+     "owned": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owned",
+      "x-omitted": true
+     },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "started": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started",
+      "x-omitted": true
      },
      "thisWeek": {
       "title": "Thisweek",
@@ -10643,6 +10667,30 @@
       "title": "Opponents",
       "type": "object"
      },
+     "owned": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Owned",
+      "x-omitted": true
+     },
+     "ownedChange": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ownedchange",
+      "x-omitted": true
+     },
      "owner": {
       "anyOf": [
        {
@@ -10682,6 +10730,18 @@
         "type": "null"
        }
       ]
+     },
+     "started": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Started",
+      "x-omitted": true
      },
      "status": {
       "anyOf": [
