@@ -26,6 +26,7 @@ const PAGES = [
 ];
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
+    "NFL games",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -59,6 +60,7 @@ const ANSWERS = {
     "/trade-ideas": made.tradeIdeas,
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
+    "/nfl/games": made.nflGames,
 };
 
 const json = (route, body, status = 200) =>
