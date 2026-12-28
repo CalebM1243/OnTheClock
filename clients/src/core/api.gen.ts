@@ -1077,6 +1077,18 @@ export interface LastWeekAnswer {
   readonly week: number | null;
 }
 
+export interface LeaderOut {
+  readonly line: string | null;
+  readonly name: string;
+  readonly opponent: string | null;
+  readonly owner: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly status: "yours" | "free" | "taken" | null;
+  readonly team: string | null;
+}
+
 export interface LeagueChoice {
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn" | "yahoo";
@@ -1879,6 +1891,11 @@ export interface PlayoffOdds {
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
 
+export interface PositionLeadersOut {
+  readonly players: readonly LeaderOut[];
+  readonly position: string;
+}
+
 export interface PositionStrengthOut {
   readonly place: number;
   readonly points: number;
@@ -2434,6 +2451,11 @@ export interface SeasonsRow {
   readonly seats: number;
   readonly title: SeasonRate;
   readonly winRate: SeasonRate;
+}
+
+export interface SeatOut {
+  readonly player: LeaderOut | null;
+  readonly slot: string;
 }
 
 export interface SentOut {
@@ -3156,6 +3178,18 @@ export interface WatchedOut {
   readonly platform: "sleeper" | "espn" | "yahoo";
   readonly recap: boolean;
   readonly waivers: boolean;
+}
+
+export interface WeekLeadersOut {
+  readonly best: readonly SeatOut[];
+  readonly latest: number;
+  readonly positions: readonly PositionLeadersOut[];
+  readonly season: number;
+  readonly soFar: boolean;
+  readonly total: number;
+  readonly unread: boolean;
+  readonly week: number;
+  readonly yours: number | null;
 }
 
 export interface WeekOut {
