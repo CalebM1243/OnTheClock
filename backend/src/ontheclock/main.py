@@ -375,7 +375,11 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
-        async with _corrections_kept(app, app.state.settings), near_goal.counting_nightly(app):
+        async with (
+            _corrections_kept(app, app.state.settings),
+            near_goal.counting_nightly(app),
+            offenses.counting_nightly(app),
+        ):
             yield
     finally:
         for task in tasks:
@@ -401,8 +405,7 @@ async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[N
     app.state.corrections = keeper
     task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
-        async with near_goal.counting_nightly(app), offenses.counting_nightly(app):
-            yield
+        yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
