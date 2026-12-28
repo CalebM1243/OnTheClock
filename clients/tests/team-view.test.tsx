@@ -413,6 +413,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/Profiles.tsx": "Managers: how each drafts, which the view links to",
   "league/Regret.tsx": "Lineup regret: not in the issue's list",
   "league/WhatIf.tsx": "What if: not in the issue's list",
+  "league/ScheduleSwap.tsx": "What if: a dense grid of every schedule",
   "league/DraftVsReality.tsx": "Draft vs reality: not in the issue's list",
   "league/OffSeason.tsx": "between seasons: no rosters to show",
   "league/KnockedOut.tsx": "still to convert: guillotine",
