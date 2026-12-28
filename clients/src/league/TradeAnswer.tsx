@@ -3,12 +3,14 @@
  * number, then how often such trades went that way, then each team's own change. How the
  * numbers are made is folded at the end.
  */
+import { EVEN_POINTS } from "../core/even";
 import type { JSX } from "preact";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
 import { listed, unratedWords } from "../core/idp";
+import { ShareTrade } from "../share/ShareTrade";
 import { TeamTap } from "./TeamTap";
 import type { Go } from "./GoLink";
 import { More } from "./More";
@@ -74,6 +76,7 @@ export function Result(props: {
           )}
         </p>
       )}
+      <ShareTrade analysis={analysis} you={you} />
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -92,7 +95,7 @@ export function Result(props: {
           week's bye is known.
         </p>
       )}
-      <Trust analysis={analysis} judged={judged} />
+      <Trust analysis={analysis} judged={judged} espn={props.go.platform === "espn"} />
     </section>
   );
 }
@@ -137,6 +140,7 @@ function Next(props: {
 function Trust(props: {
   readonly analysis: TradeAnalysisOut;
   readonly judged: boolean;
+  readonly espn: boolean;
 }): JSX.Element {
   const { analysis, judged } = props;
   return (
@@ -155,6 +159,7 @@ function Trust(props: {
           How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
           that weren't used to choose it, this number named the side that gained more 60% of the
           time. It's far from a sure call: injuries and the managers' later moves change a lot.
+          {props.espn ? " Not tested on ESPN leagues." : ""}
         </p>
       )}
     </More>
@@ -170,9 +175,6 @@ function leftOut(analysis: TradeAnalysisOut) {
     counted: gets.some((p) => p.unrated !== true),
   };
 }
-
-/** Below this many points the trade is about even for the person. */
-const EVEN_POINTS = 0.5;
 
 function toneFor(value: number): Tone {
   return Math.abs(value) < EVEN_POINTS ? "flat" : value > 0 ? "up" : "down";

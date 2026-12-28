@@ -28,6 +28,7 @@ ALWAYS = [
     "/app/terms/",
     "/app/new/",
     "/app/guillotine/",
+    "/app/draft-order/",
 ]
 PRIVATE = [
     "/app/league/",

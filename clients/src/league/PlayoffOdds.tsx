@@ -9,6 +9,7 @@ import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Bracket } from "./Bracket";
 import { GamesLeft } from "./GamesLeft";
+import { PickWinners, type PickSource } from "./PickWinners";
 import { Stale } from "./Stale";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -121,15 +122,17 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
       />
     );
   }
-  return <OddsView odds={loaded.odds} storage={storage} leagueId={leagueId} />;
+  const source = { serverUrl, fetch, token, platform, leagueId, username };
+  return <OddsView odds={loaded.odds} storage={storage} source={source} />;
 }
 
 function OddsView(props: {
   readonly odds: Odds;
   readonly storage: TextStore;
-  readonly leagueId: string;
+  readonly source: PickSource;
 }): JSX.Element {
-  const { odds, storage, leagueId } = props;
+  const { odds, storage, source } = props;
+  const { leagueId } = source;
   const [metric, setMetric] = useState<Metric>("playoffs");
   const [picked, setPickedState] = useState<number | null>(() => loadPicked(storage, leagueId));
   const setPicked = (team: number | null): void => {
@@ -153,6 +156,12 @@ function OddsView(props: {
       </section>
       <div class="otl-col">
         <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
+        <PickWinners
+          odds={odds}
+          team={chosenTeam(odds, picked)}
+          source={source}
+          storage={storage}
+        />
         <section class="ots-card" aria-labelledby="otl-oddsline-title">
           <div class="otl-headline">
             <h2 id="otl-oddsline-title">

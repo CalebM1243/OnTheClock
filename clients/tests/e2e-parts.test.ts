@@ -33,12 +33,12 @@ describe("the browser checks in parts", () => {
   it("start the slow ones first and ignore helpers that are not checks", () => {
     const names = [
       "zz.e2e.mjs",
-      "crowding.e2e.mjs",
+      "offline.e2e.mjs",
       "boot-guard.e2e.mjs",
       "server.mjs",
       "aa.e2e.mjs",
     ];
-    expect(filesOf("slow", names)).toEqual(["boot-guard.e2e.mjs", "crowding.e2e.mjs"]);
+    expect(filesOf("slow", names)).toEqual(["boot-guard.e2e.mjs", "offline.e2e.mjs"]);
     expect(filesOf("rest", names)).toEqual(["aa.e2e.mjs", "zz.e2e.mjs"]);
   });
 
@@ -51,6 +51,7 @@ describe("the browser checks in parts", () => {
       expect(scripts[`test:e2e:${part}`]).toBe(`node scripts/run-e2e.mjs ${part}`);
     const workflow = readFileSync(resolve(root, "../.github/workflows/clients.yml"), "utf8");
     expect(workflow).toMatch(/part: \[a11y, league, slow, walks, rest\]/);
+    expect(workflow).toContain("npm run test:e2e:espn");
   });
 
   it("are all still run by `npm run test:e2e`", () => {

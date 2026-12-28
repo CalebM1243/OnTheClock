@@ -142,12 +142,12 @@ export const COVERS: readonly {
   {
     icon: "board",
     title: "Before the draft",
-    text: "Practice drafts against computer teams, a board of player tiers, a keeper calculator and a cheat sheet to print.",
+    text: "Practice drafts against computer teams, a board of player tiers, a keeper calculator and a cheat sheet to print or keep on your phone.",
   },
   {
     icon: "swap",
     title: "Waivers and trades",
-    text: "Free agents worth adding and a check on a trade offer. They are suggestions, and you make every move yourself.",
+    text: "Free agents worth adding, every player in one list and a check on a trade offer. They are suggestions, and you make every move yourself.",
   },
   {
     icon: "blade",
@@ -157,7 +157,7 @@ export const COVERS: readonly {
   {
     icon: "chart",
     title: "The whole season",
-    text: "Power rankings and rivalries for your league, and playoff odds (Sleeper leagues).",
+    text: "Byes and open spots in the weeks ahead, standings, power rankings, rivalries and your league's history and rules. Playoff odds with the bracket (Sleeper leagues).",
   },
 ];
 

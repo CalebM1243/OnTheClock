@@ -26,6 +26,7 @@ import { forgetOnDevice, signOutHere, STILL_SIGNED_IN } from "../site/sign-out";
 import { EXTENSION_PAGE } from "../getext/load";
 import { GetExtension } from "../ui/GetExtension";
 import { AlertsLater } from "./AlertsLater";
+import { DownloadSection, type DownloadCall } from "./DownloadSection";
 import { SiteFooter } from "../ui/SiteNav";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { NewsRow } from "./NewsRow";
@@ -37,6 +38,7 @@ import {
   deleteImport,
   loadAccount,
   loadAlerts,
+  loadData,
   loadImports,
   signOutOthers,
   splitKept,
@@ -109,11 +111,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
         <Deleted result={deleted} />
       ) : (
         <>
-          {stuck && (
-            <p class="otd-problem" role="alert">
-              {STILL_SIGNED_IN}
-            </p>
-          )}
+          {stuck && <StillSignedIn />}
           <Body
             loaded={loaded}
             alerts={alerts}
@@ -125,6 +123,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             onRetry={() => setAttempt((n) => n + 1)}
             onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
             onDeleted={onDeleted}
+            onDownload={() => loadData(fetch, serverUrl, token)}
             yahoo={<YahooCard serverUrl={serverUrl} fetch={fetch} token={token} />}
             shared={
               <SharedDrafts
@@ -139,6 +138,14 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
       )}
       <SiteFooter current="/app/account/" />
     </div>
+  );
+}
+
+function StillSignedIn(): JSX.Element {
+  return (
+    <p class="otd-problem" role="alert">
+      {STILL_SIGNED_IN}
+    </p>
   );
 }
 
@@ -233,6 +240,7 @@ function Body(props: {
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly onDownload: DownloadCall;
   readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element | null {
@@ -248,6 +256,7 @@ function Body(props: {
         onOthers={props.onOthers}
         onDelete={props.onDelete}
         onDeleted={props.onDeleted}
+        onDownload={props.onDownload}
         yahoo={props.yahoo}
         shared={props.shared}
       />
@@ -277,6 +286,7 @@ function Account(props: {
   readonly onOthers: (() => ReturnType<typeof signOutOthers>) | null;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly onDownload: DownloadCall;
   readonly yahoo: JSX.Element;
   readonly shared: JSX.Element;
 }): JSX.Element {
@@ -292,6 +302,7 @@ function Account(props: {
       <WhatWeKeep data={data} />
       {props.yahoo}
       {props.shared}
+      <DownloadSection onDownload={props.onDownload} />
       <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
     </div>
   );

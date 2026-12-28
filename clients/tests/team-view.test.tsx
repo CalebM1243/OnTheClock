@@ -424,6 +424,8 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/KnockedOut.tsx": "a team an older server gives no number for",
   "league/LeadGame.tsx": "still to convert: Week recap",
   "league/Story.tsx": "still to convert: Week recap",
+  "league/Lately.tsx": "still to convert: Lately",
+  "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };
 
 describe("every team's disc", () => {

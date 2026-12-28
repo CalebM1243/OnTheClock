@@ -4,7 +4,7 @@
  */
 import type { PlayerListOut } from "../core/api.gen";
 import type { Asking } from "./find-player";
-import { LOAD_TIMEOUT_MS, request, UNEXPECTED } from "./load";
+import { LOAD_TIMEOUT_MS, request, UNEXPECTED, notReady } from "./load";
 
 export type ListPosition = "QB" | "RB" | "WR" | "TE" | "K" | "DEF";
 export type Over = "season" | "4" | "1";
@@ -53,7 +53,9 @@ export async function loadList(asking: Asking, choices: Choices, page: number): 
       const body: unknown = await answer.json().catch(() => null);
       if (answer.status === 200 && isAnswer(body)) return { kind: "ok", answer: body };
       const detail = (body as { detail?: unknown } | null)?.detail;
-      if ((answer.status === 404 || answer.status === 409) && typeof detail === "string") {
+      // A 409 is said as every other League page says it.
+      if (answer.status === 409) return { kind: "closed", message: notReady(body).message };
+      if (answer.status === 404 && typeof detail === "string") {
         return { kind: "closed", message: detail };
       }
       return { kind: "failed", message: answer.status === 200 ? UNEXPECTED : undefined };
