@@ -15,6 +15,7 @@ week), or how likely an offer is to be accepted.
 from __future__ import annotations
 
 import time
+from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -58,9 +59,11 @@ EVALUATED = 60
 """Most trades the analyzer's value is run on, best quick value first."""
 ENOUGH = 25
 """... stopping once this many of them passed."""
+PER_TEAM_ASKED = 2
+"""Ideas one team may have when a position is asked for."""
 IDEAS_SHOWN = 3
-"""Ideas returned, each with a different team. The second and third were measured on the
-tune part only (docs/TRADES.md)."""
+"""Ideas returned, each with a different team (:data:`PER_TEAM_ASKED`). The second and
+third were measured on the tune part only (docs/TRADES.md)."""
 
 _ORDER = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF)
 _INDEX = {position: i for i, position in enumerate(_ORDER)}
@@ -321,10 +324,13 @@ def _shortlist(
     until: float | None,
     untradeable: frozenset[str] = frozenset(),
     named: tuple[str, str] | None = None,
+    wants: Position | None = None,
+    keep_mine: frozenset[str] = frozenset(),
 ) -> list[_Quick]:
     """Every candidate that passes the quick value and looks real, best first.
     ``named``: ``("get", player)`` or ``("give", player)``: only candidates that get (or
-    give) that player, taken out before anything is valued."""
+    give) that player, taken out before anything is valued. ``wants``: only candidates
+    that get a player of that position. ``keep_mine``: players never given."""
     board, expected = table.board, table.expected
     mine = board.rosters[me.team_id]
     tradeable = np.array([p not in untradeable for p in table.ids], dtype=bool)
@@ -333,6 +339,7 @@ def _shortlist(
     if wanted is None:
         return []
     nobody = np.full((1, 1), NOTHING)
+    offered = tradeable & np.array([p not in keep_mine for p in table.ids], dtype=bool)
 
     def now(roster: Ints) -> float:
         return float(
@@ -351,8 +358,11 @@ def _shortlist(
             continue
         if named is not None and named[0] == "get" and wanted not in theirs:
             continue
-        gives, gets = candidates(mine[tradeable[mine]], theirs[tradeable[theirs]])
+        gives, gets = candidates(mine[offered[mine]], theirs[tradeable[theirs]])
         gives, gets = _with_named(named, wanted, gives, gets)
+        if wants is not None:
+            rows = ((gets >= 0) & (board.pos[gets] == _INDEX[wants])).any(axis=1)
+            gives, gets = gives[rows], gets[rows]
         if not len(gives):
             continue
         sums = SUM_WEIGHT * (added(gets) - added(gives))
@@ -405,6 +415,8 @@ def find_trades(
     exclude: Collection[tuple[frozenset[str], frozenset[str]]] = (),
     get: str | None = None,
     give: str | None = None,
+    wants: Position | None = None,
+    keep: frozenset[str] = frozenset(),
 ) -> list[Idea]:
     """The trades worth offering for ``team_id``, best first: at most
     :data:`IDEAS_SHOWN`, each with a different team. Empty when none passes or when
@@ -416,8 +428,12 @@ def find_trades(
     empty, the result is as it was before. ``get`` or ``give`` (not both): only ideas that
     get, or give, that player, up to :data:`IDEAS_SHOWN` different offers even when they
     are all with one team; every other rule is the same, and a simpler trade standing in
-    for one that drops a player you receive must still hold him."""
+    for one that drops a player you receive must still hold him. ``wants``: only ideas
+    that get a player of that position who would start for the person, up to
+    :data:`PER_TEAM_ASKED` a team (a named player wins over it). ``keep``: players no
+    idea may give away or drop. Both only narrow what is looked at."""
     named = _named(get, give)
+    wants = None if named is not None else wants
     me = league.team(team_id)
     if me is None:
         raise TradeError("that team is not in the league")
@@ -429,7 +445,8 @@ def find_trades(
     if len(table.board.rosters[me.team_id]) < MIN_ROSTER:
         return []
     weeks = points.window()
-    found = _shortlist(league, table, me, model or load_model(), until, untradeable, named)
+    model = model or load_model()
+    found = _shortlist(league, table, me, model, until, untradeable, named, wants, keep)
     if exclude:
         marked = set(exclude)
         found = [c for c in found if (frozenset(c.gives), frozenset(c.gets)) not in marked]
@@ -457,7 +474,9 @@ def find_trades(
             if set(quick.gets) & set(sides[0].dropped):
                 continue
         idea = Idea(quick.team.team_id, quick.team.label, sides, weeks)
-        if not _holds(named, idea):
+        if not _holds(named, idea) or not keep.isdisjoint(sides[0].dropped):
+            continue
+        if wants is not None and not _would_start(lineups, me, sides[0], wants):
             continue
         if (
             idea.finder_mine_per_week > 0
@@ -468,19 +487,39 @@ def find_trades(
             passed.append(idea)
             if len(passed) == ENOUGH:
                 break
-    return _shown(passed, named)
+    return _shown(passed, named, wants)
 
 
-def _shown(passed: list[Idea], named: tuple[str, str] | None) -> list[Idea]:
+def _would_start(lineups: Lineups, me: TradeTeam, side: SideResult, wants: Position) -> bool:
+    """Whether a player of ``wants`` got in the trade is in the best lineup after it in at
+    least half of the weeks counted."""
+    after = (frozenset(me.active) - set(side.gives)) | set(side.gets)
+    starts = lineups.detail(after - set(side.dropped)).starts
+    weeks = lineups.players.window()
+    return any(
+        (player := lineups.league.players.get(p)) is not None
+        and player.position == wants
+        and starts.get(p, 0.0) * 2 >= weeks
+        for p in side.gets
+    )
+
+
+def _shown(
+    passed: list[Idea], named: tuple[str, str] | None, wants: Position | None = None
+) -> list[Idea]:
     """The ideas shown, best first: one per team, or (a player named) the best few of any
     team."""
     best = sorted(passed, key=lambda i: -i.finder_mine_per_week)
     if named is not None:
         return best[:IDEAS_SHOWN]
-    shown: dict[str, Idea] = {}
+    most = 1 if wants is None else PER_TEAM_ASKED
+    taken: Counter[str] = Counter()
+    shown: list[Idea] = []
     for idea in best:
-        shown.setdefault(idea.team_id, idea)
-    return list(shown.values())[:IDEAS_SHOWN]
+        if taken[idea.team_id] < most:
+            taken[idea.team_id] += 1
+            shown.append(idea)
+    return shown[:IDEAS_SHOWN]
 
 
 def random_lookalike(

@@ -21,13 +21,17 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import finished_week, obj
 from ontheclock.adapters.sleeper.team_names import read_team_names
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores, without_matchups
+from ontheclock.adapters.sleeper.weeks import (
+    WEEK_READS_AT_ONCE,
+    read_week,
+    with_set_scores,
+    without_matchups,
+)
 from ontheclock.rivalry.compute import Game
 from ontheclock.rivalry.history import Champion
 
 MAX_SEASONS = 6
 MAX_WEEK = 18
-WEEK_READS_AT_ONCE = 6
 _NUMBER = (int, float)
 _SEASON = re.compile(r"[0-9]{4}")
 

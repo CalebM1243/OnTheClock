@@ -48,6 +48,7 @@ export const BOARD_CSS = `
 .otb-name { font-weight: 700; font-size: var(--ot-text-base); line-height: 1.2; overflow-wrap: anywhere; }
 .otb-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otb-team { font-weight: 650; }
+@media (max-width: 420px) { .otb-bye { display: none; } }
 .otb-num { font-variant-numeric: tabular-nums; color: var(--ot-muted); white-space: nowrap; }
 .otb-val { display: flex; flex-direction: column; gap: 6px; text-align: right; }
 .otb-row .op-injury { flex: 0 1 auto; white-space: normal; }

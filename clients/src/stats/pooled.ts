@@ -69,7 +69,7 @@ export function seasonList(seasons: readonly string[]): string {
 }
 
 /** The two head-to-head numbers marketing may quote, in ONE place (docs/CLAIMS.md): the
- * seasons' "test part" rows pooled by seats. `titleLift` is titles won relative to the
+ * seasons' "all leagues" rows pooled by seats. `titleLift` is titles won relative to the
  * real managers' (0.69 = 69% more), `titles` the plain shares beside it. */
 export interface HeadToHead {
   readonly drafts: number;
@@ -79,7 +79,7 @@ export interface HeadToHead {
 }
 
 export function headToHead(seasons: Seasons | null): HeadToHead | null {
-  const rows = seasons?.rows.filter((row) => row.scope.startsWith("test part")) ?? [];
+  const rows = seasons?.rows.filter((row) => row.scope.startsWith("all leagues")) ?? [];
   const seats = rows.reduce((sum, row) => sum + row.seats, 0);
   if (seats === 0) return null;
   const share = (pick: (row: (typeof rows)[number]) => number): number =>
