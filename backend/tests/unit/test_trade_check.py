@@ -89,7 +89,7 @@ def test_a_defender_is_refused() -> None:
 
 
 def test_the_size_and_spots_of_the_league_matter() -> None:
-    assert _check("rb30", "rb2", teams=8).change != _check("rb30", "rb2", teams=14).change
+    assert _check("rb40", "rb2", teams=8).change != _check("rb40", "rb2", teams=14).change
     # With a second quarterback spot the free quarterback is far worse.
     one = _check("rb20", "qb12")
     two = _check("rb20", "qb12", spots=Spots(superflex=1))
@@ -113,9 +113,22 @@ def _bare(players: dict[str, LivePlayer]) -> Any:
     return replace(made, regular_weeks=14, playoff_weeks=3)
 
 
-def test_the_guess_at_who_is_rostered_fills_a_league() -> None:
+def test_who_counts_as_taken_is_as_many_as_real_leagues_free_level_needs() -> None:
     points = PlayerPoints(_bare(_players()))
-    assert len(rostered(points, 12, Spots())) == 12 * Spots().cap
+    taken = rostered(points, 12, Spots())
+    counts = {
+        position: sum(points.league.players[p].position == position for p in taken)
+        for position in (Position.QB, Position.RB, Position.WR, Position.TE, Position.K)
+    }
+    assert counts == {
+        Position.QB: 18,
+        Position.RB: 39,
+        Position.WR: 47,
+        Position.TE: 21,
+        Position.K: 12,
+    }
+    assert "rb0" in taken
+    assert "rb89" not in taken
 
 
 def test_with_your_team_it_is_the_trades_tab_answer_for_the_same_league() -> None:

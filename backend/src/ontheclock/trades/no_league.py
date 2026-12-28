@@ -2,9 +2,9 @@
 both sides, the league's size, scoring and lineup spots, and if wanted the rest of the
 asker's team.
 
-Nobody says who is a free agent, so the league is filled by guess: at each position the
-players with the most points still to come are rostered, about as many as a league of
-that size keeps. The rest are free, and they set the replacement level."""
+Nobody says who is a free agent, so it is a guess: at each position the players with the
+most points still to come count as taken, as many as make the free level match real
+leagues of that shape. The rest are free, and they set the replacement level."""
 
 from __future__ import annotations
 
@@ -146,9 +146,8 @@ def _league(asked: Asked, read: Read) -> TradeLeague:
 
 
 def rostered(points: PlayerPoints, teams: int, spots: Spots) -> frozenset[str]:
-    """Who a league of ``teams`` teams keeps, by guess: a starter at each quarterback,
-    tight end, kicker and defense spot (half as many again spare for the first two), and
-    every other place split between running backs and receivers."""
+    """Who counts as taken in a league of ``teams`` teams: at each position the players with
+    the most points still to come, as many as make the free level match real leagues."""
     wanted = _wanted(teams, spots)
     by_position: dict[Position, list[str]] = defaultdict(list)
     for player_id, player in points.league.players.items():
@@ -162,20 +161,19 @@ def rostered(points: PlayerPoints, teams: int, spots: Spots) -> frozenset[str]:
 
 
 def _wanted(teams: int, spots: Spots) -> dict[Position, int]:
-    spare = teams // 2
-    qbs = teams * (spots.qb + spots.superflex) + spare
-    ends = teams * spots.te + spare
-    kickers, defenses = teams * spots.k, teams * spots.dst
-    backs, receivers = teams * spots.rb, teams * spots.wr
-    left = max(0, teams * spots.cap - qbs - ends - kickers - defenses - backs - receivers)
-    return {
-        Position.QB: qbs,
-        Position.TE: ends,
-        Position.K: kickers,
-        Position.DEF: defenses,
-        Position.RB: backs + left // 2,
-        Position.WR: receivers + left - left // 2,
+    """Players a team takes off the list at each position. Fitted to the free level of 469
+    real 2025 Sleeper leagues at week 9 (docs/TRADES.md). Fewer than real teams keep at
+    running back and receiver: they leave good players free that a list by points takes."""
+    bench, flex = spots.bench, spots.flex
+    per_team = {
+        Position.QB: spots.qb + 0.7 * spots.superflex + 0.08 * bench * min(1, spots.qb),
+        Position.RB: spots.rb + 0.4 * flex + 0.14 * bench,
+        Position.WR: 2.0 + 0.5 * spots.wr + 0.3 * flex + 0.1 * bench,
+        Position.TE: spots.te + 0.12 * bench,
+        Position.K: float(spots.k),
+        Position.DEF: spots.dst * (0.5 + 0.1 * bench),
     }
+    return {position: round(teams * max(0.0, n)) for position, n in per_team.items()}
 
 
 def _above_free(lineups: Lineups, player_id: str, weeks: int) -> float:

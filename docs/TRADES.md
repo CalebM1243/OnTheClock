@@ -722,12 +722,27 @@ Client only: no number changes, and the first trade idea is the same.
 `POST /api/v1/trade-check` and the page `/app/trade-check/` check a trade from the names
 alone (`trades/no_league.py`): the league's size, scoring and lineup spots, up to five
 players a side, and if wanted the rest of your team. The numbers are the season's own that
-Trades reads, with the same injury return chances. Nobody says who is a free agent, so the
-league is filled by guess: the players with the most points still to come at each
-position, about as many as a league of that size keeps. Fantasy weeks are 1 to 17.
+Trades reads, with the same injury return chances. Nobody says who is a free agent, so it
+is a guess: at each position the players with the most points still to come count as taken,
+and the rest set the free level. Fantasy weeks are 1 to 17.
+
+How many count as taken is fitted to the free level of 469 real 2025 Sleeper leagues at
+week 9 (418 of one paid contest and 51 others; a second contest with nine flex spots left
+out). It is fewer than real teams keep at running back and receiver, because they leave
+good players free that a list by points would take. On 60 of those leagues, against the
+free level of their real rosters:
+
+| | first guess (fill every roster spot) | fitted |
+|---|---|---|
+| Free level off, RB / WR (points a week) | 2.8 / 2.9 | 0.4 / 0.3 |
+| 1-for-1 answers with the wrong winner | 17% | 4% |
+| Answer off (points a week, 1-for-1) | 1.9 | 0.5 |
+
+Weeks 4 and 13, not used for the fit, gave 2 to 8% wrong winners and 0.6 points a week.
+The leagues were among those fitted, so expect a little worse elsewhere.
 
 Without your team each player is worth his points above that free level, week by week, so
 the spot a two-for-one frees counts as a free player. With your team it is the change in
 your best lineup, worked out as the Trades tab does; it equals that tab's answer when the
 free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
-picks are refused. The guess at who is rostered was not tested against real leagues.
+picks are refused.
