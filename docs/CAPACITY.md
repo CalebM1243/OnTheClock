@@ -4,7 +4,7 @@
 >
 > **A live Sunday, with pages left open: 100 people are carried with nothing to wait for; at 200 nothing is refused but one read in twenty takes 4 s or more, and what gives out first is our own Sleeper call queue** (27 December, "A live Sunday: pages that read" below).
 >
-> **With the season pages opened too: 100 people are carried; at 200 about one page in eight times out after 60 s or is refused, for want of Sleeper calls, and memory peaks at the edge of the 512 MB plan** (28 December, next section).
+> **With the season pages opened too: 100 people are carried; at 200 about one page in eight times out after 60 s or is refused, for want of Sleeper calls; memory now peaks at about 430 MB of the 512 MB plan** (28 December, next section).
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
@@ -74,10 +74,34 @@ so beyond 100 people at once the next step is a higher
 `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` (840 is the most, not measured) or keeping finished
 weeks on disk between visits (not built). CPU is not the limit (under 0.1 of a core).
 
-**Memory at 200 is at the edge of the 512 MB plan**: peaks of 467 to 532 MB over all runs,
-before and after alike.
+**Memory at 200 was at the edge of the 512 MB plan**: peaks of 467 to 532 MB over all
+runs, before and after alike (fixed for #2332, below).
 
-### What this change fixes
+### Memory and refused pages at 200 people (issue #2332, measured 2026-12-28)
+
+The same visit at 200. The load test's server now has the image's memory settings
+(`MALLOC_*` in `backend/Dockerfile`); they make little difference here. Two runs a row.
+
+| Server | Peak memory | Pages refused or still waiting after 60 s |
+|---|---|---|
+| without the image's memory settings | 539, 548 MB | 172 of 1,428, 178 of 1,422 |
+| with them, 120 MB of ESPN leagues (before) | 532, 521 MB | 177 of 1,438, 186 of 1,422 |
+| with them, **60 MB of ESPN leagues (now the default)** | **433, 421 MB** | 160 of 1,357, 173 of 1,423 |
+| the same, and 840 Sleeper calls a minute (not the default) | 438, 476 MB | **56 of 1,511, 64 of 1,534** |
+
+**Memory** was mostly ESPN leagues kept ready: some 2 MB an account, 67 of them here, under
+the 120 MB they were allowed (which is about 250 MB of process). At 60 MB some 24 real
+leagues stay ready; another comes back from its saved copy on its next page, about 0.7 s
+once for a season page (see "ESPN leagues in memory" below). Holding fewer graded report
+cards as well made no clear difference and was not done.
+
+**Refused pages** are a shortage of Sleeper calls, and only more calls help.
+`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE=840` (the most the server allows; 600 is the default;
+Sleeper asks for under 1,000 from one address) cuts them from about 12% to 4%, on the same
+plan. It is a setting on the server, not changed here. A larger paid plan would add memory
+and CPU, neither of which is what refuses pages.
+
+### What the #2144 change fixes
 
 1. **A season page read its weeks one after another**, about 2.5 s with nothing else to
    wait for. With nobody queued for Sleeper it now asks for six at a time (the same calls,
@@ -528,7 +552,7 @@ kept (a league sent again that no longer fits keeps its older copy). `/healthz` 
 
 The leagues of accounts that sent something in the last 7 days used to stay in memory all
 that time. Now they are held to a count (`ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY`, default 150)
-and a size (`ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB`, default 120). The size is worked out from
+and a size (`ONTHECLOCK_ESPN_LEAGUES_MEMORY_MB`, default 60 since 28 December, #2332; 120 before). The size is worked out from
 what was sent: 10 bytes of memory for each byte of the reads (a real 12-team league sends
 about 250 KB and counts about 2.5 MB; the largest a read may be, about 540 KB, counts about
 5.4 MB). The process grows by about twice the worked-out size (pages freed by leagues that
