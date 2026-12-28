@@ -30,6 +30,9 @@ try {
     for (const tab of ["This week", "Lineup"]) {
         await openTab(page, tab);
         const card = page.locator("section.otl-match").filter({ visible: true });
+        // Measured once all three are drawn: a box asked for too early is null.
+        for (const part of [".otl-msides", "p.otl-note:not(.otl-left)", ".otl-seeboth"])
+            await card.locator(part).first().waitFor();
         const [sides, note, link] = await Promise.all([
             card.locator(".otl-msides").boundingBox(),
             card.locator("p.otl-note:not(.otl-left)").first().boundingBox(),
