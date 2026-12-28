@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 
 import { Empty } from "../site/Empty";
+import { ClosedFind } from "./ClosedFind";
 import { toKickoff } from "./kickoff";
 import { OFF_SEASON, SEASON_OVER, useOffSeason } from "./off-season";
 import type { TabProps } from "./types";
@@ -21,7 +22,7 @@ export function ClosedTab(
   const opens = OPENS[tab] ?? "This page opens";
   const go = `Go to ${OFF_SEASON}`;
   const home = onOpenTab === undefined ? null : { label: go, onClick: () => onOpenTab("week") };
-  return (
+  const closed = (
     <Empty
       heading={SEASON_OVER}
       headingId="otl-draft-title"
@@ -30,5 +31,12 @@ export function ClosedTab(
       <span>{message === SEASON_OVER ? `${opens} again with week 1.` : message}</span>{" "}
       {toKickoff(props.now())}.
     </Empty>
+  );
+  if (tab !== "waivers" || props.platform !== "sleeper") return closed;
+  return (
+    <>
+      {closed}
+      <ClosedFind fetch={props.fetch} serverUrl={props.serverUrl} token={props.token} />
+    </>
   );
 }

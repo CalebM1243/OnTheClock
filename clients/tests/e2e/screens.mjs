@@ -240,7 +240,7 @@ const LEADERS = {
 
 /** Every club plays the next one, every week but one. */
 const CLUB_CODES = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"];
-const NFL_SCHEDULE = {
+export const NFL_SCHEDULE = {
     season: 2026,
     week: 16,
     clubs: CLUB_CODES.map((team, i) => ({

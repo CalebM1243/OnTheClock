@@ -3,7 +3,13 @@
   "report": "Season cards",
   "menu": null,
   "footer": null,
-  "search": null,
+  "search": {
+    "order": 152,
+    "icon": "award",
+    "label": "Your season",
+    "words": "cards year wrapped",
+    "where": "How it did"
+  },
   "checks": {
     "phone": false,
     "a11y": false

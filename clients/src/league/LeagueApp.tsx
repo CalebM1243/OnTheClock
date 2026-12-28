@@ -333,7 +333,10 @@ function useLeagueName(
     void loadUserLeagues(fetch, serverUrl, token, choice.username).then((result) => {
       if (!live || result.kind !== "ok") return;
       const name = result.leagues.find((l) => l.leagueId === choice.leagueId)?.name;
-      if (name === undefined || name === "") return;
+      // A link just followed may have saved another league, which this effect has not been
+      // told of yet (it is cleaned up only after the next draw).
+      const saved = chosenLeague(storage, platform)?.leagueId;
+      if (name === undefined || name === "" || saved !== choice.leagueId) return;
       const named = { ...choice, name };
       saveChoice(storage, named);
       onNamed(named);

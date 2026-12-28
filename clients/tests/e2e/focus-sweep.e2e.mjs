@@ -25,6 +25,12 @@ const CONTROLS = "button, summary, [role=button], [role=tab], input[type=checkbo
 /** At most this many controls that look alike are pressed on one screen. */
 const ALIKE = 2;
 
+/** How long a page may take to load and go quiet. Longer than one action's limit (WAIT): a
+ * screen asks for a few hundred files, every one handled by this one Node process, and on a
+ * loaded runner, with other checks beside this one, that passed 15 s (12-28). A page that
+ * never goes quiet still fails. */
+const LOAD = 45_000;
+
 /** Presses that may drop focus, each with its reason. A control is named as the sweep prints it. */
 const ALLOWED = [];
 
@@ -53,9 +59,14 @@ async function open(browser, bases, screen) {
     const page = await browser.newPage(DESKTOP);
     page.setDefaultTimeout(WAIT);
     await answers(page);
-    await page.goto(`${screen.panel ? bases.demo : bases.dashboard}${screen.path}`);
-    await screen.act?.(page);
-    await page.waitForLoadState("networkidle");
+    try {
+        const address = `${screen.panel ? bases.demo : bases.dashboard}${screen.path}`;
+        await page.goto(address, { timeout: LOAD });
+        await screen.act?.(page);
+        await page.waitForLoadState("networkidle", { timeout: LOAD });
+    } catch (error) {
+        throw new Error(`${screen.name} did not open: ${error.message}`, { cause: error });
+    }
     return page;
 }
 
@@ -66,7 +77,7 @@ async function press(page, { at }) {
     const from = new URL(page.url()).pathname;
     const checkbox = await control.evaluate((e) => e.matches("input[type=checkbox]"));
     await page.keyboard.press(checkbox ? "Space" : "Enter");
-    await page.waitForLoadState("networkidle");
+    await page.waitForLoadState("networkidle", { timeout: LOAD });
     // What the press started has drawn once two frames have passed and focus has had its turn.
     await page.evaluate(
         () =>

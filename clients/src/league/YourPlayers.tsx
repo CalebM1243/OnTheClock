@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
 import { AgainButton } from "../site/AgainButton";
+import { Empty } from "../site/Empty";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
 import {
@@ -59,6 +60,8 @@ export interface YourPlayersProps {
   /** Read a league's week again. */
   readonly read: (league: MyLeague) => void;
   readonly onBack: () => void;
+  /** Every league of yours has finished its season. */
+  readonly ended?: boolean;
 }
 
 /** What one league adds: its players, that it couldn't be read, nothing, or not yet. */
@@ -239,20 +242,40 @@ function Gaps(props: {
 
 function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.Element {
   const rows = joinPlayers(rosters);
+  const half = Math.ceil(rows.length / 2);
+  const halves = [rows.slice(0, half), rows.slice(half)].filter((part) => part.length > 0);
   return (
     <>
-      <Short title="Cheer for" rows={cheerFor(rows)} words={heldText} />
-      <Short
-        title="Both ways"
-        rows={bothWays(rows)}
-        words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
-      />
-      <ul class="ots-card olp-list">
-        {rows.map((row) => (
-          <Row key={row.key} row={row} />
+      <div class="olp-shorts">
+        <Short title="Cheer for" rows={cheerFor(rows)} words={heldText} />
+        <Short
+          title="Both ways"
+          rows={bothWays(rows)}
+          words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
+        />
+      </div>
+      <div class="ots-card olp-list">
+        {halves.map((part) => (
+          <ul class="olp-half" key={part[0]?.key}>
+            {part.map((row) => (
+              <Row key={row.key} row={row} />
+            ))}
+          </ul>
         ))}
-      </ul>
+      </div>
     </>
+  );
+}
+
+/** No league is in season, so there is nothing to count (issue #2500). */
+function Ended({ onBack }: { readonly onBack: () => void }): JSX.Element {
+  return (
+    <div class="olp">
+      <Back to={LEAGUES_LABEL} onBack={onBack} />
+      <Empty heading="Your seasons are over" action={{ label: LEAGUES_LABEL, onClick: onBack }}>
+        Your players are counted again once a league is in season.
+      </Empty>
+    </div>
   );
 }
 
@@ -268,6 +291,7 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
     redraw();
   };
   const counted = `Counted ${rosters.length} of ${props.leagues.length} leagues`;
+  if (props.ended === true && props.leagues.length === 0) return <Ended onBack={props.onBack} />;
   return (
     <PlayerOpener
       platform="sleeper"
