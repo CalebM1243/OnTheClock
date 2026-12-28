@@ -24,7 +24,7 @@ async def test_a_pasted_drafts_id_is_not_logged(caplog: pytest.LogCaptureFixture
     try:
         inputs = await advice.inputs(followed.session, owner=False)
         with caplog.at_level(logging.INFO, "ontheclock.sessions.report"):
-            await service.grade(followed.engine, inputs)
+            await service.grade(followed.engine, inputs, seconds=30)
 
         assert "draft report for a pasted draft" in caplog.text
         assert "private-42" not in caplog.text
