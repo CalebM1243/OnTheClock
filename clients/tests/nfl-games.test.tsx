@@ -151,7 +151,7 @@ describe("the page", () => {
     cleanup();
     render(<NflWeek games={week([], { week: null })} sides={NOBODY} />);
     await waitFor(() =>
-      expect(screen.getByText("No regular-season games right now.")).toBeTruthy(),
+      expect(screen.getByText(/No regular-season games right now\./)).toBeTruthy(),
     );
   });
 });

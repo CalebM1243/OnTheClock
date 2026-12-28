@@ -86,7 +86,7 @@ describe("finding a place", () => {
   });
 
   it("finds a place by the other words people use for it", () => {
-    expect(names("standings")).toEqual(["Standings"]);
+    expect(names("standings")).toEqual(["Standings", "NFL standings"]);
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
     expect(names("mock")).toEqual(["Practice"]);
@@ -99,7 +99,7 @@ describe("finding a place", () => {
   it("finds the newer pages and parts of pages", () => {
     expect(names("bye")).toEqual(["Weeks ahead", "NFL teams", "NFL schedule"]);
     expect(names("your players")[0]).toBe("Your players");
-    expect(names("bracket")).toEqual(["Playoff odds"]);
+    expect(names("bracket")).toEqual(["Playoff odds", "Playoffs"]);
     expect(names("movers")).toEqual(["Dynasty movers"]);
     expect(names("messages")).toEqual(["Your messages"]);
     expect(names("handcuffs")).toEqual(["Handcuffs"]);

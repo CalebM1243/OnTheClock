@@ -399,6 +399,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       true,
     ),
   ),
+  "/standings/index.html": gated(
+    "standings",
+    plain("standings", "Standings", "The NFL's eight divisions.", "rows"),
+  ),
   "/stats/index.html": titled(
     "stats",
     "How it did",
@@ -414,6 +418,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Your past draft",
       "Replay one of your drafts with Handcuff picking for you.",
       "card",
+    ),
+  ),
+  "/nfl-playoffs/index.html": gated(
+    "nfl-playoffs",
+    plain("nfl-playoffs", "Playoffs", "Every round, its scores and its best players.", "rows"),
+  ),
+  "/playoff-pool/index.html": gated(
+    "playoff-pool",
+    plain(
+      "playoff-pool",
+      "Playoff pool",
+      "Who will score most over the whole NFL playoffs.",
+      "rows",
     ),
   ),
   "/draft-order/index.html": plain(

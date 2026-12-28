@@ -69,8 +69,9 @@ describe("the site's addresses", () => {
       // The draft order draw (#2068), what your scoring changes (#2138) and the NFL schedule
       // (#2073) have room in neither row: the Board links to them, and so does search. The
       // best of the week (#2205) and score corrections (#2220) are linked from the Week
-      // recap, Trending (#2199) from Waivers and Your career (#2224) from League history;
-      // the Board links to next season's picks (#2260).
+      // recap, Trending (#2199) from Waivers and Your career (#2224) from League history. The
+      // playoff pool (#2221) and the NFL standings (#2210) are found by search and links; the Board
+      // links to next season's picks (#2260).
       const linked = [
         "draft-order",
         "scoring",
@@ -80,6 +81,8 @@ describe("the site's addresses", () => {
         "trending",
         "career",
         "next-season",
+        "playoff-pool",
+        "standings",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
@@ -128,6 +131,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(46);
+    expect(seen).toHaveLength(49);
   });
 });

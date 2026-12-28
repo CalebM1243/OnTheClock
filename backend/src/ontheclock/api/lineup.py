@@ -32,6 +32,7 @@ from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.store import PushStore
 from ontheclock.api.advice_record import keep_after
+from ontheclock.api.chance_line import chance_after
 from ontheclock.api.espn_count import counted, espn_lined, espn_scorer
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.moments import MomentOut, moments_of
@@ -1049,6 +1050,7 @@ async def sleeper_lineup(
 ) -> LineupOut:
     week, out = await sleeper_advice(request, league_id, user, service, refresh)
     keep_after(request, background, "sleeper", league_id, week, out, user)
+    chance_after(request, background, "sleeper", league_id, week, out, user)
     return out
 
 
@@ -1094,6 +1096,7 @@ async def espn_lineup(
         )
     out = await _missed(request, await espn_lined(request, out, week, count))
     keep_after(request, background, "espn", league_id, week, out)
+    chance_after(request, background, "espn", league_id, week, out)
     kept = get_espn_store_of(request.app).get(caller, league_id)
     notes = [] if kept is None else espn_notes(request.app, caller, kept)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out

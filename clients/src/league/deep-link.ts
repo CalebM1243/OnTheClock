@@ -68,6 +68,8 @@ export interface DeepLink {
   readonly board?: true;
   /** One NFL game to open (`#nfl-games/{week}/{home}`). */
   readonly game?: { readonly week: number; readonly home: string };
+  /** This week's preview is to be opened (`#preview`). */
+  readonly preview?: boolean;
 }
 
 /** As long as a name the look-up card takes. */
@@ -100,7 +102,7 @@ function gameLink(hash: string): DeepLink | null {
 }
 
 export function parseDeepLink(hash: string): DeepLink | null {
-  return gameLink(hash) ?? pageLink(hash);
+  return previewLink(hash) ?? gameLink(hash) ?? pageLink(hash);
 }
 
 /** `#{tab}/p/{id}`; the tab alone where what follows isn't a player. */
@@ -113,6 +115,12 @@ function findLink(name: string | undefined, more: string | undefined): DeepLink 
   const find = nameIn(name);
   if (find === null || more !== undefined) return null;
   return { tab: "waivers", platform: null, leagueId: null, username: null, find };
+}
+
+/** `#preview`: This week, with its preview open. */
+function previewLink(hash: string): DeepLink | null {
+  if (hash.replace(/^#/, "") !== "preview") return null;
+  return { tab: "week", platform: null, leagueId: null, username: null, preview: true };
 }
 
 function pageLink(hash: string): DeepLink | null {
