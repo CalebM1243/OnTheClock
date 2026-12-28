@@ -81,6 +81,7 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    near_goal,
     nfl_games,
     player,
     player_list,
@@ -284,10 +285,12 @@ PROBE_DELAY_SECONDS = 20.0
 
 @asynccontextmanager
 async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
-    """Read the depth charts for the handcuffs page a little after a start and daily."""
+    """Read the depth charts for the handcuffs page a little after a start and daily, and
+    count the night's plays for the page on chances near the goal line."""
     task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
     try:
-        yield
+        async with near_goal.counting_nightly(app):
+            yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -592,6 +595,7 @@ def create_app(
         trades.router,
         lineup.router,
         nfl_games.router,
+        near_goal.router,
         alerts.router,
         board.router,
         channel.router,
