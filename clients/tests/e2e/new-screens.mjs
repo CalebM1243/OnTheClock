@@ -36,6 +36,19 @@ export const NEW_SCREENS = [
         },
     },
     {
+        name: "All players, Use",
+        path: "/league/",
+        before: answer(/\/leagues\/\d+\/players\?/, (url) =>
+            made.playerList(Number(url.searchParams.get("page") ?? 1)),
+        ),
+        async act(page) {
+            await tab(page, "Waivers");
+            await button(page, "All players").click();
+            await button(page, "Use").click();
+            await page.locator(".otl-all-use tbody tr").first().waitFor(WAIT);
+        },
+    },
+    {
         name: "Your players",
         path: "/league/",
         // Two leagues are said to be saved, so the League page opens on the list of them. Said
