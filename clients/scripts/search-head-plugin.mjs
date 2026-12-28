@@ -71,7 +71,7 @@ export function withDescription(html, path) {
 }
 
 /** The front page in plain HTML, from the words its code shows. */
-export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS }) {
+export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS, ...front }) {
     const { championships, playoffs, qualifier, how } = RESULT;
     const covers = COVERS.map(({ title, text, number }) => {
         const extra = number === undefined ? "" : ` ${escaped(`${number.line} ${number.note}`)}`;
@@ -88,6 +88,10 @@ export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS 
         `<p><strong>${escaped(`${championships.value} ${championships.label}`)}.</strong> ${escaped(championships.rates)}. ` +
             `${escaped(playoffs.title)}: ${escaped(`${playoffs.ours.value} ${playoffs.ours.label}, ${playoffs.without.value} ${playoffs.without.label}`)}. ` +
             `${escaped(qualifier)} <a href="${escaped(how.href)}">${escaped(how.label)}</a></p>`,
+        `<h2>${escaped(front.FREE_TOOLS_TITLE)}</h2>`,
+        `<p>${front.FREE_TOOLS.filter((tool) => !tool.results)
+            .map((tool) => `<a href="${tool.href}">${escaped(tool.title)}</a>`)
+            .join(" ")}</p>`,
         "<ul>",
         ...covers,
         "</ul>",

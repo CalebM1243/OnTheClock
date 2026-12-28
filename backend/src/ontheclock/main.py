@@ -62,6 +62,8 @@ from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.deadline_day import DeadlineAlerts, SleeperDeadlines, espn_deadlines
 from ontheclock.alerts_push.draft_day import AppDraftFinder, DraftReminders
 from ontheclock.alerts_push.recap_day import RecapAlerts, RecapReader, Weekly, weekly_of
+from ontheclock.alerts_push.score_espn import espn_score_view
+from ontheclock.alerts_push.scores import EspnView
 from ontheclock.alerts_push.store import PUSH_FILE, League, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.alerts_push.yahoo_drafts import YahooDraftReminders
@@ -172,6 +174,7 @@ from ontheclock.api.security import (
     bearer,
     may_read_owned,
 )
+from ontheclock.api.stat_lines import stat_lines_of
 from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
@@ -207,9 +210,11 @@ from ontheclock.lineups.chance_store import CHANCE_FILE, ChanceStore
 from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.moments import Stats
 from ontheclock.lineups.playoffs import with_espn_playoffs
 from ontheclock.lineups.record_store import RECORD_FILE, RecordStore
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.lineups.stat_lines import numbers_of
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
@@ -1073,6 +1078,8 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             record=advice_record.alert_keeper(app),
             chances=chance_line.alert_keeper(app),
             over_teams=_over_teams(app),
+            score_stats=_score_stats(app),
+            espn_view=_espn_view(app),
             rain=hrrr_of(app),
             finder=finder,
             drafts=reminders,
@@ -1252,6 +1259,30 @@ def _espn_kept(app: FastAPI) -> espn_alerts.KeptReader:
             return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
 
     return kept
+
+
+def _score_stats(app: FastAPI) -> alert_loop.StatsRead:
+    """The week's stats for the touchdown alerts: the same read the pages share."""
+
+    async def stats(season: int, week: int) -> tuple[Mapping[str, Stats], datetime | None]:
+        got = await stat_lines_of(app).stats(season, week)
+        return numbers_of(got.rows), got.at
+
+    return stats
+
+
+def _espn_view(app: FastAPI) -> alert_loop.EspnViewer:
+    async def view(account_id: int, league: League, week: LineupWeek) -> EspnView | None:
+        kept = await _espn_kept(app)(account_id, league.league_id)
+        if kept is None or not kept.upload:
+            return None
+        snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        news = waivers.get_espn_news(app)
+        index = None if news is None else await news.player_index()
+        games = await waivers.game_lines_of(app).week(week.season, week.week)
+        return espn_score_view(snapshot, index, games)
+
+    return view
 
 
 def _over_teams(app: FastAPI) -> Callable[[int, int], Awaitable[set[str]]]:
