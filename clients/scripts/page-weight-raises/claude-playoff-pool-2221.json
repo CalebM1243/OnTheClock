@@ -1,22 +1,5 @@
 {
-  ". +open": 100,
-  ".": 40,
-  "account+later": 80,
-  "board+later": 60,
-  "dynasty": 80,
-  "guide": 70,
-  "guillotine": 60,
-  "handcuffs": 70,
-  "keepers": 50,
-  "new": 100,
-  "playoff-pool+later": 7380,
-  "playoff-pool": 66060,
-  "practice+later": 70,
-  "practice": 60,
-  "privacy": 50,
-  "problem": 60,
-  "scouting": 80,
-  "strategies": 80,
-  "terms": 60,
-  "try": 60
+  "playoff-pool+later": 7700,
+  "playoff-pool": 66310,
+  "roles": 50
 }
