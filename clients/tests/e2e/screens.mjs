@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { answerAll, json, remember } from "./league-answers.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const TOKEN = "k".repeat(24);
@@ -46,7 +47,22 @@ const ACCOUNT = {
     createdAt: "2026-12-01T10:00:00Z",
     lastSeenAt: "2026-12-14T22:00:00Z",
     sessions: [
-        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+        {
+            id: 7,
+            current: true,
+            lastUsedAt: "2026-12-14T22:00:00Z",
+            kind: "web",
+            createdAt: "2026-12-14T22:00:00Z",
+            expiresAt: "2027-01-13T22:00:00Z",
+        },
+        {
+            id: 9,
+            current: false,
+            lastUsedAt: "2026-12-12T08:00:00Z",
+            kind: "extension",
+            createdAt: "2026-12-10T22:00:00Z",
+            expiresAt: "2027-01-09T22:00:00Z",
+        },
     ],
     kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
@@ -94,6 +110,123 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** A made-up table: every club, part way through a season. */
+const DIVISION_CLUBS = [
+    "BUF MIA NE NYJ",
+    "BAL CIN CLE PIT",
+    "HOU IND JAX TEN",
+    "DEN KC LAC LV",
+    "DAL NYG PHI WAS",
+    "CHI DET GB MIN",
+    "ATL CAR NO TB",
+    "ARI LAR SEA SF",
+];
+const recordOf = (wins, losses, ties = 0) => ({
+    wins,
+    losses,
+    ties,
+    percent: (wins + ties / 2) / Math.max(1, wins + losses + ties),
+});
+const NFL_STANDINGS = {
+    season: 2026,
+    final: false,
+    behind: false,
+    clubs: DIVISION_CLUBS.flatMap((teams, d) =>
+        teams.split(" ").map((team, place) => ({
+            team,
+            conference: d < 4 ? "AFC" : "NFC",
+            division: ["East", "North", "South", "West"][d % 4],
+            record: recordOf(11 - place * 2, 4 + place * 2),
+            home: recordOf(6 - place, 2 + place),
+            away: recordOf(5 - place, 2 + place),
+            inDivision: recordOf(4 - place, 1 + place),
+            inConference: recordOf(8 - place, 3 + place),
+            pointsFor: 401 - place * 33,
+            pointsAgainst: 280 + place * 29,
+            last: ["W", "L", "W", "W", "L"],
+            run: "L1",
+            playing: d === 0 && place < 2,
+            next: { week: 17, opponent: "KC", home: place % 2 === 0, kickoff: null },
+            place: place + 1,
+            level: false,
+            conferencePlace: place * 4 + 1,
+            conferenceLevel: true,
+        })),
+    ),
+};
+/** A week recap someone sent as a link, with the longest names a league gives. */
+export const SHARED = {
+    season: 2027,
+    week: 14,
+    playoff: true,
+    leagueName: "The Thursday Night Dynasty League of Extraordinary Managers",
+    headline: "Supercalifragilisticexpialidocious Team edged the Sunday Best by half a point",
+    lead: null,
+    games: [
+        {
+            headline: "Supercalifragilisticexpialidocious Team edged it",
+            text: "It was decided on Monday night, by the last player to take the field.",
+            first: "Supercalifragilisticexpialidocious Team",
+            second: "Sunday Best",
+            firstPoints: 141.5,
+            secondPoints: 141,
+        },
+    ],
+    awards: ["High score: Supercalifragilisticexpialidocious Team, 141.5 points."],
+    table: ["Supercalifragilisticexpialidocious Team", "Sunday Best"].map((name, i) => ({
+        name,
+        rank: i + 1,
+        previousRank: 2 - i,
+        record: { wins: 10 - i, losses: 3 + i, ties: 0 },
+    })),
+};
+
+/** A made-up week of the NFL's best, with a long name in it. */
+const leader = (id, name, position, points, status) => ({
+    playerId: id,
+    name,
+    position,
+    team: "KC",
+    opponent: "DEN",
+    points,
+    line: "312 yards, 3 touchdowns",
+    status,
+    owner: status === "taken" ? "The Extraordinarily Long Team Name" : null,
+});
+const PASSER = leader("1", "Alexandrina Featherstonehaugh-Montgomery", "QB", 31.4, "taken");
+const RUNNER = leader("2", "Bo Back", "RB", 28.1, "free");
+const LEADERS = {
+    unread: false,
+    season: 2026,
+    week: 16,
+    latest: 16,
+    soFar: false,
+    positions: [
+        { position: "QB", players: [PASSER] },
+        { position: "RB", players: [RUNNER] },
+    ],
+    best: [
+        { slot: "QB", player: PASSER },
+        { slot: "RB", player: RUNNER },
+        { slot: "K", player: null },
+    ],
+    total: 59.5,
+    yours: 41.2,
+};
+
+/** Every club plays the next one, every week but one. */
+const CLUB_CODES = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"];
+const NFL_SCHEDULE = {
+    season: 2026,
+    week: 16,
+    clubs: CLUB_CODES.map((team, i) => ({
+        team,
+        weeks: Array.from({ length: 18 }, (_, w) =>
+            w === 6 ? null : { opponent: CLUB_CODES[i ^ 1], home: i % 2 === 0, neutral: w === 3 },
+        ),
+    })),
+};
+
 /** The players' and teams' pictures come from two servers: nothing here goes to them. */
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
@@ -102,16 +235,65 @@ export const noPictures = (page) =>
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
+    await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
+    await page.route("**/api/v1/week-leaders?**", (route) => json(route, LEADERS));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
+    await page.route("**/api/v1/nfl/standings", (route) => json(route, NFL_STANDINGS));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
+    await page.route("**/api/v1/picks", (route) => json(route, PICKS));
+    await page.route("**/api/v1/picks/**", (route) => json(route, PICKS));
     await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
+    await page.route("**/api/v1/nfl/schedule", (route) => json(route, NFL_SCHEDULE));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
     );
 }
+
+const pickGame = (away, home, over) => ({
+    id: `${away}@${home}`,
+    away,
+    home,
+    kickoff: "2027-09-12T17:00:00Z",
+    state: "before",
+    open: true,
+    favorite: home,
+    by: 3.5,
+    awayScore: null,
+    homeScore: null,
+    awayRecord: "1-0",
+    homeRecord: "0-1",
+    winner: null,
+    pick: null,
+    sure: false,
+    ...over,
+});
+const tally = { right: 9, of: 16, points: 10, favoriteRight: 8 };
+/** A week of made-up picks: one finished, one picked, one open. */
+const PICKS = {
+    season: 2027,
+    week: 2,
+    weeks: [1, 2, 3],
+    games: [
+        pickGame("KC", "BUF", {
+            state: "over",
+            open: false,
+            winner: "KC",
+            pick: "BUF",
+            sure: true,
+            awayScore: 27,
+            homeScore: 20,
+        }),
+        pickGame("DAL", "NYG", { pick: "DAL" }),
+        pickGame("SF", "SEA", {}),
+    ],
+    thisWeek: { right: 0, of: 1, points: 0, favoriteRight: 0 },
+    seasonTally: tally,
+    longestRun: 5,
+    now: "2027-09-12T18:00:00Z",
+};
 
 /** The League page's pages: its buttons, and the ones behind More. */
 const TABS = [
@@ -167,20 +349,46 @@ const leagueTab = ([label, heading]) => ({
     },
 });
 
+/** new-screens.mjs's screens, as this list wants them. */
+const newScreen = ({ name, path, before, act }) => ({
+    name,
+    path: `/app${path}`,
+    async act(page) {
+        await before?.(page);
+        // The answers and the saved league are read as the page opens: open it again.
+        if (path === "/league/") await remember(page);
+        else await page.reload();
+        await act(page);
+    },
+});
+
 export const SCREENS = [
+    ...NEW_SCREENS.map(newScreen),
     ...[
         "board",
+        "rookies",
         "practice",
         "dynasty",
         "keepers",
+        "picks",
         "start",
+        "touchdowns",
+        "moves",
         "cheatsheet",
         "scouting",
+        "leaders",
         "teams",
+        "schedule",
         "scoring",
+        "corrections",
+        "career",
+        "standings",
         "stats",
         "strategies",
+        "team-names",
         "rewind",
+        "draft-order",
+        "season",
         "account",
         "new",
         "guide",
@@ -188,6 +396,7 @@ export const SCREENS = [
         "terms",
     ].map((page) => ({ name: page, path: `/app/${page}/` })),
     { name: "front page", path: "/app/" },
+    { name: "shared recap", path: "/app/recap/?id=demo" },
     // Either name of a view: PR 1956 shortens the first two.
     ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({
         name: `board, ${view.source}`,

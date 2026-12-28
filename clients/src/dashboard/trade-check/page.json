@@ -1,0 +1,16 @@
+{
+  "label": "Trade check",
+  "report": "Trade check",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 133,
+    "icon": "arrow-left-right",
+    "words": "trade calculator analyzer offer deal"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed."
+}

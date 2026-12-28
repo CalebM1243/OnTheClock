@@ -1,13 +1,16 @@
 /**
  * Everywhere site search can take you (site/Jump.tsx): every page, every League tab and page
- * under More, and the few things done from anywhere. Typing narrows the list: each word typed
- * must start a word of a place's name or of the other words people use for it ("standings"
- * finds Power rankings). Two letters or more also offer to look that name up as a player in
+ * under More, and the few things done from anywhere. Typing narrows the list: each word typed,
+ * small ones aside, starts a word of a place's name or of the other words people use for it
+ * ("standings" finds Power rankings). Where no place fits them all, those that fit most. Two letters or more also offer to look that name up as a player in
  * your league. No browser globals here.
  */
 import type { IconName } from "./Icon";
+import { ALSO } from "./search-also";
 import { MORE } from "../league/more-meta";
-import { ALL_PAGES, PROBLEM_HREF } from "../ui/SiteNav";
+import { addressOf } from "./page-address";
+import { WHY_DIFFER } from "./why-differ";
+import { SEARCH } from "./page-search-rows";
 
 export interface Place {
   readonly label: string;
@@ -34,10 +37,11 @@ const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
 
 const LEAGUE_PLACES: readonly Place[] = [
   tab("week", "This week", "swords", "matchup score opponent home"),
-  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap"),
+  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap share picture set on"),
   tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  tab("your-players", "Your players", "users", "every league cheer against exposure"),
   {
     label: "Sunday on the TV",
     where: "League",
@@ -45,13 +49,22 @@ const LEAGUE_PLACES: readonly Place[] = [
     href: "/app/sunday/",
     words: "big screen scoreboard matchups live full",
   },
+  {
+    label: "Defenses and kickers ahead",
+    where: "League",
+    icon: "plus",
+    href: "/app/streamers/",
+    words: "weekly defense dst kicker weeks pick up",
+  },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("allowed", "list-ordered", "matchup points allowed defense against position"),
+  more("hurt", "users", "injury injured out questionable ir"),
   more("players", "users", "every position free owned points stats"),
-  more("odds", "trending-up", "playoffs chances title championship"),
+  more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
-  more("standings", "trophy", "table record wins losses points for against place"),
-  more("power", "list-ordered", "rank strongest teams"),
+  more("standings", "trophy", "table record wins losses points for against place scores hold"),
+  more("weeks", "clock", "byes bye week open spots future schedule plan"),
+  more("power", "list-ordered", "rank strongest teams position strength weak"),
   more("luck", "clover", "schedule lucky robbed"),
   more("rivalries", "swords", "head to head record against"),
   more("history", "clock", "champions all time record past seasons"),
@@ -59,83 +72,40 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("moves", "arrow-left-right", "transactions graded report card"),
   more("whatif", "undo-2", "without trades"),
   more("regret", "armchair", "bench points left"),
-  more("recap", "award", "awards year"),
+  more("recap", "award", "awards year share season"),
   more("managers", "users", "leaguemates habits"),
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];
 
-const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: string }> = {
-  panel: { icon: "list-ordered", words: "draft live room picks" },
-  board: { icon: "clipboard-list", words: "tiers rankings players prep" },
-  practice: { icon: "timer", words: "mock draft" },
-  keepers: { icon: "check", words: "keep" },
-  scouting: { icon: "users", words: "leaguemates report tendencies" },
-  cheatsheet: { icon: "printer", words: "cheat sheet print" },
-  teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
-  scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
-  stats: { icon: "trending-up", words: "results proof accuracy" },
-  strategies: { icon: "trending-up", words: "zero rb hero" },
-  rewind: { icon: "undo-2", words: "replay rewind" },
-  guide: { icon: "book-open", words: "help how to" },
-  dynasty: { icon: "arrow-left-right", words: "trade chart values" },
-  account: { icon: "users", words: "settings sign out alerts profile" },
-};
-
-const SECTION: Record<string, string> = {
-  board: "Prep",
-  practice: "Prep",
-  keepers: "Prep",
-  scouting: "Prep",
-  cheatsheet: "Prep",
-  strategies: "How it did",
-  rewind: "How it did",
-};
-
-const TRADE_CHECK: Place = {
-  label: "Trade check",
-  where: "Page",
-  icon: "arrow-left-right",
-  href: "/app/trade-check/",
-  words: "trade calculator analyzer offer deal",
-};
-
-const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
-  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
-  where: SECTION[p.page] ?? "Page",
-  icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
-  href: p.href,
-  words: PAGE_EXTRA[p.page]?.words ?? "",
+// The pages beside League, as each describes itself (dashboard/<page>/page.json).
+const PAGE_PLACES: readonly Place[] = SEARCH.map(([folder, label, where, icon, words]) => ({
+  label,
+  where,
+  icon: icon as IconName,
+  href: addressOf(folder),
+  words,
 }));
 
-const OTHER_PLACES: readonly Place[] = [
+/** Parts of a page that people ask for by name. */
+const INSIDE_PLACES: readonly Place[] = [
   {
-    label: "Playing time",
-    where: "Page",
+    label: "Dynasty movers",
+    where: "Dynasty",
     icon: "trending-up",
-    href: "/app/roles/",
-    words: "snaps targets carries usage share trends role",
+    href: "/app/dynasty/#movers",
+    words: "risers fallers rising falling values",
   },
   {
-    label: "Who should I start?",
-    where: "Page",
-    icon: "list-ordered",
-    href: "/app/start/",
-    words: "compare players",
-  },
-  {
-    label: "What's new",
-    where: "Page",
+    label: "Your messages",
+    where: "Account",
     icon: "clock",
-    href: "/app/new/",
-    words: "changes updates",
+    href: "/app/account/#alert-messages",
+    words: "alerts again read missed notifications",
   },
-  {
-    label: "Report a problem",
-    where: "Page",
-    icon: "triangle-alert",
-    href: PROBLEM_HREF,
-    words: "bug broken wrong feedback contact",
-  },
+  { where: "Guide", icon: "book-open", ...WHY_DIFFER },
+];
+
+const OTHER_PLACES: readonly Place[] = [
   {
     label: "Light colors",
     where: "Do it now",
@@ -156,7 +126,7 @@ const OTHER_PLACES: readonly Place[] = [
 export const PLACES: readonly Place[] = [
   ...LEAGUE_PLACES,
   ...PAGE_PLACES,
-  TRADE_CHECK,
+  ...INSIDE_PLACES,
   ...OTHER_PLACES,
 ];
 
@@ -166,27 +136,87 @@ const wordsOf = (text: string): readonly string[] =>
     .split(/[^a-z0-9]+/)
     .filter((word) => word !== "");
 
-/** How well one typed word fits a place: 3 starts a word of its name, 2 is inside its name,
- * 1 starts one of its other words, 0 not at all. */
-function fit(typed: string, place: Place): number {
-  if (wordsOf(place.label).some((word) => word.startsWith(typed))) return 3;
-  if (place.label.toLowerCase().includes(typed)) return 2;
-  if (wordsOf(`${place.words ?? ""} ${place.where}`).some((word) => word.startsWith(typed)))
-    return 1;
-  return 0;
+/** Words that need not fit, unless nothing else was typed. */
+const SMALL: ReadonlySet<string> = new Set([
+  "a",
+  "do",
+  "how",
+  "i",
+  "is",
+  "my",
+  "of",
+  "the",
+  "to",
+  "what",
+  "who",
+]);
+
+/** The one of a word typed as many: "injuries" is "injury". */
+const one = (word: string): string | null => {
+  if (word.length < 4 || !word.endsWith("s")) return null;
+  return word.endsWith("ies") ? `${word.slice(0, -3)}y` : word.slice(0, -1);
+};
+
+interface Read {
+  readonly phrases: readonly string[];
+  readonly words: readonly string[];
 }
 
-/** The places that fit what was typed, best first; all of them for nothing typed. Every
- * typed word has to fit. Equal fits keep the list's order. */
+function readOf(place: Place): Read {
+  const phrases = (ALSO[place.href ?? place.label] ?? "").split(",");
+  const words = wordsOf(`${place.words ?? ""} ${place.where} ${phrases.join(" ")}`);
+  return { phrases: [place.label, ...phrases].map((p) => wordsOf(p).join(" ")), words };
+}
+
+/** How well one typed word fits a place: 3 starts a word of its name, 2 is inside its name,
+ * 1 starts one of its other words, 0 not at all. */
+function fit(typed: string, place: Place, words: readonly string[]): number {
+  const name = wordsOf(place.label);
+  if (name.some((word) => word.startsWith(typed))) return 3;
+  if (place.label.toLowerCase().includes(typed)) return 2;
+  if (words.some((word) => word.startsWith(typed))) return 1;
+  const single = one(typed);
+  return single !== null && [...name, ...words].includes(single) ? 1 : 0;
+}
+
+/** A phrase of the place typed whole comes before any fit of single words. */
+const WHOLE = 100;
+
+interface Scored {
+  readonly place: Place;
+  readonly fitted: number;
+  readonly score: number;
+  readonly at: number;
+}
+
+function score(asked: readonly string[], typed: string, place: Place, at: number): Scored {
+  const { phrases, words } = readOf(place);
+  const fits = asked.map((word) => fit(word, place, words));
+  // A word that only begins one, and is very short, is not enough to show a place by itself.
+  const counted = asked.filter((word, n) => fits[n] !== 0 && word.length >= 3).length;
+  const whole = phrases.includes(typed) ? WHOLE : 0;
+  const fitted = fits.filter((n) => n > 0).length;
+  return {
+    place,
+    at,
+    fitted: fitted === asked.length || counted > 0 ? fitted : 0,
+    score: fits.reduce((a, b) => a + b, whole),
+  };
+}
+
+/** The places that fit what was typed, best first; all of them for nothing typed. Places that
+ * fit every word typed, or else the most of them. Equal fits keep the list's order. */
 export function find(typed: string, places: readonly Place[] = PLACES): readonly Place[] {
-  const asked = wordsOf(typed);
-  if (asked.length === 0) return places;
-  const scored: { readonly place: Place; readonly score: number; readonly at: number }[] = [];
-  places.forEach((place, at) => {
-    const fits = asked.map((word) => fit(word, place));
-    if (fits.every((n) => n > 0)) scored.push({ place, score: fits.reduce((a, b) => a + b), at });
-  });
-  return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.place);
+  const all = wordsOf(typed);
+  if (all.length === 0) return places;
+  const big = all.filter((word) => !SMALL.has(word));
+  const asked = big.length > 0 ? big : all;
+  const scored = places.map((place, at) => score(asked, all.join(" "), place, at));
+  const most = Math.max(0, ...scored.map((s) => s.fitted));
+  return scored
+    .filter((s) => most > 0 && s.fitted === most)
+    .sort((a, b) => b.score - a.score || a.at - b.at)
+    .map((s) => s.place);
 }
 
 /** Fewer letters than this name no player. */
@@ -205,8 +235,19 @@ export function playerPlace(typed: string): Place | null {
   };
 }
 
+/** Only where the server grades pasted drafts (#2108, the switch grade_draft). */
+export const GRADE_PLACE: Place = {
+  label: "Grade a draft",
+  where: "Page",
+  icon: "award",
+  href: "/app/grade/",
+  words: "sleeper link finished grades",
+};
+
 /** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string): readonly Place[] {
+export function listed(typed: string, grades = false): readonly Place[] {
+  const places = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+  const found = find(typed, places);
   const player = playerPlace(typed);
-  return player === null ? find(typed) : [...find(typed), player];
+  return player === null ? found : [...found, player];
 }

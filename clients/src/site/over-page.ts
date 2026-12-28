@@ -6,6 +6,7 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { TabHistory } from "../league/tab-history";
+import type { OverStep } from "../ui/back-closes";
 import { leave } from "../ui/leave";
 
 /** As a real dialog where the browser has one, which keeps the page behind out of reach. */
@@ -18,6 +19,10 @@ interface OverPage {
   readonly tabHistory: TabHistory | undefined;
   /** What opened it, which gets the focus back. */
   readonly from: HTMLElement | null;
+  /** Where the focus goes instead, where that has moved on since it opened. */
+  readonly returnTo?: () => HTMLElement | null;
+  /** An address of its own, read once as it opens. */
+  readonly url?: string | undefined;
   /** Puts it in its place and shows it (`showDialog`), before the first paint. */
   readonly show: (dialog: HTMLDialogElement | null) => void;
   readonly onClose: () => void;
@@ -32,6 +37,9 @@ export function useOverPage(props: OverPage) {
   const after = useRef<(() => void) | null>(null);
   const shown = useRef(true);
   const back = useRef<(() => void) | null>(null);
+  const step = useRef<OverStep | null>(null);
+  const returnTo = useRef(props.returnTo);
+  returnTo.current = props.returnTo;
   useLayoutEffect(() => {
     const dialog = box.current;
     const { from, show } = props;
@@ -39,7 +47,7 @@ export function useOverPage(props: OverPage) {
     return () => {
       shown.current = false;
       dialog?.close?.();
-      from?.focus({ preventScroll: true });
+      (returnTo.current?.() ?? from)?.focus({ preventScroll: true });
     };
   }, []);
   const gone = (): void => {
@@ -55,7 +63,8 @@ export function useOverPage(props: OverPage) {
   latest.current = gone;
   // Before the first paint, so there is no moment in which Back would leave the page.
   useLayoutEffect(() => {
-    const over = tabHistory?.over?.(() => latest.current());
+    const over = tabHistory?.over?.(() => latest.current(), props.url);
+    step.current = over ?? null;
     back.current = over?.back ?? null;
     return over?.stop;
   }, [tabHistory]);
@@ -65,7 +74,8 @@ export function useOverPage(props: OverPage) {
     if (back.current === null) gone();
     else back.current();
   };
-  return { box, close };
+  const readdress = (url: string): void => step.current?.readdress?.(url);
+  return { box, close, readdress };
 }
 
 export interface Slide {

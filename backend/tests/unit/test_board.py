@@ -6,7 +6,7 @@ import asyncio
 import json
 import logging
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -23,13 +23,16 @@ from ontheclock.board.notes import MAX_NOTE, MAX_NOTES_PER_ACCOUNT, NoteLimitErr
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.models import ScoringSettings
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
 from ontheclock.sessions import advice as advice_module
+from ontheclock.sessions.room_list import SleeperRoomList
 from ontheclock.valuation.replacement import Demand
 from ontheclock.valuation.value import Baseline, value_board
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_api import serve_projections
+from tests.factories import make_context
+from tests.unit.test_api import PROJECTIONS_URL, serve_projections
 
 # ------------------------------------------------------------------------- tiers
 
@@ -89,6 +92,20 @@ def test_movers_compare_the_newest_copy_with_one_a_week_older() -> None:
     assert moves["sleeper:b"].change == -5.0
     assert moves["sleeper:a"].days == 8
     assert "sleeper:c" not in moves  # no earlier copy of him
+
+
+def test_a_players_days_are_the_newest_seasons_and_skip_the_days_without_him() -> None:
+    history = AdpHistory(None)
+    assert history.series("adp_ppr", "sleeper:a") == (None, [])
+    history.record("2026", _rows({"a": 90.0}), date(2026, 8, 1))
+    history.record("2027", _rows({"b": 1.0}), date(2027, 7, 1))
+    history.record("2027", _rows({"a": 12.0}), date(2027, 7, 3))
+    history.record("2027", _rows({"b": 1.0}), date(2027, 7, 4))
+    history.record("2027", _rows({"a": 9.0}), date(2027, 7, 8))
+    since, days = history.series("adp_ppr", "sleeper:a")
+    assert since == "2027-07-01"
+    assert days == [("2027-07-03", 12.0), ("2027-07-08", 9.0)]
+    assert history.series("adp_2qb", "sleeper:a") == (None, [])
 
 
 def test_a_payload_with_no_adp_keeps_nothing_and_old_days_are_dropped(tmp_path: Path) -> None:
@@ -305,6 +322,22 @@ def test_a_second_day_of_adp_shows_the_movers(fake_sleeper: FakeSleeperAPI) -> N
         by_id = {p["playerId"]: p for p in body["players"]}
         assert by_id["sleeper:p005"]["adpChange"] == 24.0
         assert by_id["sleeper:p010"]["adpChange"] == 0.0
+
+
+def test_one_players_average_picks_day_by_day(fake_sleeper: FakeSleeperAPI) -> None:
+    with _api() as api:
+        url = "/api/v1/board/players/sleeper:p005/average-picks"
+        assert api.get(url, params={"list": "adp_ppr"}).json() == {"since": None, "days": []}
+        history = api.app.state.adp_history  # type: ignore[attr-defined]
+        history.record("2027", _rows({"p005": 30.0}), date(2027, 7, 1))
+        history.record("2027", _rows({"p005": 6.0}), date(2027, 7, 9))
+        assert api.get(url, params={"list": "adp_ppr"}).json() == {
+            "since": "2027-07-01",
+            "days": [{"day": "2027-07-01", "place": 30.0}, {"day": "2027-07-09", "place": 6.0}],
+        }
+        assert api.get(url, params={"list": "points"}).status_code == 422
+        other = "/api/v1/board/players/nobody/average-picks"
+        assert api.get(other, params={"list": "adp_ppr"}).status_code == 422
 
 
 def test_a_bad_format_is_refused_and_a_far_season_has_no_board(
@@ -631,6 +664,10 @@ def test_the_board_can_list_only_the_season_s_rookies(fake_sleeper: FakeSleeperA
         same = full[p["playerId"]]
         assert (p["value"], p["overallTier"]) == (same["value"], same["overallTier"])
         assert (p["adp"], p["adpGap"], p["label"]) == (None, None, None)
+    # The full board marks the same players, and leaves the mark out for everyone else.
+    assert {p["playerId"] for p in everyone if p.get("rookie") is True} == wanted
+    assert all("rookie" not in p for p in everyone if p["playerId"] not in wanted)
+    assert all(p["rookie"] is True for p in rookies)
 
 
 def test_no_rookies_listed_yet_is_an_empty_board(fake_sleeper: FakeSleeperAPI) -> None:
@@ -638,3 +675,81 @@ def test_no_rookies_listed_yet_is_an_empty_board(fake_sleeper: FakeSleeperAPI) -
     with _api() as api:
         body = api.get("/api/v1/board", params={"pool": "rookies"}).json()
     assert body["players"] == []
+
+
+# --------------------------------------------- one average pick on every page (#2459)
+
+
+def _two_seasons(fake: FakeSleeperAPI, upcoming: int = 200) -> None:
+    """2026 projects everyone; 2027 has no points yet, only a list the other way round."""
+    old = [dict(row, season="2026") for row in _board_rows()]
+    new = [
+        dict(row, season="2027", stats={"adp_ppr": float(len(old) - n)})
+        for n, row in enumerate(old)
+    ]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "/2027" in request.url.path:
+            return httpx.Response(upcoming, json=new)
+        return httpx.Response(200, json=old)
+
+    fake.router.get(url__startswith=PROJECTIONS_URL).mock(side_effect=answer)
+
+
+@pytest.fixture
+def in_the_winter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2026, 12, 28))
+
+
+def _practice_places(api: TestClient) -> Mapping[str, float]:
+    listed = SleeperRoomList(api.app.state.advice._projections, today=lambda: date(2026, 12, 28))  # type: ignore[attr-defined]
+    context = make_context(season="2027", scoring=ScoringSettings(points_per_reception=1.0))
+    found = api.portal.call(listed, context)  # type: ignore[union-attr]
+    assert found is not None
+    return found
+
+
+@pytest.mark.usefixtures("in_the_winter")
+def test_the_board_and_a_practice_draft_read_one_average_pick(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    _two_seasons(fake_sleeper)
+    with _api() as api:
+        body = api.get("/api/v1/board", params={"scoring": "ppr", "teams": 10}).json()
+        practice = _practice_places(api)
+    assert (body["season"], body["standsInFor"], body["adpSeason"]) == ("2026", "2027", "2027")
+    listed = {p["playerId"].removeprefix("sleeper:"): p for p in body["players"] if p["adp"]}
+    assert listed["p000"]["adp"] == practice["p000"] == 120.0  # 2026's list said 1
+    assert all(p["adp"] == practice[pid] for pid, p in listed.items())
+    # The points are a year older than the list: nothing to call a bargain.
+    assert not [p for p in body["players"] if p["label"] or p["adpGap"] is not None]
+    assert body["historyDays"] == 1
+
+
+@pytest.mark.usefixtures("in_the_winter")
+def test_the_board_is_as_before_when_the_new_season_cannot_be_read(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    _two_seasons(fake_sleeper, upcoming=500)
+    with _api() as api:
+        body = api.get("/api/v1/board", params={"scoring": "ppr", "teams": 10}).json()
+        practice = _practice_places(api)
+    assert (body["season"], body["adpSeason"]) == ("2026", "2026")
+    listed = {p["playerId"].removeprefix("sleeper:"): p for p in body["players"] if p["adp"]}
+    assert listed["p000"]["adp"] == practice["p000"] == 1.0
+    assert all(p["adpGap"] is not None for p in listed.values())
+
+
+async def test_the_daily_copy_also_keeps_the_new_seasons_list_while_last_years_stands_in() -> None:
+    class Waiting(_Advice):
+        async def season_inputs(self, season: str) -> _Inputs:
+            return _Inputs(_Payload("2026", _rows(self.places)))
+
+        async def own_rows(self, season: str) -> _Payload:
+            return _Payload(season, _rows(self.places))
+
+    history = AdpHistory(None)
+    loop = AdpSnapshotLoop(Waiting({"a": 3.0}), lambda: history, today=lambda: date(2026, 12, 28))  # type: ignore[arg-type]
+    assert await loop.tick()
+    assert (history.days_kept("2026"), history.days_kept("2027")) == (1, 1)
+    assert not await loop.tick()

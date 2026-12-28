@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -44,9 +44,11 @@ from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.rewind.espn import EspnDraft, draft_of
 from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
+from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, espn_moves
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -347,6 +349,12 @@ class RegretWeekOut(DomainModel):
     lost_win: bool
 
 
+class RegretManOut(CardPlayerOut):
+    points: float
+    """What he scored in the weeks this team started him."""
+    starts: int
+
+
 class RegretTeamOut(DomainModel):
     team: int
     regret: float
@@ -355,6 +363,9 @@ class RegretTeamOut(DomainModel):
     best: float
     wins_lost: int
     weeks: list[RegretWeekOut]
+    best_man: RegretManOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
 
 
 class RegretPlayerOut(CardPlayerOut):
@@ -403,6 +414,9 @@ class RegretOut(DomainModel):
                     actual=round(t.actual, 1),
                     best=round(t.best, 1),
                     wins_lost=t.wins_lost,
+                    best_man=None
+                    if t.best_man is None
+                    else RegretManOut(**dataclasses.asdict(t.best_man)),
                     weeks=[
                         RegretWeekOut(
                             week=w.week, actual=round(w.actual, 1), best=round(w.best, 1),
@@ -712,6 +726,7 @@ class _Graded:
     over: bool = False
     """Every week but the league's last is in the history: it is kept for months."""
     events: Sequence[Event] = ()
+    activity: tuple[Activity, ...] = ()
     """Trades and moves by team number (who tends to trade)."""
     last_week: int = 0
     """The newest week in the history."""
@@ -723,18 +738,28 @@ class _Graded:
     """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
     """What the title odds need to be worked out again on this week's lineups."""
+    picks: EspnDraft | None = None
+    """The draft itself, for rewinding it (#2263)."""
     name: str | None = None
     """The league's own name."""
     team: int | None = None
     """The person's own team."""
     teams: int | None = None
     """How many teams the league has."""
+    data: SeasonData | None = None
+    """Each week's rosters and points."""
 
 
 async def _player_index(app: FastAPI) -> SleeperIndex | None:
     """Sleeper's players, for ESPN players' NFL teams; ``None``: not to be had now."""
     news = get_espn_news(app)
     return None if news is None else await news.player_index()
+
+
+def _as_player(
+    names: Mapping[str, str], about: Callable[[str], tuple[str | None, str | None]]
+) -> Callable[[str], CardPlayer]:
+    return lambda player: CardPlayer(player, names.get(player, UNKNOWN_PLAYER), *about(player))
 
 
 async def _grade(
@@ -817,7 +842,9 @@ async def _grade(
         odds,
         kept_for_the_winter(snapshot, read_at),
         odds_inputs=odds_inputs,
+        picks=draft_of(snapshot),
         events=tendency_events(snapshot),
+        activity=espn_moves(snapshot.moves, _as_player(names, about)),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
         name=league_name(snapshot),
@@ -825,6 +852,7 @@ async def _grade(
         teams=len({t.id for week in snapshot.weeks for t in week.teams}),
         keepers=snapshot.keeper_count,
         espn_last_week=snapshot.final_scoring_period,
+        data=data,
     )
 
 
@@ -870,6 +898,9 @@ def _keep_history_reads(
         age=age,
         keep=keep,
         last_week=graded.last_week,
+        activity=graded.activity,
+        picks=graded.picks,
+        season_data=graded.data,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(

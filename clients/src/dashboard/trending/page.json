@@ -1,0 +1,16 @@
+{
+  "label": "Trending",
+  "report": "Trending",
+  "menu": {
+    "section": null,
+    "order": 127
+  },
+  "footer": null,
+  "search": {
+    "order": 127,
+    "icon": "trending-up",
+    "words": "adds drops hot pickups most added"
+  },
+  "preview": false,
+  "description": "The fantasy football players everybody is adding and dropping today, and whether they are free in your leagues."
+}

@@ -44,7 +44,7 @@ import time
 from array import array
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cached_property, partial
 from typing import NamedTuple
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -391,6 +391,10 @@ class WeeklyStatsStore:
         """Seconds since the copy held of ``week`` was read."""
         return self._monotonic() - self._weeks[week].at
 
+    def unpacking(self, week: int) -> Callable[[], list[list[SleeperStatRow]]]:
+        """:meth:`rows` as held now, unpacked when called: safe on a thread."""
+        return partial(_unpack_weeks, self.held(week))
+
     def rows(self, week: int) -> list[list[SleeperStatRow]]:
         """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""
         return _unpack_weeks(self.held(week))
@@ -407,6 +411,13 @@ class WeeklyStatsStore:
             if row is not None:
                 found[number] = dict(zip(row.keys, row.values, strict=True))
         return found
+
+    def held_of(self, season: str, week: int) -> tuple[tuple[_Row, ...], ...]:
+        """:meth:`held` for ``season``; nothing when another season is held or a week
+        is not."""
+        if season != self._season or any(w not in self._weeks for w in range(1, week)):
+            return ()
+        return self.held(week)
 
     def held(self, week: int) -> tuple[tuple[_Row, ...], ...]:
         """Weeks 1 to ``week - 1`` as kept. A kept week never changes, so this may be

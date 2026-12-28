@@ -3,6 +3,10 @@ export const HANDCUFFS_CSS = `
 .oth-lead { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
 .ots-card.oth-lead, .ots-card.oth-card, .ots-card.oth-fold { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .ots-card.oth-fold:not([open]) { gap: 0; }
+/* Where "Your running backs" will be, for someone who has been here before (theme-init.js
+   marks them): without it the whole page moves down when the card arrives. */
+.oth-yours-room { display: none; }
+:root[data-known] .oth-yours-room { display: block; min-height: 19rem; }
 .ots-page .oth-lead h2, .ots-page .oth-card h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .oth-lead p, .oth-card p, .oth-fold p { margin: 0; }
 .oth-figures { display: flex; flex-wrap: wrap; gap: var(--ot-space-3) var(--ot-space-4); }
@@ -23,6 +27,13 @@ export const HANDCUFFS_CSS = `
 .oth-list img { position: relative; }
 .oth-list img::before { content: var(--letters); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--logo-plate); color: var(--ot-accent-ink); font-size: var(--ot-text-xs); font-style: normal; }
 .oth-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.oth-list.oth-mine-list { display: flex; flex-direction: column; }
+.oth-mine { display: flex; align-items: flex-start; gap: var(--ot-space-3); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); overflow-wrap: anywhere; }
+.oth-mine:first-child { border-top: 0; }
+.oth-mine-words { display: flex; flex-direction: column; min-width: 0; }
+.oth-mine-words > span, .oth-who-has { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.oth-who-has { font-weight: 600; }
+.oth-mine a { display: inline-flex; align-self: flex-start; align-items: center; min-height: 44px; }
 .oth-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 .oth-fold a { display: inline-flex; align-items: center; min-height: 44px; }
 @media (min-width: 760px) { .oth-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-4); } .oth-row:nth-child(-n+2) { border-top: 0; } }

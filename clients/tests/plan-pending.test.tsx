@@ -122,9 +122,15 @@ describe("the figures on the card", () => {
       behind: [...document.querySelectorAll(".otc-behind")].map((cell) => cell.textContent),
     };
   };
+  // Best ball has no whole-draft check, so the band still says what the pick adds.
+  const unchecked = () => {
+    const state = structuredClone(demoState({ picksMade: 30 }));
+    Object.assign(state.live!.snapshot.context, { bestBall: true });
+    return state;
+  };
   const withNumbers = (value: number, behind: number[]) =>
     on(
-      demoState({ picksMade: 30 }),
+      unchecked(),
       adviceWith((m) => {
         const options = m.advice.advice.options;
         options[0].teamValue = value;

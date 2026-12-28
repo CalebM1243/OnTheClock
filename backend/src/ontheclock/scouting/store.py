@@ -2,7 +2,9 @@
 ESPN report cards, :class:`ontheclock.transactions.store.CardStore`): ESPN past drafts
 reach the server only from the extension, so the dashboard shows what it last sent. A
 restart forgets the report until the extension sends the league again. Only the report
-is kept (team names and habits), never the drafts; deleting an account forgets it."""
+is kept (team names, habits and each team's first picks of past seasons), with each
+team's starting style for practice drafts (numbers only), never the drafts; deleting an
+account forgets it."""
 
 from __future__ import annotations
 
@@ -12,6 +14,7 @@ from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.keep_seconds import WEEK_SECONDS
 from ontheclock.league_memory import LeagueMemory
 from ontheclock.scouting.report import ScoutingReport
+from ontheclock.scouting.styles import TeamStyles
 
 KEEP_SECONDS = WEEK_SECONDS
 MAX_LEAGUES_PER_CALLER = 10
@@ -22,6 +25,9 @@ class _Kept(NamedTuple):
     at: float
     report: ScoutingReport
     keep: float
+    styles: TeamStyles | None
+    likely: dict[object, ScoutingReport]
+    """The report with likely picks, by what it was made from (one kept)."""
 
 
 class ReportStore(LeagueMemory[_Kept]):
@@ -35,8 +41,27 @@ class ReportStore(LeagueMemory[_Kept]):
         report: ScoutingReport,
         age: float = 0.0,
         keep: float = WEEK_SECONDS,
+        styles: TeamStyles | None = None,
     ) -> None:
-        self._keep(caller, league_id, _Kept(self._monotonic() - age, report, keep))
+        at = self._monotonic() - age
+        self._keep(caller, league_id, _Kept(at, report, keep, styles, {}))
+
+    def likely(self, caller: str, league_id: str, made_from: object) -> ScoutingReport | None:
+        kept = self._entry(caller, league_id)
+        return None if kept is None else kept.likely.get(made_from)
+
+    def keep_likely(
+        self, caller: str, league_id: str, made_from: object, report: ScoutingReport
+    ) -> None:
+        kept = self._entry(caller, league_id)
+        if kept is not None:
+            kept.likely.clear()
+            kept.likely[made_from] = report
+
+    def styles(self, caller: str, league_id: str) -> TeamStyles | None:
+        """The league's teams' starting styles, kept beside its report."""
+        kept = self._entry(caller, league_id)
+        return None if kept is None else kept.styles
 
     def get(self, caller: str, league_id: str) -> ScoutingReport | None:
         kept = self._entry(caller, league_id)

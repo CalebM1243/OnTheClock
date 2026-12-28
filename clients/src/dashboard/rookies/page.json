@@ -1,0 +1,20 @@
+{
+  "label": "Rookies",
+  "report": "Rookies",
+  "menu": {
+    "section": "Prep",
+    "order": 35
+  },
+  "footer": null,
+  "search": {
+    "order": 35,
+    "icon": "users",
+    "words": "rookie class new players",
+    "where": "Prep"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false
+  },
+  "description": "This year's NFL rookies for fantasy football: depth chart place, our rank and average draft pick."
+}

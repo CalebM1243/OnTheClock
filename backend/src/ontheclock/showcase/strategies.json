@@ -1,6 +1,6 @@
 {
  "updated": "2026-12-16",
- "method": "Each strategy is a forced change to the advice. It drafted one seat of real Sleeper redraft leagues (late-August drafts) in place of the real manager, against the league's real other teams, and was scored on the players' real weekly points with waiver-wire lineups. Results are the strategy's team minus the advice's team, seat by seat, with 95% bootstrap intervals, over about 630 seats a season (the sealed final-test drafts were left out). 2026 has 13 weeks of results so far. A verdict needs the interval to clear zero: 'helps' or 'hurts' in both seasons, 'leans' in one, 'noise' in neither.",
+ "method": "Each strategy is forced onto our advice. It drafted one team in real Sleeper redraft leagues (late-August drafts) in place of the real manager, against that league's real other teams, and was scored on the players' real weekly points, with empty spots filled from free agents. Results are the strategy's team minus the advice's team, with a 95% range, over about 630 teams a season (drafts kept for a final test were left out). 2026 has 13 weeks of results so far. A strategy helps or hurts when the whole range is on one side of zero in both seasons. When that is so in one season it is a maybe, and in neither, no clear effect.",
  "source": "docs/STRATEGIES.md",
  "strategies": [
   {
@@ -79,8 +79,8 @@
    "name": "Avoid bye-week clashes",
    "rule": "Avoid starters at one position who share a bye week.",
    "verdict": "too-small",
-   "finding": "Clashing byes cost real teams only 0.7 points a season in 2025 and 1.5 in 2026: the bench or the waiver wire fills the second hole almost as well as the first. Not worth giving up projected points for.",
-   "evidence": "Issue #306: measured on every real roster of the drafts used to tune the advice",
+   "finding": "Clashing byes cost real teams only 0.7 points a season in 2025 and 1.5 in 2026: the bench or a free agent fills the second hole almost as well as the first. Not worth giving up projected points for.",
+   "evidence": "Measured on every real roster of the drafts we set the advice up with",
    "results": [],
    "withOdds": []
   },
@@ -89,8 +89,8 @@
    "name": "Late-round breakout picks",
    "rule": "In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection.",
    "verdict": "noise",
-   "finding": "No signal beat plain ADP or the projection in both seasons, and only 12 to 27 players break out a season, too few to learn who will. The advice keeps taking the best projection late.",
-   "evidence": "Issue #314: models that spot breakouts, fit on one season and tested on the other",
+   "finding": "No sign we tried beat the average pick or the projection in both seasons, and only 12 to 27 players break out a season, too few to learn who will. The advice keeps taking the best projection late.",
+   "evidence": "Models that guess who breaks out, built on one season and tested on the other",
    "results": [],
    "withOdds": []
   },
@@ -99,17 +99,17 @@
    "name": "Nominate to drain budgets (auction)",
    "rule": "In an auction, nominate players you do not need so that other teams spend on them.",
    "verdict": "too-small",
-   "finding": "Drain-type nominations do sell about 2 to 3% above the usual price, but that moves under $1 for your seat over a draft, a point or two a season at most. The advice already drains on most of its nominations.",
-   "evidence": "Issue #313: 2,719 verified auction rooms, 2024 to 2026",
+   "finding": "Players put up this way do sell for about 2 to 3% above their usual price, but that is worth under $1 to your team over a draft, a point or two a season at most. The advice already does this with most players it puts up.",
+   "evidence": "2,719 real auctions, 2024 to 2026",
    "results": [],
    "withOdds": []
   },
   {
    "id": "waiver-handcuff",
    "name": "Waiver handcuff",
-   "rule": "Add your starting running back's backup off waivers: the waiver helper raises a backup's estimate by about a quarter of the starter's points per game when the starter may be out.",
+   "rule": "Pick up your starting running back's backup: when the starter may be out, the backup's number goes up by about a quarter of the starter's points per game.",
    "verdict": "noise",
-   "finding": "No effect in the realistic test (2025 only; 2026 waivers are not finished). A midweek waiver run cannot know who is inactive on Sunday, so the helper only sees that the starter missed his last game, and that moved its lineups by 0.0 points over the 17 weeks, with an interval from about -0.3 to +0.3.",
+   "finding": "No effect in the realistic test (2025 only; 2026 waivers are not finished). Midweek, nobody knows who sits out on Sunday; all we can see is that the starter missed his last game. That changed the lineups by 0.0 points over the 17 weeks, with a range from about -0.3 to +0.3.",
    "results": [
     {
      "season": "2025",
@@ -174,7 +174,7 @@
    "name": "QB-WR stack",
    "rule": "Once you have a quarterback, prefer his own wide receivers when the advice lists one near the top.",
    "verdict": "noise",
-   "finding": "No effect. A quarterback and his own top receiver do score together (weekly correlation about 0.27), but that only makes weeks swing more; it adds no expected points. For the above-median teams the advice builds, the extra swing is level or slightly negative for playoffs and titles. It helps only in best-ball tournaments, where only a top finish pays (issue #306).",
+   "finding": "No effect. A quarterback and his own top receiver do score together (weekly correlation about 0.27), but that only makes weeks swing more; it adds no expected points. For better-than-average teams, like those the advice builds, the extra swing is level or slightly bad for playoffs and titles. It helps only in best-ball tournaments, where only a top finish pays.",
    "results": [
     {
      "season": "2025",
@@ -334,7 +334,7 @@
    "name": "Hero RB",
    "rule": "One running back by round 2, then none until round 6.",
    "verdict": "noise",
-   "finding": "Slightly worse in 2025 and level in 2026, within noise: committing to a single early running back gives up the second one the advice would take.",
+   "finding": "Slightly worse in 2025 and level in 2026, too little to tell from luck: committing to a single early running back gives up the second one the advice would take.",
    "results": [
     {
      "season": "2025",

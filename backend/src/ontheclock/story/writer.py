@@ -28,10 +28,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Literal
-
-import anthropic
-from anthropic.types import Message, MessageParam, OutputConfigParam
+from typing import TYPE_CHECKING, Any, Literal
 
 from ontheclock.config import Settings
 from ontheclock.research.anthropic_client import provider_words, usage_of
@@ -49,6 +46,11 @@ from ontheclock.sessions.tasks import stop_tasks
 from ontheclock.story.check import faults
 from ontheclock.story.facts import WeekFacts
 from ontheclock.story.sheet import MEETINGS, Allowed, Sheet, fact_sheet, fill
+
+# The SDK is some 50 MB of memory: it is imported only by the code that calls it.
+if TYPE_CHECKING:
+    import anthropic
+    from anthropic.types import Message, MessageParam, OutputConfigParam
 
 log = logging.getLogger(__name__)
 
@@ -406,6 +408,8 @@ class StoryWriter:
             log.info("week recap: %s, %s", kept["state"], dollars(spent))
 
     async def _ask(self, messages: list[MessageParam]) -> tuple[Message, Usage]:
+        import anthropic
+
         assert self._client is not None  # noqa: S101
         output: OutputConfigParam = {
             "effort": "low",
@@ -600,6 +604,8 @@ def _paid(
     budget = LiveBudget(caps, spend_file=folder / SPEND_FILE)
     log.warning("week recap writing is ON: it costs money (%s a month at most)",
                 dollars(caps.month_cap))  # fmt: skip
+    import anthropic  # only now that writing is on (tests/unit/test_start_memory.py)
+
     return anthropic.AsyncAnthropic(), budget
 
 
