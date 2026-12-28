@@ -70,7 +70,7 @@ export function MovesApp(props: MovesAppProps): JSX.Element {
       <PageHeader page={null} heading="Who went where" line="Since we started looking." />
       {result === null && <Loading shape="rows">Reading the list…</Loading>}
       {result?.kind === "problem" && (
-        <Problem what="the list of moves" message={result.message} onRetry={retry} />
+        <Problem page what="the list of moves" message={result.message} onRetry={retry} />
       )}
       {result?.kind === "ok" && <List out={result.value} rosters={rosters} />}
       <SiteFooter from="moves" />
