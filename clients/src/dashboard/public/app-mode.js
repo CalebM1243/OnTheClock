@@ -3,8 +3,8 @@
 // worker (sw.js) already looks after the page. From the home screen it registers the worker
 // (so that with no signal the app shows its own screen), and the League page notes that the
 // app is installed. It tells the worker which windows are the app, so a tapped alert opens
-// there, and, when the app comes to the front, takes the number off the icon and has the
-// worker clear old alerts. It sits
+// there, and, when the app comes to the front, puts the number of jobs waiting on the icon
+// and has the worker clear old alerts. It sits
 // beside sw.js.
 (function () {
   var workers = navigator.serviceWorker;
@@ -24,9 +24,29 @@
   });
   workers.startMessages();
 
+  // The jobs still waiting, as the pages left them (site/app-badge.ts).
+  function waiting() {
+    var count = 0;
+    try {
+      var kept = JSON.parse(window.localStorage.getItem("ontheclock.badge.v1") || "{}");
+      if (kept.off) return 0;
+      Object.keys(kept.leagues || {}).forEach(function (key) {
+        var league = kept.leagues[key];
+        league.dues.forEach(function (due) {
+          if (due === null || due <= league.at || due > Date.now()) count += 1;
+        });
+      });
+    } catch {
+      return 0; // blocked or damaged
+    }
+    return count;
+  }
+
   function front() {
     if (document.visibilityState !== "visible") return;
-    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(quiet);
+    var count = waiting();
+    if (count && navigator.setAppBadge) navigator.setAppBadge(count).catch(quiet);
+    else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(quiet);
     // Alerts whose time has passed come down (sw.js).
     if (workers.controller) workers.controller.postMessage({ type: "ontheclock-tidy" });
   }

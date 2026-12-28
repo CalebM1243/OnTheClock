@@ -10,6 +10,7 @@ memory for each question after that."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections import OrderedDict
@@ -152,10 +153,19 @@ class Leagues:
         return None if found is None else found[0]
 
     def put(self, key: tuple[object, ...], league: League) -> None:
-        self._kept[key] = (league, self._monotonic())
+        at = self._monotonic()
+        self._kept[key] = (league, at)
         self._kept.move_to_end(key)
         while len(self._kept) > KEPT_LEAGUES:
             self._kept.popitem(last=False)
+        # Let go in time also when nobody opens a list again. The timer holds no league:
+        # one that made room for another goes at once.
+        asyncio.get_running_loop().call_later(KEPT_SECONDS, self._let_go, key, at)
+
+    def _let_go(self, key: tuple[object, ...], at: float) -> None:
+        found = self._kept.get(key)
+        if found is not None and found[1] == at:  # not one worked out since
+            del self._kept[key]
 
 
 def _leagues(request: Request) -> Leagues:

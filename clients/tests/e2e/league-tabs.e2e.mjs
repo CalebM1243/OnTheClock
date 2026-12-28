@@ -386,7 +386,7 @@ async function scores(browser, base) {
         asOf: null,
     };
     const page = await open(browser, base, 390, "dark");
-    await page.route("**/lineup*", (route) => json(route, advice));
+    await page.route("**/api/**/lineup*", (route) => json(route, advice));
     await page.reload();
     const strip = page.locator(".otl-strip");
     await strip.waitFor();

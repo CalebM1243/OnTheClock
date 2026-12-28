@@ -49,8 +49,15 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  start: [
+    "Who to start",
+    "Sign in to compare players",
+    "This week's expected points for any two to four players.",
+  ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
+  scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
   corrections: [
     "Score corrections",
     "Sign in to see corrections",
@@ -72,6 +79,7 @@ const WORDS = {
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
   ],
+  roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   account: [
     "Account",
     "Sign in to see your account",
@@ -80,6 +88,10 @@ const WORDS = {
 } as const;
 
 export type GatedPage = keyof typeof WORDS;
+
+/** The page the header marks as open: "Who should I start?" is in no part of the menu. */
+export const headerOf = (page: GatedPage): Exclude<GatedPage, "start"> | null =>
+  page === "start" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -136,8 +148,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page} heading={null} />
-      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
+      <PageHeader page={headerOf(props.page)} heading={null} />
+      <PageTitle said={saidAbove(headerOf(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}

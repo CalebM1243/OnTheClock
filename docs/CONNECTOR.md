@@ -26,6 +26,15 @@ Read-only: it can't change a lineup, claim a player or touch a league. Tools (al
 | `recent_moves` | The latest trades and pickups (14 days by default, at most 20) and who came out ahead | "What trades happened lately?" |
 | `compare_swap` | Adding one named player and dropping another (or the best drop): points gained this week and over the weeks the Waivers page counts, priced the way the page prices a move; whether the league allows it and why not; who has him; the better drop | "Is Bravo for Alpha worth it?" |
 | `player_outlook` | One named player: position, team, injury, who has him or free, expected points this week and in later weeks, and where each number comes from | "What do you expect from Bravo?" |
+| `matchup` | This week's score: who I play, both totals so far and expected, my lineup with each player's points, who has still to play, win chance | "What's the score?" |
+| `standings` | The table: place, wins, losses, ties, points for and against, whether that place makes the playoffs, playoff chance | "What are the standings?" |
+| `free_agents` | Players nobody has, by position, sorted by season points, points a game or this week (up to 25), each with injury, bye and whether he can be added now | "Which tight ends are free?" |
+| `weeks_ahead` | My team in every week left: expected points, who is on a bye, starting spots nobody can fill | "Who is on a bye soon?" |
+
+For these four, off season, before the draft or with nothing to show the answer is a plain
+sentence, not an error. The app has no page with the opponent's whole lineup, so `matchup`
+gives their totals and who they have still to play. ESPN standings need the league's moves
+to have been read, as the Standings page does.
 
 `compare_swap` and `player_outlook` take player names (an id is not needed); a name that fits two players brings both back to choose from, never a guess. Each of these takes an optional `league` (name or id; not needed with one league; with
 several and none named, or a name that fits two, the choices come back instead of a

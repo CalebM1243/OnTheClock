@@ -29,16 +29,26 @@ export const DESCRIPTIONS = {
         "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
     "/handcuffs/index.html":
         "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
+    "/sunday/index.html":
+        "Every matchup of your fantasy football league, live on a TV: scores, players still to play and who is likelier to win.",
     "/league/index.html":
         "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
     "/board/index.html":
         "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
     "/practice/index.html":
         "Practice your fantasy football draft against computer managers, with your league's settings.",
+    "/trade-check/index.html":
+        "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed.",
+    "/start/index.html":
+        "Who should you start? This week's expected points for any two to four players, in your scoring.",
     "/keepers/index.html":
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
     "/scouting/index.html":
         "See how each manager in your fantasy football league has drafted in past seasons.",
+    "/teams/index.html":
+        "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
+    "/scoring/index.html":
+        "See which players your fantasy football league's scoring makes worth more, and which less.",
     "/cheatsheet/index.html":
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/corrections/index.html":
@@ -50,8 +60,12 @@ export const DESCRIPTIONS = {
     "/extension/index.html":
         "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
+    "/hindsight/index.html":
+        "The best team you could have drafted from your spot, if you had known.",
     "/try/index.html":
         "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
+    "/roles/index.html":
+        "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
     "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
 };
 
