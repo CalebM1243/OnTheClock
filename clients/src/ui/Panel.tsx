@@ -51,6 +51,7 @@ import {
   NIGHT_WORDS,
   agoWords,
   pastRow,
+  waitsUnderMore,
   leadPart,
 } from "../core/view";
 import type {
@@ -305,9 +306,21 @@ export function Player(props: {
   );
 }
 
+/** Which rows are up with `shown` asked for: all of them to there, less those that wait
+ * while only the first screenful is. The first screenful stays up after "Show more". */
+function upNow<T>(rows: readonly T[], shown: number, waits: (row: T) => boolean): T[] {
+  const first = new Set(rows.filter((row) => !waits(row)).slice(0, FIRST_ROWS));
+  return rows.filter((row, i) => first.has(row) || (shown > FIRST_ROWS && i < shown));
+}
+
+const noneWaits = (): boolean => false;
+
 /** The rows to show now, and the "Show more" button. Pressing it moves focus to the first row
  * it added (the button may be gone once everything shows, and focus would be lost). */
-function useShown(total: number): [number, JSX.Element | null] {
+function useShown<T>(
+  rows: readonly T[],
+  waits: (row: T) => boolean = noneWaits,
+): [T[], JSX.Element | null] {
   const [shown, setShown] = useState(FIRST_ROWS);
   const added = useRef<{ list: Element | null; from: number } | null>(null);
   useEffect(() => {
@@ -320,20 +333,25 @@ function useShown(total: number): [number, JSX.Element | null] {
     first.tabIndex = -1;
     first.focus();
   }, [shown]);
+  const up = upNow(rows, shown, waits);
   const more =
-    total > shown ? (
+    up.length < rows.length ? (
       <button
         type="button"
         class="otc-btn otc-more"
         onClick={(event) => {
-          added.current = { list: event.currentTarget.previousElementSibling, from: shown };
-          setShown(shown + MORE_ROWS);
+          // Past what is up already, or one press could add nothing.
+          const next = Math.max(shown, up.length) + MORE_ROWS;
+          // Where the first row it adds will stand: held rows return between others.
+          const from = upNow(rows, next, waits).findIndex((row) => !up.includes(row));
+          added.current = { list: event.currentTarget.previousElementSibling, from };
+          setShown(next);
         }}
       >
         Show more
       </button>
     ) : null;
-  return [shown, more];
+  return [up, more];
 }
 
 /** An auction's money, where the snake draft has its seconds. */
@@ -613,8 +631,10 @@ function OptionRows(props: {
   readonly title?: string | undefined;
   /** On the person's turn, where a phone has no room for a second line of headings. */
   readonly turn?: boolean;
+  /** Rows that wait under "Show more" (the finder shows all it finds). */
+  readonly waits?: (row: OptionRow) => boolean;
 }) {
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows, props.waits);
   if (props.rows.length === 0) return null;
   const label = props.label;
   return (
@@ -643,7 +663,7 @@ function OptionRows(props: {
             </span>
           )}
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span class="otc-rank num" role="cell">
               {row.rank}
@@ -677,6 +697,11 @@ function OptionRows(props: {
         ))}
       </div>
       {more}
+      {up.some((row) => row.behind === null) && (
+        <p class="otc-found-note">
+          “–” means the player wasn’t compared closely, so no gap is given.
+        </p>
+      )}
     </>
   );
 }
@@ -770,7 +795,7 @@ function FurtherDown(props: {
 }
 
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows);
   if (props.rows.length === 0) return null;
   return (
     <>
@@ -784,7 +809,7 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
             Bid up to
           </span>
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div
             class="otc-row"
             role="row"
@@ -1405,6 +1430,7 @@ function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly 
       label={advice.oddsLabel}
       title={plan === null ? undefined : plan.afterLabel}
       turn={mine && plan === null}
+      waits={waitsUnderMore}
     />
   );
 }
@@ -1533,12 +1559,12 @@ function Elsewhere({ odds, rows }: { readonly odds: OddsView; readonly rows: rea
 
 /** Players already taken, and who took them. */
 function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
-  const [shown, more] = useShown(hits.length);
+  const [up, more] = useShown(hits);
   if (hits.length === 0) return null;
   return (
     <>
       <ul class="otc-gonelist" aria-label="Already drafted">
-        {hits.slice(0, shown).map((hit) => (
+        {up.map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
             <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} gone />
             <span class="otc-gone-by">Gone: {hit.by}</span>
@@ -1765,7 +1791,7 @@ function OddsTable(props: {
   readonly name?: string;
 }) {
   const { odds } = props;
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows);
   if (props.rows.length === 0) return null;
   const next = odds.nextLabel === null ? "Next pick" : `At ${odds.nextLabel}`;
   const following = odds.followingLabel === null ? "Pick after" : `At ${odds.followingLabel}`;
@@ -1787,7 +1813,7 @@ function OddsTable(props: {
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell" class="otc-starred">
               <Player
