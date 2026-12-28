@@ -37,6 +37,7 @@ const PAGES = [
   "draftclass",
   "milestones",
   "steady",
+  "record",
   "near-the-goal",
   "offenses",
   ...MAIN_TABS.map((tab) => `league/${tab.id}`),

@@ -15,7 +15,7 @@ import { chromium } from "playwright-core";
 import { PHONE, serve } from "../tests/e2e/audit.mjs";
 import { remember } from "../tests/e2e/league-answers.mjs";
 import { answers, TOKEN } from "../tests/e2e/screens.mjs";
-import { EXTRA, invented, NAMES, scoringBoard } from "./gate-data.mjs";
+import { adviceRecord, EXTRA, invented, NAMES, scoringBoard } from "./gate-data.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = join(root, "src/dashboard/public/gate");
@@ -84,6 +84,17 @@ const PAGES = {
     trending: { path: "trending/", at: "main section" },
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
+    record: {
+        path: "record/",
+        at: "h2:has-text('Week 4')",
+        before: (page) =>
+            page.route("**/advice-record", (route) =>
+                route.fulfill({
+                    contentType: "application/json",
+                    body: JSON.stringify(adviceRecord()),
+                }),
+            ),
+    },
     injuries: { path: "injuries/", at: ".oti-games" },
 };
 

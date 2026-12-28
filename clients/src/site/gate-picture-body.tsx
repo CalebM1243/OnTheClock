@@ -62,6 +62,7 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
   picks: ["Who wins each game", "How sure you are", "Your record so far"],
   trending: ["Who everybody is adding", "Who is being dropped", "Who is free in your leagues"],
   standings: ["All eight divisions", "Each club's record", "Who plays next"],
+  record: ["Which swaps were advised", "What both players scored", "Whether you made it"],
   roles: ["Who is playing more", "Who is playing less", "Who is free in your league"],
 };
 
