@@ -68,6 +68,27 @@ const DYNASTY = {
     margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
     evenLead: 0.1,
 };
+/** A made-up club. */
+const NFL_TEAM = {
+    team: "KC",
+    positions: ["QB", "RB", "WR", "TE", "K"].map((position) => ({
+        position,
+        players: [1, 2, 3].map((place) => ({
+            playerId: `${position}${place}`,
+            name: `${position} Player ${place}`,
+            place,
+            injury: place === 1 ? "Out" : null,
+            bodyPart: place === 1 ? "Knee" : null,
+            nextUp: place === 2,
+            espnId: null,
+            yahooId: null,
+        })),
+    })),
+    defenseId: "KC",
+    games: [{ week: 16, opponent: "SF", home: false, kickoff: "2099-12-27T18:00:00Z" }],
+    bye: 6,
+    readAt: "2026-12-27T12:00:00Z",
+};
 const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
     "utf8",
@@ -88,6 +109,7 @@ export async function answers(page) {
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
     await page.route("**/api/v1/picks/**", (route) => json(route, PICKS));
+    await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
     );
@@ -197,8 +219,11 @@ export const SCREENS = [
         "dynasty",
         "keepers",
         "picks",
+        "start",
         "cheatsheet",
         "scouting",
+        "teams",
+        "scoring",
         "stats",
         "strategies",
         "rewind",

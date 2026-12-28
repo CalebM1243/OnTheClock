@@ -24,6 +24,7 @@ import { StarContext } from "../ui/tags";
 import { NotesView } from "./NotesView";
 import {
   AuctionContext,
+  CompareHost,
   GapsView,
   KeptContext,
   MoversView,
@@ -307,6 +308,9 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             </AuctionContext.Provider>
           </DraftSpotContext.Provider>
         </StarContext.Provider>
+        <a class="ot-btn" data-wrap="true" href="/app/scoring/">
+          What your scoring changes
+        </a>
         <SiteFooter />
       </PlayerOpener>
     </div>
@@ -390,14 +394,16 @@ function Body(props: {
         </p>
       )}
       <StandIn board={board.value} />
-      <Chosen
-        board={board.value}
-        view={props.view}
-        twoQb={props.twoQb}
-        dynasty={props.dynasty}
-        notes={notes}
-        onSeeNotes={props.onSeeNotes}
-      />
+      <CompareHost board={board.value} notes={notes}>
+        <Chosen
+          board={board.value}
+          view={props.view}
+          twoQb={props.twoQb}
+          dynasty={props.dynasty}
+          notes={notes}
+          onSeeNotes={props.onSeeNotes}
+        />
+      </CompareHost>
       <About board={board.value} twoQb={props.twoQb} />
     </>
   );

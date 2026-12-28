@@ -110,6 +110,15 @@ class PickStore:
             ).fetchall()
         return {week: self._open(account, season, week, data) for week, data in rows}
 
+    def everything(self, account: str) -> list[tuple[int, int, WeekPicks]]:
+        """Every week kept for the account, oldest first: (season, week, picks)."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT season, week, data FROM picks WHERE account = ? ORDER BY season, week",
+                (account,),
+            ).fetchall()
+        return [(s, w, self._open(account, s, w, data)) for s, w, data in rows]
+
     def change(
         self, account: str, season: int, week: int, change: Callable[[WeekPicks], WeekPicks]
     ) -> None:

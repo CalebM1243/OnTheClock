@@ -43,4 +43,5 @@ export const RECAP_CSS = `
 }
 .otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-base); margin: 0; }
 .otr-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otr-best a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 `;

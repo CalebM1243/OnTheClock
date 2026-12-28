@@ -1,10 +1,6 @@
 {
-  ". +boot-app": 320,
-  "handcuffs+later": 120,
-  "keepers+later": 120,
-  "league": 2550,
-  "picks+later": 99870,
-  "picks": 76760,
-  "rewind+later": 120,
-  "scouting+later": 120
+  ". +boot-app": 1040,
+  "league": 8420,
+  "picks+later": 105240,
+  "picks": 77710
 }

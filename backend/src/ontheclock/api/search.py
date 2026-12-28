@@ -84,13 +84,17 @@ PREVIEWED: Final = tuple(
         "cheatsheet",
         "dynasty",
         "extension",
+        "hindsight",
         "keepers",
         "league",
         "picks",
         "practice",
         "problem",
         "rewind",
+        "scoring",
         "scouting",
+        "teams",
+        "trade-check",
     )
 )
 """Pages that are never listed but whose links get sent to friends. A chat app shows the

@@ -43,5 +43,7 @@ export const KEEPERS_CSS = `
 @media (max-width: 360px) { .otk-table .otk-bar { display: none; } .otk-table td small { white-space: normal; max-width: 34px; } .otk-table, .otk-table .op-name { font-size: var(--ot-text-xs); } .otk-table th, .otk-table td { padding-right: 4px; padding-left: 0; } .otk-table th[scope="col"] { letter-spacing: 0; } .otk-kept li { gap: 10px; padding: 12px; } .otk-kept .op-pic { --d: 40px; } .otk-kept-who strong { font-size: var(--ot-text-lg); } .otk-kept-gain { font-size: var(--ot-text-title); } }
 .otk-table th.num, .otk-table td.num { text-align: right; }
 @media (forced-colors: active) { .otk-bar { border: 1px solid; } .otk-bar i { forced-color-adjust: none; background: CanvasText !important; } }
+.otk-rule { margin-top: var(--ot-space-3); }
+.otk-others { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; display: grid; gap: var(--ot-space-2); } .otk-others li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); min-height: 44px; } .otk-others .op-name { overflow-wrap: anywhere; } .otk-others-said { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 @media (max-width: 359px) { .otk-list label { flex-direction: row; align-items: center; gap: 8px; } }
 `;

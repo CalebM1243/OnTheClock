@@ -78,7 +78,7 @@ export function PicksApp(props: PicksAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page="picks" heading="Pick the winners" line={LINE} />
+      <PageHeader page={null} heading="Pick the winners" line={LINE} />
       {loaded === null && <Loading shape="rows">Reading the games…</Loading>}
       {loaded?.kind === "problem" && (
         <Problem page what="this week's games" message={loaded.message} onRetry={picks.retry} />
