@@ -19,6 +19,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
+from ontheclock.rivalry.records import WORDS
 from ontheclock.story.facts import (
     Award,
     AwardEntry,
@@ -274,6 +275,8 @@ class Recap:
     ai: str
     lead: str | None = None
     """A guillotine week's news (:func:`lead_line`)."""
+    record: str | None = None
+    """A league record set this week (:func:`record_line`)."""
 
 
 def _record(r: Record | None) -> str:
@@ -586,13 +589,23 @@ def lead_line(facts: WeekFacts, limit: int = PAGE_NAME_LIMIT) -> str | None:
     return f"Lowest score: {names}, {_pts(low.entries[0].points)} points."
 
 
+def record_line(facts: WeekFacts, limit: int = PAGE_NAME_LIMIT) -> str | None:
+    """The first league record that fell this week, in one line."""
+    if not facts.records_fell:
+        return None
+    key, team, value = facts.records_fell[0]
+    name = short_names(facts, limit).get(team) or f"Team {team}"
+    return f"League record: {name} {WORDS[key](value)} in league history."
+
+
 def _chat_lines(
     facts: WeekFacts, games: Sequence[GameText], awards: Sequence[str], limit: int
 ) -> list[str]:
     """Every line the group chat copy would like to have, names cut past ``limit``."""
     names = short_names(facts, limit)
     lead = lead_line(facts, limit)
-    lines = [f"WEEK {facts.week}", *([lead] if lead else [])]
+    record = record_line(facts, limit)
+    lines = [f"WEEK {facts.week}", *([lead] if lead else []), *([record] if record else [])]
     for g in games:
         game = facts.games[g.game]
         a, b = game.first, game.second
@@ -734,4 +747,5 @@ def recap_of(facts: WeekFacts) -> Recap:
         _tidy(chat_of(facts)),
         _tidy(ai_copy(facts)),
         lead,
+        None if (record := record_line(facts)) is None else _tidy(record),
     )

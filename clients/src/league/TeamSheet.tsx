@@ -19,13 +19,14 @@ import type {
 import { ordinal } from "../core/ordinal";
 import { SHEET_CSS } from "../player/styles";
 import { TapName } from "../player/Tap";
-import { wishTradeTeam } from "../player/trade-wish";
+import { wishCompareTeam, wishTradeTeam } from "../player/trade-wish";
 import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
 import { TeamDisc } from "../site/TeamDisc";
 import { extrasWords } from "./insights";
 import { chosenLeague, loadRivalries, loadTransactions } from "./load";
 import { record } from "./Luck";
+import { MORE } from "./more-meta";
 import { teamLabel } from "./names";
 import { recordText, versus, type VersusRow } from "./rivalry";
 import { type NextGame, nextGames, type SeasonGame, seasonGames } from "./season-games";
@@ -305,7 +306,8 @@ function Against(props: { readonly row: VersusRow | null }) {
   );
 }
 
-/** Ways on: your lineup from your own team, else a trade with it and how it drafts. */
+/** Ways on: your lineup from your own team, else a trade with it, how it drafts and the two
+ * side by side. */
 function Ways(props: {
   readonly place: TeamSheetProps;
   readonly yours: boolean;
@@ -322,6 +324,10 @@ function Ways(props: {
     wishTradeTeam(String(place.team));
     go("trade")();
   };
+  const compare = (): void => {
+    wishCompareTeam(place.team);
+    go(MORE.compare.id)();
+  };
   const ways: (readonly [string, () => void] | false)[] = yours
     ? [place.view !== "lineup" && (["See your lineup", go("lineup")] as const)]
     : [
@@ -330,6 +336,9 @@ function Ways(props: {
           !over &&
           (["Trade with this team", trade] as const),
         place.view !== "managers" && (["How they draft", go("managers")] as const),
+        place.view !== MORE.compare.id &&
+          !props.guillotine &&
+          (["Compare with mine", compare] as const),
       ];
   const shown = ways.filter((way) => way !== false);
   if (place.platform === "yahoo" || shown.length === 0) return null;

@@ -108,7 +108,7 @@ describe("the page", () => {
         man("Sam Jones", { status: "Questionable", tag: "Out", tagAt: "2027-01-02T20:00:00Z" }),
       ]),
     );
-    await screen.findByRole("heading", { name: "DEN at KC" });
+    await screen.findByRole("heading", { name: /DEN.* at KC/ });
     const days = within(screen.getByRole("list", { name: "Practice" })).getAllByRole("listitem");
     expect(days.map((d) => d.textContent)).toEqual([
       "Wed ○ No practice",
@@ -118,8 +118,14 @@ describe("the page", () => {
     expect(screen.getByText("Questionable")).toBeTruthy();
     expect(screen.getByText("Out")).toBeTruthy();
     expect(screen.getByText(/CC BY 4.0/)).toBeTruthy();
+    // His letters and club logo, never another site's face for nflverse's number.
+    const pictures = [...document.querySelectorAll(".oti-man img")].map((i) =>
+      i.getAttribute("src"),
+    );
+    expect(document.querySelector(".oti-man .op-pic")).not.toBeNull();
+    expect(pictures.every((src) => src?.includes("teamlogos"))).toBe(true);
     // A game with nobody listed is not drawn.
-    expect(screen.queryByRole("heading", { name: "BUF at MIA" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /BUF.* at MIA/ })).toBeNull();
   });
 
   it("filters by position and by the latest practice", async () => {

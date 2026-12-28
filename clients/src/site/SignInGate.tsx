@@ -95,6 +95,11 @@ const WORDS = {
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  "next-season": [
+    "Draft picks",
+    "Sign in to see next season's picks",
+    "Where players go in next season's drafts so far.",
+  ],
   injuries: [
     "Practice report",
     "Sign in to see the practice report",
@@ -115,6 +120,11 @@ const WORDS = {
     "Draft strategies",
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
+  ],
+  seasons: [
+    "Best seasons",
+    "Sign in to see the best seasons",
+    "Every year since 1999, in your league's scoring.",
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [
@@ -142,12 +152,13 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, injury, touchdown, club change and picks pages, so none for them. */
-type Unlisted = "start" | "outlook" | "injuries" | "touchdowns" | "moves" | "picks";
+ * and the weather, injury, best seasons, touchdown, club change and picks pages, so none for them. */
+type Unlisted = "start" | "outlook" | "injuries" | "seasons" | "touchdowns" | "moves" | "picks";
 const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "start",
   "outlook",
   "injuries",
+  "seasons",
   "touchdowns",
   "moves",
   "picks",

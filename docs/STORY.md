@@ -132,6 +132,12 @@ ranked: its zero is no score (issue #1599).
   route makes no Sleeper call that the report card and the Rivalries tab do not make
   (`tests/unit/test_api_story.py` counts them).
 
+## The awards shelf (issue #2277)
+
+`story/shelf.py` adds up the awards of every finished week's `WeekFacts` for each team, so the
+shelf never disagrees with a recap. `GET .../leagues/{id}/awards` serves it (Sleeper and ESPN)
+and League, More, Awards draws it. A week with no recap is named, not counted.
+
 ## Memory
 
 About 0.56 MB per kept league for a 12-team league and 17 weeks (every lineup of every

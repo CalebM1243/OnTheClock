@@ -1,7 +1,9 @@
 // The sample league (/app/sample/, issue #2533): its answers agree with each other, anything
 // it has no answer for says so, and it keeps to its own storage.
+import { cleanup, render } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 
+import { AroundLeague } from "../src/league/AroundLeague";
 import { NOT_IN_SAMPLE, sampleFetch } from "../src/sample/answers";
 import { lineup, matchup } from "../src/sample/league/lineup";
 import { stories } from "../src/sample/league/recap";
@@ -20,6 +22,17 @@ describe("the sample league", () => {
     }
     expect(matchup.mine.projected).toBe(lineup.pointsSet);
     expect(matchup.theirs.projected).toBe(lineup.opponentPoints);
+  });
+
+  it("never says its made-up scores were read on ESPN", () => {
+    const around = lineup.around;
+    if (!around) throw new Error("the sample has no scores around the league");
+    const page = render(
+      <AroundLeague around={around} mine="1" now={Date.parse("2026-12-28T12:00:00Z")} />,
+    ).container;
+    expect(page.textContent).toContain("Around the league");
+    expect(page.textContent).not.toMatch(/ago|read on ESPN/);
+    cleanup();
   });
 
   it("adds each recap's players up to the score the standings count", () => {

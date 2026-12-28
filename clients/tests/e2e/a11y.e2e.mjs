@@ -9,6 +9,7 @@
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after five minutes.
 import { checkedPages } from "../../scripts/pages.mjs";
+import { SEASONS } from "./screens.mjs";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -19,6 +20,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import {
     bothLineups,
     followedPlayers,
@@ -30,6 +32,7 @@ import {
     otherGames,
     weekPreview,
 } from "./league-fixture.mjs";
+import { answerAll } from "./league-answers.mjs";
 import { answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -637,6 +640,18 @@ const sheetShown = {
         await page.locator(".cs-windows tbody tr").first().hover();
     },
 };
+/** The early picks page with its list, movers and your own players marked. */
+const earlyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/early-picks**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(EARLY_PICKS),
+            }),
+        ),
+    act: (page) => page.getByRole("heading", { name: "Round 1" }).waitFor(),
+};
 /** The Steady page with a made-up league's list, a team line and one player's games open. */
 const steadyShown = {
     prepare: (page) =>
@@ -953,6 +968,26 @@ const RIVALRIES = {
     leftOut: 3,
     myTeam: null,
     readAt: null,
+};
+/** Injury luck with one team opened. */
+const injuryShown = {
+    prepare: (page) => answerAll(page, true),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await openTab(page, "Injury luck");
+        await page.getByRole("button", { expanded: false, name: /pts/ }).first().click();
+        await page.getByRole("heading", { name: "The unluckiest week" }).waitFor();
+    },
 };
 /** The Rivalries tab with a league's records on it. */
 const rivalriesShown = {
@@ -1748,6 +1783,16 @@ async function main(colorScheme) {
                 tradesShown.act,
             );
         }
+        // The early picks page with its list and movers.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/next-season/`;
+            const { prepare, act } = earlyShown;
+            screen(`dashboard /next-season/ ${name}`, url, device, null, prepare, act);
+        }
         for (const [name, device] of [
             ["desktop", DESKTOP],
             ["phone", PHONE],
@@ -1800,6 +1845,23 @@ async function main(colorScheme) {
                 signedIn,
                 timeOutShown.act,
             );
+        }
+        // The best seasons since 1999, with a list on it.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...PHONE, viewport: { width: 320, height: 640 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/seasons/`;
+            const prepare = (page) =>
+                page.route("**/season-leaders?**", (route) =>
+                    route.fulfill({
+                        contentType: "application/json",
+                        body: JSON.stringify(SEASONS),
+                    }),
+                );
+            const act = (page) => page.getByRole("button", { name: "Alpha Back" }).waitFor();
+            screen(`dashboard /seasons/ ${name}`, url, device, null, prepare, act);
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [
@@ -1866,6 +1928,14 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = rivalriesShown;
             screen(`dashboard /league/ rivalries ${name}`, url, device, null, prepare, act);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = injuryShown;
+            screen(`dashboard /league/ injury luck ${name}`, url, device, null, prepare, act);
         }
         // Both lineups of the week, side by side.
         for (const [name, device] of [
