@@ -62,6 +62,10 @@ class AccountDataHolders:
     def label(self, name: str) -> str:
         return self._holders[name].label
 
+    def count(self, name: str, account_id: int) -> int:
+        """Items kept by one holder; raises if it can't be asked."""
+        return self._holders[name].count(account_id)
+
     def counts(self, account_id: int) -> dict[str, int]:
         """Items kept per holder (every holder, zero included). A holder that can't
         count says -1 rather than hiding that it may hold something."""

@@ -163,3 +163,6 @@ class LineupWeek:
     """Every team's score this week, for "Around the league"."""
     over: OverRoster | None = None
     """Sleeper: the team holds more players than the league allows."""
+    teams: tuple[LineupTeam, ...] = ()
+    """Every team of the league, for another game's lineups
+    (:func:`ontheclock.lineups.side_by_side.of_team`); empty where only mine is read."""
