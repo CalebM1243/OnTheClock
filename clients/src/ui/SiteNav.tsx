@@ -22,14 +22,20 @@ export type SitePage =
   | "practice"
   | "keepers"
   | "board"
+  | "rookies"
   | "league"
   | "scouting"
+  | "teams"
+  | "schedule"
   | "standings"
   | "dynasty"
   | "stats"
   | "strategies"
   | "cheatsheet"
   | "rewind"
+  | "draft-order"
+  | "roles"
+  | "scoring"
   | "guide"
   | "account";
 
@@ -68,6 +74,7 @@ export const SITE_PAGES: readonly SiteSection[] = [
     label: "Prep",
     pages: [
       { page: "board", href: "/app/board/", label: "Board" },
+      { page: "rookies", href: "/app/rookies/", label: "Rookies" },
       { page: "practice", href: "/app/practice/", label: "Practice" },
       { page: "keepers", href: "/app/keepers/", label: "Keepers" },
       { page: "scouting", href: "/app/scouting/", label: "Scouting" },
@@ -102,6 +109,7 @@ export const PROBLEM_HREF = "/app/problem/";
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
+  { href: "/app/teams/", label: "NFL teams" },
   { href: "/app/standings/", label: "NFL table" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
@@ -111,10 +119,14 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
 ];
 
 /** Every page of the site that has a SitePage name: the menu's pages, then those kept out
- * of it (Dynasty, the NFL standings). */
+ * of it (Dynasty, the depth charts, the NFL standings). */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+  { page: "draft-order", href: "/app/draft-order/", label: "Draft order" },
+  { page: "teams", href: "/app/teams/", label: "NFL teams" },
+  { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
+  { page: "schedule", href: "/app/schedule/", label: "NFL schedule" },
   { page: "standings", href: "/app/standings/", label: "NFL standings" },
   SITE_ACCOUNT,
 ];

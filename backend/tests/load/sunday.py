@@ -346,6 +346,10 @@ class SundaySleeper(FakeSleeper):
         self.responses["/players/nfl"] = whole_list(t.players)
         self.responses["/players/nfl/trending/add"] = []
         self.projections[SEASON] = t.rows
+        # Owned percent, asked with the free players: the real list has a few hundred.
+        shares = {r["player_id"]: {"owned": 40.0, "started": 20.0} for r in t.rows[:700]}
+        for week in range(1, WEEK + 1):
+            self.responses[f"/players/nfl/research/regular/{SEASON}/{week}"] = shares
 
     def __enter__(self) -> SundaySleeper:
         super().__enter__()
