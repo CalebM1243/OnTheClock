@@ -8,8 +8,6 @@ export const HOST_CSS = `
 .oth-number input { width: 72px; }
 .oth-note { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oth-check { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; }
-.oth-file { display: inline-flex; align-items: center; cursor: pointer; }
-.oth-file:focus-within { outline: 2px solid var(--ot-accent-mark); outline-offset: 2px; }
 .oth-up { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--ot-space-4); margin: 0; }
 .oth-up p { display: flex; flex-direction: column; margin: 0; min-width: 0; }
 .oth-up strong { font-family: var(--ot-font-head); font-size: var(--ot-text-display); line-height: 1.1; overflow-wrap: anywhere; }
@@ -25,10 +23,10 @@ export const HOST_CSS = `
 .oth-byhand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
 .oth-change h2 { margin: 0; }
 .oth-scroll { overflow: auto; max-width: 100%; }
-.oth-board { border-collapse: separate; border-spacing: 4px; table-layout: fixed; width: 100%; }
+.oth-board { border-collapse: separate; border-spacing: 4px; width: 100%; }
 .oth-board th { min-width: 104px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; vertical-align: bottom; }
 .oth-board td { min-width: 104px; padding: 0; border-radius: var(--ot-radius-sm); background: var(--ot-surface); vertical-align: top; }
-.oth-cell { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; min-width: 104px; min-height: 60px; padding: var(--ot-space-1) var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text); font: inherit; text-align: left; }
+.oth-cell { position: relative; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; min-width: 104px; min-height: 60px; padding: var(--ot-space-1) var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text); font: inherit; text-align: left; }
 button.oth-cell { cursor: pointer; }
 .oth-no, .oth-pos { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .oth-player { font-size: var(--ot-text-sm); font-weight: 700; overflow-wrap: anywhere; }
@@ -48,7 +46,10 @@ button.oth-cell { cursor: pointer; }
 .oth-tv .oth-up strong { font-size: var(--ot-text-hero); }
 .oth-tv .oth-time { font-size: var(--ot-text-giant); }
 .oth-tv .oth-scroll { flex: 1; min-height: 0; }
-.oth-tv .oth-board th, .oth-tv .oth-board td, .oth-tv .oth-cell { min-width: 72px; }
+.oth-tv .oth-board { table-layout: fixed; }
+.oth-tv .oth-board th, .oth-tv .oth-board td, .oth-tv .oth-cell { min-width: 0; }
+.oth-tv .oth-cell { min-height: 0; line-height: 1.1; padding: 2px var(--ot-space-1); }
+.oth-tv .oth-board { border-spacing: 3px; height: 100%; }
 .oth-tv .oth-player { font-size: var(--ot-text-md); }
 .oth-tv-new { position: absolute; left: 0; right: 0; bottom: var(--ot-space-7); display: flex; justify-content: center; pointer-events: none; }
 .oth-card { max-width: 90vw; padding: var(--ot-space-5) var(--ot-space-7); border: 2px solid var(--ot-accent-mark); border-radius: var(--ot-radius-lg); background: var(--ot-surface); text-align: center; box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5); }
@@ -56,6 +57,7 @@ button.oth-cell { cursor: pointer; }
 .oth-card p.oth-card-name { font-family: var(--ot-font-head); font-size: var(--ot-text-giant); font-weight: 700; line-height: 1.05; color: var(--ot-text); }
 @media print {
   .oth-frame > :not(.ots-page), .oth-frame .ots-page > :not(.oth-lists) { display: none !important; }
+  html, body, .oth-frame, .oth-frame .ots-page { background: #fff !important; color: #000; }
   .oth-lists { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; color: #000; }
   .oth-lists section { break-inside: avoid; }
   .oth-lists h2 { margin: 0 0 4px; }

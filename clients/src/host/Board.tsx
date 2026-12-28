@@ -5,15 +5,6 @@ import type { JSX } from "preact";
 import { shortName } from "./exports";
 import { type Draft, onClock, pickAt, pickLabel, type Setup, teamName } from "./model";
 
-/** "1.03, Gravy Boat: Ja'Marr Chase" for a screen reader. */
-function words(draft: Draft, pickNo: number, column: number): string {
-  const { setup } = draft;
-  const entry = draft.picks[pickNo];
-  const owner = draft.owners[pickNo] ?? column;
-  const who = entry === undefined ? "empty" : entry.player.name;
-  return `Pick ${pickLabel(setup, pickNo)}, ${teamName(setup, owner)}: ${who}`;
-}
-
 function Inside(props: { readonly draft: Draft; readonly pickNo: number }): JSX.Element {
   const { draft, pickNo } = props;
   const entry = draft.picks[pickNo];
@@ -56,13 +47,13 @@ function Cell(props: {
           <Inside draft={draft} pickNo={pickNo} />
         </div>
       ) : (
-        <button
-          type="button"
-          class="oth-cell"
-          aria-label={words(draft, pickNo, props.column)}
-          onClick={() => onPick(pickNo)}
-        >
+        <button type="button" class="oth-cell" onClick={() => onPick(pickNo)}>
           <Inside draft={draft} pickNo={pickNo} />
+          {/* Said after what is seen: whose square it is. */}
+          <span class="ot-sr">
+            {`, ${teamName(draft.setup, draft.owners[pickNo] ?? props.column)}`}
+            {draft.picks[pickNo] === undefined ? ", empty" : ""}
+          </span>
         </button>
       )}
     </td>

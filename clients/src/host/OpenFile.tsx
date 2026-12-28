@@ -1,15 +1,16 @@
 /** "Open a file": a draft saved on this computer or another. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import { parseDraft } from "./keep";
 import type { Draft } from "./model";
 
 export function OpenFile(props: { readonly onDraft: (draft: Draft) => void }): JSX.Element {
   const [wrong, setWrong] = useState(false);
-  const open = async (input: HTMLInputElement): Promise<void> => {
-    const file = input.files?.[0];
-    input.value = "";
+  const input = useRef<HTMLInputElement>(null);
+  const open = async (chosen: HTMLInputElement): Promise<void> => {
+    const file = chosen.files?.[0];
+    chosen.value = "";
     if (file === undefined) return;
     const draft = parseDraft(await file.text().catch(() => null));
     setWrong(draft === null);
@@ -17,15 +18,16 @@ export function OpenFile(props: { readonly onDraft: (draft: Draft) => void }): J
   };
   return (
     <>
-      <label class="ot-btn oth-file">
+      <button type="button" class="ot-btn" onClick={() => input.current?.click()}>
         Open a file
-        <input
-          type="file"
-          accept="application/json,.json"
-          class="ot-sr"
-          onChange={(event) => void open(event.currentTarget)}
-        />
-      </label>
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(event) => void open(event.currentTarget)}
+      />
       {wrong && <p role="alert">That file isn't a saved draft.</p>}
     </>
   );

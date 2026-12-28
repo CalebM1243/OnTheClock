@@ -81,7 +81,7 @@ describe("hosting a draft", () => {
     for (let at = 88; at < picks; at += 1) draftPlayer(at);
     expect(screen.getByText("The draft is done.")).toBeTruthy();
     // Change the first pick.
-    press("Pick 1.01, Team 1: Made Up000x");
+    press(/^1\.01 M\. Up000x.*Team 1$/);
     const change = within(screen.getByRole("region", { name: "Change a pick" }));
     const box = change.getByRole("searchbox", { name: "Player" });
     fireEvent.input(box, { target: { value: "up199" } });
@@ -92,7 +92,7 @@ describe("hosting a draft", () => {
     expect(kept.picks["90"]?.player.name).toBe("Made Up089x");
     first.unmount();
     open(storage, offline);
-    expect(screen.getByRole("button", { name: "Pick 1.01, Team 1: Made Up199x" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^1\.01 M\. Up199x.*Team 1$/ })).toBeTruthy();
     expect(screen.getByText("The draft is done.")).toBeTruthy();
   }, 30_000);
 
@@ -121,7 +121,7 @@ describe("hosting a draft", () => {
     const { storage } = open();
     press("Start the draft");
     await ready();
-    press("Pick 3.02, Team 2: empty");
+    press(/^3\.02.*Team 2, empty$/);
     fireEvent.change(screen.getByRole("combobox", { name: "Whose pick" }), {
       target: { value: "4" },
     });

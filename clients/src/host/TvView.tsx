@@ -50,6 +50,10 @@ export function TvView(props: {
   const { draft, now } = props;
   const fresh = useNewPick(draft);
   useEffect(() => keepScreenOn(), []);
+  // A long draft is taller than the screen: the pick on the clock stays in sight.
+  useEffect(() => {
+    document.querySelector(".oth-tv [data-now]")?.scrollIntoView?.({ block: "center" });
+  }, [draft]);
   const full = (): void => {
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
