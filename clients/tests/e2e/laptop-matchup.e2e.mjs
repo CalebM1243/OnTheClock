@@ -29,7 +29,11 @@ try {
     await remember(page);
     for (const tab of ["This week", "Lineup"]) {
         await openTab(page, tab);
-        const card = page.locator("section.otl-match").filter({ visible: true });
+        // The tab's own card, once it is up: right after the tap the other tab's can still be.
+        const lineups = '[aria-labelledby="otl-lineup-title"]';
+        const own = tab === "Lineup" ? lineups : `:not(${lineups})`;
+        const card = page.locator(`section.otl-match${own}`).filter({ visible: true });
+        await card.locator(".otl-seeboth").waitFor();
         const [sides, note, link] = await Promise.all([
             card.locator(".otl-msides").boundingBox(),
             card.locator("p.otl-note:not(.otl-left)").first().boundingBox(),
