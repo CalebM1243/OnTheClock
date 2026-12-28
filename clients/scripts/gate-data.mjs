@@ -291,6 +291,46 @@ export const EXTRA = [
         },
     ],
     [
+        "**/api/v1/injuries",
+        {
+            season: 2027,
+            week: 5,
+            published: "2027-10-02T07:01:00Z",
+            games: [
+                {
+                    away: "DEN",
+                    home: "KC",
+                    kickoff: "2027-10-03T20:25:00Z",
+                    days: ["2027-09-29", "2027-09-30", "2027-10-01"],
+                    players: [
+                        {
+                            playerId: "made-up-1",
+                            name: "Sam Example",
+                            team: "KC",
+                            position: "RB",
+                            injury: "Hamstring",
+                            practice: ["none", "limited", "full"],
+                            status: "Questionable",
+                            tag: null,
+                            tagAt: null,
+                        },
+                        {
+                            playerId: "made-up-2",
+                            name: "Al Sample",
+                            team: "DEN",
+                            position: "WR",
+                            injury: "Ankle",
+                            practice: ["none", "none", "none"],
+                            status: "Out",
+                            tag: null,
+                            tagAt: null,
+                        },
+                    ],
+                },
+            ],
+        },
+    ],
+    [
         "**/api/v1/start?**",
         {
             week: 9,

@@ -344,6 +344,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/roles",
         "GET /nfl/byes",
         "GET /nfl/outlook",
+        "GET /injuries",
         "GET /milestones",
     ),
     **_not(

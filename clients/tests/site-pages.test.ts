@@ -78,6 +78,8 @@ describe("the site's addresses", () => {
         // The survivor pool (#2238): the guide and search.
         "survivor",
         "season-values",
+        // The sample league (#2533): the League page of someone with no league links to it.
+        "sample",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
@@ -126,7 +128,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(51);
-    // The 44th is the trade chart, /app/trade-chart/.
+    expect(seen).toHaveLength(52);
   });
 });

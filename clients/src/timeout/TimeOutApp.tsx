@@ -22,6 +22,8 @@ export interface TimeOutAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
+  /** The page's own query: `?part=` and `?position=` from a player's view. */
+  readonly search?: string;
 }
 
 const POSITIONS: readonly (readonly [Position, string, string])[] = [
@@ -32,10 +34,18 @@ const POSITIONS: readonly (readonly [Position, string, string])[] = [
   ["TE", "TE", "tight ends"],
 ];
 
+/** The injury and position the address names; a hamstring at any position otherwise. */
+function askedChoice(search: string | undefined): Choice {
+  const query = new URLSearchParams(search);
+  const part = query.get("part") ?? "";
+  const position = POSITIONS.find(([id]) => id === query.get("position"))?.[0] ?? "ALL";
+  return { part: /^[a-z]+$/.test(part) ? part : "hamstring", position };
+}
+
 export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [choice, setChoice] = useState<Choice>({ part: "hamstring", position: "ALL" });
+  const [choice, setChoice] = useState<Choice>(() => askedChoice(props.search));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
   const whose = useWhose(props, token);

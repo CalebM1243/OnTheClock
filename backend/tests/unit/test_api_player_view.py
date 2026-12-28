@@ -18,6 +18,7 @@ from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.game_clock import GameClock
 from ontheclock.main import create_app
+from ontheclock.time_out.parts import part_of
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, Venue, WeekLines
 from ontheclock.waivers.player_games import club_in, opponent_of, played_weeks, season_line
@@ -652,3 +653,27 @@ def test_an_espn_league_can_be_asked_by_sleepers_id(league: FakeSleeperAPI) -> N
     # No ESPN league has been sent: the id is turned first, then the league is missing.
     assert unknown.json()["detail"] == "This league's numbers don't have him."
     assert known.json()["detail"] != unknown.json()["detail"]
+
+
+def test_an_injury_to_the_body_names_the_part_the_time_out_page_knows() -> None:
+    assert part_of("Right Hamstring") == "hamstring"
+    assert part_of("Illness") is None
+
+
+def test_an_espn_player_is_looked_up_by_his_sleeper_id(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str | None] = []
+
+    async def seen(request: object, key: str | None, **_: object) -> None:
+        asked.append(key)
+
+    monkeypatch.setattr("ontheclock.api.player.stands_out", seen)
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body()).status_code == 200
+        matched = _espn_view(api, "8")
+        _espn_view(api, "1")
+        _view(api, "fa")
+    assert asked == ["fa", None, "fa"]  # no match, no key: no block
+    assert "standsOut" not in matched

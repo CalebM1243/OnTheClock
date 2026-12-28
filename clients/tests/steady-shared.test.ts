@@ -21,7 +21,7 @@ interface Example {
 }
 
 const EXAMPLES = JSON.parse(
-  readFileSync("../backend/tests/fixtures/steady-examples.json", "utf8"),
+  readFileSync("../backend/tests/fixtures/steady-examples.json").toString(),
 ) as readonly Example[];
 
 describe("the shared examples of steady counting", () => {

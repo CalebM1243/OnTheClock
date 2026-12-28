@@ -1,6 +1,8 @@
+import { NARROW_CSS } from "../site/narrow.styles";
+
 /** The schedule page's own styles. Shading marks this week and byes, never how hard a game
  * is. */
-export const SCHEDULE_CSS = `
+export const SCHEDULE_CSS = `${NARROW_CSS}
 .ons-year { margin: var(--ot-space-3) 0 var(--ot-space-2); font-size: var(--ot-text-lg); }
 .ons-choices { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .ons-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }

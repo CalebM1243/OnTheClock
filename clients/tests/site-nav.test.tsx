@@ -54,6 +54,7 @@ describe("SiteNav", () => {
           "rankings",
           "schedule",
           "leaders",
+          "sample",
           "trending",
           "corrections",
           "career",
