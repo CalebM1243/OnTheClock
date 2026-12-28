@@ -153,6 +153,7 @@ export const SITE_NAV_CSS = `
 .ot-help::before { content: ""; position: absolute; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 50%; }
 .ot-help:hover { color: var(--ot-text); }
 .ot-help:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
+.ot-help:disabled { visibility: hidden; }
 @media print { .ot-help { display: none; } }
 .ot-sitenav a:focus-visible, .ot-bar a:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
 .ot-bar, .ot-sitefoot-more, .ots-here { display: none; }

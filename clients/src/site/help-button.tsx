@@ -33,7 +33,9 @@ function open(key: string): void {
   );
 }
 
-export function HelpButton(): JSX.Element | null {
+/** Drawn on every page, unseen on one without help, so that nothing moves when a page names
+ * its help. */
+export function HelpButton(): JSX.Element {
   const [key, setKey] = useState(() => shown.at(-1));
   useEffect(() => {
     const tell = (): void => setKey(shown.at(-1));
@@ -41,9 +43,14 @@ export function HelpButton(): JSX.Element | null {
     tell();
     return () => void watchers.delete(tell);
   }, []);
-  if (key === undefined) return null;
   return (
-    <button type="button" class="ot-help" aria-label={HELP_LABEL} onClick={() => open(key)}>
+    <button
+      type="button"
+      class="ot-help"
+      aria-label={HELP_LABEL}
+      disabled={key === undefined}
+      onClick={() => key !== undefined && open(key)}
+    >
       ?
     </button>
   );
