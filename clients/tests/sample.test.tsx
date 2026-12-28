@@ -10,6 +10,10 @@ import { lineup, matchup } from "../src/sample/league/lineup";
 import { stories } from "../src/sample/league/recap";
 import { power, transactions } from "../src/sample/league/race";
 import { SAMPLE_PAGES, sampleStore } from "../src/sample/SampleApp";
+import { people } from "../src/sample/league/players";
+import { tradeLeague } from "../src/sample/league/trade";
+import { free, waivers } from "../src/sample/league/week";
+import { playerList, playerView } from "../src/sample/player-views";
 
 const ASK = "/api/v1/sleeper/leagues/100000000000000002";
 
@@ -138,7 +142,67 @@ describe("the sample league", () => {
     localStorage.clear();
   });
 
+  it("gives every player one set of numbers, on his page and everywhere else", async () => {
+    const shown = new Map<string, number>();
+    for (const seat of lineup.setSeats) shown.set(seat.player.playerId, seat.player.projected);
+    for (const seat of matchup.seats)
+      for (const player of [seat.mine, seat.theirs])
+        if (player !== null) shown.set(player.playerId, player.projected);
+    for (const row of waivers.roster) shown.set(row.playerId, row.projected);
+    for (const player of free.players) shown.set(player.player.playerId, player.thisWeek);
+    const rest = new Map(
+      tradeLeague.teams.flatMap((t) => t.players.map((p) => [p.playerId, p.rosPoints] as const)),
+    );
+    for (const person of people) {
+      const view = playerView(person.id);
+      const week = view?.ahead?.weeks[0]?.points;
+      expect([person.id, shown.get(person.id) ?? week]).toEqual([person.id, week]);
+      expect(view?.restPoints).toBeCloseTo(rest.get(person.id) ?? view?.restPoints ?? 0, 1);
+      expect(view?.ahead?.weeks.slice(1).reduce((n, w) => n + w.points, 0)).toBeCloseTo(
+        view?.restPoints ?? 0,
+        0,
+      );
+      expect(view?.season?.points).toBeCloseTo(
+        view?.games.reduce((n, g) => n + (g.points ?? 0), 0) ?? 0,
+        1,
+      );
+    }
+    // What the recaps count for a player is what his page says of that week.
+    for (const [week, story] of Object.entries(stories))
+      for (const game of story.games)
+        for (const side of [game.first, game.second])
+          for (const starter of side.starters)
+            expect(playerView(starter.playerId)?.games[Number(week) - 1]?.points).toBe(
+              starter.points,
+            );
+  });
+
+  it("has a player on a bye and one who is out, and both read right", () => {
+    const out = people.filter((p) => p.injury === "Out");
+    const off = people.filter((p) => p.opponent === null);
+    expect(out).toHaveLength(1);
+    expect(off.length).toBeGreaterThan(0);
+    for (const person of [...out, ...off]) expect(person.projected).toBe(0);
+    const view = playerView(off[0]?.id ?? "");
+    expect([view?.byeWeek, view?.matchup]).toEqual([10, null]);
+  });
+
+  it("lists every player, a page at a time", async () => {
+    const first = playerList(new URLSearchParams("over=season&sort=points&page=1"));
+    expect(first.total).toBe(people.length);
+    expect(first.more).toBe(true);
+    const free = playerList(new URLSearchParams("who=free&position=QB&over=1"));
+    expect(free.players.every((p) => p.status === "free" && p.position === "QB")).toBe(true);
+  });
+
   it("lists only the pages it has", () => {
-    expect([...SAMPLE_PAGES]).toEqual(["standings", "power", "odds", "story", "history"]);
+    expect([...SAMPLE_PAGES]).toEqual([
+      "standings",
+      "power",
+      "odds",
+      "story",
+      "history",
+      "players",
+    ]);
   });
 });

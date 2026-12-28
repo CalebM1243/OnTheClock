@@ -18,6 +18,7 @@ export const SAMPLE_PAGES: ReadonlySet<string> = new Set([
   "odds",
   "story",
   "history",
+  "players",
 ]);
 
 const LEAGUE_ID = "100000000000000002";
