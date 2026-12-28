@@ -117,9 +117,33 @@ describe("what the others will probably keep", () => {
     expect(asked[1]).toContain("maxKeepers=2");
   });
 
-  it("says an ESPN league is not covered, and nothing with no league", () => {
-    show([], { setup: { ...DEFAULT_SETUP, source: { kind: "espn", id: "1" } } });
-    expect(screen.getByText("Sleeper leagues only for now.")).toBeTruthy();
+  it("asks about an ESPN league with no username, and says whose draft set the costs", async () => {
+    const asked = show([{ ...OUT, unmatched: 2 }], {
+      setup: { ...DEFAULT_SETUP, source: { kind: "espn", id: "1234" } },
+    });
+    tap();
+    await screen.findByText("Named on ESPN · round 9");
+    expect(asked).toEqual([
+      "https://otc.example/api/v1/keepers/espn/1234/everyone?roundsEarlier=0",
+    ]);
+    expect(screen.getByText(/from the 2026 draft/)).toBeTruthy();
+    expect(screen.getByText(/2 players we couldn't match are left out/)).toBeTruthy();
+  });
+
+  it("shows nothing with no league", () => {
+    const { container } = render(
+      <Others
+        serverUrl="https://otc.example"
+        storage={store()}
+        fetch={vi.fn()}
+        token=""
+        setup={DEFAULT_SETUP}
+        maxKeepers={3}
+        earlier={0}
+        onKeyProblem={vi.fn()}
+      />,
+    );
+    expect(container.textContent).toBe("");
   });
 
   it("words each rule", () => {
