@@ -9,7 +9,9 @@ export function CopyText(props: {
   readonly name: string;
 }): JSX.Element {
   const { text } = props;
-  const [done, setDone] = useState<"copied" | "shown" | null>(null);
+  const [kept, setKept] = useState<{ text: string; how: "copied" | "shown" } | null>(null);
+  // A page that changes its words (another view, newer scores) has not copied the new ones.
+  const done = kept?.text === text ? kept.how : null;
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (done === "shown") box.current?.select();
@@ -17,12 +19,12 @@ export function CopyText(props: {
   const copy = (): void => {
     const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
     if (clipboard === undefined) {
-      setDone("shown");
+      setKept({ text, how: "shown" });
       return;
     }
     clipboard.writeText(text).then(
-      () => setDone("copied"),
-      () => setDone("shown"),
+      () => setKept({ text, how: "copied" }),
+      () => setKept({ text, how: "shown" }),
     );
   };
   return (
