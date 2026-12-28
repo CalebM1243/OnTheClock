@@ -9,6 +9,7 @@ export const INJURIES_CSS = `
 .oti h3 { font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .oti-who { display: flex; align-items: center; gap: var(--ot-space-3); }
 .oti-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.oti-meta { display: flex; align-items: center; gap: var(--ot-space-2); }
 .oti-when, .oti-across { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .oti-when, .oti-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oti-men, .oti-days { list-style: none; margin: 0; padding: 0; }

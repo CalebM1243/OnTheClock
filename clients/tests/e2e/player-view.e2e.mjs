@@ -142,7 +142,7 @@ async function tour(browser, base, device, settings, scheme) {
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `player-${device}-${scheme}.png`) });
         // The game log opens in place, newest week first, and is no wider than the sheet.
-        await sheet.locator(".otv-log summary").click();
+        await sheet.locator(".otv-log:not(.otv-path) summary").click();
         const firstLogged = await sheet.locator(".otv-log li").first().innerText();
         if (!firstLogged.startsWith("Week 15")) problems.push(`the log starts at: ${firstLogged}`);
         await sheet.locator(".otv-log li").nth(3).scrollIntoViewIfNeeded();

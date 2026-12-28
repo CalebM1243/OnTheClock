@@ -58,6 +58,7 @@ describe("SiteNav", () => {
           "trending",
           "corrections",
           "career",
+          "next-season",
           "playoff-pool",
           "nfl-playoffs",
           "standings",

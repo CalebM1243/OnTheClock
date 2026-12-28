@@ -1,14 +1,16 @@
-/** "What if" and its two questions: another team's schedule, or no trades. With nothing to
- * replay for the schedules, the page is the trades' one alone. */
+/** "What if" and its questions: another team's schedule, best lineups, or no trades. With
+ * nothing to replay for the first two, the page is the trades' one alone. */
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
 import type { TransactionCard } from "../core/api.gen";
 import { swapsOf } from "./schedule-swap";
 import { ScheduleSwap } from "./ScheduleSwap";
+import { WhatIfLineups } from "./WhatIfLineups";
 
 const VIEWS = [
   ["schedules", "Schedules"],
+  ["lineups", "Lineups"],
   ["trades", "Trades"],
 ] as const;
 type View = (typeof VIEWS)[number][0];
@@ -22,11 +24,13 @@ export function WhatIfPage(props: {
   const swaps = useMemo(() => swapsOf(card), [card]);
   const [chosen, setView] = useState<View | null>(null);
   if (swaps === null) return trades;
+  // Best ball plays the best lineup already.
+  const views = VIEWS.filter(([value]) => value !== "lineups" || card.regret?.bestBall !== true);
   const view = chosen ?? (card.whatif === null ? "schedules" : "trades");
   return (
     <>
       <div class="ot-seg otw-views" role="group" aria-label="What if">
-        {VIEWS.map(([value, words]) => (
+        {views.map(([value, words]) => (
           <button
             key={value}
             type="button"
@@ -37,9 +41,9 @@ export function WhatIfPage(props: {
           </button>
         ))}
       </div>
-      {view === "trades" ? (
-        trades
-      ) : (
+      {view === "trades" && trades}
+      {view === "lineups" && <WhatIfLineups card={card} />}
+      {view === "schedules" && (
         <ScheduleSwap swaps={swaps} names={card.teamNames} mine={card.mine} />
       )}
     </>

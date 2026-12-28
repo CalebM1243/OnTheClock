@@ -1,11 +1,13 @@
+import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { CLUB_LOGO_CSS } from "../teams/logo.styles";
 
-export const ALLOWED_CSS = `${CLUB_LOGO_CSS}
+export const ALLOWED_CSS = `${CLUB_LOGO_CSS}${CLUB_LINK_CSS}
 .otl-allowed .ot-seg { display: flex; align-self: stretch; }
 .otl-allowed .ot-seg button { flex: 1 1 0; min-width: 0; padding: 0 var(--ot-space-2); }
 .otl-allowed ol { list-style: none; margin: 0; padding: 0; }
 .otl-allowed li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--ot-space-2); padding: var(--ot-space-1) 0; border-bottom: 1px solid var(--ot-line); }
 .otl-allowed li small { color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otl-allowed .ot-club { color: inherit; text-decoration: none; }
 .otl-allowed-club { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: var(--ot-control); margin-block: calc(-1 * var(--ot-space-1)); color: inherit; font-weight: 700; text-decoration: none; }
 .otl-allowed-club > span:last-child { text-decoration: underline; }
 .otl-allowed .ont-logo { width: 24px; height: 24px; }

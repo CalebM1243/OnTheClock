@@ -842,6 +842,7 @@ function story(week) {
             }),
         table,
         recap: {
+            record: null,
             ai: "none",
             headline,
             lead: `${nameOf(top[0])} had the week's best score, ${score(week, top[0])}.`,

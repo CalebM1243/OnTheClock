@@ -1,6 +1,8 @@
 /** The Draft page before a draft: the countdown card and what is under it. The card's fill
  * and shadow are the shared ones (site/base.ts); this places what is in it. */
-export const LOBBY_CSS = `
+import { CALENDAR_CSS } from "../site/calendar.styles";
+
+export const LOBBY_CSS = `${CALENDAR_CSS}
 .ots-frame > .otd-setup.otd-lobby { gap: var(--ot-space-3); }
 /* How tall the card will be isn't known while its shape waits, so what is under it waits too,
    for four seconds at most (also with less motion: this is a delay, not a movement). */

@@ -11,6 +11,7 @@ import { ordinal } from "../core/ordinal";
 import { TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { ClubLogo } from "../teams/ClubLogo";
+import { ClubLink } from "../site/ClubLink";
 import { CLUBS } from "../teams/clubs";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { loadAllowed, type LoadedAllowed } from "./allowed-load";
@@ -69,10 +70,12 @@ function useWide(): boolean {
 
 function Club(props: { readonly code: string }): JSX.Element {
   return (
-    <a class="otl-allowed-club" href={`/app/teams/#team/${props.code}`}>
-      <ClubLogo code={props.code} />
-      <span>{clubName(props.code)}</span>
-    </a>
+    <ClubLink code={props.code}>
+      <span class="otl-allowed-club">
+        <ClubLogo code={props.code} />
+        <span>{clubName(props.code)}</span>
+      </span>
+    </ClubLink>
   );
 }
 
