@@ -18,6 +18,8 @@ export function Toolbar(props: {
   readonly onPosition: (position: PositionFilter) => void;
   readonly query: string;
   readonly onQuery: (query: string) => void;
+  /** Stands after the last position, and scrolls with them. */
+  readonly after?: JSX.Element;
 }): JSX.Element {
   const bar = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
@@ -43,6 +45,7 @@ export function Toolbar(props: {
             {p === "all" ? "All" : p}
           </button>
         ))}
+        {props.after}
       </div>
       <div class="otb-search" data-query={props.query === "" ? undefined : "true"}>
         <label>

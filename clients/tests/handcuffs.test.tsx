@@ -18,6 +18,9 @@ import {
 } from "../src/handcuffs/HandcuffsPage";
 import { loadList, looksLikeList } from "../src/handcuffs/load";
 
+/** Nobody signed in, no league chosen. */
+const STORE = { getItem: () => null, setItem: () => undefined };
+
 afterEach(cleanup);
 
 const LIST: Handcuffs = {
@@ -31,6 +34,8 @@ const LIST: Handcuffs = {
       backup: "Bo Baker",
       starterId: null,
       backupId: null,
+      starterSleeperId: null,
+      backupSleeperId: null,
     },
   ],
 };
@@ -59,6 +64,7 @@ describe("the list", () => {
     let asked = 0;
     const { container } = render(
       <HandcuffsApp
+        storage={STORE}
         drawn={LIST}
         serverUrl=""
         fetch={() => {
@@ -73,14 +79,18 @@ describe("the list", () => {
   });
 
   it("reads it when the page came without one", async () => {
-    const { container } = render(<HandcuffsApp serverUrl="" fetch={answering(LIST)} />);
+    const { container } = render(
+      <HandcuffsApp storage={STORE} serverUrl="" fetch={answering(LIST)} />,
+    );
     await waitFor(() => expect(container.querySelectorAll(".oth-row")).toHaveLength(1));
   });
 
   it("keeps the search box's room while it reads, and lets it go when no list comes", async () => {
     let fail: (reason: Error) => void = () => undefined;
     const pending = new Promise<Response>((_, reject) => (fail = reject));
-    const { container } = render(<HandcuffsApp serverUrl="" fetch={() => pending} />);
+    const { container } = render(
+      <HandcuffsApp storage={STORE} serverUrl="" fetch={() => pending} />,
+    );
     expect(container.querySelector(".oth-find")).not.toBeNull();
     fail(new Error("offline"));
     await waitFor(() => expect(container.querySelector(".oth-find")).toBeNull());
@@ -106,6 +116,8 @@ const TEAMS: Handcuffs["teams"] = [
     backup: "Cy Cole",
     starterId: null,
     backupId: null,
+    starterSleeperId: null,
+    backupSleeperId: null,
   },
   {
     team: "JAX",
@@ -115,6 +127,8 @@ const TEAMS: Handcuffs["teams"] = [
     backup: "Dee Dunn",
     starterId: null,
     backupId: null,
+    starterSleeperId: null,
+    backupSleeperId: null,
   },
 ];
 const found = (query: string): string[] => teamsFound(TEAMS, query).map((t) => t.team);

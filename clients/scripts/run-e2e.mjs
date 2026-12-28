@@ -77,6 +77,9 @@ const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    // These two stop themselves at 5 and 4 minutes.
+    "every-screen.e2e.mjs": 5.5 * 60 * 1000,
+    "player-view.e2e.mjs": 4.5 * 60 * 1000,
 };
 const AT_ONCE = 4;
 /** Files measured to need fewer neighbours, each with why. They run after the others. */

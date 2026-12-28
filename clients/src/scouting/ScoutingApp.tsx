@@ -150,6 +150,21 @@ function Scout(
   if (scouted?.kind === "ok" && scouted.report.leaguemates.every((m) => m.seasons === 0)) {
     return <NoPast {...props} report={scouted.report} />;
   }
+  if (scouted?.kind === "problem" && scouted.notYet) {
+    return (
+      <Empty
+        heading="No scouting report yet"
+        headingId="osc-empty-title"
+        action={{
+          label: "Practice against this league",
+          href: practiceHref(props.platform, props.leagueId),
+        }}
+        link={{ label: "Look again", onClick: () => setAttempt((n) => n + 1) }}
+      >
+        {scouted.message}
+      </Empty>
+    );
+  }
   return (
     <Body
       scouted={scouted}
