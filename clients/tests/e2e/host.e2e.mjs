@@ -62,6 +62,9 @@ const TEAMS = [
     "Kickin' Chickens",
 ];
 
+const PICTURE =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="24" r="14" fill="#789"/><rect x="10" y="42" width="44" height="22" rx="10" fill="#789"/></svg>';
+
 const { server } = standInServer([], { staticDir: join(root, "dist/dashboard"), askSleeper: true });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const url = `http://127.0.0.1:${server.address().port}/host/index.html`;
@@ -80,6 +83,10 @@ async function open(width, height, scheme, more = {}) {
     });
     await context.route("https://api.sleeper.app/v1/players/nfl", (route) =>
         route.fulfill({ json: SLEEPER, headers: { "access-control-allow-origin": "*" } }),
+    );
+    // Stand-in pictures, so nothing here asks the real picture servers.
+    await context.route(/(sleepercdn|espncdn)\.com/, (route) =>
+        route.fulfill({ contentType: "image/svg+xml", body: PICTURE }),
     );
     const errors = [];
     context.on("weberror", (error) => errors.push(error.error().message));
@@ -146,6 +153,96 @@ try {
         await audit(page, `${at} changing a pick`, touch, width);
         check(errors.length === 0, `${at}: no errors`, errors);
         await context.close();
+    }
+
+    // A new pick on the TV: his picture, or his letters where it can't load.
+    for (const loads of [true, false]) {
+        const at = loads ? "a picture" : "no connection to the pictures";
+        const t = await open(1280, 720, "dark", { bypassCSP: true });
+        if (!loads) await t.context.route(/(sleepercdn|espncdn)\.com/, (route) => route.abort());
+        await t.page.goto(url, { waitUntil: "networkidle" });
+        await start(t.page);
+        const tv = await t.context.newPage();
+        await tv.setViewportSize({ width: 1280, height: 720 });
+        await tv.goto(`${url}?tv`, { waitUntil: "networkidle" });
+        await take(t.page, NAMES[0]);
+        const card = tv.locator(".oth-card");
+        await card.locator(loads ? "img.op-head" : "[data-letters]").waitFor({ timeout: 4000 });
+        check(true, `the pick card with ${at}`);
+        await shot(tv, `tv-card-${loads ? "picture" : "letters"}`);
+        await t.context.close();
+    }
+
+    // Teams on the host's screen, on a phone and a laptop.
+    for (const width of [390, 1366]) {
+        const at = `${width}px teams`;
+        const t = await open(width, 844, "dark", { bypassCSP: true });
+        await t.page.goto(url, { waitUntil: "networkidle" });
+        await start(t.page);
+        for (const name of NAMES.slice(0, 27)) await take(t.page, name);
+        await t.page.getByRole("button", { name: "Teams", exact: true }).click();
+        await audit(t.page, at, t.touch, width);
+        await shot(t.page, `teams-${width}`, { fullPage: true });
+        await t.context.close();
+    }
+
+    // Every pick in: the TV shows the teams, all on one screen.
+    for (const count of [8, 12, 14]) {
+        const done = await open(1920, 1080, "dark", { bypassCSP: true });
+        await done.context.addInitScript(
+            ([names, players]) => {
+                const lineup = { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 6 };
+                const picks = {};
+                players.slice(0, names.length * 15).forEach(([name, position, team], at) => {
+                    picks[at + 1] = {
+                        player: { id: String(at + 1), name, position, team },
+                        kept: false,
+                    };
+                });
+                const setup = { teams: names, rounds: 15, snake: true, lineup, seconds: 0 };
+                globalThis.localStorage.setItem(
+                    "ontheclock.host.v1",
+                    JSON.stringify({ setup, picks, owners: {}, skipped: [], log: [] }),
+                );
+            },
+            [
+                [...TEAMS, "Extra Point", "Red Flag"].slice(0, count),
+                Array.from({ length: 210 }, (_, at) => [
+                    `${NAMES[at % NAMES.length]} ${at}`,
+                    SPOTS[(at * 7) % SPOTS.length],
+                    CLUBS[at % CLUBS.length],
+                ]),
+            ],
+        );
+        await done.page.goto(`${url}?tv`, { waitUntil: "networkidle" });
+        for (const [w, h] of [
+            [1920, 1080],
+            [1280, 720],
+        ]) {
+            await done.page.setViewportSize({ width: w, height: h });
+            const cut = await done.page.evaluate(() => {
+                const { document, window } = globalThis;
+                const grid = document.querySelector(".oth-teams");
+                const teams = [...grid.querySelectorAll(".oth-team")];
+                const out = teams.filter((team) => {
+                    const box = team.getBoundingClientRect();
+                    return box.bottom > window.innerHeight || box.right > window.innerWidth;
+                });
+                return {
+                    teams: teams.length,
+                    out: out.length,
+                    spill: grid.scrollHeight - grid.clientHeight,
+                };
+            });
+            check(
+                cut.teams === count && cut.out === 0 && cut.spill <= 0,
+                `TV ${w}px, ${count} teams done: every team on the screen`,
+                cut,
+            );
+            await audit(done.page, `TV ${w}px, ${count} teams done`, false, w);
+            await shot(done.page, `tv-done-${count}-${w}`);
+        }
+        await done.context.close();
     }
 
     // Straight from the draw: the names are there in the drawn order.
