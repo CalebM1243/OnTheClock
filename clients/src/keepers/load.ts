@@ -500,6 +500,22 @@ export async function loadEveryone(
   return call(fetchFn, baseUrl, token, path, undefined, looksLikeEveryone);
 }
 
+/** The same for an ESPN league (GET /api/v1/keepers/espn/{id}/everyone). */
+export function loadEspnEveryone(
+  fetchFn: KeepersFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  roundsEarlier: number,
+  maxKeepers: number | null,
+): Promise<Loaded<EveryoneOut>> {
+  const query = new URLSearchParams({ roundsEarlier: String(roundsEarlier) });
+  if (maxKeepers !== null) query.set("maxKeepers", String(maxKeepers));
+  const id = encodeURIComponent(leagueId);
+  const path = `/api/v1/keepers/espn/${id}/everyone?${query}`;
+  return call(fetchFn, baseUrl, token, path, undefined, looksLikeEveryone);
+}
+
 function looksLikeEveryone(body: unknown): body is EveryoneOut {
   if (typeof body !== "object" || body === null) return false;
   const value = body as Record<string, unknown>;

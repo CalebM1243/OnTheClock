@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Literal
@@ -44,6 +43,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
+from ontheclock.waivers.kept_weeks import KeptWeeks
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.streamers import Row, streamers, weeks_shown
 from ontheclock.waivers.swap import Context
@@ -59,6 +59,7 @@ _LOG = logging.getLogger(__name__)
 
 KEEP_SECONDS = 30 * 60.0
 """How long a week's projections are used before they are read again."""
+WEEKS_KEPT = 24
 Spot = Literal["DEF", "K"]
 AskedSpot = Annotated[Spot, Query(description="DEF or K")]
 
@@ -100,23 +101,20 @@ class StreamersAnswer(DomainModel):
 async def _rows_of(request: Request, season: int, week: int) -> Sequence[SleeperStatRow] | None:
     """Sleeper's defense and kicker projections for one week, kept a while; ``None`` when
     they can't be read and none are kept."""
-    kept: dict[tuple[int, int], tuple[float, list[SleeperStatRow]]] | None
-    kept = getattr(request.app.state, "streamer_rows", None)
+    kept: KeptWeeks | None = getattr(request.app.state, "streamer_rows", None)
     if kept is None:
-        kept = request.app.state.streamer_rows = {}
-    held = kept.get((season, week))
-    if held is not None and time.monotonic() - held[0] < KEEP_SECONDS:
-        return held[1]
+        kept = request.app.state.streamer_rows = KeptWeeks(WEEKS_KEPT)
+    client = request.app.state.sleeper_client
     try:
-        client = request.app.state.sleeper_client
-        rows: list[SleeperStatRow] = await client.get_week_projections(
-            str(season), week, ("DEF", "K")
+        return await kept.get(
+            season,
+            week,
+            KEEP_SECONDS,
+            lambda: client.get_week_projections(str(season), week, ("DEF", "K")),
         )
     except AdapterError as error:
         _LOG.warning("streamers: projections not read: %s", type(error).__name__)
-        return None if held is None else held[1]
-    kept[(season, week)] = (time.monotonic(), rows)
-    return rows
+        return kept.held(season, week)
 
 
 Holder = Literal["free", "yours", "taken"]

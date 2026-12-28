@@ -1,5 +1,5 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
-import { LATELY_KEY } from "../src/site/lately-opened";
+import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -215,8 +215,8 @@ describe("every ontheclock.* browser key", () => {
     const cleared = new Set([
       ...SAVED_LEAGUE_KEYS,
       FRONT_PEEK_KEY,
-      LATELY_KEY,
       DRAFT_ORDER_KEY,
+      LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
       ...HARMLESS,

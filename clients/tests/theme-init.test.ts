@@ -70,10 +70,9 @@ describe("theme-init.js", () => {
     expect(themeInitScript()).toBe(script);
   });
 
-  it("does not take a visitor for a known one because of what they opened", () => {
-    expect(attributes({ "ontheclock.lately.v1": '{"pages":["/app/"]}' }).has("data-known")).toBe(
-      false,
-    );
+  it("does not take a visitor for a known one because of the pages they opened", () => {
+    const held = { "ontheclock.lately.pages.v1": '["/app/"]' };
+    expect(attributes(held).has("data-known")).toBe(false);
   });
 
   it("does not take a visitor who only looked at their league for a known one", () => {

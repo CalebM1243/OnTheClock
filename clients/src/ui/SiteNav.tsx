@@ -12,7 +12,7 @@ import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
-import { openedPage } from "../site/lately-opened";
+import { openedPage } from "../site/lately-pages";
 import { HelpButton } from "../site/help-button";
 import { addressOf } from "../site/page-address";
 import { FOOTER, MENU } from "../site/page-menu-rows";
