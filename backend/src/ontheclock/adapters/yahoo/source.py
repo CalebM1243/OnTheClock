@@ -156,7 +156,7 @@ class YahooFeed(LiveFeed):
         """Sleeper's player list has arrived after the feed started: the board and
         Yahoo's ranking are matched again."""
         self.source.rematch(index)
-        self.room_list = room_places(self.listed, self.players)
+        self.room_list = room_places(self.listed, self.players, index)
 
 
 class YahooFeeds(FeedRegistry[YahooFeed]):
@@ -200,7 +200,7 @@ class YahooFeeds(FeedRegistry[YahooFeed]):
             unmapped_scoring=unmapped,
             created_at=self._monotonic(),
             league_key=(league_id, season),
-            room_list=room_places(players, resolver),
+            room_list=room_places(players, resolver, index),
             listed=tuple(players) if index is None else (),
         )
         self._add(feed)

@@ -6,7 +6,12 @@ import type { LineupOut } from "../core/api.gen";
 
 export interface Both {
   readonly shown: boolean;
-  readonly open: () => void;
+  /** The team whose game was asked for; `null`: my own. */
+  readonly team: string | null;
+  /** Opens my game, or `team`'s. */
+  readonly open: (team?: string) => void;
+  /** Steps to another game on the open page: Back still leaves the page. */
+  readonly pick: (team: string | null) => void;
   readonly close: () => void;
   /** Nothing to show any more: this entry becomes the tab, so Back does not return here. */
   readonly gone: () => void;

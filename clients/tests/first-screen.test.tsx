@@ -10,6 +10,7 @@ import {
   files,
   nextPages,
   pageParts,
+  partsNotBuilt,
   withEarlyStart,
   withFilesForKnown,
   withParts,
@@ -25,6 +26,7 @@ import {
   withoutUnusedVars,
   type Drawn,
 } from "../scripts/first-screen-plugin.mjs";
+import { TITLE_LETTERS } from "../scripts/fonts-plugin.mjs";
 import { BOOT_APP, BOOT_CSS } from "../scripts/boot-guard-plugin.mjs";
 import { MORE_ID } from "../src/league/MoreList";
 import { MAIN_TAB_LABELS } from "../src/league/tab-labels";
@@ -32,8 +34,23 @@ import { MAIN_TABS } from "../src/league/tabs";
 import { Skeleton } from "../src/site/Skeleton";
 
 /** Pages without a shape of their own: the script-free ones, the ones the build draws whole
- * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header. */
-const WITHOUT = ["guide", "privacy", "terms", "strategies", "handcuffs", "guillotine", "try"];
+ * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header,
+ * Sunday on the TV, and defenses and kickers ahead. */
+const WITHOUT = [
+  "guide",
+  "privacy",
+  "terms",
+  "strategies",
+  "handcuffs",
+  "guillotine",
+  "team-names",
+  "try",
+  "hindsight",
+  "sunday",
+  "host",
+  "streamers",
+  "grade",
+];
 
 describe("the first screens", () => {
   let drawn: Record<string, Drawn> = {};
@@ -95,6 +112,21 @@ describe("the first screens", () => {
     expect(count(/<otc-boot/g)).toBe(1);
     expect(count(/<div/g)).toBe(count(/<\/div>/g));
     expect(withFirstScreen("<p>other</p>", { html: "x", css: "" })).toBe("<p>other</p>");
+  });
+});
+
+describe("the title's small cut of the headline font", () => {
+  it("has every letter of the drawn titles in the small cut they wait for", async () => {
+    const titles = Object.values(await drawFirstScreens()).flatMap(({ html }) =>
+      [...html.matchAll(/<h1[^>]*>(.*?)<\/h1>/g)].map((found) => found[1] ?? ""),
+    );
+    expect(titles.length).toBeGreaterThan(10);
+    titles.push("Handcuff");
+    const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
+    expect(missing).toEqual([]);
+    expect(
+      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v3.woff2")).size,
+    ).toBeLessThan(4000);
   });
 });
 
@@ -213,6 +245,12 @@ describe("the parts a page may open on", () => {
       "assets/pics-1.js",
     ]);
     expect(pageParts(bundle, "/board/index.html")).toEqual({});
+  });
+
+  it("stop the build when a renamed file left one with no script", () => {
+    expect(partsNotBuilt(bundle, "/league/index.html")).toContain("Odds");
+    expect(partsNotBuilt(bundle, "/league/index.html")).not.toContain("Lineup");
+    expect(partsNotBuilt(bundle, "/board/index.html")).toEqual([]);
   });
 
   it("stand on the early script's tag", () => {

@@ -1,0 +1,8 @@
+{
+  "name": "Score corrections",
+  "href": "/app/corrections/",
+  "answers": "What the NFL changed after a week was over, and whether yours did.",
+  "read": "Each player shows his points before and after. A league line says if your matchup moved.",
+  "source": "A copy of the week's stats, compared with Sleeper's later numbers.",
+  "limits": "Only changes made after our copy are seen."
+}

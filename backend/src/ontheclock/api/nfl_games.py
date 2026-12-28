@@ -50,7 +50,7 @@ class NflGameOut(DomainModel):
 
 class NflGamesOut(DomainModel):
     week: int | None
-    """``None``: the regular season is over (or hasn't a week to show)."""
+    """``None``: no regular-season week to show: it is over, or not yet near."""
     games: list[NflGameOut]
     scores: bool
     """``False``: the scores couldn't be read; the games are the schedule's."""
@@ -91,13 +91,18 @@ async def nfl_games(
     asked = week or current
     if asked is None:
         return NflGamesOut(week=None, games=[], scores=False, as_of=None)
+    return await week_games(request, season, asked)
+
+
+async def week_games(request: Request, season: int, week: int) -> NflGamesOut:
+    """Every game of ``week``, with scores where they can be read; a 503 without either."""
     read = None
     if feature_on(request, GAME_CLOCK):
-        read = await game_clock_of(request.app).games(season, asked)
+        read = await game_clock_of(request.app).games(season, week)
     if read is None:
-        games = await _scheduled(request, season, asked)
+        games = await _scheduled(request, season, week)
         if not games:
             raise HTTPException(503, "Couldn't read this week's games. Try again.")
-        return NflGamesOut(week=asked, games=games, scores=False, as_of=None)
+        return NflGamesOut(week=week, games=games, scores=False, as_of=None)
     at, found = read
-    return NflGamesOut(week=asked, games=[_out(g) for g in found], scores=True, as_of=at)
+    return NflGamesOut(week=week, games=[_out(g) for g in found], scores=True, as_of=at)

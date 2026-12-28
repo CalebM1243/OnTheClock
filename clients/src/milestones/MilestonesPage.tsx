@@ -159,7 +159,7 @@ export function MilestonesPage(props: {
   return (
     <PlayerOpener platform="sleeper">
       <div class="ots-frame">
-        <PageHeader page={null} heading={HEADING} line={LINE} />
+        <PageHeader page={null} heading={HEADING} line={LINE} help="milestones" />
         <div class="ots-page">
           <p class="oms-wink">{WINK}</p>
           {found !== null ? (
