@@ -100,8 +100,11 @@ async def _answer(lines: GameLines, season: int, stats: SeasonStats) -> AllowedO
     games, missing = await _finished(lines, season, stats)
     week = min(stats.weeks + 1, MAX_WEEK)
     opponents: dict[str, str] = {}
-    for away, home, _ in await lines.pairs(season, week):
-        opponents[away], opponents[home] = home, away
+    coming = await lines.pairs(season, week)
+    # Once the week's last game is over there is nothing left to play.
+    if any(kickoff + GAME_LENGTH > lines.now() for _, _, kickoff in coming):
+        for away, home, _ in coming:
+            opponents[away], opponents[home] = home, away
     early = len(games) < MIN_WEEKS
     table = {} if early else await asyncio.to_thread(allowed, stats, games)
     return AllowedOut(

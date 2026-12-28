@@ -10,7 +10,7 @@ export const POSITION_NAMES: Readonly<Record<string, string>> = {
   TE: "Tight ends",
   K: "Kickers",
 };
-export const COUNTED = "This week's expected points already count the opponent.";
+export const COUNTED = "Expected points already count the opponent.";
 export const TOO_EARLY = "It's too early to say. This page starts after two finished weeks.";
 export const UNREAD = "This season's games couldn't be read.";
 

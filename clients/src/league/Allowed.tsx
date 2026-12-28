@@ -47,6 +47,8 @@ function useStarters(props: TabProps, leagueId: string): readonly LineupPlayerOu
 function Row(props: {
   readonly row: DefenseOut;
   readonly opponent: string | undefined;
+  /** What a club with no opponent says: nothing once no games are left. */
+  readonly idle: string;
   readonly facing: readonly LineupPlayerOut[];
 }): JSX.Element {
   const { row, opponent } = props;
@@ -56,7 +58,8 @@ function Row(props: {
         <a href={`/app/teams/#team/${row.team}`}>{clubName(row.team)}</a>
         <br />
         <small>
-          {figures(row)} · {opponent === undefined ? "Bye this week" : `Plays ${opponent}`}
+          {figures(row)}
+          {opponent === undefined ? props.idle : ` · Plays ${opponent}`}
         </small>
       </span>
       <span class="otl-allowed-place">{placeWords(row.place)}</span>
@@ -116,6 +119,7 @@ export function AllowedView(props: {
             key={row.team}
             row={row}
             opponent={found.opponents[row.team]}
+            idle={Object.keys(found.opponents).length > 0 ? " · Bye" : ""}
             facing={props.starters.filter(
               (p) => p.position === shown.position && p.team === found.opponents[row.team],
             )}

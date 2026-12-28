@@ -65,7 +65,7 @@ describe("the League page", () => {
     // Al Arm (BUF) plays KC this week: he is on KC's row.
     expect(items[0]?.textContent).toContain("Your starters here: Al Arm");
     expect(items[0]?.textContent).toContain("22.4 a game · last four 23.4 · Plays BUF");
-    expect(items[2]?.textContent).toContain("Bye this week");
+    expect(items[2]?.textContent).toContain("· Bye");
   });
 
   it("switches position", () => {
