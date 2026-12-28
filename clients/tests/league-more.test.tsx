@@ -46,6 +46,7 @@ describe("the League page's buttons and the More list", () => {
     expect(TABS.map((t) => t.id).sort()).toEqual(
       [
         "built",
+        "defenses",
         "draft",
         "dynasty-roster",
         "lineup",

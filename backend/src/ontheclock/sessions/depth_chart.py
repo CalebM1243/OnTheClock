@@ -6,6 +6,7 @@ again at once."""
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 MAX_DEPTH = 9
 """Places worth telling; a higher number is not a place anyone means."""
@@ -32,4 +33,47 @@ def depth_chart(payload: object) -> dict[str, Depth]:
         if isinstance(order, bool) or not isinstance(order, int) or not 1 <= order <= MAX_DEPTH:
             continue
         found[key[:32]] = (spot.strip().upper(), order)
+    return found
+
+
+MAX_WORD = 24
+"""The longest injury word or body part kept."""
+
+_LISTS = {
+    "injured reserve": "IR",
+    "physically unable to perform": "PUP",
+    "non football injury": "NFI",
+}
+"""Sleeper's ``status`` of a man on a list, when it gives no injury word of its own."""
+
+
+@dataclass(frozen=True, slots=True)
+class Condition:
+    """Why he may not play, by Sleeper's list, or that he is only on the practice squad."""
+
+    injury: str | None = None
+    body_part: str | None = None
+    practice_squad: bool = False
+
+
+def _word(value: object) -> str | None:
+    return value.strip()[:MAX_WORD] or None if isinstance(value, str) else None
+
+
+def condition_chart(payload: object) -> dict[str, Condition]:
+    """From Sleeper's ``/players/nfl`` body: player id -> his injury word and body part,
+    and whether he is on a practice squad; only the players it says either about."""
+    found: dict[str, Condition] = {}
+    if not isinstance(payload, Mapping):
+        return found
+    for key, entry in payload.items():
+        if not isinstance(key, str) or not isinstance(entry, Mapping):
+            continue
+        status = str(entry.get("status") or "").strip().lower()
+        injury = _word(entry.get("injury_status")) or _LISTS.get(status)
+        practice = status == "practice squad"
+        if injury is None and not practice:
+            continue
+        part = None if injury is None else _word(entry.get("injury_body_part"))
+        found[key[:32]] = Condition(injury, part, practice)
     return found

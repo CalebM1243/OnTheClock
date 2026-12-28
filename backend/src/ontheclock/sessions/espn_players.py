@@ -28,7 +28,7 @@ from typing import Any
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.live_feed import FeedRegistry
-from ontheclock.sessions.depth_chart import Depth, depth_chart
+from ontheclock.sessions.depth_chart import Condition, Depth, condition_chart, depth_chart
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
@@ -78,6 +78,9 @@ class SleeperPlayerList:
         self._failed_at: float | None = None
         self._reading: asyncio.Task[SleeperIndex] | None = None
         self._depth: dict[str, Depth] = {}
+        self._conditions: dict[str, Condition] = {}
+        self.seen_at: datetime | None = None
+        """When the list was last read from Sleeper since the last start."""
         self.reads = 0
         """How many times the list was asked for (for tests and logs)."""
 
@@ -120,6 +123,10 @@ class SleeperPlayerList:
         """Each player's place on his club's depth chart as last read; empty until a read
         since the last start has come."""
         return self._depth
+
+    def conditions(self) -> Mapping[str, Condition]:
+        """Who is hurt or on a practice squad, as :meth:`depth` was last read."""
+        return self._conditions
 
     @property
     def can_arrive(self) -> bool:
@@ -167,6 +174,8 @@ class SleeperPlayerList:
             raise
         self._index, self._read_at, self._failed_at = index, self._monotonic(), None
         self._depth = depth_chart(payload)
+        self._conditions = condition_chart(payload)
+        self.seen_at = datetime.now(UTC)
         self._saved_copy = False
         if len(index):
             self._saving = asyncio.create_task(
