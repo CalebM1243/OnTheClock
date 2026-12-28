@@ -441,6 +441,9 @@ function List(props: Asking): JSX.Element {
       </h2>
       <Filters choices={choices} onChange={change} />
       <Results state={state} choices={choices} onSort={(sort) => change({ ...choices, sort })} />
+      <p class="otl-note">
+        <a href="/app/steady/">Who is steady and who goes up and down</a>
+      </p>
     </section>
   );
 }

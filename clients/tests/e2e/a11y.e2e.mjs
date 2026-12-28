@@ -505,6 +505,49 @@ const sheetShown = {
         await page.locator(".cs-windows tbody tr").first().hover();
     },
 };
+/** The Steady page with a made-up league's list, a team line and one player's games open. */
+const steadyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/**/steady?**", (route) =>
+            route.fulfill({
+                contentType: "application/json",
+                body: JSON.stringify({
+                    scored: true,
+                    weeks: 9,
+                    fewest: 6,
+                    position: "RB",
+                    marks: [10, 15, 20],
+                    starters: 24,
+                    team: "steadier",
+                    players: ["Ada Example-Longname", "Bo Sample"].map((name, i) => ({
+                        playerId: `p${i}`,
+                        name,
+                        team: "KC",
+                        mine: i === 0,
+                        games: 6,
+                        missed: 1,
+                        median: 12.4,
+                        low: 8,
+                        high: 17,
+                        best: 24.5,
+                        worst: -1,
+                        reached: [4, 2, 1],
+                        starterWeeks: 3,
+                        played: [1, 2, 3, 4, 5, 6].map((week) => ({
+                            week,
+                            points: week * 4 - 5,
+                            fewSnaps: week === 1,
+                        })),
+                    })),
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.getByText("His games").first().click();
+        await page.getByRole("table").waitFor();
+    },
+};
+
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -1558,6 +1601,14 @@ async function main(colorScheme) {
                 tradesShown.prepare,
                 tradesShown.act,
             );
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/steady/`;
+            const { prepare, act } = steadyShown;
+            screen(`dashboard /steady/ ${name}`, url, device, null, prepare, act);
         }
         // The dynasty trade page with its chart and a checked trade.
         for (const [name, device] of [
