@@ -76,6 +76,16 @@ export interface AllOut {
   readonly leftOut: readonly LeftOutOut[];
 }
 
+export interface AllowedOut {
+  readonly early: boolean;
+  readonly missing: readonly number[];
+  readonly opponents: Readonly<Partial<Record<string, string>>>;
+  readonly positions: readonly PositionOut[];
+  readonly unread: boolean;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 /**
  * The league's games this week: their scores once the first NFL game has kicked off,
  * and their forecasts alone before it.
@@ -394,6 +404,14 @@ export interface ConfidenceOut {
   readonly favoured: string;
   readonly gap: number;
   readonly rate: number;
+}
+
+export interface DefenseOut {
+  readonly games: number;
+  readonly perGame: number;
+  readonly place: number;
+  readonly recent: number;
+  readonly team: string;
 }
 
 export interface DeleteRequest {
@@ -1899,6 +1917,11 @@ export interface PlayoffOdds {
  */
 export const Position_VALUES = ["QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB"] as const;
 export type Position = (typeof Position_VALUES)[number];
+
+export interface PositionOut {
+  readonly defenses: readonly DefenseOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K";
+}
 
 export interface PositionStrengthOut {
   readonly place: number;

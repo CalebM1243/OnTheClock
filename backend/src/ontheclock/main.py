@@ -108,6 +108,7 @@ from ontheclock.api import (
     yahoo,
     yahoo_season,
 )
+from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
@@ -579,6 +580,7 @@ def create_app(
         followed.router,
         player.router,
         nfl_team_api.router,
+        allowed_api.router,
         player_list.router,
         transactions.router,
         league_rules.router,

@@ -407,6 +407,59 @@
     "title": "AllOut",
     "type": "object"
    },
+   "AllowedOut": {
+    "additionalProperties": false,
+    "properties": {
+     "early": {
+      "title": "Early",
+      "type": "boolean"
+     },
+     "missing": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Missing",
+      "type": "array"
+     },
+     "opponents": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Opponents",
+      "type": "object"
+     },
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/PositionOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "unread": {
+      "title": "Unread",
+      "type": "boolean"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "unread",
+     "early",
+     "weeks",
+     "missing",
+     "week",
+     "opponents",
+     "positions"
+    ],
+    "title": "AllowedOut",
+    "type": "object"
+   },
    "AroundOut": {
     "additionalProperties": false,
     "description": "The league's games this week: their scores once the first NFL game has kicked off,\nand their forecasts alone before it.",
@@ -2240,6 +2293,40 @@
      "rate"
     ],
     "title": "ConfidenceOut",
+    "type": "object"
+   },
+   "DefenseOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "perGame": {
+      "title": "Pergame",
+      "type": "number"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "recent": {
+      "title": "Recent",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "games",
+     "perGame",
+     "place",
+     "recent"
+    ],
+    "title": "DefenseOut",
     "type": "object"
    },
    "DeleteRequest": {
@@ -10729,6 +10816,35 @@
     ],
     "title": "Position",
     "type": "string"
+   },
+   "PositionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "defenses": {
+      "items": {
+       "$ref": "#/components/schemas/DefenseOut"
+      },
+      "title": "Defenses",
+      "type": "array"
+     },
+     "position": {
+      "enum": [
+       "QB",
+       "RB",
+       "WR",
+       "TE",
+       "K"
+      ],
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "defenses"
+    ],
+    "title": "PositionOut",
+    "type": "object"
    },
    "PositionStrengthOut": {
     "additionalProperties": false,
@@ -20289,6 +20405,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/allowed": {
+   "get": {
+    "operationId": "espn_allowed_api_v1_espn_leagues__league_id__allowed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllowedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Allowed",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/draft-report": {
    "get": {
     "operationId": "espn_draft_report_api_v1_espn_leagues__league_id__draft_report_get",
@@ -23877,6 +24036,49 @@
     "summary": "Sleeper Sheet",
     "tags": [
      "sheet"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/allowed": {
+   "get": {
+    "operationId": "sleeper_allowed_api_v1_sleeper_leagues__league_id__allowed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AllowedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Allowed",
+    "tags": [
+     "waivers"
     ]
    }
   },
