@@ -379,6 +379,13 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ComingGameOut {
+  readonly home: boolean;
+  readonly kickoff: string;
+  readonly opponent: string;
+  readonly week: number;
+}
+
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
@@ -867,6 +874,11 @@ export interface GameTextOut {
   readonly players: readonly StoryMentionOut[];
   readonly situation: string;
   readonly text: string;
+}
+
+export interface GroupOut {
+  readonly players: readonly SpotOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K";
 }
 
 /**
@@ -1555,6 +1567,15 @@ export interface NflGamesOut {
   readonly games: readonly NflGameOut[];
   readonly scores: boolean;
   readonly week: number | null;
+}
+
+export interface NflTeamOut {
+  readonly bye: number | null;
+  readonly defenseId: string | null;
+  readonly games: readonly ComingGameOut[];
+  readonly positions: readonly GroupOut[];
+  readonly readAt: string | null;
+  readonly team: string;
 }
 
 export interface NoteIn {
@@ -2596,6 +2617,17 @@ export interface SpeedRow {
   readonly slowest: number;
   readonly slowestOwnOdds: number;
   readonly turns: number;
+}
+
+export interface SpotOut {
+  readonly bodyPart: string | null;
+  readonly espnId: number | null;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly nextUp: boolean;
+  readonly place: number;
+  readonly playerId: string;
+  readonly yahooId: number | null;
 }
 
 /**
