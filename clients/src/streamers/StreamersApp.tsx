@@ -16,6 +16,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFirst } from "./grid";
 import { type Loaded, loadStreamers, streamersPath } from "./load";
 import { ClubLogo } from "../teams/ClubLogo";
+import { WHY_STREAMERS } from "../site/why-differ";
 
 export interface StreamersAppProps {
   readonly serverUrl: string;
@@ -139,7 +140,7 @@ function About({ answer, spot }: { readonly answer: StreamersAnswer; readonly sp
     <>
       <p class="ost-note">
         {spot === "DEF" ? "This week comes from the betting line, as on Waivers. " : ""}
-        Later weeks are Sleeper's projections and are rough.
+        Later weeks are Sleeper's projections and are rough. {WHY_STREAMERS}
       </p>
       <p class="ost-note">
         {answer.scoring === "league"
