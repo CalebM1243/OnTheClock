@@ -35,6 +35,7 @@ export const SHARE_CARDS = [
   "title-chance",
   "champion",
   "season",
+  "picks",
 ] as const;
 export const SHARE_HOWS = ["share", "copy", "save"] as const;
 

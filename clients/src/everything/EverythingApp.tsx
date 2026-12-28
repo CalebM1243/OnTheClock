@@ -108,7 +108,12 @@ export function EverythingApp(props: {
   const shared = { now, onOpen: (href: string) => noteOpened(props.storage, href) };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Everything" line="Every page, by what you want to know." />
+      <PageHeader
+        page={null}
+        help="everything"
+        heading="Everything"
+        line="Every page, by what you want to know."
+      />
       <div class="ots-page">
         <label class="ota-search">
           <span class="ota-sr">Find a page</span>

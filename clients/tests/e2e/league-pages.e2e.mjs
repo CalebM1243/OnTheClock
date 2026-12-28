@@ -742,7 +742,12 @@ function screens() {
                 await openTab(page, "Week recap");
                 await page.getByRole("heading", { name: "Awards" }).waitFor();
                 const asked = [];
-                page.on("request", (r) => r.url().includes("/api/v1/") && asked.push(r.url()));
+                // Not the recap's own late read of score corrections, which may land here.
+                page.on("request", (r) => {
+                    const url = r.url();
+                    if (url.includes("/api/v1/") && !url.includes("/api/v1/corrections/"))
+                        asked.push(url);
+                });
                 const shut = page.locator('.otw-open[aria-expanded="false"]');
                 while ((await shut.count()) > 0) await shut.first().click();
                 const games = await page.locator(".otw-open").count();
