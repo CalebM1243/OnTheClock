@@ -1,6 +1,8 @@
 /** The Steady page's styles, over the dashboard's frame and cards. */
 export const STEADY_CSS = `
 .ostd-positions { margin-bottom: var(--ot-space-3); }
+.ostd-key a { display: inline-flex; align-items: center; min-height: 44px; }
+.ostd-check input { width: 24px; height: 44px; margin: 0; accent-color: var(--ot-accent-mark); }
 .ostd-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-6); margin: var(--ot-space-2) 0; }
 .ostd-choices select, .ostd-check { min-height: 44px; font: inherit; }
 .ostd-check { display: inline-flex; align-items: center; gap: var(--ot-space-2); }

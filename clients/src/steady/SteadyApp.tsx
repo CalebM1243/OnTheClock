@@ -76,8 +76,7 @@ function Body(props: {
     <>
       {!loaded.league && (
         <p class="ostd-key">
-          To see your own players, open your league on the <a href="/app/league/">League page</a>{" "}
-          first.
+          <a href="/app/league/">Open your league to see your own players</a>
         </p>
       )}
       <SteadyList list={loaded.list} />
