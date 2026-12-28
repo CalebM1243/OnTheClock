@@ -311,6 +311,9 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
               </AuctionContext.Provider>
             </DraftSpotContext.Provider>
           </StarContext.Provider>
+          <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
+            Draw the draft order
+          </a>
           <SiteFooter />
         </PlayerOpener>
       </PickSource.Provider>

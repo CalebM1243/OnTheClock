@@ -72,7 +72,6 @@ export const SITE_PAGES: readonly SiteSection[] = [
       { page: "keepers", href: "/app/keepers/", label: "Keepers" },
       { page: "scouting", href: "/app/scouting/", label: "Scouting" },
       { page: "cheatsheet", href: "/app/cheatsheet/", label: "Sheet" },
-      { page: "draft-order", href: "/app/draft-order/", label: "Order" },
     ],
   },
   {
@@ -114,6 +113,7 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+  { page: "draft-order", href: "/app/draft-order/", label: "Draft order" },
   SITE_ACCOUNT,
 ];
 
