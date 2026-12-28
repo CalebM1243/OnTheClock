@@ -1,16 +1,10 @@
 {
-  "account+later": 150,
-  "board+later": 2830,
-  "board": 660,
+  "cheatsheet+later": 2820,
   "dynasty": 660,
-  "handcuffs+later": 2830,
   "handcuffs": 660,
-  "keepers": 660,
-  "new": 150,
-  "practice+later": 2840,
-  "practice": 660,
-  "roles+later": 2830,
-  "roles": 660,
-  "scoring+later": 2830,
-  "scouting": 660
+  "league": 950,
+  "rankings+later": 2820,
+  "schedule+later": 2820,
+  "schedule": 660,
+  "sunday+later": 2560
 }
