@@ -142,7 +142,7 @@ describe("the sample league", () => {
     localStorage.clear();
   });
 
-  it("gives every player one set of numbers, on his page and everywhere else", async () => {
+  it("gives every player one set of numbers, on his page and everywhere else", () => {
     const shown = new Map<string, number>();
     for (const seat of lineup.setSeats) shown.set(seat.player.playerId, seat.player.projected);
     for (const seat of matchup.seats)
@@ -187,7 +187,7 @@ describe("the sample league", () => {
     expect([view?.byeWeek, view?.matchup]).toEqual([10, null]);
   });
 
-  it("lists every player, a page at a time", async () => {
+  it("lists every player, a page at a time", () => {
     const first = playerList(new URLSearchParams("over=season&sort=points&page=1"));
     expect(first.total).toBe(people.length);
     expect(first.more).toBe(true);
