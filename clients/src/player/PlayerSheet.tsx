@@ -169,7 +169,6 @@ function ClubLink(props: { readonly team: string; readonly onClose: () => void }
     <a class="otv-club" href={`/app/teams/#team/${team}`} onClick={tap}>
       {team}
       <span class="ot-sr"> depth chart</span>
-      <Icon name="chevron-right" />
     </a>
   );
 }
