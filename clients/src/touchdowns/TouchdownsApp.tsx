@@ -12,7 +12,8 @@ import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
-import { askLuck, GROUPS, type Group, type TouchdownLuckOut, type Weeks } from "./load";
+import { askLuck, type Group, type TouchdownLuckOut, type Weeks } from "./load";
+import { TouchdownsIntro } from "./Intro";
 import { useRosters, type Rosters } from "./mine";
 import { Table } from "./Table";
 
@@ -73,14 +74,7 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader page={null} back heading="Touchdown luck" line="Scored against chances." />
-      <section class="ots-card">
-        <p>
-          Expected is what an average player scores from the same spots on the field. A gap often
-          evens out. It doesn&apos;t say when, and our projections don&apos;t use it. Good players
-          can beat the average for years.
-        </p>
-        <Choices group={group} weeks={weeks} onGroup={setGroup} onWeeks={setWeeks} />
-      </section>
+      <TouchdownsIntro group={group} weeks={weeks} onGroup={setGroup} onWeeks={setWeeks} />
       {result === null && <Loading shape="rows">Reading the season…</Loading>}
       {result?.kind === "problem" && (
         <Problem what="the touchdown numbers" message={result.message} onRetry={retry} />
@@ -95,41 +89,6 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
         <a href="https://creativecommons.org/licenses/by-sa/4.0/">The licence</a>
       </p>
       <SiteFooter from="touchdowns" />
-    </div>
-  );
-}
-
-function Choices(props: {
-  readonly group: Group;
-  readonly weeks: Weeks;
-  readonly onGroup: (group: Group) => void;
-  readonly onWeeks: (weeks: Weeks) => void;
-}): JSX.Element {
-  return (
-    <div class="ot-td-choices">
-      <label>
-        Who
-        <select
-          value={props.group}
-          onChange={(e) => props.onGroup((e.target as HTMLSelectElement).value as Group)}
-        >
-          {GROUPS.map(([value, words]) => (
-            <option key={value} value={value}>
-              {words}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Weeks
-        <select
-          value={props.weeks}
-          onChange={(e) => props.onWeeks((e.target as HTMLSelectElement).value as Weeks)}
-        >
-          <option value="season">The season</option>
-          <option value="4">The last four</option>
-        </select>
-      </label>
     </div>
   );
 }
