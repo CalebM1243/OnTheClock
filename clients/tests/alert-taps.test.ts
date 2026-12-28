@@ -45,6 +45,7 @@ function worker(
   over: {
     installed?: boolean;
     storageHangs?: boolean;
+    off?: boolean;
     badge?: "none" | "throws";
     shown?: string[];
   } = {},
@@ -76,7 +77,10 @@ function worker(
         : Promise.resolve({
             match: (url: string) =>
               Promise.resolve(
-                over.installed === true && url === `${SCOPE}installed` ? {} : undefined,
+                (over.installed === true && url === `${SCOPE}installed`) ||
+                  (over.off === true && url === `${SCOPE}no-badge`)
+                  ? {}
+                  : undefined,
               ),
           }),
   };
@@ -188,6 +192,30 @@ describe("the number on the icon", () => {
     expect(w.clearAppBadge).toHaveBeenCalled();
   });
 
+  it.each(["recap-2026-9", "draft-hour-5", "deadline-7", "news", "test"])(
+    "sets none for an alert that names no job (%s)",
+    async (tag) => {
+      const w = worker([]);
+      await w.push(tag);
+      expect(w.setAppBadge).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["kickoff-1", "saturday-1", "evening-1-2", "midweek-1-2", "waivers-1-2"])(
+    "sets at least 1 for an alert with a job (%s)",
+    async (tag) => {
+      const w = worker([]);
+      await w.push(tag);
+      expect(w.setAppBadge).toHaveBeenCalledWith(1);
+    },
+  );
+
+  it("sets none once switched off on the account page", async () => {
+    const w = worker([], { off: true });
+    await w.push("kickoff-1");
+    expect(w.setAppBadge).not.toHaveBeenCalled();
+  });
+
   it("leaves the test alert out", async () => {
     const w = worker([], { shown: ["test"] });
     await w.push("test");
@@ -209,11 +237,12 @@ describe("the number on the icon", () => {
 });
 
 describe("the page's side (app-mode.js)", () => {
-  function page(over: { standalone: boolean; path?: string }) {
+  function page(over: { standalone: boolean; path?: string; kept?: string }) {
     const listeners = new Map<string, (event: any) => void>();
     const register = vi.fn(() => Promise.resolve());
     const written: string[] = [];
     const clearAppBadge = vi.fn(() => Promise.resolve());
+    const setAppBadge = vi.fn((_count: number) => Promise.resolve());
     const workers = {
       register,
       startMessages: vi.fn(),
@@ -240,9 +269,13 @@ describe("the page's side (app-mode.js)", () => {
       "Response",
       read("app-mode.js"),
     )(
-      { matchMedia: () => ({ matches: over.standalone }), caches },
+      {
+        matchMedia: () => ({ matches: over.standalone }),
+        caches,
+        localStorage: { getItem: () => over.kept ?? null },
+      },
       doc,
-      { serviceWorker: workers, clearAppBadge },
+      { serviceWorker: workers, setAppBadge, clearAppBadge },
       { href: `${SCOPE}${over.path ?? "league/"}` },
       caches,
       Response,
@@ -255,7 +288,7 @@ describe("the page's side (app-mode.js)", () => {
       });
       return answers;
     };
-    return { asked, register, written, clearAppBadge, listeners, workers };
+    return { asked, register, written, setAppBadge, clearAppBadge, listeners, workers };
   }
 
   it("answers the worker's question, and starts listening", () => {
@@ -283,6 +316,18 @@ describe("the page's side (app-mode.js)", () => {
     expect(app.clearAppBadge).toHaveBeenCalledTimes(1);
     app.listeners.get("visibilitychange")?.({});
     expect(app.clearAppBadge).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the jobs the pages left, less those whose time has passed", () => {
+    const at = Date.now() - 1000;
+    const dues = [null, Date.now() + 60_000, Date.now() - 500, at - 5];
+    const kept = JSON.stringify({ leagues: { "sleeper:1": { dues, at } } });
+    const app = page({ standalone: true, kept });
+    expect(app.setAppBadge).toHaveBeenCalledWith(3);
+    expect(app.clearAppBadge).not.toHaveBeenCalled();
+    const off = JSON.stringify({ off: true, leagues: { "sleeper:1": { dues, at } } });
+    expect(page({ standalone: true, kept: off }).setAppBadge).not.toHaveBeenCalled();
+    expect(page({ standalone: true, kept: "not json" }).clearAppBadge).toHaveBeenCalled();
   });
 
   it("has the worker clear old alerts when the app comes to the front", () => {
@@ -321,7 +366,9 @@ describe("old alerts", () => {
       addEventListener: (type: string, f: (event: any) => void) => void handlers.set(type, f),
     };
     // eslint-disable-next-line @typescript-eslint/no-implied-eval
-    new Function("self", read("sw.js"))(self);
+    new Function("self", "caches", read("sw.js"))(self, {
+      open: () => Promise.reject(new Error("no storage here")),
+    });
     const fire = (type: string, event: object): Promise<unknown> => {
       let work: Promise<unknown> = Promise.resolve();
       handlers.get(type)?.({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
@@ -344,11 +391,11 @@ describe("old alerts", () => {
 
   it("are cleared at the next push, once their time has passed", async () => {
     const w = screen();
-    await w.push({ tag: "old", until: soon() });
-    await w.push({ tag: "recap" });
+    await w.push({ tag: "kickoff-old", until: soon() });
+    await w.push({ tag: "waivers-1" });
     w.shown()[0]!.data.until = gone();
-    await w.push({ tag: "new", until: soon() });
-    expect(w.tags()).toEqual(["recap", "new"]);
+    await w.push({ tag: "kickoff-new", until: soon() });
+    expect(w.tags()).toEqual(["waivers-1", "kickoff-new"]);
     expect(w.setAppBadge).toHaveBeenLastCalledWith(2);
   });
 
