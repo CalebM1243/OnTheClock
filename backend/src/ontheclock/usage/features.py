@@ -145,6 +145,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_all("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
     **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
     **_all("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
+    **_each(Feature.WEEK_RECAP, f"POST /sleeper{_LEAGUE}/recaps", f"POST /espn{_LEAGUE}/recaps"),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
     **_each(
         Feature.PREP_BOARD,
@@ -198,6 +199,12 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "the try without an account: counted on its own (usage.note_try, #1188)",
         "GET /try",
         "GET /try/{pack}/{path}",
+    ),
+    **_not(
+        "a shared recap: the person's own links, and reading one without an account (#2151)",
+        "GET /recaps",
+        "DELETE /recaps/{recap_id}",
+        "GET /recaps/{recap_id}",
     ),
     **_not(
         _UPLOAD,

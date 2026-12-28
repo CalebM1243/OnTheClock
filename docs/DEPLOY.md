@@ -634,6 +634,10 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   (you: the shared token, or an account signed in with an admin email), `chosen` (you and the
   accounts you tick) and `all`. A feature not named keeps its default. A wrong name or level,
   or a level wider than the feature's `widest`, stops the server from starting and says why.
+* **Shared week recaps** (`recap_link`, default `off`): a recap as a link anyone can read,
+  so it puts team names on the open web. `recap_link=owner` to try it yourself signed in,
+  `recap_link=all` to open it to people without an account, `recap_link=off` to close every
+  link at once.
 * **The try-draft** (`try_draft`, default `off`) needs both `ONTHECLOCK_TRY_DRAFT_PACK=true`
   (makes the saved answers in quiet time; `/healthz` shows `tryDraftPack`) and the switch:
   `try_draft=owner` to see it yourself signed in, `try_draft=all` to open it to people without

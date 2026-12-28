@@ -92,6 +92,7 @@ from ontheclock.api import (
     rivalries,
     scouting,
     share,
+    shared_recap,
     sheet,
     sleeper,
     story,
@@ -201,6 +202,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList, YahooRoomList
 from ontheclock.signin import SignIn
+from ontheclock.story.shared import SHARED_FILE, SharedStore
 from ontheclock.story.writer import writer_from_settings
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
@@ -587,6 +589,8 @@ def create_app(
         powerrank.router,
         strengths.router,
         story.router,
+        shared_recap.router,
+        shared_recap.open_router,
         draft_report.router,
         yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
         trades.router,
@@ -669,6 +673,16 @@ def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> Fo
     ) or FollowStore(None, key=key)
 
 
+def _open_shared_recaps(app: FastAPI, beside: Path | None) -> SharedStore:
+    """The recaps people made links to: a file beside the accounts file (else memory only)."""
+    if beside is None:
+        return SharedStore(None)
+    path = beside.with_name(SHARED_FILE)
+    return opened_or_replaced(
+        lambda: SharedStore(path), path, "shared recaps", app.state.data_health
+    ) or SharedStore(None)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -703,11 +717,14 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         None if beside is None else beside.with_name(VALUES_FILE)
     )
     followed_store = app.state.followed = _open_followed(app, beside, key)
+    shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
     try:
         yield
     finally:
         app.state.followed = None
         followed_store.close()
+        app.state.shared_recaps = None
+        shared_recaps.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1487,6 +1504,29 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_shared_recaps(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The week recaps a person made links to (story/shared.py)."""
+
+    def recaps_count(account_id: int) -> int:
+        store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+        return 0 if store is None else store.count(caller_key(account_id))
+
+    def recaps_forget(account_id: int) -> int:
+        store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+        gone = 0 if store is None else store.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "shared-recaps",
+        "Week recaps you made a link to",
+        count=recaps_count,
+        forget=recaps_forget,
+    )
+
+
 def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     """The players a person follows in their leagues (followed.py)."""
 
@@ -1560,6 +1600,7 @@ def _add_account_data(app: FastAPI) -> None:
     holders = AccountDataHolders()
     settings: Settings = app.state.settings
     _register_story(app, holders)
+    _register_shared_recaps(app, holders)
     app.state.espn_waivers = EspnWaiverStore(
         max_upload_bytes=settings.espn_uploads_total_mb * 1_000_000
     )

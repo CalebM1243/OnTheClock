@@ -11451,6 +11451,34 @@
     "title": "ReadPlayer",
     "type": "object"
    },
+   "RecapAsk": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueName": {
+      "anyOf": [
+       {
+        "maxLength": 60,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "week": {
+      "maximum": 22.0,
+      "minimum": 1.0,
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week"
+    ],
+    "title": "RecapAsk",
+    "type": "object"
+   },
    "RecapOut": {
     "additionalProperties": false,
     "description": "The built-in recap (no model, no cost): sentences filled from the week's facts.",
@@ -13537,6 +13565,45 @@
     "title": "SessionOut",
     "type": "object"
    },
+   "SharedGame": {
+    "additionalProperties": false,
+    "properties": {
+     "first": {
+      "title": "First",
+      "type": "string"
+     },
+     "firstPoints": {
+      "title": "Firstpoints",
+      "type": "number"
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "second": {
+      "title": "Second",
+      "type": "string"
+     },
+     "secondPoints": {
+      "title": "Secondpoints",
+      "type": "number"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "headline",
+     "text",
+     "first",
+     "second",
+     "firstPoints",
+     "secondPoints"
+    ],
+    "title": "SharedGame",
+    "type": "object"
+   },
    "SharedIn": {
     "additionalProperties": false,
     "properties": {
@@ -13559,6 +13626,222 @@
      "how"
     ],
     "title": "SharedIn",
+    "type": "object"
+   },
+   "SharedLink": {
+    "additionalProperties": false,
+    "properties": {
+     "expires": {
+      "format": "date-time",
+      "title": "Expires",
+      "type": "string"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "made": {
+      "format": "date-time",
+      "title": "Made",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "season",
+     "week",
+     "leagueName",
+     "made",
+     "expires"
+    ],
+    "title": "SharedLink",
+    "type": "object"
+   },
+   "SharedLinks": {
+    "additionalProperties": false,
+    "properties": {
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/SharedLink"
+      },
+      "title": "Links",
+      "type": "array"
+     }
+    },
+    "required": [
+     "links"
+    ],
+    "title": "SharedLinks",
+    "type": "object"
+   },
+   "SharedRecap": {
+    "additionalProperties": false,
+    "description": "All a link shows. Team and player names only: no id of any kind.",
+    "properties": {
+     "awards": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Awards",
+      "type": "array"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/SharedGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "headline": {
+      "title": "Headline",
+      "type": "string"
+     },
+     "lead": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lead"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "playoff": {
+      "title": "Playoff",
+      "type": "boolean"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "table": {
+      "items": {
+       "$ref": "#/components/schemas/SharedTeam"
+      },
+      "title": "Table",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "playoff",
+     "leagueName",
+     "headline",
+     "lead",
+     "games",
+     "awards",
+     "table"
+    ],
+    "title": "SharedRecap",
+    "type": "object"
+   },
+   "SharedRecord": {
+    "additionalProperties": false,
+    "properties": {
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "wins",
+     "losses",
+     "ties"
+    ],
+    "title": "SharedRecord",
+    "type": "object"
+   },
+   "SharedTeam": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "previousRank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Previousrank"
+     },
+     "rank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rank"
+     },
+     "record": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SharedRecord"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "name",
+     "rank",
+     "previousRank",
+     "record"
+    ],
+    "title": "SharedTeam",
     "type": "object"
    },
    "Sheet": {
@@ -20905,6 +21188,59 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/recaps": {
+   "post": {
+    "operationId": "share_espn_recap_api_v1_espn_leagues__league_id__recaps_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecapAsk"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedLink"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Share Espn Recap",
+    "tags": [
+     "shared recaps"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/rivalries": {
    "get": {
     "operationId": "espn_rivalries_kept_api_v1_espn_leagues__league_id__rivalries_get",
@@ -22706,6 +23042,104 @@
     "summary": "Mine",
     "tags": [
      "problems"
+    ]
+   }
+  },
+  "/api/v1/recaps": {
+   "get": {
+    "description": "The person's own links. Works while the switch is off, so they can take one back.",
+    "operationId": "my_recaps_api_v1_recaps_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedLinks"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Recaps",
+    "tags": [
+     "shared recaps"
+    ]
+   }
+  },
+  "/api/v1/recaps/{recap_id}": {
+   "delete": {
+    "operationId": "take_back_api_v1_recaps__recap_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "recap_id",
+      "required": true,
+      "schema": {
+       "title": "Recap Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Take Back",
+    "tags": [
+     "shared recaps"
+    ]
+   },
+   "get": {
+    "description": "For everyone with the address. A wrong, ended or taken-back one answers alike.",
+    "operationId": "read_recap_api_v1_recaps__recap_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "recap_id",
+      "required": true,
+      "schema": {
+       "title": "Recap Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedRecap"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Recap",
+    "tags": [
+     "shared recaps"
     ]
    }
   },
@@ -24836,6 +25270,59 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/recaps": {
+   "post": {
+    "operationId": "share_sleeper_recap_api_v1_sleeper_leagues__league_id__recaps_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecapAsk"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SharedLink"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Share Sleeper Recap",
+    "tags": [
+     "shared recaps"
     ]
    }
   },

@@ -2043,6 +2043,11 @@ export interface ReadPlayer {
   readonly team: string | null;
 }
 
+export interface RecapAsk {
+  readonly leagueName: string | null;
+  readonly week: number;
+}
+
 /**
  * The built-in recap (no model, no cost): sentences filled from the week's facts.
  */
@@ -2462,9 +2467,59 @@ export interface SessionOut {
   readonly kind: string;
 }
 
+export interface SharedGame {
+  readonly first: string;
+  readonly firstPoints: number;
+  readonly headline: string;
+  readonly second: string;
+  readonly secondPoints: number;
+  readonly text: string;
+}
+
 export interface SharedIn {
   readonly card: string;
   readonly how: "share" | "copy" | "save";
+}
+
+export interface SharedLink {
+  readonly expires: string;
+  readonly id: string;
+  readonly leagueName: string | null;
+  readonly made: string;
+  readonly season: number;
+  readonly week: number;
+}
+
+export interface SharedLinks {
+  readonly links: readonly SharedLink[];
+}
+
+/**
+ * All a link shows. Team and player names only: no id of any kind.
+ */
+export interface SharedRecap {
+  readonly awards: readonly string[];
+  readonly games: readonly SharedGame[];
+  readonly headline: string;
+  readonly lead: string | null;
+  readonly leagueName: string | null;
+  readonly playoff: boolean;
+  readonly season: number;
+  readonly table: readonly SharedTeam[];
+  readonly week: number;
+}
+
+export interface SharedRecord {
+  readonly losses: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
+export interface SharedTeam {
+  readonly name: string;
+  readonly previousRank: number | null;
+  readonly rank: number | null;
+  readonly record: SharedRecord | null;
 }
 
 export interface Sheet {
