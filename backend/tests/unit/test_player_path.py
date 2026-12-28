@@ -114,9 +114,8 @@ def test_the_sleeper_route_gives_one_players_way(league: FakeSleeperAPI) -> None
             ("joined", 1, 2, None),
             ("traded", 1, 1, 2),
         ]
-        assert [
-            (s["team"], s["first"], s["last"], s["started"], s["points"]) for s in body["stays"]
-        ]
+        stays = [(s["team"], s["first"], s["last"], s["started"]) for s in body["stays"]]
+        assert stays == [(2, 1, 1, 1), (1, 2, 3, 2)]
         assert body["mine"] == 1
         nobody = api.get(f"{base}/nobody/path").json()
         assert (nobody["steps"], nobody["stays"]) == ([], [])
