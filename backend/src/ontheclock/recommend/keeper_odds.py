@@ -35,7 +35,6 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import minimize
 from scipy.special import ndtr
-from scipy.stats import spearmanr
 
 from ontheclock.domain.enums import DraftType, LeagueKind
 from ontheclock.domain.models import RosterRequirements
@@ -381,6 +380,8 @@ def _corr(x: Array, y: Array) -> float:
 def _rank_corr(x: Array, y: Array) -> float:
     if x.std() == 0 or y.std() == 0:
         return float("nan")
+    from scipy.stats import spearmanr  # 23 MB of memory: only for this
+
     return float(spearmanr(x, y)[0])
 
 
