@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from ontheclock.api.draft_class import shown
+from ontheclock import nfl_team
+from ontheclock.api.draft_class import shown, teammates
 from ontheclock.draft_class import (
     ClassKeeper,
     DraftClasses,
@@ -99,3 +100,31 @@ def test_the_files_are_read_in_spring_or_when_nothing_is_held(tmp_path: Path) ->
     assert not again.refresh()  # a thin file changes nothing
     assert again.classes is not None
     assert len(again.classes.players) == 1000
+
+
+def _charts(club: str) -> tuple[nfl_team.Group, ...]:
+    assert club == "KC"
+    names = ("Old Hand", "New Man Jr.", "Second", "Third", "Fourth")
+    spots = tuple(
+        nfl_team.Spot(str(n), name, n, None, None, False, None, None)
+        for n, name in enumerate(names, start=1)
+    )
+    return (nfl_team.Group("QB", ()), nfl_team.Group("WR", spots))
+
+
+def _drafted(name: str, year: int, club: str | None = "KAN") -> Prospect:
+    return Prospect(year, name, "WR", "State", 73, 200, round=1, pick=9, club=club)
+
+
+def test_the_newest_class_names_who_else_is_at_the_position_on_his_club() -> None:
+    classes = DraftClasses((_drafted("New Man", 2026), _drafted("Old Man", 2025)))
+    (new,) = shown(classes, 2026, _charts).players
+    assert new.teammates == ("Old Hand", "Second", "Third")
+    (old,) = shown(classes, 2025, _charts).players
+    assert old.teammates == ()  # today's chart says nothing about an earlier class
+    assert shown(classes, 2026).players[0].teammates == ()
+
+
+def test_no_teammates_without_a_pick_or_a_club_we_know() -> None:
+    for player in (_wr("Undrafted", 2026, 4.4), _drafted("Gone", 2026, "OAKLAND")):
+        assert teammates(player, _charts) == ()

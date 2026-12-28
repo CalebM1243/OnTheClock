@@ -590,6 +590,7 @@ export interface ClassPlayer {
   readonly pick: number | null;
   readonly position: string;
   readonly round: number | null;
+  readonly teammates: readonly string[];
   readonly tests: readonly ClassTest[];
   readonly weight: number | null;
 }

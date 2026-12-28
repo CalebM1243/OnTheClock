@@ -21,6 +21,7 @@ const player = (name: string, more: Partial<ClassPlayer> = {}): ClassPlayer => (
   club: "LVR",
   tests: [],
   alike: [],
+  teammates: [],
   ...more,
 });
 
@@ -34,7 +35,13 @@ const CLASS: DraftClass = {
   year: 2026,
   years: [2026, 2025],
   players: [
-    player("Slow Joe", { pick: 40, round: 2, club: "KAN", tests: [ran(4.9, 10)] }),
+    player("Slow Joe", {
+      pick: 40,
+      round: 2,
+      club: "KAN",
+      tests: [ran(4.9, 10)],
+      teammates: ["Old Hand", "Second"],
+    }),
     player("Quick Sam", {
       tests: [ran(4.5)],
       alike: [
@@ -104,6 +111,12 @@ describe("the page", () => {
     expect(screen.getByText(/not a forecast/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole("group", { name: "Position" })).getByText("TE"));
     expect(screen.getByText("No tight ends are in this class yet.")).toBeTruthy();
+  });
+
+  it("names who else plays the position on the drafting club, when the server says", async () => {
+    show(answering(CLASS));
+    await screen.findByText("Also at QB on the Chiefs now: Old Hand, Second");
+    expect(screen.getAllByText(/^Also at /)).toHaveLength(1);
   });
 
   it("asks for another year when one is chosen", async () => {

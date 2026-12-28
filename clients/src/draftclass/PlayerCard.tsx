@@ -3,7 +3,16 @@
 import type { JSX } from "preact";
 
 import type { ClassPlayer } from "../core/api.gen";
-import { becameWords, beaten, initials, pickedWords, sizeWords, testWords, TESTS } from "./words";
+import {
+  becameWords,
+  beaten,
+  initials,
+  pickedWords,
+  sizeWords,
+  teammateWords,
+  testWords,
+  TESTS,
+} from "./words";
 
 function Tests({ player }: { readonly player: ClassPlayer }): JSX.Element {
   if (player.tests.length === 0) return <p class="odc-none">No combine tests: didn&apos;t run.</p>;
@@ -40,6 +49,7 @@ export function PlayerCard({ player }: { readonly player: ClassPlayer }): JSX.El
           <h3>{player.name}</h3>
           <p>{[player.college, sizeWords(player)].filter(Boolean).join(" · ")}</p>
           <p class="odc-picked">{pickedWords(player)}</p>
+          {(player.teammates ?? []).length > 0 && <p>{teammateWords(player)}</p>}
         </div>
       </div>
       <Tests player={player} />
