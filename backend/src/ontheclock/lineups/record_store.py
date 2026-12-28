@@ -14,7 +14,7 @@ import sqlite3
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from ontheclock.damaged import verify
@@ -26,6 +26,9 @@ from ontheclock.sqlite_erase import erase_deleted, erase_earlier
 RECORD_FILE = "advice_record.sqlite3"
 MAX_WEEKS_PER_ACCOUNT = 600
 """Far above anyone's leagues; a bound on what one account can make us keep."""
+MAX_BYTES_PER_ACCOUNT = 3 * 1024 * 1024
+MAX_BYTES = 200 * 1024 * 1024
+"""All accounts' rows together."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS weeks (
@@ -33,11 +36,12 @@ CREATE TABLE IF NOT EXISTS weeks (
     league TEXT NOT NULL,
     season INTEGER NOT NULL,
     week INTEGER NOT NULL,
+    size INTEGER NOT NULL,
     data TEXT NOT NULL,
     PRIMARY KEY (account, league, season, week)
 );
 """
-_ONE = "SELECT data FROM weeks WHERE account = ? AND league = ? AND season = ? AND week = ?"
+_ONE = "SELECT data, size FROM weeks WHERE account = ? AND league = ? AND season = ? AND week = ?"
 
 
 class RecordStore:
@@ -78,9 +82,14 @@ class RecordStore:
         season: int,
         week: int,
         change: Callable[[KeptWeek | None], KeptWeek | None],
+        today: date,
     ) -> None:
         """Replace a week's row with what ``change`` makes of it, as one step. ``change``
-        giving ``None`` writes nothing."""
+        giving ``None`` writes nothing. ``today``: the server's date, which alone says
+        which seasons are old: a row's own season may come from an upload."""
+        current = season_of(today)
+        if abs(season - current) > 1:
+            return
         league = self._league(platform, league_id)
         row = (account, league, season, week)
         context = "advice-record:" + ":".join(map(str, row))
@@ -93,12 +102,15 @@ class RecordStore:
             text = json.dumps(asdict(new), default=datetime.isoformat)
             if self._key is not None:
                 text = self._key.seal(text, context)
+            self._db.execute("DELETE FROM weeks WHERE season < ?", (current - 1,))
+            if self._too_big(account, len(text) - (0 if found is None else found[1])):
+                return
             self._db.execute(
-                "INSERT INTO weeks (account, league, season, week, data) VALUES (?,?,?,?,?) "
-                "ON CONFLICT (account, league, season, week) DO UPDATE SET data = excluded.data",
-                (*row, text),
+                "INSERT INTO weeks (account, league, season, week, size, data) "
+                "VALUES (?,?,?,?,?,?) ON CONFLICT (account, league, season, week) "
+                "DO UPDATE SET size = excluded.size, data = excluded.data",
+                (*row, len(text), text),
             )
-            self._db.execute("DELETE FROM weeks WHERE season < ?", (season - 1,))
 
     def keep(
         self,
@@ -121,7 +133,19 @@ class RecordStore:
             week.season,
             week.week,
             lambda kept: seen_week(kept, week, swaps, kickoffs, now),
+            now.date(),
         )
+
+    def _too_big(self, account: str, more: int) -> bool:
+        """Whether ``more`` bytes would pass a limit; writing less is always allowed. The
+        caller holds the lock."""
+        if more <= 0:
+            return False
+        mine = "SELECT COALESCE(SUM(size), 0) FROM weeks WHERE account = ?"
+        if self._db.execute(mine, (account,)).fetchone()[0] + more > MAX_BYTES_PER_ACCOUNT:
+            return True
+        every = "SELECT COALESCE(SUM(size), 0) FROM weeks"
+        return bool(self._db.execute(every).fetchone()[0] + more > MAX_BYTES)
 
     def weeks(
         self, account: str, platform: str, league_id: str, season: int
@@ -162,6 +186,11 @@ class RecordStore:
     def delete_account(self, account: str) -> int:
         with self._lock:
             return self._db.execute("DELETE FROM weeks WHERE account = ?", (account,)).rowcount
+
+
+def season_of(today: date) -> int:
+    """A season runs into the new year."""
+    return today.year if today.month >= 3 else today.year - 1
 
 
 def _time(text: str | None) -> datetime | None:
