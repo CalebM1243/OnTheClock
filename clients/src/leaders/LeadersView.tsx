@@ -28,14 +28,18 @@ function Row(props: {
         <Tap player={player} />
       </span>
       <span class="onl-who">
-        <TapName player={player} />
-        <small>{under(player)}</small>
+        <span class="ot-keep">
+          <TapName player={player} />
+        </span>
+        <span class="onl-under">
+          <small>{under(player)}</small>
+          {who !== "" && (
+            <small class="onl-holder ot-cut" data-status={player.status} title={who}>
+              {who}
+            </small>
+          )}
+        </span>
         {props.line === true && player.line !== null && <small>{player.line}</small>}
-        {who !== "" && (
-          <small class="onl-holder" data-status={player.status}>
-            {who}
-          </small>
-        )}
       </span>
       <b class="onl-end">{points(player.points)}</b>
     </li>
