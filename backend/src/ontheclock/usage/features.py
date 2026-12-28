@@ -198,6 +198,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     **_not(
         "a table to look something up in, with no part of its own in the totals",
         "GET /touchdown-luck",
+        "GET /club-changes",
         "GET /espn/leagues/{league_id}/rostered",
     ),
     **_not(

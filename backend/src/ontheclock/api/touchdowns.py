@@ -71,8 +71,8 @@ class _Held:
     """GSIS id -> Sleeper id."""
 
 
-def _ids(cache: Cache) -> dict[str, str]:
-    """As the stand-in matches players (:mod:`ontheclock.waivers.own_week.files`)."""
+def gsis_ids(cache: Cache) -> dict[str, str]:
+    """GSIS id -> Sleeper id, as the stand-in matches players (:mod:`ontheclock.waivers.own_week.files`)."""
     found: dict[str, str] = {}
     for row in cache.rows("player_ids"):
         gsis, sleeper = row.get("gsis_id") or "", row.get("sleeper_id") or ""
@@ -94,7 +94,7 @@ def _load(root: Path, today: date, held: _Held | None) -> _Held:
         key = (season, entry.sha256, ids.sha256)
         if held is not None and held.key == key:
             return held
-        return _Held(key, read(cache.rows("ep_weekly", season)), _ids(cache))
+        return _Held(key, read(cache.rows("ep_weekly", season)), gsis_ids(cache))
     raise NflverseError("no expected points file is held")
 
 
