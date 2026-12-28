@@ -14,6 +14,8 @@ export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  // A draft hosted here (#2236): the names typed for its teams.
+  "ontheclock.host.v1",
   "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",

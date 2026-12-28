@@ -45,6 +45,8 @@ export const DESCRIPTIONS = {
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
     "/dynasty/index.html":
         "Dynasty fantasy football player values, to check a trade before you offer it.",
+    "/host/index.html":
+        "Host a fantasy football draft at home: type the picks in and show the draft board on your TV.",
     "/extension/index.html":
         "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",

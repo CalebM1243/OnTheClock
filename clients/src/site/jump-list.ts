@@ -91,6 +91,13 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
 
 const OTHER_PLACES: readonly Place[] = [
   {
+    label: "Host a draft",
+    where: "Prep",
+    icon: "users",
+    href: "/app/host/",
+    words: "living room tv board offline type picks party",
+  },
+  {
     label: "What's new",
     where: "Page",
     icon: "clock",
