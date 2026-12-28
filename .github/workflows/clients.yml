@@ -74,7 +74,9 @@ jobs:
       - name: Test
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 5
-        run: npm run test:coverage
+        # A draft goes without coverage, in half the time (vitest.config.ts): marking it ready
+        # runs the tests again with it, and so does the push to main.
+        run: ${{ github.event.pull_request.draft == true && 'npm test' || 'npm run test:coverage' }}
       - name: Build
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
