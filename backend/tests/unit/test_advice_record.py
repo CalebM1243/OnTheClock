@@ -187,12 +187,39 @@ def test_best_ball_and_knocked_out_keep_nothing(records: RecordStore) -> None:
     assert records.count("a") == 0
 
 
+def _keep(records: RecordStore, season: int, at: datetime, league: str = "9") -> None:
+    held = replace(_set("A"), season=season)
+    records.keep("a", "sleeper", league, held, (), {"BUF": at + timedelta(hours=1)}, at)
+
+
 def test_rows_are_kept_until_the_end_of_the_next_season(records: RecordStore) -> None:
-    for season in (2026, 2027, 2028):
-        records.keep("a", "sleeper", "9", replace(_set("A"), season=season), (), KICKOFFS, NOW)
-    assert records.weeks("a", "sleeper", "9", 2026) == {}
-    assert records.weeks("a", "sleeper", "9", 2027)
+    for years, season in enumerate((2027, 2028, 2029)):
+        _keep(records, season, NOW.replace(year=NOW.year + years))
+    assert records.weeks("a", "sleeper", "9", 2027) == {}
     assert records.weeks("a", "sleeper", "9", 2028)
+    assert records.weeks("a", "sleeper", "9", 2029)
+
+
+def test_a_season_far_from_the_servers_is_not_kept_and_drops_nothing(
+    records: RecordStore,
+) -> None:
+    _keep(records, 2027, NOW)
+    _keep(records, 2100, NOW)
+    assert records.count("a") == 1
+    assert records.weeks("a", "sleeper", "9", 2027)
+
+
+@pytest.mark.parametrize("limit", ["MAX_BYTES_PER_ACCOUNT", "MAX_BYTES"])
+def test_what_is_kept_has_a_limit_in_bytes(
+    records: RecordStore, monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    _keep(records, 2027, NOW)
+    size = records._db.execute("SELECT size FROM weeks").fetchone()[0]
+    monkeypatch.setattr(f"ontheclock.lineups.record_store.{limit}", size * 2)
+    for league in ("1", "2", "3"):
+        _keep(records, 2027, NOW, league)
+    assert records.count("a") == 2
+    _keep(records, 2027, NOW)  # an update that doesn't grow still goes in
 
 
 def test_the_alerts_keep_what_they_work_out(store: PushStore, records: RecordStore) -> None:
