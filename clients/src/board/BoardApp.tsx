@@ -246,11 +246,16 @@ function Sources(props: {
   );
 }
 
-function DrawOrderLink(): JSX.Element {
+function BoardLinks(): JSX.Element {
   return (
-    <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
-      Draw the draft order
-    </a>
+    <>
+      <a class="ot-btn" data-wrap="true" href="/app/scoring/">
+        What your scoring changes
+      </a>
+      <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
+        Draw the draft order
+      </a>
+    </>
   );
 }
 
@@ -332,10 +337,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
               </AuctionContext.Provider>
             </DraftSpotContext.Provider>
           </StarContext.Provider>
-          <a class="ot-btn" data-wrap="true" href="/app/scoring/">
-            What your scoring changes
-          </a>
-          <DrawOrderLink />
+          <BoardLinks />
           <SiteFooter />
         </PlayerOpener>
       </Sources>
