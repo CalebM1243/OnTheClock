@@ -1235,14 +1235,17 @@ export interface FreePlayerOut {
   readonly clearsFloor: boolean | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number | null;
+  readonly kickoff: string | null;
   readonly owned?: number;
   readonly player: WaiverPlayer;
   readonly started?: number;
+  readonly state: "ahead" | "started" | "bye" | "unknown";
   readonly thisWeek: number;
   readonly toIr: WaiverPlayer | null;
 }
 
 export interface FreePlayersAnswer {
+  readonly inPlay: boolean;
   readonly players: readonly FreePlayerOut[];
   readonly position: "QB" | "RB" | "WR" | "TE" | "K" | "DEF" | null;
   readonly positions: readonly ("QB" | "RB" | "WR" | "TE" | "K" | "DEF")[];
@@ -4375,7 +4378,7 @@ export interface WaiverAdvice {
   readonly keepsPlayers: boolean;
   readonly lastWeek?: boolean;
   readonly linesAt: string | null;
-  readonly lockHold: "" | "ir" | "drops";
+  readonly lockHold: "" | "ir" | "drops" | "open";
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
