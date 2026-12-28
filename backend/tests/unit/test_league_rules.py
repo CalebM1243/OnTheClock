@@ -147,6 +147,35 @@ def test_a_key_with_no_words_is_listed_as_the_site_spells_it() -> None:
     assert words["Other"] == {"punt_yd_avg_50p": "2 points"}
 
 
+@pytest.mark.parametrize(
+    ("key", "group"),
+    [
+        ("kr_td", "Special teams"),
+        ("pr_td", "Special teams"),
+        ("def_kr_td", "Defense"),
+        ("def_pr_td", "Defense"),
+        ("def_st_tkl_solo", "Defense"),
+        ("def_forced_punts", "Defense"),
+        ("tkl_solo", "Defense"),
+        ("tkl_ast", "Defense"),
+        ("fg_ret_yd", "Defense"),
+        ("blk_kick_ret_yd", "Defense"),
+        ("fgmiss_50_59", "Kicking"),
+        ("fgmiss_60p", "Kicking"),
+        ("bonus_def_int_td_50p", "Bonuses"),
+        ("bonus_def_fum_td_50p", "Bonuses"),
+        ("idp_pass_def_3p", "Defenders"),
+        ("bonus_sack_2p", "Defenders"),
+        ("bonus_tkl_10p", "Defenders"),
+    ],
+)
+def test_keys_real_leagues_pay_read_in_words(key: str, group: str) -> None:
+    words = _words(sleeper_facts(_sleeper({key: 0.5})))
+    assert "Other" not in words
+    [label] = words[group]
+    assert "_" not in label
+
+
 def test_a_guillotine_league_has_no_playoffs_and_best_ball_is_told() -> None:
     assert _words(sleeper_facts(_sleeper(type=3)))["Season"] == {
         "Playoffs": "None: the lowest score goes out each week."
