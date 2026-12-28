@@ -17,14 +17,8 @@ from typing import Final
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from ontheclock.api import usage
-from ontheclock.api.security import (
-    Caller,
-    Gate,
-    bearer,
-    limit_client,
-    request_address,
-)
-from ontheclock.features import TRY_DRAFT, Features
+from ontheclock.api.security import bearer, limit_client, stranger_may_see
+from ontheclock.features import TRY_DRAFT
 from ontheclock.signin import SESSION_COOKIE
 from ontheclock.trydraft.answers import Body
 from ontheclock.trydraft.keeper import PackKeeper
@@ -41,23 +35,9 @@ def _not_there() -> HTTPException:
     return HTTPException(status_code=404, detail="Not Found")
 
 
-def _may_see(request: Request) -> bool:
-    features: Features = request.app.state.features
-    if features.on_for_stranger(TRY_DRAFT):
-        return True
-    if features.level(TRY_DRAFT) == "off":
-        return False
-    gate: Gate = request.app.state.gate
-    sent = bearer(request) or request.cookies.get(SESSION_COOKIE)
-    if not sent and not gate.is_open:
-        return False
-    caller = gate.check(sent, request_address(request))
-    return isinstance(caller, Caller) and features.on_for(caller.account, TRY_DRAFT)
-
-
 def _keeper(request: Request) -> PackKeeper:
     keeper: PackKeeper | None = getattr(request.app.state, "try_draft", None)
-    if keeper is None or not _may_see(request):
+    if keeper is None or not stranger_may_see(request, TRY_DRAFT):
         raise _not_there()
     return keeper
 

@@ -300,6 +300,16 @@ class Workflows(unittest.TestCase):
             checked.append(path.name)
         self.assertIn("secret-scan.yml", checked)
 
+    def test_a_waiting_deploy_alert_holds_up_no_deploy(self) -> None:
+        # 12-28 (#2403): a workflow-wide group is held until the last job ends.
+        root = Path(__file__).resolve().parents[2]
+        text = (root / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        head, jobs = text.split("\njobs:\n", 1)
+        self.assertNotIn("\nconcurrency:", head)
+        deploy, alert = jobs.split("\n  alert:\n", 1)
+        self.assertIn("\n    concurrency:\n      group: deploy-production\n", deploy)
+        self.assertIn("\n    concurrency:\n      group: deploy-alert\n", alert)
+
 
 class Decide(unittest.TestCase):
     def test_the_runs_own_commit_when_it_is_newest_ready(self) -> None:

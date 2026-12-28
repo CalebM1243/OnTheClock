@@ -6,4 +6,3 @@ api/*.json
 src/core/api.gen.ts
 tests/fixtures/
 src/site/theme-init.js
-tests/e2e/espn-league.json

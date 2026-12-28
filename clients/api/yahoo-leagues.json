@@ -355,6 +355,23 @@
        "title": "League Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{1,4}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team"
+      }
      }
     ],
     "responses": {

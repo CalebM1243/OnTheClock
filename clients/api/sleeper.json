@@ -1087,47 +1087,6 @@
    "title": "ServedReport",
    "type": "object"
   },
-  "SlotStrength": {
-   "additionalProperties": false,
-   "properties": {
-    "label": {
-     "title": "Label",
-     "type": "string"
-    },
-    "leagueRank": {
-     "minimum": 1.0,
-     "title": "Leaguerank",
-     "type": "integer"
-    },
-    "playerName": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "title": "Playername"
-    },
-    "points": {
-     "title": "Points",
-     "type": "number"
-    },
-    "slot": {
-     "$ref": "#/components/schemas/RosterSlot"
-    }
-   },
-   "required": [
-    "slot",
-    "label",
-    "playerName",
-    "points",
-    "leagueRank"
-   ],
-   "title": "SlotStrength",
-   "type": "object"
-  },
   "TeamReport": {
    "additionalProperties": false,
    "properties": {

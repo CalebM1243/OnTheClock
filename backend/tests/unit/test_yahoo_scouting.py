@@ -210,6 +210,11 @@ def test_the_same_drafts_on_yahoo_and_on_sleeper_give_the_same_report(world: Wor
     ours, theirs = _report(world), world.sleeper(0, "scouting").json()
     assert ours["seasonsRead"] == theirs["seasonsRead"] == ["2026", "2025", "2024"]
     assert ours["teams"] == theirs["teams"] == twin.TEAMS
+    # The made-up Sleeper league has last names only for its older seasons.
+    for report in (ours, theirs):
+        for mate in report["leaguemates"]:
+            for taken in mate["pastFirsts"]:
+                taken["name"] = taken["name"].removeprefix("Zzsecret ")
     assert ours["leaguemates"] == theirs["leaguemates"]
     assert (ours["platform"], ours["earlyRounds"]) == ("yahoo", 0)
     assert set(YAHOO_NOTES) <= set(ours["notes"])

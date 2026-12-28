@@ -27,6 +27,8 @@ import { fileURLToPath } from "node:url";
 import preact from "@preact/preset-vite";
 import { build } from "vite";
 
+import { pageRowsPlugin } from "./pages.mjs";
+
 import { extensionFingerprint } from "./extension-fingerprint.mjs";
 import { ICON_SIZES } from "./icons.mjs";
 import { outFolder } from "./out-folder.mjs";
@@ -66,7 +68,7 @@ for (const [name, entry, format] of [
         root,
         configFile: false,
         logLevel: "warn",
-        plugins: [preact()],
+        plugins: [preact(), pageRowsPlugin()],
         define: {
             "process.env.NODE_ENV": JSON.stringify("production"),
             __OTC_DEV_BUILD__: JSON.stringify(buildId),

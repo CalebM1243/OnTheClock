@@ -1,5 +1,61 @@
 {
  "paths": {
+  "/api/v1/espn/leagues/{league_id}/owners": {
+   "get": {
+    "description": "Who has these players in an ESPN league, from the extension's last read.",
+    "operationId": "espn_owners_route_api_v1_espn_leagues__league_id__owners_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper player ids, separated by commas",
+      "in": "query",
+      "name": "ids",
+      "required": true,
+      "schema": {
+       "description": "Sleeper player ids, separated by commas",
+       "pattern": "^[A-Za-z0-9]{1,12}(,[A-Za-z0-9]{1,12}){0,299}$",
+       "title": "Ids",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueOwners"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Owners Route",
+    "tags": [
+     "league"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/rules": {
    "get": {
     "description": "As :func:`sleeper_league_rules`, from the extension's last read of an ESPN league.",
@@ -39,6 +95,74 @@
      }
     },
     "summary": "Espn League Rules",
+    "tags": [
+     "league"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/owners": {
+   "get": {
+    "description": "Who has these players in this Sleeper league.",
+    "operationId": "sleeper_owners_route_api_v1_sleeper_leagues__league_id__owners_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper player ids, separated by commas",
+      "in": "query",
+      "name": "ids",
+      "required": true,
+      "schema": {
+       "description": "Sleeper player ids, separated by commas",
+       "pattern": "^[A-Za-z0-9]{1,12}(,[A-Za-z0-9]{1,12}){0,299}$",
+       "title": "Ids",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueOwners"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Owners Route",
     "tags": [
      "league"
     ]
@@ -90,6 +214,41 @@
   }
  },
  "schemas": {
+  "LeagueOwners": {
+   "additionalProperties": false,
+   "properties": {
+    "known": {
+     "title": "Known",
+     "type": "boolean"
+    },
+    "players": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/PlayerOwner"
+     },
+     "title": "Players",
+     "type": "object"
+    },
+    "readAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Readat"
+    }
+   },
+   "required": [
+    "players",
+    "known",
+    "readAt"
+   ],
+   "title": "LeagueOwners",
+   "type": "object"
+  },
   "LeagueRulesAnswer": {
    "additionalProperties": false,
    "properties": {
@@ -136,6 +295,37 @@
     "readAt"
    ],
    "title": "LeagueRulesAnswer",
+   "type": "object"
+  },
+  "PlayerOwner": {
+   "additionalProperties": false,
+   "properties": {
+    "status": {
+     "enum": [
+      "yours",
+      "taken",
+      "waivers",
+      "free"
+     ],
+     "title": "Status",
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "status"
+   ],
+   "title": "PlayerOwner",
    "type": "object"
   },
   "RuleGroup": {

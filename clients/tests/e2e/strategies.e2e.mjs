@@ -87,6 +87,24 @@ try {
         const answer = await page.locator("#otg-answer").boundingBox();
         check(answer.y < 300, `${width}px: the answer starts within the first 300 px`);
         check(errors.length === 0, `${width}px: no errors in the page (${errors.join("; ")})`);
+        if (width < 500) {
+            // A page still being read can paint the bar's icons before their labels.
+            const moved = await page.evaluate(() => {
+                const icons = () =>
+                    [...globalThis.document.querySelectorAll(".ot-bar a svg")].map(
+                        (icon) => icon.getBoundingClientRect().top,
+                    );
+                const before = icons();
+                for (const link of globalThis.document.querySelectorAll(".ot-bar a"))
+                    for (const node of [...link.childNodes]) if (node.nodeType === 3) node.remove();
+                const after = icons();
+                return before.length ? after.map((top, i) => Math.abs(top - before[i])) : [NaN];
+            });
+            check(
+                moved.every((by) => by < 0.5),
+                `the bar's icons sit the same without their labels (${moved.join(", ")})`,
+            );
+        }
         await context.close();
     }
 

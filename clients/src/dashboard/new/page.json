@@ -1,0 +1,18 @@
+{
+  "label": "What's new",
+  "report": "What's new",
+  "menu": null,
+  "footer": {
+    "order": 50
+  },
+  "search": {
+    "order": 140,
+    "icon": "clock",
+    "words": "changes updates"
+  },
+  "everything": null,
+  "listed": {
+    "order": 50
+  },
+  "description": "What changed lately in Handcuff, the free fantasy football helper, in plain words."
+}

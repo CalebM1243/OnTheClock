@@ -1,0 +1,334 @@
+{
+ "paths": {
+  "/api/v1/corrections": {
+   "get": {
+    "operationId": "corrections_api_v1_corrections_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 18,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "std",
+        "half",
+        "ppr"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CorrectionsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Corrections",
+    "tags": [
+     "corrections"
+    ]
+   }
+  },
+  "/api/v1/corrections/league": {
+   "get": {
+    "description": "What the week's corrections did to this user's matchup in a Sleeper league.",
+    "operationId": "league_change_api_v1_corrections_league_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MatchupChange"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Change",
+    "tags": [
+     "corrections"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "CorrectedPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "title": "After",
+     "type": "number"
+    },
+    "before": {
+     "title": "Before",
+     "type": "number"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "stats": {
+     "items": {
+      "$ref": "#/components/schemas/StatChange"
+     },
+     "title": "Stats",
+     "type": "array"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "stats",
+    "before",
+    "after"
+   ],
+   "title": "CorrectedPlayer",
+   "type": "object"
+  },
+  "CorrectionsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "comparedAt": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Comparedat"
+    },
+    "copied": {
+     "title": "Copied",
+     "type": "boolean"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/CorrectedPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    },
+    "week": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Week"
+    },
+    "weeks": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Weeks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "season",
+    "weeks",
+    "week",
+    "copied",
+    "comparedAt",
+    "players"
+   ],
+   "title": "CorrectionsOut",
+   "type": "object"
+  },
+  "MatchupChange": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "default": 0.0,
+     "title": "After",
+     "type": "number"
+    },
+    "before": {
+     "default": 0.0,
+     "title": "Before",
+     "type": "number"
+    },
+    "changed": {
+     "title": "Changed",
+     "type": "boolean"
+    },
+    "opponentAfter": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Opponentafter"
+    },
+    "opponentBefore": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Opponentbefore"
+    }
+   },
+   "required": [
+    "changed"
+   ],
+   "title": "MatchupChange",
+   "type": "object"
+  },
+  "StatChange": {
+   "additionalProperties": false,
+   "properties": {
+    "after": {
+     "title": "After",
+     "type": "number"
+    },
+    "before": {
+     "title": "Before",
+     "type": "number"
+    },
+    "stat": {
+     "title": "Stat",
+     "type": "string"
+    }
+   },
+   "required": [
+    "stat",
+    "before",
+    "after"
+   ],
+   "title": "StatChange",
+   "type": "object"
+  }
+ }
+}

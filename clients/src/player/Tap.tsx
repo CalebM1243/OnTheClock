@@ -6,20 +6,38 @@
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
-import { useCallback, useContext, useRef, useState } from "preact/hooks";
+import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
+
+import type { PeekProps } from "./Peek";
+import type { PlayerPlace as PeekPlace } from "./load";
 
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
+import { onPlayerWish, takePlayerWish } from "./address";
+import { around, tappable, type Around } from "./list";
+import { loadRemembered } from "../dashboard/remembered";
+import { browserStore } from "../site/browser-store";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
+
+/** A league of the person's; `username` is Sleeper's way of saying whose team. */
+export interface PlayerLeague {
+  readonly platform: "sleeper" | "espn" | "yahoo";
+  readonly leagueId: string;
+  readonly username: string;
+}
 
 /** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
   readonly injury?: string | null;
+  /** His league, where that isn't the one the page has chosen (a list over all leagues). */
+  readonly at?: PlayerLeague | undefined;
   /** A page that already holds his numbers gives them here: the view then shows these and
    * asks the server nothing (the prep pages). */
   readonly facts?: Facts | undefined;
+  /** `playerId` is Sleeper's although the page's league may not be: found by name. */
+  readonly bySleeperId?: boolean | undefined;
 }
 
 /** One tile of the view; a number the page doesn't have is left out, not shown empty. */
@@ -39,6 +57,8 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** A page's own part, under the tiles. */
+  readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
   /** The view's facts for one of the players around him. */
@@ -51,6 +71,72 @@ type Open = (player: TapPlayer, from: HTMLElement) => Promise<void>;
 const OpenPlayer = createContext<Open | null>(null);
 type Leave = (then?: () => void) => void;
 const LeavePlayer = createContext<Leave>(() => undefined);
+
+/** A mouse came to rest on a name, or left it. Nothing for a finger or a pen. */
+interface Mouse {
+  readonly over: (player: TapPlayer, e: PointerEvent) => void;
+  readonly out: () => void;
+}
+const Resting = createContext<Mouse | null>(null);
+
+/** How long the mouse rests before the card shows, and how long it has to reach it. */
+export const REST_MS = 300;
+export const REACH_MS = 150;
+
+interface Rested {
+  readonly Card: FunctionComponent<PeekProps>;
+  readonly player: TapPlayer;
+  readonly from: HTMLElement;
+  readonly x: number;
+}
+
+/** Only where there is a real mouse, not over the full view and not where `off`. */
+function restsHere(e: PointerEvent, from: HTMLElement): boolean {
+  return (
+    e.pointerType === "mouse" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+    from.closest("dialog") === null &&
+    document.querySelector("dialog[open]") === null
+  );
+}
+
+/** The small card under a resting mouse (#2227): when it shows and when it goes. The card
+ * itself is one more script, fetched the first time. */
+function usePeek(off: boolean) {
+  const [shown, setShown] = useState<Rested | null>(null);
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const turn = useRef(0);
+  const [mouse] = useState(() => {
+    const hold = (): void => clearTimeout(wait.current);
+    const close = (): void => {
+      turn.current += 1;
+      hold();
+      setShown(null);
+    };
+    const out = (): void => {
+      turn.current += 1;
+      hold();
+      wait.current = setTimeout(close, REACH_MS);
+    };
+    const over = (player: TapPlayer, e: PointerEvent): void => {
+      const from = e.currentTarget as HTMLElement;
+      const x = e.clientX;
+      if (off || !restsHere(e, from)) return;
+      close();
+      const mine = turn.current;
+      wait.current = setTimeout(() => {
+        import("./Peek").then(
+          ({ Peek }) => {
+            if (turn.current === mine) setShown({ Card: Peek, player, from, x });
+          },
+          () => undefined, // Only an extra: a click still opens him and says what failed.
+        );
+      }, REST_MS);
+    };
+    return { over, out, hold, close };
+  });
+  return { shown, mouse };
+}
 
 /** Closes the open view, if any (the draft: your turn has started), then runs `then`. */
 export function useLeavePlayer(): Leave {
@@ -71,10 +157,13 @@ export function Tap(props: {
   readonly alone?: boolean;
   /** The picture the page draws itself (the prep pages say which site it is from). */
   readonly pic?: JSX.Element;
+  /** What the button calls him, where the words drawn on it are not his whole name. */
+  readonly called?: string;
 }): JSX.Element {
   const { player, alone = false } = props;
   const open = useContext(OpenPlayer);
   const [busy, setBusy] = useState(false);
+  const mouse = useContext(Resting);
   const pic = props.pic ?? (
     <Pic player={player} {...(props.size === undefined ? {} : { size: props.size })} />
   );
@@ -86,14 +175,17 @@ export function Tap(props: {
   };
   return (
     <button
+      ref={(button) => void (button && tappable.set(button, player))}
       type="button"
       class="ot-tap"
       data-alone={alone}
       data-player={player.playerId}
       aria-haspopup="dialog"
       aria-busy={busy}
-      aria-label={`${player.name}, player details`}
+      aria-label={`${props.called ?? player.name}, player details`}
       onClick={press}
+      onPointerEnter={(e) => mouse?.over(player, e)}
+      onPointerLeave={mouse?.out}
     >
       {pic}
     </button>
@@ -112,6 +204,7 @@ export function TapName(props: {
   const words = props.children ?? player.name;
   const open = useContext(OpenPlayer);
   const [busy, setBusy] = useState(false);
+  const mouse = useContext(Resting);
   if (open === null || player.playerId === "") return <>{words}</>;
   const press = (from: HTMLElement): void => {
     setBusy(true);
@@ -126,6 +219,8 @@ export function TapName(props: {
       aria-haspopup="dialog"
       aria-busy={busy}
       onClick={(e) => press(e.currentTarget)}
+      onPointerEnter={(e) => mouse?.over(player, e)}
+      onPointerLeave={mouse?.out}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         e.preventDefault(); // Space would scroll the page
@@ -200,17 +295,80 @@ function Failed(props: { readonly missing: Missing; readonly onClose: () => void
   );
 }
 
+type Where = Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft">;
+
+/** Where the view asks about him. A page with a league of its own says so (`storage` and
+ * the rest); any other gets the chosen league, or none. In a live draft (`place`) nothing is
+ * asked: the draft's own facts stay and the advice stays in view. */
+function askingFrom(own: Where): Where {
+  if (own.storage !== undefined || own.place !== undefined) return own;
+  // The build draws some pages into their HTML, with no browser to ask.
+  if (typeof location === "undefined") return own;
+  const storage = browserStore();
+  return {
+    ...own,
+    storage,
+    fetch: (url, init) => fetch(url, init),
+    serverUrl: location.origin,
+    token: loadRemembered(storage).token,
+    chosen: true,
+  };
+}
+
+/** What the card needs to ask the server, where the page gave it. */
+function placeFor(place: Partial<PeekPlace> & Pick<PeekPlace, "platform">): PeekPlace | null {
+  const { serverUrl, storage, fetch, token, platform } = place;
+  if (serverUrl === undefined || storage === undefined || fetch === undefined) return null;
+  const chosen = place.chosen === true;
+  return { serverUrl, storage, fetch, token: token ?? "", platform, chosen };
+}
+
+interface Tapped {
+  readonly player: TapPlayer;
+  readonly from: HTMLElement;
+  readonly list: Around;
+}
+
+/** Opens the player an address asked for, on his row where the page shows it. */
+function usePlayerWish(here: boolean, open: Open): void {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    if (!here) return;
+    const show = (): void => {
+      const id = takePlayerWish();
+      if (id === null) return;
+      const rows = document.querySelectorAll<HTMLElement>(".ot-tap[data-player]");
+      const row = [...rows].find((button) => button.dataset["player"] === id);
+      const player = (row && tappable.get(row)) ?? {
+        playerId: id,
+        name: "",
+        position: null,
+        team: null,
+      };
+      void latest.current(player, row ?? document.body);
+    };
+    show();
+    return onPlayerWish(show);
+  }, [here]);
+}
+
 export function PlayerOpener(
   props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft"> & {
     readonly children: ComponentChildren;
+    /** No small card at the mouse (the live draft, where every second counts). */
+    readonly noPeek?: boolean;
   },
 ): JSX.Element {
-  const { children, ...place } = props;
+  const { children, noPeek = false, ...own } = props;
+  const place = askingFrom(own);
+  const { shown, mouse } = usePeek(noPeek);
   const [Sheet, setSheet] = useState<FunctionComponent<SheetProps> | null>(null);
-  const [tapped, setTapped] = useState<{ player: TapPlayer; from: HTMLElement } | null>(null);
+  const [tapped, setTapped] = useState<Tapped | null>(null);
   const [missing, setMissing] = useState<Missing | null>(null);
   const [leaving, setLeaving] = useState(false);
   const open: Open = (player, from) => {
+    mouse.close();
     setMissing(null);
     setLeaving(false);
     return import("./PlayerSheet").then(
@@ -218,11 +376,18 @@ export function PlayerOpener(
         setSheet(() => module.PlayerSheet);
         // A name tapped inside the view shows him there; closing still returns to the page.
         const within = from.closest("dialog.otv") !== null;
-        setTapped((was) => ({ player, from: within && was !== null ? was.from : from }));
+        setTapped((was) => {
+          if (!within || was === null) return { player, from, list: around(from) };
+          // A name tapped inside the view is a man of the same league.
+          const { at } = was.player;
+          return { ...was, player: at === undefined ? player : { at, ...player } };
+        });
       },
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );
   };
+  // A followed or reloaded address of a player, on the League page.
+  usePlayerWish(place.tabHistory !== undefined && place.view !== undefined, open);
   const left = useRef<(() => void) | undefined>(undefined);
   const leave = useCallback<Leave>((then) => {
     left.current = then;
@@ -231,7 +396,20 @@ export function PlayerOpener(
   return (
     <OpenPlayer.Provider value={open}>
       <LeavePlayer.Provider value={leave}>
-        {children}
+        <Resting.Provider value={mouse}>{children}</Resting.Provider>
+        {shown !== null && (
+          <shown.Card
+            key={shown.player.playerId}
+            player={shown.player}
+            from={shown.from}
+            x={shown.x}
+            place={placeFor(place)}
+            onHold={mouse.hold}
+            onLeave={mouse.out}
+            onClose={mouse.close}
+            onOpen={() => void open(shown.player, shown.from)}
+          />
+        )}
         {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
         {Sheet !== null && tapped !== null && (
           <Sheet

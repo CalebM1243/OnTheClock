@@ -114,6 +114,28 @@
     ]
    }
   },
+  "/api/v1/practice/first-rounds": {
+   "post": {
+    "description": "Play the first rounds of the settings' draft many times, in the background. Ask\nagain for how far it is: the answer is kept for the day.",
+    "operationId": "first_rounds_api_v1_practice_first_rounds_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FirstRoundsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "First Rounds",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/from-draft": {
    "post": {
     "description": "Go on by hand from a draft being followed (the live feed died): a new by-hand\ndraft with its settings, teams and picks so far. The followed draft keeps running.",
@@ -274,6 +296,50 @@
      }
     },
     "summary": "Practice State",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/again": {
+   "post": {
+    "description": "Go back to one of the person's picks in a finished snake draft against computer\nteams: a new draft with the same league, the picks before it as they were, and the\nperson on the clock. The finished draft stays.",
+    "operationId": "practice_again_api_v1_practice__draft_id__again_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Again",
     "tags": [
      "practice"
     ]
@@ -757,6 +823,25 @@
      "title": "Drafted",
      "type": "boolean"
     },
+    "keeperLeague": {
+     "default": false,
+     "title": "Keeperleague",
+     "type": "boolean"
+    },
+    "kept": {
+     "items": {
+      "$ref": "#/components/schemas/PracticeKept"
+     },
+     "title": "Kept",
+     "type": "array"
+    },
+    "keptTeams": {
+     "items": {
+      "$ref": "#/components/schemas/PracticeTeam"
+     },
+     "title": "Keptteams",
+     "type": "array"
+    },
     "leagueId": {
      "title": "Leagueid",
      "type": "string"
@@ -783,6 +868,11 @@
     "readAgeSeconds": {
      "default": 0,
      "title": "Readageseconds",
+     "type": "integer"
+    },
+    "rounds": {
+     "default": 0,
+     "title": "Rounds",
      "type": "integer"
     },
     "scoring": {
@@ -826,6 +916,13 @@
      ],
      "title": "Tepremium"
     },
+    "teamNames": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Teamnames",
+     "type": "array"
+    },
     "teams": {
      "title": "Teams",
      "type": "integer"
@@ -840,6 +937,17 @@
       }
      ],
      "title": "Yourteam"
+    },
+    "yourTeamId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yourteamid"
     }
    },
    "required": [
@@ -851,6 +959,95 @@
     "yourTeam"
    ],
    "title": "EspnPracticeLeague",
+   "type": "object"
+  },
+  "FirstRoundsOut": {
+   "additionalProperties": false,
+   "description": "Your first rounds, played out many times (:mod:`ontheclock.practice.many`).",
+   "properties": {
+    "done": {
+     "title": "Done",
+     "type": "integer"
+    },
+    "leftOut": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Leftout",
+     "type": "array"
+    },
+    "message": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Message"
+    },
+    "playedAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playedat"
+    },
+    "rounds": {
+     "title": "Rounds",
+     "type": "integer"
+    },
+    "runs": {
+     "items": {
+      "$ref": "#/components/schemas/FirstRoundsRun"
+     },
+     "title": "Runs",
+     "type": "array"
+    },
+    "state": {
+     "enum": [
+      "working",
+      "done",
+      "failed"
+     ],
+     "title": "State",
+     "type": "string"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "state",
+    "done",
+    "total",
+    "rounds"
+   ],
+   "title": "FirstRoundsOut",
+   "type": "object"
+  },
+  "FirstRoundsRun": {
+   "additionalProperties": false,
+   "properties": {
+    "picks": {
+     "items": {
+      "$ref": "#/components/schemas/TookOut"
+     },
+     "title": "Picks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "picks"
+   ],
+   "title": "FirstRoundsRun",
    "type": "object"
   },
   "LastSaleOut": {
@@ -928,6 +1125,65 @@
     "name"
    ],
    "title": "LeaguemateOut",
+   "type": "object"
+  },
+  "PracticeKept": {
+   "additionalProperties": false,
+   "description": "A kept player a practice draft of the league would start with.",
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    },
+    "teamId": {
+     "title": "Teamid",
+     "type": "string"
+    }
+   },
+   "required": [
+    "teamId",
+    "playerId",
+    "name",
+    "position"
+   ],
+   "title": "PracticeKept",
    "type": "object"
   },
   "PracticePlayer": {
@@ -1159,6 +1415,23 @@
      "title": "Defenders",
      "type": "integer"
     },
+    "keeperLeague": {
+     "default": false,
+     "title": "Keeperleague",
+     "type": "boolean"
+    },
+    "kept": {
+     "items": {
+      "$ref": "#/components/schemas/PracticeKept"
+     },
+     "title": "Kept",
+     "type": "array"
+    },
+    "rounds": {
+     "default": 0,
+     "title": "Rounds",
+     "type": "integer"
+    },
     "teams": {
      "items": {
       "$ref": "#/components/schemas/PracticeTeam"
@@ -1178,6 +1451,11 @@
    "properties": {
     "isYou": {
      "title": "Isyou",
+     "type": "boolean"
+    },
+    "kept": {
+     "default": false,
+     "title": "Kept",
      "type": "boolean"
     },
     "name": {
@@ -1250,6 +1528,59 @@
     "position"
    ],
    "title": "RecentPickOut",
+   "type": "object"
+  },
+  "TookOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pickNo",
+    "round",
+    "playerId",
+    "name",
+    "position",
+    "nflTeam"
+   ],
+   "title": "TookOut",
    "type": "object"
   }
  }

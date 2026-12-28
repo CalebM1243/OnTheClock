@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
+import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
 import { clearSavedLeague, FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 
 class Memory {
@@ -87,6 +88,8 @@ describe("saving a key", () => {
  * stays on this device when someone signs out, #1168). The form's own choices kept through a
  * sign-in are in the tab's session storage, gone when it closes. */
 const KEPT = [
+  // Sleeper's public list of players (#2236).
+  "ontheclock.host.players.v1",
   "ontheclock.dashboard.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
@@ -98,6 +101,8 @@ const KEPT = [
   // How many times a person was forgotten here: other windows compare it.
   "ontheclock.forgotten.v1",
 ];
+/** Addresses of the pages opened lately, for Everything (#2223): no league in them. */
+KEPT.push("ontheclock.opened.v1");
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");
 
@@ -110,7 +115,16 @@ KEPT.push("ontheclock.add-to-phone.v1");
 /** Which voice the week recap is read in: about the page, not a league (#1106). */
 KEPT.push("ontheclock.recap-voice");
 /** Which order the Board page lists players in: a view choice, not a league. */
-KEPT.push("ontheclock.board.order.v1");
+KEPT.push("ontheclock.board.order.v1", "ontheclock.board.kind.v1");
+/** How often each set of names was drawn (fingerprints only): signing out doesn't reset it.
+ * The teams themselves are forgotten with the league, without being one of its keys. */
+KEPT.push("ontheclock.draft-order.counts.v1", "ontheclock.draft-order.v1");
+/** The number on the app's icon: forgetting a league empties its jobs (site/app-badge.ts),
+ * and what stays is this device's switch. */
+KEPT.push("ontheclock.badge.v1");
+
+/** Starred team names: the person's own list on this device, like a bookmark (#2235). */
+KEPT.push("ontheclock.teamnames.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -131,7 +145,7 @@ describe("every saved key", () => {
       }
     }
     // The front page's found name is forgotten with the league without being one of its keys.
-    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, ...KEPT]);
+    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, LATELY_PAGES_KEY, ...KEPT]);
     expect([...used].filter((key) => !known.has(key))).toEqual([]);
     expect(SAVED_LEAGUE_KEYS.filter((key) => !used.has(key))).toEqual([]);
   });

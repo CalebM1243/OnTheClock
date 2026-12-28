@@ -11,6 +11,10 @@ import {
   NO_LEAGUE,
   ONE_OFF,
   RECAP_LABEL,
+  SCORES_LABEL,
+  STATUS_LABEL,
+  TENS_LABEL,
+  THEIRS_LABEL,
   THIS_OFF,
   UNREAD,
   UNSURE_PHONE,
@@ -82,7 +86,7 @@ function server(start: object = {}) {
         return Promise.resolve({ status: 200, json: () => Promise.resolve({ kept }) });
       }
       if (path === "/kinds") {
-        const kind = body["kind"] as "kickoff" | "waivers" | "recap";
+        const kind = body["kind"] as "kickoff" | "waivers" | "recap" | "status" | "scores";
         held.leagues = held.leagues.map((l) => ({ ...l, [kind]: body["on"] === true }));
       }
       if (path === "/leagues/leave") {
@@ -153,6 +157,37 @@ describe("the account page's phone alerts", () => {
     expect((await box(RECAP_LABEL)).checked).toBe(true);
     await press(await box(DRAFTS_LABEL));
     await waitFor(() => expect(s.held.draftReminders).toBe(true));
+  });
+
+  it("has a status switch, counting no Yahoo league", async () => {
+    const s = server({
+      leagues: [league("1", { status: true }), league("2", { platform: "yahoo" })],
+    });
+    card(s.fetch);
+    const status = await box(STATUS_LABEL);
+    expect(status.checked).toBe(true);
+    expect(screen.queryByText(/On for 1 of 2/)).toBeNull();
+    await press(status);
+    await waitFor(() =>
+      expect(s.sent.at(-2)).toEqual({ path: "/kinds", body: { kind: "status", on: false } }),
+    );
+  });
+
+  it("has a touchdown switch with two choices under it, only once it is on", async () => {
+    const s = server();
+    card(s.fetch);
+    const scores = await box(SCORES_LABEL);
+    expect(scores.checked).toBe(false);
+    expect(screen.queryByRole("checkbox", { name: THEIRS_LABEL })).toBeNull();
+    await press(scores);
+    await press(await box(THEIRS_LABEL));
+    await waitFor(() =>
+      expect(s.sent.find((x) => x.path === "/scores")?.body).toEqual({ theirs: true, tens: false }),
+    );
+    await press(await box(TENS_LABEL));
+    await waitFor(() =>
+      expect(s.sent.filter((x) => x.path === "/scores").at(-1)?.body).toMatchObject({ tens: true }),
+    );
   });
 
   it("shows what was chosen for later leagues when there is none", async () => {
@@ -362,5 +397,34 @@ describe("the account page's test alert", () => {
     await test();
     await screen.findByText("The push service didn't take the alert.");
     expect(sent.stop).toHaveBeenCalled();
+  });
+});
+
+describe('the switch "Number on the app\'s icon" (issue #2041)', () => {
+  afterEach(() => Reflect.deleteProperty(navigator, "setAppBadge"));
+
+  const canBadge = (): void => {
+    const set = () => Promise.resolve();
+    Object.defineProperty(navigator, "setAppBadge", { value: set, configurable: true });
+  };
+
+  it("is on to begin with, and can be switched off", async () => {
+    canBadge();
+    card(server().fetch);
+    const badge = await box("Number on the app's icon");
+    expect(badge.checked).toBe(true);
+  });
+
+  it("isn't shown where the browser has no number", async () => {
+    card(server().fetch);
+    await screen.findByText("Alerts are on for this device.");
+    expect(screen.queryByRole("checkbox", { name: "Number on the app's icon" })).toBeNull();
+  });
+
+  it("isn't shown on an iPhone without alerts allowed", async () => {
+    canBadge();
+    card(server().fetch, phone(null, { ios: true, installed: true }));
+    await screen.findByText("Alerts are off on this device.");
+    expect(screen.queryByRole("checkbox", { name: "Number on the app's icon" })).toBeNull();
   });
 });

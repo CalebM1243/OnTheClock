@@ -6,7 +6,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { AheadSeat, AheadWeek, WaiverPlayer, WeeksAheadAnswer } from "../core/api.gen";
-import { Tap } from "../player/Tap";
+import { Tap, withNames } from "../player/Tap";
 import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
 import { PlayerMeta } from "../ui/PlayerMeta";
@@ -16,13 +16,13 @@ import { Loading } from "./Loading";
 import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
-import { Pic, PicturesFrom } from "./pics";
+import { PicturesFrom } from "./pics";
 import { SlotName } from "./slot-name";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 import { loadWeeksAhead, type LoadedWeeks } from "./weeks-ahead-load";
 import { openTags, weeksSentence } from "./weeks-ahead-words";
-import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
+import { WHY_WEEKS_AHEAD } from "../site/why-differ";
 
 export const BYES_UNKNOWN = "Byes aren't known right now, so none are shown.";
 export const USUAL_GAME =
@@ -57,18 +57,16 @@ function Seat({ seat }: { readonly seat: AheadSeat }): JSX.Element {
 
 const names = (players: readonly WaiverPlayer[]): string => players.map((p) => p.name).join(", ");
 
+/** Under the week and outside its summary: each picture is a button of its own. */
 function Byes({ byes }: { readonly byes: readonly WaiverPlayer[] }): JSX.Element | null {
   if (byes.length === 0) return null;
   return (
-    <span class="otl-wk-faces">
-      <span aria-hidden="true">Bye</span>
+    <p class="otl-wk-faces">
+      <span>Bye</span>
       {byes.map((player) => (
-        <span key={player.playerId} aria-hidden="true">
-          <Pic player={player} size="s" />
-        </span>
+        <Tap key={player.playerId} alone size="s" player={player} />
       ))}
-      <span class="ot-sr">On a bye: {names(byes)}.</span>
-    </span>
+    </p>
   );
 }
 
@@ -90,8 +88,7 @@ function Week(props: {
               <span key={tag} class="otl-wk-open">
                 {tag}
               </span>
-            ))}{" "}
-            <Byes byes={week.byes} />
+            ))}
           </span>
           <span class="otl-wk-points">
             {week.points.toFixed(1)} <span class="ot-sr">points</span>
@@ -105,8 +102,11 @@ function Week(props: {
             <Seat key={seat.player.playerId} seat={seat} />
           ))}
         </ul>
-        {week.byes.length > 0 && <p class="otl-note">On a bye: {names(week.byes)}.</p>}
+        {week.byes.length > 0 && (
+          <p class="otl-note">{withNames(`On a bye: ${names(week.byes)}.`, week.byes)}</p>
+        )}
       </details>
+      <Byes byes={week.byes} />
       {week.open.length > 0 && toWaivers !== undefined && (
         <button type="button" class="otl-wk-go" onClick={toWaivers}>
           Look on Waivers
@@ -148,7 +148,9 @@ export function WeeksView(props: {
           <Week key={week.week} week={week} most={most} toWaivers={toWaivers} />
         ))}
       </ul>
-      <p class="otl-note">{USUAL_GAME}</p>
+      <p class="otl-note">
+        {USUAL_GAME} {WHY_WEEKS_AHEAD}
+      </p>
     </section>
   );
 }
@@ -206,5 +208,4 @@ function WeeksPanel(props: TabProps): JSX.Element {
 export const weeksTab: LeagueTab = {
   ...MORE.weeks,
   panel: (props) => <WeeksPanel {...props} />,
-  css: WEEKS_AHEAD_CSS,
 };

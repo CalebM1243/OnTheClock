@@ -60,6 +60,10 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/oauth/connections"): "needs a browser session (answers 401 without one)",
     ("POST", "/oauth/disconnect"): "needs a browser session, this site's origin and a token",
     ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
+    ("GET", "/api/v1/draft-class"): "a year's combine numbers and draft places, from "
+    "public nflverse files, for the public draft class page; no account or league in it (#2234)",
+    ("GET", "/api/v1/milestones"): "NFL players' season numbers, birthdays and former "
+    "clubs, from public stats; no account or league in it (#2219)",
     ("GET", "/api/v1/handcuffs"): "each NFL team's first two running backs, from public "
     "depth charts, for the public handcuffs page; no account or league in it (#1378)",
     ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",
@@ -72,10 +76,17 @@ PUBLIC: dict[tuple[str, str], str] = {
     "for the report page (nothing else)",
     ("POST", "/api/v1/problems"): "a report from someone who may be signed out: same origin "
     "only, 12 kB, every field checked, limits per account, address and day (#1162)",
+    ("GET", "/api/v1/recaps/{recap_id}"): "a week recap someone chose to share, by its random "
+    "address; team names only, behind the switch recap_link, off by default (#2151)",
     ("GET", "/api/v1/try"): "the try-draft's saved first board, for people without an "
     "account; behind the switch try_draft, off by default (#1185)",
     ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "
     "behind the same switch (#1185)",
+    ("GET", "/api/v1/grade"): "which season's drafts can be graded; behind the switch "
+    "grade_draft, off by default (#2108)",
+    ("POST", "/api/v1/grade"): "grades a finished Sleeper draft from its id, for people without "
+    "an account: digits only, Sleeper's public address only, limits per address, per day and "
+    "at once (#2108)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"

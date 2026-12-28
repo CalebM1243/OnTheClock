@@ -42,6 +42,17 @@
      ],
      "title": "Backupid"
     },
+    "backupSleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Backupsleeperid"
+    },
     "logo": {
      "title": "Logo",
      "type": "string"
@@ -64,6 +75,17 @@
       }
      ],
      "title": "Starterid"
+    },
+    "starterSleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Startersleeperid"
     },
     "team": {
      "title": "Team",

@@ -56,6 +56,23 @@
        "title": "League Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{1,4}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team"
+      }
      }
     ],
     "responses": {
@@ -81,6 +98,49 @@
      }
     },
     "summary": "Espn Matchup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/preview": {
+   "get": {
+    "operationId": "espn_preview_api_v1_espn_leagues__league_id__preview_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Preview",
     "tags": [
      "lineup"
     ]
@@ -172,6 +232,23 @@
        "title": "User",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{1,4}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team"
+      }
      }
     ],
     "responses": {
@@ -201,7 +278,223 @@
      "lineup"
     ]
    }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/preview": {
+   "get": {
+    "operationId": "sleeper_preview_api_v1_sleeper_leagues__league_id__preview_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Preview",
+    "tags": [
+     "lineup"
+    ]
+   }
   }
  },
- "schemas": {}
+ "schemas": {
+  "PreviewGameOut": {
+   "additionalProperties": false,
+   "properties": {
+    "away": {
+     "title": "Away",
+     "type": "string"
+    },
+    "home": {
+     "title": "Home",
+     "type": "string"
+    },
+    "kickoff": {
+     "format": "date-time",
+     "title": "Kickoff",
+     "type": "string"
+    }
+   },
+   "required": [
+    "away",
+    "home",
+    "kickoff"
+   ],
+   "title": "PreviewGameOut",
+   "type": "object"
+  },
+  "PreviewOut": {
+   "additionalProperties": false,
+   "properties": {
+    "first": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PreviewGameOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "headline": {
+     "title": "Headline",
+     "type": "string"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PreviewGameOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "late": {
+     "title": "Late",
+     "type": "boolean"
+    },
+    "madeAt": {
+     "format": "date-time",
+     "title": "Madeat",
+     "type": "string"
+    },
+    "me": {
+     "title": "Me",
+     "type": "string"
+    },
+    "others": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Others",
+     "type": "array"
+    },
+    "positions": {
+     "items": {
+      "$ref": "#/components/schemas/PreviewPositionOut"
+     },
+     "title": "Positions",
+     "type": "array"
+    },
+    "sentences": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Sentences",
+     "type": "array"
+    },
+    "started": {
+     "title": "Started",
+     "type": "boolean"
+    },
+    "state": {
+     "enum": [
+      "preview",
+      "over",
+      "none"
+     ],
+     "title": "State",
+     "type": "string"
+    },
+    "swapOpen": {
+     "title": "Swapopen",
+     "type": "boolean"
+    },
+    "them": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Them"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "state",
+    "me",
+    "them",
+    "headline",
+    "sentences",
+    "positions",
+    "others",
+    "first",
+    "last",
+    "madeAt",
+    "started",
+    "late",
+    "swapOpen"
+   ],
+   "title": "PreviewOut",
+   "type": "object"
+  },
+  "PreviewPositionOut": {
+   "additionalProperties": false,
+   "properties": {
+    "mine": {
+     "title": "Mine",
+     "type": "number"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "theirs": {
+     "title": "Theirs",
+     "type": "number"
+    }
+   },
+   "required": [
+    "position",
+    "mine",
+    "theirs"
+   ],
+   "title": "PreviewPositionOut",
+   "type": "object"
+  }
+ }
 }
