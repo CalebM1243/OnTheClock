@@ -110,6 +110,7 @@ export default defineConfig({
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
         season: resolve(root, "season/index.html"),
+        record: resolve(root, "record/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.
         early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },

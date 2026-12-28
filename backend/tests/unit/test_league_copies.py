@@ -160,6 +160,9 @@ def test_another_account_sees_nothing_before_or_after(
             for path, (status, body) in _answers(api, sam).items():
                 if "{" not in path and path.endswith(("/leagues", "/espn-leagues")):
                     assert (status, body) == (200, []), path
+                elif path.endswith("/advice-record"):
+                    # An empty record, not "no such league": it holds only the asker's rows.
+                    assert (status, body["weeks"]) == (200, []), path
                 else:
                     assert status == 404, (path, body)
 

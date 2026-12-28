@@ -67,6 +67,7 @@ export const PROBLEM_FROM = [
   "rewind",
   "hindsight",
   "season",
+  "record",
   "outlook",
   "rookies",
   "guide",
@@ -127,6 +128,7 @@ const WORDS: Readonly<Record<string, string>> = {
   problem: "Report a problem",
   front: "Front page",
   season: "Season cards",
+  record: "Lineup record",
   other: "Other page",
 };
 
