@@ -1,32 +1,16 @@
 // The screens the phone checks walk: every page of the site and of the League page, and the
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
+import { checkedPages } from "../../scripts/pages.mjs";
 import * as made from "./league-fixture.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
+import { SHARED } from "./screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
     "390 px": { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true },
 };
-const PAGES = [
-    "/",
-    "/board/",
-    "/practice/",
-    "/keepers/",
-    "/start/",
-    "/scouting/",
-    "/cheatsheet/",
-    "/stats/",
-    "/strategies/",
-    "/rewind/",
-    "/dynasty/",
-    "/account/",
-    "/guide/",
-    "/privacy/",
-    "/terms/",
-    "/new/",
-    "/team-names/",
-];
+const PAGES = checkedPages("phone");
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
@@ -320,6 +304,11 @@ export const screensOf = (site, demo, only) =>
                 "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
             }),
             act: press(["Lineup", "See both lineups", "Next game"]),
+        },
+        {
+            name: "shared recap",
+            url: `${address(site)}/recap/?id=demo`,
+            before: answered({ "/recaps/demo": [200, SHARED] }),
         },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({

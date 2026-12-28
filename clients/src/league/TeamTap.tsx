@@ -60,11 +60,15 @@ export function TeamTap(props: {
   readonly size?: "s" | "m" | "l";
   /** Only the disc opens it: the rest of the row does something else. */
   readonly alone?: boolean;
+  /** The disc the page draws itself (the matchup card's crest). */
+  readonly disc?: JSX.Element;
 }): JSX.Element {
   const { team, name, alone = false } = props;
   const open = useContext(OpenTeam);
   const [busy, setBusy] = useState(false);
-  const disc = <TeamDisc team={team} name={name} mine={props.mine} size={props.size ?? "m"} />;
+  const disc = props.disc ?? (
+    <TeamDisc team={team} name={name} mine={props.mine} size={props.size ?? "m"} />
+  );
   if (open === null) return disc;
   const press = ({ currentTarget }: { readonly currentTarget: HTMLElement }): void => {
     setBusy(true);

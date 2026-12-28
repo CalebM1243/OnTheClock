@@ -1,0 +1,18 @@
+{
+  "id": "panel",
+  "label": "Draft panel",
+  "report": "Draft panel",
+  "menu": {
+    "section": "Draft",
+    "order": 20
+  },
+  "footer": null,
+  "search": {
+    "order": 20,
+    "icon": "list-ordered",
+    "words": "draft live room picks"
+  },
+  "listed": {
+    "order": 10
+  }
+}

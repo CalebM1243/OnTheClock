@@ -26,6 +26,7 @@ from ontheclock.alerts_push import status_news
 from ontheclock.api import advice_record, board, followed, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
+from ontheclock.story.shared import SharedStore
 from ontheclock.usage.features import Feature, name_of
 
 log = logging.getLogger(__name__)
@@ -79,6 +80,26 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
     }
+
+
+def _shared_recaps(app: FastAPI, account_id: int, names: Names) -> Any:
+    """The links the person made, without their addresses (who has one can read it)."""
+    store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+    if store is None:
+        return []
+    found = []
+    for kept in store.of_account(caller_key(account_id)):
+        recap = json.loads(kept.body)
+        found.append(
+            {
+                "season": recap.get("season"),
+                "week": recap.get("week"),
+                "leagueName": recap.get("leagueName"),
+                "made": kept.made.isoformat(),
+                "expires": kept.expires.isoformat(),
+            }
+        )
+    return found
 
 
 def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -251,6 +272,7 @@ EXPORTS: Mapping[str, Export] = {
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
+    "shared-recaps": _shared_recaps,
     "advice-record": _advice_record,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
@@ -315,6 +337,7 @@ TABLES: Mapping[str, str] = {
     "copies": "espn-league-copies",
     "imports": "league-imports",
     "weeks": "advice-record",
+    "recaps": "shared-recaps",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
