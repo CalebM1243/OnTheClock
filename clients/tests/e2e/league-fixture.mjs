@@ -215,6 +215,44 @@ export function transactionsCard(extremes = false) {
     };
 }
 
+/** "Lately" on Trades and pickups: every kind of move, over a few days. */
+export function leagueActivity(extremes = false) {
+    const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const player = (n) => ({
+        playerId: String(9000 + n),
+        name: extremes ? "W".repeat(40) : PLAYERS[n][0],
+        position: PLAYERS[n][1],
+        team: "KC",
+    });
+    const side = (team, gets = [], gives = [], picks = [], money = 0) => ({
+        team,
+        gets: gets.map(player),
+        gives: gives.map(player),
+        picks,
+        money,
+    });
+    const move = (kind, hours, paid, ...sides) => ({
+        kind,
+        week: 10,
+        at: ago(hours),
+        paid,
+        sides,
+    });
+    const pick = { season: "2027", round: 2, fromTeam: 3 };
+    return {
+        moves: [
+            move("claim", 2, extremes ? 1000 : 12, side(1, [1], [2])),
+            move("drop", 5, null, side(2, [], [3])),
+            move("trade", 30, null, side(3, [4], [5]), side(4, [5], [4], [pick], 15)),
+            move("free_agent", 50, null, side(5, [6])),
+            move("commissioner", 80, null, side(6, [7], [8])),
+            move("free_agent", 120, null, side(7, [9], [10])),
+            move("free_agent", 160, null, side(8, [11], [12])),
+            move("free_agent", 200, null, side(1, [13], [14])),
+        ],
+    };
+}
+
 /** This season's draft graded against what the players scored. */
 export function draftReport(extremes = false) {
     const rnd = random(11);
@@ -515,6 +553,8 @@ export function freePlayers(position = null) {
         drop: null,
         toIr: null,
         clearsFloor: null,
+        // Not every player is on Sleeper's list.
+        ...(i % 4 === 3 ? {} : { owned: (62 + i * 17) % 64, started: (i * 7) % 40 }),
     }));
     const players = all.filter((row) => position === null || row.player.position === position);
     const drop = { ...all[1].player, playerId: "11" };
@@ -528,6 +568,39 @@ export function freePlayers(position = null) {
         positions: ["QB", "RB", "WR", "TE", "K", "DEF"].filter((at) =>
             all.some((row) => row.player.position === at),
         ),
+        projectionsAt: "2026-12-15T16:00:00Z",
+    };
+}
+
+/** Three followed players for "Players you follow": one free, one on waivers, one on a team
+ * with a long name. */
+export function followedPlayers() {
+    const [first, second, third] = freePlayers().players;
+    const row = (from, name, over) => ({
+        player: { ...from.player, playerId: `f${from.player.playerId}`, name },
+        listed: true,
+        status: "free",
+        owner: null,
+        addable: "now",
+        thisWeek: from.thisWeek,
+        ahead: from.ahead,
+        ...over,
+    });
+    return {
+        week: 15,
+        weeks: 3,
+        players: [
+            row(first, "Odell Varga", {
+                status: "taken",
+                owner: "The Longshot Society of Upper Creek",
+                addable: null,
+            }),
+            row(second, "Percival Lindqvist-Okoye", {
+                addable: "claim",
+                claimRuns: "2099-12-16T09:00:00Z",
+            }),
+            row(third, "Sam Ortega", {}),
+        ],
         projectionsAt: "2026-12-15T16:00:00Z",
     };
 }
@@ -1745,4 +1818,80 @@ export function espnLeague() {
         .find((key) => key.startsWith("player?name="))
         .slice("player?name=".length);
     return { ...league, compared, answer };
+}
+
+/** All players (issue #2008): fifty to a page, two pages. The second name is long, and some
+ * rows have no numbers or no club. */
+export function playerList(page = 1) {
+    const holders = ["yours", "free", "taken"];
+    const players = Array.from({ length: 50 }, (_, i) => {
+        const at = (page - 1) * 50 + i;
+        const status = holders[at % 3];
+        return {
+            playerId: `list${at}`,
+            name: at === 1 ? "Marquez Valdes-Scantling" : `Player Number ${at}`,
+            position: ["QB", "RB", "WR", "TE", "K", "DEF"][at % 6],
+            team: at === 4 ? null : "KC",
+            status,
+            owner: status === "taken" ? "The Longest Team Name In The League" : null,
+            addable: status === "free" ? "claim" : null,
+            injury: at === 2 ? "Questionable" : null,
+            points: at === 5 ? null : 188.4 - at,
+            perGame: at === 5 ? null : 15.7,
+            games: 4,
+            expected: at === 5 ? null : 14.2,
+            bye: at === 4 ? null : 9,
+        };
+    });
+    return {
+        firstWeek: 13,
+        week: 16,
+        weeks: 16,
+        scored: true,
+        hidden: 2,
+        total: 100,
+        page,
+        more: page < 2,
+        players,
+    };
+}
+
+/** Dynasty values with 30 days behind them: who rose, who fell, and one who is new. */
+export function dynastyMovers() {
+    return {
+        format: "1qb",
+        season: "2027",
+        horizon: 3,
+        teams: 12,
+        fittedOn: "ppr startups 2021-2024",
+        players: Array.from({ length: 24 }, (_, i) => ({
+            playerId: `p${i}`,
+            name: i === 1 ? "Marquez Valdes-Scantling" : `Player Number ${i}`,
+            position: ["QB", "RB", "WR", "TE"][i % 4],
+            team: "KC",
+            place: i + 1,
+            value: 300 - i * 10,
+            ...(i === 3
+                ? { change: { places: null, value: null, new: true } }
+                : { change: { places: (i % 2 ? -1 : 1) * (i + 3), value: i % 2 ? -8 : 8 } }),
+        })),
+        changeDays: 30,
+        countingSince: "2026-12-28",
+        picks: [{ round: 1, slot: null, value: 100 }],
+        margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+        evenLead: 0.1,
+    };
+}
+
+/** One dynasty player's value over the days kept. */
+export function valueLine() {
+    return {
+        playerId: "p0",
+        format: "1qb",
+        points: [
+            { day: "2026-12-28", value: 250, place: 4 },
+            { day: "2027-01-12", value: 270, place: 2 },
+            { day: "2027-01-27", value: 294, place: 1 },
+        ],
+    };
 }
