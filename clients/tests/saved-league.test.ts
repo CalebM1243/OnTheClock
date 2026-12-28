@@ -111,6 +111,9 @@ KEPT.push("ontheclock.add-to-phone.v1");
 KEPT.push("ontheclock.recap-voice");
 /** Which order the Board page lists players in: a view choice, not a league. */
 KEPT.push("ontheclock.board.order.v1");
+/** The number on the app's icon: forgetting a league empties its jobs (site/app-badge.ts),
+ * and what stays is this device's switch. */
+KEPT.push("ontheclock.badge.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
