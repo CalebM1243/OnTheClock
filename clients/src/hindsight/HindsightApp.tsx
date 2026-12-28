@@ -263,6 +263,7 @@ export function HindsightApp(props: HindsightProps): JSX.Element {
       <PageHeader
         page="rewind"
         heading="Your best possible draft"
+        help="hindsight"
         line="The team you could have had from your picks, if you had known."
       />
       {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}

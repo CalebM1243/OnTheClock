@@ -102,7 +102,7 @@ export function StartApp(props: StartAppProps): JSX.Element {
   const out = answer.got !== null && "answer" in answer.got ? answer.got.answer : null;
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Who to start" line="No league needed." />
+      <PageHeader page={null} heading="Who to start" help="start" line="No league needed." />
       {out !== null && <Answer out={out} />}
       {answer.loading && <Loading shape="rows">Working it out…</Loading>}
       {answer.got !== null && "problem" in answer.got && (

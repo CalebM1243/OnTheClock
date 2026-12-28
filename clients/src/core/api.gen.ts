@@ -269,6 +269,20 @@ export interface BackPlayer {
   readonly team: string | null;
 }
 
+export interface BidPlayer {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface BigBid {
+  readonly amount: number;
+  readonly player: BidPlayer;
+  readonly team: number;
+  readonly week: number;
+}
+
 export interface BlockOut {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -279,6 +293,7 @@ export interface BlockOut {
 
 export interface BoardOut {
   readonly adpDays: number | null;
+  readonly adpSeason: string | null;
   readonly historyDays: number;
   readonly listField: string;
   readonly passTd: number;
@@ -2353,6 +2368,16 @@ export interface PlayerView {
   readonly status: "yours" | "free" | "taken" | null;
   readonly unrated?: PlayerUnrated;
   readonly usage?: readonly PlayerUsage[];
+  readonly who?: PlayerWho;
+}
+
+/**
+ * Who he is, for a page that has only his id (a link followed to him).
+ */
+export interface PlayerWho {
+  readonly name: string;
+  readonly position: Position | null;
+  readonly team: string | null;
 }
 
 export interface PlayoffOdds {
@@ -3537,6 +3562,13 @@ export interface TeamGuess {
   readonly noCost: number;
 }
 
+export interface TeamMoney {
+  readonly left: number | null;
+  readonly name: string;
+  readonly place: number | null;
+  readonly team: number;
+}
+
 export interface TeamPresence {
   readonly presence: Presence;
   readonly slot: number;
@@ -3828,6 +3860,7 @@ export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly bestBall?: boolean;
   readonly budgetLeft: number | null;
+  readonly claimPlace?: number;
   readonly claims?: ClaimResultsOut;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
@@ -3885,6 +3918,15 @@ export interface WaiverIrReturn {
   readonly noRoom: boolean;
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
+}
+
+export interface WaiverMoney {
+  readonly biggest: readonly BigBid[];
+  readonly budget: number | null;
+  readonly mine: number;
+  readonly order: "rolling" | "standings" | null;
+  readonly readAt: string | null;
+  readonly teams: readonly TeamMoney[];
 }
 
 export interface WaiverMove {
