@@ -229,3 +229,30 @@ def test_out_of_season_it_says_when_it_opens_again(fake_sleeper: FakeSleeperAPI)
         found = api.get("/api/v1/rankings").json()
     assert found["players"] == []
     assert found["closed"].startswith("Rankings open again")
+
+
+def test_four_positions_at_once_are_the_single_lists(fake_sleeper: FakeSleeperAPI) -> None:
+    install(fake_sleeper)
+    with _api() as api:
+        four = api.get("/api/v1/rankings", params={"position": "four"}).json()["players"]
+        asked = _settled(fake_sleeper)
+        alone = [
+            p
+            for position in ("QB", "RB", "WR", "TE")
+            for p in api.get("/api/v1/rankings", params={"position": position}).json()["players"][
+                : rankings_api.FOUR_ROWS
+            ]
+        ]
+        assert len(fake_sleeper.router.calls) == asked
+    assert four == alone
+    assert [p["rank"] for p in four if p["position"] == "QB"] == [1, 2]
+
+
+def test_each_of_the_four_stops_at_its_most(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rankings_api, "FOUR_ROWS", 1)
+    install(fake_sleeper)
+    with _api() as api:
+        four = api.get("/api/v1/rankings", params={"position": "four"}).json()["players"]
+    assert [(p["position"], p["rank"]) for p in four][:3] == [("QB", 1), ("RB", 1), ("WR", 1)]

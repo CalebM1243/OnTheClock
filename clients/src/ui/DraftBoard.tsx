@@ -5,17 +5,13 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { DraftPick } from "../core/api.gen";
+import { shortName } from "../core/format";
 import { TapName, type TapPlayer } from "../player/Tap";
 import { SETTLE, useMove } from "./motion";
 import { headUrl, logoUrl } from "./PlayerPic";
 import { teamColor } from "./team-colors";
 
-/** "J. Gibbs", "A. St. Brown"; a defense (or a single word) keeps its whole name. */
-export function shortName(name: string, position: string | null): string {
-  const [first, ...rest] = name.split(" ");
-  if (position === "DEF" || first === undefined || rest.length === 0) return name;
-  return `${first.charAt(0)}. ${rest.join(" ")}`;
-}
+export { shortName };
 
 /** The picks as rows of cells, one cell a team (`undefined`: not made). */
 export function boardRows(
