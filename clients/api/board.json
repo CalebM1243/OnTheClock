@@ -1,0 +1,1110 @@
+{
+ "paths": {
+  "/api/v1/board": {
+   "get": {
+    "description": "Tiers from the same value model as the live advice (research findings applied\nwhen the server has checked ones), before any pick is made.",
+    "operationId": "board_api_v1_board_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "description": "4 or 6 points.",
+      "in": "query",
+      "name": "pass_td",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "description": "4 or 6 points.",
+       "maximum": 6,
+       "minimum": 4,
+       "title": "Pass Td",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "superflex",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Superflex",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "teams",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 20,
+       "minimum": 4,
+       "title": "Teams",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^20\\d\\d$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "te_premium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2,
+       "minimum": 0,
+       "title": "Te Premium",
+       "type": "number"
+      }
+     },
+     {
+      "description": "rookies: only that season's rookies, placed among themselves.",
+      "in": "query",
+      "name": "pool",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "description": "rookies: only that season's rookies, placed among themselves.",
+       "enum": [
+        "all",
+        "rookies"
+       ],
+       "title": "Pool",
+       "type": "string"
+      }
+     },
+     {
+      "description": "The lineup and bench, spot by spot: QB,RB,RB,BN",
+      "in": "query",
+      "name": "slots",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 400,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The lineup and bench, spot by spot: QB,RB,RB,BN",
+       "title": "Slots"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoardOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "No board for this season."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Board",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes": {
+   "get": {
+    "description": "The caller's own notes, newest first.",
+    "operationId": "list_notes_api_v1_board_notes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/NoteOut"
+         },
+         "title": "Response List Notes Api V1 Board Notes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Notes",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes/order": {
+   "get": {
+    "description": "The order of the caller's list; empty when none was set.",
+    "operationId": "get_order_api_v1_board_notes_order_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Order",
+    "tags": [
+     "board"
+    ]
+   },
+   "put": {
+    "description": "Replace the order of the caller's list.",
+    "operationId": "put_order_api_v1_board_notes_order_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ListOrder"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListOrder"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Order",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes/{player_id}": {
+   "delete": {
+    "operationId": "delete_note_api_v1_board_notes__player_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Note",
+    "tags": [
+     "board"
+    ]
+   },
+   "put": {
+    "description": "Save the caller's tag and note on a player; both empty removes it.",
+    "operationId": "put_note_api_v1_board_notes__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/NoteOut"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Put Note Api V1 Board Notes  Player Id  Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Note",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/players/{player_id}/average-picks": {
+   "get": {
+    "description": "One player's average pick day by day, from the copies already kept.",
+    "operationId": "average_picks_api_v1_board_players__player_id__average_picks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "list",
+      "required": true,
+      "schema": {
+       "enum": [
+        "adp_ppr",
+        "adp_half_ppr",
+        "adp_std",
+        "adp_2qb"
+       ],
+       "title": "List",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AveragePicks"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Average Picks",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/early-picks": {
+   "get": {
+    "description": "Who goes first in next season's drafts so far, beside this season's.",
+    "operationId": "early_picks_api_v1_early_picks_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "superflex",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Superflex",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "league",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^\\d{6,25}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "League"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EarlyPicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "No list for next season."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Early Picks",
+    "tags": [
+     "board"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "AveragePicks": {
+   "additionalProperties": false,
+   "properties": {
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/DayPlace"
+     },
+     "title": "Days",
+     "type": "array"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Since"
+    }
+   },
+   "required": [
+    "since",
+    "days"
+   ],
+   "title": "AveragePicks",
+   "type": "object"
+  },
+  "BoardOut": {
+   "additionalProperties": false,
+   "properties": {
+    "adpDays": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adpdays"
+    },
+    "adpSeason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adpseason"
+    },
+    "historyDays": {
+     "title": "Historydays",
+     "type": "integer"
+    },
+    "listField": {
+     "title": "Listfield",
+     "type": "string"
+    },
+    "passTd": {
+     "title": "Passtd",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/BoardPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "ppr": {
+     "title": "Ppr",
+     "type": "number"
+    },
+    "replacement": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Replacement",
+     "type": "object"
+    },
+    "researchUsed": {
+     "title": "Researchused",
+     "type": "boolean"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Source"
+    },
+    "standsInFor": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Standsinfor"
+    },
+    "superflex": {
+     "title": "Superflex",
+     "type": "boolean"
+    },
+    "teams": {
+     "title": "Teams",
+     "type": "integer"
+    },
+    "unread": {
+     "default": false,
+     "title": "Unread",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "season",
+    "standsInFor",
+    "source",
+    "teams",
+    "ppr",
+    "passTd",
+    "superflex",
+    "listField",
+    "researchUsed",
+    "adpDays",
+    "historyDays",
+    "replacement",
+    "players"
+   ],
+   "title": "BoardOut",
+   "type": "object"
+  },
+  "BoardPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "adp": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adp"
+    },
+    "adpChange": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adpchange"
+    },
+    "adpGap": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Adpgap"
+    },
+    "bye": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Bye"
+    },
+    "injury": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Injury"
+    },
+    "label": {
+     "anyOf": [
+      {
+       "enum": [
+        "sleeper",
+        "overvalued"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Label"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "overallTier": {
+     "title": "Overalltier",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "positionTier": {
+     "title": "Positiontier",
+     "type": "integer"
+    },
+    "rookie": {
+     "default": false,
+     "title": "Rookie",
+     "type": "boolean",
+     "x-omitted": true
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    },
+    "valueRank": {
+     "title": "Valuerank",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "points",
+    "value",
+    "valueRank",
+    "overallTier",
+    "positionTier",
+    "adp",
+    "adpGap",
+    "label"
+   ],
+   "title": "BoardPlayer",
+   "type": "object"
+  },
+  "DayPlace": {
+   "additionalProperties": false,
+   "properties": {
+    "day": {
+     "format": "date",
+     "title": "Day",
+     "type": "string"
+    },
+    "place": {
+     "title": "Place",
+     "type": "number"
+    }
+   },
+   "required": [
+    "day",
+    "place"
+   ],
+   "title": "DayPlace",
+   "type": "object"
+  },
+  "EarlyPicksOut": {
+   "additionalProperties": false,
+   "properties": {
+    "boardReady": {
+     "title": "Boardready",
+     "type": "boolean"
+    },
+    "fallers": {
+     "items": {
+      "$ref": "#/components/schemas/EarlyPlayer"
+     },
+     "title": "Fallers",
+     "type": "array"
+    },
+    "finishFinal": {
+     "title": "Finishfinal",
+     "type": "boolean"
+    },
+    "lastRead": {
+     "default": true,
+     "title": "Lastread",
+     "type": "boolean"
+    },
+    "lastSeason": {
+     "title": "Lastseason",
+     "type": "string"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/EarlyPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "risers": {
+     "items": {
+      "$ref": "#/components/schemas/EarlyPlayer"
+     },
+     "title": "Risers",
+     "type": "array"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "format": "date",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Since"
+    },
+    "source": {
+     "default": "Sleeper",
+     "title": "Source",
+     "type": "string"
+    },
+    "yours": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Yours",
+     "type": "array"
+    }
+   },
+   "required": [
+    "season",
+    "lastSeason",
+    "finishFinal",
+    "boardReady",
+    "players"
+   ],
+   "title": "EarlyPicksOut",
+   "type": "object"
+  },
+  "EarlyPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "age": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Age"
+    },
+    "averagePick": {
+     "title": "Averagepick",
+     "type": "number"
+    },
+    "finish": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Finish"
+    },
+    "lastAveragePick": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Lastaveragepick"
+    },
+    "lastPlace": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Lastplace"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "place": {
+     "title": "Place",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "positionPlace": {
+     "title": "Positionplace",
+     "type": "integer"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    },
+    "weekChange": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Weekchange"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team",
+    "age",
+    "place",
+    "averagePick",
+    "positionPlace",
+    "lastPlace",
+    "lastAveragePick",
+    "finish",
+    "weekChange"
+   ],
+   "title": "EarlyPlayer",
+   "type": "object"
+  },
+  "ListOrder": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+      "type": "string"
+     },
+     "maxItems": 400,
+     "title": "Players",
+     "type": "array"
+    }
+   },
+   "required": [
+    "players"
+   ],
+   "title": "ListOrder",
+   "type": "object"
+  },
+  "NoteIn": {
+   "additionalProperties": false,
+   "properties": {
+    "note": {
+     "default": "",
+     "maxLength": 500,
+     "title": "Note",
+     "type": "string"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "enum": [
+        "target",
+        "avoid",
+        "sleeper",
+        "watch"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tag"
+    }
+   },
+   "title": "NoteIn",
+   "type": "object"
+  },
+  "NoteOut": {
+   "additionalProperties": false,
+   "properties": {
+    "note": {
+     "title": "Note",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "tag": {
+     "anyOf": [
+      {
+       "enum": [
+        "target",
+        "avoid",
+        "sleeper",
+        "watch"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tag"
+    },
+    "updatedAt": {
+     "format": "date-time",
+     "title": "Updatedat",
+     "type": "string"
+    }
+   },
+   "required": [
+    "playerId",
+    "tag",
+    "note",
+    "updatedAt"
+   ],
+   "title": "NoteOut",
+   "type": "object"
+  }
+ }
+}

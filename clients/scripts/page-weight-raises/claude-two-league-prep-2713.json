@@ -1,8 +1,16 @@
 {
-  "cheatsheet": 840,
-  "injuries": 710,
-  "keepers": 820,
-  "next-season+later": 540,
+  "board+later": 1870,
+  "cheatsheet": 830,
+  "corrections": 740,
+  "injuries": 740,
+  "keepers": 830,
+  "leaders": 850,
+  "next-season+later": 560,
+  "next-season": 50,
+  "record+later": 30,
   "sample": 740,
-  "scouting": 830
+  "scouting": 860,
+  "seasons+later": 40,
+  "sunday-plan+later": 980,
+  "sunday-plan": 120
 }

@@ -40,7 +40,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({
     executablePath: process.env.OTC_CHROMIUM || undefined,
 });
-const stop = setTimeout(() => process.exit(1), 3 * 60 * 1000);
+const stop = setTimeout(() => process.exit(1), 6 * 60 * 1000);
 stop.unref();
 
 async function open(viewport, colorScheme) {
@@ -63,8 +63,66 @@ async function open(viewport, colorScheme) {
     return { context, page, seen };
 }
 
+// Every button and link, one of each kind: nothing may fail, ask for what the sample has no
+// answer for, or lead off the sample page except by the header's own links.
+const TAPPABLE = "#app button, #app a, #app summary, #app [role=button]";
+const FAILED = /Not in the sample|couldn.t|didn.t load|wasn.t found|Try again|isn.t here/i;
+const LEAVES = new Set(["/app/league/"]);
+
+/** Links shown that lead off the sample's page; the site's own header and footer don't count. */
+const linksOut = (page) =>
+    page.locator("#app a[href]").evaluateAll(
+        (all, allowed) =>
+            all
+                .filter((a) => a.closest(".ot-sitenav, .ot-bar, footer") === null)
+                .filter((a) => a.getClientRects().length > 0)
+                .map((a) => new URL(a.href).pathname + new URL(a.href).search)
+                .filter((to) => !to.startsWith("/sample/") && !allowed.includes(to)),
+        [...LEAVES],
+    );
+
+async function tapEverything(page, seen, name) {
+    const tried = new Set();
+    const away = [];
+    for (const [tab, words] of TABS) {
+        await show(page, tab, words);
+        away.push(...(await linksOut(page)).map((to) => `${name} ${tab}: ${to}`));
+        const kinds = await page
+            .locator(TAPPABLE)
+            .evaluateAll((all) =>
+                all.map((e) => `${e.tagName}|${e.className}|${e.getAttribute("href") ?? ""}`),
+            );
+        for (const [at, kind] of kinds.entries()) {
+            if (tried.has(kind)) continue;
+            const target = page.locator(TAPPABLE).nth(at);
+            if (!(await target.isVisible())) continue;
+            tried.add(kind);
+            // The site's own header and footer go where they say: they aren't the sample's.
+            if (await target.evaluate((e) => e.closest(".ot-sitenav, .ot-bar, footer") !== null))
+                continue;
+            if ((await target.getAttribute("href")) !== null) continue;
+            const label = `${name} ${tab}: ${kind}`;
+            await target.click({ timeout: 2000 }).catch(() => {});
+            await page.waitForTimeout(350);
+            const missed = await page.evaluate(() => globalThis.sampleMissed ?? []);
+            assert.deepEqual(missed, [], label);
+            away.push(...(await linksOut(page)).map((to) => `${name} ${tab}: ${to}`));
+            const text = await page.locator("body").innerText();
+            assert.ok(!FAILED.test(text), `${label}: ${FAILED.exec(text)?.[0]}`);
+            assert.ok(new URL(page.url()).pathname.startsWith("/sample/"), label);
+            await show(page, tab, words);
+        }
+    }
+    assert.deepEqual([...new Set(away)], [], "links out of the sample");
+    assert.deepEqual(seen.errors, [], `${name} taps`);
+    return tried.size;
+}
+
+let visits = 0;
 async function show(page, tab, words) {
-    await page.goto(`${base}/sample/index.html?at=${tab}#${tab}`);
+    // A new address each time, so what a tap opened is gone.
+    visits += 1;
+    await page.goto(`${base}/sample/index.html?at=${visits}#${tab}`);
     await page.getByText(words).first().waitFor({ timeout: WAIT });
 }
 
@@ -114,8 +172,22 @@ try {
             Object.keys(SAVED).sort(),
         );
         assert.deepEqual(seen, { asked: [], errors: [] }, name);
+        // Every game of the week, one after the other, each with its own two teams.
+        await show(page, "lineup", "Changes to make");
+        await page.getByRole("button", { name: "See both lineups" }).click();
+        await page.getByText("1 of 6").waitFor({ timeout: WAIT });
+        for (let game = 2; game <= 6; game += 1) {
+            await page.getByRole("button", { name: "Next game" }).click();
+            await page.getByText(`${game} of 6`).waitFor({ timeout: WAIT });
+            await page.waitForTimeout(350);
+            const text = await page.locator("#app").innerText();
+            assert.ok(!FAILED.test(text), `${name} game ${game}: ${FAILED.exec(text)?.[0]}`);
+            assert.ok(!/ago|read on ESPN/.test(text), `${name} game ${game}: an old read`);
+        }
+        assert.deepEqual(await page.evaluate(() => globalThis.sampleMissed ?? []), [], name);
+        const kinds = await tapEverything(page, seen, name);
+        console.log(`${name}: ${TABS.length} tabs, ${kinds} kinds of tap`);
         await context.close();
-        console.log(`${name}: ${TABS.length} tabs`);
     }
     for (const look of ["light", "dark"]) {
         const { context, page } = await open({ width: 390, height: 844 }, look);
