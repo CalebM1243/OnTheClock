@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LuckOut, TradeLeagueOut } from "../src/core/api.gen";
+import type { LineupOut, LuckOut, TradeLeagueOut } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
 import { rosterOrder } from "../src/league/TeamRoster";
 import { gamesBehind, StandingsPanel, standingsOrder } from "../src/league/Standings";
@@ -246,5 +246,113 @@ describe("a team's players, under its row", () => {
     render(<StandingsPanel luck={LUCK} label={label} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(document.body.textContent).not.toContain("Tap a team");
+  });
+});
+
+describe("if the scores hold", () => {
+  const score = (id: number, points: number, left = 1) => ({
+    teamId: String(id),
+    name: `Team ${id}`,
+    points,
+    left,
+    chance: null,
+    projected: null,
+  });
+  const lineup = (left = 1, asOf: string | null = null) =>
+    ({
+      week: 5,
+      around: {
+        asOf,
+        before: false,
+        idle: [],
+        ranked: [],
+        games: [
+          { first: score(3, 130, left), second: score(2, 90, left) },
+          { first: score(1, 100, left), second: score(4, 80, left) },
+        ],
+      },
+      best: [],
+      live: undefined,
+    }) as unknown as LineupOut;
+  const week = (left?: number, asOf?: string | null) => ({
+    lineup: lineup(left, asOf ?? null),
+    regularWeeks: 14,
+    now: Date.parse("2026-10-11T20:00:00Z"),
+  });
+  const names = (): string[] =>
+    [...document.querySelectorAll(".otl-stand .otl-team-name")].map((n) => n.textContent);
+  const tap = (name: string): void => {
+    fireEvent.click(screen.getByRole("button", { name }));
+  };
+
+  it("opens on the week's order while games are on, with who moved and your sentence", () => {
+    render(<StandingsPanel luck={LUCK} label={label} mine={3} week={week()} />);
+    expect(screen.getByRole("heading", { name: "Week 5, if scores hold" })).toBeTruthy();
+    expect(names()).toEqual(["Team 2", "Team 3", "Team 1", "Team 4"]);
+    expect(screen.getByText("If scores hold: 3-2, still 2nd.")).toBeTruthy();
+    expect(screen.queryByText(/up 1 place/)).toBeNull();
+    // The card's record is the projected one here, so its heading says so.
+    expect(screen.getByRole("region", { name: "Your place if scores hold" })).toBeTruthy();
+    tap("Now");
+    expect(screen.getByRole("region", { name: "Your place" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Standings after 4 weeks" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Now" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("marks a team that moved, and draws the playoff line under the new order", () => {
+    const luck: LuckOut = { weeks: [4], teams: [team(1, 1, 0, 100), team(2, 0, 1, 90)] };
+    const games = [{ first: score(2, 150), second: score(1, 20) }];
+    const given = week();
+    given.lineup = { ...given.lineup, around: { ...given.lineup.around!, games } };
+    render(<StandingsPanel luck={luck} label={label} mine={2} playoffTeams={1} week={given} />);
+    expect(names()).toEqual(["Team 2", "Team 1"]);
+    expect(screen.getByText("If scores hold: 1-1, up from 2nd to 1st.")).toBeTruthy();
+    const [first, second] = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(first!.textContent).toContain("up 1 place");
+    expect(first!.getAttribute("data-cut")).toBe("true");
+    expect(second!.textContent).toContain("down 1 place");
+  });
+
+  it("opens on Now once nobody has anything left to play, the switch still there", () => {
+    render(<StandingsPanel luck={LUCK} label={label} week={week(0)} />);
+    expect(screen.getByRole("heading", { name: "Standings after 4 weeks" })).toBeTruthy();
+    tap("If scores hold");
+    expect(screen.getByRole("heading", { name: "Week 5, if scores hold" })).toBeTruthy();
+  });
+
+  it("keeps the view it opened on when the last game ends", () => {
+    const page = render(<StandingsPanel luck={LUCK} label={label} week={week()} />);
+    page.rerender(<StandingsPanel luck={LUCK} label={label} week={week(0)} />);
+    expect(screen.getByRole("heading", { name: "Week 5, if scores hold" })).toBeTruthy();
+  });
+
+  it("says how old an ESPN league's scores are", () => {
+    render(<StandingsPanel luck={LUCK} label={label} week={week(1, "2026-10-11T18:00:00Z")} />);
+    expect(screen.getByText(/when your league was last read on ESPN/)).toBeTruthy();
+  });
+
+  it("has no switch when the week can't be added", () => {
+    const given = week();
+    given.lineup = { ...given.lineup, week: 9 };
+    render(<StandingsPanel luck={LUCK} label={label} week={given} />);
+    expect(screen.queryByRole("group", { name: "Which standings to show" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Standings after 4 weeks" })).toBeTruthy();
+  });
+
+  it("opens a team in either view", () => {
+    const asking = {
+      fetch: vi.fn<LeagueFetch>(() => new Promise(() => undefined)),
+      serverUrl: "",
+      token: "k",
+      platform: "sleeper" as const,
+      leagueId: "1",
+      username: "me",
+    };
+    render(<StandingsPanel luck={LUCK} label={label} asking={asking} week={week()} />);
+    const row = (): HTMLElement => screen.getByRole("button", { name: /Team 3/ });
+    fireEvent.click(row());
+    expect(row().getAttribute("aria-expanded")).toBe("true");
+    tap("Now");
+    expect(row().getAttribute("aria-expanded")).toBe("true");
   });
 });

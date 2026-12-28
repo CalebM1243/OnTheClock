@@ -10,6 +10,7 @@ import { Tap, TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { Icon } from "../site/Icon";
 import { GoLink, type Go } from "./GoLink";
+import { HandPart, useHandOff, type Hand } from "./hand-off";
 import {
   allMarkedText,
   DoneButton,
@@ -40,10 +41,12 @@ import { BestLineupTable } from "./BestLineup";
 import { BothContext } from "./both";
 import { AFTER, AfterDrop, goUnder } from "./OverRosterCard";
 import { MatchupCard, oldScores, ScoresNote } from "./MatchupCard";
+import { ScorePin } from "./ScorePin";
 import { WithBoth } from "./WithBoth";
 import { BYE_HEADING, onBye } from "./playoff-week";
 import { hasStandings, isSettled } from "./guillotine-week";
 import { TeamDisc } from "../site/TeamDisc";
+import { ShareLineup } from "../share/ShareLineup";
 import { Sure } from "./Sure";
 import { PicturesFrom } from "./pics";
 import { RainNote } from "./counted";
@@ -136,6 +139,8 @@ interface Pickups {
   readonly open?: (() => void) | undefined;
 }
 const PickupContext = createContext<Pickups>({ advice: null });
+/** Opens the list of moves to make on the league's site; absent where there is none. */
+const SetContext = createContext<(() => void) | undefined>(undefined);
 
 interface PickupState {
   /** What the answer is for: a new league starts from empty. */
@@ -255,17 +260,86 @@ export function useRainAgain(read: LiveRead<LoadedLineup>, retryMs: number | und
   return asked;
 }
 
-export function Lineup(props: LineupProps): JSX.Element {
+/** The sheet's moves are the ones still to do; what it reads them against is everything. */
+function LineupHand(props: {
+  readonly lineup: LineupOut;
+  readonly of: LineupProps;
+  readonly hand: Hand;
+  readonly check: () => Promise<unknown>;
+}): JSX.Element | null {
+  const { platform, leagueId, now } = props.of;
+  const todo = useUnmarked(props.lineup).lineup;
+  if (!props.hand.open) return null;
+  return (
+    <HandPart
+      show={({ LineupHandOff }) => (
+        <LineupHandOff
+          go={{ platform, leagueId }}
+          lineup={props.lineup}
+          todo={todo}
+          check={props.check}
+          onClose={props.hand.close}
+          now={now}
+        />
+      )}
+    />
+  );
+}
+
+/** The sheet of moves, and the way to it for the rows below. */
+function Handing(props: {
+  readonly lineup: LineupOut;
+  readonly of: LineupProps;
+  readonly hand: Hand;
+  readonly read: LiveRead<LoadedLineup>;
+  readonly children: ComponentChildren;
+}): JSX.Element {
+  const { lineup, hand, read } = props;
+  const offered = read.kept !== true && canSet(props.of.platform, lineup);
+  return (
+    <>
+      <LineupHand lineup={lineup} of={props.of} hand={hand} check={read.ask} />
+      <SetContext.Provider value={offered ? hand.show : undefined}>
+        {props.children}
+      </SetContext.Provider>
+    </>
+  );
+}
+
+/** Whether there is a move to list: somebody to start, on a site we can hand over to. */
+function canSet(platform: Platform, lineup: LineupOut): boolean {
+  if (platform === "yahoo") return false;
+  return (
+    lineup.changes.some((swap) => swap.start !== null) ||
+    lineup.holes.some((hole) => (hole.fix?.start ?? null) !== null)
+  );
+}
+
+/** The tab's answer, read fresh for a while after the sheet of moves was opened. */
+function useLineupRead(props: LineupProps) {
   const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
+  const key = [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000");
+  const hand = useHandOff(key, now);
   const read = useLiveRead<LoadedLineup>({
-    key: [serverUrl, token, platform, leagueId, username ?? ""].join("\u0000"),
-    read: () => loadLineup(fetch, serverUrl, token, platform, leagueId, username),
+    key,
+    read: (refresh) =>
+      loadLineup(
+        ...([fetch, serverUrl, token, platform, leagueId, username] as const),
+        undefined,
+        refresh || hand.fresh(),
+      ),
     now,
     // A "not in season" answer is a state (stale), not a lost read.
     replaces: (answer) => answer.kind !== "problem" || answer.gone === true,
     pace: (shown) => (shown.kind === "ok" ? livePaceMs(shown.lineup, platform, now()) : null),
     kept: keptFor(props),
   });
+  return { read, hand };
+}
+
+export function Lineup(props: LineupProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username, now } = props;
+  const { read, hand } = useLineupRead(props);
   const { loaded, refresh: again } = read;
   const news = useNews(
     loaded?.kind === "ok" ? loaded.lineup : null,
@@ -300,29 +374,31 @@ export function Lineup(props: LineupProps): JSX.Element {
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
     <Providers of={props} lineup={loaded.lineup} pickups={{ ...pickups, open }}>
-      <WithBoth
-        {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
-        lineup={loaded.lineup}
-        read={read}
-        pickup={pickupListed(loaded.lineup, pickups.advice)}
-        tab="Lineup"
-      >
-        <LineupView
+      <Handing lineup={loaded.lineup} of={props} hand={hand} read={read}>
+        <WithBoth
+          {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
           lineup={loaded.lineup}
-          onOpenTab={onOpenTab}
-          platform={platform}
-          now={now()}
-          leagueId={leagueId}
-          onRefresh={again}
           read={read}
-          rainAsked={asked}
-          kept={read.kept === true}
-          {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
-          notice={<Freshness read={read} what="a newer lineup" keptText={keptLineupLine} />}
-          compare={compareFold(props, loaded.lineup)}
-          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        />
-      </WithBoth>
+          pickup={pickupListed(loaded.lineup, pickups.advice)}
+          tab="Lineup"
+        >
+          <LineupView
+            lineup={loaded.lineup}
+            onOpenTab={onOpenTab}
+            platform={platform}
+            now={now()}
+            leagueId={leagueId}
+            onRefresh={again}
+            read={read}
+            rainAsked={asked}
+            kept={read.kept === true}
+            {...(props.alertsLink === true ? { aside: <AlertsLink /> } : {})}
+            notice={<Freshness read={read} what="a newer lineup" keptText={keptLineupLine} />}
+            compare={compareFold(props, loaded.lineup)}
+            news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          />
+        </WithBoth>
+      </Handing>
     </Providers>
   );
 }
@@ -472,23 +548,26 @@ function Matchup(props: {
   const { advice } = useContext(PickupContext);
   const short = useShort();
   return (
-    <MatchupCard
-      pickup={pickupListed(lineup, advice)}
-      lineup={lineup}
-      changes={changes}
-      title={`Week ${lineup.week} lineup`}
-      aside={props.aside}
-      small={short}
-      scope={short && oldScores(lineup) !== null ? "" : scoresMissing(lineup.live)}
-      site={props.platform}
-      kept={props.kept}
-      old={props.kept}
-    >
-      <MatchupNotes lineup={lineup} />
-      {isOld(lineup.projectionsAt, now) && (
-        <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
-      )}
-    </MatchupCard>
+    <>
+      <MatchupCard
+        pickup={pickupListed(lineup, advice)}
+        lineup={lineup}
+        changes={changes}
+        title={`Week ${lineup.week} lineup`}
+        aside={props.aside}
+        small={short}
+        scope={short && oldScores(lineup) !== null ? "" : scoresMissing(lineup.live)}
+        site={props.platform}
+        kept={props.kept}
+        old={props.kept}
+      >
+        <MatchupNotes lineup={lineup} />
+        {isOld(lineup.projectionsAt, now) && (
+          <p class="otl-note">Projections {ageText(lineup.projectionsAt, now)}.</p>
+        )}
+      </MatchupCard>
+      <ScorePin lineup={lineup} />
+    </>
   );
 }
 
@@ -805,6 +884,7 @@ function Marked(props: {
 
 function ToDo(all: ToDoProps): JSX.Element {
   const short = useShort();
+  const onSet = useContext(SetContext);
   const { lineup, marked } = useUnmarked(all.lineup);
   const props = { ...all, lineup };
   const { go } = props;
@@ -830,7 +910,7 @@ function ToDo(all: ToDoProps): JSX.Element {
           }
         >
           <AutoSubs lineup={lineup} within />
-          <GoLink go={go} />
+          <GoLink go={go} onSet={onSet} />
         </RowsCard>
         {marked.length === 0 && <Fine {...props} />}
         <Marked jobs={marked} left={lineup} />
@@ -842,14 +922,14 @@ function ToDo(all: ToDoProps): JSX.Element {
       {holes && <RowsCard lineup={lineup} title={first} holes rows={holeRows} />}
       {changes && (
         <RowsCard lineup={lineup} title={second} holes={false} rows={changeRows}>
-          {!subs && <GoLink go={go} />}
+          {!subs && <GoLink go={go} onSet={onSet} />}
         </RowsCard>
       )}
       {marked.length === 0 && <Fine {...props} />}
       <Marked jobs={marked} left={lineup} />
       <AutoSubs lineup={lineup} />
       {/* Under the changes when they are the last to do, else after what is. */}
-      {(subs || (holes && !changes)) && <GoLink go={go} />}
+      {(subs || (holes && !changes)) && <GoLink go={go} onSet={onSet} />}
     </>
   );
 }
@@ -1162,6 +1242,7 @@ function BestLineup(props: {
         {props.lineup.bestBall === true ? "What counts this week" : "Best lineup"}
       </h2>
       <BestLineupTable lineup={props.lineup} />
+      <ShareLineup lineup={props.lineup} />
       {props.children}
     </section>
   );
@@ -1276,6 +1357,17 @@ function LineupPanel(props: TabProps): JSX.Element {
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
           {...(push ? { alertsLink: true } : {})}
         />
+        {alertsFit && platform !== "yahoo" && props.onOpenTab && (
+          <p class="otl-weeks-ahead">
+            <button
+              type="button"
+              class="otl-weeks-link"
+              onClick={() => props.onOpenTab?.("weeks-ahead")}
+            >
+              Weeks ahead
+            </button>
+          </p>
+        )}
         {push && alertsFit && (
           <div class="otl-under" hidden={both?.shown === true}>
             <PhoneAlerts

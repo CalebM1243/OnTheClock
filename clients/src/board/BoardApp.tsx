@@ -18,6 +18,8 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { boardPath, loadBoard, type BoardFetch, type Format, type Result } from "./load";
 import { rookieBoard } from "./model";
 import { useNotes, type NotesState } from "./use-notes";
+import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
+import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
 import { NotesView } from "./NotesView";
 import {
@@ -195,7 +197,7 @@ function priceWords(read: Read, setup: LeagueSetup): string {
   return `prices for ${settings.teams} teams with ${money}${budget} each${yours}`;
 }
 
-/** The same words on their own, for the views with no count line to join. */
+/** Whose money the prices are for, over every view. */
 function PriceLine({ words }: { readonly words: string }): JSX.Element {
   return <p class="otb-count">{`${words.charAt(0).toUpperCase()}${words.slice(1)}.`}</p>;
 }
@@ -257,6 +259,8 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     setToken(key);
   };
   const listed = useListed(board, rookies, setup.slots);
+  const [needSpot, setNeedSpot] = useState(0);
+  const spot = useDraftSpot(storage, setup, rookies, () => setNeedSpot((n) => n + 1));
   const signedOut = useSignedOut(token, board?.kind === "needs-key");
   if (signedOut) {
     const wrong = board?.kind === "needs-key" && board.wrongKey;
@@ -274,6 +278,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           serverUrl={serverUrl}
           token={token}
           fetch={fetch}
+          needSpot={needSpot}
         />
         <DraftsOnly setup={setup} storage={storage} />
         <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
@@ -281,29 +286,48 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
         )}
         <KeptNotes keeping={keeping} />
-        {auction !== null && shown !== "tiers" && <PriceLine words={auction.words} />}
+        {auction !== null && <PriceLine words={auction.words} />}
         <StarContext.Provider value={notes.star}>
-          <AuctionContext.Provider value={auction}>
-            <KeptContext.Provider value={kept}>
-              <RookiesContext.Provider value={rookies}>
-                <Body
-                  board={listed}
-                  view={shown}
-                  twoQb={lineupOf(setup.slots) === "2qb"}
-                  dynasty={sourceIsDynasty(storage, setup.source)}
-                  notes={notes}
-                  onKey={useKey}
-                  onSeeNotes={() => setView("notes")}
-                  onRetry={() => setAttempt((n) => n + 1)}
-                />
-              </RookiesContext.Provider>
-            </KeptContext.Provider>
-          </AuctionContext.Provider>
+          <DraftSpotContext.Provider value={spot}>
+            <AuctionContext.Provider value={auction}>
+              <KeptContext.Provider value={kept}>
+                <RookiesContext.Provider value={rookies}>
+                  <Body
+                    board={listed}
+                    view={shown}
+                    twoQb={lineupOf(setup.slots) === "2qb"}
+                    dynasty={sourceIsDynasty(storage, setup.source)}
+                    notes={notes}
+                    onKey={useKey}
+                    onSeeNotes={() => setView("notes")}
+                    onRetry={() => setAttempt((n) => n + 1)}
+                  />
+                </RookiesContext.Provider>
+              </KeptContext.Provider>
+            </AuctionContext.Provider>
+          </DraftSpotContext.Provider>
         </StarContext.Provider>
         <SiteFooter />
       </PlayerOpener>
     </div>
   );
+}
+
+/** What "In draft order" needs of the league; null in an auction or before a rookie
+ * draft, where there is no such order. */
+function useDraftSpot(
+  storage: TextStore,
+  setup: LeagueSetup,
+  rookies: boolean,
+  setSpot: () => void,
+): DraftSpot | null {
+  const { teams, slot, linear, slots, auction } = setup;
+  const rounds = Object.values(slots).reduce((sum, n) => sum + (n ?? 0), 0);
+  const picks = useMemo(
+    () => spotPicks(teams, rounds, slot, linear === true),
+    [teams, rounds, slot, linear],
+  );
+  return auction || rookies ? null : { picks, setSpot, storage };
 }
 
 function ViewChoice(props: {
@@ -365,7 +389,7 @@ function Body(props: {
           {notes.problem}
         </p>
       )}
-      {props.view === "tiers" ? null : <StandIn board={board.value} />}
+      <StandIn board={board.value} />
       <Chosen
         board={board.value}
         view={props.view}
@@ -412,7 +436,8 @@ function Chosen(props: {
   }
 }
 
-/** Said above the other views (the tiers say it in their count), not only in the fold under it, when another season's numbers stand in. */
+/** Said above every view, not only after the list or in the fold under it, when another
+ * season's numbers stand in. */
 function StandIn(props: { readonly board: BoardOut }): JSX.Element | null {
   const { board } = props;
   if (!board.standsInFor) return null;

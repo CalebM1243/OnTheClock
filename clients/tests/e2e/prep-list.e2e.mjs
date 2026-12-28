@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
-import { launchBrowser } from "./browser.mjs";
+import { engineName, launchBrowser } from "./browser.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -199,6 +199,9 @@ async function starred(browser, base, width) {
             notes.set(playerId, saved);
             return route.fulfill(json(saved));
         });
+        await page.route("**/api/v1/board/notes/order", (route) =>
+            route.fulfill(json({ players: [] })),
+        );
         await page.reload();
         const star = page.getByRole("button", { name: "Player Number1 on my list", exact: true });
         const box = await star.boundingBox();
@@ -244,6 +247,116 @@ async function starred(browser, base, width) {
     }
 }
 
+/** The toolbar on a small phone, in August (no "for this week" note): the first player
+ * comes soon, the positions work from the middle of the list, and a tier jump lands. */
+async function toolbar(browser, base) {
+    const { context, page } = await open(browser, base, {
+        ...PHONE,
+        viewport: { width: 390, height: 664 },
+    });
+    try {
+        await page.clock.setFixedTime(new Date("2027-08-20T17:00:00Z"));
+        await page.reload();
+        await page.locator(".otb-row").first().waitFor();
+        const top = await page.evaluate(
+            () => globalThis.document.querySelector(".otb-row").getBoundingClientRect().top,
+        );
+        check(top <= 440, `toolbar: the first player starts at ${Math.round(top)} px of 664`);
+        await page.waitForFunction(
+            (all) => globalThis.document.querySelectorAll(".otb-row").length === all,
+            PLAYERS,
+        );
+        await page.evaluate(() => globalThis.scrollTo(0, 4000));
+        await page.locator(".otb-filters[data-stuck]").waitFor();
+        await page.waitForFunction(() =>
+            /^Tier \d+$/.test(globalThis.document.querySelector(".otb-here").textContent),
+        );
+        check(true, "toolbar: stuck, it names the tier in view");
+        await page.getByRole("button", { name: "RB", exact: true }).click();
+        await page.waitForFunction(() => {
+            const bar = globalThis.document.querySelector(".otb-filters");
+            const first = globalThis.document.querySelector(".otb-row .ot-pos");
+            const box = first.getBoundingClientRect();
+            return (
+                first.dataset.pos === "RB" &&
+                bar.getBoundingClientRect().top >= 0 &&
+                box.top > 0 &&
+                box.top < globalThis.innerHeight
+            );
+        });
+        check(true, "toolbar: from the middle, RB shows running backs from the top");
+        // The search opens over the positions, and closes again.
+        const field = page.getByRole("searchbox");
+        await field.click();
+        const open390 = await field.boundingBox();
+        check(open390.width > 250, `toolbar: the search opens wide (${open390.width} px)`);
+        await page.getByRole("button", { name: "Close the search" }).click();
+        check((await field.boundingBox()).width <= 44, "toolbar: and closes to its button");
+        await page.getByRole("button", { name: /^Tier 2,/ }).click();
+        await page.waitForFunction(() => {
+            const head = globalThis.document.getElementById("otb-tier-head-2");
+            const bar = globalThis.document.querySelector(".otb-filters");
+            const at = head.getBoundingClientRect().top;
+            return at >= bar.getBoundingClientRect().bottom - 1 && at < globalThis.innerHeight / 2;
+        });
+        check(true, "toolbar: a tier jump lands with its heading in view");
+    } finally {
+        await context.close();
+    }
+}
+
+/** "In draft order": the person's picks stand between the rows, the choice is kept over a
+ * reload, and it is drawn fast on a slow phone. */
+async function draftOrder(browser, base) {
+    const { context, page } = await open(browser, base, {
+        ...PHONE,
+        viewport: { width: 320, height: 700 },
+    });
+    try {
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.setup.v1",
+                JSON.stringify({ source: { kind: "typed" }, teams: 12, slot: 5 }),
+            ),
+        );
+        await page.reload();
+        await page.locator(".otb-row").first().waitFor();
+        // Only Chromium can slow the processor down; WebKit is timed at full speed.
+        const slow = engineName() === "chromium" ? await context.newCDPSession(page) : null;
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        const took = await page.evaluate(
+            () =>
+                new Promise((done) => {
+                    const button = [...globalThis.document.querySelectorAll("button")].find(
+                        (b) => b.textContent === "In draft order",
+                    );
+                    const from = globalThis.performance.now();
+                    button.click();
+                    globalThis.requestAnimationFrame(() =>
+                        globalThis.setTimeout(() => done(globalThis.performance.now() - from)),
+                    );
+                }),
+        );
+        await slow?.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        // 200 ms is the aim on a person's phone; a shared test runner gets room.
+        check(
+            took < 600,
+            `draft order: drawn in ${Math.round(took)} ms${slow ? " at 4x slower" : ""}`,
+        );
+        await page.reload();
+        const line = page.getByRole("heading", { name: "Your pick 1.05 5th overall" });
+        await line.waitFor();
+        check(true, "draft order: the choice is kept, with the first pick marked");
+        const wide = await page.evaluate(() => {
+            const root = globalThis.document.documentElement;
+            return root.scrollWidth - root.clientWidth;
+        });
+        check(wide <= 0, `draft order: no sideways scroll at 320 px (${wide} px)`);
+    } finally {
+        await context.close();
+    }
+}
+
 async function main() {
     const server = await serve(site);
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -251,6 +364,8 @@ async function main() {
     try {
         await phone(browser, base);
         await desktop(browser, base);
+        await draftOrder(browser, base);
+        await toolbar(browser, base);
         for (const width of [320, 360, 390, 1280]) await starred(browser, base, width);
     } finally {
         await browser.close();

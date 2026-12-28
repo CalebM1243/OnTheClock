@@ -26,6 +26,7 @@ const MORE_LINKED = [
   "power",
   "luck",
   "rivalries",
+  "history",
   "story",
   "moves",
   "whatif",
@@ -40,6 +41,7 @@ const LINKED_TABS: ReadonlySet<string> = new Set([
   "waivers",
   "trade",
   "leagues",
+  "your-players",
   ...MORE_LINKED.map((page) => MORE[page].id),
 ]);
 

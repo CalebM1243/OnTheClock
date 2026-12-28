@@ -109,6 +109,11 @@ No reminders, alerts or emails.
   advice already holds, so no page visit is needed and no extra Sleeper reads are made;
   serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
   nothing about any account. Empty until there are two days.
+* **Dynasty values, kept daily.** The same job keeps one dated copy of the dynasty trade
+  value chart for both formats (top 300, value and place, with the list's season and what
+  the curves were fitted on), 120 days in `dynasty_values.json` beside the accounts file
+  (`dynasty/value_history.py`). It is for showing who rose and fell: a day that isn't kept
+  can't be shown later. Public data, nothing about any account.
 * **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel

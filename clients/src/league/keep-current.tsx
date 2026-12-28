@@ -88,6 +88,10 @@ export interface LiveReadOptions<R> {
   /** Whether a bad answer replaces a good one (a signed-out page does; a lost answer doesn't). */
   readonly replaces?: (answer: R) => boolean;
   readonly kept?: KeptAnswers<R> | null;
+  /** Whether a kept answer this old (ms) does for now, so that opening asks nothing. */
+  readonly keptWillDo?: (answer: R, age: number) => boolean;
+  /** `false`: a pull down on the page does not read this answer. */
+  readonly pull?: boolean;
 }
 
 type Mode = "first" | "quiet" | "loud" | "manual";
@@ -144,6 +148,12 @@ function useWakeEvents(onWake: () => void): void {
       window.removeEventListener("online", wake);
     };
   }, []);
+}
+
+/** Draws the page again, for the ages on it. */
+function useRepaint(): () => void {
+  const [, setBeat] = useState(0);
+  return useCallback((): void => setBeat((n) => n + 1), []);
 }
 
 /** Runs `repaint` every minute while the page is visible, so the ages on screen count up. */
@@ -204,6 +214,21 @@ function firstView<R>(options: LiveReadOptions<R>): View<R> {
   return { loaded: last.answer, arrivedAt: last.savedAt, again: false, kept, openedKept: kept };
 }
 
+/** What opening on `first` asks for: nothing for an answer the page says will do. */
+function openingRead<R>(
+  key: string | null,
+  first: View<R>,
+  options: LiveReadOptions<R>,
+  ask: (mode: Mode) => Promise<Asked>,
+  setChecking: (checking: boolean) => void,
+): void {
+  if (key === null) return;
+  const { loaded, arrivedAt } = first;
+  if (loaded === null) void ask("first");
+  else if (options.keptWillDo?.(loaded, options.now() - (arrivedAt as number))) setChecking(false);
+  else void ask(first.kept ? "loud" : "quiet");
+}
+
 interface Trouble {
   readonly failures: number;
   readonly off: boolean;
@@ -220,10 +245,11 @@ function useTaps(it: {
   readonly shown: { current: { readonly kind: string } | null };
   readonly generation: { current: number };
   readonly setView: (view: typeof EMPTY) => void;
+  readonly pull: boolean | undefined;
 }): { readonly refresh: () => void; readonly restart: () => void } {
-  const { ask, busy, shown, generation, setView } = it;
+  const { ask, busy, shown, generation, setView, pull } = it;
   // A pull down on the page reads this answer again, like a tap on its own button.
-  useEffect(() => onPull(() => ask("manual")), [ask]);
+  useEffect(() => (pull !== false ? onPull(() => ask("manual")) : undefined), [ask, pull]);
   const refresh = useCallback((): void => {
     if (busy.current) return;
     if (shown.current !== null && shown.current.kind !== "ok") {
@@ -290,8 +316,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
   // Failed reads in a row, and whether the last one met the host's "server is off".
   const [trouble, setTrouble] = useState<Trouble>(CLEAR);
   const { failures } = trouble;
-  const [, setBeat] = useState(0);
-  const repaint = useCallback((): void => setBeat((n) => n + 1), []);
+  const repaint = useRepaint();
   const opts = useRef(options);
   opts.current = options;
   const shown = useRef<R | null>(null);
@@ -337,7 +362,7 @@ export function useLiveRead<R extends { readonly kind: string }>(
     setView(first);
     setChecking(false);
     setTrouble(CLEAR);
-    if (key !== null) void ask(first.kept ? "loud" : first.loaded === null ? "first" : "quiet");
+    openingRead(key, first, opts.current, ask, setChecking);
     onceKnown({ opts, shown, arrived, generation, setView, setChecking, setTrouble });
     return () => {
       generation.current += 1;
@@ -354,10 +379,10 @@ export function useLiveRead<R extends { readonly kind: string }>(
       void ask("loud");
   });
   useMinuteTick(repaint);
-
   useRereads({ loaded, failures, arrivedAt, pace: options.pace, ask: () => void ask("quiet") });
 
-  const { refresh, restart } = useTaps({ ask, busy, shown, generation, setView });
+  const taps = { ask, busy, shown, generation, setView };
+  const { refresh, restart } = useTaps({ ...taps, pull: options.pull });
   const quiet = useCallback(() => ask("quiet"), [ask]);
   return {
     ...view,

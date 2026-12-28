@@ -138,6 +138,17 @@ async function tour(browser, base, device, settings, scheme) {
         if (wide > 1) problems.push(`the game log is ${wide}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `log-${device}-${scheme}.png`) });
+        // How he is used, under the log: all his games, no wider than the sheet.
+        const used = sheet.locator(".otv-usage");
+        await used.locator("button").evaluate((button) => button.scrollIntoView({ block: "end" }));
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `used-${device}-${scheme}.png`) });
+        await used.getByRole("button", { name: /^Show all/ }).click();
+        await used.locator("tbody tr").last().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        const over = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+        if (over > 1) problems.push(`the usage table is ${over}px wider than the sheet`);
         await page.goBack();
         await sheet.waitFor({ state: "detached" });
         if ((await page.locator(".otl-job").count()) === 0) problems.push("Back left the page");

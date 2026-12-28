@@ -39,6 +39,7 @@ export const CHEATSHEET_CSS = `
 }
 .cs-slots legend { color: var(--ot-text-2); font-size: var(--ot-text-sm); padding: 0 0 6px; }
 .cs-slots legend small { color: var(--ot-muted); }
+.cs-keep { display: flex; flex-wrap: wrap; flex: 1 0 100%; align-items: center; gap: var(--ot-space-2); } .cs-head .cs-keep p { flex: 1 0 100%; }
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { background: #fff; color: #111; border-radius: var(--ot-radius-md); padding: var(--ot-space-4) 18px; font-size: 13px; line-height: 1.35; }
 .cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }

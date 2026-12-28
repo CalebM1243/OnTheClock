@@ -29,7 +29,9 @@ const PAGES = [
     ["This week", /Alden|Your Team/],
     ["Waivers", /waiver moves/i],
     ["Trades", /Find a trade/],
-    ["Standings", /Standings after 10 weeks/],
+    // A week is being played: the page opens on the standings if its scores hold.
+    ["Standings", /Week 11, if scores hold/],
+    ["Weeks ahead", /usual game/],
     ["Playoff odds", /Playoff/],
     ["Luck", /Luck/],
     ["Power rankings", /Paper Lanterns/],
@@ -216,6 +218,8 @@ const MORE_ON = {
         }
         // A free defense's view: ESPN numbers it below zero. No games: it is nobody's yet.
         faults.push(...(await playerView(page, free.locator(".ot-tap").first(), width, false)));
+        // A man who would help opens on his figures, with the other drops inside.
+        await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();
         await page.waitForLoadState("networkidle");
         return faults;
@@ -235,10 +239,16 @@ const MORE_ON = {
         return faultsOf(page, width);
     },
     async Standings(page) {
+        const faults = [];
+        await page.getByText(/^If scores hold: \d+-\d+/).waitFor();
+        await page.getByText(/when your league was last read on ESPN/).waitFor();
+        await page.getByRole("button", { name: "Now", exact: true }).click();
+        await page.getByRole("heading", { name: "Standings after 10 weeks" }).waitFor();
         const rows = page.locator(".otl-stand-row");
         const lists = page.locator(".otl-stand-players");
         const [teams, listed] = [await rows.count(), await lists.count()];
-        return teams === 12 && listed === 12 ? [] : [`${listed} of ${teams} teams show players`];
+        if (teams !== 12 || listed !== 12) faults.push(`${listed} of ${teams} teams show players`);
+        return faults;
     },
 };
 

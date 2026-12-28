@@ -21,6 +21,7 @@ import { chromium } from "playwright-core";
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve, lanes } from "./audit.mjs";
 import {
     lineupAdvice,
+    transactionsCard,
     playoffOddsInPlayoffs,
     playoffOddsOver,
     tradeAnalysis,
@@ -49,11 +50,13 @@ const TABS = [
     ["regret", "Lineup regret", "Points left on the bench"],
     ["luck", "Luck", null],
     ["standings", "Standings", null],
+    ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
+    ["league-history", "League history", null],
     ["power", "Power rankings", null],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
@@ -498,6 +501,15 @@ async function playoffsProblems(page, device, extremes) {
         out.push("odds playoffs: the big number breaks across lines");
     if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
         out.push("odds playoffs: the big number does not say it is the title chance");
+    const shown = await page.locator(".otl-br-round:not(.ot-sr)").count();
+    if (shown !== (device.viewport.width < 900 ? 1 : 3))
+        out.push(`odds playoffs: ${shown} bracket rounds are drawn`);
+    if (
+        !(await page
+            .locator(".otl-br-round:not(.ot-sr) .otl-br-game[data-mine] .otl-br-you")
+            .count())
+    )
+        out.push("odds playoffs: your game is not marked on the bracket");
     if ((await page.locator(".otl-bk-row").count()) !== 4)
         out.push("odds playoffs: the teams still in are not listed");
     if (!(await page.locator(".otl-bk-out").textContent())?.includes("out in the quarterfinals"))
@@ -600,6 +612,10 @@ async function searchTheLeague(page) {
 /** Managers, Power rankings and Trades and pickups keep part of a row, or their charts, behind
  * a tap: opened, it has to fit as well. */
 async function openRow(page, id) {
+    if (id === "weeks-ahead") {
+        await page.locator(".otl-wk-list summary").first().click();
+        await page.locator(".otl-wk-seats li").first().waitFor();
+    }
     if (id === "power") {
         const said = page.locator(".otl-power-blurb");
         const before = await said.count();
@@ -1396,6 +1412,76 @@ async function focusKept(browser, base) {
     }
 }
 
+/** Standings while a week is being played (#1982): a Sleeper league with one week of the
+ * regular season left and six games on. Both views pass the screen checks, a row keeps its
+ * height in both, and the switch keeps its place. */
+async function weekPlaying(browser, base) {
+    const card = transactionsCard();
+    card.luck.weeks = card.luck.weeks.slice(0, -1);
+    card.mine = 7;
+    const side = (team, points) => ({
+        ...{ teamId: String(team), name: `Team ${team}`, points },
+        ...{ left: 2, chance: null, projected: null },
+    });
+    const games = [0, 1, 2, 3, 4, 5].map((n) => ({
+        first: side(n + 1, 120 - n * 7),
+        second: side(12 - n, 60 + n * 14),
+    }));
+    const around = { games, ranked: [], idle: [], asOf: null, before: false };
+    // The fixture's lineup is a playoff week: this one is the regular season's last.
+    const week = card.luck.weeks.length + 1;
+    const lineup = { ...lineupAdvice(), playoffs: undefined, week, around };
+    const found = [];
+    for (const [device, settings] of DEVICES) {
+        const page = await browser.newPage(settings);
+        page.setDefaultTimeout(WAIT);
+        try {
+            await answerAll(page, false);
+            await page.route("**/sleeper/leagues/*/lineup*", (route) => json(route, lineup));
+            await page.route("**/sleeper/leagues/*/transactions*", (route) => json(route, card));
+            await page.goto(`${base}/league/`);
+            await remember(page);
+            await page.reload();
+            await openTab(page, "Standings");
+            const group = page.getByRole("group", { name: "Which standings to show" });
+            await group.waitFor();
+            const measured = () =>
+                page.evaluate(() => ({
+                    rows: [...document.querySelectorAll(".otl-stand > li")]
+                        .map((row) => Math.round(row.getBoundingClientRect().height))
+                        .sort((a, b) => a - b)
+                        .join(),
+                    top: Math.round(
+                        document.querySelector(".otl-stand-switch").getBoundingClientRect().top +
+                            globalThis.scrollY,
+                    ),
+                }));
+            const views = [];
+            for (const [view, name] of [
+                ["held", "If scores hold"],
+                ["now", "Now"],
+            ]) {
+                await group.getByRole("button", { name, exact: true }).click();
+                await page.waitForTimeout(300);
+                views.push(await measured());
+                for (const what of await pageProblems(page, null, settings))
+                    found.push(`${device}, ${name}: ${what}`);
+                if (SHOTS !== null)
+                    await page.screenshot({
+                        path: join(SHOTS, `standings-${view}-${device}.png`),
+                        fullPage: true,
+                    });
+            }
+            const [held, now] = views;
+            if (held.rows !== now.rows) found.push(`${device}: a row's height differs by view`);
+            if (held.top !== now.top) found.push(`${device}: the switch moves between views`);
+        } finally {
+            await page.close();
+        }
+    }
+    return found;
+}
+
 /** How many screens are audited at once. */
 const LANES = 3;
 
@@ -1467,6 +1553,11 @@ async function main() {
         );
         await wakeReadsAgain(browser, base);
         await focusKept(browser, base);
+        const standings = await weekPlaying(browser, base);
+        check(
+            standings.length === 0,
+            `Standings shows a week being played in both views${standings.length ? `:\n  ${standings.join("\n  ")}` : ""}`,
+        );
         await newLineShown(browser, base, PHONE);
         await newLineShown(browser, base, SMALL_PHONE);
         const cut = await wholeNames(browser, base);

@@ -1,6 +1,6 @@
 // Accessibility of the panel and the phone page, in a real Chromium: every state of
 // the demo panel on every tab, on a desktop and on a phone, and the dashboard's own
-// pages, checked against WCAG 2.1 A and AA (and axe's best practices) with axe-core.
+// pages, checked against WCAG 2.2 A and AA (and axe's best practices) with axe-core.
 // Then each control's size: at least 24 by 24 px (WCAG 2.2's minimum), 40 px high on
 // a touch screen where the panel promises finger-sized targets.
 //
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { still } from "./audit.mjs";
+import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
@@ -113,6 +113,32 @@ const ACCOUNT_STATES = {
     "signed-out": answering(401, { detail: "Missing or wrong API key." }),
     "signed-in": answering(200, ACCOUNT),
     "shared-key": answering(409, { detail: "This key isn't an account." }),
+};
+
+/** The account page with the alerts card's list of messages open: one that no phone took and
+ * one past. */
+const MESSAGE = {
+    at: 1765749600,
+    kind: "kickoff",
+    title: "Fix your lineup by 1:00 PM",
+    body: "Sam Sample is out. Start Alex Example (+8.4).",
+    url: "/app/league/#lineup",
+};
+const MESSAGES = [
+    { ...MESSAGE, until: 4102444800, sent: false },
+    { ...MESSAGE, until: 1765753200, sent: true },
+];
+const withMessages = async (page) => {
+    await answering(200, ACCOUNT)(page);
+    const json = (body) => ({ contentType: "application/json", body: JSON.stringify(body) });
+    await page.route("**/api/v1/alerts", (route) =>
+        route.fulfill(
+            json({ available: true, reason: null, publicKey: null, devices: 0, leagues: [] }),
+        ),
+    );
+    await page.route("**/api/v1/alerts/messages", (route) =>
+        route.fulfill(json({ messages: MESSAGES })),
+    );
 };
 
 /** A league's waiver advice, as the server answers it. */
@@ -833,13 +859,14 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
             selector,
         );
         await still(page);
+        await unpin(page);
         await page.addScriptTag({ content: axeSource });
         const result = await page.evaluate(
-            (scope) =>
+            ({ scope, rules }) =>
                 globalThis.axe.run(scope ? document.querySelector(scope) : document, {
-                    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+                    runOnly: rules,
                 }),
-            selector,
+            { scope: selector, rules: AXE_RULES },
         );
         const found = result.violations.flatMap((violation) =>
             violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),
@@ -1170,6 +1197,14 @@ async function main(colorScheme) {
                 const url = `http://127.0.0.1:${dashboard.address().port}/account/`;
                 screen(`dashboard /account/ ${state} ${name}`, url, device, null, prepare);
             }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/account/#alert-messages`;
+            const listed = (page) => page.getByText("Not delivered.").waitFor();
+            screen(`dashboard /account/ messages ${name}`, url, device, null, withMessages, listed);
+        }
         // The smallest common phone (360 px): nothing in the panel may stick out past its
         // right edge, where it is cut off and can't be scrolled to. On the report tab the
         // first team is opened too, since its lineup table only shows when opened (it
@@ -1319,7 +1354,7 @@ async function main(colorScheme) {
         for (const lines of await Promise.all(queued)) problems.push(...lines);
         check(
             problems.length === 0,
-            `${screens} screens pass WCAG 2.1 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+            `${screens} screens pass WCAG 2.2 AA and the target sizes${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
     } finally {
         await browser.close();

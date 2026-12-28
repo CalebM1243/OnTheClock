@@ -5,7 +5,7 @@
  * somebody asks (peek-card.tsx), so a visitor who never does pays a few hundred bytes.
  */
 import type { ComponentChildren, ComponentType, JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { usernameProblem } from "../../core/username";
 import { FRONT_PEEK_KEY } from "../../site/saved-league";
@@ -82,6 +82,22 @@ function Row(props: {
   );
 }
 
+/** The sample's button goes away once the sample is up: the keyboard goes to the card. */
+function useFocusSample(asked: unknown, card: unknown) {
+  const box = useRef<HTMLDivElement>(null);
+  // Set by the button.
+  const toCard = useRef(false);
+  useLayoutEffect(() => {
+    if (!toCard.current || asked !== null || card === null) return;
+    toCard.current = false;
+    const shown = box.current?.querySelector<HTMLElement>(".otp");
+    if (!shown) return;
+    shown.tabIndex = -1;
+    shown.focus({ preventScroll: true });
+  }, [asked, card]);
+  return { box, toCard };
+}
+
 export function Peek(props: {
   readonly store: TextStore;
   /** A name handed over in the address (the League page's "without an account" link): its
@@ -103,6 +119,8 @@ export function Peek(props: {
   /** undefined: nothing asked; null: the sample; a string: that username. */
   const [asked, setAsked] = useState<string | null | undefined>(undefined);
   const [card, setCard] = useState<{ readonly Card: Card } | null>(null);
+
+  const { box, toCard } = useFocusSample(asked, card);
 
   const show = (who: string | null): void => {
     setProblem(null);
@@ -134,7 +152,7 @@ export function Peek(props: {
   };
 
   return (
-    <div class="otf-peek">
+    <div class="otf-peek" ref={box}>
       <form onSubmit={submit} noValidate>
         <label for="otf-peek-name">{PEEK_LABEL}</label>
         <Row typed={typed} busy={busy} onTyped={setTyped} />
@@ -157,7 +175,14 @@ export function Peek(props: {
         </card.Card>
       ) : null}
       {asked === null ? null : (
-        <button type="button" class="otf-peek-sample" onClick={() => show(null)}>
+        <button
+          type="button"
+          class="otf-peek-sample"
+          onClick={() => {
+            toCard.current = true;
+            show(null);
+          }}
+        >
           {PEEK_SAMPLE}
         </button>
       )}

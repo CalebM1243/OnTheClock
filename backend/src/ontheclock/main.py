@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import secrets
@@ -14,7 +15,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -99,12 +100,14 @@ from ontheclock.api import (
     waivers,
     watching,
     web,
+    weeks_ahead,
     yahoo,
     yahoo_season,
 )
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
+from ontheclock.api.espn_count import checks_of
 from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
@@ -133,6 +136,7 @@ from ontheclock.damaged import (
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
+from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
 from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
@@ -566,6 +570,7 @@ def create_app(
         dynasty_roster.router,
         waivers.router,
         swap.router,
+        weeks_ahead.router,
         followed.router,
         player.router,
         transactions.router,
@@ -686,6 +691,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         ) or OfferStore(None)
     app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    app.state.value_history = ValueHistory(
+        None if beside is None else beside.with_name(VALUES_FILE)
+    )
     followed_store = app.state.followed = _open_followed(app, beside, key)
     try:
         yield
@@ -695,6 +703,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
+        app.state.value_history = None
         notes.close()
         offers.close()
 
@@ -1106,7 +1115,7 @@ def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "phone-alerts",
-        "Phone alerts: your phones and the leagues you turned on, encrypted",
+        "Phone alerts: your phones, your leagues and the last two weeks of messages, encrypted",
         count=alerts_count,
         forget=alerts_forget,
     )
@@ -1117,10 +1126,12 @@ def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
     app.state.espn_lineups = LineupStore()
 
     def count(account_id: int) -> int:
-        return get_lineup_store_of(app).count(caller_key(account_id))
+        key = caller_key(account_id)
+        return get_lineup_store_of(app).count(key) + checks_of(app).count(key)
 
     def forget(account_id: int) -> int:
         gone = get_lines_store_of(app).forget(caller_key(account_id))
+        gone += checks_of(app).forget(caller_key(account_id))
         return get_lineup_store_of(app).forget(caller_key(account_id)) + gone
 
     holders.register(
@@ -1778,6 +1789,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             "storyWriting": _story_writing(request.app),
             **captured,
             **_monitor_health(request.app),
+            # Leagues whose ESPN count was checked, and how many were off (docs/LINEUP.md).
+            "espnCount": checks_of(request.app).summary(),
             # The weekly files (#859): off, ok, or late when the last full refresh is
             # over 36 hours old. A fact about the server only; names no one.
             "weeklyFiles": _weekly_files(request.app),
@@ -2625,11 +2638,22 @@ def _advice_parts(
         None
         if projections is None
         else asyncio.create_task(
-            AdpSnapshotLoop(advice, lambda: getattr(app.state, "adp_history", None)).run(),
+            AdpSnapshotLoop(
+                advice,
+                lambda: getattr(app.state, "adp_history", None),
+                dynasty=functools.partial(_keep_dynasty_values, app, projections),
+            ).run(),
             name="adp-snapshots",
         )
     )
     return advice, reports
+
+
+async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today: date) -> None:
+    """The day's dynasty values, beside the ADP copy (:mod:`ontheclock.dynasty.value_history`)."""
+    history: ValueHistory | None = getattr(app.state, "value_history", None)
+    if history is not None:
+        await keep_today(history, projections, today)
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
