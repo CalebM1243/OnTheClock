@@ -2671,6 +2671,11 @@
       ],
       "title": "Name"
      },
+     "older": {
+      "default": 0,
+      "title": "Older",
+      "type": "integer"
+     },
      "read": {
       "default": 0,
       "title": "Read",

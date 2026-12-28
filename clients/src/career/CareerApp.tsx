@@ -126,7 +126,7 @@ function Told(props: { readonly career: Career; readonly onRetry: () => void }):
           <Shelf leagues={leagues} />
           <Seasons totals={totals} />
           <Taken players={totals.taken} />
-          <Leagues leagues={leagues} totals={totals} />
+          <Leagues leagues={leagues} totals={totals} older={career.older} />
         </>
       )}
     </>

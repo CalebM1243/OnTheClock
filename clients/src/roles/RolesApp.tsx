@@ -226,7 +226,10 @@ function Row(props: {
           <TapName player={tap} />
         </b>
         <span class="otro-club">
-          {player.position}, {player.team}
+          <span class="op-pos" data-pos={player.position}>
+            {player.position}
+          </span>{" "}
+          {player.team}
           {owner === null ? "" : ` · ${words.ownerWords(owner)}`}
         </span>
         {props.children}
