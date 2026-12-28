@@ -52,6 +52,7 @@ const WHAT: Record<MoreId, string> = {
   odds: "playoff odds",
   power: "power rankings",
   luck: "the luck page",
+  injuries: "the injury luck page",
   rivalries: "rivalries",
   history: "league history",
   moves: "trades and pickups",

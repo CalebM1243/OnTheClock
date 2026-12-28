@@ -11,6 +11,7 @@ export const MORE = {
   odds: { id: "odds", label: "Playoff odds", needsOpponents: true },
   power: { id: "power", label: "Power rankings", needsOpponents: true },
   luck: { id: "luck", label: "Luck", needsOpponents: true },
+  injuries: { id: "injury-luck", label: "Injury luck" },
   rivalries: { id: "rivalries", label: "Rivalries", needsOpponents: true },
   history: { id: "league-history", label: "League history", needsOpponents: true },
   story: { id: "week-recap", label: "Week recap" },

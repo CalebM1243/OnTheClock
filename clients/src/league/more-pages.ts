@@ -15,6 +15,7 @@ export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   odds: () => import("./Odds").then((code) => code.oddsTab),
   power: () => import("./PowerRankings").then((code) => code.powerTab),
   luck: () => import("./LuckTab").then((code) => code.luckTab),
+  injuries: () => import("./InjuryTab").then((code) => code.injuryTab),
   rivalries: () => import("./RivalriesTab").then((code) => code.rivalriesTab),
   history: () => import("./LeagueHistory").then((code) => code.historyTab),
   story: () => import("./StoryTab").then((code) => code.storyTab),

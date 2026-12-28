@@ -18,6 +18,9 @@ import respx
 from ontheclock import privacy
 from ontheclock.adapters.sleeper import whole
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
+from ontheclock.api import injury_luck
+from ontheclock.luck.health import Files, HealthStore
+from ontheclock.luck.injuries import Health
 from ontheclock.prediction import forget
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import GameLines, LinesError
@@ -399,6 +402,17 @@ def turn_log(request: pytest.FixtureRequest) -> Iterator[list[Any]]:
         crash = getattr(report.longrepr, "reprcrash", None)
         outcome += f" ({crash.message})" if crash is not None else ""
     write_latency_table(Path(path), request.node.name, turns, outcome)
+
+
+@pytest.fixture(autouse=True)
+def no_injury_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Injury luck (#2311) downloads nflverse files: tests get a season with nobody hurt."""
+    healthy = Health({}, frozenset(), frozenset(range(1, 19)))
+    monkeypatch.setattr(
+        injury_luck,
+        "HealthStore",
+        lambda: HealthStore(lambda _season: Files(healthy, healthy)),
+    )
 
 
 @pytest.fixture(autouse=True)

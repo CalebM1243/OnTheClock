@@ -1292,6 +1292,36 @@ export interface ImportedLeagueOut {
   readonly seasons: readonly string[];
 }
 
+export interface InjuredPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string | null;
+  readonly team: string | null;
+  readonly weeks: readonly number[];
+}
+
+export interface InjuryLuckOut {
+  readonly matched: number;
+  readonly mine: number | null;
+  readonly missingWeeks: readonly number[];
+  readonly season: number | null;
+  readonly teams: readonly InjuryTeamOut[];
+  readonly unmatched: number;
+  readonly weeks: readonly number[];
+  readonly worst: WorstWeekOut | null;
+}
+
+export interface InjuryTeamOut {
+  readonly byWeek: Readonly<Partial<Record<string, number>>>;
+  readonly name: string | null;
+  readonly place: number;
+  readonly players: readonly InjuredPlayerOut[];
+  readonly points: number;
+  readonly team: number;
+  readonly tooFew: readonly InjuredPlayerOut[];
+}
+
 /**
  * A measured value with its 95% interval.
  */
@@ -4051,6 +4081,12 @@ export interface WhoToStartOut {
   readonly players: readonly StartPlayer[];
   readonly rainPending: boolean;
   readonly week: number | null;
+}
+
+export interface WorstWeekOut {
+  readonly points: number;
+  readonly team: number;
+  readonly week: number;
 }
 
 export interface WrittenGameOut {

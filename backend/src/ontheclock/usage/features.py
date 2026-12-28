@@ -210,6 +210,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "a page to look something up on, with no part of its own in the totals",
         f"GET /sleeper{_LEAGUE}/rules",
         f"GET /espn{_LEAGUE}/rules",
+        f"GET /sleeper{_LEAGUE}/injury-luck",
+        f"GET /espn{_LEAGUE}/injury-luck",
     ),
     **_not("a look something up page, with no part of its own in the totals", "GET /start"),
     **_not(

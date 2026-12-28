@@ -6,6 +6,7 @@ import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
 import { DRAFT_CSS } from "./draft-styles";
 import { HISTORY_CSS } from "./history.styles";
+import { INJURY_CSS } from "./injury.styles";
 import { LUCK_CSS } from "./luck.styles";
 import { NFL_GAME_CSS } from "./nfl-game.styles";
 import { NFL_CSS } from "./nfl.styles";
@@ -38,6 +39,7 @@ export const MORE_STYLES = {
   odds: `${ODDS_CSS}${SCRUB_CSS}${BRACKET_CSS}`,
   power: POWER_CSS,
   luck: LUCK_CSS,
+  injuries: INJURY_CSS,
   rivalries: RIVALRIES_CSS,
   history: HISTORY_CSS,
   story: STORY_CSS,

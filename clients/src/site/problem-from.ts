@@ -20,6 +20,7 @@ export const LEAGUE_TAB_NAMES = [
   "odds",
   "power",
   "luck",
+  "injury-luck",
   "rivalries",
   "league-history",
   "moves",

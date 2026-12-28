@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from ontheclock.luck.compute import LuckTable
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.story.facts import StoryBook
 from ontheclock.transactions.extras import Extras, move_key
 from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, SeasonData, TeamTotal
@@ -96,6 +97,8 @@ class Card:
     """Sleeper: each week of a two-week matchup, with both its weeks."""
     season: int | None = None
     """The NFL season graded."""
+    injuries: InjuryBase | None = None
+    """What injury luck counts from (:mod:`ontheclock.luck.injuries`)."""
 
 
 def card_of(

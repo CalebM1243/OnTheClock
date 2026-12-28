@@ -21,6 +21,7 @@ const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   odds: "This page will show each team's chances of making the playoffs.",
   power: "This page will rank your league's teams by how they have played.",
   luck: "This page will show which teams the schedule has helped and hurt.",
+  injuries: "This page will show the points each team lost to players out hurt.",
   rivalries: "This page will show every pair of teams' head-to-head record.",
   history: "This page will list your league's champions and all-time records.",
   moves: "This page will grade your league's trades and pickups.",
