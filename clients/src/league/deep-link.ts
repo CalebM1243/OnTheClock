@@ -30,6 +30,7 @@ const MORE_LINKED = [
   "luck",
   "rivalries",
   "history",
+  "records",
   "story",
   "moves",
   "whatif",

@@ -2,7 +2,14 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { LineupOut, PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
+import type {
+  LineupOut,
+  MarkOut,
+  PlayoffOdds,
+  RecordBookOut,
+  RivalriesOut,
+  WeekStory,
+} from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
 import { loadPicked, savePicked } from "../league/PlayoffOdds";
@@ -10,6 +17,7 @@ import { UNFLATTERING, type SeasonResult } from "../league/season-result";
 import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
 import { lineupCard, lineupData } from "./lineup-card";
+import { recordCard } from "./record-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
 import { ShareSheet } from "./ShareSheet";
@@ -52,6 +60,17 @@ function LeaveOutSwitch(props: {
       />
     </label>
   );
+}
+
+export function RecordSheet(props: {
+  readonly book: RecordBookOut;
+  readonly recordKey: string;
+  readonly mark: MarkOut;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { book, recordKey, mark } = props;
+  const card = useMemo(() => recordCard(book, recordKey, mark), [book, recordKey, mark]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
 }
 
 export function RivalrySheet(props: {

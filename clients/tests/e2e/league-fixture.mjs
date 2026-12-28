@@ -982,6 +982,67 @@ export function history(extremes = false) {
     };
 }
 
+/** The record book: three of each record, one fallen this season, and each team's best. */
+export function records(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const game = (team, value, season, week) => ({
+        team,
+        season,
+        week,
+        value,
+        other: (team % TEAMS) + 1,
+        points: value > 90 ? value : 140.2,
+        otherPoints: value > 90 ? 101.36 : 140.2 - value,
+    });
+    const entry = (key, values, brokenThisSeason = false) => ({
+        key,
+        top: values.map((value, i) => game(i + 1, value, 2024 + (i % 3), 3 + i * 4)),
+        yours: game(4, values[2] + 1, 2025, 9),
+        brokenThisSeason,
+    });
+    const season = (key, values) => ({
+        key,
+        top: values.map((value, i) => ({
+            team: i + 2,
+            season: 2025 - i,
+            week: null,
+            value,
+            other: null,
+            points: null,
+            otherPoints: null,
+        })),
+        yours: {
+            team: 4,
+            season: 2024,
+            week: null,
+            value: 1502.4,
+            other: null,
+            points: null,
+            otherPoints: null,
+        },
+        brokenThisSeason: false,
+    });
+    return {
+        records: [
+            entry("most_week", [211.86, 204.1, 198.54]),
+            entry("fewest_week", [41.2, 48.66, 50.02]),
+            entry("biggest_win", [112.4, 101.2, 96.18], true),
+            entry("closest_win", [0.02, 0.14, 0.2]),
+            season("most_season", [1988.72, 1910.5, 1876.04]),
+            season("best_start", [9, 7, 6]),
+        ],
+        teamBests: Array.from({ length: TEAMS }, (_, i) =>
+            game(i + 1, 205 - i * 4.3, 2024 + (i % 3), 2 + i),
+        ),
+        firstSeason: 2024,
+        lastSeason: 2026,
+        otherRules: [2024],
+        myTeam: 4,
+        teamNames: names,
+        seasonNames: { 2024: { 1: extremes ? "Q".repeat(80) : "Old Mud Hens" } },
+    };
+}
+
 /** Every team's players for the trade analyzer, and one trade's analysis. */
 export function tradeLeague() {
     const p = (team, k) => {
