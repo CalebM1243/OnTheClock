@@ -43,6 +43,8 @@ export const DESCRIPTIONS = {
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
+    "/outlook/index.html":
+        "This week's NFL game weather and each club's expected points, on one page.",
     "/dynasty/index.html":
         "Dynasty fantasy football player values, to check a trade before you offer it.",
     "/extension/index.html":

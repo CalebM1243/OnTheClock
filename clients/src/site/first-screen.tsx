@@ -309,6 +309,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
     ),
   ),
+  "/outlook/index.html": gated(
+    "outlook",
+    plain(
+      "outlook",
+      "Game weather",
+      "Rain, temperature and the points each club is expected to score.",
+      "rows",
+    ),
+  ),
   "/dynasty/index.html": gated(
     "dynasty",
     plain(

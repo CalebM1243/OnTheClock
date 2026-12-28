@@ -89,6 +89,7 @@ export default defineConfig({
         handcuffs: resolve(root, "handcuffs/index.html"),
         try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
+        outlook: resolve(root, "outlook/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.

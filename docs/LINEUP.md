@@ -577,6 +577,12 @@ line. **The table is checked every August**, with NOAA's model (below).
 | TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
 | WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
 
+**The weather page** (`/app/outlook/`, `GET /api/v1/nfl/outlook`) shows the same forecast
+for every open-air home stadium from 42 hours before kickoff, as soon as a long run that
+reaches it has had two hours to be published, and each club's expected points from the line:
+(total plus or minus the spread) / 2. One answer for everybody, kept ten minutes (one minute
+with a forecast missing). It changes no number.
+
 **The forecast.** NOAA's HRRR model, read straight from NOAA's public files
 (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't
 imply NOAA's endorsement or show changed data as NOAA's own). Open-Meteo was tried and

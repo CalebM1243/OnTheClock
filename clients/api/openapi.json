@@ -9329,6 +9329,201 @@
     "title": "OptionFinding",
     "type": "object"
    },
+   "OutlookGame": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "awayPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awaypoints"
+     },
+     "city": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "City"
+     },
+     "counted": {
+      "default": false,
+      "title": "Counted",
+      "type": "boolean"
+     },
+     "forecastFrom": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Forecastfrom"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "homePoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homepoints"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "rain": {
+      "default": false,
+      "title": "Rain",
+      "type": "boolean"
+     },
+     "rainMm": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rainmm"
+     },
+     "roof": {
+      "enum": [
+       "dome",
+       "closed",
+       "open",
+       "may_close",
+       "outdoors",
+       "unknown"
+      ],
+      "title": "Roof",
+      "type": "string"
+     },
+     "sky": {
+      "enum": [
+       "indoors",
+       "ready",
+       "later",
+       "nowhere",
+       "unread",
+       "none"
+      ],
+      "title": "Sky",
+      "type": "string"
+     },
+     "stadium": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stadium"
+     },
+     "tempF": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tempf"
+     }
+    },
+    "required": [
+     "away",
+     "home",
+     "kickoff",
+     "stadium",
+     "city",
+     "roof",
+     "sky"
+    ],
+    "title": "OutlookGame",
+    "type": "object"
+   },
+   "OutlookOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/OutlookGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "linesReadAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Linesreadat"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "games",
+     "linesReadAt"
+    ],
+    "title": "OutlookOut",
+    "type": "object"
+   },
    "OverPlayerOut": {
     "additionalProperties": false,
     "properties": {
@@ -22091,6 +22286,27 @@
      }
     },
     "summary": "Nfl Games",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/outlook": {
+   "get": {
+    "operationId": "nfl_outlook_api_v1_nfl_outlook_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OutlookOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Outlook",
     "tags": [
      "nfl"
     ]
