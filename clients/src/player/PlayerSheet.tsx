@@ -619,7 +619,7 @@ function Earlier(props: {
     );
   };
   return (
-    <details class="otv-log" onToggle={open}>
+    <details class="otv-past-box" onToggle={open}>
       <summary>Earlier seasons</summary>
       {Part !== null && (
         <Part
