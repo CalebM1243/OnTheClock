@@ -1,7 +1,8 @@
 // The player view in a real Chromium, on a phone and a desktop, dark and light: a tap on a
 // player's name on Lineup or Waivers opens it, on This week only his picture does (the rest
 // of the row opens its tab), Back closes it, and it passes the checks of audit.mjs. A name
-// typed into site search opens Waivers, looks him up and opens his view.
+// typed into site search opens Waivers, looks him up and opens his view. The view has its own
+// address, and Previous and Next walk the list it was opened from.
 //
 //   npm run build:dashboard && node tests/e2e/player-view.e2e.mjs
 //
@@ -26,9 +27,9 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after two minutes, giving up");
+    console.error("e2e: still running after four minutes, giving up");
     process.exit(2);
-}, 120_000);
+}, 240_000);
 
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -161,6 +162,12 @@ async function tour(browser, base, device, settings, scheme) {
         if (spread > 1) problems.push(`the points' parts are ${spread}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `parts-${device}-${scheme}.png`) });
+        // His good weeks, drawn under the log, no wider than the sheet.
+        await sheet.locator(".otv-steady-words").scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `good-${device}-${scheme}.png`) });
         // How he is used, under the log: all his games, no wider than the sheet.
         const used = sheet.locator(".otv-usage");
         await used.locator("button").evaluate((button) => button.scrollIntoView({ block: "end" }));
@@ -215,6 +222,8 @@ async function compareTour(browser, base, device, settings, scheme) {
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         const rows = await sheet.locator(".otv-cmp-table [role=row]").count();
         if (rows < 5) problems.push(`only ${rows} rows compared`);
+        const strips = await sheet.locator(".otv-steady-strip").count();
+        if (strips !== 2) problems.push(`${strips} strips of good weeks compared`);
         const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
         if (wide > 1) problems.push(`the comparison is ${wide}px wider than the sheet`);
         if (SHOTS !== null)
@@ -329,8 +338,8 @@ async function search(browser, base) {
         check(
             (await waivers(fresh).getAttribute("aria-pressed")) === "true" &&
                 (await fresh.getByRole("searchbox").inputValue()) === "someone" &&
-                !fresh.url().includes("#"),
-            "a searched name's address opens Waivers and his view, and leaves the address bar",
+                /#waivers\/p\/[A-Za-z0-9-]+$/.test(fresh.url()),
+            "a searched name's address opens Waivers and his view, under his own address",
         );
     } finally {
         await fresh.context().close();
@@ -368,6 +377,51 @@ async function search(browser, base) {
         check(
             (await page.locator(".otl-find .otl-find-state").textContent()) === "On Gridiron Gang",
             "behind the view, the card says where he is",
+        );
+    } finally {
+        await page.context().close();
+    }
+}
+
+/** His own address: from a Waivers list, on to the next man and the one after, and one Back
+ * is the list again, where it was scrolled. */
+async function journey(browser, base) {
+    const page = await openLeague(browser, base, PHONE, "dark");
+    const sheet = page.locator("dialog.otv");
+    try {
+        await tab(page, "Waivers");
+        await page.locator(".otl-rows .ot-tap").first().waitFor();
+        // The first list with three players to walk through.
+        const first = page
+            .locator(":is(ol, ul, table)")
+            .filter({ has: page.locator(".ot-tap[data-player]").nth(2) })
+            .first()
+            .locator(".ot-tap[data-player]")
+            .first();
+        await first.click();
+        await sheet.locator(".otv-bars").waitFor();
+        const opened = page.url();
+        const before = await page.evaluate(() => globalThis.scrollY);
+        check(
+            /#waivers\/p\/[A-Za-z0-9-]+$/.test(opened),
+            `opening him gives an address (${opened})`,
+        );
+        for (const place of [2, 3]) {
+            await sheet.getByRole("button", { name: "Next", exact: true }).click();
+            await sheet.getByText(new RegExp(`^${place} of \\d+$`)).waitFor();
+        }
+        check(page.url() !== opened && page.url().includes("#waivers/p/"), "Next moves it on");
+        await page.waitForTimeout(300);
+        const problems = await pageProblems(page, "dialog.otv", PHONE);
+        check(problems.length === 0, `with the steps it passes: ${problems.join("; ")}`);
+        if (SHOTS !== null) await page.screenshot({ path: join(SHOTS, "steps-phone.png") });
+        await page.goBack();
+        await sheet.waitFor({ state: "detached" });
+        await page.waitForTimeout(300);
+        const after = await page.evaluate(() => globalThis.scrollY);
+        check(
+            !page.url().includes("#") && Math.abs(after - before) <= 2,
+            `one Back: ${page.url()}, ${before} to ${after}`,
         );
     } finally {
         await page.context().close();
@@ -426,6 +480,7 @@ async function main() {
             problems.length === 0,
             `the player view opens, closes and passes the checks${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
         );
+        await journey(browser, base);
         await longLine(browser, base, "phone", PHONE);
         await longLine(browser, base, "360px", SMALL_PHONE);
         await search(browser, base);

@@ -31,6 +31,9 @@ import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
 import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
+import { playerHash } from "./address";
+import type { Around } from "./list";
+import { arrowStep, stepAt, Steps } from "./Steps";
 
 /** The League page gives all of these, to ask the server about him; a prep page gives only
  * `platform`, because its player brings his own `facts`. */
@@ -42,6 +45,8 @@ export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
   readonly onOpenTab?: (id: string) => void;
   /** The picture that was tapped: the view opens beside its row and gives it the focus back. */
   readonly from: HTMLElement;
+  /** The list he stood in, for Previous and Next. */
+  readonly list?: Around | undefined;
   readonly onClose: () => void;
   readonly tabHistory?: TabHistory | undefined;
   /** Where it sits on a computer: the right edge, or so as to leave the draft's advice in
@@ -87,8 +92,21 @@ function keepInWindow(dialog: HTMLElement | null): void {
   dialog.style.setProperty("top", `${Math.round(top)}px`);
 }
 
+/** His own address on League; none for a man of another league, or off the League page. */
+function addressOf(props: SheetProps, player: TapPlayer): string | undefined {
+  const { view, tabHistory } = props;
+  if (view === undefined || tabHistory === undefined) return undefined;
+  if (player.at !== undefined || player.facts !== undefined) return undefined;
+  return `${location.pathname}${location.search}${playerHash(view, player.playerId)}`;
+}
+
+function onScreen(button: HTMLElement | null): HTMLElement | null {
+  const at = button?.getBoundingClientRect();
+  return at !== undefined && at.bottom > 0 && at.top < globalThis.innerHeight ? button : null;
+}
+
 /** Where the sheet stands, and how it opens and closes (site/over-page.ts). */
-function useSheet(props: SheetProps) {
+function useSheet(props: SheetProps, shown: { readonly current: TapPlayer }) {
   // A prep page keeps no tab history; Back still closes the view there.
   const own = useRef<TabHistory | undefined>(undefined);
   if (own.current === undefined && props.player.facts !== undefined)
@@ -96,6 +114,9 @@ function useSheet(props: SheetProps) {
   return useOverPage({
     tabHistory: props.tabHistory ?? own.current,
     from: props.from,
+    // The row of the player now shown, if it is on screen; else the one first tapped.
+    returnTo: () => onScreen(props.list?.button(shown.current.playerId) ?? null),
+    url: addressOf(props, props.player),
     onClose: props.onClose,
     show: (dialog) => {
       // Shown first, then measured: the other way round the whole page is laid out twice
@@ -195,7 +216,7 @@ function Head(props: {
       <PlayerPic player={player} source={sourceOf(place.platform)} size="l" />
       <div class="otv-who">
         <h2 id="otv-name" tabIndex={-1}>
-          {player.name}
+          {player.name === "" ? "Player" : player.name}
         </h2>
         <p class="otv-meta">
           {position !== null && (
@@ -575,6 +596,25 @@ function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | nul
   return Part === null ? null : <Part usage={props.usage} />;
 }
 
+/** How often he has had a good week, under his game log: its script comes only when he has
+ * played a game. */
+function GoodWeeks(props: {
+  readonly view: PlayerView;
+  readonly position: string | null | undefined;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./SteadyStrip"))["Steady"] | null>(null);
+  const asked = props.view.games.some((game) => game.points !== null);
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./SteadyStrip").then(
+      (module) => setPart(() => module.Steady),
+      () => undefined,
+    );
+  }, [asked]);
+  return Part === null ? null : <Part games={props.view.games} position={props.position} />;
+}
+
 /** The server's words for where a number comes from, without what it adds in brackets. */
 function plain(source: string): string {
   return source.replace(/ for this week/, "").replace(/ \(.*\)/, "");
@@ -651,6 +691,10 @@ function Body(props: {
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
       <GameLog weeks={weeks} parts={parts} />
+      <GoodWeeks
+        view={view}
+        position={view.ahead?.player.position ?? props.place.player.position}
+      />
       <Used usage={view.usage} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
@@ -782,7 +826,7 @@ function Shown(props: {
 function useSheetFocus(
   box: { readonly current: HTMLDialogElement | null },
   playerId: string,
-  stepped: { readonly to: TapPlayer } | null,
+  stepped: { readonly to: TapPlayer; readonly stay?: boolean } | null,
 ): void {
   // Another player, chosen by a name inside the view: what was pressed is gone with the old
   // one, so the focus goes to Close and not to the page under the sheet.
@@ -795,6 +839,7 @@ function useSheetFocus(
   useLayoutEffect(() => {
     if (stepped === null || box.current === null) return;
     box.current.scrollTop = 0;
+    if (stepped.stay === true) return; // Previous and Next keep the focus
     box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
   }, [stepped]);
 }
@@ -813,6 +858,16 @@ function storageAt(
   return { getItem: (key) => chosen.get(key) ?? storage.getItem(key) };
 }
 
+/** A player an address asked for has only his id until the answer says who he is. */
+function named(player: TapPlayer, loaded: LoadedPlayer | null): TapPlayer {
+  if (player.name !== "" || loaded === null) return player;
+  const who = loaded.kind === "ok" ? loaded.view.who : undefined;
+  if (who === undefined) return player;
+  return loaded.kind === "ok" && loaded.view.playerId === player.playerId
+    ? { ...player, ...who }
+    : player;
+}
+
 /** Where to ask about him: his own league, when the list he stands in spans several. */
 function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   const { at } = player;
@@ -822,20 +877,39 @@ function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   return { ...props, ...his, player, platform: at.platform };
 }
 
+/** The player the view shows now (the one tapped, or one reached from him), on a sheet
+ * whose address follows him. */
+function useShownPlayer(props: SheetProps) {
+  // Another player, chosen in the view: the sheet stays and shows that one.
+  const [stepped, setStepped] = useState<{
+    from: TapPlayer;
+    to: TapPlayer;
+    stay?: boolean;
+  } | null>(null);
+  const player = stepped?.from === props.player ? stepped.to : props.player;
+  const shown = useRef(player);
+  shown.current = player;
+  const { box, close, readdress } = useSheet(props, shown);
+  useEffect(() => {
+    const url = addressOf(props, player);
+    if (url !== undefined) readdress(url);
+  }, [player.playerId]);
+  return { player, stepped, setStepped, box, close };
+}
+
 export function PlayerSheet(props: SheetProps): JSX.Element {
   const { fetch, serverUrl, token } = props;
-  // A player around him, chosen in the view: the sheet stays and shows that one.
-  const [stepped, setStepped] = useState<{ from: TapPlayer; to: TapPlayer } | null>(null);
-  const player = stepped?.from === props.player ? stepped.to : props.player;
-  const place = placeFor(props, player);
+  const { player, stepped, setStepped, box, close } = useShownPlayer(props);
+  const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
+  const place = placeFor(props, named(player, loaded));
   const { platform, storage } = place;
-  const { box, close } = useSheet(props);
   useEffect(() => {
     if (props.leaving === true) close(props.onLeft);
   }, [props.leaving]);
   const slide = useSlide(box, () => close());
   useSheetFocus(box, props.player.playerId, stepped);
-  const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
+  const step = stepAt(props.list?.players ?? [], player.playerId);
+  const stepTo = (to: TapPlayer): void => setStepped({ from: props.player, to, stay: true });
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
@@ -868,6 +942,10 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
       onClick={(e) => {
         if (e.target === box.current) close(); // the shade around it
       }}
+      onKeyDown={(e) => {
+        const to = arrowStep(e, step);
+        if (to !== null) stepTo(to);
+      }}
     >
       <style>{SHEET_CSS}</style>
       <div class="otv-in">
@@ -884,6 +962,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
             )
           }
         />
+        {step !== null && <Steps step={step} onStep={stepTo} />}
         <Unsaved why={unsaved} />
         <Shown
           place={place}

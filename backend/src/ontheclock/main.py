@@ -27,6 +27,7 @@ from ontheclock import (
     disk_stores,
     outside,
     outside_ask,
+    route_times,
     unused_accounts,
     watched,
     yahoo_wiring,
@@ -34,6 +35,7 @@ from ontheclock import (
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
 from ontheclock.adapters.fair import AccountScope, FairTurns
@@ -81,6 +83,7 @@ from ontheclock.api import (
     auth,
     board,
     channel,
+    club_changes,
     counts,
     draft_report,
     dynasty,
@@ -101,6 +104,7 @@ from ontheclock.api import (
     nfl_outlook,
     nfl_roles,
     nfl_schedule,
+    pickup_record,
     player,
     player_list,
     player_names,
@@ -109,23 +113,29 @@ from ontheclock.api import (
     powerrank,
     practice,
     problems,
+    rankings,
     rewind,
     rewind_espn,
     rivalries,
     rookies,
     scouting,
     share,
+    shared_recap,
     sheet,
     sleeper,
     start,
     story,
+    streamers,
     strengths,
     swap,
+    time_out,
+    touchdowns,
     trade_check,
     trades,
     transactions,
     trydraft,
     usage,
+    waiver_money,
     waivers,
     watching,
     web,
@@ -200,6 +210,7 @@ from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.route_times import RouteTimes, TimeRoutes
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
@@ -235,6 +246,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList, YahooRoomList
 from ontheclock.signin import SignIn
+from ontheclock.story.shared import SHARED_FILE, SharedStore
 from ontheclock.story.writer import writer_from_settings
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
@@ -250,6 +262,7 @@ from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.practice_days import PracticeDays
+from ontheclock.waivers.record_store import PICKUP_FILE, PickupStore
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
@@ -519,7 +532,7 @@ def create_app(
             app.state.imports, app.state.problems = imported, reports
             try:
                 async with (
-                    usage.counting(app, settings),
+                    _counting(app, settings),
                     _phone_alerts(app, settings),
                     _messages_to_the_owner(app),
                     _connected_accounts(app, settings),
@@ -663,9 +676,12 @@ def create_app(
         sleeper.router,
         dynasty.router,
         dynasty_roster.router,
+        waiver_money.router,
         waivers.router,
         swap.router,
         weeks_ahead.router,
+        rankings.router,
+        time_out.router,
         followed.router,
         player.router,
         points_from.router,
@@ -686,10 +702,14 @@ def create_app(
         keepers.router,
         trade_check.router,
         start.router,
+        touchdowns.router,
+        club_changes.router,
         playoff_odds.router,
         powerrank.router,
         strengths.router,
         story.router,
+        shared_recap.router,
+        shared_recap.open_router,
         draft_report.router,
         yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
         trades.router,
@@ -700,6 +720,7 @@ def create_app(
         nfl_schedule.router,
         nfl_box.router,
         nfl_outlook.router,
+        streamers.router,
         alerts.router,
         board.router,
         channel.router,
@@ -727,6 +748,12 @@ def create_app(
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
+    return _timed(app)
+
+
+def _timed(app: FastAPI) -> FastAPI:
+    """Added after every other layer, so outermost: it times all of an answer."""
+    app.add_middleware(TimeRoutes)
     return app
 
 
@@ -768,6 +795,17 @@ def _add_request_notes(app: FastAPI) -> None:
     app.add_middleware(AccountScope)
 
 
+@asynccontextmanager
+async def _counting(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """What the server counts while it runs, kept beside the accounts: how the app is used,
+    and how long each page's answer takes (ontheclock.route_times)."""
+    beside = settings.accounts_db
+    times = RouteTimes(None if beside is None else beside.with_name(route_times.FILE_NAME))
+    app.state.route_times, app.state.monitor.pages_slow = times, times.slow
+    async with usage.counting(app, settings), route_times.keeping(times):
+        yield
+
+
 def _data_key(settings: Settings) -> DataKey | None:
     """The key that seals what is kept about people, if the host set one."""
     if settings.data_key is None:
@@ -786,6 +824,16 @@ def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> Fo
     ) or FollowStore(None, key=key)
 
 
+def _open_shared_recaps(app: FastAPI, beside: Path | None) -> SharedStore:
+    """The recaps people made links to: a file beside the accounts file (else memory only)."""
+    if beside is None:
+        return SharedStore(None)
+    path = beside.with_name(SHARED_FILE)
+    return opened_or_replaced(
+        lambda: SharedStore(path), path, "shared recaps", app.state.data_health
+    ) or SharedStore(None)
+
+
 def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> RecordStore:
     """The lineup advice kept for each person's own teams (lineups/record.py)."""
     if beside is None:
@@ -794,6 +842,16 @@ def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> Reco
     return opened_or_replaced(
         lambda: RecordStore(path, key=key), path, "lineup advice record", app.state.data_health
     ) or RecordStore(None, key=key)
+
+
+def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
+    """The pickups advised for each person's own teams (waivers/record.py)."""
+    if beside is None:
+        return PickupStore(None, key=key)
+    path = beside.with_name(PICKUP_FILE)
+    return opened_or_replaced(
+        lambda: PickupStore(path, key=key), path, "advised pickups", app.state.data_health
+    ) or PickupStore(None, key=key)
 
 
 @contextlib.contextmanager
@@ -832,14 +890,20 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     )
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
+    shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
     record_store = app.state.advice_record = _open_record(app, beside, key)
+    pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
         yield
     finally:
         app.state.followed = None
         followed_store.close()
+        app.state.shared_recaps = None
+        shared_recaps.close()
         app.state.advice_record = None
         record_store.close()
+        app.state.pickup_record = None
+        pickup_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1552,6 +1616,7 @@ def _register_story(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register("week-recaps", "Written week recaps of ESPN leagues", count=count,
                      forget=forget)  # fmt: skip
+    _register_shared_recaps(app, holders)  # and the ones a person made links to
 
 
 @asynccontextmanager
@@ -1623,6 +1688,29 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_shared_recaps(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The week recaps a person made links to (story/shared.py)."""
+
+    def recaps_count(account_id: int) -> int:
+        store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+        return 0 if store is None else store.count(caller_key(account_id))
+
+    def recaps_forget(account_id: int) -> int:
+        store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+        gone = 0 if store is None else store.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "shared-recaps",
+        "Week recaps you made a link to",
+        count=recaps_count,
+        forget=recaps_forget,
+    )
+
+
 def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     """The players a person follows in their leagues (followed.py)."""
 
@@ -1665,11 +1753,33 @@ def _register_advice_record(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The pickups advised for a person's own teams (waivers/record_store.py)."""
+
+    def pickup_count(account_id: int) -> int:
+        return pickup_record.get_pickups_of(app).count(caller_key(account_id))
+
+    def pickup_forget(account_id: int) -> int:
+        gone = pickup_record.get_pickups_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "pickup-record",
+        "Pickups advised for your teams",
+        count=pickup_count,
+        forget=pickup_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
     _register_advice_record(app, holders)
+    _register_pickup_record(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -3111,8 +3221,9 @@ def _start_practice(
     reports: ReportService,
 ) -> PracticeParts:
     parts = practice_parts(
-        settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate
-    )
+        settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate,
+        espn_players=app.state.sleeper_players.index_now,
+    )  # fmt: skip
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
     app.state.first_rounds = FirstRounds(
         app.state.practice_drafts, advice, busy=lambda: _drafts_under_way(app) > 0
@@ -3137,6 +3248,7 @@ def practice_parts(
     *,
     gate: Gate,
     reports: ReportService | None = None,
+    espn_players: Callable[[], SleeperIndex | None] = lambda: None,
 ) -> PracticeParts:
     """The practice side of the server: the drafts the server holds and plays the
     computer seats of, one hub following them (one session per draft, like Sleeper's),
@@ -3151,6 +3263,7 @@ def practice_parts(
         season=current_draft_season,
         limits=limits,
         extra_players=advice.projected_players,
+        espn_players=espn_players,
     )
     hub = DraftHub(
         drafts.source_for,
