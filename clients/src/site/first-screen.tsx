@@ -373,6 +373,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/survivor/index.html": gated(
     "survivor",
     plain("survivor", "Survivor pool", "Use each club once: where the good weeks are.", "rows"),
+  ),
   "/seasons/index.html": gated(
     "seasons",
     plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
