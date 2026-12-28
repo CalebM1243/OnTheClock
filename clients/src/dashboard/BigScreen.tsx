@@ -166,12 +166,7 @@ function useFullScreen(box: { current: HTMLElement | null }, close: () => void):
     } catch {
       // Some browsers throw at once instead of refusing.
     }
-    return () => {
-      document.removeEventListener("fullscreenchange", changed);
-      if (document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => undefined);
-      }
-    };
+    return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
 }
 
@@ -195,6 +190,16 @@ function useIdle(): boolean {
   return idle;
 }
 
+/** Out of full screen, then focus back on what opened the screen: while the screen still
+ * holds the display, the browser gives nothing outside it the focus. */
+function leave(opener: HTMLElement | null): void {
+  const back = (): void => {
+    if (opener?.isConnected) opener.focus();
+  };
+  if (!document.fullscreenElement) back();
+  else void document.exitFullscreen().then(back, back);
+}
+
 /** Opened as a modal dialog, so the page behind is out of reach and nothing of it shows;
  * closing puts focus back on what opened it. */
 function useModal(): { dialog: { current: HTMLDialogElement | null }; open: boolean } {
@@ -208,7 +213,7 @@ function useModal(): { dialog: { current: HTMLDialogElement | null }; open: bool
     setOpen(true);
     return () => {
       el?.close?.();
-      if (opener?.isConnected) opener.focus();
+      leave(opener);
     };
   }, []);
   return { dialog, open };
