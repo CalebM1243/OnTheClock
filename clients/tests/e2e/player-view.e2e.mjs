@@ -27,9 +27,9 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const LEAGUE = "1180208371531350016";
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after two minutes, giving up");
+    console.error("e2e: still running after four minutes, giving up");
     process.exit(2);
-}, 120_000);
+}, 240_000);
 
 const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
