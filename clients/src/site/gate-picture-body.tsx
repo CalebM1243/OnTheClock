@@ -13,6 +13,18 @@ export const PICTURES: Readonly<Partial<Record<GatedPage, readonly [string, stri
     "Your chance to win this week",
     "Who is worth a claim or a trade",
   ],
+  "season-values": [
+    "Who gave more than his usual pick",
+    "Who gave less",
+    "In your scoring and league size",
+  ],
+  "near-the-goal": [
+    "Who gets the ball near the goal line",
+    "His share of his team's chances",
+    "For the season or the last weeks",
+  ],
+  "nfl-playoffs": ["Every round of the bracket", "The scores", "The best players of each game"],
+  "playoff-pool": ["Who should score most", "Each club's chances", "Who is already taken"],
   moves: ["Who changed clubs", "What each did last season", "Who is free in your league"],
   touchdowns: [
     "Who scored more than his chances were worth",
@@ -127,7 +139,7 @@ export default function GatePictureBody(props: { readonly page: GatedPage }): JS
 const CSS = `
 .ots-gate-list { order: 1; margin: 0; padding-left: var(--ot-space-4); text-align: left; max-width: 40ch; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .ots-gate .otd-setup { order: 2; }
-.ots-gate-shot { order: 3; width: 100%; max-width: ${WIDTH}px; margin: var(--ot-space-4) 0 0; }
+.ots-gate-shot { order: 3; width: 100%; max-width: ${WIDTH}px; margin: 0; }
 .ots-gate-shot img { display: block; width: 100%; height: auto; border-radius: var(--ot-radius-md); -webkit-mask-image: linear-gradient(#000 75%, transparent); mask-image: linear-gradient(#000 75%, transparent); }
 .ots-gate-shot figcaption { font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .ots-gate:has(.ots-gate-shot) .ots-gate-art { display: none; }
