@@ -110,7 +110,7 @@ function Champions(props: PartProps & { readonly platform: Platform }): JSX.Elem
       ) : (
         <ol class="otl-teams">
           {data.champions.map((champion) => (
-            <li key={champion.season}>
+            <li key={champion.season} class="ot-taps">
               <ChampionRow champion={champion} names={names} />
             </li>
           ))}
@@ -135,7 +135,7 @@ function ChampionRow(props: {
   }
   return (
     <>
-      {year} <TeamRow team={team} name={teamLabel(props.names, team)} />
+      {year} <TeamRow opens team={team} name={teamLabel(props.names, team)} />
     </>
   );
 }
@@ -155,8 +155,13 @@ function AllTime({ data, names }: PartProps): JSX.Element {
       <p class="otl-note">{counted(data)}</p>
       <ol class="otl-teams">
         {data.records.map((record, i) => (
-          <li key={record.team} data-mine={record.team === data.myTeam ? "" : undefined}>
+          <li
+            key={record.team}
+            class="ot-taps"
+            data-mine={record.team === data.myTeam ? "" : undefined}
+          >
             <TeamRow
+              opens
               team={record.team}
               name={teamLabel(names, record.team)}
               place={i + 1}
