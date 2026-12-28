@@ -50,7 +50,7 @@ class NflGameOut(DomainModel):
 
 class NflGamesOut(DomainModel):
     week: int | None
-    """``None``: the regular season is over (or hasn't a week to show)."""
+    """``None``: no regular-season week to show: it is over, or not yet near."""
     games: list[NflGameOut]
     scores: bool
     """``False``: the scores couldn't be read; the games are the schedule's."""

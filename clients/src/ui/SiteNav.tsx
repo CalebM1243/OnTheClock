@@ -24,12 +24,15 @@ export type SitePage =
   | "board"
   | "league"
   | "scouting"
+  | "teams"
   | "dynasty"
   | "stats"
   | "strategies"
   | "cheatsheet"
   | "rewind"
   | "leaders"
+  | "roles"
+  | "scoring"
   | "guide"
   | "account";
 
@@ -102,6 +105,7 @@ export const PROBLEM_HREF = "/app/problem/";
 export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
+  { href: "/app/teams/", label: "NFL teams" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
@@ -110,11 +114,13 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
 ];
 
 /** Every page of the site that has a SitePage name: the menu's pages, then those kept out
- * of it (Dynasty, the best of the week). */
+ * of it (Dynasty, the best of the week, the depth charts). */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "leaders", href: "/app/leaders/", label: "Best of the week" },
+  { page: "teams", href: "/app/teams/", label: "NFL teams" },
+  { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
   SITE_ACCOUNT,
 ];
 
