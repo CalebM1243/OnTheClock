@@ -13,5 +13,6 @@ export const MILESTONES_CSS = `
 .oms-bar > span { display: block; height: 100%; background: var(--ot-accent-mark); }
 .oms-bar[data-reached="true"] > span { background: var(--ot-gain); }
 .oms-more { align-self: flex-start; min-height: 44px; }
+@media (min-width: 900px) { .oms-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-6); } .oms-row:nth-child(2) { border-top: 0; } }
 .oms-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 `;

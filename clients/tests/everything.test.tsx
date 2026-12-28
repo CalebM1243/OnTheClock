@@ -80,6 +80,18 @@ describe("the page", () => {
     expect(screen.queryByRole("region", { name: "Opened lately" })).toBeNull();
   });
 
+  it.each([
+    ["ontheclock.league.v1", JSON.stringify({ leagueId: "123456789012345678", username: "me" })],
+    ["ontheclock.league.espn.v1", JSON.stringify({ leagueId: "42", name: "Ours" })],
+  ])("asks for a league only while none is connected (%s)", (key, value) => {
+    const note = "The League pages need your league connected.";
+    expect(show().container.textContent).toContain(note);
+    cleanup();
+    const storage = store();
+    storage.setItem(key, value);
+    expect(show(storage).container.textContent).not.toContain(note);
+  });
+
   it("filters as you type, and says when nothing fits", () => {
     show();
     const box = screen.getByRole("searchbox", { name: "Find a page" });

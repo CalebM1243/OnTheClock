@@ -1,9 +1,10 @@
 /** The Steady page (issue #2229): the order, the words, and which list it asks for. */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { SteadyListOut, SteadyRowOut } from "../src/core/api.gen";
 import type { LeagueSetup } from "../src/site/league-setup";
+import { SteadyApp } from "../src/steady/SteadyApp";
 import { emptyLine, leaguePath, loadSteady, openPath, sorted } from "../src/steady/load";
 import { FIRST, SteadyList } from "../src/steady/SteadyPage";
 
@@ -71,6 +72,14 @@ describe("the list", () => {
     expect(document.body.textContent).not.toMatch(/%|\bsafe\b|risky/i);
   });
 
+  it("gives each player a picture, and his position and club under the name", () => {
+    const page = render(<SteadyList list={list()} />).container;
+    expect(page.querySelectorAll(".ostd-row .op-pic")).toHaveLength(2);
+    const meta = page.querySelector(".ostd-row .op-meta");
+    expect(meta?.querySelector("[data-pos]")?.textContent).toBe("RB");
+    expect(meta?.textContent).toContain("KC");
+  });
+
   it("shows only my team when asked", () => {
     render(<SteadyList list={list()} />);
     fireEvent.click(screen.getByLabelText("Your team only"));
@@ -132,7 +141,36 @@ describe("which list is asked for", () => {
       "",
       "RB",
     );
-    expect(found).toMatchObject({ kind: "ok", league: false });
+    expect(found).toMatchObject({ kind: "ok", league: false, unread: true });
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe("the page's own league", () => {
+  it("asks about the Sleeper league connected on the League page", async () => {
+    const kept: Record<string, string> = {
+      "ontheclock.league.v1": JSON.stringify({
+        leagueId: "123456789012345678",
+        username: "me",
+        name: "Ours",
+      }),
+    };
+    const asked: string[] = [];
+    render(
+      <SteadyApp
+        serverUrl="https://example.test"
+        storage={{
+          getItem: (key) => kept[key] ?? null,
+          setItem: (key, value) => void (kept[key] = value),
+        }}
+        fetch={(url) => {
+          asked.push(url);
+          return Promise.resolve({ status: 200, json: () => Promise.resolve(list()) });
+        }}
+      />,
+    );
+    await waitFor(() =>
+      expect(asked[0]).toContain("/sleeper/leagues/123456789012345678/steady?user=me"),
+    );
   });
 });
