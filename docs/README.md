@@ -82,6 +82,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |
 | [LUCK.md](LUCK.md) | Schedule luck |
 | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |
+| [PLAYOFF_POOL.md](PLAYOFF_POOL.md) | How the playoff pool page's chances did on past playoffs |
 | [POWER_RANKINGS.md](POWER_RANKINGS.md) | Weekly power rankings |
 | [STORY.md](STORY.md) | The checked facts of one finished week, the base of the weekly recap |
 
