@@ -949,7 +949,6 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
-  const comparable = canCompare(ready);
   const [unsaved, setUnsaved] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -991,7 +990,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
           view={ready?.view ?? null}
           onClose={() => close()}
           slide={slide}
-          onCompare={comparable ? () => setComparing((on) => !on) : undefined}
+          onCompare={canCompare(ready) ? () => setComparing((on) => !on) : undefined}
           comparing={comparing}
           follow={
             ready && (
