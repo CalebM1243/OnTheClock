@@ -11,7 +11,8 @@ import { plainProblem } from "../site/Problem";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import type { TradeIdeaOut, TradeIdeasOut } from "../core/api.gen";
+import type { TradeIdeaOut, TradeIdeasOut, TradeLeagueOut } from "../core/api.gen";
+import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
 import {
   IDEAS_TIMEOUT_MS,
@@ -27,6 +28,15 @@ import { siteName } from "./platform-link";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
 import { names, Swap, teamNumber } from "./TradePieces";
+import {
+  KeepThese,
+  NoneNarrowed,
+  PositionRow,
+  positionsOf,
+  useNarrowed,
+  useThin,
+  type Narrowed,
+} from "./TradeWants";
 
 export interface TradeIdeasProps {
   readonly serverUrl: string;
@@ -36,6 +46,10 @@ export interface TradeIdeasProps {
   readonly leagueId: string;
   /** The person's own team. */
   readonly teamId: string;
+  /** The league's teams: the person's players to keep, and the positions to ask for. */
+  readonly league: TradeLeagueOut;
+  /** Where the players kept are remembered. */
+  readonly storage?: TextStore | undefined;
   /** Fills the analyzer's two sides with this idea. */
   readonly onOpen: (idea: TradeIdeaOut) => void;
   /** What the person marked: an idea marked here is not looked up again. */
@@ -49,12 +63,14 @@ export interface TradeIdeasProps {
 }
 
 /** The ideas for the person's team (or for the named player), and a way to look again. */
-function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void] {
+function useIdeas(props: TradeIdeasProps, asked: Narrowed): [LoadedTradeIdeas | null, () => void] {
   const { serverUrl, fetch, token, platform, leagueId, teamId } = props;
   const { seen, version } = props.offers;
   const { named, onAvailable } = props;
   const [loaded, setLoaded] = useState<LoadedTradeIdeas | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const { wants } = asked;
+  const keep = asked.keep.join(",");
   useEffect(() => {
     let live = true;
     setLoaded(null);
@@ -67,6 +83,8 @@ function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void]
       teamId,
       IDEAS_TIMEOUT_MS,
       named,
+      wants,
+      keep === "" ? [] : keep.split(","),
     ).then((r) => {
       if (!live) return;
       setLoaded(r);
@@ -89,6 +107,8 @@ function useIdeas(props: TradeIdeasProps): [LoadedTradeIdeas | null, () => void]
     seen,
     named,
     onAvailable,
+    wants,
+    keep,
   ]);
   return [loaded, () => setAttempt((n) => n + 1)];
 }
@@ -124,9 +144,47 @@ function NoIdeas(props: {
   );
 }
 
+/** What the ideas can be narrowed to, and what they are narrowed to now. */
+function useChoices(props: TradeIdeasProps) {
+  const { platform, league, teamId, named } = props;
+  const players = league.teams.find((t) => t.teamId === teamId)?.players ?? [];
+  const narrowed = useNarrowed({
+    storage: props.storage,
+    league: `${platform}:${props.leagueId}`,
+    players,
+    named: named !== null,
+  });
+  return { players, narrowed, ...positionsOf(league, useThin(props), teamId) };
+}
+
+/** The position row (not beside a named player) and "Keep these". */
+function Choices(props: {
+  readonly offered: ReturnType<typeof positionsOf>["offered"];
+  readonly thin: ReturnType<typeof positionsOf>["thin"];
+  readonly players: TradeLeagueOut["teams"][number]["players"];
+  readonly narrowed: ReturnType<typeof useNarrowed>;
+  readonly named: boolean;
+}): JSX.Element {
+  const { narrowed } = props;
+  return (
+    <>
+      {!props.named && (
+        <PositionRow
+          offered={props.offered}
+          thin={props.thin}
+          wants={narrowed.wants}
+          onPick={narrowed.setWants}
+        />
+      )}
+      <KeepThese players={props.players} kept={narrowed.keep} onKeep={narrowed.setKeep} />
+    </>
+  );
+}
+
 export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
   const { platform, named } = props;
-  const [loaded, retry] = useIdeas(props);
+  const { players, offered, thin, narrowed } = useChoices(props);
+  const [loaded, retry] = useIdeas(props, narrowed);
   if (loaded?.kind === "ok" && loaded.found.hidden) {
     return <NoIdeas why={loaded.found.unavailable} offers={props.offers} />;
   }
@@ -139,6 +197,15 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
         <button type="button" class="ot-btn" onClick={props.onUnname}>
           Back to the usual ideas
         </button>
+      )}
+      {!(loaded?.kind === "ok" && loaded.found.unavailable !== null) && (
+        <Choices
+          offered={offered}
+          thin={thin}
+          players={players}
+          narrowed={narrowed}
+          named={named !== null}
+        />
       )}
       {loaded === null && <Loading onAgain={retry}>Looking through every team's roster…</Loading>}
       {loaded?.kind === "needs-key" && <NeedsKey wrongKey={loaded.wrongKey} />}
@@ -159,6 +226,8 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
           onOpen={props.onOpen}
           offers={props.offers}
           named={named}
+          asked={narrowed}
+          onClear={narrowed.clear}
         />
       )}
       <OffersPanel state={props.offers} />
@@ -172,10 +241,14 @@ function Found(props: {
   readonly onOpen: (idea: TradeIdeaOut) => void;
   readonly offers: OffersState;
   readonly named: NamedPlayer | null;
+  readonly asked: Narrowed;
+  readonly onClear: () => void;
 }): JSX.Element {
-  const { found, named } = props;
+  const { found, named, asked } = props;
+  const narrowed = asked.wants !== null || asked.keep.length > 0;
   if (found.unavailable !== null) return <p>{found.unavailable}</p>;
   if (found.ideas.length === 0) {
+    if (named === null && narrowed) return <NoneNarrowed asked={asked} onClear={props.onClear} />;
     return named === null ? (
       <p>No trade looks worth offering this week.</p>
     ) : (
@@ -204,7 +277,7 @@ function Found(props: {
           />
         ))}
       </ol>
-      <Trust found={found} platform={props.platform} named={named !== null} />
+      <Trust found={found} platform={props.platform} named={named !== null} narrowed={narrowed} />
     </>
   );
 }
@@ -214,10 +287,17 @@ function Trust(props: {
   readonly found: TradeIdeasOut;
   readonly platform: Platform;
   readonly named: boolean;
+  readonly narrowed: boolean;
 }): JSX.Element {
   return (
     <More label="How good are these ideas?">
       <p>These look like trades managers have made.</p>
+      {props.narrowed && !props.named && (
+        <p>
+          The test numbers below are for the best ideas overall. Ideas narrowed to a position or
+          around players you keep weren't tested that way.
+        </p>
+      )}
       {props.named ? (
         <p>
           Offers for a player you name gained about half a point a week in tests, less than the

@@ -17,6 +17,7 @@ import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
+import type { TextStore } from "../dashboard/remembered";
 import { chosenLeague, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
@@ -44,6 +45,8 @@ export interface TradeAnalyzerProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** Where the players to keep out of trade ideas are remembered. */
+  readonly storage?: TextStore | undefined;
   /** A dynasty league: the way to the values that look past this season is offered. */
   readonly dynasty?: boolean;
 }
@@ -572,6 +575,8 @@ function Suggestions(
       platform={platform}
       leagueId={leagueId}
       teamId={mine.teamId}
+      league={props.league}
+      storage={props.storage}
       onOpen={onFill}
       offers={props.offers}
       named={props.named}
@@ -661,6 +666,7 @@ function TradePanel(props: TabProps): JSX.Element {
       platform={platform}
       leagueId={leagueId}
       username={username}
+      storage={storage}
       dynasty={dynastyLeague(props)}
     />
   );

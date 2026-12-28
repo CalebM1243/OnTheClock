@@ -16050,10 +16050,37 @@
       ],
       "title": "Give"
      },
+     "keep": {
+      "items": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 5,
+      "title": "Keep",
+      "type": "array"
+     },
      "team": {
       "pattern": "^\\d{1,4}$",
       "title": "Team",
       "type": "string"
+     },
+     "wants": {
+      "anyOf": [
+       {
+        "enum": [
+         "QB",
+         "RB",
+         "WR",
+         "TE"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Wants"
      }
     },
     "required": [
