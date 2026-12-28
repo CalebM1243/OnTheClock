@@ -1,6 +1,9 @@
 /** The NFL playoff bracket page. */
 export const BRACKET_CSS = `
-.nb-seg { flex-wrap: wrap; }
+/* The four rounds share one line; on the narrowest phones, two and two. */
+.nb-seg { display: grid; grid-template-columns: repeat(4, auto); }
+.nb-seg button { padding-inline: var(--ot-space-1); }
+@media (max-width: 359.98px) { .nb-seg { grid-template-columns: repeat(2, 1fr); } }
 .nb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nb-bracket { display: grid; gap: var(--ot-space-3); }
 .nb-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; justify-content: space-around; gap: var(--ot-space-2); }

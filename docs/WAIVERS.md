@@ -2236,6 +2236,12 @@ so it reads nothing new and changes no advice number.
   defensive slots) is left out.
 - A team that has been knocked out gets no weeks, with the reason.
 
+## The league's waiver results
+
+`GET /api/v1/sleeper/leagues/{id}/claims?week=` (issue #2203): each run of the week, who got each
+player, the other bids and why they failed, and each team's money after the run. Only finished
+claims are read, so nothing waiting is shown. Free adds are left out. Sleeper only: ESPN sends no
+failed claims. A report, with no advice on bids.
 
 ## Who is hurt (issue #2078)
 

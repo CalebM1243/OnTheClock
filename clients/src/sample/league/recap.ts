@@ -850,6 +850,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Hail Marys edged Monday Miracles by 0.7",
       lead: "Red Zone Regulars had the week's best score, 128.6.",
@@ -1751,6 +1752,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Sunday Scaries edged Bench Mob by 6.4",
       lead: "Hail Marys had the week's best score, 140.1.",
@@ -2664,6 +2666,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Sunday Scaries edged Hail Marys by 1.3",
       lead: "Lucky Bounce had the week's best score, 131.8.",
@@ -3565,6 +3568,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Monday Miracles edged Blitz Happens by 8.5",
       lead: "Sunday Scaries had the week's best score, 146.1.",
@@ -4448,6 +4452,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Red Zone Regulars edged Bench Mob by 1.3",
       lead: "Hail Marys had the week's best score, 136.1.",
@@ -5343,6 +5348,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "End Zone Dance edged Sunday Scaries by 3.6",
       lead: "End Zone Dance had the week's best score, 132.4.",
@@ -6244,6 +6250,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Red Zone Regulars edged End Zone Dance by 0.4",
       lead: "Sunday Scaries had the week's best score, 147.6.",
@@ -7139,6 +7146,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Flex Appeal edged Lucky Bounce by 5.7",
       lead: "Red Zone Regulars had the week's best score, 132.2.",
@@ -8034,6 +8042,7 @@ export const stories = {
       },
     ],
     recap: {
+      record: null,
       ai: "none",
       headline: "Red Zone Regulars edged Monday Miracles by 0.7",
       lead: "Fourth and Long had the week's best score, 130.",
