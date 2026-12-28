@@ -214,6 +214,28 @@ const GENERAL = {
     "/api/v1/rewind": ["2025"],
     "/api/v1/nfl/outlook": OUTLOOK,
     "/api/v1/early-picks": EARLY_PICKS,
+    [`/api/v1/espn/leagues/${league.leagueId}/advice-record`]: {
+        season: 2026,
+        missing: [],
+        total: {
+            advised: 0,
+            right: 0,
+            wrong: 0,
+            level: 0,
+            unknown: 0,
+            made: 0,
+            points: 0,
+            outReplaced: 0,
+            outPoints: 0,
+        },
+        weeks: [],
+    },
+    [`/api/v1/espn/leagues/${league.leagueId}/pickup-record`]: {
+        season: 2026,
+        scored: true,
+        pickups: [],
+        total: { advised: 0, made: 0, madePoints: 0, scored: 0, allPoints: 0, lost: 0 },
+    },
     "/api/v1/injuries": {
         season: 2026,
         week: 17,
