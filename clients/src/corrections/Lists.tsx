@@ -21,7 +21,7 @@ export function Players({
           <li key={player.playerId} class="ot-taps">
             <Tap player={player} />
             <span class="osc-who">
-              <strong>{player.name}</strong>
+              <strong class="ot-keep">{player.name}</strong>
               <small>
                 <span class="op-pos" data-pos={player.position}>
                   {player.position}

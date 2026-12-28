@@ -2,11 +2,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LineupOut, TransactionCard, WeekStory } from "../src/core/api.gen";
+import type { LineupOut, TradeLeagueOut, TransactionCard, WeekStory } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
+import { rosterOrder, TeamRoster } from "../src/league/TeamRoster";
 import { teamMoves, weekGame } from "../src/league/TeamSheet";
 import { TeamOpener, TeamTap, useLeaveTeam } from "../src/league/TeamTap";
+import { loadTradeLeague } from "../src/league/trade-load";
 import { takeCompareTeam, takeTradeTeam } from "../src/player/trade-wish";
 
 afterEach(cleanup);
@@ -413,6 +415,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
   "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/FinishedLeagues.tsx": "a finished league's row",
+  "league/HowItEnded.tsx": "the champion, above the table whose rows open each team",
   "league/BeforeDraft.tsx": "a draft spot",
   "scouting/ScoutingApp.tsx": "not a League page",
   "league/Profiles.tsx": "Managers: how each drafts, which the view links to",
@@ -450,5 +453,52 @@ describe("every team's disc", () => {
       .filter(([, source]) => /<TeamDisc\b/.test(source))
       .map(([path]) => path.replace("../src/", ""));
     expect(plain.sort()).toEqual(Object.keys(PLAIN_DISCS).sort());
+  });
+});
+
+describe("a team after the season", () => {
+  const OVER = {
+    ...ROSTERS,
+    weeksCounted: 0,
+    over: "This league's season ended after week 17.",
+    teams: [
+      {
+        ...ROSTERS.teams[0]!,
+        players: [
+          { ...who("6", "Zed Unknown"), injury: null, rosPoints: 0 },
+          { ...who("5", "Al Runner"), injury: null, rosPoints: 0, seasonPoints: 120.4 },
+          { ...who("7", "Bo Better"), injury: null, rosPoints: 0, seasonPoints: 201 },
+        ],
+      },
+    ],
+  } as unknown as TradeLeagueOut;
+
+  it("is ordered by the season's points, with no number where none is known", () => {
+    expect(rosterOrder(OVER.teams[0]!, true).map((p) => p.name)).toEqual([
+      "Bo Better",
+      "Al Runner",
+      "Zed Unknown",
+    ]);
+    render(
+      <TeamRoster
+        team={2}
+        name="Sunday Scaries"
+        rosters={{ loaded: { kind: "ok", league: OVER }, ask: () => undefined }}
+      />,
+    );
+    const [first, , last] = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(first!.textContent).toContain("201 pts");
+    expect(last!.textContent).not.toContain("pts");
+    expect(screen.getByText(/^Points this season\./)).toBeTruthy();
+  });
+
+  it("is only given to a page that asks to look back", async () => {
+    const answer = vi.fn<LeagueFetch>(() =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve(OVER) }),
+    );
+    const read = (lookBack?: boolean) =>
+      loadTradeLeague(answer, "https://s", "t", "sleeper", "1", null, 1000, lookBack);
+    expect(await read()).toEqual({ kind: "over", message: OVER.over });
+    expect(await read(true)).toMatchObject({ kind: "ok" });
   });
 });

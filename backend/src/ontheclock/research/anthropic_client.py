@@ -34,20 +34,22 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Literal
-
-import anthropic
-from anthropic.types import (
-    JSONOutputFormatParam,
-    Message,
-    MessageParam,
-    OutputConfigParam,
-    WebSearchTool20260318Param,
-)
+from typing import TYPE_CHECKING, Literal
 
 from ontheclock.research.client import ModelCallError, ModelReply, ModelRequest
 from ontheclock.research.costs import Usage
 from ontheclock.research.plan import StepKind
+
+# The SDK is some 50 MB of memory: it is imported only by the code that calls it.
+if TYPE_CHECKING:
+    import anthropic
+    from anthropic.types import (
+        JSONOutputFormatParam,
+        Message,
+        MessageParam,
+        OutputConfigParam,
+        WebSearchTool20260318Param,
+    )
 
 log = logging.getLogger(__name__)
 
@@ -226,6 +228,8 @@ class AnthropicResearchClient:
         """Refuse a prompt over the input limit before it costs anything. Counting is
         free. The counter does not take the search tool, whose definition is a few
         hundred tokens; the margin covers it."""
+        import anthropic
+
         try:
             counted = await self._sdk.messages.count_tokens(
                 model=request.model,
@@ -271,6 +275,8 @@ class AnthropicResearchClient:
         """One request. ``spent`` is what earlier rounds of this call were billed; an
         error that was itself not billed reports that, and one of unknown cost
         reports nothing, so the run charges the whole reservation."""
+        import anthropic
+
         search: WebSearchTool20260318Param = {
             "type": "web_search_20260318",
             "name": "web_search",

@@ -61,7 +61,7 @@ export interface TransactionsProps {
   /** Sleeper: whose team it is, for the recap and the More list. */
   readonly username?: string | undefined;
   /** What Standings needs to add this week's scores; without it, it shows the card alone. */
-  readonly page?: Pick<TabProps, "storage" | "now"> | undefined;
+  readonly page?: Pick<TabProps, "storage" | "now" | "onOpenTab"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
   readonly as?:
     "moves" | "managers" | "recap" | "stars" | "whatif" | "regret" | "luck" | "standings";
