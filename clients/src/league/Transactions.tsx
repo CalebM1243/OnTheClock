@@ -18,6 +18,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { Faces, Face } from "./faces";
 import { withNames } from "../player/Tap";
 import { Charts } from "./Charts";
@@ -468,7 +469,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
               key={kicker}
               kicker={kicker}
               title={teamLabel(names, at.team)}
-              picture={<TeamDisc team={at.team} name={teamLabel(names, at.team)} />}
+              picture={<TeamTap team={at.team} name={teamLabel(names, at.team)} />}
               under="pts from trades"
               value={points(at.points)}
               tone={toneOf(at.points)}
@@ -529,7 +530,7 @@ function GapTile(props: { readonly move: CardMoveOut; readonly names: Names }): 
     <Tile
       kicker="Biggest trade gap"
       title={winner === null ? "Even trade" : `${teamLabel(names, winner)} won`}
-      picture={winner === null ? null : <TeamDisc team={winner} name={teamLabel(names, winner)} />}
+      picture={winner === null ? null : <TeamTap team={winner} name={teamLabel(names, winner)} />}
       sub={`Week ${move.week}`}
       value={points(Math.abs(move.swing))}
       under="pts gap"

@@ -19,7 +19,7 @@ import {
   type Platform,
 } from "./load";
 import { extremes, overall, recordText, streakText, versus, type VersusRow } from "./rivalry";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { Loading } from "./Loading";
 import { GameRows } from "./GameRows";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
@@ -277,8 +277,8 @@ function Rival(props: {
   const { row } = props;
   const name = teamLabel(props.names, row.opponent);
   return (
-    <li class="otl-half-team">
-      <TeamDisc team={row.opponent} name={name} size="l" />
+    <li class="otl-half-team ot-taps">
+      <TeamTap team={row.opponent} name={name} size="l" />
       <span class="otl-team-words">
         <span class="otl-kicker">{props.kicker}</span>
         <strong class="otl-team-name">{name}</strong>
@@ -300,8 +300,9 @@ function VersusList(props: {
   return (
     <ul class="otl-teams">
       {props.rows.map((row) => (
-        <li key={row.opponent}>
+        <li key={row.opponent} class="ot-taps">
           <TeamRow
+            opens
             team={row.opponent}
             name={teamLabel(props.names, row.opponent)}
             right={
@@ -357,6 +358,7 @@ function GameList(props: {
             <li key={index}>
               <span class="otl-game">
                 <GameRows
+                  opens
                   sides={gameSides(game, props.names, props.mine)}
                   winner={
                     game.margin === 0 ? null : game.pointsA > game.pointsB ? game.teamA : game.teamB
