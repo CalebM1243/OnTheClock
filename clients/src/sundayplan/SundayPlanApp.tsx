@@ -15,28 +15,16 @@ import { askAgainIn } from "../league/nfl-words";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { yahooAsk } from "../league/yahoo-ask";
-import { Tap } from "../player/Tap";
 import { useKnownProbe } from "../site/account-probe";
 import { AgainButton } from "../site/AgainButton";
-import { ClubLink } from "../site/ClubLink";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
-import {
-  byWeight,
-  early,
-  gameRows,
-  men,
-  slots,
-  todos,
-  type GameRow,
-  type Man,
-  type ToDo,
-  type Week,
-} from "./model";
+import { byWeight, early, gameRows, men, slots, todos, type GameRow, type ToDo } from "./model";
 import { playing, useLeagues, useWeeks, type Source } from "./use-weeks";
-import { heldLine, lineupHref, pointsLine, scoreLine, SIDES, stateLine, weightLine } from "./words";
+import { Game } from "./GameCard";
+import { countedLine, lineupHref } from "./words";
 import type { NflGamesOut } from "../core/api.gen";
 
 export interface SundayPlanProps {
@@ -150,12 +138,10 @@ function Plan(props: PlanProps): JSX.Element {
   if (leagues.length === 0) return <NoLeagues unlisted={props.unlisted} />;
   return (
     <>
-      <ToDos todos={todos(weeks, games.games, now())} />
+      <ToDos todos={todos(weeks, games.games, now())} many={leagues.length > 1} />
       {early(games.games, now()) && <p class="osp-note">Lineups can change before kickoff.</p>}
       <p class="osp-note" role="status">
-        {done
-          ? `Counted ${weeks.length} of ${leagues.length} leagues.`
-          : `Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`}
+        {countedLine(leagues, weeks.length, left)}
       </p>
       <Lost leagues={lost} onAgain={again} />
       {done && !order.ranked && rows.length > 1 && (
@@ -163,7 +149,10 @@ function Plan(props: PlanProps): JSX.Element {
           Put what matters most first
         </button>
       )}
-      <Times games={games} rows={rows} weeks={weeks} rank={order.rank} ranked={order.ranked} />
+      <Times rows={rows} rank={order.rank} ranked={order.ranked} many={leagues.length > 1} />
+      {games.games.some((game) => game.channel !== null) && rows.length > 0 && (
+        <p class="osp-note">Channels are the ones most places get.</p>
+      )}
       {done && rows.length === 0 && weeks.length > 0 && (
         <p class="ots-status">None of your leagues' starters play in a game this week.</p>
       )}
@@ -182,7 +171,11 @@ function NoLeagues({ unlisted }: { readonly unlisted: boolean }): JSX.Element {
   );
 }
 
-function ToDos({ todos: list }: { readonly todos: readonly ToDo[] }): JSX.Element | null {
+function ToDos(props: {
+  readonly todos: readonly ToDo[];
+  readonly many: boolean;
+}): JSX.Element | null {
+  const { todos: list, many } = props;
   if (list.length === 0) return null;
   return (
     <section class="ots-card osp-todo" aria-labelledby="osp-todo">
@@ -190,10 +183,12 @@ function ToDos({ todos: list }: { readonly todos: readonly ToDo[] }): JSX.Elemen
       <ul>
         {list.map(({ league, what }) => (
           <li key={`${leagueKey(league)} ${what}`}>
-            <span>
-              {league.name}: {what}
-            </span>
-            <a class="ot-btn" href={lineupHref(league)} aria-label={`Lineup, ${league.name}`}>
+            <span>{many ? `${league.name}: ${what}` : what}</span>
+            <a
+              class="ot-btn"
+              href={lineupHref(league)}
+              aria-label={many ? `Lineup, ${league.name}` : undefined}
+            >
               Lineup
             </a>
           </li>
@@ -223,70 +218,35 @@ function Lost(props: {
 }
 
 function Times(props: {
-  readonly games: NflGamesOut;
   readonly rows: readonly GameRow[];
-  readonly weeks: readonly Week[];
   readonly rank: readonly string[];
   readonly ranked: boolean;
+  readonly many: boolean;
 }): JSX.Element {
+  const most = Math.max(0, ...props.rows.map((row) => row.expected));
   return (
     <>
       {slots(props.rows, kickoffHeading, props.rank).map((slot) => (
         <section key={slot.head} class="osp-slot">
-          <h2>{slot.head}</h2>
+          <h2>
+            {slot.head}
+            {slot.rows.some((row) => row.game.state === "on") && (
+              <span class="osp-live">On now</span>
+            )}
+          </h2>
           <ul>
             {slot.rows.map((row, i) => (
               <Game
                 key={row.game.home}
                 row={row}
                 top={props.ranked && i === 0 && slot.rows.length > 1}
+                most={most}
+                many={props.many}
               />
             ))}
           </ul>
         </section>
       ))}
-    </>
-  );
-}
-
-function Game({ row, top }: { readonly row: GameRow; readonly top: boolean }): JSX.Element {
-  const { game } = row;
-  const score = scoreLine(game);
-  const state = stateLine(game);
-  return (
-    <li class="ots-card osp-game" data-game={game.home}>
-      <h3>
-        <ClubLink code={game.away}>{game.away}</ClubLink> at{" "}
-        <ClubLink code={game.home}>{game.home}</ClubLink>
-      </h3>
-      {top && <p class="osp-top">Matters most</p>}
-      {(score !== "" || state !== "") && (
-        <p class="osp-state">{[score, state].filter(Boolean).join(" · ")}</p>
-      )}
-      <p class="osp-weight">{weightLine(row.men, row.expected)}</p>
-      {SIDES.map(([side, title]) => (
-        <Men key={side} title={title} men={row.men.filter((man) => man.side === side)} />
-      ))}
-    </li>
-  );
-}
-
-function Men(props: { readonly title: string; readonly men: readonly Man[] }): JSX.Element | null {
-  if (props.men.length === 0) return null;
-  return (
-    <>
-      <h4>{props.title}</h4>
-      <ul class="osp-men">
-        {props.men.map((man) => (
-          <li key={man.key} class="ot-taps">
-            <Tap player={man.player} />
-            <span class="osp-who">
-              <strong>{man.player.name}</strong> <small>{heldLine(man)}</small>
-            </span>
-            <span class="osp-points">{pointsLine(man.scored)}</span>
-          </li>
-        ))}
-      </ul>
     </>
   );
 }
