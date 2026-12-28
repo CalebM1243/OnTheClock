@@ -1,13 +1,12 @@
-/** The NFL standings page (`/app/standings/`, issue #2210). With a league chosen, the clubs
- * your players are on have a dot. */
+/** The NFL standings page (`/app/standings/`, issue #2210). With a league chosen (on the
+ * League page or a draft prep page), the clubs your players are on have a dot. */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { loadChoice, type LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { loadTradeLeague } from "../league/trade-load";
-import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
@@ -95,12 +94,12 @@ function Season(
 export function StandingsApp(props: StandingsAppProps): JSX.Element {
   const { storage } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
+  // Read again after signing in: the account may bring a league with it.
+  const setup = useMemo(() => loadSetupWithLeague(storage), [storage, token]);
   const [locked, setLocked] = useState<boolean | null>(null);
   const signedOut = useSignedOut(token, locked !== null);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
-    setSetup(loadSetupWithLeague(storage));
     setToken(key);
     setLocked(null);
   };
@@ -110,14 +109,6 @@ export function StandingsApp(props: StandingsAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader page="standings" heading="Standings" line="The NFL's eight divisions." />
-      <LeagueBar
-        setup={setup}
-        onChange={setSetup}
-        storage={storage}
-        serverUrl={props.serverUrl}
-        token={token}
-        fetch={props.fetch}
-      />
       <Season {...props} token={token} setup={setup} onLock={setLocked} />
       <SiteFooter />
     </div>
