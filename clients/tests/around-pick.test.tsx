@@ -14,6 +14,7 @@ const player = (n: number): BoardPlayer => ({
   adp: n,
   adpChange: null,
   adpGap: null,
+  bye: null,
   injury: null,
   label: null,
   name: `Player ${String(n)}`,
