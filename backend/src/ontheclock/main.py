@@ -112,7 +112,7 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
-from ontheclock.api.lineup import hrrr_of
+from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
@@ -150,6 +150,7 @@ from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.playoffs import with_espn_playoffs
@@ -286,6 +287,38 @@ PROBE_DELAY_SECONDS = 20.0
 async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read the depth charts for the handcuffs page a little after a start and daily."""
     task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@asynccontextmanager
+async def _public_files_kept(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """The files of public NFL facts the server keeps up by itself. One entry in the
+    lifespan's list: Python allows only so many blocks inside one another."""
+    async with _handcuffs_kept(app), _corrections_kept(app, settings):
+        yield
+
+
+@asynccontextmanager
+async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Keep what the NFL corrects after a week is over (:mod:`ontheclock.lineups.
+    corrections`), where the server keeps files."""
+    if settings.kept_dir is None:
+        yield
+        return
+
+    async def state() -> object:
+        return await app.state.sleeper_client.get_raw_nfl_state()
+
+    async def stats(season: int, week: int) -> object:
+        return await app.state.sleeper_client.get_raw_week_stats(str(season), week, fresh=True)
+
+    keeper = Corrections(settings.kept_dir / "corrections", state, stats, game_clock_of(app).games)
+    app.state.corrections = keeper
+    task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
         yield
     finally:
@@ -436,7 +469,7 @@ def create_app(
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
-                    _handcuffs_kept(app),
+                    _public_files_kept(app, settings),
                     _alert_loop(app),
                     pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
