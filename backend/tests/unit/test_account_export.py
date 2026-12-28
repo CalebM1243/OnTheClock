@@ -117,6 +117,7 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
         NewReport("broken", f"{who} report", "/app/", "1", "", "Chrome", 1, "Linux", 1, 1, False),
         account,
     )
+    app.state.shared_recaps.put(mine, json.dumps({"season": 2026, "leagueName": f"{who} League"}))
     saved = LeagueChoice(platform="sleeper", league_id=SLEEPER_LEAGUE, username=f"{who}_user")
     SavedLeagues(app.state.accounts).save(account, saved)
     connector = app.state.connector_store = app.state.connector_store or ConnectorStore(None, key)
@@ -171,6 +172,7 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert data["board-notes"]["myList"][0]["playerId"] == "4046"
     assert data["followed-players"][0]["players"][0]["name"] == "jake Passer"
     assert data["advice-record"][0]["starters"] == ["jake-starter"]
+    assert data["shared-recaps"][0]["leagueName"] == "jake League"
     assert data["trade-offers"][0]["otherTeam"] == "jake rivals"
     assert data["trade-offers"][0]["youGive"] == ["Given Man"]
     assert data["phone-alerts"]["phones"] == 1
