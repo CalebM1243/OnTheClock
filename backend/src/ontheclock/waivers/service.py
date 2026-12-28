@@ -790,7 +790,9 @@ class WaiverService:
         )
         advice = await self._advised(league_id, read)
         news = await self._claim_news(league_id, read, lines)
-        return TeamAdvice(advice, news, await self._over(read, owner=owner, names=True))
+        over = await self._over(read, owner=owner, names=True)
+        roster = read.team.get("roster_id")
+        return TeamAdvice(advice, news, over, roster if type(roster) is int else None)
 
     async def _over(self, read: AdviceInputs, *, owner: bool, names: bool) -> OverRoster | None:
         gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
