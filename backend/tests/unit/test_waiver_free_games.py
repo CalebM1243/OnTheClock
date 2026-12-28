@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from ontheclock.api.waivers import lock_note
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.free_list import FreePlayer, free_players
 from ontheclock.waivers.matchup import Game, WeekLines
@@ -101,3 +102,12 @@ def test_a_short_list_reaches_past_those_who_have_played() -> None:
     assert row.player.player_id == ("rbest" if "rbest" in helps else "rlow")
     two = [r.player.player_id for r in _rows(ctx, lines, Position.RB, limit=2)]
     assert "rlow" in two
+
+
+def test_the_lock_note_allows_for_a_player_on_a_bye() -> None:
+    """A player with no game isn't locked, so the note must not read as if everyone were."""
+    roster = list(_league().players.values())[:3]
+    assert lock_note("drops", roster, 11) == "drops"
+    assert lock_note("drops", [*roster, replace(roster[0], bye_week=11)], 11) == "open"
+    assert lock_note("ir", [replace(roster[0], bye_week=11)], 11) == "ir"
+    assert lock_note("", [replace(roster[0], bye_week=11)], 11) == ""

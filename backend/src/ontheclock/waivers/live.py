@@ -428,7 +428,7 @@ class StreamPool:
     """Players who may not be dropped now."""
 
 
-LockHold = Literal["", "ir", "drops", "open"]
+LockHold = Literal["", "ir", "drops"]
 
 
 @dataclass(frozen=True)
@@ -734,9 +734,7 @@ def advise(
     elif frozen and not moves:
         unlocked = replace(view, frozen=keep)
         if _moves(unlocked, players, budget_left, helper, later, ahead, bench_locked):
-            # Someone who can't score this week and isn't locked can still make way by hand.
-            idle = any(knowledge.outlook(p, week, week) <= 0 for p in view.roster - frozen - keep)
-            lock_hold = "open" if idle else "drops"
+            lock_hold = "drops"
     listed = [*roster, *returning]
     # The outlook that sets this week's starters has the same rule: who has played is
     # worth 0 (issue #828).

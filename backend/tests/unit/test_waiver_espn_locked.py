@@ -131,26 +131,6 @@ def test_nobody_left_to_drop_is_said_to_be_the_locks() -> None:
     assert bench(mine, WEDNESDAY).lock_hold == ""
 
 
-def test_someone_idle_who_is_not_locked_can_still_make_way() -> None:
-    """A player with no game isn't locked, so the note must not read as if everyone were."""
-    idle = player(3, 0, team=30, seasonProjected=450)
-    mine = [player(1, 20, team=2), player(2, 1, team=2), idle]
-    snapshot = EspnWaiverSnapshot.model_validate(
-        {
-            "season": 2027,
-            "period": 4,
-            "teamId": 1,
-            "lineupSlotCounts": {"2": 2, "20": 1, "21": 1},
-            "teams": [{"id": 1, "players": [1, 2, 3]}],
-            "players": [*mine, player(9, 40, status="WAIVERS")],
-            "lineup": [{"playerId": 1, "slotId": 2}],
-        }
-    )
-    night = at("2027-10-03", "21:00")
-    found = espn_advice(snapshot, night, GAMES, night)
-    assert (found.moves, found.lock_hold) == ((), "open")
-
-
 def test_a_quiet_week_with_locks_blames_nothing() -> None:
     assert advice([player(2, 90, team=2)], SUNDAY).lock_hold == ""
 

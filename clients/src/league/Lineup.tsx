@@ -450,6 +450,18 @@ function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickup
   return first === true && known ? pickups.open : undefined;
 }
 
+/** Who is free and still plays, under a spot the pickups have nobody for. */
+function StillFreeHere(props: {
+  readonly pickups: Pickups;
+  readonly cover: string;
+  readonly slot: string;
+}): JSX.Element | null {
+  const { asking, advice, open } = props.pickups;
+  if (props.cover !== "" || asking === undefined) return null;
+  if (!hasStillFree(advice, asking.platform)) return null;
+  return <StillFree asking={asking} slot={props.slot} onOpen={open} />;
+}
+
 function HoleItem(props: {
   readonly hole: LineupHoleOut;
   readonly goal: Goal;
@@ -507,11 +519,7 @@ function HoleItem(props: {
           See the pickup on Waivers
         </button>
       )}
-      {cover === "" &&
-        pickups.asking !== undefined &&
-        hasStillFree(pickups.advice, pickups.asking.platform) && (
-          <StillFree asking={pickups.asking} slot={hole.slot} onOpen={pickups.open} />
-        )}
+      <StillFreeHere pickups={pickups} cover={cover} slot={hole.slot} />
     </li>
   );
 }
