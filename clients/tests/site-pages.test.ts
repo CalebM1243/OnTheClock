@@ -73,6 +73,8 @@ describe("the site's addresses", () => {
         "career",
         "playoff-pool",
         "standings",
+        // The sample league (#2533): the League page of someone with no league links to it.
+        "sample",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
@@ -121,6 +123,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(43);
+    expect(seen).toHaveLength(44);
   });
 });

@@ -2,11 +2,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { LeagueFetch } from "../league/load";
-import { useAccountProbe } from "../site/account-probe";
-import { loadSetupWithLeague } from "../site/league-link";
-import type { TextStore } from "../dashboard/remembered";
-import { loadRemembered } from "../dashboard/remembered";
+import { type Door, FillFromLeague } from "../site/FillFromLeague";
 import {
   cleanTeam,
   firstOdds,
@@ -18,13 +14,6 @@ import {
   percentText,
 } from "./draw";
 import { BLANK, ballsOf, type Kept, type Team } from "./keep";
-import { loadNames, type OwnLeague } from "./league";
-
-export interface Door {
-  readonly serverUrl: string;
-  readonly fetch: LeagueFetch;
-  readonly storage: TextStore;
-}
 
 /** The teams that have a name. */
 export const named = (teams: readonly Team[]): readonly Team[] =>
@@ -41,39 +30,6 @@ function short(count: number): string | null {
 
 const teamsFrom = (names: readonly string[]): Team[] =>
   names.map((name) => ({ name: cleanTeam(name), balls: 1 }));
-
-function Fill(props: Door & { readonly onNames: (teams: Team[]) => void }): JSX.Element | null {
-  const probe = useAccountProbe();
-  const token = loadRemembered(props.storage).token;
-  const { source } = loadSetupWithLeague(props.storage);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  const signedIn = token !== "" || probe?.signedIn === true;
-  if (!signedIn || (source.kind !== "sleeper" && source.kind !== "espn")) return null;
-  const league: OwnLeague = { kind: source.kind, id: source.id };
-  const fill = (): void => {
-    setBusy(true);
-    setProblem("");
-    void loadNames(props.fetch, props.serverUrl, token, league).then((got) => {
-      setBusy(false);
-      if (got.kind === "ok") props.onNames(teamsFrom(got.names));
-      else
-        setProblem(got.kind === "needs-key" ? "Sign in again, then try once more." : got.message);
-    });
-  };
-  return (
-    <>
-      <button type="button" class="ot-btn" aria-busy={busy} disabled={busy} onClick={fill}>
-        {busy ? "Reading your league…" : "Fill in from my league"}
-      </button>
-      {problem !== "" && (
-        <p class="oto-problem" role="alert">
-          {problem}
-        </p>
-      )}
-    </>
-  );
-}
 
 function Paste(props: { readonly onNames: (teams: Team[]) => void }): JSX.Element {
   const [text, setText] = useState("");
@@ -239,7 +195,11 @@ export function Entry(
     <>
       <section class="ots-card oto-card" aria-labelledby="oto-teams">
         <h2 id="oto-teams">Teams</h2>
-        <Fill {...props} onNames={set} />
+        <FillFromLeague
+          {...props}
+          problemClass="oto-problem"
+          onNames={(names) => set(teamsFrom(names))}
+        />
         <Paste onNames={set} />
         <form
           onSubmit={(e) => {

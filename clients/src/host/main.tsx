@@ -15,6 +15,7 @@ if (host !== null) {
     <HostApp
       storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
+      door={{ serverUrl: location.origin, fetch: (url, init) => fetch(url, init) }}
       tv={new URLSearchParams(location.search).has("tv")}
     />,
     host,
