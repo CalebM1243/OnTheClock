@@ -236,6 +236,7 @@ export function HandcuffsPage(props: {
         <PageHeader
           page={null}
           heading={HEADING}
+          help="handcuffs"
           line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
         />
         <div class="ots-page">
