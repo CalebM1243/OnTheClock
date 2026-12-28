@@ -29,6 +29,7 @@ import {
 import { loadWhose, type Whose } from "./whose";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { FOUR, useWide } from "./columns";
+import { WHY_RANKINGS } from "../site/why-differ";
 
 export interface RankingsAppProps {
   readonly serverUrl: string;
@@ -227,10 +228,16 @@ function Body(props: {
     return <p class="ots-card">Nobody at this position has points expected.</p>;
   }
   const key = `${props.choice.position} ${props.choice.span} ${props.choice.scoring}`;
-  if (props.choice.position === "four") {
-    return <Columns rankings={rankings} whose={props.whose} onPosition={props.onPosition} />;
-  }
-  return <List key={key} rankings={rankings} whose={props.whose} />;
+  return (
+    <>
+      {props.choice.position === "four" ? (
+        <Columns rankings={rankings} whose={props.whose} onPosition={props.onPosition} />
+      ) : (
+        <List key={key} rankings={rankings} whose={props.whose} />
+      )}
+      <p class="ots-meaning">{WHY_RANKINGS}</p>
+    </>
+  );
 }
 
 /** The best at four positions side by side, each with a way to its whole list. */
