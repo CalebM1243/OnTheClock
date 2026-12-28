@@ -13,6 +13,9 @@ Three things, over the last ``window_seconds`` (an hour):
   ``advice_samples`` were timed and the ``advice_quantile`` of them is over
   ``slow_advice_seconds``, the ``slowAdvice`` alert is raised.
 
+* **slow pages** (#2178): a page's answer was slow over the last hour
+  (``route_times.RouteTimes.slow``) raises the ``slowPages`` alert.
+
 * **broken pages** (#1345): reports from browsers that a page stopped working.
   ``page_alert`` or more raise the ``pages`` alert. One address can send fewer than
   that in an hour (``api/counts.py``), so one visitor can't raise it alone.
@@ -37,6 +40,7 @@ ERRORS = "errors"
 SLOW_ADVICE = "slowAdvice"
 PLACES_FULL = "placesFull"
 PAGES = "pages"
+SLOW_PAGES = "slowPages"
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,8 @@ class Monitor:
         self._advice: deque[tuple[float, float]] = deque(maxlen=self.limits.max_events)
         self._pages: deque[float] = deque(maxlen=self.limits.max_events)
         self._places_full: float | None = None
+        self.pages_slow: Callable[[], bool] = lambda: False
+        """Set by the server to what it has timed (``ontheclock.route_times``)."""
 
     def error(self) -> None:
         with self._lock:
@@ -137,6 +143,8 @@ class Monitor:
             alerts.append(PLACES_FULL)
         if broken >= limits.page_alert:
             alerts.append(PAGES)
+        if self.pages_slow():
+            alerts.append(SLOW_PAGES)
         return Health(tuple(alerts))
 
 

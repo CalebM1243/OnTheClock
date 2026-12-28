@@ -27,6 +27,7 @@ from ontheclock import (
     disk_stores,
     outside,
     outside_ask,
+    route_times,
     unused_accounts,
     watched,
     yahoo_wiring,
@@ -81,6 +82,7 @@ from ontheclock.api import (
     auth,
     board,
     channel,
+    club_changes,
     counts,
     draft_report,
     dynasty,
@@ -109,18 +111,23 @@ from ontheclock.api import (
     powerrank,
     practice,
     problems,
+    rankings,
     rewind,
     rewind_espn,
     rivalries,
     rookies,
     scouting,
     share,
+    shared_recap,
     sheet,
     sleeper,
     start,
     story,
+    streamers,
     strengths,
     swap,
+    time_out,
+    touchdowns,
     trade_check,
     trades,
     transactions,
@@ -200,6 +207,7 @@ from ontheclock.problems.store import PROBLEMS_FILE, AddressLimit, ProblemStore
 from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.route_times import RouteTimes, TimeRoutes
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.scouting.service import Models as ScoutingModels
 from ontheclock.scouting.service import ScoutingService
@@ -235,6 +243,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList, YahooRoomList
 from ontheclock.signin import SignIn
+from ontheclock.story.shared import SHARED_FILE, SharedStore
 from ontheclock.story.writer import writer_from_settings
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
@@ -519,7 +528,7 @@ def create_app(
             app.state.imports, app.state.problems = imported, reports
             try:
                 async with (
-                    usage.counting(app, settings),
+                    _counting(app, settings),
                     _phone_alerts(app, settings),
                     _messages_to_the_owner(app),
                     _connected_accounts(app, settings),
@@ -666,6 +675,8 @@ def create_app(
         waivers.router,
         swap.router,
         weeks_ahead.router,
+        rankings.router,
+        time_out.router,
         followed.router,
         player.router,
         points_from.router,
@@ -686,10 +697,14 @@ def create_app(
         keepers.router,
         trade_check.router,
         start.router,
+        touchdowns.router,
+        club_changes.router,
         playoff_odds.router,
         powerrank.router,
         strengths.router,
         story.router,
+        shared_recap.router,
+        shared_recap.open_router,
         draft_report.router,
         yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
         trades.router,
@@ -700,6 +715,7 @@ def create_app(
         nfl_schedule.router,
         nfl_box.router,
         nfl_outlook.router,
+        streamers.router,
         alerts.router,
         board.router,
         channel.router,
@@ -727,6 +743,12 @@ def create_app(
     _add_pages(app, settings, listing)
     _add_healthz(app, settings)
 
+    return _timed(app)
+
+
+def _timed(app: FastAPI) -> FastAPI:
+    """Added after every other layer, so outermost: it times all of an answer."""
+    app.add_middleware(TimeRoutes)
     return app
 
 
@@ -768,6 +790,17 @@ def _add_request_notes(app: FastAPI) -> None:
     app.add_middleware(AccountScope)
 
 
+@asynccontextmanager
+async def _counting(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """What the server counts while it runs, kept beside the accounts: how the app is used,
+    and how long each page's answer takes (ontheclock.route_times)."""
+    beside = settings.accounts_db
+    times = RouteTimes(None if beside is None else beside.with_name(route_times.FILE_NAME))
+    app.state.route_times, app.state.monitor.pages_slow = times, times.slow
+    async with usage.counting(app, settings), route_times.keeping(times):
+        yield
+
+
 def _data_key(settings: Settings) -> DataKey | None:
     """The key that seals what is kept about people, if the host set one."""
     if settings.data_key is None:
@@ -784,6 +817,16 @@ def _open_followed(app: FastAPI, beside: Path | None, key: DataKey | None) -> Fo
     return opened_or_replaced(
         lambda: FollowStore(path, key=key), path, "followed players", app.state.data_health
     ) or FollowStore(None, key=key)
+
+
+def _open_shared_recaps(app: FastAPI, beside: Path | None) -> SharedStore:
+    """The recaps people made links to: a file beside the accounts file (else memory only)."""
+    if beside is None:
+        return SharedStore(None)
+    path = beside.with_name(SHARED_FILE)
+    return opened_or_replaced(
+        lambda: SharedStore(path), path, "shared recaps", app.state.data_health
+    ) or SharedStore(None)
 
 
 def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> RecordStore:
@@ -832,12 +875,15 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     )
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
+    shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
     record_store = app.state.advice_record = _open_record(app, beside, key)
     try:
         yield
     finally:
         app.state.followed = None
         followed_store.close()
+        app.state.shared_recaps = None
+        shared_recaps.close()
         app.state.advice_record = None
         record_store.close()
         app.state.notes = None
@@ -1552,6 +1598,7 @@ def _register_story(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register("week-recaps", "Written week recaps of ESPN leagues", count=count,
                      forget=forget)  # fmt: skip
+    _register_shared_recaps(app, holders)  # and the ones a person made links to
 
 
 @asynccontextmanager
@@ -1620,6 +1667,29 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
         "Your notes and tags on players (prep board)",
         count=notes_count,
         forget=notes_forget,
+    )
+
+
+def _register_shared_recaps(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The week recaps a person made links to (story/shared.py)."""
+
+    def recaps_count(account_id: int) -> int:
+        store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+        return 0 if store is None else store.count(caller_key(account_id))
+
+    def recaps_forget(account_id: int) -> int:
+        store: SharedStore | None = getattr(app.state, "shared_recaps", None)
+        gone = 0 if store is None else store.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "shared-recaps",
+        "Week recaps you made a link to",
+        count=recaps_count,
+        forget=recaps_forget,
     )
 
 
