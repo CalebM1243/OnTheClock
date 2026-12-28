@@ -75,6 +75,9 @@ class OddsTeamOut(DomainModel):
     """Chance of making the playoffs after each week in ``weeks``."""
     title: list[float]
     """Chance of winning the title after each week in ``weeks``."""
+    places: list[float] = Field(default_factory=list)
+    """Chance of ending the regular season 1st, 2nd and so on (by the playoff seeding), as
+    of the last week in ``weeks``. Empty when not worked out."""
 
 
 class OddsSwingOut(DomainModel):
@@ -217,7 +220,12 @@ class PlayoffOdds(DomainModel):
         return cls(
             weeks=list(report.weeks),
             teams=[
-                OddsTeamOut(team=t.team, playoffs=list(t.playoffs), title=list(t.title))
+                OddsTeamOut(
+                    team=t.team,
+                    playoffs=list(t.playoffs),
+                    title=list(t.title),
+                    places=list(t.places),
+                )
                 for t in report.teams
             ],
             playoff_teams=report.playoff_teams,

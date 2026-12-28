@@ -1583,6 +1583,7 @@ export interface OddsSwingOut {
 }
 
 export interface OddsTeamOut {
+  readonly places: readonly number[];
   readonly playoffs: readonly number[];
   readonly team: number;
   readonly title: readonly number[];
