@@ -17,6 +17,7 @@ import { browserTabHistory, type TabHistory } from "../league/tab-history";
 import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
 import { Problem } from "../site/Problem";
+import { ClubLink, CLUB_LINK_CSS } from "../site/ClubLink";
 import { PlayerPic } from "../ui/PlayerPic";
 import { sourceOf } from "../ui/pics";
 import { teamWash } from "../ui/team-colors";
@@ -153,6 +154,12 @@ function known(player: TapPlayer, view: PlayerView | null): TapPlayer {
   };
 }
 
+/** His NFL club, a way to its page where the person is signed in. */
+function HeadClub({ team, signedIn }: { readonly team: string; readonly signedIn: boolean }) {
+  const shown = <span>{team}</span>;
+  return signedIn ? <ClubLink code={team}>{shown}</ClubLink> : shown;
+}
+
 function Head(props: {
   readonly place: SheetProps;
   readonly view: PlayerView | null;
@@ -180,7 +187,7 @@ function Head(props: {
               {position}
             </span>
           )}
-          {team !== null && <span>{team}</span>}
+          {team !== null && <HeadClub team={team} signedIn={view !== null} />}
           <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
         </p>
         {owner !== null && (
@@ -688,7 +695,10 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
         if (e.target === box.current) close(); // the shade around it
       }}
     >
-      <style>{SHEET_CSS}</style>
+      <style>
+        {SHEET_CSS}
+        {CLUB_LINK_CSS}
+      </style>
       <div class="otv-in">
         <Head
           place={place}
