@@ -10826,6 +10826,34 @@
      "mine": {
       "$ref": "#/components/schemas/MatchupSideOut"
      },
+     "moments": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/MomentOut"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Moments",
+      "x-omitted": true
+     },
+     "momentsSince": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Momentssince",
+      "x-omitted": true
+     },
      "seats": {
       "items": {
        "$ref": "#/components/schemas/MatchupSeatOut"
@@ -10962,7 +10990,8 @@
        "draft",
        "deadline",
        "recap",
-       "status"
+       "status",
+       "final"
       ],
       "title": "Kind",
       "type": "string"
@@ -11018,6 +11047,45 @@
      "messages"
     ],
     "title": "MessagesOut",
+    "type": "object"
+   },
+   "MomentOut": {
+    "additionalProperties": false,
+    "properties": {
+     "at": {
+      "format": "date-time",
+      "title": "At",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "side": {
+      "enum": [
+       "mine",
+       "theirs"
+      ],
+      "title": "Side",
+      "type": "string"
+     },
+     "words": {
+      "title": "Words",
+      "type": "string"
+     }
+    },
+    "required": [
+     "at",
+     "playerId",
+     "side",
+     "words",
+     "points"
+    ],
+    "title": "MomentOut",
     "type": "object"
    },
    "MyFeed": {
