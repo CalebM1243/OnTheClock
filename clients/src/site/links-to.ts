@@ -19,3 +19,9 @@ export const bestDraft = (espn?: { readonly leagueId: string; readonly season: n
   espn === undefined
     ? "/app/hindsight/"
     : `/app/hindsight/?site=espn&draft=${encodeURIComponent(espn.leagueId)}&season=${espn.season}`;
+
+export const PLAYING_TIME = "/app/roles/";
+
+/** How long others were out with this injury, on his position. */
+export const howLong = (part: string, position: string): string =>
+  `/app/how-long-out/?part=${encodeURIComponent(part)}&position=${encodeURIComponent(position)}`;

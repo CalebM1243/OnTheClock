@@ -18,6 +18,7 @@ describe("the addresses", () => {
   it("fill in what the page reads", () => {
     expect(links.defensesAhead("K")).toBe("/app/streamers/?position=K");
     expect(links.compareMore(["4046", "6794"])).toBe("/app/start/?players=4046.6794");
+    expect(links.howLong("knee", "RB")).toBe("/app/how-long-out/?part=knee&position=RB");
     expect(links.bestDraft()).toBe("/app/hindsight/");
     const espn = links.bestDraft({ leagueId: "123", season: 2026 });
     expect(askedDraft(espn.slice(espn.indexOf("?")))).toMatchObject({
@@ -37,8 +38,6 @@ describe("the addresses", () => {
 
 /** Pages nothing else links to, each with why. */
 const NOT_YET: Readonly<Record<string, string>> = {
-  roles: "linked from the player view, after PR 2298",
-  "how-long-out": "linked from the player view, after PR 2298",
   corrections: "found by search; PR 2291's list of every page will link it",
   season: "found by search; PR 2291's list of every page will link it",
   touchdowns: "found by search; PR 2291's list of every page will link it",

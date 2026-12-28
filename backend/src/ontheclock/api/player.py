@@ -58,6 +58,7 @@ from ontheclock.features import STAND_IN, feature_on
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.live import share_left
+from ontheclock.time_out.parts import part_of
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
@@ -235,6 +236,11 @@ class PlayerView(DomainModel):
     """By week, played or ahead, who his team of that week plays: "vs KC" at home, "@ BUF"
     away. A week is left out on a bye, when the schedule can't be read, or when he changed
     clubs around it and nothing says which one he was with."""
+    injury_part: str | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """:attr:`body_part` as the "How long is he out" page knows it (#2535); ``None`` when
+    it isn't a part of the body."""
 
 
 AVERAGED_SOURCE = "average of Sleeper's and ESPN's projections"
@@ -348,6 +354,7 @@ async def _view(
     ahead = None if context is None or known is None else look(context, known)
     # This week and later he is with the team he has now; before, with the one he played for.
     clubs = {**past.clubs, **{w: team for w, _ in (() if ahead is None else ahead.weeks)}}
+    hurt = None if known is None or known.injury is None else known.body_part
     who = None
     if known is not None:
         who = PlayerWho(name=known.name, position=known.position, team=known.team)
@@ -360,7 +367,8 @@ async def _view(
         rest_points=round(sum(rest), 1) if rest else None,
         rest_weeks=len(rest),
         closed=closed,
-        body_part=None if known is None or known.injury is None else known.body_part,
+        body_part=hurt,
+        injury_part=part_of(hurt),
         bye_week=None if known is None else known.bye_week,
         matchup=matchup,
         games=[
