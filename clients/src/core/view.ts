@@ -41,7 +41,14 @@ import {
   slotsByManager,
 } from "./format";
 import type { GoneHit } from "./finder";
-import { openNow, openStarterFor, teamSheet, teamSize, type TeamSheet } from "./my-team";
+import {
+  limitNotes,
+  openNow,
+  openStarterFor,
+  teamSheet,
+  teamSize,
+  type TeamSheet,
+} from "./my-team";
 import { type NightPause, pausedMs, pausedUntil } from "./night-pause";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
@@ -532,6 +539,8 @@ export interface PanelView {
   readonly league: string | null;
   readonly teams: readonly TeamChoice[];
   readonly me: MyTeamView | null;
+  /** By position, what to say where the person's team is at the league's limit. */
+  readonly limits?: Readonly<Record<string, string>>;
   /** The chosen slot is not a team of this draft. */
   readonly slotProblem: string | null;
   readonly clock: ClockView | null;
@@ -3268,6 +3277,10 @@ export function buildView(
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
+    limits: limitNotes(
+      snapshot.context,
+      snapshot.teams.find((team) => team.managerId === managerId),
+    ),
     slotProblem: slotProblemOf(slot, managerId, teams.length),
     ...afterOwnDraft(snapshot, managerId, report, { ...said, clock }),
     hasOdds: snapshot.context.settings.draftType !== "auction",

@@ -59,4 +59,7 @@ export const STORY_CSS = `${LEAD_CSS}
   .otw-ahead .otl-game { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr)); align-items: center; gap: var(--ot-space-3); }
   .otw-ahead .otl-team-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 }
+.otw-link { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.otw-link input[type="text"] { width: 100%; min-height: 44px; box-sizing: border-box; }
+.otw-link label { display: flex; align-items: center; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
 `;

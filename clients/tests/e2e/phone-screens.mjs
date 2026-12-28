@@ -4,6 +4,7 @@
 import { checkedPages } from "../../scripts/pages.mjs";
 import * as made from "./league-fixture.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
+import { SHARED } from "./screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
@@ -303,6 +304,11 @@ export const screensOf = (site, demo, only) =>
                 "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
             }),
             act: press(["Lineup", "See both lineups", "Next game"]),
+        },
+        {
+            name: "shared recap",
+            url: `${address(site)}/recap/?id=demo`,
+            before: answered({ "/recaps/demo": [200, SHARED] }),
         },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({
