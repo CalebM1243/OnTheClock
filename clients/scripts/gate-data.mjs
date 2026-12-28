@@ -510,3 +510,36 @@ export const scoringBoard = (ppr) => {
         players,
     };
 };
+
+/** A made-up week of swaps for the lineup record's picture. */
+export function adviceRecord() {
+    const man = (playerId, name) => ({ playerId, name, position: "WR", team: "BUF" });
+    const swap = (at, verdict, made, startPoints, sitPoints) => ({
+        start: man(`${at}a`, NAMES[at * 2]),
+        sit: man(`${at}b`, NAMES[at * 2 + 1]),
+        expected: 2.4,
+        out: false,
+        made,
+        startPoints,
+        sitPoints,
+        difference: startPoints - sitPoints,
+        verdict,
+    });
+    const total = { advised: 3, right: 2, wrong: 1, level: 0, unknown: 0, made: 2, points: 9.3 };
+    return {
+        season: 2027,
+        missing: [],
+        total: { ...total, outReplaced: 0, outPoints: 0 },
+        weeks: [
+            {
+                week: 4,
+                state: "graded",
+                swaps: [
+                    swap(0, "right", true, 14.2, 6.1),
+                    swap(1, "wrong", false, 4.4, 9.0),
+                    swap(2, "right", true, 12.8, 7.0),
+                ],
+            },
+        ],
+    };
+}

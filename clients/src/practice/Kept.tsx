@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { FoundPlayer } from "../core/api.gen";
+import { Pic } from "../ui/pics";
 import { Pos } from "../ui/words";
 import { MIN_LETTERS, searchPlayers, type TypedKept } from "./kept-typed";
 import type { Client, KeptPlayer, Team } from "./load";
@@ -93,7 +94,10 @@ function Rows(props: {
         return (
           <li key={row.player}>
             <Pos position={row.position} />
-            <b>{row.name}</b>
+            <b>
+              <Pic size="s" player={{ ...row, playerId: row.player, team: null }} />
+              {row.name}
+            </b>
             <span>{row.words}</span>
             <button type="button" aria-label={`${action} ${row.name}`} onClick={() => change(row)}>
               {action}
@@ -196,7 +200,9 @@ function Add(props: {
           .map((p) => (
             <li key={p.playerId}>
               <button type="button" onClick={() => add(p)}>
-                <Pos position={p.position} /> {p.name} <small>{p.team}</small>
+                <Pos position={p.position} />
+                <Pic size="s" player={p} />
+                {p.name} <small>{p.team}</small>
               </button>
             </li>
           ))}

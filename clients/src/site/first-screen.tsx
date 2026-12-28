@@ -309,13 +309,11 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "Who is close to a round number, or to passing their own best season.",
     { shape: "rows" },
   ),
-  "/record/index.html": titled(
-    null,
-    "Lineup record",
-    "Every swap we advised, and how it came out.",
-    {
+  "/record/index.html": gated(
+    "record",
+    titled(null, "Lineup record", "Every swap we advised, and how it came out.", {
       shape: "rows",
-    },
+    }),
   ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
@@ -457,6 +455,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   // Not the strategies, handcuffs, guillotine and team names pages: the build draws those whole
   // (scripts/drawn-page-plugin.mjs).
+  "/sunday-plan/index.html": gated(
+    "sunday",
+    plain("league", "Your Sunday", "Which game to turn on, over all your leagues.", "rows"),
+  ),
   "/rewind/index.html": gated(
     "rewind",
     plain(
