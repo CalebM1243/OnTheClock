@@ -36,6 +36,8 @@ export interface TapPlayer extends PicPlayer {
   /** A page that already holds his numbers gives them here: the view then shows these and
    * asks the server nothing (the prep pages). */
   readonly facts?: Facts | undefined;
+  /** `playerId` is Sleeper's although the page's league may not be: found by name. */
+  readonly bySleeperId?: boolean | undefined;
 }
 
 /** One tile of the view; a number the page doesn't have is left out, not shown empty. */
