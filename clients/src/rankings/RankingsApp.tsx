@@ -314,7 +314,8 @@ function Row(props: {
           {player.name}
           {mark !== null && <span class="otrk-mark">{mark === "yours" ? "Yours" : "Free"}</span>}
         </span>
-        <PlayerMeta player={player} notes={[game === "" ? null : game]} />
+        <PlayerMeta player={player} />
+        {game !== "" && <span class="otrk-game">{game}</span>}
       </span>
       <span class="otrk-figs">
         <span class="otrk-points">
