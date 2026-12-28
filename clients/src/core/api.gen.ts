@@ -55,6 +55,20 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AheadSeat {
+  readonly player: WaiverPlayer;
+  readonly points: number;
+  readonly slot: string;
+}
+
+export interface AheadWeek {
+  readonly byes: readonly WaiverPlayer[];
+  readonly lineup: readonly AheadSeat[];
+  readonly open: readonly string[];
+  readonly points: number;
+  readonly week: number;
+}
+
 export interface AlertsOut {
   readonly allKickoff: boolean;
   readonly allLeagues: boolean | null;
@@ -259,6 +273,12 @@ export interface BoardPlayer {
   readonly valueRank: number;
 }
 
+export interface BracketGameOut {
+  readonly a: BracketSideOut;
+  readonly b: BracketSideOut | null;
+  readonly winner: number | null;
+}
+
 /**
  * Who is still in once the playoffs have started, and each team's chance at the title
  * from where the bracket stands (`weeks`, `playoffs` and `title` above keep their
@@ -269,10 +289,28 @@ export interface BracketOut {
   readonly caveats: readonly string[];
   readonly note: string | null;
   readonly readAt: string;
+  readonly reseed: boolean;
   readonly round: string;
+  readonly rounds: readonly BracketRoundOut[];
   readonly teams: readonly BracketTeamOut[];
   readonly twoWeek: boolean;
   readonly week: number | null;
+}
+
+export interface BracketRoundOut {
+  readonly current: boolean;
+  readonly games: readonly BracketGameOut[];
+  readonly name: string;
+  readonly weeks: readonly number[];
+  readonly weeksPlayed: number;
+}
+
+export interface BracketSideOut {
+  readonly chance: number | null;
+  readonly either: readonly number[];
+  readonly points: number | null;
+  readonly seed: number | null;
+  readonly team: number | null;
 }
 
 export interface BracketTeamOut {
@@ -827,6 +865,7 @@ export interface GameOut {
 export interface GameTextOut {
   readonly game: number;
   readonly headline: string;
+  readonly players: readonly StoryMentionOut[];
   readonly situation: string;
   readonly text: string;
 }
@@ -1306,6 +1345,10 @@ export interface LineupUpsideOut {
   readonly swap: LineupSwapOut;
 }
 
+export interface ListOrder {
+  readonly players: readonly string[];
+}
+
 /**
  * A draft the server is following, as of its last look at the platform.
  */
@@ -1729,6 +1772,18 @@ export interface PlayerUnrated {
   readonly team: string | null;
 }
 
+/**
+ * How he was used in one game he got into. A number the stats don't have is left out.
+ */
+export interface PlayerUsage {
+  readonly carries?: number;
+  readonly nearGoal?: number;
+  readonly passes?: number;
+  readonly snaps?: number;
+  readonly targets?: number;
+  readonly week: number;
+}
+
 export interface PlayerView {
   readonly ahead: PlayerAnswer | null;
   readonly bodyPart: string | null;
@@ -1745,6 +1800,7 @@ export interface PlayerView {
   readonly season: PlayerSeason | null;
   readonly status: "yours" | "free" | "taken" | null;
   readonly unrated?: PlayerUnrated;
+  readonly usage?: readonly PlayerUsage[];
 }
 
 export interface PlayoffOdds {
@@ -2545,6 +2601,11 @@ export interface StoryLastWeekOut {
   readonly won: boolean | null;
 }
 
+export interface StoryMentionOut {
+  readonly name: string;
+  readonly playerId: string;
+}
+
 export interface StoryNextGameOut {
   readonly first: number;
   readonly firstName: string;
@@ -3056,6 +3117,14 @@ export interface WeekStory {
   readonly teamsLeft: number | null;
   readonly week: number;
   readonly written: WrittenOut | null;
+}
+
+export interface WeeksAheadAnswer {
+  readonly byesKnown: boolean;
+  readonly out: string | null;
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: readonly AheadWeek[];
 }
 
 export interface WhatIfByeOut {

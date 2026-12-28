@@ -2,11 +2,11 @@
  * can be done until one is dropped, so this stands above it, on This week, Lineup and
  * Waivers. The server says how many and names who; the words are here. */
 import type { JSX } from "preact";
+import { Tap } from "../player/Tap";
 
 import type { OverPlayerOut, OverRosterOut } from "../core/api.gen";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
-import { Pic } from "./pics";
 
 export const tooMany = (count: number): string =>
   `You have ${count} player${count === 1 ? "" : "s"} too many.`;
@@ -20,8 +20,8 @@ function locked(over: OverRosterOut): string {
 function Row(props: { readonly say: string; readonly player: OverPlayerOut }): JSX.Element {
   const { say, player } = props;
   return (
-    <li class="otl-over-row">
-      <Pic player={player} />
+    <li class="otl-over-row ot-taps">
+      <Tap player={player} />
       <span class="otl-over-words">
         <strong>{say}</strong>
         <PlayerMeta player={player} />

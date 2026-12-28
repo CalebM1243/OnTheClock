@@ -210,7 +210,12 @@ try {
         await page.locator(".otl-job").first().waitFor();
         const places = () =>
             page.evaluate(() =>
-                [...document.querySelectorAll(".otl-weekpage h2, .otl-faces")].map((one) => ({
+                // Around the league stands under the jobs, which grow by their foot lines.
+                [
+                    ...document.querySelectorAll(
+                        ".otl-weekpage h2:not(#otl-around-title), .otl-faces",
+                    ),
+                ].map((one) => ({
                     what: one.textContent.slice(0, 20),
                     top: Math.round(one.getBoundingClientRect().top),
                 })),

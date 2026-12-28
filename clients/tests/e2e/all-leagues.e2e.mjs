@@ -110,8 +110,27 @@ async function answerAll(page) {
                     seasonOver: false,
                 })),
             );
+        const two = /\/leagues\/(\d+)\/lineup\/matchup$/.exec(pathname);
+        if (two !== null) return json(route, matchup(LEAGUES[two[1]].lineup));
         return json(route, { detail: "Not in this test." }, 503);
     });
+}
+
+/** Both lineups of a league: the other team starts your first man. */
+function matchup(lineup) {
+    const seats = lineup.best.map(({ slot, player }, i) => ({
+        slot,
+        mine: player,
+        theirs: i === 0 ? player : null,
+    }));
+    const side = { bench: [], name: "Them", projected: 100, scored: null, shown: "set" };
+    return {
+        week: lineup.week,
+        current: true,
+        seats,
+        mine: { ...side, teamId: "1" },
+        theirs: { ...side, teamId: "2" },
+    };
 }
 
 const remember = (page) =>
@@ -247,6 +266,52 @@ try {
         await settled(page);
     }
     await context.close();
+
+    // "Your players" (issue #2036): one list of everyone's players, from Your leagues.
+    for (const colorScheme of ["dark", "light"])
+        for (const [name, device, text] of [
+            ["390 px", PHONE, null],
+            ["320 px", SMALL_PHONE, null],
+            ["320 px, large text", SMALL_PHONE, "200%"],
+            ["1366 px", LAPTOP, null],
+        ]) {
+            const context = await browser.newContext({ ...device, colorScheme });
+            const page = await context.newPage();
+            await answerAll(page);
+            await remember(page);
+            await page.goto(url);
+            await settled(page);
+            if (text !== null)
+                await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+            await page.getByRole("button", { name: "Your players" }).click();
+            await page.getByText(/^Counted \d of 4 leagues$/).waitFor({ timeout: WAIT });
+            const row = page.locator(".olp-row summary").first();
+            await row.click();
+            await page.locator(".olp-row a").first().waitFor({ timeout: WAIT });
+            if (process.env.SHOTS)
+                await page.screenshot({
+                    path: `${process.env.SHOTS}/players-${name.replaceAll(/\W+/g, "")}-${colorScheme}.png`,
+                    fullPage: true,
+                });
+            const found = await pageProblems(page, ".ots-frame", device);
+            if (found.length > 0) console.log(found);
+            check(
+                found.length === 0,
+                `your players, ${name}, ${colorScheme}: no layout or a11y problem`,
+            );
+            if (name === "390 px" && colorScheme === "dark") {
+                await page.locator(".olp-row a").first().click();
+                await page
+                    .getByRole("heading", { level: 1, name: "Lineup" })
+                    .waitFor({ timeout: WAIT });
+                await page.goBack();
+                await page.getByText(/^Counted \d of 4 leagues$/).waitFor({ timeout: WAIT });
+                await page.getByRole("button", { name: "Back to Your leagues" }).click();
+                await settled(page);
+                check(true, "your players: a league's line opens its lineup, and Back returns");
+            }
+            await context.close();
+        }
 
     // The lists are down, so the last league has a card of its own: its reach ends with it.
     const down = await browser.newContext(PHONE);

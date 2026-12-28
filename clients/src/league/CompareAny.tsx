@@ -6,6 +6,8 @@
 import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 
+import { Tap } from "../player/Tap";
+
 import type { LineupOut, LineupPlayerOut, MatchupOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
 import { Problem } from "../site/Problem";
@@ -66,6 +68,9 @@ function Faces(props: {
       <ul class="otl-any-faces">
         {props.players.map((player) => (
           <li key={player.playerId}>
+            {/* The tile picks him for the comparison, so only his picture opens him: a
+                button laid over it, since one can't stand inside another. */}
+            <Tap player={player} alone pic={<span class="ot-tap-over" aria-hidden="true" />} />
             <button
               type="button"
               aria-pressed={props.chosen.includes(player.playerId)}

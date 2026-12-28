@@ -316,6 +316,19 @@ def best_lineup(
     return [ordered[i] for i, _ in _assign(seats, players)]
 
 
+def seated_lineup(
+    seats: Sequence[RosterSlot],
+    roster: Sequence[str],
+    positions: Mapping[str, Position],
+    worth: Mapping[str, float],
+) -> list[tuple[str, RosterSlot]]:
+    """The starters of :func:`best_lineup`, each with the slot he fills. Nobody worth 0 or
+    less starts, so a seat no one is named for has nobody who can fill it."""
+    ordered = sorted(roster)
+    players = [(positions.get(p), worth.get(p, 0.0)) for p in ordered]
+    return [(ordered[i], slot) for i, slot in _assign(seats, players)]
+
+
 def expected_lineup(
     seats: Sequence[RosterSlot], roster: Sequence[str], knowledge: Knowledge, week: int
 ) -> list[str]:

@@ -575,6 +575,8 @@ const BRACKET: BracketOut = {
   twoWeek: false,
   note: null,
   caveats: [],
+  reseed: false,
+  rounds: [],
   teams: [
     bt(2, { title: 0.31, opponent: 3, winThis: 0.57, projected: 128 }),
     bt(3, { title: 0.22, opponent: 2, winThis: 0.43, projected: 121 }),

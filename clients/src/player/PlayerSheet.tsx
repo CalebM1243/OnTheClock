@@ -416,6 +416,21 @@ function Help(props: { readonly place: SheetProps; readonly loaded: Ready }): JS
   return Words === null ? waiting : <Words {...props} waiting={waiting} />;
 }
 
+/** How he is used, under his games: its script comes only when there is something to show. */
+function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./Usage"))["Usage"] | null>(null);
+  const asked = (props.usage?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./Usage").then(
+      (module) => setPart(() => module.Usage),
+      () => undefined,
+    );
+  }, [asked]);
+  return Part === null ? null : <Part usage={props.usage} />;
+}
+
 /** The server's words for where a number comes from, without what it adds in brackets. */
 function plain(source: string): string {
   return source.replace(/ for this week/, "").replace(/ \(.*\)/, "");
@@ -489,6 +504,7 @@ function Body(props: {
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
       <GameLog weeks={weeks} />
+      <Used usage={view.usage} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
@@ -625,6 +641,14 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
     if (props.leaving === true) close();
   }, [props.leaving]);
   const slide = useSlide(box, () => close());
+  // Another player, chosen by a name inside the view: what was pressed is gone with the old
+  // one, so the focus goes to Close and not to the page under the sheet.
+  const first = useRef(props.player.playerId);
+  useEffect(() => {
+    if (first.current === props.player.playerId) return;
+    first.current = "";
+    box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
+  }, [props.player.playerId]);
   useLayoutEffect(() => {
     if (stepped === null || box.current === null) return;
     box.current.scrollTop = 0;
