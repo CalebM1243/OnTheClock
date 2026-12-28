@@ -22,10 +22,11 @@ from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.status_news import Memory
 from ontheclock.alerts_push.store import League, Message
 from ontheclock.alerts_push.webpush import Subscription
-from ontheclock.api import advice_record, board, followed, picks, trades
+from ontheclock.api import advice_record, board, chance_line, followed, picks, trades
 from ontheclock.config import Settings
 from ontheclock.connector.store import ConnectorStore
 from ontheclock.followed import Followed
+from ontheclock.lineups.chance_line import Line, Point
 from ontheclock.lineups.record import KeptWeek
 from ontheclock.main import create_app
 from ontheclock.picks import WeekPicks
@@ -100,6 +101,13 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
         mine, "sleeper", "123", 2026, 9,
         lambda _: KeptWeek("2", (f"{who}-starter",), seen=datetime(2026, 11, 1, tzinfo=UTC)),
         date(2026, 11, 1),
+    )  # fmt: skip
+    point = Point(
+        datetime(2026, 11, 1, tzinfo=UTC), datetime(2026, 11, 1, tzinfo=UTC), 80.0, 70.0, 0.6
+    )
+    chance_line.get_chances_of(app).update(
+        mine, "sleeper", "123", 2026, 9,
+        lambda _: Line("2", (point,), {"4046": f"{who} Passer"}), date(2026, 11, 1),
     )  # fmt: skip
     followed.get_followed_of(app).add(
         mine, "sleeper", "123", Followed("4046", f"{who} Passer", "QB", "KC")
@@ -177,6 +185,7 @@ def test_a_full_account_gets_every_part_and_no_secret(
 
     data: dict[str, Any] = {n: _part(body, app, n).get("data") for n in account_export.EXPORTS}
     assert data["board-notes"]["notes"][0]["note"] == "jake's note"
+    assert data["chance-lines"][0]["players"] == {"4046": "jake Passer"}
     assert data["board-notes"]["myList"][0]["playerId"] == "4046"
     assert data["followed-players"][0]["players"][0]["name"] == "jake Passer"
     assert data["advice-record"][0]["starters"] == ["jake-starter"]

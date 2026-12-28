@@ -24,6 +24,7 @@ import { recordCard } from "./record-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
 import { shelfCard } from "./shelf-card";
+import { previewCard, type PreviewData } from "./preview-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
 import { judged, tradeCard, tradeData } from "./trade-card";
@@ -251,6 +252,14 @@ export function ShelfSheet(props: {
       </label>
     </ShareSheet>
   );
+}
+
+export function PreviewShareSheet(props: {
+  readonly data: PreviewData;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const card = useMemo(() => previewCard(props.data), [props.data]);
+  return <ShareSheet card={card} onClose={props.onClose} />;
 }
 
 /** A checked trade. Our numbers are off each time the sheet opens: a rival may see the

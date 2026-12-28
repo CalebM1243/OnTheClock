@@ -198,7 +198,13 @@ export function NflWeek(props: {
   readonly onOpen?: (home: string) => void;
 }): JSX.Element {
   const { games, sides } = props;
-  if (games.week === null) return <p class="ots-status">No regular-season games right now.</p>;
+  if (games.week === null)
+    return (
+      <p class="ots-status">
+        No regular-season games right now. See the <a href="/app/nfl-playoffs/">playoff bracket</a>{" "}
+        or the <a href="/app/playoff-pool/">playoff pool</a>.
+      </p>
+    );
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
       <h2 id="otl-nfl-title" data-page-heading>
@@ -209,6 +215,9 @@ export function NflWeek(props: {
           Pick the winners
         </a>
       </p>
+      <a class="otl-nfl-standings" href="/app/standings/">
+        NFL standings
+      </a>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
       {grouped(games.games).map((group) => (
         <div key={group.head}>
