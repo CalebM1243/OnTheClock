@@ -71,6 +71,7 @@ describe("SiteNav", () => {
       expect(ALL_PAGES.find((p) => p.href === f.href)).toBeDefined();
     expect(SITE_PAGES.find((s) => s.label === "Prep")?.pages.map((p) => p.label)).toEqual([
       "Board",
+      "Rookies",
       "Practice",
       "Keepers",
       "Scouting",
@@ -92,6 +93,7 @@ describe("PageHeader", () => {
     const links = [...row.querySelectorAll("a")];
     expect(links.map((a) => a.textContent)).toEqual([
       "Board",
+      "Rookies",
       "Practice",
       "Keepers",
       "Scouting",

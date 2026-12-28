@@ -33,6 +33,8 @@ export const DESCRIPTIONS = {
         "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
     "/board/index.html":
         "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
+    "/rookies/index.html":
+        "This year's NFL rookies for fantasy football: depth chart place, our rank and average draft pick.",
     "/practice/index.html":
         "Practice your fantasy football draft against computer managers, with your league's settings.",
     "/keepers/index.html":

@@ -59,6 +59,7 @@ const LEAGUE_PLACES: readonly Place[] = [
 const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: string }> = {
   panel: { icon: "list-ordered", words: "draft live room picks" },
   board: { icon: "clipboard-list", words: "tiers rankings players prep" },
+  rookies: { icon: "users", words: "rookie class new players" },
   practice: { icon: "timer", words: "mock draft" },
   keepers: { icon: "check", words: "keep" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
@@ -73,6 +74,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
 
 const SECTION: Record<string, string> = {
   board: "Prep",
+  rookies: "Prep",
   practice: "Prep",
   keepers: "Prep",
   scouting: "Prep",

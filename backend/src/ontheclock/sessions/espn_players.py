@@ -22,7 +22,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
@@ -78,6 +78,8 @@ class SleeperPlayerList:
         self._failed_at: float | None = None
         self._reading: asyncio.Task[SleeperIndex] | None = None
         self._depth: dict[str, Depth] = {}
+        self.depth_date: date | None = None
+        """The day :meth:`depth` was read."""
         self.reads = 0
         """How many times the list was asked for (for tests and logs)."""
 
@@ -167,6 +169,7 @@ class SleeperPlayerList:
             raise
         self._index, self._read_at, self._failed_at = index, self._monotonic(), None
         self._depth = depth_chart(payload)
+        self.depth_date = datetime.now(UTC).date()
         self._saved_copy = False
         if len(index):
             self._saving = asyncio.create_task(

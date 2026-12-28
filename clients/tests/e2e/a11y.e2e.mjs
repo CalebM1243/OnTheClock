@@ -1085,6 +1085,7 @@ async function main(colorScheme) {
             "/league/",
             "/scouting/",
             "/board/",
+            "/rookies/",
             "/dynasty/",
             "/cheatsheet/",
             "/privacy/",

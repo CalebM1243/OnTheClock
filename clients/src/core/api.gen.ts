@@ -2205,10 +2205,37 @@ export interface RivalriesOut {
 export const Role_VALUES = ["starter", "bench"] as const;
 export type Role = (typeof Role_VALUES)[number];
 
+export interface Rookie {
+  readonly adp: number | null;
+  readonly adpChange: number | null;
+  readonly depth: number | null;
+  readonly draftPick: number | null;
+  readonly draftRound: number | null;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: Position;
+  readonly team: string | null;
+  readonly undrafted: boolean;
+  readonly valueRank: number | null;
+}
+
 export interface RookiePickValue {
   readonly round: number;
   readonly slot: number | null;
   readonly value: number;
+}
+
+export interface RookiesOut {
+  readonly adpDays: number | null;
+  readonly depthDate: string | null;
+  readonly lastSeason: boolean;
+  readonly players: readonly Rookie[];
+  readonly ppr: number;
+  readonly season: number;
+  readonly teams: number;
+  readonly unnumbered: readonly Rookie[];
 }
 
 /**

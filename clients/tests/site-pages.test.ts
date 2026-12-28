@@ -109,6 +109,6 @@ describe("every page's header", () => {
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
     // /app/new/).
-    expect(seen).toHaveLength(18);
+    expect(seen).toHaveLength(19);
   });
 });
