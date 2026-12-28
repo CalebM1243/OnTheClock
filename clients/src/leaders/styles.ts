@@ -2,6 +2,7 @@
 export const LEADERS_CSS = `
 .onl-weeks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .onl-weeks h2 { flex: 1 1 100%; margin: 0; font-size: var(--ot-text-lg); }
+.onl-weeks .ots-cardshare-open { margin: 0; }
 .onl-card { margin: 0 0 var(--ot-space-3); }
 .onl-card h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .onl-list { list-style: none; margin: 0; padding: 0; }
