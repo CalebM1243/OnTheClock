@@ -91,6 +91,7 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    nfl_byes,
     nfl_games,
     player,
     player_list,
@@ -613,6 +614,7 @@ def create_app(
         yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
         trades.router,
         lineup.router,
+        nfl_byes.router,
         nfl_games.router,
         alerts.router,
         board.router,

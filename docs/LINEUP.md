@@ -42,6 +42,14 @@ week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice.
 whose lineup wasn't sent is shown with its best lineup, and the page says so.
 With no opponent (a bye, a guillotine league) there is nothing to open.
 
+**Every game of the league** (issue #2005). A tap on a score in "Around the league" opens both
+lineups of that game, and "Previous game" and "Next game" step through them, yours first
+(`both-games.ts`). The same route takes `team`, a team's number: the answer is that team's
+game, from the week already read (`side_by_side.py`, `of_team`), and 404 for a team that isn't
+in the league. A game that isn't yours is shown and never advised on, under its teams' names.
+The page keeps one answer a game while it is open and reads again only the one on screen. For
+ESPN a rival's lineup is as old as the last read, and the page says when that was.
+
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
 in a note: he is left out of these lineups until he is moved off IR (the Waivers tab counts
 him as coming back).
@@ -274,7 +282,8 @@ This week shows it, my game first (`AroundLeague.tsx`, issue #1962):
 
 * In one column (a phone) it is a row of small score cards after the starters that scrolls
   sideways (`ScoreStrip.tsx`), without my own game, which is the matchup card. "All scores",
-  or a tap on a card, swaps the row for the full list. Before the first kickoff with a
+  or a tap on a card of a lone team, swaps the row for the full list. A tap on a game's card
+  opens its lineups. Before the first kickoff with a
   lineup change to make, the starters are held back and the row follows the changes.
 * In two columns (a computer) the full list stands open under the jobs, two games across.
 * Where teams have no known opponent (guillotine, an ESPN read without pairs), the row has a

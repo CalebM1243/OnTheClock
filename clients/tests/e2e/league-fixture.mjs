@@ -1262,6 +1262,32 @@ export function tradeAnalysis(extremes = false) {
 }
 
 /** Both lineups of the week, from the same made-up team as `lineupAdvice`. */
+/** The rest of the week's games, to step through from Both lineups (#2005). */
+export function otherGames() {
+    const side = (teamId, name, points, left) => ({
+        teamId,
+        name,
+        points,
+        left,
+        projected: points + 40,
+        chance: 0.5,
+    });
+    const long = "The Featherstonehaugh-Worthington Invitational";
+    return {
+        teamId: "1",
+        around: {
+            games: [
+                { first: side("1", "Your team", 61.4, 3), second: side("2", "Rivals", 55, 4) },
+                { first: side("3", long, 88.2, 2), second: side("4", "Gridiron Gurus", 71.9, 5) },
+            ],
+            ranked: [],
+            idle: [],
+            asOf: "2026-12-20T17:00:00Z",
+            before: false,
+        },
+    };
+}
+
 export function bothLineups(extremes = false) {
     const { best } = lineupAdvice(extremes);
     const other = (player, i) => ({

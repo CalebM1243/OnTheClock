@@ -186,6 +186,22 @@ class FollowStore:
                     (told, account, league, self._player(league, player_id)),
                 )
 
+    def everything(self, account: str) -> list[list[Followed]]:
+        """Every player the account follows, one list a league. The leagues themselves are
+        kept only as tags, so they are not named."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, player, data FROM followed WHERE account = ? "
+                "ORDER BY league, rowid",
+                (account,),
+            ).fetchall()
+        leagues: dict[str, list[Followed]] = {}
+        for league, player, data in rows:
+            followed = self._open(account, league, player, data)
+            if followed is not None:
+                leagues.setdefault(league, []).append(followed)
+        return list(leagues.values())
+
     def _count(self, account: str) -> int:
         row = self._db.execute("SELECT COUNT(*) FROM followed WHERE account = ?", (account,))
         return int(row.fetchone()[0])
