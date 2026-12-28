@@ -19,6 +19,7 @@ import {
   TOO_BIG,
   type Plan,
 } from "./notes-file";
+import { PasteButton, PastedLine } from "./paste-host";
 import type { NoteActions } from "./views";
 
 /** Hand the file to the browser: the share sheet where there is one (an iPhone's Files),
@@ -168,6 +169,7 @@ export function NotesFile(props: {
         >
           Load notes from a file
         </button>
+        <PasteButton />
         <input
           ref={input}
           type="file"
@@ -183,6 +185,7 @@ export function NotesFile(props: {
           }}
         />
       </div>
+      <PastedLine notes={props.notes} />
       <Status
         state={state}
         onLoad={finish}

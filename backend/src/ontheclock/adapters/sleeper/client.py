@@ -486,6 +486,10 @@ class SleeperClient:
             fresh=True,
         )
 
+    def waiting(self) -> int:
+        """Calls queued for their turn at the limiter (0 without one that says)."""
+        return getattr(self._limiter, "waiting", lambda: 0)()
+
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
         return await self._get_json(path)

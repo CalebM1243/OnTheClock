@@ -26,6 +26,7 @@ from tests.prediction_helpers import (
     fast_pipeline,
     follower,
     nothing_sealed,
+    quick_command_fits,
     small_drafts,
 )
 
@@ -35,6 +36,12 @@ from tests.prediction_helpers import (
 pytestmark = pytest.mark.timeout(120)
 
 FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def quick_fits() -> Iterator[None]:
+    with quick_command_fits():
+        yield
 
 
 @pytest.fixture(scope="module", autouse=True)

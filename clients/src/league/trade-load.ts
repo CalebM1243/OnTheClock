@@ -186,11 +186,18 @@ export async function loadTradeIdeas(
   teamId: string,
   timeoutMs = IDEAS_TIMEOUT_MS,
   named: NamedPlayer | null = null,
+  wants: string | null = null,
+  keep: readonly string[] = [],
 ): Promise<LoadedTradeIdeas> {
   const path = `${base(platform, leagueId)}/trade-ideas`;
-  const body = JSON.stringify(
-    named === null ? { team: teamId } : { team: teamId, [named.kind]: named.playerId },
-  );
+  // A player named to give is not also kept; a named player wins over a position.
+  const kept = keep.filter((id) => named?.kind !== "give" || id !== named.playerId);
+  const body = JSON.stringify({
+    team: teamId,
+    ...(named === null ? {} : { [named.kind]: named.playerId }),
+    ...(named === null && wants !== null ? { wants } : {}),
+    ...(kept.length === 0 ? {} : { keep: kept }),
+  });
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
