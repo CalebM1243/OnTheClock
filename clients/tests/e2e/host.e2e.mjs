@@ -21,7 +21,18 @@ const check = (ok, what, found = "") => {
 
 // Made-up players and teams.
 const FIRST = ["Ace", "Bo", "Cal", "Dex", "Eli", "Finn", "Gus", "Hank", "Ike", "Jett"];
-const LAST = ["Alder", "Birch", "Cedar", "Dunlap", "Ember", "Frost", "Grove", "Hale", "Ivers", "Juniper"];
+const LAST = [
+    "Alder",
+    "Birch",
+    "Cedar",
+    "Dunlap",
+    "Ember",
+    "Frost",
+    "Grove",
+    "Hale",
+    "Ivers",
+    "Juniper",
+];
 const SPOTS = ["RB", "WR", "RB", "WR", "QB", "TE", "WR", "RB", "K", "DEF"];
 const CLUBS = ["CHI", "BUF", "KC", "DET", "SF", "PHI", "MIA", "GB"];
 const NAMES = LAST.flatMap((last) => FIRST.map((first) => `${first} ${last}`));
@@ -30,7 +41,10 @@ const SLEEPER = Object.fromEntries(
         const [first_name, last_name] = name.split(" ");
         const position = SPOTS[(at * 7) % SPOTS.length];
         const team = CLUBS[at % CLUBS.length];
-        return [String(at + 1), { active: true, position, team, first_name, last_name, search_rank: at }];
+        return [
+            String(at + 1),
+            { active: true, position, team, first_name, last_name, search_rank: at },
+        ];
     }),
 );
 const TEAMS = [
@@ -83,7 +97,10 @@ async function start(page) {
 async function take(page, name) {
     const box = page.getByRole("searchbox", { name: "Player" });
     await box.fill(name);
-    await page.getByRole("button", { name: new RegExp(`^${name}`) }).first().waitFor();
+    await page
+        .getByRole("button", { name: new RegExp(`^${name}`) })
+        .first()
+        .waitFor();
     await box.press("Enter");
 }
 
@@ -185,7 +202,8 @@ try {
     }
     await page.emulateMedia({ media: "print" });
     check(
-        (await page.locator(".oth-lists").isVisible()) && !(await page.locator(".oth-run").isVisible()),
+        (await page.locator(".oth-lists").isVisible()) &&
+            !(await page.locator(".oth-run").isVisible()),
         "printing gives the team lists alone",
     );
     await shot(page, "print-team-lists");
