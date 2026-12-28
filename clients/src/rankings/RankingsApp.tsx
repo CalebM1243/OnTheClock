@@ -27,7 +27,8 @@ import {
   type Scoring,
   type Span,
 } from "./load";
-import { loadWhose, type Whose } from "./whose";
+import { amongWords, asked, query, shownOf, SHOWS, type Show } from "./show";
+import { loadWhose, loadWhoseLine, type Whose } from "./whose";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { FOUR, useWide } from "./columns";
 import { WHY_RANKINGS } from "../site/why-differ";
@@ -36,6 +37,8 @@ export interface RankingsAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
+  /** The address's query, which may name what to show. */
+  readonly search?: string;
 }
 
 const POSITIONS: readonly (readonly [Position, string])[] = [
@@ -74,11 +77,15 @@ function breaksAfter(above: number, below: number, top: number): boolean {
 export function RankingsApp(props: RankingsAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [first] = useState(() => asked(props.search ?? ""));
+  const [show, setShow] = useState<Show>(first.show);
   const wide = useWide();
   const [picked, setChoice] = useState<Choice>(() => ({
     position: "four",
     span: "week",
     ...own(storage),
+    ...(first.position === undefined ? {} : { position: first.position }),
+    ...(first.span === undefined ? {} : { span: first.span }),
   }));
   // The four columns need a wide screen: a narrow one starts where it always has.
   const choice = useMemo<Choice>(
@@ -87,7 +94,8 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   );
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const whose = useWhose(props, token);
+  const { whose, teams } = useWhose(props, token);
+  useAddress(query(show, choice));
 
   useEffect(() => {
     let live = true;
@@ -111,16 +119,23 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
     return <SignInPage page="rankings" wrongKey={wrong} onKey={useKey} current="/app/rankings/" />;
   }
   const pick = (change: Partial<Choice>): void => setChoice((was) => ({ ...was, ...change }));
+  const said = [line(loaded), teams].filter(Boolean).join(" ");
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="rankings" line={line(loaded)} />
+        <PageHeader page="rankings" line={said || undefined} />
         <div class="ots-page">
           <Pickers choice={choice} wide={wide} onPick={pick} />
+          {whose && (
+            <div class="otrk-show">
+              <Choices label="Whose players" options={SHOWS} value={show} onPick={setShow} />
+            </div>
+          )}
           <Body
             loaded={loaded}
             choice={choice}
             whose={whose}
+            show={show}
             onKey={useKey}
             onPosition={(position) => pick({ position })}
             onRetry={() => setAttempt((n) => n + 1)}
@@ -132,20 +147,41 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   );
 }
 
-function useWhose(props: RankingsAppProps, token: string): Whose | null {
+/** Who has whom: `undefined` while it is being read, `null` when nobody can be marked. */
+function useWhose(
+  props: RankingsAppProps,
+  token: string,
+): { readonly whose: Whose | null | undefined; readonly teams: string | null } {
   const { serverUrl, storage, fetch } = props;
-  const [whose, setWhose] = useState<Whose | null>(null);
+  const [whose, setWhose] = useState<Whose | null | undefined>(undefined);
+  const [teams, setTeams] = useState<string | null>(null);
   useEffect(() => {
-    if (token === "" && !wasSignedIn(storage)) return;
+    if (token === "" && !wasSignedIn(storage)) {
+      setWhose(null);
+      return;
+    }
     let live = true;
     void loadWhose(storage, fetch, serverUrl, token).then((found) => {
-      if (live) setWhose(() => found);
+      if (!live) return;
+      setWhose(() => found);
+      if (found === null) return;
+      void loadWhoseLine(storage, fetch, serverUrl, token).then((words) => {
+        if (live) setTeams(words);
+      });
     });
     return () => {
       live = false;
     };
   }, [fetch, serverUrl, storage, token]);
-  return whose;
+  return { whose, teams };
+}
+
+/** Keep the choice in the address, adding nothing to the history. */
+function useAddress(search: string): void {
+  useEffect(() => {
+    if (location.search === search) return;
+    history.replaceState(history.state, "", `${location.pathname}${search}`);
+  }, [search]);
 }
 
 function line(loaded: Loaded | null): string | undefined {
@@ -210,7 +246,8 @@ function Pickers(props: {
 function Body(props: {
   readonly loaded: Loaded | null;
   readonly choice: Choice;
-  readonly whose: Whose | null;
+  readonly whose: Whose | null | undefined;
+  readonly show: Show;
   readonly onKey: (key: string) => void;
   readonly onPosition: (position: Position) => void;
   readonly onRetry: () => void;
@@ -228,15 +265,66 @@ function Body(props: {
   if (rankings.players.length === 0) {
     return <p class="ots-card">Nobody at this position has points expected.</p>;
   }
-  const key = `${props.choice.position} ${props.choice.span} ${props.choice.scoring}`;
+  const { show, whose, choice } = props;
+  // A filtered list waits for the teams; without them it is everyone.
+  if (show !== "all" && whose === undefined) {
+    return <Loading shape="rows">Reading your league's teams…</Loading>;
+  }
+  const players = shownOf(rankings.players, show, whose ?? null);
+  const filtered = show !== "all" && whose ? show : null;
   return (
     <>
-      {props.choice.position === "four" ? (
-        <Columns rankings={rankings} whose={props.whose} onPosition={props.onPosition} />
-      ) : (
-        <List key={key} rankings={rankings} whose={props.whose} />
-      )}
+      <Ranked
+        rankings={rankings}
+        players={players}
+        choice={choice}
+        filtered={filtered}
+        whose={whose ?? null}
+        onPosition={props.onPosition}
+      />
       <p class="ots-meaning">{WHY_RANKINGS}</p>
+    </>
+  );
+}
+
+/** The list that was asked for: the four positions side by side, or one. */
+function Ranked(props: {
+  readonly rankings: Rankings;
+  readonly players: readonly RankedPlayer[];
+  readonly choice: Choice;
+  readonly filtered: "mine" | "free" | null;
+  readonly whose: Whose | null;
+  readonly onPosition: (position: Position) => void;
+}): JSX.Element | null {
+  const { rankings, players, choice, filtered, whose } = props;
+  if (choice.position === "four") {
+    return (
+      <Columns
+        rankings={rankings}
+        players={players}
+        filtered={filtered}
+        whose={whose}
+        onPosition={props.onPosition}
+      />
+    );
+  }
+  const key = `${choice.position} ${choice.span} ${choice.scoring} ${filtered ?? "all"}`;
+  return (
+    <>
+      {filtered !== null && (
+        <p class="otrk-among">
+          {amongWords(filtered, choice.position, players.length, rankings.players.length)}
+        </p>
+      )}
+      {players.length > 0 && (
+        <List
+          key={key}
+          rankings={rankings}
+          players={players}
+          groups={filtered === null}
+          whose={whose}
+        />
+      )}
     </>
   );
 }
@@ -244,10 +332,14 @@ function Body(props: {
 /** The best at four positions side by side, each with a way to its whole list. */
 function Columns(props: {
   readonly rankings: Rankings;
+  /** Those the choice leaves. */
+  readonly players: readonly RankedPlayer[];
+  readonly filtered: "mine" | "free" | null;
   readonly whose: Whose | null;
   readonly onPosition: (position: Position) => void;
 }): JSX.Element {
-  const { players, weeks } = props.rankings;
+  const { players, filtered } = props;
+  const { weeks } = props.rankings;
   return (
     <div class="otrk otrk-four">
       {FOUR.map(([position, name]) => (
@@ -255,8 +347,19 @@ function Columns(props: {
           <h2 id={`otrk-${position}`} class="op-pos" data-pos={position}>
             {name}
           </h2>
+          {filtered !== null && (
+            <p class="otrk-among">
+              {amongWords(
+                filtered,
+                position,
+                players.filter((player) => player.position === position).length,
+                props.rankings.players.filter((player) => player.position === position).length,
+              )}
+            </p>
+          )}
           <Rows
             players={players.filter((player) => player.position === position)}
+            groups={filtered === null}
             whose={props.whose}
             week={weeks <= 1}
           />
@@ -273,6 +376,8 @@ function Rows(props: {
   readonly players: readonly RankedPlayer[];
   readonly whose: Whose | null;
   readonly week: boolean;
+  /** Mark the large gaps: only where neighbours on screen are neighbours in rank. */
+  readonly groups: boolean;
   /** How many of them are listed; all when not said. */
   readonly shown?: number;
 }): JSX.Element {
@@ -287,7 +392,7 @@ function Rows(props: {
             key={player.playerId}
             player={player}
             mark={props.whose?.(player) ?? null}
-            gap={next !== undefined && breaksAfter(player.points, next.points, top)}
+            gap={props.groups && next !== undefined && breaksAfter(player.points, next.points, top)}
             week={props.week}
           />
         );
@@ -296,13 +401,24 @@ function Rows(props: {
   );
 }
 
-function List(props: { readonly rankings: Rankings; readonly whose: Whose | null }): JSX.Element {
-  const { players } = props.rankings;
+function List(props: {
+  readonly rankings: Rankings;
+  readonly players: readonly RankedPlayer[];
+  readonly groups: boolean;
+  readonly whose: Whose | null;
+}): JSX.Element {
+  const { players } = props;
   const [shown, setShown] = useState(PAGE);
   const added = useAddedRows(shown);
   return (
     <section class="ots-card otrk" aria-label="Ranked players">
-      <Rows players={players} shown={shown} whose={props.whose} week={props.rankings.weeks <= 1} />
+      <Rows
+        players={players}
+        groups={props.groups}
+        shown={shown}
+        whose={props.whose}
+        week={props.rankings.weeks <= 1}
+      />
       {players.length > shown && (
         <button
           type="button"
