@@ -225,7 +225,7 @@ describe("the list on the first screen", () => {
       fireEvent.click(button);
     };
     press("Show all 7");
-    expect(document.activeElement).toBe(container.querySelectorAll("summary")[5]);
+    expect(document.activeElement).toBe(container.querySelectorAll(".otp-past-list summary")[5]);
     const asked = (): HTMLElement =>
       screen.getByRole("group", { name: "Clear all 7? They are kept only in this browser." });
     press("Clear the list");

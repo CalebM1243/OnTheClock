@@ -132,6 +132,9 @@ class _Stamping:
         if box is not None:
             box[0] = self._clock()
 
+    def waiting(self) -> int:
+        return getattr(self._inner, "waiting", lambda: 0)()
+
 
 class SharedSleeperClient(SeasonSleeperClient):
     """A :class:`SeasonSleeperClient` that shares the answers in :data:`RULES`.

@@ -42,6 +42,7 @@ function auction(extra: Partial<PracticeState> = {}): PracticeState {
         round: 1,
         team: "You",
         isYou: true,
+        kept: false,
         name: "Bijan Robinson",
         position: "RB",
         price: 40,

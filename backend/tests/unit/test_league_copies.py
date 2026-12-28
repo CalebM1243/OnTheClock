@@ -61,6 +61,9 @@ def server(tmp_path: Path, **changes: Any) -> Iterator[TestClient]:
         "data_key": DATA_KEY,
         "api_requests_per_minute": 100_000,
         "espn_player_list": False,
+        # Sleeper is out of a test's reach: without this every ask that reads the NFL week
+        # waits through the retries, and these tests pass the 30 s limit.
+        "sleeper_retry_backoff_seconds": 0,
         **changes,
     }
     with TestClient(create_app(Settings(**values))) as client:
