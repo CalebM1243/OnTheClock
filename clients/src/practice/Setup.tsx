@@ -324,13 +324,32 @@ function bodyFor(
   return own;
 }
 
+/** The kept players of the league practiced, with the names of the teams they are on. */
+function keptOf(
+  place: Place,
+  sleeper: Pick<SleeperRead, "kept" | "teams" | "team">,
+  espn: Found,
+): { kept: readonly KeptPlayer[]; teams: readonly Team[]; mine: string | null } {
+  if (place.kind === "sleeper") {
+    return { kept: sleeper.kept, teams: sleeper.teams ?? [], mine: sleeper.team };
+  }
+  const league = place.kind === "espn" ? espn.league : undefined;
+  // A server from before the list says nothing of them.
+  return {
+    kept: league?.kept ?? [],
+    teams: league?.keptTeams ?? [],
+    mine: league?.yourTeamId ?? null,
+  };
+}
+
 /** A league's practice that leaves its kept players in the draft, when the person asked. */
 function keptLeftIn(
   body: PracticeSettings,
   without: boolean,
   kept: readonly KeptPlayer[],
 ): PracticeSettings {
-  return without && kept.length > 0 && body.sleeperLeague && body.mode !== "byHand"
+  const league = body.sleeperLeague || body.espnLeague;
+  return without && kept.length > 0 && league && body.mode !== "byHand"
     ? { ...body, withoutKept: true }
     : body;
 }
@@ -891,7 +910,7 @@ function useChoices(props: SetupFormProps) {
       ? keptLeftIn(
           bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined),
           without,
-          sleeper.kept,
+          keptOf(place, sleeper, espn).kept,
         )
       : offeredDraft(byHand ? settings : { ...settings, slot: asked }, cant.teams, byHand);
   const form: KeptForm = { settings, byHand, spot: spot.chosen };
@@ -984,11 +1003,9 @@ function Copied(props: {
       {words.auctionNote ? (
         <p class="otp-note">An auction league practices as an auction.</p>
       ) : null}
-      {choices.byHand || choices.place.kind !== "sleeper" ? null : (
+      {choices.byHand ? null : (
         <KeptPlayers
-          kept={choices.sleeper.kept}
-          teams={choices.sleeper.teams ?? []}
-          mine={choices.sleeper.team}
+          {...keptOf(choices.place, choices.sleeper, choices.espn)}
           without={choices.without}
           onWithout={choices.setWithout}
         />

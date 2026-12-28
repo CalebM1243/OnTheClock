@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.domain.enums import Position
 from ontheclock.practice.espn import espn_practice_context
 from ontheclock.practice.league import LeftOut
 from tests.conftest import FakeSleeperAPI
@@ -242,3 +244,33 @@ def test_an_espn_leagues_traded_picks_are_kept_until_its_draft(drafted: bool) ->
         [] if drafted else [(2, str(PICK_ORDER[0]))]
     )
     assert left_out.traded_picks is drafted
+
+
+@pytest.mark.parametrize(
+    ("known", "drafted", "carried"),
+    [(True, False, True), (False, False, False), (True, True, False)],
+)
+def test_espn_keepers_on_the_board_are_carried_until_the_draft(
+    known: bool, drafted: bool, carried: bool
+) -> None:
+    # Pick 11, the second round's first, holds a kept player of the team listed with it.
+    team = PICK_ORDER[-1]
+    pick = {"overallPickNumber": 11, "teamId": team, "roundId": 2, "playerId": 501, "keeper": True}
+    index = SleeperIndex(
+        [SleeperPlayer("4984", "Kept Back", Position.RB, "BUF", espn_id=501)] if known else []
+    )
+    left_out = LeftOut()
+    context = espn_practice_context(
+        kept(picks=[pick], drafted=drafted),
+        draft_id="practice-x",
+        season="2027",
+        rng=random.Random(1),  # noqa: S311
+        left_out=left_out,
+        carry=True,
+        players=index,
+    )
+    assert [(k.manager_id, k.player_platform_id, k.round) for k in context.keepers] == (
+        [(str(team), "4984", 2)] if carried else []
+    )
+    # Kept players we can't carry are still said to be left out.
+    assert left_out.keepers is not carried

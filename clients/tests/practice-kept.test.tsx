@@ -89,3 +89,51 @@ describe("kept players on the setup", () => {
     }
   });
 });
+
+describe("kept players of an ESPN league", () => {
+  it("lists them and can practice without them", async () => {
+    const starts: Record<string, unknown>[] = [];
+    const league = {
+      leagueId: "22",
+      name: "Family",
+      teams: 10,
+      draftType: "snake",
+      yourTeam: "Mine",
+      kept: [KEPT[0], KEPT[1]],
+      keptTeams: [
+        { teamId: "1", name: "Rival" },
+        { teamId: "4", name: "Mine" },
+      ],
+      yourTeamId: "4",
+    };
+    const fetch = vi.fn<PracticeFetch>((url, init) => {
+      if (url.endsWith("/espn-leagues")) return answer(200, [league]);
+      if (init.method === "POST")
+        starts.push(JSON.parse(init.body ?? "{}") as Record<string, unknown>);
+      return answer(422, { detail: "stop here" });
+    });
+    const data: Record<string, string> = {
+      "ontheclock.setup.v1": JSON.stringify({ source: { kind: "espn", id: "22" } }),
+    };
+    render(
+      <PracticeApp
+        serverUrl="https://otc.example"
+        storage={{
+          getItem: (key) => data[key] ?? null,
+          setItem: (key, value) => void (data[key] = value),
+        }}
+        fetch={fetch}
+        createClient={() => ({
+          start: () => undefined,
+          stop: () => undefined,
+          retry: () => undefined,
+        })}
+      />,
+    );
+    await screen.findByText("Kept players: 2 of your league's are in.");
+    const rows = [...document.querySelectorAll(".otp-kept li")].map((li) => li.textContent);
+    expect(rows).toEqual(["WRAlex ReedYours, no pick", "RBSam StoneRival, round 2"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Practice without them" }));
+    expect(await startWith(starts)).toMatchObject({ espnLeague: "22", withoutKept: true });
+  });
+});

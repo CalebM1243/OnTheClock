@@ -768,6 +768,8 @@ export interface EspnPracticeLeague {
   readonly draftSlot: number | null;
   readonly draftType: string;
   readonly drafted: boolean;
+  readonly kept: readonly PracticeKept[];
+  readonly keptTeams: readonly PracticeTeam[];
   readonly leagueId: string;
   readonly name: string;
   readonly passTd: 4 | 6 | null;
@@ -778,6 +780,7 @@ export interface EspnPracticeLeague {
   readonly tePremium: number | null;
   readonly teams: number;
   readonly yourTeam: string | null;
+  readonly yourTeamId: string | null;
 }
 
 /**

@@ -4227,6 +4227,20 @@
       "title": "Drafted",
       "type": "boolean"
      },
+     "kept": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeKept"
+      },
+      "title": "Kept",
+      "type": "array"
+     },
+     "keptTeams": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeTeam"
+      },
+      "title": "Keptteams",
+      "type": "array"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -4310,6 +4324,17 @@
        }
       ],
       "title": "Yourteam"
+     },
+     "yourTeamId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourteamid"
      }
     },
     "required": [

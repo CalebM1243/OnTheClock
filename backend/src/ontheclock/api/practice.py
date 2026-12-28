@@ -19,6 +19,7 @@ lives in the server's memory only, ends when it is finished and left alone for a
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -40,7 +41,7 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.domain.enums import RosterSlot
-from ontheclock.domain.models import MAX_TEAMS, DomainModel
+from ontheclock.domain.models import MAX_TEAMS, DomainModel, PlayerRef
 from ontheclock.engine import UpcomingPick
 from ontheclock.features import TRY_DRAFT, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -277,9 +278,27 @@ class EspnPracticeLeague(DomainModel):
     """How long ago the extension sent this league."""
     drafted: bool = False
     """True once ESPN says the draft has started or is over."""
+    kept: list[PracticeKept] = Field(default_factory=list)
+    """The kept players a practice draft would start with (the list of leagues only)."""
+    kept_teams: list[PracticeTeam] = Field(default_factory=list)
+    """With ``kept``: the teams' names."""
+    your_team_id: str | None = None
 
 
 MAX_ESPN_NAME = 60
+
+
+def _kept_out(kept: Sequence[tuple[str, PlayerRef, int | None]]) -> list[PracticeKept]:
+    return [
+        PracticeKept(
+            team_id=team,
+            name=player.name,
+            position=player.position,
+            nfl_team=player.nfl_team,
+            round=round_no,
+        )
+        for team, player, round_no in kept
+    ]
 
 
 def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
@@ -586,16 +605,7 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
     return PracticeTeams(
         teams=[PracticeTeam(team_id=i, name=n) for i, n in teams],
         defenders=defenders,
-        kept=[
-            PracticeKept(
-                team_id=team,
-                name=player.name,
-                position=player.position,
-                nfl_team=player.nfl_team,
-                round=round_no,
-            )
-            for team, player, round_no in kept
-        ],
+        kept=_kept_out(kept),
     )
 
 
@@ -606,7 +616,27 @@ async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPr
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
     leagues = drafts.espn_leagues
-    return [_espn_out(kept, leagues.age(kept)) for kept in leagues.leagues(client_address(request))]
+    out: list[EspnPracticeLeague] = []
+    for kept in leagues.leagues(client_address(request)):
+        players = await drafts.espn_kept(kept)
+        listed = _espn_out(kept, leagues.age(kept))
+        out.append(
+            listed.model_copy(
+                update={
+                    "kept": _kept_out(players),
+                    "kept_teams": [
+                        PracticeTeam(
+                            team_id=str(t.id),
+                            name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME],
+                        )
+                        for t in kept.league.teams
+                        if players
+                    ],
+                    "your_team_id": str(kept.team_id),
+                }
+            )
+        )
+    return out
 
 
 @router.get("/{draft_id}", response_model=PracticeState)

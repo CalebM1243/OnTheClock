@@ -41,13 +41,14 @@ from datetime import UTC, datetime
 import numpy as np
 
 from ontheclock.adapters.errors import NotFoundError
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.domain.enums import DraftStatus, DraftType, Platform
 from ontheclock.domain.events import PickMade, PicksInvalidated
 from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.practice.auction import AuctionRoom, AuctionView
-from ontheclock.practice.espn import EspnPracticeLeagues, espn_practice_context
+from ontheclock.practice.espn import EspnPracticeLeagues, KeptLeague, espn_practice_context
 from ontheclock.practice.kept import kept_picks, with_kept
 from ontheclock.practice.league import (
     MAX_HAND_PICKS,
@@ -1062,9 +1063,12 @@ class PracticeDrafts:
         on_end: Callable[[HeldDraft], None] | None = None,
         seed: int | None = None,
         extra_players: Callable[[str], Awaitable[Sequence[PlayerRef]]] | None = None,
+        espn_players: Callable[[], SleeperIndex | None] = lambda: None,
     ) -> None:
         """``extra_players``: given a season, every player the advice projects (best
-        first), so the person can draft whoever the panel names."""
+        first), so the person can draft whoever the panel names. ``espn_players``:
+        Sleeper's player list as held now, to know ESPN's kept players by."""
+        self._espn_players = espn_players
         self._extra_players = extra_players
         self._predictions = predictions
         self._sleeper = sleeper
@@ -1176,6 +1180,7 @@ class PracticeDrafts:
                 rng,
                 left_out,
                 slot=settings.slot,
+                without_kept=settings.without_kept,
                 **_order(by_hand),
             )
         else:
@@ -1570,6 +1575,7 @@ class PracticeDrafts:
         slot: int | None = None,
         need_order: bool = False,
         carry: bool = False,
+        without_kept: bool = False,
     ) -> tuple[DraftContext, Manager]:
         kept = self.espn_leagues.get(client, league_id)
         if kept is None:
@@ -1585,9 +1591,13 @@ class PracticeDrafts:
                 need_order=need_order,
                 left_out=left_out,
                 carry=carry,
+                players=self._espn_players(),
             )
         except LeagueNotUsableError as exc:
             raise PracticeError(str(exc), exc.code) from exc
+        if without_kept and context.keepers:
+            context = context.model_copy(update={"keepers": ()})
+            left_out.keepers = True
         context, other = _take_spot(context, str(kept.team_id), slot)
         if other is not None:
             left_out.swapped_with = context.manager(other).name
@@ -1622,6 +1632,19 @@ class PracticeDrafts:
         ]
         defenders = sum(context.roster.slots.get(slot, 0) for slot in IDP_SLOTS)
         return teams, defenders, await self._kept_players(context)
+
+    async def espn_kept(self, kept: KeptLeague) -> list[tuple[str, PlayerRef, int | None]]:
+        """The kept players a practice draft of this ESPN league would have, as in
+        :meth:`peek_league_lineup`."""
+        try:
+            context = espn_practice_context(
+                kept, draft_id="peek", season=self._season(),
+                rng=random.Random(0),  # noqa: S311 - not security
+                carry=True, players=self._espn_players(),
+            )  # fmt: skip
+        except LeagueNotUsableError:
+            return []  # Start says why there is no draft
+        return await self._kept_players(context)
 
     async def _kept_players(self, context: DraftContext) -> list[tuple[str, PlayerRef, int | None]]:
         """The context's kept players that a practice draft knows, the earliest round

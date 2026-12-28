@@ -56,8 +56,10 @@ on the page is the live one, fed by the same `PracticeSource`.
   those picks, count him on the team and can't take him; Undo and "Try it differently" keep
   them. The setup lists a Sleeper league's kept players (`GET /practice/leagues/{id}`,
   `practice/Kept.tsx`), and "Practice without them" (`withoutKept`) leaves them in the draft.
-  Not yet: ESPN's kept players, and players typed in by hand.
-- **What a league practice leaves out**: ESPN keepers, and in an auction or after the league's
+  ESPN's kept players are those its league page lists on the draft board as kept
+  (`GET /practice/espn-leagues` lists them), matched to Sleeper's players by ESPN id. How ESPN
+  lists them before a real keeper draft is unverified. Not yet: players typed in by hand.
+- **What a league practice leaves out**: ESPN keepers its board doesn't list, and in an auction or after the league's
   draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
   roster spot is refused when practice starts (422).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
