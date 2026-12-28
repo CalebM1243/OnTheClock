@@ -120,7 +120,7 @@ describe("every page's header", () => {
     expect(seen).toHaveLength(19);
     // /app/new/; the 19th is "Who to start", /app/start/, reached from search and the League
     // page of someone with no league; the 20th is Touchdown luck, /app/touchdowns/, reached
-    // from search).
-    expect(seen).toHaveLength(20);
+    // from search; the 21st, /app/moves/, from the League page once a season is over).
+    expect(seen).toHaveLength(21);
   });
 });

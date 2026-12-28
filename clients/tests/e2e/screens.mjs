@@ -204,6 +204,7 @@ export const SCREENS = [
         "keepers",
         "start",
         "touchdowns",
+        "moves",
         "cheatsheet",
         "scouting",
         "teams",

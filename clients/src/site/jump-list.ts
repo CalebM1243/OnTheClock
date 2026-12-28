@@ -121,6 +121,13 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "trending-up",
     href: "/app/roles/",
     words: "snaps targets carries usage share trends role",
+    label: "Who went where",
+    where: "Page",
+    icon: "arrow-left-right",
+    href: "/app/moves/",
+    words: "changed clubs moves signed cut",
+  },
+  {
     label: "Touchdown luck",
     where: "Page",
     icon: "trending-up",

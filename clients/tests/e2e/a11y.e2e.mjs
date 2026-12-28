@@ -820,6 +820,43 @@ const luckLine = (playerId, name, position, team, touchdowns, expected) => ({
     points: 182.4,
     expectedPoints: 164.1,
 });
+const move = (playerId, name, before, after) => ({
+    playerId,
+    name,
+    position: "WR",
+    before,
+    after,
+    day: "2027-03-14",
+    points: 182.4,
+    place: 12,
+    targetShare: 0.31,
+    carryShare: 0,
+});
+const movesShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/club-changes", (route) =>
+            route.fulfill({
+                json: {
+                    since: "2027-03-20",
+                    season: 2026,
+                    changes: [
+                        move("1", "Alexander Longname-Fieldingham", "NYJ", "KC"),
+                        move("2", "Bo Wide", "SF", null),
+                    ],
+                },
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "March 14, 2027" }).waitFor();
+    },
+};
 const luckShown = {
     prepare: (page) =>
         page.route("**/api/v1/touchdown-luck?**", (route) =>
@@ -1278,6 +1315,16 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/start/?players=1.2.3`;
             const { prepare, act } = startShown;
             screen(`dashboard /start/ answered ${name}`, url, device, null, prepare, act);
+        }
+        // Who went where, with a day of moves.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/moves/`;
+            const { prepare, act } = movesShown;
+            screen(`dashboard /moves/ answered ${name}`, url, device, null, prepare, act);
         }
         // Touchdown luck with both of its lists.
         for (const [name, device] of [
