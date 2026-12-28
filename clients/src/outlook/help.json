@@ -1,0 +1,8 @@
+{
+  "name": "Game weather",
+  "href": "/app/outlook/",
+  "answers": "Rain, temperature and the points each club is expected to score.",
+  "read": "Expected points of 27 and 17 mean the first club is favored by 10.",
+  "source": "A NOAA weather forecast and each game's total and margin.",
+  "limits": "Forecasts change. Check again near kickoff."
+}
