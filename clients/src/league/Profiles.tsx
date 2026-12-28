@@ -6,12 +6,14 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { ManagerProfileOut } from "../core/api.gen";
+import type { ManagerProfileOut, RegretTeamOut } from "../core/api.gen";
 import { Icon } from "../site/Icon";
 import { TeamDisc } from "../site/TeamDisc";
 import { More } from "./More";
+import { efficiency } from "./Regret";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 
+type RegretTeam = Pick<RegretTeamOut, "team" | "actual" | "best">;
 type Profile = ManagerProfileOut;
 
 /** A regular-season record, for the order of teams that are level. */
@@ -102,12 +104,25 @@ export interface ProfilesProps {
   readonly profiles: readonly Profile[];
   readonly label: (team: number) => string;
   readonly records?: readonly TeamRecord[] | undefined;
+  /** Lineup regret's points, so both pages show one share (issue #2467). */
+  readonly regret?: readonly RegretTeam[] | undefined;
   /** Best ball: every lineup is the best one, so nothing is said of lineups. */
   readonly bestBall?: boolean;
 }
 
+/** The server's share is rounded once already, so rounding it again can end a percent away
+ * from the Lineup regret page: take the share from the same points that page does. */
+function sharedShare(profiles: readonly Profile[], regret: readonly RegretTeam[]): Profile[] {
+  return profiles.map((p) => {
+    const points = regret.find((t) => t.team === p.team);
+    if (points === undefined || p.lineupEfficiency === null) return p;
+    return { ...p, lineupEfficiency: efficiency(points) / 100 };
+  });
+}
+
 export function Profiles(props: ProfilesProps): JSX.Element {
-  const { profiles, label } = props;
+  const { label } = props;
+  const profiles = sharedShare(props.profiles, props.regret ?? []);
   if (profiles.length === 0) {
     return (
       <p class="ots-status">
@@ -126,7 +141,7 @@ export function Profiles(props: ProfilesProps): JSX.Element {
         <h2 id="otl-managers-title" {...(earned.length === 0 ? { "data-page-heading": "" } : {})}>
           Every manager
         </h2>
-        <ManagerTable {...props} />
+        <ManagerTable {...props} profiles={profiles} />
       </section>
       <More label="How this works">
         <p class="otl-note">

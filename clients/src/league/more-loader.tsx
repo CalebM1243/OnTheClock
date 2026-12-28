@@ -8,9 +8,11 @@ import { part } from "../site/later";
 import { PageTitle } from "../site/PageTitle";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
+import { ClosedTab } from "./ClosedTab";
 import { LEAGUES_LABEL } from "./league-count";
 import type { LeagueSheetProps } from "./LeagueSheet";
 import { MoreHome } from "./more-home";
+import { OffSeasonContext, SEASON_OVER } from "./off-season";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -75,7 +77,13 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
   const it = codeOf(page).useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
   if (it.here === null) return it.wait;
-  return <MoreHome.Provider value={shared}>{it.here.panel(shared)}</MoreHome.Provider>;
+  // A finished season closes a page as it closes Lineup, with the way to Off-season.
+  const closed = (): JSX.Element => <ClosedTab {...shared} tab={page} message={SEASON_OVER} />;
+  return (
+    <MoreHome.Provider value={shared}>
+      <OffSeasonContext.Provider value={closed}>{it.here.panel(shared)}</OffSeasonContext.Provider>
+    </MoreHome.Provider>
+  );
 }
 
 const allLeagues = part(

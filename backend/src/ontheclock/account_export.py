@@ -64,8 +64,16 @@ def _named(names: Names, player_id: str) -> str | None:
 
 def _saved_league(app: FastAPI, account_id: int, names: Names) -> Any:
     store = app.state.accounts
-    choice = None if store is None else SavedLeagues(store).get(account_id)
-    return None if choice is None else choice.model_dump(by_alias=True, mode="json")
+    if store is None:
+        return None
+    leagues = SavedLeagues(store)
+    choice = leagues.get(account_id)
+    if choice is None:
+        return None
+    out = choice.model_dump(by_alias=True, mode="json")
+    if choice.username is None and (name := leagues.sleeper_name(account_id)) is not None:
+        out["sleeperName"] = name
+    return out
 
 
 def _career(app: FastAPI, account_id: int, names: Names) -> Any:

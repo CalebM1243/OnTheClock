@@ -13,6 +13,14 @@ API: `GET /api/v1/sleeper/leagues/{league_id}/scouting` (token or account, like 
 route). Code: `backend/src/ontheclock/scouting/`. The in-draft habit lines of the panel
 (PR 147) read past drafts through the same function, `sessions/habits.manager_drafts`.
 
+## First picks
+
+Under the habits, each leaguemate's **first three picks of each past season** (up to 5,
+newest first; in an auction the three dearest, with the price), from the same drafts and
+with the same people left out (`scouting/firsts.py`). Kept players and picks with no name
+are left out. An ESPN report's saved copy never holds them: after a restart the block is
+missing until the extension sends the league again, and a note says so.
+
 ## Which habits are shown
 
 A habit is shown only if a manager's value in one season predicts their value in the

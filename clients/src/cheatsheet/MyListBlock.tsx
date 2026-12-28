@@ -16,6 +16,7 @@ import {
   type Listed,
 } from "./my-list";
 import { priceText, type Row } from "./sheet";
+import { SheetName } from "./SheetName";
 
 const KEY = "ontheclock.cheatsheet.mylist.v1";
 
@@ -88,7 +89,9 @@ export function MyListBlock(props: {
           <li key={entry.id}>
             <span class="cs-mine-n">{i + 1}</span>
             <span class="cs-tick" aria-hidden="true" />
-            <strong>{entry.name}</strong>
+            <strong>
+              <SheetName {...entry} />
+            </strong>
             <small>
               {entryFacts(
                 entry,

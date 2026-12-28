@@ -286,6 +286,255 @@
     "title": "Advice",
     "type": "object"
    },
+   "AdviceManOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "AdviceManOut",
+    "type": "object"
+   },
+   "AdviceRecordOut": {
+    "additionalProperties": false,
+    "properties": {
+     "missing": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Missing",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "total": {
+      "$ref": "#/components/schemas/AdviceTotalOut"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/AdviceWeekOut"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "weeks",
+     "missing",
+     "total"
+    ],
+    "title": "AdviceRecordOut",
+    "type": "object"
+   },
+   "AdviceSwapOut": {
+    "additionalProperties": false,
+    "properties": {
+     "difference": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Difference"
+     },
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "made": {
+      "title": "Made",
+      "type": "boolean"
+     },
+     "out": {
+      "title": "Out",
+      "type": "boolean"
+     },
+     "sit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AdviceManOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sitPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sitpoints"
+     },
+     "start": {
+      "$ref": "#/components/schemas/AdviceManOut"
+     },
+     "startPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Startpoints"
+     },
+     "verdict": {
+      "enum": [
+       "right",
+       "wrong",
+       "level",
+       "unknown"
+      ],
+      "title": "Verdict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "start",
+     "sit",
+     "expected",
+     "out",
+     "made",
+     "startPoints",
+     "sitPoints",
+     "difference",
+     "verdict"
+    ],
+    "title": "AdviceSwapOut",
+    "type": "object"
+   },
+   "AdviceTotalOut": {
+    "additionalProperties": false,
+    "properties": {
+     "advised": {
+      "title": "Advised",
+      "type": "integer"
+     },
+     "level": {
+      "title": "Level",
+      "type": "integer"
+     },
+     "made": {
+      "title": "Made",
+      "type": "integer"
+     },
+     "outPoints": {
+      "title": "Outpoints",
+      "type": "number"
+     },
+     "outReplaced": {
+      "title": "Outreplaced",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "right": {
+      "title": "Right",
+      "type": "integer"
+     },
+     "unknown": {
+      "title": "Unknown",
+      "type": "integer"
+     },
+     "wrong": {
+      "title": "Wrong",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "advised",
+     "right",
+     "wrong",
+     "level",
+     "unknown",
+     "made",
+     "points",
+     "outReplaced",
+     "outPoints"
+    ],
+    "title": "AdviceTotalOut",
+    "type": "object"
+   },
+   "AdviceWeekOut": {
+    "additionalProperties": false,
+    "properties": {
+     "state": {
+      "enum": [
+       "graded",
+       "waiting",
+       "unread"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "swaps": {
+      "items": {
+       "$ref": "#/components/schemas/AdviceSwapOut"
+      },
+      "title": "Swaps",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "state",
+     "swaps"
+    ],
+    "title": "AdviceWeekOut",
+    "type": "object"
+   },
    "AheadFact": {
     "additionalProperties": false,
     "properties": {
@@ -6642,6 +6891,61 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FirstPick": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     }
+    },
+    "required": [
+     "season",
+     "pickNo",
+     "round",
+     "playerId",
+     "name"
+    ],
+    "title": "FirstPick",
+    "type": "object"
+   },
    "FirstRoundsOut": {
     "additionalProperties": false,
     "description": "Your first rounds, played out many times (:mod:`ontheclock.practice.many`).",
@@ -10185,6 +10489,14 @@
        "type": "string"
       },
       "title": "Nopattern",
+      "type": "array"
+     },
+     "pastFirsts": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/FirstPick"
+      },
+      "title": "Pastfirsts",
       "type": "array"
      },
      "seasons": {
@@ -14299,6 +14611,139 @@
      "now"
     ],
     "title": "PicksOut",
+    "type": "object"
+   },
+   "PickupGradedOut": {
+    "additionalProperties": false,
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/AdviceManOut"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "By"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AdviceManOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "lost": {
+      "title": "Lost",
+      "type": "boolean"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "add",
+     "drop",
+     "points",
+     "weeks",
+     "by",
+     "lost"
+    ],
+    "title": "PickupGradedOut",
+    "type": "object"
+   },
+   "PickupRecordOut": {
+    "additionalProperties": false,
+    "properties": {
+     "pickups": {
+      "items": {
+       "$ref": "#/components/schemas/PickupGradedOut"
+      },
+      "title": "Pickups",
+      "type": "array"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "boolean"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "total": {
+      "$ref": "#/components/schemas/PickupTotalOut"
+     }
+    },
+    "required": [
+     "season",
+     "scored",
+     "pickups",
+     "total"
+    ],
+    "title": "PickupRecordOut",
+    "type": "object"
+   },
+   "PickupTotalOut": {
+    "additionalProperties": false,
+    "properties": {
+     "advised": {
+      "title": "Advised",
+      "type": "integer"
+     },
+     "allPoints": {
+      "title": "Allpoints",
+      "type": "number"
+     },
+     "lost": {
+      "title": "Lost",
+      "type": "integer"
+     },
+     "made": {
+      "title": "Made",
+      "type": "integer"
+     },
+     "madePoints": {
+      "title": "Madepoints",
+      "type": "number"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "advised",
+     "made",
+     "madePoints",
+     "scored",
+     "allPoints",
+     "lost"
+    ],
+    "title": "PickupTotalOut",
     "type": "object"
    },
    "Platform": {
@@ -22117,6 +22562,25 @@
        }
       ]
      },
+     "titleRace": {
+      "anyOf": [
+       {
+        "enum": [
+         "final",
+         "semifinal",
+         "quarterfinal",
+         "round",
+         "out"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Titlerace",
+      "x-omitted": true
+     },
      "totalFirst": {
       "anyOf": [
        {
@@ -26579,6 +27043,17 @@
       ],
       "title": "Teamsleft"
      },
+     "titleWinner": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StoryChopTeamOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "week": {
       "title": "Week",
       "type": "integer"
@@ -29209,6 +29684,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/advice-record": {
+   "get": {
+    "operationId": "espn_advice_record_api_v1_espn_leagues__league_id__advice_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdviceRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Advice Record",
+    "tags": [
+     "advice record"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/allowed": {
    "get": {
     "operationId": "espn_allowed_api_v1_espn_leagues__league_id__allowed_get",
@@ -29872,6 +30390,49 @@
     "summary": "Espn Matchup",
     "tags": [
      "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/pickup-record": {
+   "get": {
+    "operationId": "espn_pickup_record_api_v1_espn_leagues__league_id__pickup_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickupRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Pickup Record",
+    "tags": [
+     "pickup record"
     ]
    }
   },
@@ -33699,7 +34260,8 @@
         "TE",
         "FLEX",
         "K",
-        "DEF"
+        "DEF",
+        "four"
        ],
        "title": "Position",
        "type": "string"
@@ -35110,6 +35672,49 @@
     ]
    }
   },
+  "/api/v1/sleeper/leagues/{league_id}/advice-record": {
+   "get": {
+    "operationId": "sleeper_advice_record_api_v1_sleeper_leagues__league_id__advice_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AdviceRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Advice Record",
+    "tags": [
+     "advice record"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/allowed": {
    "get": {
     "operationId": "sleeper_allowed_api_v1_sleeper_leagues__league_id__allowed_get",
@@ -36253,6 +36858,49 @@
     "summary": "Sleeper Matchup",
     "tags": [
      "lineup"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/pickup-record": {
+   "get": {
+    "operationId": "sleeper_pickup_record_api_v1_sleeper_leagues__league_id__pickup_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickupRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Pickup Record",
+    "tags": [
+     "pickup record"
     ]
    }
   },

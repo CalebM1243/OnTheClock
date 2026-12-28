@@ -38,7 +38,7 @@ describe("Panel", () => {
     expect(screen.getByLabelText("About 52 seconds left").textContent).toBe("0:52");
     const card = screen.getByLabelText("Best pick now");
     expect(within(card).getByText("Trey McBride")).toBeTruthy();
-    expect(within(card).getByText("Fills your TE slot.")).toBeTruthy();
+    expect(within(card).getByText("Starts at TE")).toBeTruthy();
     const table = screen.getByRole("table", { name: "Other options" });
     expect(within(table).getAllByRole("row")).toHaveLength(13); // a heading and twelve options
     expect(within(table).getByText("Kyren Williams")).toBeTruthy();

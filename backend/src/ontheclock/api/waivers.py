@@ -860,6 +860,7 @@ async def sleeper_waivers(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         advice = found.advice
+        request.state.roster_id = found.roster_id
         out = await streamed(advice, lines, advice.guillotine)
         out = out.with_claim_runs(await service.claim_runs(league_id, advice, lines))
         out = out.model_copy(
@@ -912,9 +913,11 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     out = await sleeper_waivers(request, league_id, user, service, lines, refresh)
-    keep_pickups_after(
-        request, background, "sleeper", league_id, user.casefold(), out, lines.now(), user
-    )
+    roster = getattr(request.state, "roster_id", None)
+    if roster is not None:  # the pickups are graded by the team's number in the league
+        keep_pickups_after(
+            request, background, "sleeper", league_id, str(roster), out, lines.now(), user
+        )
     return out
 
 
