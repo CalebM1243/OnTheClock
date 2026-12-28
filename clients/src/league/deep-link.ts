@@ -56,6 +56,8 @@ export interface DeepLink {
   readonly username: string | null;
   /** A player's name to look up on that tab (`#player/{name}`). */
   readonly find?: string;
+  /** The colored draft board, opened (`#draft/board`). */
+  readonly board?: true;
 }
 
 /** As long as a name the look-up card takes. */
@@ -83,6 +85,7 @@ export function parseDeepLink(hash: string): DeepLink | null {
   }
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
+  if (tab === "draft" && platform === "board") return { ...none, board: true };
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;
     if (username === undefined || !validUsername(username)) return { ...none, platform };
