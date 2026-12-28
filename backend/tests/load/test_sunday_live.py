@@ -3,24 +3,18 @@ stand-ins do what the pages need, and what a page read again costs Sleeper is he
 
 from __future__ import annotations
 
+import asyncio
 import json
+import random
 import re
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from ontheclock.adapters.sleeper import client as sleeper_client
-from ontheclock.adapters.sleeper.shared import SharedSleeperClient
-from ontheclock.config import Settings
-from ontheclock.main import create_app
-from ontheclock.waivers.matchup import GameLines
-from tests.conftest import FIXTURES
-from tests.load import sunday, sunday_live
+from tests.load import sunday, sunday_live, sunday_routes
 
 REPO = Path(__file__).parents[3]
 # Whole paths, so .github/scripts/affected.py's test sees which files are read here.
@@ -96,53 +90,8 @@ def test_the_stats_and_points_move_every_half_minute() -> None:
 def live_server(monkeypatch: pytest.MonkeyPatch) -> Any:
     """The server over a live Sunday's stand-ins, its short-lived keeps on a clock the
     test can move."""
-    start = datetime.now(UTC)
-    later = [0.0]
-    schedule = sunday_live.schedule_with(
-        (FIXTURES / "schedule-2026-venues.csv").read_bytes(), start
-    )
-    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "true")
-    share_init, lines_init = SharedSleeperClient.__init__, GameLines.__init__
-    client_init = sleeper_client.SleeperClient.__init__
-
-    def shared(self: Any, *args: Any, **kwargs: Any) -> None:
-        kwargs["clock"] = lambda: time.monotonic() + later[0]
-        share_init(self, *args, **kwargs)
-
-    def lines(self: Any, *args: Any, **kwargs: Any) -> None:
-        kwargs["client"] = httpx.AsyncClient(
-            transport=httpx.MockTransport(lambda _: httpx.Response(200, content=schedule))
-        )
-        lines_init(self, *args, **kwargs)
-
-    monkeypatch.setattr(SharedSleeperClient, "__init__", shared)
-    monkeypatch.setattr(GameLines, "__init__", lines)
-    with sunday_live.LiveSleeper(1, start, latency=0.001) as fake:
-        stand_in = f"http://127.0.0.1:{fake.port}"
-
-        def projections_here(self: Any, *args: Any, **kwargs: Any) -> None:
-            kwargs["weekly_projections_url"] = stand_in
-            client_init(self, *args, **kwargs)
-
-        monkeypatch.setattr(sleeper_client.SleeperClient, "__init__", projections_here)
-        app = create_app(
-            Settings(
-                environment="test",
-                api_requests_per_minute=100_000,
-                sleeper_base_url=f"{stand_in}/v1",
-                sleeper_projections_url=stand_in,
-                advice_projections="off",
-            )
-        )
-
-        def half_a_minute_passes() -> None:
-            later[0] += 31
-            ahead = lambda: datetime.now(UTC) + timedelta(seconds=later[0])  # noqa: E731
-            app.state.stat_lines._now = ahead
-            app.state.game_clock._now = ahead
-
-        with TestClient(app) as api:
-            yield api, fake, half_a_minute_passes
+    with sunday_routes.stand_in_app(monkeypatch) as found:
+        yield found
 
 
 def test_what_a_page_read_again_asks_of_sleeper(live_server: Any) -> None:
@@ -165,3 +114,56 @@ def test_what_a_page_read_again_asks_of_sleeper(live_server: Any) -> None:
     # each for the whole server; the rest is this league's. A new call here is paid by
     # every open page twice a minute: count it before raising this.
     assert read() == {"rosters": 1, "matchups": 1, "stats week": 1, "scores": 1}
+
+
+def test_a_visit_opens_this_week_then_other_pages_and_reads_the_live_one_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sunday_live, "pick_pages", lambda rng: ["moves", "standings"])
+    http, out = _Http(), list[dict[str, Any]]()
+    asyncio.run(
+        sunday_live.visit_person(http, 0, "key", 0.0, time.monotonic(), out, stay=0.4, pace=0.15)
+    )
+    steps = [r["step"] for r in out]
+    assert steps == ["leagues", "thisWeek", "moves", "standings", "again", "again"]
+    # Sleeper's standings reads its lineup again; its moves don't change during a game.
+    assert sum("/transactions" in path for path in http.asked) == 2
+    assert sum("/lineup?" in path for path in http.asked) == 4
+
+
+def test_a_visit_picks_two_or_three_different_pages() -> None:
+    seen: set[str] = set()
+    for n in range(200):
+        pages = sunday_live.pick_pages(random.Random(n))  # noqa: S311
+        assert len(pages) in (2, 3), pages
+        assert len(set(pages)) == len(pages), pages
+        seen |= set(pages)
+    assert seen == set(sunday_live.VISIT_PAGES)
+
+
+def test_an_espn_visit_leaves_out_what_only_sleeper_has() -> None:
+    assert sunday_live.route_path(2, True, "pictures") is None
+    assert sunday_live.route_path(2, True, "/api/v1/nfl/games") == "/api/v1/nfl/games"
+    assert sunday_live.route_path(2, True, "lineup") == "/api/v1/espn/leagues/2000002/lineup"
+    free = sunday_live.route_path(0, False, "free?position=RB")
+    assert free is not None and free.endswith("/free?position=RB&user=sunday0")
+
+
+def test_every_page_of_a_visit_has_an_answer_in_both_kinds_of_league(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A page that answered with an error, or asked Sleeper something the stand-in has no
+    answer for, would make the load run count the wrong thing."""
+    monkeypatch.setenv("ONTHECLOCK_ESPN_INJURY_NEWS", "true")
+    accounts = sunday_routes.ESPN_ACCOUNT + 1
+    with sunday_routes.stand_in_app(monkeypatch, accounts) as (api, fake, _):
+        for what, upload in sunday_live.espn_reads(fake.template, True):
+            path = f"/api/v1/espn/leagues/{sunday_live.espn_league_id(accounts - 1)}/{what}"
+            assert api.post(path, json=upload).status_code == 200
+        for n, espn in ((0, False), (accounts - 1, True)):
+            for route in sunday_routes.routes():
+                asked = sunday_live.route_path(n, espn, route)
+                if asked is not None:
+                    answer = api.get(asked)
+                    assert answer.status_code == 200, f"{asked}: {answer.text[:200]}"
+        assert not fake.unknown, dict(fake.unknown)
