@@ -24,5 +24,6 @@ export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   recap: () => import("./MovesPanel").then((code) => code.recapTab),
   managers: () => import("./MovesPanel").then((code) => code.managersTab),
   draft: () => import("./draft-tab").then((code) => code.draftTab),
+  compare: () => import("./TwoTeams").then((code) => code.compareTab),
   roster: () => import("./RosterTab").then((code) => code.rosterTab),
 };

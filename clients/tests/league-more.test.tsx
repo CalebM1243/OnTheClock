@@ -63,6 +63,7 @@ describe("the League page's buttons and the More list", () => {
         "league-rules",
         "standings",
         "trade",
+        "two-teams",
         "waivers",
         "week",
         "week-recap",
@@ -92,6 +93,7 @@ describe("the League page's buttons and the More list", () => {
         "whos-left",
         "dynasty-roster",
         "players",
+        "two-teams",
       ].sort(),
     ).toEqual(TABS.map((t) => t.id).sort());
     for (const id of underMore) expect(isMoreTab(id)).toBe(true);

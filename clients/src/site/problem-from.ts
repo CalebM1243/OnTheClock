@@ -36,6 +36,7 @@ export const LEAGUE_TAB_NAMES = [
   "weeks-ahead",
   "nfl-games",
   "defenses",
+  "two-teams",
   "more",
 ] as const;
 

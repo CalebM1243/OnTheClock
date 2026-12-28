@@ -21,6 +21,7 @@ import { LEAGUE_RULES_CSS } from "./rules.styles";
 import { STANDINGS_CSS } from "./standings.styles";
 import { STORY_CSS } from "./story.styles";
 import { TRADES_CSS } from "./trades.styles";
+import { TWO_TEAMS_CSS } from "./two-teams.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
@@ -47,6 +48,7 @@ export const MORE_STYLES = {
   recap: RECAP_CSS,
   managers: PROFILES_CSS,
   draft: DRAFT_CSS,
+  compare: TWO_TEAMS_CSS,
   roster: WORTH_CSS,
 } as const satisfies Record<MoreId, string>;
 

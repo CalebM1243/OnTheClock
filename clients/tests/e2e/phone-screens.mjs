@@ -320,6 +320,7 @@ export const screensOf = (site, demo, only) =>
             before: answered({ "/recaps/demo": [200, SHARED] }),
         },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
+        { name: "Two teams", url: `${address(site)}/league/#two-teams` },
         ...MORE.map((name) => ({
             name,
             url: `${address(site)}/league/`,

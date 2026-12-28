@@ -20,6 +20,7 @@ export const MORE = {
   recap: { id: "recap", label: "Season recap" },
   managers: { id: "managers", label: "Managers" },
   draft: { id: "draft", label: "Draft vs reality" },
+  compare: { id: "two-teams", label: "Two teams", needsOpponents: true },
   roster: { id: "dynasty-roster", label: "Your dynasty roster" },
 } as const;
 

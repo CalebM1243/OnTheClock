@@ -192,8 +192,9 @@ export const TABS: readonly LeagueTab[] = [
   ...MORE_GROUPS.flatMap((group) => group.items.map((item) => item.tab)),
   WHOS_LEFT.tab,
   DYNASTY_ROSTER.tab,
-  // Opened from Waivers, not from a row under More.
+  // Opened from Waivers and from a team's view, not from a row under More.
   more("players").tab,
+  more("compare").tab,
 ];
 
 /** The page a fresh visit opens on. */
