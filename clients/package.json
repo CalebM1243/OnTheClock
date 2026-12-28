@@ -24,7 +24,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --concurrency auto .",
     "format": "prettier --write .",
-    "format:check": "prettier --check --cache --cache-location node_modules/.cache/prettier/ --cache-strategy content .",
+    "format:check": "prettier --check --cache --cache-strategy content .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "gen:api": "node scripts/gen-api.mjs && prettier --write src/core/api.gen.ts",
