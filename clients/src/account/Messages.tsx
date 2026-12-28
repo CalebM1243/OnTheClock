@@ -31,6 +31,8 @@ const BEFORE: Record<MessageOut["kind"], string> = {
   draft: "before your draft",
   deadline: "before the trade deadline",
   recap: "good until",
+  status: "good until",
+  final: "good until",
 };
 
 /** "Sun 1:00 PM", in the phone's zone; with the date for when a message was sent. */

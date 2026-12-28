@@ -1,0 +1,8 @@
+{
+  "name": "What if",
+  "href": "/app/league/#whatif",
+  "answers": "How the standings would look without the trades.",
+  "read": "Two columns: the table as it was, and the table had no trade happened.",
+  "source": "Each week's real scores, adjusted for the lineups managers could have set.",
+  "limits": "It can't know what else they would have done."
+}

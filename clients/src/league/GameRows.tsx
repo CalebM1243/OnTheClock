@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 
 /** In the League page's own styles (main.tsx). */
 export const GAME_CSS = `.otl-game { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
@@ -29,8 +30,11 @@ export function GameRows(props: {
   /** The number of the team that won; null for a tie or a game not played yet. */
   readonly winner: number | null;
   readonly mine: number | null;
+  /** Each disc opens its team's view. */
+  readonly opens?: boolean;
 }): JSX.Element {
   const { winner } = props;
+  const Disc = props.opens === true ? TeamTap : TeamDisc;
   return (
     <>
       {props.sides.map((side) => (
@@ -39,7 +43,7 @@ export function GameRows(props: {
           class="otl-gameside"
           data-lost={winner !== null && winner !== side.team}
         >
-          <TeamDisc team={side.team} name={side.name} mine={side.team === props.mine} size="s" />
+          <Disc team={side.team} name={side.name} mine={side.team === props.mine} size="s" alone />
           <span class="otl-team-name">{side.shown ?? side.name}</span>{" "}
           {side.left && <span class="otl-gameleft">{side.left}</span>}{" "}
           {side.points !== null && <span class="otl-fig-num">{side.points}</span>}

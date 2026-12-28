@@ -151,7 +151,7 @@ export function TradeCheckApp(props: TradeCheckProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Trade check" line={LINE} />
+      <PageHeader page={null} heading="Trade check" help="tradecheck" line={LINE} />
       <SignInRanOut />
       <div class="ots-page">
         <LeagueBar

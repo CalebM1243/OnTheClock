@@ -284,7 +284,7 @@ def test_a_trade_lists_at_most_twelve_names_a_side() -> None:
 def test_a_trade_for_picks_is_judged_like_the_trade_grade_does() -> None:
     """Team 1 gives its third back for a pick (no player comes back). The what-if
     doesn't cut the roster, so its effect is the same as the grade's."""
-    from ontheclock.transactions.grade import grade_move
+    from ontheclock.transactions.grade import grade_live
 
     base = {"star": 20.0, "mid": 9.0, "back": 9.0, "other": 8.0}
     pts = {1: dict(base), 2: dict(base), 3: {**base, "mid": 0.0}}
@@ -301,7 +301,7 @@ def test_a_trade_for_picks_is_judged_like_the_trade_grade_does() -> None:
             Side(2, frozenset({"back"}), frozenset()),
         ),
     )
-    grade = grade_move(d, move).sides[0]
+    grade = grade_live(d, move).sides[0]
     result = whatif_of(d, [move], schedule(Game(2, 1, 2, 1.0, 2.0), Game(3, 1, 2, 1.0, 2.0)), {})
     assert result is not None
     undone = sum(c.effects[1] for c in result.cells if c.team == 1)  # the effect of undoing it
@@ -312,7 +312,7 @@ def test_a_many_for_one_trade_with_a_bye_week_is_cut_like_the_grade() -> None:
     """Team 1 turns three bench players into a star; its old starter is on bye in week
     2. Undoing the trade cuts the roster to the real size, as the trade grade does. A
     second trade only gives a player for a pick: undone alone, nothing is cut."""
-    from ontheclock.transactions.grade import grade_move
+    from ontheclock.transactions.grade import grade_live
 
     base = {"star": 20.0, "other": 8.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "mid": 7.0}
     pts = {1: dict(base), 2: {**base, "other": 0.0}}
@@ -344,7 +344,7 @@ def test_a_many_for_one_trade_with_a_bye_week_is_cut_like_the_grade() -> None:
     # picks undone alone: no cut, star 20 + mid 7 = 27: +3.
     # both: cut to 2 (other, mid) -> mid 7 + 4 = 11: -13.
     assert cell.effects == (0.0, -14.0, 3.0, -13.0)
-    assert cell.effects[1] == -grade_move(d, many).sides[0].gain
+    assert cell.effects[1] == -grade_live(d, many).sides[0].gain
 
 
 def _swap(week: int, a: int, a_gets: str, b: int, b_gets: str) -> Move:

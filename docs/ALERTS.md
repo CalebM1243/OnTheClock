@@ -16,8 +16,8 @@ when the Lineup tab is closed:
   tap turns everything off, and what was chosen is kept). Opening a page never turns a
   phone on: the pages ask whether the server keeps it, and only a tap saves it;
 - one switch for each kind: **Before kickoff and Saturday evening**, **Waivers and trade
-  deadline**, **Week recap**, **Before my drafts**. The first three set every league, and
-  what a league added later starts with. When leagues differ, the line under the switch
+  deadline**, **Your final score, and Tuesday's recap**, **When my player's status changes**, **Before my drafts**. The
+  first four set every league, and what a league added later starts with. When leagues differ, the line under the switch
   says for how many it is on;
 - **All my leagues** (below), and a tick for each league, to leave one out. A league left
   out is kept, sends nothing, and can be ticked again. Draft reminders are not per league.
@@ -427,6 +427,58 @@ from an earlier week, or none, names nobody: "Open your league on ESPN to see Su
 waiver moves.", once a week. A news outage with a read more than 15 minutes old is the
 "Couldn't check your waivers" message.
 
+## When a player's status changes (issue #2106)
+
+"When my player's status changes", a switch on the Account page. It is off for people who had
+alerts before it existed, and on when someone turns alerts on for the first time. Sleeper and
+ESPN leagues; Yahoo's have none, since what was last seen has to be kept.
+
+* **Told:** a player on your team becomes doubtful, out, on IR, on the PUP list or suspended,
+  or comes back from one of those. **Not told:** questionable by itself, or a changed body part.
+* **When:** Tuesday to Saturday (Eastern), looked at every half hour, never between 10 PM and
+  8 AM your time (it waits, and says only what still holds). From 90 minutes before his kickoff
+  the news is the kickoff alert's. A bye, a team that is out, best ball: nothing.
+* **Last week's tag:** doubtful and out are about one game. A tag still there after that game,
+  or into a new week, is kept without a word, and clearing it says nothing. It is told only if
+  it is still there within 48 hours of the next kickoff, after the last injury reports. So a
+  real "out" given early in the week is told then, not at once. Whether Sleeper keeps a tag
+  past Monday hasn't been checked against a live week.
+* **NA and DNR** (not active, did not report) are never "back" and aren't news by themselves.
+* **One message** for everything found together, starters first. A starter gets the Lineup
+  tab's fill-in from your bench, else "See free agents" and a tap opens Waivers.
+* **Never twice:** what was told is kept by player, status and week, saved before the message
+  goes; a player is spoken of at most once a day; two leagues with him make one line. A change
+  a message of the last 3 hours already named is not repeated.
+* The first look sets the starting point and says nothing. An ESPN read more than 3 days old
+  says "if you still have him".
+
+The code is `alerts_push/status_news.py` (what is news) and `alerts_push/status_alerts.py`.
+Kept per account in the table `statuses` of `phone_alerts.sqlite3`, sealed; switching the
+alert off or deleting the account removes it.
+
+## The final score (issue #2120)
+
+One message once your matchup is decided, with the switch "Your final score, and Tuesday's
+recap": "You won, 118.4 to 101.2." Sleeper and ESPN leagues; Yahoo's have none, since the
+words would have to be kept. A tap opens This week.
+
+* **Decided** when no starter on either side has a game left or running. A game is over when
+  the scores feed says so and it has had its usual time (or, with no feed, four hours after
+  kickoff), and then 20 minutes pass. A starter out before his game isn't waited for.
+* **Looked at** every 10 minutes around each game's end. After 11 PM your time the message
+  waits until 8 AM; the score is worked out at once and kept, so the site moving to the next
+  week doesn't lose it. A league waits up to 2 hours for your others, to say them together
+  ("2 wins, 1 loss").
+* **Words:** a margin within 1 point adds "Not official until Thursday". A semifinal won:
+  "You're in the final." The final: "You won the title!" A Sleeper two-week matchup says who
+  leads after the first week and the total after the second (ESPN's two-week matchups say
+  nothing). Median leagues wait for every game and say whether you beat it. A guillotine
+  league gets its score only; a team that is out, or a week with no matchup, nothing.
+* An ESPN score is sent only from a read made after the last game's end, never an older one.
+* Once a week and league, saved before it goes. Kept in the table `finals`, sealed.
+
+The code is `alerts_push/final_score.py` and `alerts_push/final_alerts.py`.
+
 ## Before the trade deadline (issue #1356)
 
 Part of the waiver moves box, for each league with it on: "Trades close Monday" over "Alpha:
@@ -583,9 +635,19 @@ browser). The League page opened from the home screen writes the word `installed
 browser's cache; nothing else is in it. The Guide, Privacy and Terms pages don't answer,
 so an app showing one of them isn't seen as the app.
 
-On iPhone the icon shows the number of our alerts still on the screen (the test alert not
-counted), cleared when the app comes to the front or an alert is tapped. Android shows its
-own dot.
+The icon (an iPhone's Home Screen app with alerts allowed, or an installed app on a
+computer) shows the jobs waiting: those This week lists, added up over the leagues, without
+the ones marked done (#2041, `site/app-badge.ts`). It never asks for permission, and Android
+shows its own dot. This week and Your leagues set it; each job's kickoff or claim time is
+kept with it, and the app drops the ones that have passed each time it comes to the front.
+Signing out and switching accounts clear it, and the account page has a switch ("Number on
+the app's icon", on to begin with).
+
+When an alert with a job arrives (lineup or waivers, not a recap, draft, deadline or test
+alert) the worker sets the number to the job alerts still on the screen, at least 1; opening
+the app puts the true number there. A tap on an alert clears it. **The worker can't wake by
+itself:** where a job's time is less than 12 hours away, the number can stay on a closed app
+until it is next opened.
 
 A phone asleep for days may drop the worker; a tap on an iPhone then opens the start page,
 which is League. **Not tried on a real iPhone.** To check once: send a test alert with the
@@ -654,7 +716,7 @@ before it is sent, sealed, in `phone_alerts.sqlite3`.
 
 ## Week recap (issue #1107)
 
-**Week recap**, a switch on the Account page, off until you turn it on; it works with or without
+**Your final score, and Tuesday's recap**, a switch on the Account page, off until you turn it on; it works with or without
 the kickoff alerts. One message a week:
 Tuesday from 9 AM your phone's time (to 9 PM; Wednesday too, for a week with a Tuesday
 game or facts that came late), once the week is finished and its facts are ready. The

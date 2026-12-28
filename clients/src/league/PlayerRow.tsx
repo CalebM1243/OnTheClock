@@ -25,6 +25,8 @@ export function Half(props: {
   readonly note?: string | null;
   /** Words about him after his status: "New". */
   readonly marks?: readonly RowTag[];
+  /** A last thing on his second line, after the marks. */
+  readonly extra?: ComponentChildren;
   /** The second half: smaller and greyer, the player who makes way. */
   readonly out?: boolean;
   /** The rest of the row does something else, so only his picture opens him. */
@@ -46,9 +48,10 @@ export function Half(props: {
           <PlayerMeta
             player={player}
             beside={props.text}
-            marks={props.marks?.map((mark) => (
-              <Tag key={mark.short} {...mark} />
-            ))}
+            marks={[
+              ...(props.marks ?? []).map((mark) => <Tag key={mark.short} {...mark} />),
+              props.extra,
+            ]}
             notes={[props.note ?? null]}
           />
         )}

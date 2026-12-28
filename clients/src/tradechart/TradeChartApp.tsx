@@ -95,7 +95,7 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Trade chart" line={LINE} />
+      <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
       <SignInRanOut />
       <div class="ots-page">
         <LeagueBar

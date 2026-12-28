@@ -339,6 +339,15 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections> --part test
 ```
 
+## A trade as a picture (#2046)
+
+"Share this trade", under a checked trade's verdict, draws "Would you make this trade?" with
+what each side gets (`clients/src/share/trade-card.ts`). The sides read "I get" and "They get"
+when one is mine, else "Side A" and "Side B": no team's, manager's or league's name. A rival
+may see it, so our numbers are on it only when "Show what Handcuff says" is switched on (off
+each time the sheet opens): each side's change in points a week. A trade that isn't judged has
+no switch.
+
 ## Trade ideas ("Trades worth offering")
 
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
@@ -549,6 +558,19 @@ the ideas we pick, which is why the page says "about half a point a week" and no
 stronger. When nothing passes, the page says so: "No offer for X passes our checks: each
 one hurts you, costs them more than 2 points a week, or doesn't look like trades people
 make." No new data is kept, and nothing is ever sent to the league.
+
+## A position back, and players to keep (#2316, 28 Dec 2026)
+
+"Find a trade" has a row, **Best overall / QB / RB / WR / TE** (the positions the league
+starts), with "thin" beside the person's weakest one when it is in the lower half of the
+league (from `GET .../strengths`; never chosen for them), and "Keep these": up to five of
+their players, remembered on the device for each league. `trade-ideas` takes `wants` and
+`keep`, on every platform. `keep` players are in no idea, given or dropped. With `wants`,
+every idea gets a player of that position who starts for the person, by the finder's own
+lineup, in at least half of the weeks counted, and one team may have two ideas. A named
+player wins over a position. The checks are the same, so with neither field the answer is
+as before, and nothing that would fail today can appear. The narrowed lists were **not
+measured** on past seasons, and the page says so.
 
 ## Who starts more or less (#781, 23 Dec 2026)
 

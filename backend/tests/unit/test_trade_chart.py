@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 
 from ontheclock.domain.enums import Position
 from ontheclock.trades.chart import SHOWN, ChartCopies, chart
@@ -82,6 +83,7 @@ def test_the_route_gives_the_chart_and_the_change(league: FakeSleeperAPI) -> Non
         assert out["players"][0]["value"] == 100
         assert all(p["change"] is None and p["mine"] is False for p in out["players"])
         best = out["players"][0]["playerId"]
+        assert isinstance(api.app, FastAPI)
         api.app.state.trade_chart_copies.keep("2026", 8, "ppr-12", {best: 90})
         again = api.get(URL, params={"teams": 4}).json()
         assert all(p["change"] is None for p in again["players"])  # another shape's copy

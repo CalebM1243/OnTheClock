@@ -102,7 +102,7 @@ def _read(path: Path) -> dict[str, dict[str, int]]:
         return {
             str(key): {str(p): int(v) for p, v in values.items()}
             for key, values in json.loads(raw).items()
-            if len(str(key).split("/")) == 3 and str(key).split("/")[1].isdigit()
+            if len(str(key).split("/")) == 3 and str(key).split("/")[1].isdecimal()
         }
     except FileNotFoundError:
         return {}

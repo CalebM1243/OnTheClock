@@ -35,7 +35,7 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(21);
+    expect(league.length).toBe(24);
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
@@ -86,7 +86,7 @@ describe("finding a place", () => {
   });
 
   it("finds a place by the other words people use for it", () => {
-    expect(names("standings")).toEqual(["Standings"]);
+    expect(names("standings")).toEqual(["Standings", "NFL standings"]);
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
     expect(names("mock")).toEqual(["Practice"]);
@@ -94,6 +94,16 @@ describe("finding a place", () => {
     expect(names("sign out")).toEqual(["Account"]);
     expect(names("bug")).toEqual(["Report a problem"]);
     expect(names("night")).toEqual(["Dark colors"]);
+  });
+
+  it("finds the newer pages and parts of pages", () => {
+    expect(names("bye")).toEqual(["Weeks ahead", "NFL teams", "NFL schedule"]);
+    expect(names("your players")[0]).toBe("Your players");
+    expect(names("bracket")).toEqual(["Playoff odds", "Playoffs"]);
+    expect(names("movers")).toEqual(["Dynasty movers"]);
+    expect(names("messages")).toEqual(["Your messages"]);
+    expect(names("handcuffs")).toEqual(["Handcuffs"]);
+    expect(names("guillotine")).toEqual(["Guillotine calculator"]);
   });
 
   it("needs every typed word to fit, in any case", () => {
@@ -268,5 +278,14 @@ describe("a player's name in search", () => {
     fireEvent.keyDown(field, { key: "Enter" });
     expect(assign).toHaveBeenCalledWith("/app/league/#player/gainwell");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("grading a draft in search", () => {
+  it("is listed only where the server does it", () => {
+    const has = (grades: boolean) =>
+      listed("grade", grades).some((place) => place.href === "/app/grade/");
+    expect(has(false)).toBe(false);
+    expect(has(true)).toBe(true);
   });
 });

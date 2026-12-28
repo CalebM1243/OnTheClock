@@ -25,10 +25,11 @@ from typing import Literal
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import build_context, keeper_picks
+from ontheclock.adapters.espn.players import PlayerResolver, SleeperIndex
 from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
-from ontheclock.domain.models import DraftContext, ExtensionModel
+from ontheclock.domain.models import DraftContext, ExtensionModel, Keeper
 from ontheclock.practice.league import (
     MIN_TEAMS,
     ORDER_NOT_SET,
@@ -207,6 +208,22 @@ def espn_facts(kept: KeptLeague) -> EspnFacts:
     )
 
 
+def _keepers(league: EspnLeague, teams: int, players: SleeperIndex | None) -> tuple[Keeper, ...]:
+    """The kept players on the league's board, by their Sleeper ids, each with the round
+    of the pick he is on. One we can't match is left out."""
+    resolver = PlayerResolver(players, {})
+    found: dict[str, Keeper] = {}
+    for pick_no, team_id, espn_id, _ in keeper_picks(league):
+        source, _, player_id = resolver.resolve(espn_id).player_key.partition(":")
+        if source == "sleeper" and teams > 0:
+            found[player_id] = Keeper(
+                manager_id=str(team_id),
+                player_platform_id=player_id,
+                round=(pick_no - 1) // teams + 1,
+            )
+    return tuple(found.values())
+
+
 def espn_practice_context(
     kept: KeptLeague,
     *,
@@ -215,9 +232,13 @@ def espn_practice_context(
     rng: random.Random,
     need_order: bool = False,
     left_out: LeftOut | None = None,
+    carry: bool = False,
+    players: SleeperIndex | None = None,
 ) -> DraftContext:
     """The kept league as a practice draft still to be held, the person's team named
-    "You". Raises :class:`LeagueNotUsableError` with the reason it can't be."""
+    "You". ``carry``: a snake draft still to be held keeps the league's traded picks, and
+    the kept players already on its board that ``players`` (Sleeper's list) knows. Raises
+    :class:`LeagueNotUsableError` with the reason it can't be."""
     league = kept.league
     draft = league.settings.draft_settings
     if (draft.type or "").upper() == "OFFLINE":
@@ -234,9 +255,17 @@ def espn_practice_context(
         ) from exc
     if read.settings.draft_type not in (DraftType.SNAKE, DraftType.AUCTION):
         raise LeagueNotUsableError("You can practice snake drafts and auctions only.")
+    # A finished draft's trades were for that draft, not the one to come.
+    carry = (
+        carry and read.settings.draft_type is DraftType.SNAKE and not league.draft_detail.drafted
+    )
+    keepers = _keepers(league, len(read.managers), players) if carry else ()
     if left_out is not None:
-        left_out.keepers = read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
-        left_out.traded_picks = bool(read.traded_picks)
+        left_out.keeper_league = read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
+        left_out.keepers = not keepers and (
+            read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
+        )
+        left_out.traded_picks = bool(read.traded_picks) and not carry
     ids = sorted(m.platform_id for m in read.managers)
     if len(ids) < MIN_TEAMS:
         raise LeagueNotUsableError("this league's teams can't be read")
@@ -270,8 +299,8 @@ def espn_practice_context(
             "league_id": None,
             "status": DraftStatus.DRAFTING,
             "league_kind": LeagueKind.REDRAFT,
-            "keepers": (),
-            "traded_picks": (),
+            "keepers": keepers,
+            "traded_picks": read.traded_picks if carry else (),
             "start_time": None,
             "slot_to_manager_id": slot_map,
             "managers": managers,

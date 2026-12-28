@@ -31,6 +31,7 @@ import ontheclock.waivers.matchup  # noqa: E402
 from ontheclock.adapters.sleeper import whole  # noqa: E402
 from ontheclock.adapters.sleeper.client import SleeperClient  # noqa: E402
 from ontheclock.api.waivers import EspnWeekUpload, _LeagueKeepers, _LeagueName  # noqa: E402
+from ontheclock.practice.espn import EspnPracticeSnapshot  # noqa: E402
 from ontheclock.rivalry.espn import EspnRivalrySnapshot  # noqa: E402
 from ontheclock.transactions.espn import EspnHistorySnapshot  # noqa: E402
 
@@ -39,6 +40,7 @@ UPLOADS = {
     "waivers": (EspnWeekUpload, _LeagueName, _LeagueKeepers),
     "transactions": (EspnHistorySnapshot,),
     "rivalries": (EspnRivalrySnapshot,),
+    "practice": (EspnPracticeSnapshot,),
 }
 
 whole.MIN_PROJECTED = whole.MIN_INJURED = 0  # a made-up season has fewer players
