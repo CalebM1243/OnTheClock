@@ -33,6 +33,7 @@ export const LEAGUE_TAB_NAMES = [
   "dynasty-roster",
   "players",
   "weeks-ahead",
+  "nfl-games",
   "more",
 ] as const;
 
