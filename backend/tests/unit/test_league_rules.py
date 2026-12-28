@@ -318,3 +318,9 @@ def test_an_espn_league_over_the_route_read_and_not_read() -> None:
     assert body["partial"] is True
     assert body["readAt"] is not None
     assert body["groups"]
+
+
+def test_yards_past_thirty_are_plural_in_the_middle() -> None:
+    assert per_yard(0.1, "yard past 30") == "1 point for each 10 yards past 30"
+    assert per_yard(1.0, "yard past 30") == "1 point for each yard past 30"
+    assert per_yard(0.03, "yard past 30") == "3 points for each 100 yards past 30"

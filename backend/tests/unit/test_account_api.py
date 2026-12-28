@@ -90,6 +90,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "advice-record",
         "autopick-marks",
         "board-notes",
+        "career",
         "claude-connector",
         "draft-reading",
         "draft-rewinds",
@@ -105,6 +106,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-transactions",
         "espn-waivers",
         "followed-players",
+        "game-picks",
         "league-imports",
         "phone-alerts",
         "pickup-record",
@@ -142,6 +144,7 @@ def test_an_account_sees_what_is_kept_about_it(
             "count": 0,
         },
         {"what": "Your notes and tags on players (prep board)", "count": 0},
+        {"what": "Your career: your past Sleeper leagues and how you did in them", "count": 0},
         {
             "what": "Apps connected to your account (Claude), and your saved Sleeper username",
             "count": 0,
@@ -166,6 +169,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN leagues read for waiver advice", "count": 2},
         {"what": "Players you follow in your leagues", "count": 0},
+        {"what": "Your picks of NFL winners, by week", "count": 0},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
         {
             "what": "Phone alerts: your phones, your leagues and the last two weeks of "

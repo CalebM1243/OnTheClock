@@ -83,8 +83,10 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    career,
     channel,
     club_changes,
+    corrections,
     counts,
     draft_report,
     dynasty,
@@ -105,6 +107,7 @@ from ontheclock.api import (
     nfl_outlook,
     nfl_roles,
     nfl_schedule,
+    picks,
     pickup_record,
     pickup_results,
     player,
@@ -135,12 +138,14 @@ from ontheclock.api import (
     trade_check,
     trades,
     transactions,
+    trending,
     trydraft,
     usage,
     waiver_money,
     waivers,
     watching,
     web,
+    week_leaders,
     weeks_ahead,
     yahoo,
     yahoo_season,
@@ -167,6 +172,7 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.career.store import CareerStore
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
 from ontheclock.connector import wiring as connector
@@ -202,6 +208,7 @@ from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.picks import PICKS_FILE, PickStore
 from ontheclock.playoffodds.espn_title import get_lines_store_of
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
@@ -681,10 +688,12 @@ def create_app(
         waiver_money.router,
         waivers.router,
         swap.router,
+        week_leaders.router,
         weeks_ahead.router,
         rankings.router,
         time_out.router,
         followed.router,
+        picks.router,
         player.router,
         points_from.router,
         nfl_team_api.router,
@@ -725,6 +734,9 @@ def create_app(
         nfl_box.router,
         nfl_outlook.router,
         streamers.router,
+        trending.router,
+        corrections.router,
+        career.router,
         alerts.router,
         board.router,
         channel.router,
@@ -838,6 +850,17 @@ def _open_shared_recaps(app: FastAPI, beside: Path | None) -> SharedStore:
     ) or SharedStore(None)
 
 
+def _open_picks(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickStore:
+    """Each person's picks of NFL winners, a file beside the accounts file (else memory
+    only)."""
+    if beside is None:
+        return PickStore(None, key=key)
+    path = beside.with_name(PICKS_FILE)
+    return opened_or_replaced(
+        lambda: PickStore(path, key=key), path, "game picks", app.state.data_health
+    ) or PickStore(None, key=key)
+
+
 def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> RecordStore:
     """The lineup advice kept for each person's own teams (lineups/record.py)."""
     if beside is None:
@@ -895,6 +918,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
     shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
+    picks_store = app.state.picks = _open_picks(app, beside, key)
+
     record_store = app.state.advice_record = _open_record(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
@@ -904,6 +929,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         followed_store.close()
         app.state.shared_recaps = None
         shared_recaps.close()
+        app.state.picks = None
+        picks_store.close()
         app.state.advice_record = None
         record_store.close()
         app.state.pickup_record = None
@@ -1260,6 +1287,7 @@ def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) 
     connector.add_holder(app, holders)
     yahoo_wiring.add_holder(app, holders)
     _add_saved_league_holder(app, holders)
+    _add_career_holder(app, holders)
     _add_draft_readings_holder(app, holders)
 
 
@@ -1281,6 +1309,18 @@ def _add_saved_league_holder(app: FastAPI, holders: AccountDataHolders) -> None:
         "The league you follow, so your other devices know it",
         count=count,
         forget=forget,
+    )
+
+
+def _add_career_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    settings: Settings = app.state.settings
+    directory = None if settings.kept_dir is None else settings.kept_dir / "career"
+    store = app.state.career = CareerStore(directory, _data_key(settings))
+    holders.register(
+        "career",
+        "Your career: your past Sleeper leagues and how you did in them",
+        count=store.count,
+        forget=store.forget,
     )
 
 
@@ -1736,6 +1776,27 @@ def _register_followed(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_picks(app: FastAPI, holders: AccountDataHolders) -> None:
+    """A person's picks of NFL winners (picks.py)."""
+
+    def picks_count(account_id: int) -> int:
+        return picks.get_picks_of(app).count(caller_key(account_id))
+
+    def picks_forget(account_id: int) -> int:
+        gone = picks.get_picks_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "game-picks",
+        "Your picks of NFL winners, by week",
+        count=picks_count,
+        forget=picks_forget,
+    )
+
+
 def _register_advice_record(app: FastAPI, holders: AccountDataHolders) -> None:
     """The lineup advice kept for a person's own teams (lineups/record_store.py)."""
 
@@ -1782,6 +1843,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
+    _register_picks(app, holders)
     _register_advice_record(app, holders)
     _register_pickup_record(app, holders)
 
