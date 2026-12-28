@@ -61,9 +61,12 @@ export function passes(player: InjuredPlayer, filters: Filters): boolean {
   return !filters.missed || missedLatest(player);
 }
 
+/** A platform's code for a club, where it isn't the one the server's list uses. */
+const CLUB_ALIASES: Readonly<Record<string, string>> = { WSH: "WAS", JAC: "JAX", LA: "LAR" };
+
 /** A player as the league's rosters can be matched to: by name and club. */
 export const playerKey = (name: string, team: string | null): string =>
-  `${nameKey(name)}|${team ?? ""}`;
+  `${nameKey(name)}|${CLUB_ALIASES[team ?? ""] ?? team ?? ""}`;
 
 export interface Row {
   readonly game: InjuryGame;

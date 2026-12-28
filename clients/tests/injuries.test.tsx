@@ -1,9 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { InjuredPlayer, Injuries } from "../src/core/api.gen";
 import { InjuriesApp } from "../src/injuries/InjuriesApp";
 import { loadInjuries } from "../src/injuries/load";
+import { DEFAULT_SETUP, saveSetup } from "../src/site/league-setup";
+import { forgetAccountProbe } from "../src/site/account-probe";
 import {
   dayWord,
   FIRST_IN_SEPTEMBER,
@@ -13,7 +15,10 @@ import {
   yourRows,
 } from "../src/injuries/words";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const man = (name: string, more: Partial<InjuredPlayer> = {}): InjuredPlayer => ({
   playerId: name,
@@ -69,6 +74,7 @@ describe("words", () => {
     const { games } = report([man("Sam Jones"), man("Al Poe")]);
     expect(yourRows(games, mine, all).map((r) => r.player.name)).toEqual(["Sam Jones"]);
     expect(yourRows(games, mine, { ...all, position: "WR" })).toEqual([]);
+    expect(playerKey("Al Poe", "WSH")).toBe(playerKey("Al Poe", "WAS"));
   });
 });
 
@@ -144,5 +150,32 @@ describe("the page", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /again/i })).toBeTruthy());
     const bad = await loadInjuries(answer({}), "https://x", "k".repeat(24));
     expect(bad.kind).toBe("problem");
+  });
+});
+
+describe("your players", () => {
+  it("are listed first for the usual sign-in, which has no key", async () => {
+    forgetAccountProbe();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(JSON.stringify({ google: true, signedIn: true }))),
+    );
+    const storage = memory("");
+    const source = { kind: "sleeper", id: "123456789012" } as const;
+    saveSetup(storage, { ...DEFAULT_SETUP, source });
+    const player = { playerId: "1", name: "Sam Jones", position: "RB", team: "KC" };
+    const team = { teamId: "1", label: "Me", mine: true, players: [player] };
+    const league = { week: 17, weeksCounted: 16, teams: [team] };
+    const fetch = ((url: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            url.includes("trade-league") ? league : report([man("Sam Jones"), man("Al Poe")]),
+          ),
+        ),
+      )) as never;
+    render(<InjuriesApp serverUrl="https://x" storage={storage} fetch={fetch} />);
+    const yours = await screen.findByRole("region", { name: "Your players" });
+    expect(within(yours).getByText("Sam Jones")).toBeTruthy();
+    expect(within(yours).queryByText("Al Poe")).toBeNull();
   });
 });

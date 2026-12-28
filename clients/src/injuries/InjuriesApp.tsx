@@ -186,7 +186,7 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, attempt]);
-  const mine = useRoster(fetch, serverUrl, storage);
+  const mine = useRoster(fetch, serverUrl, token, storage);
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const useKey = (key: string): void => {
