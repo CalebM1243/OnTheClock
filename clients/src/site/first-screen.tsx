@@ -27,7 +27,7 @@ import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
-import { gateTitle, type GatedPage } from "./SignInGate";
+import { gateTitle, headerOf, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
 
 export interface FirstScreen {
@@ -211,9 +211,11 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
     view: (
       <>
         <div class="otc-first-new">
-          <Frame page={page}>
-            <PageHeader page={page} heading={null} />
-            <PageTitle said={saidAbove(page, gateTitle(page))}>{gateTitle(page)}</PageTitle>
+          <Frame page={headerOf(page)}>
+            <PageHeader page={headerOf(page)} heading={null} />
+            <PageTitle said={saidAbove(headerOf(page), gateTitle(page))}>
+              {gateTitle(page)}
+            </PageTitle>
             <Skeleton shape="card" />
           </Frame>
         </div>
@@ -277,7 +279,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   },
   "/start/index.html": gated(
     "start",
-    plain("start", "Who should I start?", "No league needed.", "card"),
+    plain(null, "Who to start", "No league needed.", "card"),
   ),
   "/keepers/index.html": plain(
     "keepers",

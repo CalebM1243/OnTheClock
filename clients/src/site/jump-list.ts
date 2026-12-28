@@ -95,7 +95,7 @@ const OTHER_PLACES: readonly Place[] = [
     where: "Page",
     icon: "list-ordered",
     href: "/app/start/",
-    words: "compare start sit",
+    words: "compare players",
   },
   {
     label: "What's new",

@@ -50,7 +50,7 @@ const WORDS = {
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
   start: [
-    "Who should I start?",
+    "Who to start",
     "Sign in to compare players",
     "This week's expected points for any two to four players.",
   ],
@@ -80,6 +80,10 @@ const WORDS = {
 } as const;
 
 export type GatedPage = keyof typeof WORDS;
+
+/** The page the header marks as open: "Who should I start?" is in no part of the menu. */
+export const headerOf = (page: GatedPage): Exclude<GatedPage, "start"> | null =>
+  page === "start" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -136,8 +140,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page} heading={null} />
-      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
+      <PageHeader page={headerOf(props.page)} heading={null} />
+      <PageTitle said={saidAbove(headerOf(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}
