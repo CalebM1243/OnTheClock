@@ -124,13 +124,7 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "Players",
     "Which defenses give up the most?",
   ),
-  more(
-    "hurt",
-    "users",
-    "injury injured out questionable ir",
-    "Players",
-    "Who is hurt?",
-  ),
+  more("hurt", "users", "injury injured out questionable ir", "Players", "Who is hurt?"),
   more(
     "players",
     "users",
