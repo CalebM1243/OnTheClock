@@ -3,7 +3,9 @@ docs/ALERTS.md). Pure: no I/O.
 
 A player is told of when he becomes doubtful, out, on injured reserve, on the PUP list or
 suspended, and when he comes back from one of those. "Questionable" by itself changes most
-days and is not news. What has been told is remembered by player, status and week, and a
+days and is not news. "Doubtful" and "out" are about one week's game: a tag still there once
+that game is over says nothing about the next one, so it is carried without a word until the
+next kickoff is near. What has been told is remembered by player, status and week, and a
 player is spoken of at most once a day.
 """
 
@@ -14,6 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 PLAYING = ""
+AWAY = "away"
+"""Not playing, for a reason nobody is told of: never "back", and no news by itself."""
 _GRADES = {
     "DOUBTFUL": "doubtful",
     "OUT": "out",
@@ -23,6 +27,8 @@ _GRADES = {
     "SUS": "suspended",
     "SUSPENDED": "suspended",
     "SUSPENSION": "suspended",
+    "NA": AWAY,
+    "DNR": AWAY,
 }
 _WORDS = {
     "doubtful": "doubtful",
@@ -31,8 +37,10 @@ _WORDS = {
     "pup": "on the PUP list",
     "suspended": "suspended",
 }
-_FOR_THE_GAME = frozenset({"doubtful", "out"})
+FOR_THE_GAME = frozenset({"doubtful", "out"})
 """Statuses about this week's game, so the line says which day that is."""
+_CARRIED = "~"
+"""Before a status that may be left over from a game already played."""
 SAID_SECONDS = 3 * 3600.0
 """A message this new that already named the change is enough."""
 MAX_KEPT = 1000
@@ -68,6 +76,8 @@ class Memory:
     """By player, the status last accounted for."""
     told: dict[str, tuple[int, str, str]] = field(default_factory=dict)
     """By player, ``(week, status, day)`` of the last message about him."""
+    weeks: dict[str, int] = field(default_factory=dict)
+    """By player, the week he was last looked at in."""
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -75,6 +85,7 @@ class Memory:
             "at": self.at,
             "known": self.known,
             "told": {key: list(value) for key, value in self.told.items()},
+            "weeks": self.weeks,
         }
 
     @staticmethod
@@ -88,13 +99,41 @@ class Memory:
                 float(data["at"]),
                 {str(k): str(v) for k, v in data["known"].items()},
                 {str(k): (int(w), str(g), str(d)) for k, (w, g, d) in data["told"].items()},
+                {str(k): int(v) for k, v in data.get("weeks", {}).items()},
             )
         except (KeyError, TypeError, ValueError, AttributeError):
             return Memory()
 
 
-Hold = Literal["tell", "accept", "wait"]
-"""``accept``: taken as known, without a message. ``wait``: looked at again next time."""
+Hold = Literal["tell", "accept", "wait", "carry"]
+"""``accept``: taken as known, without a message. ``wait``: looked at again next time.
+``carry``: the status may be left over from his last game; kept without a word. A status
+already carried is asked about with ``True``."""
+
+
+def _before(known: str | None, last_week: int | None, player: Sighting, week: int) -> str | None:
+    """What he was known as, for this week: ``None`` if never seen. A doubtful or out tag
+    from an earlier week's game is over, and one still shown in a new week is carried."""
+    if known is None or last_week in (None, week):
+        return known
+    if player.grade in FOR_THE_GAME:
+        return _CARRIED + player.grade
+    return PLAYING if known.removeprefix(_CARRIED) in FOR_THE_GAME else known
+
+
+def _settled(
+    was: str | None, player: Sighting, hold: Callable[[Sighting, bool], Hold]
+) -> str | None:
+    """What to remember him as when there is nothing to weigh up; ``None``: there may be
+    news."""
+    if was is None:  # the starting point
+        left_over = player.grade in FOR_THE_GAME and hold(player, False) == "carry"
+        return _CARRIED + player.grade if left_over else player.grade
+    if was == player.grade or player.grade == AWAY:
+        return player.grade
+    if was.startswith(_CARRIED) and player.grade == PLAYING:
+        return PLAYING  # last game's tag cleared: nothing happened
+    return None
 
 
 def look(
@@ -102,16 +141,20 @@ def look(
     seen: Sequence[Sighting],
     week: int,
     day: str,
-    hold: Callable[[Sighting], Hold],
+    hold: Callable[[Sighting, bool], Hold],
 ) -> tuple[Memory, list[Sighting]]:
     """The new memory and the players to tell of. A player not seen before only sets the
     starting point."""
-    known, told = dict(memory.known), dict(memory.told)
+    known, told, weeks = dict(memory.known), dict(memory.told), dict(memory.weeks)
     news: list[Sighting] = []
     for player in seen:
-        was = known.get(player.key)
-        if was is None or was == player.grade:
-            known[player.key] = player.grade
+        was = _before(known.get(player.key), weeks.get(player.key), player, week)
+        weeks[player.key] = week
+        if was is not None:
+            known[player.key] = was
+        settled = _settled(was, player, hold)
+        if settled is not None:
+            known[player.key] = settled
             continue
         last = told.get(player.key)
         if last is not None and last[:2] == (week, player.grade):
@@ -119,8 +162,10 @@ def look(
             continue
         if last is not None and last[2] == day:
             continue  # spoken of today: whatever holds tomorrow is told then
-        verdict = hold(player)
-        if verdict == "wait":
+        verdict = hold(player, was is not None and was.startswith(_CARRIED))
+        if verdict == "carry":
+            known[player.key] = _CARRIED + player.grade
+        if verdict in ("wait", "carry"):
             continue
         known[player.key] = player.grade
         if verdict == "tell":
@@ -129,7 +174,9 @@ def look(
     # An earlier week's message no longer holds anything back.
     told = {key: was for key, was in told.items() if was[0] == week or was[2] == day}
     here = [player.key for player in seen]
-    return Memory(memory.season, memory.at, _capped(known, here), _capped(told, here)), news
+    return Memory(
+        memory.season, memory.at, _capped(known, here), _capped(told, here), _capped(weeks, here)
+    ), news
 
 
 def _capped[Value](kept: dict[str, Value], first: Sequence[str]) -> dict[str, Value]:
@@ -152,7 +199,7 @@ def line(name: str, player: Sighting, day: str, *, unsure: bool, fill: str | Non
         text = f"{name} is {now}"
     else:
         text = f"{name} is {_WORDS[player.grade]}"
-        if player.grade in _FOR_THE_GAME and day:
+        if player.grade in FOR_THE_GAME and day:
             text += f" for {day}"
     if unsure:
         text += ", if you still have him"

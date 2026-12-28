@@ -438,6 +438,12 @@ ESPN leagues; Yahoo's have none, since what was last seen has to be kept.
 * **When:** Tuesday to Saturday (Eastern), looked at every half hour, never between 10 PM and
   8 AM your time (it waits, and says only what still holds). From 90 minutes before his kickoff
   the news is the kickoff alert's. A bye, a team that is out, best ball: nothing.
+* **Last week's tag:** doubtful and out are about one game. A tag still there after that game,
+  or into a new week, is kept without a word, and clearing it says nothing. It is told only if
+  it is still there within 48 hours of the next kickoff, after the last injury reports. So a
+  real "out" given early in the week is told then, not at once. Whether Sleeper keeps a tag
+  past Monday hasn't been checked against a live week.
+* **NA and DNR** (not active, did not report) are never "back" and aren't news by themselves.
 * **One message** for everything found together, starters first. A starter gets the Lineup
   tab's fill-in from your bench, else "See free agents" and a tap opens Waivers.
 * **Never twice:** what was told is kept by player, status and week, saved before the message
