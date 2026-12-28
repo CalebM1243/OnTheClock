@@ -501,7 +501,7 @@ async def _sleeper_now(
     """A league still being played, as the Waivers page sees it."""
     owner = feature_on(request, STAND_IN)
     context = await _sleeper(request, league_id, user, service, lines, reads)
-    season, stats = await _sleeper_stats(service, league_id)
+    season, stats, _ = await _sleeper_stats(service, league_id)
     shown = await service.shown_numbers(
         league_id, season, context.view.week, lines=lines, owner=owner
     )
