@@ -104,6 +104,10 @@ export function StartPage(props: ChooserProps): JSX.Element {
         </section>
         <WhatYouGet now={(props.now ?? Date.now)()} />
       </div>
+      <p class="otl-note">
+        No league to hand? <a href="/app/start/">Who should I start?</a> compares any two to four
+        players.
+      </p>
     </>
   );
 }

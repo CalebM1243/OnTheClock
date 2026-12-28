@@ -2598,6 +2598,15 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+/**
+ * A player whose starts change with the trade.
+ */
+export interface StartOut {
+  readonly after: number;
+  readonly before: number;
+  readonly player: TradePlayerOut;
+}
+
 export interface StartPlayer {
   readonly counted: number | null;
   readonly home: boolean | null;
@@ -2937,7 +2946,7 @@ export interface TradeSideOut {
   readonly pointsDelta: number;
   readonly pointsGiven: number;
   readonly pointsGot: number;
-  readonly starts: readonly ontheclock__api__trades__StartOut[];
+  readonly starts: readonly StartOut[];
   readonly teamId: string;
   readonly value: number;
   readonly weekly: readonly WeekOut[];
@@ -3275,6 +3284,14 @@ export interface WhatIfTradeOut {
   readonly week: number;
 }
 
+export interface WhoToStartOut {
+  readonly asOf: string | null;
+  readonly message: string | null;
+  readonly players: readonly StartPlayer[];
+  readonly rainPending: boolean;
+  readonly week: number | null;
+}
+
 export interface WrittenGameOut {
   readonly game: number;
   readonly headline: string;
@@ -3346,21 +3363,4 @@ export interface YahooSetupOut {
   readonly status: "pre_draft" | "drafting" | "in_season" | "complete";
   readonly teamName: string | null;
   readonly unread: readonly ("slot" | "draft_date" | "budget")[];
-}
-
-export interface ontheclock__api__start__StartOut {
-  readonly asOf: string | null;
-  readonly message: string | null;
-  readonly players: readonly StartPlayer[];
-  readonly rainPending: boolean;
-  readonly week: number | null;
-}
-
-/**
- * A player whose starts change with the trade.
- */
-export interface ontheclock__api__trades__StartOut {
-  readonly after: number;
-  readonly before: number;
-  readonly player: TradePlayerOut;
 }

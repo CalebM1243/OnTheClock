@@ -49,6 +49,11 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  start: [
+    "Who should I start?",
+    "Sign in to compare players",
+    "This week's expected points for any two to four players.",
+  ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
   rewind: [

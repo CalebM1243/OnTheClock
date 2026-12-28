@@ -21,6 +21,7 @@ export type SitePage =
   | "panel"
   | "practice"
   | "keepers"
+  | "start"
   | "board"
   | "league"
   | "scouting"

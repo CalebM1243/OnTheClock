@@ -716,3 +716,20 @@ read, the games come from the schedule with no scores. The players in each game 
 this week's matchup answer (your own set starters where there is no matchup). The page asks
 again every 30 seconds only while a game is on. Betting lines in the feed are not read.
 
+
+## Who should I start
+
+`/app/start/` (issue #2137) answers two to four players by name, with no league. The person
+picks how a catch, a passing touchdown and a tight end's catch score; the address holds the
+choice (`?players=a.b&scoring=half&passTd=6&te=0.5`), so it can be sent. It needs a sign-in,
+and the choice survives it.
+
+`GET /api/v1/start` (`backend/src/ontheclock/api/start.py`) takes the numbers from the same
+copies as the Lineup tab (`WaiverService.league_players`), for a league whose table is
+Sleeper's standard scoring with the three choices on top, with the same ESPN average,
+Questionable share and rain rule. A test pins that the two agree. The search for names is the
+keeper page's (`GET /api/v1/keepers/players`).
+
+Under a point between the best two it says "Too close to call". A player on a bye, ruled
+out, whose game has started, with no projection or unknown is said so and put last. Outside
+the regular season it says when it opens and shows no numbers.

@@ -151,6 +151,7 @@ export const SCREENS = [
         "practice",
         "dynasty",
         "keepers",
+        "start",
         "cheatsheet",
         "scouting",
         "stats",

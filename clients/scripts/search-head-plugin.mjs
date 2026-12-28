@@ -35,6 +35,8 @@ export const DESCRIPTIONS = {
         "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
     "/practice/index.html":
         "Practice your fantasy football draft against computer managers, with your league's settings.",
+    "/start/index.html":
+        "Who should you start? This week's expected points for any two to four players, in your scoring.",
     "/keepers/index.html":
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
     "/scouting/index.html":

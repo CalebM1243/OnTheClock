@@ -1,5 +1,5 @@
 """``GET /api/v1/start`` (issue #2137): "Who should I start?" for two to four players, with
-no league. This week's expected points in the scoring asked for, from the same copies and
+no league (one is answered too, for the page while the second is still to be named). This week's expected points in the scoring asked for, from the same copies and
 with the same Questionable, rain and ESPN-average rules as the Lineup tab, so the two
 never disagree (docs/LINEUP.md, "Who should I start"). Signed in, as the other routes."""
 
@@ -28,7 +28,7 @@ from ontheclock.waivers.player_games import opponent_of
 _LOG = logging.getLogger(__name__)
 
 MOST_PLAYERS = 4
-_IDS = r"^[A-Za-z0-9]{1,8}(,[A-Za-z0-9]{1,8}){1,3}$"
+_IDS = r"^[A-Za-z0-9]{1,8}(,[A-Za-z0-9]{1,8}){0,3}$"
 _RECEPTIONS = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 CLOSED = "This opens during the NFL regular season, weeks 1 to 18."
 
@@ -61,7 +61,7 @@ class StartPlayer(DomainModel):
     why: Why | None
 
 
-class StartOut(DomainModel):
+class WhoToStartOut(DomainModel):
     week: int | None
     """``None``: there is no week to answer for, and ``message`` says so."""
     message: str | None
@@ -79,17 +79,15 @@ def expected(player: StartPlayer) -> float:
     return player.projected or 0.0
 
 
-@router.get("/start", response_model=StartOut, dependencies=[Depends(league_place)])
+@router.get("/start", response_model=WhoToStartOut, dependencies=[Depends(league_place)])
 async def who_to_start(
     request: Request,
     players: Annotated[str, Query(pattern=_IDS)],
     scoring: Literal["ppr", "half", "std"] = "ppr",
     pass_td: Annotated[str, Query(alias="passTd", pattern=r"^[46]$")] = "4",  # noqa: S107
     te: Annotated[str, Query(pattern=r"^(0|0\.5|1)$")] = "0",
-) -> StartOut:
+) -> WhoToStartOut:
     ids = list(dict.fromkeys(players.split(",")))
-    if len(ids) < 2:
-        raise HTTPException(422, "Name two different players.")
     table = {
         **STANDARD,
         "pass_td": float(pass_td),
@@ -104,11 +102,11 @@ async def who_to_start(
         raise HTTPException(503, "Sleeper is unavailable") from exc
 
 
-async def _answer(request: Request, ids: list[str], table: Mapping[str, float]) -> StartOut:
+async def _answer(request: Request, ids: list[str], table: Mapping[str, float]) -> WhoToStartOut:
     waivers = get_waivers(request)
     found = await waivers.nfl_week()
     if found is None or not found[0].isdecimal():
-        return StartOut(week=None, message=CLOSED, players=[], as_of=None, rain_pending=False)
+        return WhoToStartOut(week=None, message=CLOSED, players=[], as_of=None, rain_pending=False)
     season, week = found
     lines = get_game_lines(request)
     players, read_at, _, _, _ = await waivers.league_players(
@@ -129,7 +127,7 @@ async def _answer(request: Request, ids: list[str], table: Mapping[str, float]) 
         (r for r in rows if r.why is None), key=lambda r: (-expected(r), r.name or r.player_id)
     )
     rows = [*ready, *(r for r in rows if r.why is not None)]
-    return StartOut(week=week, message=None, players=rows, as_of=read_at, rain_pending=pending)
+    return WhoToStartOut(week=week, message=None, players=rows, as_of=read_at, rain_pending=pending)
 
 
 async def _rain(

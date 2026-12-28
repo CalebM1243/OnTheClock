@@ -225,8 +225,7 @@ def test_outside_the_regular_season_it_says_when_it_opens(
 @pytest.mark.parametrize(
     "params",
     [
-        {"players": "w1"},
-        {"players": "w1,w1"},
+        {"players": ""},
         {"players": "w1,r1,q1,t1,qn"},
         {"players": "w1,r1;x"},
         {"players": "w1,abcdefghij"},
@@ -238,6 +237,10 @@ def test_outside_the_regular_season_it_says_when_it_opens(
 def test_what_is_not_a_question_is_refused(sleeper: FakeSleeperAPI, params: dict[str, str]) -> None:
     with _api() as api:
         assert api.get(START, params=params).status_code == 422
+
+
+def test_one_player_is_answered_while_the_second_is_named(sleeper: FakeSleeperAPI) -> None:
+    assert [p["playerId"] for p in _ask("w1")["players"]] == ["w1"]
 
 
 def test_a_player_named_twice_is_one(sleeper: FakeSleeperAPI) -> None:
