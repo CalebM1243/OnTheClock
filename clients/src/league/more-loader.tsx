@@ -41,6 +41,7 @@ const WHAT: Record<MoreId, string> = {
   rivalries: "rivalries",
   history: "league history",
   records: "the record book",
+  claims: "the waiver results",
   awards: "the awards",
   moves: "trades and pickups",
   whatif: "the what if page",

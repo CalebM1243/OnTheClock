@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import { Tap, TapName } from "../player/Tap";
 
 import type { ClaimResultOut, ClaimResultsOut } from "../core/api.gen";
+import { Icon } from "../site/Icon";
 import { PlayerMeta } from "../ui/PlayerMeta";
 
 /** "Claims: you got 1 of 2." */
@@ -61,6 +62,10 @@ export function ClaimsLine(props: {
           <Row key={claim.player.playerId} claim={claim} />
         ))}
       </ul>
+      <a class="otl-claims-all" href="#waiver-results">
+        The whole league's claims
+        <Icon name="chevron-right" size={16} />
+      </a>
     </details>
   );
 }

@@ -23,6 +23,7 @@ const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   rivalries: "This page will show every pair of teams' head-to-head record.",
   history: "This page will list your league's champions and all-time records.",
   records: "This page will keep your league's record book.",
+  claims: "This page will show who won each waiver claim in your league.",
   awards: "This page will keep each team's weekly awards.",
   moves: "This page will grade your league's trades and pickups.",
   whatif: "This page will show the standings as if the trades never happened.",

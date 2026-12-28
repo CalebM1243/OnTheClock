@@ -24,6 +24,7 @@ LEAGUE_TABS = (
     "rivalries",
     "league-history",
     "records",
+    "waiver-results",
     "awards",
     "moves",
     "whatif",

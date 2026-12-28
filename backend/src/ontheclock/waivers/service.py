@@ -964,7 +964,7 @@ class WaiverService:
         unlisted = with_byes(live_players(season_rows.rows, None, season_rows.rows, table), byes)
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, numbers, table)
-        budget_left = _budget_left(settings, obj(team.get("settings")))
+        budget_left = budget_left_of(settings, obj(team.get("settings")))
         roster = _active(team)
         started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
@@ -1788,7 +1788,8 @@ def _min_bid(settings: Mapping[str, float]) -> int:
     return int(least)
 
 
-def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+def budget_left_of(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+    """A team's FAAB money now; ``None`` in a league without bids."""
     budget = _budget_total(settings)
     if budget is None:
         return None

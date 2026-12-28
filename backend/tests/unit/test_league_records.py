@@ -12,7 +12,7 @@ from ontheclock.main import create_app
 from ontheclock.rivalry.compute import Game, rivalries
 from ontheclock.rivalry.records import WORDS, Entries, Mark, fallen, record_book
 from ontheclock.rivalry.service import RivalryService
-from ontheclock.rivalry.sleeper import read_games
+from ontheclock.rivalry.sleeper import read_games, read_season_names
 
 GAMES = (
     Game(2025, 1, 1, 2, 120.0, 100.0),
@@ -135,8 +135,10 @@ class Seasons:
 
 
 async def test_past_names_and_other_rules_are_read() -> None:
-    found = await read_games(cast(SleeperClient, Seasons()), "2")
-    assert found.season_names == {2026: {1: "New Name"}, 2025: {1: "Old Name"}}
+    client = cast(SleeperClient, Seasons())
+    found = await read_games(client, "2")
+    assert found.team_names == {1: "New Name"}
+    assert await read_season_names(client, found.past) == {2025: {1: "Old Name"}}
     assert found.other_rules == (2025,)
 
 
