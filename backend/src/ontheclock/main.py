@@ -125,6 +125,7 @@ from ontheclock.api import (
     picks,
     pickup_record,
     pickup_results,
+    plan,
     player,
     player_list,
     player_names,
@@ -798,6 +799,7 @@ def create_app(
         season_values.router,
         alerts.router,
         board.router,
+        plan.router,
         early_picks.router,
         channel.router,
         espn.router,
@@ -1859,7 +1861,7 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "board-notes",
-        "Your notes and tags on players (prep board)",
+        "Your notes and tags on players, and your draft plans",
         count=notes_count,
         forget=notes_forget,
     )

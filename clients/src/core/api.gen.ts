@@ -2846,6 +2846,32 @@ export interface PickupTotalOut {
   readonly scored: number;
 }
 
+export interface PlanIn {
+  readonly base: string | null;
+  readonly rounds: readonly PlanRound[];
+  readonly spot: number | null;
+}
+
+export interface PlanOut {
+  readonly replaced: boolean;
+  readonly rounds: readonly PlanRound[];
+  readonly spot: number | null;
+  readonly updatedAt: string | null;
+}
+
+export interface PlanPlayer {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface PlanRound {
+  readonly note: string;
+  readonly players: readonly PlanPlayer[];
+  readonly round: number;
+}
+
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
