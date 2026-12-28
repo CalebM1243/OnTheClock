@@ -1,13 +1,12 @@
-"""Writes ``clients/tests/e2e/espn-league.json``: what the real server answers for a made-up
-ESPN league, for the browser check of every League page (clients/tests/e2e/espn-league.e2e.mjs,
-issue #1927).
+"""Writes what the real server answers for a made-up ESPN league, for the browser check of every
+League page (clients/tests/e2e/espn-league.e2e.mjs, issue #1927).
 
-    cd backend && uv run python -m tests.espn_e2e_league
+    cd backend && uv run python -m tests.espn_e2e_league OUT.json
 
 The league is made up here (teams, players and scores are invented) and goes through the
 server's own endpoints, as the extension's reads do, with Sleeper answered by the fake of the
-tests and the clock held in week 11 of 2026, on a Sunday with games on. Run it again when an
-ESPN route's answer changes.
+tests and the clock held in week 11 of 2026, on a Sunday with games on. The browser check runs
+it each time, so the answers are never committed and never old.
 
 It has what differs on ESPN: team numbers with a gap (1 to 13 without 7), team defenses
 (negative numbers), a player on IR, one with no picture, and player numbers Sleeper doesn't
@@ -43,7 +42,6 @@ from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import Game, Venue, WeekLines
 from tests.conftest import FakeSleeperAPI
 
-OUT = Path(__file__).parents[2] / "clients" / "tests" / "e2e" / "espn-league.json"
 LEAGUE = "24681357"
 SEASON = 2026
 WEEK = 11
@@ -737,7 +735,9 @@ def build() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m tests.espn_e2e_league OUT.json")
+    out = Path(sys.argv[1])
     data = build()
     out.write_text(json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n", "utf-8")
     print(f"{out}: {len(data['answers'])} answers, {out.stat().st_size / 1024:.0f} KB")
