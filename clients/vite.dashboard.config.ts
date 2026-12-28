@@ -98,6 +98,7 @@ export default defineConfig({
         handcuffs: resolve(root, "handcuffs/index.html"),
         roles: resolve(root, "roles/index.html"),
         teams: resolve(root, "teams/index.html"),
+        recap: resolve(root, "recap/index.html"),
         try: resolve(root, "try/index.html"),
         sunday: resolve(root, "sunday/index.html"),
         host: resolve(root, "host/index.html"),

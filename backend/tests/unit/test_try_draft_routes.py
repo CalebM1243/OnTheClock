@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from ontheclock.config import Settings
-from ontheclock.features import FEATURES, TRY_DRAFT, Feature, Features, Level
+from ontheclock.features import FEATURES, RECAP_LINK, TRY_DRAFT, Feature, Features, Level
 from ontheclock.main import create_app
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.recommend.team import Role
@@ -207,9 +207,10 @@ def test_a_feature_not_meant_for_strangers_is_never_on_for_one(level: Level) -> 
     assert features.names_for_strangers() == []
 
 
-def test_only_the_try_draft_is_meant_for_strangers() -> None:
-    assert [n for n, f in FEATURES.items() if f.strangers] == [TRY_DRAFT]
-    assert FEATURES[TRY_DRAFT].default == "off"
+def test_only_these_two_are_meant_for_strangers_and_both_start_off() -> None:
+    meant = [n for n, f in FEATURES.items() if f.strangers]
+    assert meant == [TRY_DRAFT, RECAP_LINK]
+    assert all(FEATURES[name].default == "off" for name in meant)
 
 
 @pytest.mark.parametrize(("level", "named"), [("owner", False), ("all", True)])

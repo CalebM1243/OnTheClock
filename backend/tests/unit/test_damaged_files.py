@@ -507,6 +507,7 @@ def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() 
         "connector.sqlite3",
         "problems.sqlite3",
         "yahoo.sqlite3",
+        "shared_recaps.sqlite3",
     }
 
 

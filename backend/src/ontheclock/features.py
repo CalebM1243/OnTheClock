@@ -63,6 +63,7 @@ ESPN_COUNT: Final = "espn_count"
 TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
+RECAP_LINK: Final = "recap_link"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -124,6 +125,14 @@ FEATURES: Final[dict[str, Feature]] = {
             "Yahoo sign-in. Off until Yahoo has approved the app (#1139).",
             widest="all",
             default="off",
+        ),
+        Feature(
+            RECAP_LINK,
+            "Send a week recap as a link anyone can read without an account (#2151). It puts "
+            "a league's team names on the open web, so only the owner switches it on.",
+            widest="all",
+            default="off",
+            strangers=True,
         ),
     )
 }
