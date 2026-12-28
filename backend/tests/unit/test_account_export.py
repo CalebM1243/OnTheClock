@@ -180,6 +180,7 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert data["board-notes"]["myList"][0]["playerId"] == "4046"
     assert data["followed-players"][0]["players"][0]["name"] == "jake Passer"
     assert data["advice-record"][0]["starters"] == ["jake-starter"]
+    assert data["game-picks"][0]["picks"] == {"DAL@NYG": "DAL"}
     assert data["shared-recaps"][0]["leagueName"] == "jake League"
     assert data["trade-offers"][0]["otherTeam"] == "jake rivals"
     assert data["trade-offers"][0]["youGive"] == ["Given Man"]
