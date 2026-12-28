@@ -149,6 +149,17 @@ describe("More", () => {
     expect(screen.getByRole("button", { name: "Week recap, not pinned" })).toBeTruthy();
   });
 
+  it("says where the pins are when Everything's fill the six", () => {
+    const store = new Store();
+    store.setItem(PINS_KEY, JSON.stringify([1, 2, 3, 4, 5, 6].map((n) => `/app/page-${n}/`)));
+    more(store);
+    edit();
+    press("Week recap, not pinned");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Six pages are pinned, some only on Everything. Unpin one there first.",
+    );
+  });
+
   it("finds a page as you type", () => {
     more();
     const box = screen.getByRole("searchbox", { name: "Find a page" });

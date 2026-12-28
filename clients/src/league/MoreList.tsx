@@ -60,13 +60,15 @@ function useItems(props: Props, lines: Lines, play: ReturnType<typeof usePlay>) 
 const hrefOf = (id: string): string => `/app/league/#${id}`;
 
 const FULL = "Six pages at most. Unpin one first.";
+/** The six are shared with Everything, which can pin pages this list does not have. */
+const FULL_ELSEWHERE = "Six pages are pinned, some only on Everything. Unpin one there first.";
 
 function useEditing(pinned: Pins) {
   const [editing, setEditing] = useState(false);
   const [full, setFull] = useState(false);
   return {
     editing,
-    said: full ? FULL : "",
+    full,
     toggle: () => {
       setFull(false);
       setEditing((on) => !on);
@@ -106,9 +108,13 @@ function useFinder(typed: string): (item: MoreItem) => boolean {
   useEffect(() => {
     if (!asking || words.size > 0) return undefined;
     let live = true;
-    void import("../site/jump-list").then(({ LEAGUE_PLACES }) => {
-      if (live) setWords(new Map(LEAGUE_PLACES.map((p) => [p.href ?? "", `${p.words} ${p.line}`])));
-    });
+    void import("../site/jump-list")
+      .then(({ LEAGUE_PLACES }) => {
+        if (live)
+          setWords(new Map(LEAGUE_PLACES.map((p) => [p.href ?? "", `${p.words} ${p.line}`])));
+      })
+      // Names and questions are still searched; the next search asks again.
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -175,7 +181,7 @@ export function MoreList(props: Props): JSX.Element {
         </p>
       )}
       <p class="otl-menu-note" role="status">
-        {edit.said}
+        {edit.full && (yours.length < pinned.list.length ? FULL_ELSEWHERE : FULL)}
       </p>
       {typed.trim() !== "" ? (
         <Found entries={items.filter(found).map(entry)} actions={actions} fresh={read} />
