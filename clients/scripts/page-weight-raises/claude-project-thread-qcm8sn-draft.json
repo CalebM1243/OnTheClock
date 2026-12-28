@@ -1,5 +1,10 @@
 {
-  ". +boot-app": 1170,
-  "handcuffs+later": 18380,
-  "league": 1280
+  ". +boot-app": 810,
+  ". +open": 490,
+  ".": 230,
+  "board": 770,
+  "handcuffs+later": 19380,
+  "league+later": 190,
+  "rewind+later": 20,
+  "rewind": 860
 }
