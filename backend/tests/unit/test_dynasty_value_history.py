@@ -11,7 +11,10 @@ from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api import dynasty as dynasty_api
 from ontheclock.board import snapshots
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings
@@ -21,20 +24,22 @@ from ontheclock.dynasty.value_history import (
     KEEP_DAYS,
     KEEP_PLAYERS,
     VALUES_FILE,
+    Change,
     ValueHistory,
+    changes,
+    comparable,
     keep_today,
 )
 from ontheclock.main import create_app
 from ontheclock.sessions.advice import ProjectionStore, ProjectionsUnavailableError
-from tests.unit.test_dynasty_trades import _rows
+from tests.conftest import FakeSleeperAPI
+from tests.unit.test_dynasty_trades import _rows, listed  # noqa: F401
 
 DAY = date(2027, 1, 4)
 FMT = TradeFormat.ONE_QB
 
 
 def _sleeper_rows(count: int = 80) -> list[Any]:
-    from ontheclock.adapters.sleeper.projections import SleeperStatRow
-
     return [SleeperStatRow.model_validate(row) for row in _rows(count)]
 
 
@@ -203,3 +208,101 @@ def test_the_server_keeps_the_file_beside_the_accounts_file(tmp_path: Path) -> N
         history.record(DAY, _chart(), "2027", "a")
     assert (tmp_path / VALUES_FILE).is_file()
     assert app.state.value_history is None
+
+
+# ------------------------------------------------------------------------ changes
+
+
+def _history(*ages: int, season: str = "2027", fitted_on: str = "a") -> ValueHistory:
+    """Copies of the same chart taken ``ages`` days before :data:`DAY`."""
+    history = ValueHistory(None)
+    for age in ages:
+        history.record(DAY - timedelta(days=age), _chart(), season, fitted_on)
+    return history
+
+
+@pytest.mark.parametrize(
+    ("ages", "days"),
+    [
+        ((3,), None),
+        ((6,), None),
+        ((7,), 7),
+        ((20, 7), 20),  # the oldest while none is 30 days old
+        ((45, 31, 30, 29, 7), 30),  # the newest of those a month old
+        ((45, 33, 10), 33),  # a missed day: the next older one
+    ],
+)
+def test_the_change_is_against_a_month_ago_or_the_oldest_week_old_copy(
+    ages: tuple[int, ...], days: int | None
+) -> None:
+    found = changes(comparable(_history(*ages), FMT, "2027", "a"), _chart(), DAY)
+    assert (None if found is None else found[0]) == days
+
+
+@pytest.mark.parametrize(("season", "fitted_on"), [("2026", "a"), ("2027", "b")])
+def test_nothing_is_compared_across_a_new_season_or_a_refit(season: str, fitted_on: str) -> None:
+    history = _history(20, season=season, fitted_on=fitted_on)
+    assert comparable(history, FMT, "2027", "a") == []
+    assert changes([], _chart(), DAY) is None
+
+
+def test_places_and_value_gained_and_a_new_player() -> None:
+    chart = _chart()
+    first, second, third = chart.players[:3]
+    then = {first.player_id: (first.value - 2.0, 4), second.player_id: (second.value + 1.5, 1)}
+    kept = [(DAY - timedelta(days=8), value_history.DayValues("2027", "a", then))]
+    found = changes(kept, chart, DAY)
+    assert found is not None
+    moved = found[1]
+    assert moved[first.player_id] == Change(3, 2.0)
+    assert moved[second.player_id] == Change(-1, -1.5)
+    assert moved[third.player_id] == Change(None, None)
+
+
+def test_the_routes_say_how_players_moved_and_give_a_players_line(
+    listed: FakeSleeperAPI,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dynasty_api, "_today", lambda: DAY)
+    fitted_on = load_chart_file().fitted_on
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        advice_projections="sleeper",
+        accounts_db=tmp_path / "accounts.db",
+        api_token=SecretStr("t" * 24),
+    )
+    sent = {"Authorization": "Bearer " + "t" * 24}
+    app = create_app(settings)
+    with TestClient(app) as api:
+        url = "/api/v1/dynasty/trade-values?format=1qb"
+        before = api.get(url, headers=sent).json()
+        assert before["countingSince"] == DAY.isoformat()
+        assert "changeDays" not in before
+        first = before["players"][0]
+        assert "change" not in first
+        line = f"/api/v1/dynasty/values/{first['playerId']}/history?format=1qb"
+        chart = _chart_of_listed()
+        app.state.value_history.record(DAY - timedelta(days=8), chart, before["season"], fitted_on)
+        after = api.get(url, headers=sent).json()
+        assert after["changeDays"] == 8
+        assert after["countingSince"] == (DAY - timedelta(days=8)).isoformat()
+        assert after["players"][0]["change"] == {"places": 0, "value": 0.0}
+        assert api.get(line, headers=sent).json()["points"] == [
+            {
+                "day": (DAY - timedelta(days=8)).isoformat(),
+                "value": first["value"],
+                "place": first["place"],
+            }
+        ]
+        nobody = api.get("/api/v1/dynasty/values/nobody/history", headers=sent)
+        assert nobody.json()["points"] == []
+        long = f"/api/v1/dynasty/values/{'x' * 41}/history"
+        assert api.get(long, headers=sent).status_code == 422
+        assert api.get(line).status_code == 401
+
+
+def _chart_of_listed() -> Chart:
+    rows = [SleeperStatRow.model_validate(row) for row in _rows()]
+    return build_chart(rows, FMT, load_chart_file().formats[FMT])

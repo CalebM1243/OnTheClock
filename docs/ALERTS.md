@@ -346,6 +346,8 @@ Tuesday evening.
   line alone until midnight Eastern). Its record is apart from the kickoff, Sunday and
   late-look ones, saved before sending; a push that failed for every phone doesn't count
   as sent.
+* **Followed players** (issue #1987): below the league's moves, or alone when there are
+  none, a followed player who is free now is named. See "Players you follow" below.
 
 ### New since Wednesday (Thursday, Friday and Saturday evening, issue #1882)
 
@@ -375,6 +377,24 @@ earlier test of Thursday and Saturday looks without any site number found +0.15 
 Sleeper's midweek number it can't be tested on past seasons: nobody saved those numbers
 before 14 December 2026. The 2027 season is the first that can show it (issue #1883). It
 costs up to three messages a week.
+
+### Players you follow (issue #1987)
+
+The evening-before message and the Thursday to Saturday looks also say when a player followed
+on the Waivers tab (`docs/WAIVERS.md`) comes free. No new kind of message and no new switch:
+the lines go under the league's moves, and go alone when there is no move to tell. The
+windows and the limit of one message a league a day are unchanged.
+
+| | |
+|---|---|
+| Words | "Player A, whom you follow, is free now." or "Player A, whom you follow, is on waivers until Wed 3 AM." (no time when it isn't sure). At most two lines a league, then "and 1 more you follow."; one left out that way is named at a later look |
+| Once | told once each time he comes free. Seen on a team again, he is told of the next time. One who was free when he was followed counts as told, and so does one the message names as a move (he isn't named twice) |
+| Never | when it can't be told whether he can be added or claimed; from an ESPN read more than a day old; for a guillotine team that is out, a season that is over, pickups switched off or a muted league |
+| Cost | the answer comes from the read the message already makes. Nobody followed: the messages are exactly what they were |
+
+A player is marked told before the message goes out, so a restart says nothing twice, and
+unmarked again when it reached no phone. A look happens only when the message's own does, so
+one who is added and dropped between two looks isn't noticed.
 
 ### The late looks (Sleeper leagues only)
 
