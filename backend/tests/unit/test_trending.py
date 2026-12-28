@@ -64,7 +64,8 @@ def test_the_lists_are_kept_and_outlast_a_failed_read() -> None:
         lists = TrendingLists(lambda: now[0])
         client: Any = Client()
         first = await lists.read(client)
-        assert first is not None and [p for p, _ in first.added] == ["b", "a"]
+        assert first is not None
+        assert [p for p, _ in first.added] == ["b", "a"]
         await lists.read(client)
         assert len(asked) == 2
         now[0], broken[0] = KEPT_SECONDS + 1, True
@@ -107,6 +108,17 @@ def test_an_espn_league_not_sent_is_not_known(league: FakeSleeperAPI) -> None:
     with _api() as api:
         body = api.get("/api/v1/trending/leagues", params={"espn": "12345"}).json()
     assert [(one["platform"], one["known"]) for one in body["leagues"]] == [("espn", False)]
+
+
+def test_every_league_asked_is_answered_up_to_ten_of_each_site(league: FakeSleeperAPI) -> None:
+    _trending(league)
+    ids = [str(n) for n in range(1, 9)]
+    with _api() as api:
+        body = api.get("/api/v1/trending/leagues", params={"sleeper": ids, "espn": ids}).json()
+        too_many = [str(n) for n in range(11)]
+        refused = api.get("/api/v1/trending/leagues", params={"sleeper": too_many})
+    assert len(body["leagues"]) == 16
+    assert refused.status_code == 422
 
 
 def test_no_list_ever_read_is_a_503(league: FakeSleeperAPI) -> None:

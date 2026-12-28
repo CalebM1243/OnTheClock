@@ -32,6 +32,7 @@ from ontheclock.waivers.trending_page import (
 _LOG = logging.getLogger(__name__)
 
 MAX_LEAGUES: Final = 10
+"""Of each site. Every league taken is answered."""
 
 router = APIRouter(
     prefix="/api/v1/trending",
@@ -221,4 +222,4 @@ async def trending_leagues(
     wanted = list(dict.fromkeys(pid for pid, _ in (*lists.added, *lists.dropped)))
     asked: list[Any] = [_sleeper(request, one, wanted) for one in (sleeper or [])]
     asked += [_espn(request, one, set(wanted)) for one in (espn or [])]
-    return TrendingLeagues(leagues=list(await asyncio.gather(*asked[:MAX_LEAGUES])))
+    return TrendingLeagues(leagues=list(await asyncio.gather(*asked)))
