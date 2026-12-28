@@ -187,7 +187,8 @@ export const SITE_NAV_CSS = `
  * jump away when the answer comes. */
 .ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
-.ot-sitefoot a[href="/app/all/"] { font-size: var(--ot-text-base); color: var(--ot-text-2); }
+/* Body size where it fits (not on the narrowest phone with large text). */
+@media (min-width: 360px) { .ot-sitefoot a[href="/app/all/"] { font-size: var(--ot-text-base); color: var(--ot-text-2); } }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */
 @media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }
 @media (max-width: 374px) { .ot-sitefoot { display: grid; grid-template-columns: 1fr 1fr; } .ot-sitefoot a { justify-content: center; } }
