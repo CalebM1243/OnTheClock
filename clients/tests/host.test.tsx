@@ -1,5 +1,7 @@
+import { BroadcastChannel as NodeChannel } from "node:worker_threads";
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { HostApp } from "../src/host/HostApp";
 import { readDraft } from "../src/host/keep";
@@ -30,6 +32,10 @@ const online: PlayersFetch = () =>
   Promise.resolve({ ok: true, json: () => Promise.resolve(SLEEPER) });
 const offline: PlayersFetch = () => Promise.reject(new Error("offline"));
 const now = (): number => 1_000_000;
+
+// The shared test windows (vitest.config.ts) have none, and the two windows talk over one.
+beforeAll(() => vi.stubGlobal("BroadcastChannel", NodeChannel));
+afterAll(() => vi.unstubAllGlobals());
 
 afterEach(() => {
   cleanup();

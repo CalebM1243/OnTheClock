@@ -97,3 +97,31 @@ async def test_the_live_sunday_load_test_runs_six_accounts(
     assert seen["minutesLeft"] > 0, seen
     assert result["espnAccounts"] == 2
     assert seen["espnCounted"] == seen["espnLineups"] > 0, seen
+
+
+@pytest.mark.chaos
+@pytest.mark.timeout(240)  # a server to start, six accounts, a few pages each
+async def test_the_visit_load_test_runs_six_accounts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ONTHECLOCK_ESPN_INJURY_NEWS", "true")
+    args = argparse.Namespace(
+        sunday=6,
+        window=3.0,
+        stay=8.0,
+        live=False,
+        visit=True,
+        pace=2.0,
+        alert_wait=0.0,
+        cpus="",
+        advice_workers=1,
+        max_advised=0,
+        server_log=None,
+    )
+    result = await run(args)
+    assert result["setupProblems"] == [], result["setupProblems"]
+    assert result["refused"] == 0, result["refusalNotes"]
+    assert result["unknownPaths"] == {}, result["unknownPaths"]
+    assert result["visit"], result
+    assert result["live"], result
+    assert result["seconds"]["thisWeek"]["p95"] is not None
+    opened = [s for s, spread in result["seconds"].items() if spread["p95"] is not None]
+    assert len(opened) > 4, result["seconds"]  # several different pages, not only one
