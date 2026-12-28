@@ -10,7 +10,7 @@ server has no copy, and that week then has no list: nothing is guessed later.
 
 The files hold public NFL statistics and no one's data. Under ``kept_dir/corrections``:
 ``copy-<season>-<week>.json.gz`` (about 90 kB, a week) and ``<season>.json`` (the season's
-differences, small).
+differences; this season's and last season's are kept).
 """
 
 from __future__ import annotations
@@ -270,7 +270,8 @@ class Corrections:
     def _keep(self, season: int, record: Mapping[str, Any]) -> None:
         _write(self._dir / f"{season}.json", json.dumps(record, separators=(",", ":")).encode())
         for old in self._dir.glob("[0-9]*.json"):
-            if old.stem.isdigit() and int(old.stem) < season:
+            # The season before stays: it can't be fetched again.
+            if old.stem.isdigit() and int(old.stem) < season - 1:
                 old.unlink(missing_ok=True)
 
     async def run(self) -> None:
