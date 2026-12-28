@@ -7,7 +7,9 @@ export const INJURIES_CSS = `
 .oti-games { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
 .oti-games > li > * { margin: 0 0 var(--ot-space-1); }
 .oti h3 { font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
-.oti-when, .oti-note, .oti-who small { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.oti-who { display: flex; align-items: center; gap: var(--ot-space-3); }
+.oti-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.oti-when, .oti-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oti-men, .oti-days { list-style: none; margin: 0; padding: 0; }
 .oti-man { padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); }
 .oti-man p { margin: 0 0 var(--ot-space-1); }
