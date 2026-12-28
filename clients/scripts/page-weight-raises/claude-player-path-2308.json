@@ -1,11 +1,9 @@
 {
-  "board+later": 870,
-  "dynasty+later": 880,
-  "handcuffs+later": 880,
-  "keepers+later": 880,
-  "league+later": 860,
-  "rewind+later": 880,
-  "roles+later": 880,
-  "scoring+later": 880,
-  "scouting+later": 880
+  "account+later": 60,
+  "cheatsheet+later": 960,
+  "injuries+later": 960,
+  "practice+later": 960,
+  "sample+later": 950,
+  "streamers+later": 960,
+  "teams+later": 960
 }
