@@ -790,7 +790,9 @@ class WaiverService:
         )
         advice = await self._advised(league_id, read)
         news = await self._claim_news(league_id, read, lines)
-        return TeamAdvice(advice, news, await self._over(read, owner=owner, names=True))
+        over = await self._over(read, owner=owner, names=True)
+        roster = read.team.get("roster_id")
+        return TeamAdvice(advice, news, over, roster if type(roster) is int else None)
 
     async def _over(self, read: AdviceInputs, *, owner: bool, names: bool) -> OverRoster | None:
         gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
@@ -1228,13 +1230,14 @@ class WaiverService:
 
     async def played_rows(
         self, season: str, week: int
-    ) -> tuple[list[list[SleeperStatRow]], int] | None:
-        """The rows of weeks 1 to ``week - 1`` and a number that grows when any of them
-        is read again; ``None`` when the server keeps no weekly stats."""
+    ) -> tuple[Callable[[], list[list[SleeperStatRow]]], int] | None:
+        """What gives the rows of weeks 1 to ``week - 1``, and a number that grows when any
+        of them is read again; ``None`` when the server keeps no weekly stats. The rows
+        take a while to unpack: call it on a thread, and only when the number is new."""
         if self._weekly is None:
             return None
-        rows = await asyncio.wait_for(self._weekly.played(season, week), WEEKLY_READ_SECONDS)
-        return rows, self._weekly.generation
+        await asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS)
+        return self._weekly.unpacking(week), self._weekly.generation
 
     def week_stats(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
         """One player's stats in each week before ``week``, as :meth:`season_stats` just
@@ -1677,6 +1680,17 @@ class WaiverService:
             return datetime.fromtimestamp(newest / 1000, UTC) if newest > 0 else None
         except (OverflowError, OSError, ValueError):
             return None
+
+    async def directory(self, season: str, week: int | None) -> dict[str, LivePlayer]:
+        """Every player the season's projections list, with week ``week``'s club and injury
+        where that week lists him. For pages with no league: scored in full PPR."""
+        table = league_scoring(1.0)
+        whole = await self._rows(season, 0)
+        players = live_players(whole.rows, None, whole.rows, table)
+        if week is not None:
+            this = await self._rows(season, week)
+            players.update(live_players(this.rows, None, whole.rows, table))
+        return players
 
     async def added_today(self, player_id: str) -> int | None:
         """How many times a player was added across Sleeper in the last day, when he is

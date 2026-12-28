@@ -245,7 +245,11 @@ describe("the page", () => {
     show(answers(count));
     const said = `Counted ${count} of ${count} leagues.`;
     expect(await screen.findByText(said)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "BUF at KC" })).toBeTruthy();
+    const game = screen.getByRole("heading", { name: /^BUF.* at KC/ });
+    expect([...game.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/app/teams/#team/BUF",
+      "/app/teams/#team/KC",
+    ]);
     expect(
       screen.getByText(
         `${count} ${count === 1 ? "start" : "starts"}, ${count * 10}.0 expected points`,

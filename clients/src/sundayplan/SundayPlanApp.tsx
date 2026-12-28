@@ -18,6 +18,7 @@ import { yahooAsk } from "../league/yahoo-ask";
 import { Tap } from "../player/Tap";
 import { useKnownProbe } from "../site/account-probe";
 import { AgainButton } from "../site/AgainButton";
+import { ClubLink } from "../site/ClubLink";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -255,7 +256,8 @@ function Game({ row, top }: { readonly row: GameRow; readonly top: boolean }): J
   return (
     <li class="ots-card osp-game" data-game={game.home}>
       <h3>
-        {game.away} at {game.home}
+        <ClubLink code={game.away}>{game.away}</ClubLink> at{" "}
+        <ClubLink code={game.home}>{game.home}</ClubLink>
       </h3>
       {top && <p class="osp-top">Matters most</p>}
       {(score !== "" || state !== "") && (

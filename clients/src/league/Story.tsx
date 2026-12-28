@@ -7,6 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { CorrectedLine } from "../corrections/Line";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
@@ -25,6 +26,7 @@ import { gamePts, pts } from "./pts";
 import { GameRows } from "./GameRows";
 import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
 import { PicturesFrom } from "./pics";
+import { orderGames, raceMark } from "./title-race";
 import { YOU } from "./names";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
 import { RecapLink } from "../share/RecapLink";
@@ -85,6 +87,16 @@ export function Story(props: StoryProps): JSX.Element {
           </div>
         </div>
       )}
+      {at !== null && platform === "sleeper" && username ? (
+        <CorrectedLine
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          leagueId={leagueId}
+          username={username}
+          week={at}
+        />
+      ) : null}
       <StoryBody
         loaded={loaded}
         platform={platform}
@@ -153,16 +165,6 @@ function WeekPicker(props: {
   );
 }
 
-/** The recap's games with your own first; the headline game follows, then the rest. */
-function ownFirst(story: WeekStory): readonly GameTextOut[] {
-  const texts = story.recap.games;
-  const own = texts.find((text) => {
-    const game = story.games[text.game];
-    return game !== undefined && [game.first.team, game.second.team].includes(story.mine ?? -1);
-  });
-  return own === undefined ? texts : [own, ...texts.filter((text) => text !== own)];
-}
-
 /** What stands for your own team in the rows: "You". */
 const shownAs = (story: WeekStory, team: number): string | undefined =>
   team === story.mine ? "You" : undefined;
@@ -183,7 +185,7 @@ function StoryView({
   readonly onOpenTab: StoryProps["onOpenTab"];
 }): JSX.Element {
   const { story, choice } = useVoice(built, asked);
-  const [lead, ...rest] = ownFirst(story);
+  const { lead, others, out } = orderGames(story);
   const ranked = story.table.some((t) => t.rank !== null);
   // Two columns where there is room: the games, then what they add up to; under both, what
   // comes next and the copies. Down the page in one column the order is the same.
@@ -220,20 +222,13 @@ function StoryView({
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}
               <RecapLink {...asked} week={story.week} />
+              <a class="ot-btn" data-wrap="true" href={`/app/leaders/#week-${story.week}`}>
+                The NFL's best of the week
+              </a>
             </div>
           </section>
-          {rest.length > 0 && (
-            <section class="ots-card" aria-labelledby="otw-games">
-              <h2 id="otw-games">The other games</h2>
-              <ul class="otl-teams otw-games">
-                {rest.map((t) => (
-                  <li key={t.game}>
-                    <GameBlock story={story} text={t} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <Games story={story} id="otw-games" title="The other games" texts={others} />
+          <Games story={story} id="otw-out" title="Teams already out" texts={out} />
           {story.games.length === 0 && <Scores story={story} />}
         </div>
         <div class="otw-col">
@@ -246,6 +241,37 @@ function StoryView({
         <Share story={story} />
       </Pair>
     </>
+  );
+}
+
+function Games(props: {
+  readonly story: WeekStory;
+  readonly id: string;
+  readonly title: string;
+  readonly texts: readonly GameTextOut[];
+}): JSX.Element | null {
+  const { story, id, title, texts } = props;
+  if (texts.length === 0) return null;
+  return (
+    <section class="ots-card" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <ul class="otl-teams otw-games">
+        {texts.map((t) => (
+          <li key={t.game}>
+            <GameBlock story={story} text={t} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function RaceTag(props: { readonly game: Game | undefined }): JSX.Element | null {
+  const mark = raceMark(props.game);
+  return mark === null ? null : (
+    <p>
+      <span class="otl-tag">{mark}</span>
+    </p>
   );
 }
 
@@ -317,6 +343,7 @@ function LeadGame(props: { readonly story: WeekStory; readonly text: GameTextOut
   if (game?.second.team === story.mine) sides.reverse();
   return (
     <div class="otl-game">
+      <RaceTag game={game} />
       <h3>{text.headline}</h3>
       {game !== undefined && <LeadScore sides={sides} winner={game.winner} mine={story.mine} />}
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
@@ -333,6 +360,7 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
   const shownPts = game === undefined ? [] : figuresOf(game);
   return (
     <div class="otl-game">
+      <RaceTag game={game} />
       <h3>{text.headline}</h3>
       {game !== undefined && (
         <GameRows

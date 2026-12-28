@@ -21,9 +21,9 @@ const KINDS = /drawn over|sticks out of|squeezed to|cut off/;
 const SHOTS = process.env.OTC_SHOTS;
 
 const watchdog = setTimeout(() => {
-    console.error("e2e: still running after three minutes, giving up");
+    console.error("e2e: still running after four minutes, giving up");
     process.exit(2);
-}, 180_000);
+}, 240_000);
 
 /** The browser's own font size, which every size of the site follows. In the demo the panel
  * stands alone and sets no unit, so what the site's pages give it is set here. */

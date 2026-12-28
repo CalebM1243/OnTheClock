@@ -94,6 +94,8 @@ class WatchedOut(DomainModel):
     """Also alerted on Tuesday when the week's recap is ready."""
     status: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
     """Also alerted when a player on the team is ruled out or back (left out when not)."""
+    scores: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """Also alerted when a starter scores a touchdown (left out when not)."""
     kickoff: bool = True
     """Alerted before kickoff."""
     muted: bool = False
@@ -131,11 +133,26 @@ class AlertsOut(DomainModel):
     with."""
     all_recap: bool = False
     all_status: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    all_scores: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    score_theirs: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """The touchdown alerts also say the opponent's."""
+    score_tens: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """And each ten points a starter of mine passes."""
 
 
 class KindIn(DomainModel):
-    kind: Literal["kickoff", "waivers", "recap", "status"]
+    kind: Literal["kickoff", "waivers", "recap", "status", "scores"]
     on: bool
+
+
+class ScoresIn(DomainModel):
+    theirs: bool
+    tens: bool
+
+
+class ScoresOut(DomainModel):
+    score_theirs: bool
+    score_tens: bool
 
 
 class LeaveIn(DomainModel):
@@ -225,7 +242,17 @@ class SentOut(DomainModel):
 
 
 MessageKind = Literal[
-    "kickoff", "saturday", "waivers", "evening", "midweek", "draft", "deadline", "recap", "status"
+    "kickoff",
+    "saturday",
+    "waivers",
+    "evening",
+    "midweek",
+    "draft",
+    "deadline",
+    "recap",
+    "status",
+    "final",
+    "touchdown",
 ]
 
 
@@ -279,6 +306,7 @@ def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
             found=x.auto,
             recap=x.recap,
             status=x.status and x.platform != "yahoo",  # none for Yahoo's leagues
+            scores=x.scores and x.platform != "yahoo",
             kickoff=x.kickoff,
             muted=x.muted,
             name=x.title,
@@ -364,6 +392,9 @@ async def alerts_status(request: Request) -> AlertsOut:
         all_kickoff=setting.kickoff,
         all_recap=setting.recap,
         all_status=setting.status,
+        all_scores=setting.scores,
+        score_theirs=setting.score_theirs,
+        score_tens=setting.score_tens,
     )
 
 
@@ -480,6 +511,7 @@ def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
         recap=was.recap if league.recap is None else league.recap,
         status=was.status if kept else _new_to_alerts(alerts, account),
         kickoff=was.kickoff if league.kickoff is None else league.kickoff,
+        scores=was.scores,
     )
 
 
@@ -490,6 +522,21 @@ async def switch_kind(request: Request, body: KindIn) -> LeaguesOut:
     if await forget_if_deleted(request.app, account):
         raise HTTPException(status_code=401, detail="That account was deleted.")
     return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
+
+
+@router.post("/scores", response_model=ScoresOut)
+async def score_choices(request: Request, body: ScoresIn) -> ScoresOut:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(now, score_theirs=body.theirs, score_tens=body.tens)
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    return ScoresOut(score_theirs=setting.score_theirs, score_tens=setting.score_tens)
 
 
 @router.post("/leagues/leave", response_model=LeaguesOut)

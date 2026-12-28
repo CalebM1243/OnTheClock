@@ -15,6 +15,7 @@ const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
     "What defenses give up",
+    "Who is hurt",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -296,6 +297,15 @@ export const screensOf = (site, demo, only) =>
             name: "Both lineups",
             url: `${address(site)}/league/`,
             act: press(["Lineup", "See both lineups"]),
+        },
+        {
+            name: "Just now",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, made.justNow().lineup],
+                "/lineup/matchup": [200, made.justNow().both],
+            }),
+            act: press(["This week", "Show all"]),
         },
         {
             name: "Both lineups of another game",

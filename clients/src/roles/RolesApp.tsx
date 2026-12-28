@@ -222,11 +222,14 @@ function Row(props: {
     <li class="otro-row">
       <PlayerPic player={tap} source="sleeper" size="s" />
       <span class="otro-who">
-        <b>
+        <b class="ot-keep">
           <TapName player={tap} />
         </b>
-        <span class="otro-club">
-          {player.position}, {player.team}
+        <span class="otro-club ot-cut">
+          <span class="op-pos" data-pos={player.position}>
+            {player.position}
+          </span>{" "}
+          {player.team}
           {owner === null ? "" : ` · ${words.ownerWords(owner)}`}
         </span>
         {props.children}

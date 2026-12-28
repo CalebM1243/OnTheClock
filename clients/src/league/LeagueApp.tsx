@@ -6,6 +6,7 @@
 import { LeaguePictures } from "./team-pictures";
 import { wishPlayer } from "../player/address";
 import { PlayerOpener } from "../player/Tap";
+import { OnlyPages } from "./limit";
 import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
@@ -17,6 +18,7 @@ import { parseDeepLink } from "./deep-link";
 import { wishBoard } from "./board-wish";
 import { wishFind } from "./find-wish";
 import { wishGame } from "./game-wish";
+import { wishPreview } from "./preview-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -329,7 +331,10 @@ function useLeagueName(
     void loadUserLeagues(fetch, serverUrl, token, choice.username).then((result) => {
       if (!live || result.kind !== "ok") return;
       const name = result.leagues.find((l) => l.leagueId === choice.leagueId)?.name;
-      if (name === undefined || name === "") return;
+      // A link just followed may have saved another league, which this effect has not been
+      // told of yet (it is cleaned up only after the next draw).
+      const saved = chosenLeague(storage, platform)?.leagueId;
+      if (name === undefined || name === "" || saved !== choice.leagueId) return;
       const named = { ...choice, name };
       saveChoice(storage, named);
       onNamed(named);
@@ -351,6 +356,7 @@ function OpenPage(
 ): JSX.Element {
   const { view, onOpen, onReplace, ...shared } = props;
   const team = useLeaveTeam(onOpen);
+  const only = useContext(OnlyPages);
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
   const from = `league-${view}`;
   if (view === MORE_ID) {
@@ -360,8 +366,8 @@ function OpenPage(
       </Guard>
     );
   }
-  return (
-    <PlayerOpener {...shared} view={view} onOpenTab={team.open}>
+  const page = (
+    <>
       <WayBack view={view} onOpen={onOpen} />
       <TeamOpener {...shared} view={view} onOpenTab={onOpen} leave={team.leave}>
         <Guard key={view} from={from} what={tabLabel(view)}>
@@ -373,6 +379,13 @@ function OpenPage(
           />
         </Guard>
       </TeamOpener>
+    </>
+  );
+  // The sample league's players have no view to open.
+  if (only !== null) return page;
+  return (
+    <PlayerOpener {...shared} view={view} onOpenTab={team.open}>
+      {page}
     </PlayerOpener>
   );
 }
@@ -516,6 +529,7 @@ function useStartLink(props: LeagueAppProps) {
     if (link?.player !== undefined) wishPlayer(link.player);
     if (link?.board === true) wishBoard();
     if (link?.game !== undefined) wishGame(link.game);
+    if (link?.preview === true) wishPreview();
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -550,6 +564,7 @@ function useAlertLinks(
       changed();
       if (link.game !== undefined) wishGame(link.game);
       if (link.player !== undefined) wishPlayer(link.player);
+      if (link.preview === true) wishPreview();
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);

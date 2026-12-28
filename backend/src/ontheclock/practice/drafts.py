@@ -75,6 +75,7 @@ from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import POSITION_GROUPS, Universe, universe_size_for
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.predictions import PredictionService
 
 log = logging.getLogger(__name__)
@@ -88,6 +89,10 @@ BUDGET_TOO_SMALL = (
     "This league's budget is less than $1 for each roster spot, so its auction can't be practiced."
 )
 NO_STYLES = "We found no past drafts to learn from, so the other teams pick like average managers."
+ESPN_NO_STYLES = (
+    "The computer teams pick like average managers. Open your league on ESPN with the "
+    "extension on, and they will pick like themselves."
+)
 TOO_MANY_PICKS = (
     "There aren't enough players for a draft this long. Use fewer teams or bench spots."
 )
@@ -268,16 +273,12 @@ class HeldDraft:
         self._pool = pool
 
     def _positioned(self, players: Sequence[PlayerRef]) -> list[PlayerRef]:
-        """``players``, those the pick models' table has no position for (a two-way player
-        Sleeper lists as a defensive back, who is a receiver in fantasy) given the one the
-        projections read for them, when the projections name the same player."""
-        known = {p.platform_id: p.position for p in self._extra_given if p.position is not None}
-        return [
-            p.model_copy(update={"position": known[p.platform_id]})
-            if p.position is None and p.platform_id in known
-            else p
-            for p in players
-        ]
+        """``players`` as the advice has them, where the projections name the same player:
+        its spelling ("James Cook III"), and a position where the pick models' table has
+        none (a two-way player Sleeper lists as a defensive back, who is a receiver in
+        fantasy)."""
+        advised = {p.platform_id: p for p in self._extra_given}
+        return [_as_advised(p, advised.get(p.platform_id)) for p in players]
 
     def _place(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (the caller holds the
@@ -920,6 +921,11 @@ def _take_spot(context: DraftContext, me: str, slot: int | None) -> tuple[DraftC
         raise PracticeError(str(exc), exc.code) from exc
 
 
+def _from_past(seasons: int) -> str:
+    said = "1 season" if seasons == 1 else f"{seasons} seasons"
+    return f"The other teams start from their own past drafts ({said})."
+
+
 def _order(by_hand: bool) -> dict[str, bool]:
     """What a league is read for: a draft entered by hand needs the league's real order; a
     practice draft keeps its kept players and traded picks."""
@@ -960,6 +966,18 @@ def name_matches(needle: str, name: str) -> bool:
     """Whether the search text ``needle`` is part of ``name`` (see :func:`search_form`)."""
     wanted = search_form(needle)
     return wanted != "" and wanted in search_form(name)
+
+
+def _as_advised(player: PlayerRef, advised: PlayerRef | None) -> PlayerRef:
+    """``player`` with the advice's name for him, and its position where he has none."""
+    if advised is None:
+        return player
+    changes: dict[str, object] = {}
+    if advised.name and advised.name != advised.platform_id:
+        changes["name"] = advised.name
+    if player.position is None and advised.position is not None:
+        changes["position"] = advised.position
+    return player.model_copy(update=changes) if changes else player
 
 
 def _player_of(universe: Universe, j: int) -> PlayerRef:
@@ -1201,7 +1219,12 @@ class PracticeDrafts:
     # ------------------------------------------------------------------- create
 
     async def create(
-        self, settings: PracticeSettings, *, owner: object | None, client: str
+        self,
+        settings: PracticeSettings,
+        *,
+        owner: object | None,
+        client: str,
+        styles: TeamStyles | None = None,
     ) -> HeldDraft:
         """A new practice draft, with the computer seats run up to the person's first
         turn. Raises :class:`PracticeError` (the person's settings can't be used),
@@ -1270,8 +1293,9 @@ class PracticeDrafts:
             )
         else:
             draft = await self._snake(
-                context, me, owner, client, np_rng, left_out.notes(auction=False)
-            )
+                context, me, owner, client, np_rng, left_out.notes(auction=False),
+                espn=settings.espn_league is not None, styles=styles,
+            )  # fmt: skip
         if not by_hand and draft.for_everyone < context.settings.total_picks:
             raise PracticeError(TOO_MANY_PICKS)
         await self._hold(draft, client, by_hand=by_hand)
@@ -1415,8 +1439,11 @@ class PracticeDrafts:
         client: str,
         rng: np.random.Generator,
         left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
     ) -> PracticeDraft:
-        seats = await self._seats(context, me, owner, client, left_out)
+        seats = await self._seats(context, me, owner, client, left_out, espn=espn, styles=styles)
         return seats.new(rng)
 
     async def _seats(
@@ -1426,6 +1453,9 @@ class PracticeDrafts:
         owner: object | None,
         client: str,
         left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
     ) -> Rehearsals:
         """Everything a practice snake draft of ``context`` is made from, read once."""
         notes: list[str] = list(left_out)
@@ -1444,6 +1474,13 @@ class PracticeDrafts:
             if not priors:
                 log.info("practice draft %s: %s", context.draft_id, note)
             notes.append(note if priors else NO_STYLES)
+        elif espn:
+            kept = None if styles is None else styles.starts(predictor.model)
+            if kept and styles is not None:
+                priors = kept
+                notes.append(_from_past(styles.seasons))
+            else:
+                notes.append(ESPN_NO_STYLES)
         else:
             notes.append("The computer teams pick like average managers.")
         # The person's own seat is not a computer seat. A ``Starts`` stays one, so that

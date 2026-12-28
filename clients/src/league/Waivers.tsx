@@ -99,6 +99,7 @@ import { Sure } from "./Sure";
 import { useTwoColumns } from "./two-columns";
 import { nextWeeks } from "./weeks";
 import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
+import { WHY_WAIVERS } from "../site/why-differ";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -702,6 +703,7 @@ function AboutWaivers(props: {
       ? "For quarterbacks, running backs, receivers and tight ends, this week's points are Sleeper's and the weeks after come from our Wednesday forecast."
       : "",
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
+    hasShownNumbers(advice) || isAveraged(advice) ? WHY_WAIVERS : "",
   ].filter((line) => line !== "");
   return (
     <About
@@ -1305,6 +1307,11 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
           </ol>
         </>
       )}
+      <p>
+        <a class="ot-btn" data-wrap="true" href="/app/trending/">
+          Everybody's adds and drops
+        </a>
+      </p>
     </section>
   );
 }

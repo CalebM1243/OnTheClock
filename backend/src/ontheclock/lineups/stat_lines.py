@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from ontheclock.lineups.moments import Moments
 from ontheclock.waivers.player_games import stat_line
 
 _LOG = logging.getLogger(__name__)
@@ -93,6 +94,11 @@ def parse_lines(raw: object) -> dict[str, str]:
     return lines
 
 
+def numbers_of(rows: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, float]]:
+    """Each player's totals, the numbers only."""
+    return {p: _numbers(row.get("stats")) for p, row in rows.items()}
+
+
 class StatLines:
     """The shared read of the week's stats, as lines."""
 
@@ -102,6 +108,8 @@ class StatLines:
         # When it was asked for, when what is held was read, and what is held.
         self._kept: dict[tuple[int, int], tuple[datetime, datetime, WeekStats]] = {}
         self._lock = asyncio.Lock()
+        self.moments = Moments()
+        """What changed from one read to the next."""
 
     async def week(self, season: int, week: int) -> dict[str, str]:
         """By player number; empty when the feed can't be read and nothing recent is held."""
@@ -117,6 +125,7 @@ class StatLines:
             try:
                 raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
                 read_at, lines = now, WeekStats(parse_lines(raw), parse_rows(raw), now)
+                self.moments.observe(season, week, numbers_of(lines.rows), now)
             except Exception:  # an extra line on a row: nothing here may cost the answer
                 _LOG.warning("stat lines: the week's stats couldn't be read", exc_info=True)
                 held = kept is not None and now - kept[1] < STALE

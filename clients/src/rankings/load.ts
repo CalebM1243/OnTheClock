@@ -7,7 +7,8 @@ import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
 import type { LeagueFetch } from "../league/load";
 
-export type Position = "QB" | "RB" | "WR" | "TE" | "FLEX" | "K" | "DEF";
+/** `four`: the best at QB, RB, WR and TE, side by side on a wide screen. */
+export type Position = "QB" | "RB" | "WR" | "TE" | "FLEX" | "K" | "DEF" | "four";
 export type Span = "week" | "rest";
 export type Scoring = "ppr" | "half" | "std";
 

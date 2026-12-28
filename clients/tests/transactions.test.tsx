@@ -534,7 +534,8 @@ describe("every trade and pickup can be seen", () => {
       removeEventListener: () => undefined,
     }));
     const trade = CARD.moves[0]!;
-    const even = { ...trade, swing: 0, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
+    // A gap of 9 with no points to either team: nothing for the other tiles to say.
+    const even = { ...trade, swing: 9, sides: trade.sides.map((side) => ({ ...side, gain: 0 })) };
     const { container } = show({ ...CARD, moves: [even] });
     await screen.findByRole("heading", { name: "Trades, biggest gap first" });
     expect(container.querySelector(".otl-leadcard") === null).toBe(cards === 0);

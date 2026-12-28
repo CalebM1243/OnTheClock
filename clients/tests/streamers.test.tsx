@@ -122,6 +122,7 @@ describe("the page", () => {
     app(() => json(200, ANSWER));
     await screen.findByRole("table");
     expect(names()).toEqual(["KC defense", "BUF defense", "NYJ defense"]);
+    expect(document.querySelectorAll("tbody th .ont-logo")).toHaveLength(3);
     fireEvent.click(screen.getByRole("button", { name: "Week 12" }));
     expect(names()[0]).toBe("BUF defense");
     fireEvent.click(screen.getByRole("button", { name: "Best two weeks together" }));
@@ -182,5 +183,12 @@ describe("the page", () => {
   it("shows the server's words for a failure, with another try", async () => {
     app(() => json(503, { detail: "Sleeper is unavailable" }));
     expect(await screen.findByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+
+  it("says a finished season plainly, with nothing to try again", async () => {
+    const over = "This league's season ended after week 17. The pages under More still work.";
+    app(() => json(409, { detail: over }));
+    expect(await screen.findByText(over)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /try again/i })).toBeNull();
   });
 });
