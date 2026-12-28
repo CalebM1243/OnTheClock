@@ -346,6 +346,12 @@ class RegretWeekOut(DomainModel):
     lost_win: bool
 
 
+class RegretManOut(CardPlayerOut):
+    points: float
+    """What he scored in the weeks this team started him."""
+    starts: int
+
+
 class RegretTeamOut(DomainModel):
     team: int
     regret: float
@@ -354,6 +360,9 @@ class RegretTeamOut(DomainModel):
     best: float
     wins_lost: int
     weeks: list[RegretWeekOut]
+    best_man: RegretManOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
 
 
 class RegretPlayerOut(CardPlayerOut):
@@ -402,6 +411,9 @@ class RegretOut(DomainModel):
                     actual=round(t.actual, 1),
                     best=round(t.best, 1),
                     wins_lost=t.wins_lost,
+                    best_man=None
+                    if t.best_man is None
+                    else RegretManOut(**dataclasses.asdict(t.best_man)),
                     weeks=[
                         RegretWeekOut(
                             week=w.week, actual=round(w.actual, 1), best=round(w.best, 1),

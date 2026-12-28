@@ -1,7 +1,13 @@
 /** Fetching a week's best players (`GET …/week-leaders`). No browser globals here. */
 import type { WeekLeadersOut } from "../core/api.gen";
 import { BAD_ANSWER } from "../core/words";
-import { failure, LOAD_TIMEOUT_MS, request, type LeagueFetch } from "../league/load";
+import {
+  failure,
+  loadTransactions,
+  LOAD_TIMEOUT_MS,
+  request,
+  type LeagueFetch,
+} from "../league/load";
 import type { Scoring, Source } from "../site/league-setup";
 
 /** `null`: the latest week. 0: the season so far. */
@@ -74,6 +80,32 @@ async function ask(
   return got.kind === "stale" ? { kind: "problem", message: got.message } : got;
 }
 
+/** An ESPN week's answer says nothing of your own roster: your best possible of that week
+ * is Lineup regret's. Left out when it can't be read or doesn't have the week. */
+async function withEspnBest(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  leaders: WeekLeadersOut,
+  timeoutMs: number,
+): Promise<WeekLeadersOut> {
+  if (leaders.week === 0 || leaders.soFar || leaders.yours !== null) return leaders;
+  const got = await loadTransactions(
+    fetchFn,
+    baseUrl,
+    token,
+    "espn",
+    leagueId,
+    undefined,
+    timeoutMs,
+  );
+  if (got.kind !== "ok" || got.card.season !== leaders.season) return leaders;
+  const team = got.card.regret?.teams.find((t) => t.team === got.card.mine);
+  const found = team?.weeks.find((w) => w.week === leaders.week);
+  return found === undefined ? leaders : { ...leaders, yours: found.best };
+}
+
 /** The league's answer, or everyone's with a note saying why it isn't the league's. Never
  * throws; each read gives up after `timeoutMs`. */
 export async function loadLeaders(
@@ -86,6 +118,11 @@ export async function loadLeaders(
   const mine = leaguePath(asked);
   if (mine === null) return ask(fetchFn, baseUrl, token, plainPath(asked), timeoutMs);
   const got = await ask(fetchFn, baseUrl, token, mine, timeoutMs);
+  if (got.kind === "ok" && asked.source.kind === "espn") {
+    const id = asked.source.id;
+    const leaders = await withEspnBest(fetchFn, baseUrl, token, id, got.leaders, timeoutMs);
+    return { ...got, leaders };
+  }
   if (got.kind !== "problem") return got;
   const all = await ask(fetchFn, baseUrl, token, plainPath(asked), timeoutMs);
   return all.kind === "ok" ? { ...all, note: `Your league couldn't be read: ${got.message}` } : all;
