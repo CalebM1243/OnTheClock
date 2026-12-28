@@ -43,7 +43,12 @@ def _rows(count: int = 400) -> list[dict[str, Any]]:
                 "last_name": f"Up{n}",
                 "team": "KC",
             },
-            "stats": {"pts_std": 330.0 - 0.7 * n, "rec": 20.0, "adp_ppr": float(n + 1), "adp_2qb": float(n + 1)},
+            "stats": {
+                "pts_std": 330.0 - 0.7 * n,
+                "rec": 20.0,
+                "adp_ppr": float(n + 1),
+                "adp_2qb": float(n + 1),
+            },
             "season": "2027",
             "company": "madeup",
         }
@@ -153,7 +158,8 @@ def _everyone(api: TestClient, **params: Any) -> dict[str, Any]:
 
 
 def _mine(out: dict[str, Any]) -> dict[str, Any]:
-    (team,) = [t for t in out["teams"] if t["mine"]]
+    teams: list[dict[str, Any]] = [t for t in out["teams"] if t["mine"]]
+    (team,) = teams
     return team
 
 
@@ -265,7 +271,7 @@ def test_a_team_with_nobody_worth_it(fake_sleeper: FakeSleeperAPI) -> None:
     for pick in league.past:
         if pick["roster_id"] == 1:
             pick["round"] = 1  # every player costs a first
-            pick["player_id"] = f"{9300 + (pick['pick_no'] - 37) // 12}"
+            pick["player_id"] = f"{9300 + (int(str(pick['pick_no'])) - 37) // 12}"
     league.rosters[0]["players"] = [f"{9300 + k}" for k in range(8)]
     league.publish()
     with league.api() as api:

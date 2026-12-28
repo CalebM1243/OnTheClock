@@ -108,7 +108,8 @@ def test_a_man_out_for_weeks_is_not_listed() -> None:
 
 def test_a_new_club_he_has_not_played_for_is_not_listed() -> None:
     out = roles.roles(season([row("a", 40, team="DAL")] * 4), {"a": "NYG"})
-    assert not out.rows and not out.new_team
+    assert not out.rows
+    assert not out.new_team
 
 
 @pytest.mark.parametrize("position", ["QB", "K"])
