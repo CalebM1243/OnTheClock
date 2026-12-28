@@ -159,8 +159,10 @@ class Checks(unittest.TestCase):
 
     def test_every_listed_file_is_there(self) -> None:
         repo = Path(__file__).resolve().parents[2]
-        for name in (*settle_added.LISTS, *settle_added.MADE):
+        for name in settle_added.LISTS:
             self.assertTrue((repo / name).is_file(), name)
+        for pattern in settle_added.MADE:
+            self.assertTrue(list(repo.glob(pattern)), pattern)
 
 
 if __name__ == "__main__":

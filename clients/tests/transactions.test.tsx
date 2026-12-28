@@ -470,6 +470,39 @@ describe("Transactions as the season recap", () => {
   });
 });
 
+describe("Transactions as the all-league team", () => {
+  it('says "(you)" once on the person\'s own team', async () => {
+    const player = { playerId: "1", name: "Ace Alder", position: "QB", team: "CHI" };
+    const card = {
+      ...CARD,
+      teamNames: { "3": "Gridiron Gang" },
+      mine: 3,
+      allLeague: {
+        first: [{ ...player, fantasyTeam: 3, points: 99, weeks: 1, slot: "QB" }],
+        second: [],
+        pickup: null,
+        benched: null,
+        weeks: 9,
+        over: false,
+      },
+    };
+    const { container } = render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={() => Promise.resolve(answer(200, card))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="stars"
+      />,
+    );
+    await screen.findByText("Ace Alder");
+    expect(container.textContent).toContain("Gridiron Gang (you)");
+    expect(container.textContent).not.toContain("(you) (you)");
+  });
+});
+
 describe("every trade and pickup can be seen", () => {
   // The real ESPN league snapshot (backend/tests/fixtures/espn/league/snapshots/
   // history.json) grades to 31 trades; test_espn_league_real.py pins that count.
