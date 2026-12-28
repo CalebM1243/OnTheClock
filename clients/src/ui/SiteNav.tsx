@@ -26,6 +26,7 @@ export type SitePage =
   | "scouting"
   | "dynasty"
   | "rankings"
+  | "timeout"
   | "stats"
   | "strategies"
   | "cheatsheet"
@@ -103,6 +104,7 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: "/app/guide/", label: "Guide" },
   { href: "/app/dynasty/", label: "Dynasty trades" },
   { href: "/app/rankings/", label: "Rankings" },
+  { href: "/app/how-long-out/", label: "How long out" },
   { href: "/app/privacy/", label: "Privacy" },
   { href: "/app/terms/", label: "Terms" },
   { href: "/app/privacy/#contact", label: "Contact" },
@@ -115,6 +117,7 @@ export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "rankings", href: "/app/rankings/", label: "Rankings" },
+  { page: "timeout", href: "/app/how-long-out/", label: "How long out" },
   SITE_ACCOUNT,
 ];
 

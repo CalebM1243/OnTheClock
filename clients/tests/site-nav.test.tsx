@@ -42,7 +42,9 @@ describe("SiteNav", () => {
   });
 
   it.each(
-    ALL_PAGES.filter((p) => p.page !== "dynasty" && p.page !== "rankings").map((p) => p.page),
+    ALL_PAGES.filter(
+      (p) => p.page !== "dynasty" && p.page !== "rankings" && p.page !== "timeout",
+    ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
     const marked = screen

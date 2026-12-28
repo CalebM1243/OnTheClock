@@ -43,6 +43,8 @@ export const DESCRIPTIONS = {
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
+    "/how-long-out/index.html":
+        "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries.",
     "/rankings/index.html":
         "Fantasy football rankings for this week and the rest of the season, in your scoring.",
     "/dynasty/index.html":

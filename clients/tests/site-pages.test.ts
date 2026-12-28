@@ -19,6 +19,7 @@ const TODAYS_ADDRESSES = [
   "/app/cheatsheet/",
   "/app/dynasty/",
   "/app/rankings/",
+  "/app/how-long-out/",
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",
@@ -109,7 +110,8 @@ describe("every page's header", () => {
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer).
-    expect(seen).toHaveLength(19);
+    // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer;
+    // the 20th is how long he is out, /app/how-long-out/).
+    expect(seen).toHaveLength(20);
   });
 });
