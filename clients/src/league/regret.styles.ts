@@ -2,6 +2,8 @@
 export const REGRET_CSS = `
 .ots-card .otb-lead { margin: var(--ot-space-3) 0 0; color: var(--ot-text-2); }
 .otb-cost { margin-left: var(--ot-space-2); padding: 1px 6px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 600; white-space: nowrap; }
+.ots-card .otb-yours { list-style: none; margin: 0 0 var(--ot-space-3); padding: 0; color: var(--ot-text-2); }
+.otb-yours > li { padding: var(--ot-space-2) 0; }
 .otl-teams > .otb-week { display: block; }
 .otb-head { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .otb-swap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--ot-space-2); margin-top: var(--ot-space-3); }

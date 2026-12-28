@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/try_faults.py"
+      - ".github/scripts/test_try_faults.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -19,6 +21,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/try_faults.py"
+      - ".github/scripts/test_try_faults.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -87,6 +91,10 @@ jobs:
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
+      - name: The fault-finding script's own tests
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1
+        timeout-minutes: 3
+        run: uv run python ../.github/scripts/test_try_faults.py
       - name: Format
         if: steps.affected.outputs.run == 'true' && matrix.shard == 1
         run: uv run ruff format --check .

@@ -33,6 +33,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
     ...extra,
   };
 }
