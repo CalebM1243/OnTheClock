@@ -16,5 +16,11 @@ export const ALL_CSS = `
 .ota-name { display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .ota-line, .ota-note { color: var(--ot-text-2); }
 .ota-new { font-size: var(--ot-text-sm); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-sm); padding: 0 6px; }
+.ota-list li.ota-editing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
+.ota-editing > .ota-row { flex: 1 1 14em; min-width: 0; }
+.ota-pin { min-height: 44px; }
+.ota-edit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-4); }
+.ota-edit p { margin: 0; }
+.ota-edit p:empty { display: none; }
 .ota-group summary h2 { display: inline; margin: 0; }
 `;

@@ -131,9 +131,10 @@ describe("the League page's buttons and the More list", () => {
     expect(pressed("Lineup")).toBe(false);
     expect(screen.getByRole("heading", { level: 1, name: "More" })).toBeTruthy();
     const list = screen.getByRole("region", { name: "More" });
-    expect(within(list).getByRole("heading", { level: 2, name: "The race" })).toBeTruthy();
-    expect(within(list).getByRole("heading", { level: 2, name: "Looking back" })).toBeTruthy();
-    expect(within(list).getAllByRole("button")).toHaveLength(24);
+    expect(within(list).getByRole("heading", { level: 2, name: "The league" })).toBeTruthy();
+    expect(within(list).getByRole("heading", { level: 2, name: "Look back" })).toBeTruthy();
+    // Every page once, and "Edit".
+    expect(within(list).getAllByRole("button")).toHaveLength(25);
     const luck = within(list).getByRole("button", { name: "Luck" });
     expect(luck.textContent).toContain("Wins that luck gave or took");
     expect(luck.getAttribute("aria-describedby")).toBe("otl-about-luck");
@@ -145,7 +146,7 @@ describe("the League page's buttons and the More list", () => {
     await openTab("Luck");
     expect(pressed("More")).toBe(true);
     expect(screen.getByRole("button", { name: /^Back to More/ })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "The race" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "The league" })).toBeNull();
     // On an upright phone the row is the page's title too: there the h1 is only heard.
     const back = screen.getByRole("button", { name: /^Back to More/ });
     expect(back.querySelector(".otl-back-title")?.textContent).toBe("Luck");
@@ -154,7 +155,7 @@ describe("the League page's buttons and the More list", () => {
       "Luck",
     ]);
     fireEvent.click(screen.getByRole("button", { name: /^Back to More/ }));
-    expect(screen.getByRole("heading", { name: "The race" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "The league" })).toBeTruthy();
   });
 
   it("shows no way back on a page that has a button of its own", () => {

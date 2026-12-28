@@ -6,6 +6,7 @@ import { useState } from "preact/hooks";
 import type { TextStore } from "../dashboard/remembered";
 import { ESPN_CHOICE_KEY, loadChoice, YAHOO_CHOICE_KEY } from "../league/choice";
 import { Icon } from "../site/Icon";
+import { usePins, type Pins } from "../site/pinned";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { ENTRIES, GROUPS, isNew, matching, type Entry } from "./entries";
@@ -19,11 +20,21 @@ const OPEN = 2;
 interface Shared {
   readonly now: Date;
   readonly onOpen: (href: string) => void;
+  /** The pinned pages; `editing` shows a pin at the end of each row. */
+  readonly pins: Pins;
+  readonly editing: boolean;
+  readonly onPin: (href: string) => void;
 }
 
-function Row({ entry, now, onOpen }: Shared & { readonly entry: Entry }): JSX.Element {
+function Row({
+  entry,
+  moving,
+  ...shared
+}: Shared & { readonly entry: Entry; readonly moving?: readonly string[] | undefined }) {
+  const { now, onOpen, pins, editing } = shared;
+  const pinned = pins.list.includes(entry.href);
   return (
-    <li>
+    <li class={editing ? "ota-editing" : undefined}>
       <a class="ota-row" href={entry.href} onClick={() => onOpen(entry.href)}>
         <span class="ota-mark">
           <Icon name={entry.icon} size={20} />
@@ -35,17 +46,61 @@ function Row({ entry, now, onOpen }: Shared & { readonly entry: Entry }): JSX.El
           </span>
           <span class="ota-line">{entry.line}</span>
         </span>
-        <Icon name="chevron-right" size={18} />
+        {!editing && <Icon name="chevron-right" size={18} />}
       </a>
+      {editing && moving !== undefined && <Move entry={entry} shown={moving} onMove={pins.move} />}
+      {editing && (
+        <button
+          type="button"
+          class="ot-btn ota-pin"
+          aria-pressed={pinned}
+          aria-label={`${entry.label}, ${pinned ? "pinned" : "not pinned"}`}
+          onClick={() => shared.onPin(entry.href)}
+        >
+          {pinned ? "Unpin" : "Pin"}
+        </button>
+      )}
     </li>
   );
 }
 
-function List({ entries, ...shared }: Shared & { readonly entries: readonly Entry[] }) {
+function Move(props: {
+  readonly entry: Entry;
+  readonly shown: readonly string[];
+  readonly onMove: Pins["move"];
+}): JSX.Element {
+  const { entry, shown, onMove } = props;
+  const at = shown.indexOf(entry.href);
+  return (
+    <>
+      {([-1, 1] as const).map((by) => (
+        <button
+          key={by}
+          type="button"
+          class="ot-btn ota-pin"
+          aria-label={`Move ${entry.label} ${by < 0 ? "up" : "down"}`}
+          disabled={at + by < 0 || at + by >= shown.length}
+          onClick={() => onMove(entry.href, by, shown)}
+        >
+          {by < 0 ? "Up" : "Down"}
+        </button>
+      ))}
+    </>
+  );
+}
+
+function List({
+  entries,
+  moving,
+  ...shared
+}: Shared & {
+  readonly entries: readonly Entry[];
+  readonly moving?: readonly string[];
+}) {
   return (
     <ul class="ota-list ots-list2">
       {entries.map((entry) => (
-        <Row key={entry.href} entry={entry} {...shared} />
+        <Row key={entry.href} entry={entry} moving={moving} {...shared} />
       ))}
     </ul>
   );
@@ -54,13 +109,27 @@ function List({ entries, ...shared }: Shared & { readonly entries: readonly Entr
 const byHref = (hrefs: readonly string[]): readonly Entry[] =>
   hrefs.flatMap((href) => ENTRIES.filter((e) => e.href === href));
 
-function Titled(props: Shared & { readonly title: string; readonly hrefs: readonly string[] }) {
-  const entries = byHref(props.hrefs);
+function Titled({
+  title,
+  hrefs,
+  ordered,
+  ...shared
+}: Shared & {
+  readonly title: string;
+  readonly hrefs: readonly string[];
+  /** Editing puts these in order (the pinned ones). */
+  readonly ordered?: boolean;
+}) {
+  const entries = byHref(hrefs);
   if (entries.length === 0) return null;
   return (
-    <section class="ots-card" aria-label={props.title}>
-      <h2>{props.title}</h2>
-      <List entries={entries} now={props.now} onOpen={props.onOpen} />
+    <section class="ots-card" aria-label={title}>
+      <h2>{title}</h2>
+      <List
+        entries={entries}
+        {...shared}
+        {...(ordered === true ? { moving: entries.map((e) => e.href) } : {})}
+      />
     </section>
   );
 }
@@ -118,7 +187,16 @@ export function EverythingApp(props: {
   const [now] = useState(() => props.now ?? new Date());
   const [lately] = useState(() => opened(props.storage));
   const [typed, setTyped] = useState("");
-  const shared = { now, onOpen: (href: string) => noteOpened(props.storage, href) };
+  const [editing, setEditing] = useState(false);
+  const [full, setFull] = useState(false);
+  const pins = usePins(props.storage);
+  const shared = {
+    now,
+    onOpen: (href: string) => noteOpened(props.storage, href),
+    pins,
+    editing,
+    onPin: (href: string) => setFull(!pins.toggle(href)),
+  };
   return (
     <div class="ots-frame">
       <PageHeader
@@ -137,8 +215,27 @@ export function EverythingApp(props: {
             onInput={(e) => setTyped(e.currentTarget.value)}
           />
         </label>
+        <div class="ota-edit">
+          <button
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              setFull(false);
+              setEditing((on) => !on);
+            }}
+          >
+            {editing ? "Done" : "Edit"}
+          </button>
+          {editing && <p class="ota-note">Pin up to six pages. They stay on this device.</p>}
+          {full && (
+            <p class="ota-note" role="alert">
+              Six pages at most. Unpin one first.
+            </p>
+          )}
+        </div>
         {typed.trim() === "" ? (
           <>
+            <Titled title="Yours" hrefs={pins.list} ordered {...shared} />
             <Titled title="Good for today" hrefs={fitting(now)} {...shared} />
             <Titled title="Opened lately" hrefs={lately} {...shared} />
             <Groups linked={connected(props.storage)} {...shared} />
