@@ -6,7 +6,7 @@ seat, scored on the real season.
 * ``GET /api/v1/rewind/sleeper/drafts?user=``: the person's finished Sleeper drafts of
   the seasons rewinds cover.
 * ``GET /api/v1/rewind/{platform}/{draft_id}?user=`` (or ``&seat=``): the rewind.
-  Sleeper only for now; ESPN drafts the extension imported come next.
+  An ESPN league's draft is at ``/api/v1/rewind/espn/...`` (:mod:`ontheclock.api.rewind_espn`).
 * ``POST /api/v1/admin/rewind/{season}``: the operator's pack for a season (the ADP
   book and a held-out pick model; :mod:`ontheclock.rewind.data`).
 
@@ -233,7 +233,7 @@ async def rewind_draft(
     if platform == "espn":
         raise HTTPException(
             status_code=501,
-            detail="ESPN drafts can't be rewound yet; Sleeper drafts can.",
+            detail="An ESPN draft is rewound by its league and season.",
         )
     if user is None and seat is None:
         raise HTTPException(status_code=422, detail="Say whose team to rewind (user or seat).")

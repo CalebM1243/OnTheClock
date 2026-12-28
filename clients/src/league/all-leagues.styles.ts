@@ -9,8 +9,8 @@ export const ALL_LEAGUES_CSS = `
 .olp-short li span, .olp-club, .olp-held { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .olp-row { border-top: 1px solid var(--ot-line); }
 .olp-row summary { min-height: 44px; padding: var(--ot-space-2) 0; cursor: pointer; }
-.olp-line { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; gap: var(--ot-space-1) var(--ot-space-3); width: calc(100% - 2em); min-width: 0; }
-.olp-words { flex: 1 1 9em; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.olp-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-1) var(--ot-space-3); min-width: 0; padding-top: var(--ot-space-2); }
+.olp-words { flex: 1 1 9em; min-width: 0; overflow-wrap: anywhere; }
 .olp-held b { color: var(--ot-bad); font-weight: 600; }
 .olp-points { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
 .olp-row ul { padding: 0 0 var(--ot-space-2); }

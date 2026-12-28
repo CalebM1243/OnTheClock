@@ -33,7 +33,7 @@ describe("the headline font", () => {
     titles.push("Handcuff");
     const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
     expect(missing).toEqual([]);
-    expect(statSync(join(fonts, "barlow-condensed-title-v2.woff2")).size).toBeLessThan(4000);
+    expect(statSync(join(fonts, "barlow-condensed-title-v3.woff2")).size).toBeLessThan(4000);
   });
 
   it("is small, and carries its license", () => {
