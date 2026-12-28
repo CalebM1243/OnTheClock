@@ -8,7 +8,8 @@ import { useState } from "preact/hooks";
 
 import type { DraftContext } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import { PlayerOpener, TapName } from "../player/Tap";
+import { bareId } from "../core/player-id";
+import { TapName } from "../player/Tap";
 import {
   bump,
   examples,
@@ -137,7 +138,7 @@ function Who({ line }: { readonly line: PlanLine }): JSX.Element | null {
   if (yours !== undefined) {
     return (
       <>
-        yours: <TapName player={{ ...yours, playerId: yours.id }} />
+        yours: <TapName player={{ ...yours, playerId: bareId(yours.id) }} />
       </>
     );
   }
@@ -151,7 +152,7 @@ function Who({ line }: { readonly line: PlanLine }): JSX.Element | null {
           {i > 0 && ", "}
           <TapName
             player={{
-              playerId: p.id,
+              playerId: bareId(p.id),
               name: p.name,
               position: p.position,
               team: p.team,
@@ -211,38 +212,36 @@ export function MoneyPlan(props: {
 }): JSX.Element {
   const { plan } = props;
   return (
-    <PlayerOpener platform="sleeper">
-      <section class="cs-money" id="cs-money" aria-labelledby="cs-money-title">
-        <h3 id="cs-money-title">Your money: ${plan.budget}</h3>
-        <p class="cs-foot">
-          A way to keep count, not advice. The prices are the likely ones{dayOf(props.readAt)}, with
-          the whole league's money to spend. Late in a draft the names can be off.
-        </p>
-        <div class="cs-money-starts cs-noprint" role="group" aria-label="Start the plan from">
-          <span>Start from:</span>
-          {STARTS.map(({ start, name }) => (
-            <button key={start} type="button" onClick={() => plan.begin(start)}>
-              {name}
-            </button>
-          ))}
-        </div>
-        <ul>
-          {plan.lines.map((line) => (
-            <Line key={line.spot.id} line={line} plan={plan} />
-          ))}
-          {plan.defenders > 0 && (
-            <li>
-              <b>Defenders</b> <strong>${plan.defenders}</strong> <small>$1 each</small>
-            </li>
-          )}
-        </ul>
-        <p role="status">
-          {leftWords(plan)}
-          {plan.left <= 0 && (
-            <span class="cs-noprint"> To add to a spot, take from another one first.</span>
-          )}
-        </p>
-      </section>
-    </PlayerOpener>
+    <section class="cs-money" id="cs-money" aria-labelledby="cs-money-title">
+      <h3 id="cs-money-title">Your money: ${plan.budget}</h3>
+      <p class="cs-foot">
+        A way to keep count, not advice. The prices are the likely ones{dayOf(props.readAt)}, with
+        the whole league's money to spend. Late in a draft the names can be off.
+      </p>
+      <div class="cs-money-starts cs-noprint" role="group" aria-label="Start the plan from">
+        <span>Start from:</span>
+        {STARTS.map(({ start, name }) => (
+          <button key={start} type="button" onClick={() => plan.begin(start)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <ul>
+        {plan.lines.map((line) => (
+          <Line key={line.spot.id} line={line} plan={plan} />
+        ))}
+        {plan.defenders > 0 && (
+          <li>
+            <b>Defenders</b> <strong>${plan.defenders}</strong> <small>$1 each</small>
+          </li>
+        )}
+      </ul>
+      <p role="status">
+        {leftWords(plan)}
+        {plan.left <= 0 && (
+          <span class="cs-noprint"> To add to a spot, take from another one first.</span>
+        )}
+      </p>
+    </section>
   );
 }

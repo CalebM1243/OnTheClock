@@ -149,6 +149,7 @@ export const CHEATSHEET_CSS = `
   body * { visibility: hidden; }
   .cs-sheet, .cs-sheet * { visibility: visible; }
   .cs-noprint { display: none !important; }
+  .cs-sheet .ot-tapname { padding: 0; color: inherit; text-decoration: none; }
   .cs-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; padding: 0; border-radius: 0; font-size: 8.5pt; line-height: 1.2; }
   .cs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }
   .ots-frame .cs-windows { font-size: 8.5pt; page-break-inside: avoid; }
