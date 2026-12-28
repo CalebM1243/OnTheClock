@@ -15393,6 +15393,10 @@
       ],
       "title": "Linesat"
      },
+     "projectionsRead": {
+      "title": "Projectionsread",
+      "type": "boolean"
+     },
      "rows": {
       "items": {
        "$ref": "#/components/schemas/StreamerRow"
@@ -15431,6 +15435,7 @@
      "week",
      "weeks",
      "rows",
+     "projectionsRead",
      "scoring",
      "linesAt"
     ],

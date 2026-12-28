@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
@@ -28,6 +28,7 @@ from ontheclock.api.swap import (
     SleeperLeagueId,
     SleeperUser,
     _espn,
+    _espn_kept,
     _sleeper,
     _sleeper_errors,
     get_swap_reads,
@@ -87,12 +88,15 @@ class StreamersAnswer(DomainModel):
     """The week being played; ``None`` outside the season."""
     weeks: list[int]
     rows: list[StreamerRow]
+    projections_read: bool
+    """``False``: a week's projections couldn't be read, so its numbers are missing."""
     scoring: Literal["league", "standard"]
     lines_at: datetime | None
 
 
-async def _rows_of(request: Request, season: int, week: int) -> Sequence[SleeperStatRow]:
-    """Sleeper's defense and kicker projections for one week, kept a while."""
+async def _rows_of(request: Request, season: int, week: int) -> Sequence[SleeperStatRow] | None:
+    """Sleeper's defense and kicker projections for one week, kept a while; ``None`` when
+    they can't be read and none are kept."""
     kept: dict[tuple[int, int], tuple[float, list[SleeperStatRow]]] | None
     kept = getattr(request.app.state, "streamer_rows", None)
     if kept is None:
@@ -107,10 +111,7 @@ async def _rows_of(request: Request, season: int, week: int) -> Sequence[Sleeper
         )
     except AdapterError as error:
         _LOG.warning("streamers: projections not read: %s", type(error).__name__)
-        if held is not None:
-            return held[1]
-        detail = "Couldn't read Sleeper's projections. Try again."
-        raise HTTPException(503, detail) from None
+        return None if held is None else held[1]
     kept[(season, week)] = (time.monotonic(), rows)
     return rows
 
@@ -139,17 +140,19 @@ async def _answer(
     request: Request,
     lines: Lines,
     spot: Spot,
-    scoring: ScoringSettings | None,
+    season: int,
+    week: int | None,
+    scoring: ScoringSettings | None = None,
     context: Context | None = None,
 ) -> StreamersAnswer:
     """``scoring``: the league's own, or ``None`` for standard scoring."""
-    season, week = await _current(request)
     league = scoring is not None
     if week is None:
         return StreamersAnswer(
             week=None,
             weeks=[],
             rows=[],
+            projections_read=True,
             scoring="league" if league else "standard",
             lines_at=None,
         )
@@ -162,7 +165,7 @@ async def _answer(
         week,
         this,
         dict(zip(weeks, games, strict=True)),
-        dict(zip(weeks, projections, strict=True)),
+        {w: rows or () for w, rows in zip(weeks, projections, strict=True)},
         scoring or league_scoring(0.0),
         lines.now(),
     )
@@ -194,6 +197,7 @@ async def _answer(
         week=week,
         weeks=list(weeks),
         rows=out,
+        projections_read=all(rows is not None for rows in projections),
         scoring="league" if league else "standard",
         lines_at=None if this is None else this.read_at,
     )
@@ -204,7 +208,8 @@ async def all_streamers(
     request: Request, lines: Lines, position: AskedSpot = "DEF"
 ) -> StreamersAnswer:
     """Every club's defense or kicker, in standard scoring, with no league."""
-    return await _answer(request, lines, position, None)
+    season, week = await _current(request)
+    return await _answer(request, lines, position, season, week)
 
 
 @router.get(
@@ -227,7 +232,11 @@ async def sleeper_streamers(
         league = obj(await service.client.get_raw(f"/league/{league_id}"))
     table = finite_numbers(league.get("scoring_settings"))
     scoring = league_scoring(table.get("rec", 0.0), table.get("bonus_rec_te", 0.0), table=table)
-    return await _answer(request, lines, position, scoring, context)
+    if context.season is None:
+        season, _ = await _current(request)
+    else:
+        season = context.season
+    return await _answer(request, lines, position, season, context.view.week, scoring, context)
 
 
 @router.get(
@@ -241,4 +250,5 @@ async def espn_streamers(
     """As :func:`sleeper_streamers`, for a league the extension read on ESPN, in
     standard scoring."""
     context = await _espn(request, league_id, lines)
-    return await _answer(request, lines, position, None, context)
+    kept, _ = await _espn_kept(request, league_id)
+    return await _answer(request, lines, position, kept.season, kept.period, context=context)

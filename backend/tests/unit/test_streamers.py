@@ -84,10 +84,13 @@ def test_a_defense_this_week_is_priced_from_the_line_and_later_from_sleeper() ->
 
 def test_a_bye_an_unknown_week_and_a_game_with_no_line() -> None:
     grid = _grid()
-    assert grid["MIA"].cells[1].bye and grid["MIA"].cells[1].points is None
+    assert grid["MIA"].cells[1].bye
+    assert grid["MIA"].cells[1].points is None
     # No games read for week 13: unknown, not a bye.
-    assert not grid[KC].cells[2].bye and grid[KC].cells[2].opponent is None
-    assert grid[NYJ].cells[0].points is None and grid[NYJ].opponent_total is None
+    assert not grid[KC].cells[2].bye
+    assert grid[KC].cells[2].opponent is None
+    assert grid[NYJ].cells[0].points is None
+    assert grid[NYJ].opponent_total is None
 
 
 def test_a_club_that_has_played_says_so() -> None:
@@ -175,8 +178,10 @@ def test_without_a_league(fake_sleeper: FakeSleeperAPI) -> None:
         assert response.status_code == 200, response.text
         assert api.get("/api/v1/streamers", params={"position": "QB"}).status_code == 422
     body = response.json()
-    assert body["week"] == 11 and body["weeks"] == [11, 12, 13, 14]
-    assert body["scoring"] == "standard" and len(body["rows"]) == 32
+    assert body["week"] == 11
+    assert body["weeks"] == [11, 12, 13, 14]
+    assert body["scoring"] == "standard"
+    assert len(body["rows"]) == 32
     assert _by_team(body)[KC]["holder"] is None
 
 
@@ -192,14 +197,20 @@ def test_a_sleeper_league_says_who_has_each(fake_sleeper: FakeSleeperAPI) -> Non
     assert (rows[BUF]["holder"], rows[BUF]["holderName"]) == ("taken", "The Rivals")
 
 
-def test_sleeper_down_is_a_503(fake_sleeper: FakeSleeperAPI) -> None:
+def test_sleeper_down_leaves_the_line_numbers(fake_sleeper: FakeSleeperAPI) -> None:
     _with_defenses(fake_sleeper)
     for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
         fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
             return_value=httpx.Response(500)
         )
     with _app() as api:
-        assert api.get("/api/v1/streamers").status_code == 503
+        response = api.get("/api/v1/streamers")
+        assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["projectionsRead"] is False
+    cells = _by_team(body)[KC]["cells"]
+    assert cells[0]["points"] is not None
+    assert cells[1]["points"] is None
 
 
 def test_signed_out_is_a_401() -> None:

@@ -2786,6 +2786,7 @@ export interface StreamerRow {
 
 export interface StreamersAnswer {
   readonly linesAt: string | null;
+  readonly projectionsRead: boolean;
   readonly rows: readonly StreamerRow[];
   readonly scoring: "league" | "standard";
   readonly week: number | null;
