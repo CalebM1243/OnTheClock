@@ -52,7 +52,7 @@ export function Guard(props: {
   /** For tests: what Reload does. */
   readonly reload?: (() => void) | undefined;
 }): JSX.Element {
-  const from = (): ProblemFrom => props.from ?? (fromForPath(location.pathname) as ProblemFrom);
+  const from = (): ProblemFrom => props.from ?? fromForPath(location.pathname);
   const reload = props.reload ?? (() => location.reload());
   return (
     <Boundary

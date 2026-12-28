@@ -14,6 +14,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import { wishFind } from "./find-wish";
+import { wishGame } from "./game-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -47,7 +48,6 @@ import {
   espnLeagueWasKnown,
   chosenLeague,
   YAHOO_CHOICE_KEY,
-  loadEspnLeagues,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
@@ -56,6 +56,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { Loading } from "./Loading";
 import { FRONT_PEEK_KEY } from "../site/saved-league";
 import { KeyContext, LockContext } from "./NeedsKey";
@@ -78,7 +79,6 @@ import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { pageTitle } from "../site/name";
 import { PageTitle } from "../site/PageTitle";
-import type { ProblemFrom } from "../site/problem-from";
 import { Guard } from "../site/Guard";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -347,7 +347,7 @@ function OpenPage(
   const { view, onOpen, onReplace, ...shared } = props;
   const team = useLeaveTeam(onOpen);
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
-  const from = `league-${view}` as ProblemFrom;
+  const from = `league-${view}`;
   if (view === MORE_ID) {
     return (
       <Guard key={view} from={from} what={tabLabel(view)}>
@@ -490,7 +490,7 @@ function useNoEspnLeague(props: LeagueAppProps, token: string, platform: Platfor
       return undefined;
     }
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, { quick: true }).then((result) => {
       if (live) setNone(result.kind === "ok" && result.leagues.length === 0);
     });
     return () => {
@@ -508,6 +508,7 @@ function useStartLink(props: LeagueAppProps) {
     const link = parseDeepLink(props.startHash ?? "");
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
+    if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -539,6 +540,7 @@ function useAlertLinks(
       followLink(storage, link);
       show(link.tab);
       changed();
+      if (link.game !== undefined) wishGame(link.game);
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);
@@ -783,7 +785,7 @@ function whatPicksDo(
 function Foot(props: { readonly view: string; readonly yahooId: string | null }): JSX.Element {
   const { view, yahooId } = props;
   const lead = yahooId !== null && <YahooSource leagueId={yahooId} />;
-  return <SiteFooter from={`league-${view}` as ProblemFrom} lead={lead} />;
+  return <SiteFooter from={`league-${view}`} lead={lead} />;
 }
 
 function LeaguePage(

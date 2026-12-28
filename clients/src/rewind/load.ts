@@ -17,10 +17,31 @@ export type Failure =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
+/** Where a draft was held: a Sleeper draft is read by its id, an ESPN league's by the
+ * league and the season, from what the extension sent. */
+export type Site = "sleeper" | "espn";
+
+export type SiteDraft = RewindDraftOut & { readonly site: Site };
+
+/** What a rewind or a best team is asked for: `draftId` is the league's id on ESPN. */
+export interface DraftRef {
+  readonly site: Site;
+  readonly draftId: string;
+  readonly season: string;
+}
+
+export const SITE_NAMES: Readonly<Record<Site, string>> = { sleeper: "Sleeper", espn: "ESPN" };
+
 export type LoadedDrafts =
   { readonly kind: "ok"; readonly drafts: readonly RewindDraftOut[] } | Failure;
 export type LoadedSeasons = { readonly kind: "ok"; readonly seasons: readonly string[] } | Failure;
-export type LoadedRewind = { readonly kind: "ok"; readonly rewind: DraftRewindOut } | Failure;
+export type LoadedRewind =
+  | {
+      readonly kind: "ok";
+      /** `notes`: what an ESPN answer says about how it was read. */
+      readonly rewind: DraftRewindOut & { readonly notes?: readonly string[] };
+    }
+  | Failure;
 
 /** A rewind's first read of a season fetches its stats: give it time. */
 export const REWIND_TIMEOUT_MS = 90_000;
@@ -135,21 +156,52 @@ export function loadDrafts(
   );
 }
 
+/** The drafts of the person's ESPN leagues, from what the extension sent. Never throws. */
+export function loadEspnDrafts(
+  fetchFn: RewindFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LIST_TIMEOUT_MS,
+): Promise<LoadedDrafts> {
+  return request<LoadedDrafts>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/rewind/espn/drafts",
+    async (answer) => {
+      if (answer.status !== 200) return problem(answer);
+      const body = await answer.json();
+      return Array.isArray(body) && body.every(looksLikeDraft)
+        ? { kind: "ok", drafts: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+/** The API's path for one draft, `after` added to it; `null` for an id that is not one. */
+export function draftPath(draft: DraftRef, username: string, after = ""): string | null {
+  if (!DRAFT_ID.test(draft.draftId)) return null;
+  const id = encodeURIComponent(draft.draftId);
+  if (draft.site === "espn") {
+    return `/api/v1/rewind/espn/${id}/${encodeURIComponent(draft.season)}${after}`;
+  }
+  return `/api/v1/rewind/sleeper/${id}${after}?user=${encodeURIComponent(username.trim())}`;
+}
+
 /** One draft rewound for the person's team. Never throws. */
 export function loadRewind(
   fetchFn: RewindFetch,
   baseUrl: string,
   token: string,
-  draftId: string,
+  draft: DraftRef,
   username: string,
   timeoutMs = REWIND_TIMEOUT_MS,
 ): Promise<LoadedRewind> {
-  if (!DRAFT_ID.test(draftId)) {
-    return Promise.resolve({ kind: "problem", message: "That isn't a Sleeper draft id." });
+  const path = draftPath(draft, username);
+  if (path === null) {
+    return Promise.resolve({ kind: "problem", message: "That isn't a draft id." });
   }
-  const path =
-    `/api/v1/rewind/sleeper/${encodeURIComponent(draftId)}` +
-    `?user=${encodeURIComponent(username.trim())}`;
   return request<LoadedRewind>(
     fetchFn,
     baseUrl,

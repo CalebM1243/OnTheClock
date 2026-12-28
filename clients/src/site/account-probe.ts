@@ -26,8 +26,12 @@ export interface AccountProbe {
   readonly frontResults: boolean;
   /** Someone signed out may try a draft (the `try_draft` switch is open to all). */
   readonly tryDraft?: true;
+  /** Finished Sleeper drafts can be graded from their link (the `grade_draft` switch). */
+  readonly gradeDraft?: true;
   /** This account may use Yahoo leagues (the `yahoo_leagues` switch). */
   readonly yahoo?: true;
+  /** This account may send a week recap as a link (the `recap_link` switch). */
+  readonly recapLink?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -100,8 +104,14 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       ...(Array.isArray(record.features) && record.features.includes("try_draft")
         ? { tryDraft: true as const }
         : {}),
+      ...(Array.isArray(record.features) && record.features.includes("grade_draft")
+        ? { gradeDraft: true as const }
+        : {}),
       ...(Array.isArray(record.features) && record.features.includes("yahoo_leagues")
         ? { yahoo: true as const }
+        : {}),
+      ...(Array.isArray(record.features) && record.features.includes("recap_link")
+        ? { recapLink: true as const }
         : {}),
     };
   })().catch(() => null);
@@ -126,6 +136,9 @@ export function probeAccount(
       const store = browserStore();
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
       noteSignedIn(store, found.signedIn);
+      // Read by site search (Jump.tsx).
+      if (found.gradeDraft && typeof document !== "undefined")
+        document.documentElement.dataset.grades = "true";
       for (const tell of drawn) tell(found);
     }
     return found;

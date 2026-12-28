@@ -1,3 +1,4 @@
+import { PlayerOpener } from "../src/player/Tap";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -179,5 +180,23 @@ describe("the row under More", () => {
     for (const play of ["usual", "best", "settled", "guillotine"] as const) {
       expect(ids(play)).toContain("weeks");
     }
+  });
+});
+
+describe("players on a bye", () => {
+  it("open from their picture and their name, outside the week's summary", () => {
+    const { container } = render(
+      <PlayerOpener platform="sleeper">
+        <WeeksView ahead={answer([thin])} toWaivers={undefined} />
+      </PlayerOpener>,
+    );
+    const faces = [...container.querySelectorAll<HTMLElement>(".otl-wk-faces button")];
+    expect(faces.map((face) => face.getAttribute("aria-label"))).toEqual([
+      "Tom End, player details",
+      "Ann Two, player details",
+      "Sam Wide, player details",
+    ]);
+    expect(faces.every((face) => face.closest("summary") === null)).toBe(true);
+    expect(container.querySelectorAll(".otl-note .ot-tapname")).toHaveLength(3);
   });
 });

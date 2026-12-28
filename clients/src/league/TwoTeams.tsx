@@ -34,7 +34,6 @@ import {
   type Series,
   type SideValue,
 } from "./two-teams";
-import { TWO_TEAMS_CSS } from "./two-teams.styles";
 import type { LeagueTab, TabProps } from "./types";
 
 type Props = TabProps & { readonly leagueId: string };
@@ -315,5 +314,4 @@ function ComparePanel(props: TabProps): JSX.Element {
 export const compareTab: LeagueTab = {
   ...MORE.compare,
   panel: (props) => <ComparePanel {...props} />,
-  css: TWO_TEAMS_CSS,
 };
