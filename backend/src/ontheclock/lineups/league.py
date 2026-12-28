@@ -163,6 +163,8 @@ class LineupWeek:
     """Every team's score this week, for "Around the league"."""
     over: OverRoster | None = None
     """Sleeper: the team holds more players than the league allows."""
+    scoring: Mapping[str, float] = field(default_factory=dict)
+    """Sleeper leagues: what each stat pays (``scoring_settings``)."""
     teams: tuple[LineupTeam, ...] = ()
     """Every team of the league, for another game's lineups
     (:func:`ontheclock.lineups.side_by_side.of_team`); empty where only mine is read."""

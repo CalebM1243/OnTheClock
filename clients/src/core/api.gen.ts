@@ -1768,6 +1768,8 @@ export interface MarketView {
 export interface MatchupOut {
   readonly current: boolean;
   readonly mine: MatchupSideOut;
+  readonly moments?: readonly MomentOut[];
+  readonly momentsSince?: string;
   readonly seats: readonly MatchupSeatOut[];
   readonly theirs: MatchupSideOut;
   readonly week: number;
@@ -1809,6 +1811,14 @@ export interface MessageOut {
 
 export interface MessagesOut {
   readonly messages: readonly MessageOut[];
+}
+
+export interface MomentOut {
+  readonly at: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly side: "mine" | "theirs";
+  readonly words: string;
 }
 
 /**
