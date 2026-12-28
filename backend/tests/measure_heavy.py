@@ -12,16 +12,16 @@ from __future__ import annotations
 
 import sys
 import xml.etree.ElementTree as ET
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
 LISTED_FROM = 4
 
 
-def seconds_per_file(reports: Iterable[Path]) -> Counter[str]:
+def seconds_per_file(reports: Iterable[Path]) -> dict[str, float]:
     """Each test file's seconds (under tests/), summed over its tests in ``reports``."""
-    total: Counter[str] = Counter()
+    total: defaultdict[str, float] = defaultdict(float)
     for report in reports:
         for case in ET.parse(report).iter("testcase"):  # noqa: S314 (our own reports)
             name = case.get("file", "").removeprefix("tests/")
@@ -29,7 +29,7 @@ def seconds_per_file(reports: Iterable[Path]) -> Counter[str]:
     return total
 
 
-def listing(total: Counter[str]) -> str:
+def listing(total: dict[str, float]) -> str:
     """The lines of ``HEAVY_FILES``, slowest first."""
     return "\n".join(
         f'    "{name}": {round(seconds)},'
