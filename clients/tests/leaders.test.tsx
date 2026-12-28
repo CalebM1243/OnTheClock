@@ -125,6 +125,21 @@ describe("loadLeaders", () => {
     expect(paths).toHaveLength(2);
   });
 
+  it("says a season not begun as it is, not as a failed read", async () => {
+    const early = "Your season starts with week 1. This page opens then.";
+    const { fetch } = server({
+      "/api/v1/espn/": () => json({ detail: early }, 409),
+      "/api/v1/week-leaders": () => json(WEEK),
+    });
+    const got = await loadLeaders(
+      fetch,
+      SERVER,
+      "key",
+      asked({ source: { kind: "espn", id: "7" } }),
+    );
+    expect(got.kind === "ok" && got.note).toBe(early);
+  });
+
   it("says the scores are unread", async () => {
     const { fetch } = server({
       "/api/v1/week-leaders": () => json({ ...WEEK, unread: true }),
@@ -159,8 +174,8 @@ describe("the words", () => {
     expect(holder(man({ status: "yours" }))).toBe("Yours");
     expect(holder(man({ status: "free" }))).toBe("Free");
     expect(holder(man({ status: "taken", owner: "The Rivals" }))).toBe("The Rivals");
-    expect(under(man({}))).toBe("QB · BUF vs MIA");
-    expect(under(man({ opponent: null, team: null }))).toBe("QB");
+    expect(under(man({}))).toBe("BUF vs MIA");
+    expect(under(man({ opponent: null, team: null }))).toBe("");
   });
 
   it("compares your best with the week's", () => {

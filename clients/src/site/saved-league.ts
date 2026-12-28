@@ -15,12 +15,17 @@ export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  // Players opened lately, shown in site search (site/lately.ts).
+  "ontheclock.search.lately.v1",
+  // And the list of names it searches (site/jump-players.ts).
+  "ontheclock.search.names.v1",
   // A draft hosted here (#2236): the names typed for its teams.
   "ontheclock.host.v1",
   "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
   "ontheclock.moneyplan.v1",
+  "ontheclock.cheatsheet.mylist.v1",
   "ontheclock.keepers.format.v1",
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",

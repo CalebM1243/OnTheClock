@@ -2,9 +2,10 @@
  * with your own headline where this device has one (more-facts.ts) and else the question
  * it answers. A list in the page, not a pop-up. */
 import type { JSX } from "preact";
-import { useEffect } from "preact/hooks";
+import { useContext, useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
+import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
@@ -23,8 +24,16 @@ const shownOn = (
   items: readonly MoreItem[],
 ): readonly MoreItem[] =>
   platform === "yahoo"
-    ? items.filter((item) => item.page !== "weeks" && item.page !== "rules")
+    ? items.filter((item) => !["weeks", "rules", "hurt"].includes(item.page))
     : items;
+
+/** The rows of a page that has only some of them; a heading left with none goes. */
+function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | null) {
+  if (only === null) return groups;
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter(({ page }) => only.has(page)) }))
+    .filter((group) => group.items.length > 0);
+}
 
 export function MoreList(
   props: Parameters<typeof usePlay>[0] &
@@ -33,7 +42,8 @@ export function MoreList(
   const lines = useLinesNow(props);
   const play = usePlay(props);
   const dynasty = dynastyLeague(props);
-  const rows = moreRows(play, dynasty, knownNoMoves(props));
+  const only = useContext(OnlyPages);
+  const rows = onlyPages(moreRows(play, dynasty, knownNoMoves(props)), only);
   const fromCard = rows.some((group) =>
     group.items.some(({ page }) => page === "standings" || page === "luck" || page === "regret"),
   );

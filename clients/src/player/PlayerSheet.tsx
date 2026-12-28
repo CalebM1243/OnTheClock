@@ -25,6 +25,7 @@ import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
 import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
 import { GameLog } from "./GameLog";
+import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
@@ -32,6 +33,8 @@ import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
 import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
 import { playerHash } from "./address";
+import { rememberOpened } from "../site/lately";
+import { browserStore } from "../site/browser-store";
 import type { Around } from "./list";
 import { arrowStep, stepAt, Steps } from "./Steps";
 
@@ -586,8 +589,28 @@ function Star(props: {
   return <Button {...props} place={place} />;
 }
 
+const TIMED = new Set(["QB", "RB", "WR", "TE"]);
+
+/** Under an injury that names a part of the body: what others with it missed. */
+function HowLong({ view }: { readonly view: PlayerView }): JSX.Element | null {
+  const position = view.ahead?.player.position;
+  if (!view.injuryPart || position === undefined || position === null) return null;
+  if (!TIMED.has(position)) return null;
+  return (
+    <p class="otv-note">
+      <a class="ots-asked" href={howLong(view.injuryPart, position)}>
+        How long this usually takes
+      </a>
+    </p>
+  );
+}
+
 /** How he is used, under his games: its script comes only when there is something to show. */
-function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | null {
+function Used(props: {
+  readonly usage: PlayerView["usage"];
+  /** The season is on, so there is a page on who is playing more. */
+  readonly inSeason: boolean;
+}): JSX.Element | null {
   const [Part, setPart] = useState<(typeof import("./Usage"))["Usage"] | null>(null);
   const asked = (props.usage?.length ?? 0) > 0;
   useEffect(() => {
@@ -598,7 +621,53 @@ function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | nul
       () => undefined,
     );
   }, [asked]);
-  return Part === null ? null : <Part usage={props.usage} />;
+  if (Part === null) return null;
+  return (
+    <>
+      <Part usage={props.usage} />
+      {props.inSeason && (
+        <p class="otv-note">
+          <a class="ots-asked" href={PLAYING_TIME}>
+            Who is playing more or less
+          </a>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** His earlier seasons, folded: the script and the numbers come when it is opened. */
+function Earlier(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./EarlierSeasons"))["Past"] | null>(null);
+  const { fetch, serverUrl, storage, token, platform, player } = props.place;
+  const { view, leagueId } = props.loaded;
+  if (fetch === undefined || serverUrl === undefined) return null;
+  if (storage === undefined || token === undefined || platform === "yahoo") return null;
+  const open = (event: Event): void => {
+    if (Part !== null || !(event.currentTarget as HTMLDetailsElement).open) return;
+    import("./EarlierSeasons").then(
+      (module) => setPart(() => module.Past),
+      () => undefined,
+    );
+  };
+  return (
+    <details class="otv-past-box" onToggle={open}>
+      <summary>Earlier seasons</summary>
+      {Part !== null && (
+        <Part
+          key={player.playerId}
+          at={{ fetch, serverUrl, storage, token, platform, leagueId }}
+          playerId={player.playerId}
+          now={view.season}
+          team={known(player, view).team ?? null}
+          position={view.ahead?.player.position ?? player.position}
+        />
+      )}
+    </details>
+  );
 }
 
 /** How often he has had a good week, under his game log: its script comes only when he has
@@ -692,6 +761,7 @@ function Body(props: {
           ))}
         </p>
       )}
+      <HowLong view={view} />
       <Help place={props.place} loaded={props.loaded} />
       {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
@@ -701,7 +771,8 @@ function Body(props: {
         view={view}
         position={view.ahead?.player.position ?? props.place.player.position}
       />
-      <Used usage={view.usage} />
+      <Used usage={view.usage} inSeason={view.ahead !== null} />
+      <Earlier place={props.place} loaded={props.loaded} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
@@ -898,6 +969,18 @@ function named(player: TapPlayer, loaded: LoadedPlayer | null): TapPlayer {
     : player;
 }
 
+/** Kept for site search's "Opened lately". A page that brings its own numbers is a prep
+ * page, whose ids are Sleeper's. */
+function useOpenedLately(place: SheetProps): SheetProps {
+  const { player, platform } = place;
+  useEffect(() => {
+    const { playerId, name, position, team, facts } = player;
+    const whose = facts === undefined ? platform : "sleeper";
+    rememberOpened(browserStore(), { playerId, name, position, team, platform: whose });
+  }, [player.playerId, player.name, platform]);
+  return place;
+}
+
 /** Where to ask about him: his own league, when the list he stands in spans several. */
 function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   const { at } = player;
@@ -938,7 +1021,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const { player, stepped, setStepped, box, close } = useShownPlayer(props);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const place = placeFor(props, named(player, loaded));
-  const { platform, storage } = place;
+  const { platform, storage } = useOpenedLately(place);
   useEffect(() => {
     if (props.leaving === true) close(props.onLeft);
   }, [props.leaving]);

@@ -1,0 +1,8 @@
+{
+  "name": "Practice report",
+  "href": "/app/injuries/",
+  "answers": "Who practiced on which day this week, and who is listed for the game.",
+  "read": "No practice on Wednesday and Full on Friday means he worked his way back during the week.",
+  "source": "nflverse's injury reports (CC BY 4.0), kept day by day.",
+  "limits": "The file is published overnight, so a day's practice shows the next morning."
+}

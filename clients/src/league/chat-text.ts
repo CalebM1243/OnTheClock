@@ -47,7 +47,11 @@ export function standingsText(
   head: ChatHead,
   teams: readonly LuckTeamOut[],
   label: Label,
-  week: { readonly after: number; readonly held?: number | null },
+  week: {
+    readonly after: number;
+    readonly held?: number | null;
+    readonly champion?: number | null;
+  },
 ): string {
   const title = week.held
     ? `standings, week ${week.held} if scores hold`
@@ -61,7 +65,9 @@ export function standingsText(
     });
     return `${at + 1}. ${chatName(label(team.team))} ${record}, ${points} pts`;
   });
-  return message(head, title, lines);
+  const won = week.champion;
+  const first = won === null || won === undefined ? [] : [`Champion: ${chatName(label(won))}`];
+  return message(head, title, [...first, ...lines]);
 }
 
 function moved(team: PowerTeamOut): string {

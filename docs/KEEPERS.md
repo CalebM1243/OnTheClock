@@ -4,7 +4,8 @@ Which of a team's keeper candidates to keep, before a keeper league's draft. Pag
 `/app/keepers/` (linked from the draft panel before a keeper league's draft starts).
 API: `POST /api/v1/keepers`, `GET /api/v1/keepers/players?q=`,
 `GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=`,
-`GET /api/v1/keepers/sleeper/{league_id}/everyone`. Code:
+`GET /api/v1/keepers/sleeper/{league_id}/everyone`,
+`GET /api/v1/keepers/espn/{league_id}/everyone`. Code:
 `backend/src/ontheclock/recommend/keepers.py` (the calculator),
 `recommend/keeper_odds.py` + `recommend/keepers_cli.py` (fitting and checking its
 numbers), `recommend/keeper_league.py` (reading a Sleeper league),
@@ -184,7 +185,16 @@ its best set. It is a guess: people keep their favorites.
 * **Back in the draft:** the 20 players on no team's list who go earliest on the ADP list of
   the league's format.
 * Each team's result is kept in memory for an hour, one worker a league at a time, and it
-  stops between teams when the page is left. Dynasty and ESPN leagues are not covered.
+  stops between teams when the page is left. Dynasty leagues are not covered.
+
+**ESPN** (#2279): `GET /api/v1/keepers/espn/{league_id}/everyone?roundsEarlier=&maxKeepers=`
+(`recommend/keepers_espn.py`) runs the same calculation on the rosters of the extension's
+last read, with costs from the last finished draft, whose year the page shows. The most
+keepers is ESPN's number where the extension sent it, else the page's. A player picked up
+after that draft has no cost and is not guessed; one with no match in the player list is left
+out and counted. Before the league drafts, a team holding no more players than it may keep
+has named them. Without a past draft or the league's scoring the page says so. Nothing is kept
+on the server but the hour's answers.
 
 ## Limits and choices
 
@@ -198,4 +208,4 @@ its best set. It is a guess: people keep their favorites.
 
 Tests: `backend/tests/unit/test_recommend_keepers.py` (made-up league),
 `test_keeper_odds.py` (fitting, the check and the command), `test_keeper_league.py`,
-`backend/tests/unit/test_api_keepers.py`, `clients/tests/keepers.test.tsx`.
+`backend/tests/unit/test_api_keepers.py`, `test_keepers_espn.py`, `clients/tests/keepers.test.tsx`.

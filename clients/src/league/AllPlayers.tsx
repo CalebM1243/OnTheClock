@@ -150,7 +150,7 @@ function UseRow(props: {
   );
 }
 
-function Row({ row }: { readonly row: PlayerRowOut }): JSX.Element {
+function Row({ row, over }: { readonly row: PlayerRowOut; readonly over: boolean }): JSX.Element {
   return (
     <tr role="row">
       <Who row={row} />
@@ -163,12 +163,16 @@ function Row({ row }: { readonly row: PlayerRowOut }): JSX.Element {
       <td role="cell" class="num otl-all-wide">
         {row.games}
       </td>
-      <td role="cell" class="num otl-all-wide">
-        {points(row.expected)}
-      </td>
-      <td role="cell" class="num otl-all-wide">
-        {row.bye ?? "–"}
-      </td>
+      {!over && (
+        <>
+          <td role="cell" class="num otl-all-wide">
+            {points(row.expected)}
+          </td>
+          <td role="cell" class="num otl-all-wide">
+            {row.bye ?? "–"}
+          </td>
+        </>
+      )}
     </tr>
   );
 }
@@ -244,6 +248,8 @@ function UseTable(props: {
 
 function Table(props: {
   readonly rows: readonly PlayerRowOut[];
+  /** A finished season has no week ahead: no "This week", no bye. */
+  readonly over: boolean;
   readonly sort: ListSort;
   readonly onSort: (sort: ListSort) => void;
 }): JSX.Element {
@@ -259,15 +265,19 @@ function Table(props: {
           <th role="columnheader" scope="col" class="otl-all-wide">
             Games
           </th>
-          <Heading sort={sort} by="ahead" label="This week" onSort={onSort} wide />
-          <th role="columnheader" scope="col" class="otl-all-wide">
-            Bye
-          </th>
+          {!props.over && (
+            <>
+              <Heading sort={sort} by="ahead" label="This week" onSort={onSort} wide />
+              <th role="columnheader" scope="col" class="otl-all-wide">
+                Bye
+              </th>
+            </>
+          )}
         </tr>
       </thead>
       <tbody role="rowgroup">
         {props.rows.map((row) => (
-          <Row key={row.playerId} row={row} />
+          <Row key={row.playerId} row={row} over={props.over} />
         ))}
       </tbody>
     </table>
@@ -295,6 +305,8 @@ function lead(answer: PlayerListOut, show: Choices["show"]): string {
 
 function Filters(props: {
   readonly choices: Choices;
+  /** A finished season is looked at whole. */
+  readonly over: boolean;
   readonly onChange: (next: Choices) => void;
 }): JSX.Element {
   const { choices, onChange } = props;
@@ -313,11 +325,11 @@ function Filters(props: {
         ))}
       </div>
       <div class="otl-all-tabs" role="group" aria-label="Period">
-        {PERIODS.map(({ over, label }) => (
+        {PERIODS.filter(({ over }) => !props.over || over === "season").map(({ over, label }) => (
           <button
             key={over}
             type="button"
-            aria-pressed={over === choices.over}
+            aria-pressed={props.over || over === choices.over}
             onClick={() => onChange({ ...choices, over })}
           >
             {label}
@@ -360,13 +372,14 @@ function Rows(props: {
   readonly rows: readonly PlayerRowOut[];
   readonly choices: Choices;
   readonly onSort: (sort: ListSort) => void;
+  readonly over: boolean;
 }): JSX.Element {
   const { rows, choices, onSort } = props;
   if (rows.length === 0) return <p>Nobody matches.</p>;
   return choices.show === "use" ? (
     <UseTable rows={rows} choices={choices} onSort={onSort} />
   ) : (
-    <Table rows={rows} sort={choices.sort} onSort={onSort} />
+    <Table rows={rows} over={props.over} sort={choices.sort} onSort={onSort} />
   );
 }
 
@@ -388,7 +401,12 @@ function Results(props: {
       {last !== undefined && (
         <>
           <p class="otl-note">{lead(last, choices.show)}</p>
-          <Rows rows={rows} choices={choices} onSort={props.onSort} />
+          <Rows
+            rows={rows}
+            choices={choices}
+            onSort={props.onSort}
+            over={last.over !== undefined}
+          />
         </>
       )}
       {trouble?.kind === "failed" && (
@@ -439,7 +457,11 @@ function List(props: Asking): JSX.Element {
       <h2 id="otl-all-title" class="ot-sr" data-page-heading>
         All players
       </h2>
-      <Filters choices={choices} onChange={change} />
+      <Filters
+        choices={choices}
+        onChange={change}
+        over={state.pages.answers[0]?.over !== undefined}
+      />
       <Results state={state} choices={choices} onSort={(sort) => change({ ...choices, sort })} />
     </section>
   );

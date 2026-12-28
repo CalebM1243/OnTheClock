@@ -21,7 +21,7 @@ export function Table(props: {
       {props.rows.length === 0 ? (
         <p class="otl-note">Nobody here.</p>
       ) : (
-        <ul class="ot-td-list">
+        <ul class="ot-td-list ot-keeps">
           {props.rows.map((row) => (
             <Line key={row.playerId} row={row} {...props} />
           ))}

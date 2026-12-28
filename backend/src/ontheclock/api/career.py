@@ -1,5 +1,6 @@
-"""``GET /api/v1/sleeper/career`` (issue #2224): the caller's own record over every league
-and season on Sleeper. The name is the one their account follows a league with; only the
+"""``GET /api/v1/sleeper/career`` (issue #2224) and ``/espn/career`` (#2537): the caller's
+own record over every league and season on Sleeper, and in the ESPN leagues whose games are
+saved for their account. The Sleeper name is the one their account follows a league with; only the
 operator's key, which is no account, may name one. It is not a page to look anyone up."""
 
 from __future__ import annotations
@@ -9,23 +10,33 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from pydantic import Field
 
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.errors import AdapterError, NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.powerrank import get_store_of
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.sleeper import Client
+from ontheclock.api.waivers import _caller_key, get_espn_store_of
+from ontheclock.career.espn import my_seasons
 from ontheclock.career.read import MOST_LEAGUES, read_more
 from ontheclock.career.store import OWNER, CareerStore
 from ontheclock.career.summary import totals
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.saved_league import USERNAME, SavedLeagues
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
+    tags=["career"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+espn_router = APIRouter(
+    prefix="/api/v1/espn",
     tags=["career"],
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
@@ -83,6 +94,8 @@ class Career(DomainModel):
     """``None``: the account follows no Sleeper league, so there is no name to read."""
     read: int = 0
     total: int = 0
+    older: int = 0
+    """Leagues past the newest ``total``, which are never read or counted."""
     stopped: bool = False
     """Sleeper stopped answering part way; ask again later."""
     totals: CareerTotals | None = None
@@ -142,6 +155,7 @@ async def career(
         name=held["username"],
         read=len(records),
         total=min(len(leagues), MOST_LEAGUES),
+        older=max(0, sum(map(len, held.get("lists", {}).values())) - MOST_LEAGUES),
         stopped=stopped,
         totals=CareerTotals.model_validate(totals(records)),
         leagues=[
@@ -149,3 +163,71 @@ async def career(
             for r in records
         ],
     )
+
+
+class EspnSeason(DomainModel):
+    season: str
+    wins: int
+    losses: int
+    ties: int
+    points_per_game: float
+    games: int
+    champion: bool | None = None
+    """``None``: who won that season isn't known."""
+
+
+class EspnCareerLeague(DomainModel):
+    league_id: str
+    name: str | None
+    left_out: bool
+    """Games against managers who have since left the league aren't counted."""
+    seasons: list[EspnSeason]
+
+
+class EspnCareer(DomainModel):
+    leagues: list[EspnCareerLeague] = Field(default_factory=list)
+
+
+def _espn_league_name(app: FastAPI, caller: str, league_id: str) -> str | None:
+    kept = get_espn_store_of(app).get(caller, league_id)
+    if kept is not None and kept.shape is not None and kept.shape.name:
+        return kept.shape.name
+    history = get_store_of(app).get(caller, league_id)
+    return None if history is None else history.name
+
+
+@espn_router.get(
+    "/career",
+    response_model=EspnCareer,
+    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
+)
+def espn_career(request: Request) -> EspnCareer:
+    """Your seasons in the ESPN leagues whose games are saved for your account. Nothing
+    is asked of ESPN, and nobody else's saved copy is read."""
+    caller = _caller_key(request)
+    leagues = []
+    for league_id, kept in request.app.state.espn_rivalries.leagues(caller):
+        value = kept.value
+        if value.my_team is None:
+            continue
+        seasons = [
+            EspnSeason(
+                season=str(s.season),
+                wins=s.wins,
+                losses=s.losses,
+                ties=s.ties,
+                points_per_game=s.points_per_game,
+                games=s.games,
+            )
+            for s in my_seasons(value.games, value.my_team)
+        ]
+        if seasons:
+            leagues.append(
+                EspnCareerLeague(
+                    league_id=league_id,
+                    name=_espn_league_name(request.app, caller, league_id),
+                    left_out=value.left_out > 0,
+                    seasons=seasons,
+                )
+            )
+    return EspnCareer(leagues=leagues)

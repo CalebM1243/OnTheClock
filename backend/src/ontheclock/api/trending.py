@@ -16,7 +16,7 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.nfl_games import current_week
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import sleeper_key
-from ontheclock.api.waivers import current_league, game_lines_of, get_waivers_of
+from ontheclock.api.waivers import current_league, game_lines_of, get_waivers_of, league_place
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel
 from ontheclock.waivers.matchup import Game
@@ -210,7 +210,7 @@ async def _espn(request: Request, league_id: str, wanted: set[str]) -> TrendingL
     return TrendingLeague(platform="espn", league_id=league_id, known=True, free=free, ids=ids)
 
 
-@router.get("/leagues", response_model=TrendingLeagues)
+@router.get("/leagues", response_model=TrendingLeagues, dependencies=[Depends(league_place)])
 async def trending_leagues(
     request: Request,
     sleeper: Annotated[list[LeagueId] | None, Query(max_length=MAX_LEAGUES)] = None,
@@ -220,6 +220,6 @@ async def trending_leagues(
     if lists is None:
         raise HTTPException(503, "Couldn't read today's adds and drops. Try again.")
     wanted = list(dict.fromkeys(pid for pid, _ in (*lists.added, *lists.dropped)))
-    asked: list[Any] = [_sleeper(request, one, wanted) for one in (sleeper or [])]
-    asked += [_espn(request, one, set(wanted)) for one in (espn or [])]
+    asked: list[Any] = [_sleeper(request, one, wanted) for one in dict.fromkeys(sleeper or [])]
+    asked += [_espn(request, one, set(wanted)) for one in dict.fromkeys(espn or [])]
     return TrendingLeagues(leagues=list(await asyncio.gather(*asked)))

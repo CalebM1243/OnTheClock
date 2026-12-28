@@ -8,6 +8,7 @@ import { useEffect } from "preact/hooks";
 import { accountWords } from "../dashboard/front/account-words";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { GatePicture } from "./GatePicture";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
@@ -76,7 +77,7 @@ const WORDS = {
     "Sign in to see corrections",
     "What changed after your games were over.",
   ],
-  career: ["Your career", "Sign in to see your career", "Every league and season, on one page."],
+  career: ["Your career", "Sign in to see your career", "Your leagues, season by season."],
   standings: ["Standings", "Sign in to see the standings", "The NFL's eight divisions."],
   rewind: [
     "Past draft",
@@ -88,6 +89,11 @@ const WORDS = {
   "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  injuries: [
+    "Practice report",
+    "Sign in to see the practice report",
+    "Who practiced on which day.",
+  ],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
     "How long out",
@@ -120,17 +126,18 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, touchdown, club change and picks pages, so none for them. */
-export const headerOf = (
-  page: GatedPage,
-): Exclude<GatedPage, "start" | "outlook" | "touchdowns" | "moves" | "picks"> | null =>
-  page === "start" ||
-  page === "outlook" ||
-  page === "touchdowns" ||
-  page === "moves" ||
-  page === "picks"
-    ? null
-    : page;
+ * and the weather, injury, touchdown, club change and picks pages, so none for them. */
+type Unlisted = "start" | "outlook" | "injuries" | "touchdowns" | "moves" | "picks";
+const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
+  "start",
+  "outlook",
+  "injuries",
+  "touchdowns",
+  "moves",
+  "picks",
+]);
+export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted> | null =>
+  UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted>);
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -211,6 +218,7 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          <GatePicture page={props.page} ended={ended} />
         </section>
       )}
       {props.children}
