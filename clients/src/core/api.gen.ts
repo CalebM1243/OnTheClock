@@ -3623,6 +3623,7 @@ export const Role_VALUES = ["starter", "bench"] as const;
 export type Role = (typeof Role_VALUES)[number];
 
 export interface RoleFact {
+  readonly by: "snaps" | "touches";
   readonly carriesBefore: number | null;
   readonly carriesNow: number | null;
   readonly kind: "role";

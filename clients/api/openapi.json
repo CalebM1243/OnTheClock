@@ -20847,6 +20847,14 @@
    "RoleFact": {
     "additionalProperties": false,
     "properties": {
+     "by": {
+      "enum": [
+       "snaps",
+       "touches"
+      ],
+      "title": "By",
+      "type": "string"
+     },
      "carriesBefore": {
       "anyOf": [
        {
@@ -20930,6 +20938,7 @@
     },
     "required": [
      "way",
+     "by",
      "snapsBefore",
      "snapsNow",
      "targetsBefore",
