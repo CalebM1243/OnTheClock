@@ -4,9 +4,11 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { keepScreenOn } from "../dashboard/wakelock";
+import { PlayerPic } from "../ui/PlayerPic";
 import { Board } from "./Board";
-import { type Draft, ownerOf, pickLabel, teamName } from "./model";
+import { type Draft, onClock, ownerOf, pickLabel, teamName } from "./model";
 import { Up } from "./RunView";
+import { Teams } from "./Teams";
 
 export const CARD_MS = 5_000;
 
@@ -33,9 +35,10 @@ function useNewPick(draft: Draft | null): number | null {
 function Card({ draft, pickNo }: { readonly draft: Draft; readonly pickNo: number }) {
   const entry = draft.picks[pickNo];
   if (entry === undefined) return null;
-  const { name, position, team } = entry.player;
+  const { id, name, position, team } = entry.player;
   return (
     <div class="oth-card">
+      <PlayerPic player={{ playerId: id, name, position, team }} source="sleeper" size="l" />
       <p class="oth-card-name">{name}</p>
       <p>{[position, team].filter(Boolean).join(" · ")}</p>
       <p>{`${teamName(draft.setup, ownerOf(draft, pickNo))} · pick ${pickLabel(draft.setup, pickNo)}`}</p>
@@ -69,7 +72,8 @@ export function TvView(props: {
           Fill the screen
         </button>
       </div>
-      {draft !== null && <Board draft={draft} />}
+      {draft !== null &&
+        (onClock(draft) === null ? <Teams draft={draft} /> : <Board draft={draft} />)}
       <div class="oth-tv-new" role="status">
         {draft === null || fresh === null ? null : (
           <Card key={fresh} draft={draft} pickNo={fresh} />
