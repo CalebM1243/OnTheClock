@@ -19,6 +19,7 @@ import {
     weeksAhead,
     rivalries,
     history,
+    injuryLuck,
     leagueRules,
     practicePlayers,
     practiceState,
@@ -84,6 +85,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
+            if (path.endsWith("/injury-luck")) return json(route, injuryLuck(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
             if (path.endsWith("/rules")) return json(route, leagueRules(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));

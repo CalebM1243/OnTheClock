@@ -2,6 +2,7 @@
  * so the four tabs open without them (issue #1072). Import this only with `import()`. */
 import { draftTab } from "./draft-tab";
 import { historyTab } from "./LeagueHistory";
+import { injuryTab } from "./InjuryTab";
 import { luckTab } from "./LuckTab";
 import type { MoreId } from "./more-meta";
 import { nflTab } from "./NflGames";
@@ -30,6 +31,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   odds: oddsTab,
   power: powerTab,
   luck: luckTab,
+  injuries: injuryTab,
   rivalries: rivalriesTab,
   history: historyTab,
   story: storyTab,

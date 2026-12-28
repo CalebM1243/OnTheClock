@@ -853,6 +853,37 @@ export function playoffOddsOver(extremes = false) {
 
 /** Head-to-head records of every pair of teams, with the names managers gave the teams
  * (very long ones in the extremes league, and an emoji one). */
+export function injuryLuck(extremes = false) {
+    const names = extremes ? [...LONG_NAMES.slice(0, TEAMS - 1), "🏈🏈🏈 Gridiron 🏈🏈🏈"] : NAMES;
+    const hurt = (id, name, weeks, points) => ({
+        playerId: id,
+        name: extremes ? "W".repeat(40) : name,
+        position: "RB",
+        team: "KC",
+        weeks,
+        points,
+    });
+    const teams = names.slice(0, TEAMS).map((name, i) => ({
+        team: i + 1,
+        name,
+        points: (TEAMS - i - 1) * 14.6,
+        place: i + 1,
+        players: i === TEAMS - 1 ? [] : [hurt("4034", "Christian McCaffrey", [3, 5, 6], 40.2)],
+        tooFew: i === 1 ? [hurt("96", "Aaron Rodgers", [2], 0)] : [],
+        byWeek: {},
+    }));
+    return {
+        season: 2026,
+        teams,
+        weeks: Array.from({ length: 14 }, (_, i) => i + 1),
+        missingWeeks: [],
+        worst: { team: 1, week: 3, points: 41.5 },
+        matched: 190,
+        unmatched: 3,
+        mine: 2,
+    };
+}
+
 export function rivalries(extremes = false) {
     const teams = Array.from({ length: TEAMS }, (_, i) => i + 1);
     const names = extremes ? [...LONG_NAMES.slice(0, TEAMS - 1), "🏈🏈🏈 Gridiron 🏈🏈🏈"] : NAMES;

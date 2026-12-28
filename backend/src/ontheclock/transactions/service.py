@@ -25,6 +25,7 @@ from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
@@ -301,6 +302,9 @@ class TransactionService:
         return replace(
             card,
             trades_closed=trades_closed(league, upto),
+            injuries=InjuryBase(
+                data, tuple(w for w in data.weeks if w <= schedule.regular_weeks), names
+            ),
             whatif_extras=beside_players(counted, extras.money),
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),

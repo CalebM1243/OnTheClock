@@ -952,11 +952,41 @@ export interface HistoryReport {
   readonly seasons: readonly string[];
 }
 
+export interface HurtPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string | null;
+  readonly team: string | null;
+  readonly weeks: readonly number[];
+}
+
 export interface ImportedLeagueOut {
   readonly addedAt: string;
   readonly league: string;
   readonly platform: string;
   readonly seasons: readonly string[];
+}
+
+export interface InjuryLuckOut {
+  readonly matched: number;
+  readonly mine: number | null;
+  readonly missingWeeks: readonly number[];
+  readonly season: number | null;
+  readonly teams: readonly InjuryTeamOut[];
+  readonly unmatched: number;
+  readonly weeks: readonly number[];
+  readonly worst: WorstWeekOut | null;
+}
+
+export interface InjuryTeamOut {
+  readonly byWeek: Readonly<Partial<Record<string, number>>>;
+  readonly name: string | null;
+  readonly place: number;
+  readonly players: readonly HurtPlayerOut[];
+  readonly points: number;
+  readonly team: number;
+  readonly tooFew: readonly HurtPlayerOut[];
 }
 
 /**
@@ -3266,6 +3296,12 @@ export interface WhatIfTradeOut {
   readonly money?: boolean;
   readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
+  readonly week: number;
+}
+
+export interface WorstWeekOut {
+  readonly points: number;
+  readonly team: number;
   readonly week: number;
 }
 

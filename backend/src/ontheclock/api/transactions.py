@@ -40,6 +40,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.keep_seconds import SEASON_OVER_SECONDS, WEEK_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
@@ -65,6 +66,7 @@ from ontheclock.transactions.espn import (
     last_week_in,
     league_last_week,
     league_name,
+    regular_last_week,
     sent_team,
     team_names,
     tendency_events,
@@ -75,7 +77,7 @@ from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
-from ontheclock.transactions.whatif import WhatIf, whatif_of
+from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, WhatIf, whatif_of
 
 router = APIRouter(
     prefix="/api/v1",
@@ -801,6 +803,9 @@ async def _grade(
         story=story,
         season=snapshot.season,
     )
+    regular = regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS
+    counted = tuple(w for w in data.weeks if w <= regular)
+    card = dataclasses.replace(card, injuries=InjuryBase(data, counted, names))
     if told is not None:  # "how last week ended" adds up both weeks of a long matchup
         card = dataclasses.replace(card, long_matchups=told.long_matchups)
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)

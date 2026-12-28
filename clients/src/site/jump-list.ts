@@ -45,6 +45,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("standings", "trophy", "table record wins losses points for against place"),
   more("power", "list-ordered", "rank strongest teams"),
   more("luck", "clover", "schedule lucky robbed"),
+  more("injuries", "triangle-alert", "injury hurt unlucky lost points"),
   more("rivalries", "swords", "head to head record against"),
   more("history", "clock", "champions all time record past seasons"),
   more("story", "book-open", "last week results awards group chat"),

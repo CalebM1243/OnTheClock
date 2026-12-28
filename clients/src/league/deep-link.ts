@@ -28,6 +28,7 @@ const MORE_LINKED = [
   "power",
   "rules",
   "luck",
+  "injuries",
   "rivalries",
   "history",
   "story",

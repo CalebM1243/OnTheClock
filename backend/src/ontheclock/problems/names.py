@@ -21,6 +21,7 @@ LEAGUE_TABS = (
     "odds",
     "power",
     "luck",
+    "injury-luck",
     "rivalries",
     "league-history",
     "moves",
