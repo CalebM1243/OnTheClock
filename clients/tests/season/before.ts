@@ -125,7 +125,10 @@ const TOO_OLD = new Set(["This week", "Waivers", "Trades", "League"]);
 
 function filed(stage: Stage, page: string, text: string): boolean | undefined {
   if (stage !== "drafted") return undefined;
-  if (TOO_OLD.has(page)) return /too old to use/.test(text);
+  // With a Sleeper league too, League and Trades open on Your leagues, without the ESPN one.
+  const dropped =
+    (page === "League" || page === "Trades") && /Your leagues[\s\S]*Add a league/.test(text);
+  if (TOO_OLD.has(page)) return dropped || /too old to use/.test(text);
   return page === "Your leagues" ? !text.includes(NAME) : undefined;
 }
 
