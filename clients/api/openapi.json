@@ -22170,6 +22170,53 @@
     "title": "SeasonDraftTeam",
     "type": "object"
    },
+   "SeasonLeaders": {
+    "additionalProperties": false,
+    "properties": {
+     "closed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closed"
+     },
+     "first": {
+      "title": "First",
+      "type": "integer"
+     },
+     "last": {
+      "title": "Last",
+      "type": "integer"
+     },
+     "rows": {
+      "items": {
+       "$ref": "#/components/schemas/SeasonRow"
+      },
+      "title": "Rows",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "withoutBonuses": {
+      "default": false,
+      "title": "Withoutbonuses",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "first",
+     "last",
+     "season"
+    ],
+    "title": "SeasonLeaders",
+    "type": "object"
+   },
    "SeasonRate": {
     "additionalProperties": false,
     "description": "A head-to-head share for the advice and for the real manager it replaced, with\nthe 95% interval of the difference (advice minus manager, as a share).",
@@ -22271,6 +22318,86 @@
      "playoffs"
     ],
     "title": "SeasonResult",
+    "type": "object"
+   },
+   "SeasonRow": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "line": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Line"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "perGame": {
+      "title": "Pergame",
+      "type": "number"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "rank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rank"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "year": {
+      "title": "Year",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "rank",
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "year",
+     "games",
+     "points",
+     "perGame",
+     "line"
+    ],
+    "title": "SeasonRow",
     "type": "object"
    },
    "SeasonSettings": {
@@ -33923,6 +34050,130 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/season-leaders": {
+   "get": {
+    "operationId": "espn_season_leaders_api_v1_espn_leagues__league_id__season_leaders_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "view",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "best",
+        "player"
+       ],
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 1999,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "RB",
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "per",
+      "required": false,
+      "schema": {
+       "default": "total",
+       "enum": [
+        "total",
+        "game"
+       ],
+       "title": "Per",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "player",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{2}-[0-9]{7}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Player"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonLeaders"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Season Leaders",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/share": {
    "delete": {
     "description": "Delete what this account holds of the league. Works while saving is off.",
@@ -37532,6 +37783,161 @@
     ]
    }
   },
+  "/api/v1/season-leaders": {
+   "get": {
+    "operationId": "season_leaders_api_v1_season_leaders_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "half",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "passTd",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "enum": [
+        4,
+        6
+       ],
+       "title": "Passtd",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tePremium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2.0,
+       "minimum": 0.0,
+       "title": "Tepremium",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "view",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "best",
+        "player"
+       ],
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 1999,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "RB",
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "per",
+      "required": false,
+      "schema": {
+       "default": "total",
+       "enum": [
+        "total",
+        "game"
+       ],
+       "title": "Per",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "player",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{2}-[0-9]{7}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Player"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonLeaders"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Season Leaders",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/season-values": {
    "get": {
     "description": "Who gave more and less than his average pick, in the season just played.",
@@ -40731,6 +41137,130 @@
     "summary": "Sleeper Scouting",
     "tags": [
      "scouting"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/season-leaders": {
+   "get": {
+    "operationId": "sleeper_season_leaders_api_v1_sleeper_leagues__league_id__season_leaders_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "view",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "best",
+        "player"
+       ],
+       "title": "View",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 1999,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "RB",
+       "enum": [
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "K"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "per",
+      "required": false,
+      "schema": {
+       "default": "total",
+       "enum": [
+        "total",
+        "game"
+       ],
+       "title": "Per",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "player",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{2}-[0-9]{7}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Player"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonLeaders"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Season Leaders",
+    "tags": [
+     "waivers"
     ]
    }
   },

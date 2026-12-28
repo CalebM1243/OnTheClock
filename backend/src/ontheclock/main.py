@@ -178,6 +178,7 @@ from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api import player_seasons as player_seasons_api
+from ontheclock.api import season_leaders as season_leaders_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -384,7 +385,11 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
-        async with _corrections_kept(app, app.state.settings), near_goal.counting_nightly(app):
+        async with (
+            _corrections_kept(app, app.state.settings),
+            near_goal.counting_nightly(app),
+            offenses.counting_nightly(app),
+        ):
             yield
     finally:
         for task in tasks:
@@ -410,8 +415,7 @@ async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[N
     app.state.corrections = keeper
     task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
-        async with near_goal.counting_nightly(app), offenses.counting_nightly(app):
-            yield
+        yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -733,6 +737,7 @@ def create_app(
         nfl_team_api.router,
         allowed_api.router,
         player_seasons_api.router,
+        season_leaders_api.router,
         player_list.router,
         player_names.router,
         hurt.router,

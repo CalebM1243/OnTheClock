@@ -2,7 +2,7 @@
   "name": "Rankings",
   "href": "/app/rankings/",
   "answers": "This week's players, or the rest of the season's, in one order. No league needed.",
-  "read": "Players are listed by expected points, best first. With a league chosen, yours are marked and free ones are said.",
+  "read": "Players are listed by expected points, best first. With a league chosen, yours are marked and free ones are said, and you can show only those.",
   "source": "Sleeper's projections with our injury changes, in your league's scoring.",
   "limits": "It doesn't know your lineup, and your league may end earlier."
 }
