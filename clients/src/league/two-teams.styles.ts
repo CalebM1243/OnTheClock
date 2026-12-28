@@ -16,6 +16,17 @@ export const TWO_TEAMS_CSS = `
 .ot2-table td[data-better] .ot2-value { color: var(--ot-text); font-weight: 700; }
 .ot2-table td[data-better] .ot2-bar i { background: var(--ot-accent-mark); }
 .ots-card .ot2-series { max-width: 760px; margin: var(--ot-space-4) auto 0; }
+/* Larger text on a phone leaves no room for three columns: each figure's name goes on a line
+ * of its own, over the two sides. The width is counted in the text's size, which grows. */
+.ot2-rows { container-type: inline-size; }
+@container (max-width: 16rem) {
+  .ots-card .ot2-table, .ot2-table tbody { display: block; }
+  .ot2-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--ot-space-3); border-top: 1px solid var(--ot-line); }
+  .ots-card .ot2-table th, .ots-card .ot2-table td { border: 0; }
+  .ots-card .ot2-label { grid-column: 1 / -1; grid-row: 1; width: auto; padding-bottom: 0; }
+  .ot2-table td[data-side="a"] { grid-column: 1; grid-row: 2; }
+  .ot2-table td[data-side="b"] { grid-column: 2; grid-row: 2; }
+}
 .ot2-actions { max-width: 760px; margin: var(--ot-space-4) auto 0; }
 .ot2-actions .ot-btn { max-width: 100%; white-space: normal; }
 `;
