@@ -1598,3 +1598,79 @@ export function espnLeague() {
         .slice("player?name=".length);
     return { ...league, compared, answer };
 }
+
+/** All players (issue #2008): fifty to a page, two pages. The second name is long, and some
+ * rows have no numbers or no club. */
+export function playerList(page = 1) {
+    const holders = ["yours", "free", "taken"];
+    const players = Array.from({ length: 50 }, (_, i) => {
+        const at = (page - 1) * 50 + i;
+        const status = holders[at % 3];
+        return {
+            playerId: `list${at}`,
+            name: at === 1 ? "Marquez Valdes-Scantling" : `Player Number ${at}`,
+            position: ["QB", "RB", "WR", "TE", "K", "DEF"][at % 6],
+            team: at === 4 ? null : "KC",
+            status,
+            owner: status === "taken" ? "The Longest Team Name In The League" : null,
+            addable: status === "free" ? "claim" : null,
+            injury: at === 2 ? "Questionable" : null,
+            points: at === 5 ? null : 188.4 - at,
+            perGame: at === 5 ? null : 15.7,
+            games: 4,
+            expected: at === 5 ? null : 14.2,
+            bye: at === 4 ? null : 9,
+        };
+    });
+    return {
+        firstWeek: 13,
+        week: 16,
+        weeks: 16,
+        scored: true,
+        hidden: 2,
+        total: 100,
+        page,
+        more: page < 2,
+        players,
+    };
+}
+
+/** Dynasty values with 30 days behind them: who rose, who fell, and one who is new. */
+export function dynastyMovers() {
+    return {
+        format: "1qb",
+        season: "2027",
+        horizon: 3,
+        teams: 12,
+        fittedOn: "ppr startups 2021-2024",
+        players: Array.from({ length: 24 }, (_, i) => ({
+            playerId: `p${i}`,
+            name: i === 1 ? "Marquez Valdes-Scantling" : `Player Number ${i}`,
+            position: ["QB", "RB", "WR", "TE"][i % 4],
+            team: "KC",
+            place: i + 1,
+            value: 300 - i * 10,
+            ...(i === 3
+                ? { change: { places: null, value: null, new: true } }
+                : { change: { places: (i % 2 ? -1 : 1) * (i + 3), value: i % 2 ? -8 : 8 } }),
+        })),
+        changeDays: 30,
+        countingSince: "2026-12-28",
+        picks: [{ round: 1, slot: null, value: 100 }],
+        margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+        evenLead: 0.1,
+    };
+}
+
+/** One dynasty player's value over the days kept. */
+export function valueLine() {
+    return {
+        playerId: "p0",
+        format: "1qb",
+        points: [
+            { day: "2026-12-28", value: 250, place: 4 },
+            { day: "2027-01-12", value: 270, place: 2 },
+            { day: "2027-01-27", value: 294, place: 1 },
+        ],
+    };
+}

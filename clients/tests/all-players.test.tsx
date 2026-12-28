@@ -125,6 +125,9 @@ describe("All players", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show more (1 left)" }));
     await screen.findByText("Player 2");
     expect(screen.getByText("Player 1")).toBeTruthy();
+    // The button is gone with the last page: a keyboard is left on the first new row.
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Player 2"));
+    expect(document.activeElement?.tagName).toBe("TR");
     fireEvent.click(screen.getByRole("button", { name: "RB" }));
     await waitFor(() => expect(query(asked)).toContain("page=1"));
     await waitFor(() => expect(screen.queryByText("Player 2")).toBeNull());

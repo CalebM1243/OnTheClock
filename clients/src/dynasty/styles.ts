@@ -90,7 +90,7 @@ export const DYNASTY_CSS = `
 /* On a phone the list says "↑ 4" beside the place, so the names keep their room. */
 @media (max-width: 520px) { .otdy-rank .otdy-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 .otdy-spark { display: block; width: 100%; max-width: 320px; height: 48px; }
-@media (max-width: 420px) { .otdy-movedrow { grid-template-columns: minmax(0, 1fr) auto auto; } .otdy-movedrow .op-cell { grid-column: 1 / -1; } }
+@media (max-width: 420px) { .otdy-movedrow { display: flex; flex-wrap: wrap; } .otdy-movedrow .op-cell { flex: 1 0 100%; } .otdy-movedrow .otdy-move { margin-right: auto; } }
 /* Wide enough for a long bar: it fills the row from beside the name to the number. */
 @media (min-width: 700px) {
   .otdy-valcell { width: 55%; }
