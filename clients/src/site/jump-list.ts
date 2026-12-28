@@ -89,6 +89,14 @@ const TRADE_CHECK: Place = {
   words: "trade calculator analyzer offer deal",
 };
 
+const TRADE_CHART: Place = {
+  label: "Trade chart",
+  where: "Page",
+  icon: "arrow-left-right",
+  href: "/app/trade-chart/",
+  words: "trade values value rankings who to trade",
+};
+
 const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
   label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
   where: SECTION[p.page] ?? "Page",
@@ -133,6 +141,7 @@ export const PLACES: readonly Place[] = [
   ...LEAGUE_PLACES,
   ...PAGE_PLACES,
   TRADE_CHECK,
+  TRADE_CHART,
   ...OTHER_PLACES,
 ];
 

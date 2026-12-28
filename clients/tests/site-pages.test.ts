@@ -108,7 +108,8 @@ describe("every page's header", () => {
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/; the 19th is the trade check, /app/trade-check/, reached from site search).
-    expect(seen).toHaveLength(19);
+    // /app/new/; the 19th is the trade check, /app/trade-check/, reached from site search;
+    // the 20th is the trade chart, /app/trade-chart/, reached from site search).
+    expect(seen).toHaveLength(20);
   });
 });

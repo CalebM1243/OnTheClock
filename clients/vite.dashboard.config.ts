@@ -79,6 +79,7 @@ export default defineConfig({
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         "trade-check": resolve(root, "trade-check/index.html"),
+        "trade-chart": resolve(root, "trade-chart/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
         privacy: resolve(root, "privacy/index.html"),

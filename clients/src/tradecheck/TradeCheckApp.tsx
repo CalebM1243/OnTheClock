@@ -15,6 +15,7 @@ import { loadSetup, type LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { Answer } from "./Answer";
+import { takeTrade } from "./carry";
 import { checkTrade, MAX_SIDE, requestBody } from "./load";
 import { Picker, type Finder } from "./Picker";
 
@@ -39,8 +40,9 @@ const ids = (players: Players): string[] => players.map((p) => p.playerId);
 /** The two sides, your other players, and the newest question's answer: a change to any
  * of them hides it. */
 function useCheck(props: TradeCheckProps, finder: Finder, setup: LeagueSetup) {
-  const [give, setGive] = useState<Players>([]);
-  const [get, setGet] = useState<Players>([]);
+  const [carried] = useState(() => takeTrade(props.storage));
+  const [give, setGive] = useState<Players>(carried.give);
+  const [get, setGet] = useState<Players>(carried.get);
   const [team, setTeam] = useState<Players>([]);
   const body = requestBody(setup, ids(give), ids(get), ids(team));
   const question = JSON.stringify(body);
