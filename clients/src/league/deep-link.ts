@@ -59,6 +59,8 @@ export interface DeepLink {
   readonly username: string | null;
   /** A player's name to look up on that tab (`#player/{name}`). */
   readonly find?: string;
+  /** The colored draft board, opened (`#draft/board`). */
+  readonly board?: true;
   /** One NFL game to open (`#nfl-games/{week}/{home}`). */
   readonly game?: { readonly week: number; readonly home: string };
 }
@@ -78,6 +80,11 @@ function nameIn(part: string | undefined): string | null {
 
 /** What a league number looks like where the address carries nothing else. */
 const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
+
+/** "#draft" opens the tab; "#draft/board" its colored board too. */
+function tabAlone(link: DeepLink, part: string | undefined): DeepLink {
+  return link.tab === "draft" && part === "board" ? { ...link, board: true } : link;
+}
 
 /** `#nfl-games/{week}/{home}`; null when the address names no game. */
 function gameLink(hash: string): DeepLink | null {
@@ -105,7 +112,7 @@ function pageLink(hash: string): DeepLink | null {
     if (username === undefined || !validUsername(username)) return { ...none, platform };
     return { tab, platform, leagueId, username };
   }
-  if (platform !== "espn" && platform !== "yahoo") return none;
+  if (platform !== "espn" && platform !== "yahoo") return tabAlone(none, platform);
   const numbered = leagueId !== undefined && NUMBERED[platform].test(leagueId);
   return { ...none, platform, leagueId: numbered ? leagueId : null };
 }

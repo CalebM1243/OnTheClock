@@ -3,9 +3,12 @@ state with them already on their teams."""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 
-from ontheclock.domain.models import DraftContext, Keeper
+from pydantic import Field
+
+from ontheclock.domain.models import DomainModel, DraftContext, Keeper
 from ontheclock.engine.state import DraftEngine
 from ontheclock.prediction.live import LiveState
 from ontheclock.prediction.state import BatchState
@@ -25,6 +28,74 @@ def kept_picks(context: DraftContext) -> list[tuple[int, Keeper]]:
                 used[pick_no] = keeper
                 break
     return sorted(used.items())
+
+
+MAX_TYPED_PER_TEAM = 6
+
+
+class TypedKeeper(DomainModel):
+    """A kept player the person typed in, over what the league itself lists."""
+
+    player: str = Field(min_length=1, max_length=40)
+    """The Sleeper player id."""
+    team: str | None = Field(default=None, max_length=40)
+    """Whose he is; ``None``: the league lists him, and this practice leaves him in."""
+    round: int | None = Field(default=None, ge=1, le=60)
+    """The round of the pick he costs; ``None``: he costs none."""
+
+
+class KeeperEntryError(ValueError):
+    """A typed kept player that can't be; the message names him."""
+
+
+def with_typed(
+    context: DraftContext,
+    typed: Sequence[TypedKeeper],
+    name_of: Callable[[str], str | None],
+) -> DraftContext:
+    """``context`` with the typed kept players over the league's own: each replaces what
+    the league lists for that player. Raises :class:`KeeperEntryError` for the first that
+    can't be, so nothing starts."""
+    teams = {m.platform_id: m.display_name or m.name for m in context.managers}
+    counts: dict[str, int] = {}
+    seen: set[str] = set()
+    for entry in typed:
+        name = name_of(entry.player)
+        if name is None:
+            raise KeeperEntryError("We don't know one of the kept players you typed.")
+        if entry.player in seen:
+            raise KeeperEntryError(f"{name} is in your kept players twice.")
+        seen.add(entry.player)
+        if entry.team is None:
+            continue
+        if entry.team not in teams:
+            raise KeeperEntryError(f"{name}'s team isn't in this league.")
+        if entry.round is not None and entry.round > context.settings.rounds:
+            raise KeeperEntryError(f"{name}: this draft has no round {entry.round}.")
+        counts[entry.team] = counts.get(entry.team, 0) + 1
+        if counts[entry.team] > MAX_TYPED_PER_TEAM:
+            raise KeeperEntryError(f"At most {MAX_TYPED_PER_TEAM} kept players a team.")
+    mine = tuple(
+        Keeper(manager_id=e.team, player_platform_id=e.player, round=e.round)
+        for e in typed
+        if e.team is not None
+    )
+    listed = tuple(k for k in context.keepers if k.player_platform_id not in seen)
+    out = context.model_copy(update={"keepers": mine + listed})
+    # The typed ones go first, so one that finds no pick is one of them or one of the
+    # league's they push out.
+    placed = {keeper.player_platform_id for _, keeper in kept_picks(out)}
+    for keeper in out.keepers:
+        if keeper.round is None or not out.has_pick_order or keeper.player_platform_id in placed:
+            continue
+        if not mine:
+            break
+        name = name_of(keeper.player_platform_id) or "A kept player"
+        raise KeeperEntryError(
+            f"No pick is left in round {keeper.round} for {name} "
+            f"({teams.get(keeper.manager_id, 'that team')})."
+        )
+    return out
 
 
 def with_kept(live: LiveState, engine: DraftEngine) -> LiveState:
