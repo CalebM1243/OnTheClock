@@ -18,6 +18,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
 .ots-card.otl-claims .otl-note { margin: 0; }
+.otl-claims-all { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: var(--ot-control); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; }
 .otl-weekpage > .otl-missed { margin: 0; }
 .otl-missed a { display: inline-block; padding: 12px 0; margin: -12px 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */

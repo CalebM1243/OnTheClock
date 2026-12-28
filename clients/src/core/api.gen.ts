@@ -250,12 +250,32 @@ export interface AveragePicks {
   readonly since: string | null;
 }
 
+export interface AwardLeaderOut {
+  readonly count: number;
+  readonly kind: string;
+  readonly teams: readonly number[];
+}
+
+export interface AwardsOut {
+  readonly finishedWeeks: readonly number[];
+  readonly leaders: readonly AwardLeaderOut[];
+  readonly mine: number | null;
+  readonly missingWeeks: readonly number[];
+  readonly season: number;
+  readonly teams: readonly ShelfOut[];
+}
+
 export interface BackPlayer {
   readonly name: string;
   readonly pick: number;
   readonly playerId: string;
   readonly position: string | null;
   readonly team: string | null;
+}
+
+export interface BadgeOut {
+  readonly kind: string;
+  readonly weeks: readonly number[];
 }
 
 export interface BidPlayer {
@@ -387,6 +407,33 @@ export interface BracketTeamOut {
   readonly winThis: number | null;
 }
 
+export interface BuiltOut {
+  readonly missingWeeks: readonly number[];
+  readonly myTeam: number | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly teams: readonly TeamBuiltOut[];
+  readonly weeks: readonly number[];
+}
+
+export interface BuiltPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface BuiltViewOut {
+  readonly best: Readonly<Partial<Record<string, readonly BuiltPlayerOut[]>>>;
+  readonly byWeek: readonly BuiltWeekOut[];
+  readonly points: Readonly<Partial<Record<string, number>>>;
+}
+
+export interface BuiltWeekOut {
+  readonly points: Readonly<Partial<Record<string, number>>>;
+  readonly week: number;
+}
+
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
   readonly leftOut?: readonly string[];
@@ -462,6 +509,30 @@ export interface ClaimResultsOut {
   readonly claims: readonly ClaimResultOut[];
   readonly ranAt: string;
   readonly until: string;
+}
+
+export interface ClaimRunOut {
+  readonly money: readonly TeamMoneyOut[];
+  readonly players: readonly ClaimedOut[];
+  readonly ranAt: string;
+}
+
+export interface ClaimedOut {
+  readonly bid: number | null;
+  readonly dropped: ClaimPlayerOut | null;
+  readonly others: readonly OtherBidOut[];
+  readonly player: ClaimPlayerOut;
+  readonly winner: number | null;
+  readonly wouldHaveWon: number | null;
+}
+
+export interface ClaimsNightOut {
+  readonly bids: boolean;
+  readonly currentWeek: number;
+  readonly myTeam: number | null;
+  readonly runs: readonly ClaimRunOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly week: number;
 }
 
 export interface ClockOut {
@@ -1832,6 +1903,16 @@ export interface ManagerTurn {
   readonly picksBefore: number | null;
 }
 
+export interface MarkOut {
+  readonly other: number | null;
+  readonly otherPoints: number | null;
+  readonly points: number | null;
+  readonly season: number;
+  readonly team: number;
+  readonly value: number;
+  readonly week: number | null;
+}
+
 export interface MarketPick {
   readonly adp: number;
   readonly expectedPrice: number | null;
@@ -2110,6 +2191,13 @@ export interface OptionFinding {
   readonly links: readonly string[];
   readonly pointsChange: number;
   readonly summary: string;
+}
+
+export interface OtherBidOut {
+  readonly bid: number | null;
+  readonly note: string | null;
+  readonly reason: string;
+  readonly team: number;
 }
 
 export interface OutlookGame {
@@ -2632,6 +2720,7 @@ export interface RecapOut {
   readonly games: readonly GameTextOut[];
   readonly headline: string;
   readonly lead: string | null;
+  readonly record: string | null;
   readonly watch: string | null;
 }
 
@@ -2646,6 +2735,26 @@ export interface RecentPickOut {
   readonly price: number | null;
   readonly round: number;
   readonly team: string;
+}
+
+export interface RecordBookOut {
+  readonly firstSeason: number;
+  readonly lastSeason: number;
+  readonly myTeam: number | null;
+  readonly otherRules: readonly number[];
+  readonly records: readonly RecordEntriesOut[];
+  readonly seasonNames: Readonly<
+    Partial<Record<string, Readonly<Partial<Record<string, string>>>>>
+  >;
+  readonly teamBests: readonly MarkOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+}
+
+export interface RecordEntriesOut {
+  readonly brokenThisSeason: boolean;
+  readonly key: string;
+  readonly top: readonly MarkOut[];
+  readonly yours: MarkOut | null;
 }
 
 export interface RecordOut {
@@ -3197,6 +3306,13 @@ export interface SheetSettings {
   readonly teams: number;
 }
 
+export interface ShelfOut {
+  readonly badges: readonly BadgeOut[];
+  readonly name: string;
+  readonly team: number;
+  readonly total: number;
+}
+
 export interface ShownHabit {
   readonly drafts: number;
   readonly key: string;
@@ -3549,6 +3665,12 @@ export interface SwapAnswer {
   readonly weeks: number;
 }
 
+export interface TeamBuiltOut {
+  readonly all: BuiltViewOut;
+  readonly skill: BuiltViewOut;
+  readonly team: number;
+}
+
 export interface TeamGuess {
   readonly keepers: readonly KeptPlayer[];
   readonly mine: boolean;
@@ -3560,6 +3682,11 @@ export interface TeamMoney {
   readonly left: number | null;
   readonly name: string;
   readonly place: number | null;
+  readonly team: number;
+}
+
+export interface TeamMoneyOut {
+  readonly left: number;
   readonly team: number;
 }
 

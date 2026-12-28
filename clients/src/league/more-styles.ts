@@ -25,6 +25,10 @@ import { TRADES_CSS } from "./trades.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
+import { AWARDS_CSS } from "./awards.styles";
+import { BUILT_CSS } from "./built.styles";
+import { CLAIMS_CSS } from "./claims.styles";
+import { RECORDS_CSS } from "./records.styles";
 import type { MoreId } from "./more-meta";
 
 /** Each page's own, by the page (more-meta.ts), in the order they are joined. */
@@ -42,6 +46,10 @@ export const MORE_STYLES = {
   injuries: INJURY_CSS,
   rivalries: RIVALRIES_CSS,
   history: HISTORY_CSS,
+  records: RECORDS_CSS,
+  claims: CLAIMS_CSS,
+  built: BUILT_CSS,
+  awards: AWARDS_CSS,
   story: STORY_CSS,
   moves: TRADES_CSS,
   whatif: WHATIF_CSS,

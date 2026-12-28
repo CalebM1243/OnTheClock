@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from ontheclock.luck.compute import LuckTable
 from ontheclock.luck.injuries import InjuryBase
 from ontheclock.story.facts import StoryBook
+from ontheclock.transactions.built import BuiltCard
 from ontheclock.transactions.extras import Extras, move_key
 from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
@@ -99,6 +100,8 @@ class Card:
     """The NFL season graded."""
     injuries: InjuryBase | None = None
     """What injury luck counts from (:mod:`ontheclock.luck.injuries`)."""
+    built: BuiltCard | None = None
+    """Each team's starting points by how the player came (:mod:`.built`)."""
 
 
 def card_of(
@@ -115,6 +118,7 @@ def card_of(
     story: StoryBook | None = None,
     extras: Extras | None = None,
     season: int | None = None,
+    built: BuiltCard | None = None,
 ) -> Card:
     extras = extras or Extras()
     moves = tuple(
@@ -142,6 +146,7 @@ def card_of(
         story=story,
         ungraded_trades=extras.ungraded,
         season=season,
+        built=built,
     )
 
 

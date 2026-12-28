@@ -17,14 +17,15 @@ export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
-/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. */
-const shownOn = (
-  platform: TabProps["platform"],
-  items: readonly MoreItem[],
-): readonly MoreItem[] =>
-  platform === "yahoo"
-    ? items.filter((item) => item.page !== "weeks" && item.page !== "rules")
-    : items;
+/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. Only Sleeper
+ * sends other teams' claims. */
+const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
+  items.filter(
+    (item) =>
+      (platform !== "yahoo" ||
+        (item.page !== "weeks" && item.page !== "rules" && item.page !== "built")) &&
+      (platform === "sleeper" || item.page !== "claims"),
+  );
 
 export function MoreList(
   props: Parameters<typeof usePlay>[0] &

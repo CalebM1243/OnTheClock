@@ -1146,6 +1146,177 @@ export function history(extremes = false) {
     };
 }
 
+/** The record book: three of each record, one fallen this season, and each team's best. */
+export function records(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const game = (team, value, season, week) => ({
+        team,
+        season,
+        week,
+        value,
+        other: (team % TEAMS) + 1,
+        points: value > 20 ? value : 140.2,
+        otherPoints: value > 90 ? 101.36 : value > 20 ? value + 58.4 : 140.2 - value,
+    });
+    const entry = (key, values, brokenThisSeason = false) => ({
+        key,
+        top: values.map((value, i) => game(i + 1, value, 2024 + (i % 3), 3 + i * 4)),
+        yours: game(4, values[2] + 1, 2025, 9),
+        brokenThisSeason,
+    });
+    const season = (key, values) => ({
+        key,
+        top: values.map((value, i) => ({
+            team: i + 2,
+            season: 2025 - i,
+            week: null,
+            value,
+            other: null,
+            points: null,
+            otherPoints: null,
+        })),
+        yours: {
+            team: 4,
+            season: 2024,
+            week: null,
+            value: 1502.4,
+            other: null,
+            points: null,
+            otherPoints: null,
+        },
+        brokenThisSeason: false,
+    });
+    return {
+        records: [
+            entry("most_week", [211.86, 204.1, 198.54]),
+            entry("fewest_week", [41.2, 48.66, 50.02]),
+            entry("biggest_win", [112.4, 101.2, 96.18], true),
+            entry("closest_win", [0.02, 0.14, 0.2]),
+            season("most_season", [1988.72, 1910.5, 1876.04]),
+            season("best_start", [9, 7, 6]),
+        ],
+        teamBests: Array.from({ length: TEAMS }, (_, i) =>
+            game(i + 1, 205 - i * 4.3, 2024 + (i % 3), 2 + i),
+        ),
+        firstSeason: 2024,
+        lastSeason: 2026,
+        otherRules: [2024],
+        myTeam: 4,
+        teamNames: names,
+        seasonNames: { 2024: { 1: extremes ? "Q".repeat(80) : "Old Mud Hens" } },
+    };
+}
+
+/** The league's waiver results: one run with bids, a lost claim of yours and the money. */
+export function claimsNight(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const player = (k) => {
+        const [name, position] = PLAYERS[k % PLAYERS.length];
+        return { playerId: `c${k}`, name: extremes ? "N".repeat(60) : name, position, team: "KC" };
+    };
+    const lost = (team, bid, reason = "outbid", note = null) => ({ team, bid, reason, note });
+    const claimed = (k, winner, bid, others, wouldHaveWon = null) => ({
+        player: player(k),
+        winner,
+        bid,
+        dropped: winner === null ? null : player(k + 9),
+        others,
+        wouldHaveWon,
+    });
+    return {
+        week: 7,
+        currentWeek: 8,
+        bids: true,
+        myTeam: 4,
+        teamNames: names,
+        runs: [
+            {
+                ranAt: "2026-10-21T08:00:00Z",
+                players: [
+                    claimed(1, 2, 41, [lost(4, 27), lost(7, 12)], 42),
+                    claimed(2, 4, 9, [lost(5, 9, "order")]),
+                    claimed(3, null, null, [
+                        lost(8, 3, "other", "Unfortunately, your roster is full."),
+                    ]),
+                ],
+                money: Array.from({ length: TEAMS }, (_, i) => ({
+                    team: i + 1,
+                    left: 100 - i * 6,
+                })),
+            },
+        ],
+    };
+}
+
+/** How teams were built: every team's points by source, your weeks and players. */
+export function built(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const view = (i, skill) => {
+        const points = { drafted: 700 - i * 20, added: 250 + i * 15, traded: 40 + i * 9 };
+        if (skill) points.added -= 60;
+        const player = (k, total) => {
+            const [name, position] = PLAYERS[k % PLAYERS.length];
+            const shown = extremes ? "N".repeat(60) : name;
+            return { playerId: `b${k}`, name: shown, position, team: "KC", points: total };
+        };
+        return {
+            points,
+            best: {
+                drafted: [player(1, 210.4), player(2, 160), player(3, 98.2)],
+                added: [player(4, 88.1), player(5, 61)],
+                traded: [player(6, 40.5)],
+            },
+            byWeek: Array.from({ length: 7 }, (_, w) => ({
+                week: w + 1,
+                points: { drafted: 110 - w * 8, added: 15 + w * 6, traded: w > 3 ? 12 : 0 },
+            })),
+        };
+    };
+    return {
+        teams: Array.from({ length: TEAMS }, (_, i) => ({
+            team: i + 1,
+            all: view(i, false),
+            skill: view(i, true),
+        })),
+        weeks: [1, 2, 3, 4, 5, 6, 7],
+        missingWeeks: [],
+        myTeam: 4,
+        teamNames: names,
+    };
+}
+
+/** The awards shelf: every team with a few, one with many weeks of one. */
+export function awardShelves(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const kinds = [
+        "high_score",
+        "top_starter",
+        "luckiest_win",
+        "low_score",
+        "left_on_bench",
+        "toughest_loss",
+    ];
+    const teams = Array.from({ length: TEAMS }, (_, i) => {
+        const badges = kinds
+            .slice(0, 1 + (i % kinds.length))
+            .map((kind, k) => ({ kind, weeks: [k + 1, k + 5, k + 9] }));
+        return {
+            team: i + 1,
+            name: names[i + 1],
+            total: badges.length * 3,
+            badges,
+        };
+    });
+    return {
+        season: 2026,
+        finishedWeeks: Array.from({ length: 11 }, (_, i) => i + 1),
+        missingWeeks: [],
+        teams,
+        leaders: [{ kind: "toughest_loss", teams: [6], count: 3 }],
+        mine: 4,
+    };
+}
+
 /** Every team's players for the trade analyzer, and one trade's analysis. */
 export function tradeLeague() {
     const p = (team, k) => {

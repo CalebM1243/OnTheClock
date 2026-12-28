@@ -216,6 +216,7 @@ function StoryView({
                 Playoff week: records, luck and head-to-head stay as the regular season left them.
               </p>
             )}
+            {story.recap.record && <p class="otl-note">{story.recap.record}</p>}
             <div class="otw-copy">
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}

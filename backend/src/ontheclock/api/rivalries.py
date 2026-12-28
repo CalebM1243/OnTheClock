@@ -213,9 +213,9 @@ async def sleeper_rivalries(
     request: Request,
     user: MyUser = None,
 ) -> RivalriesOut:
-    value = await _sleeper_read(service, league_id)
+    value = await sleeper_read(service, league_id)
     out = RivalriesOut.of(value)
-    mine = await _sleeper_mine(request, league_id, user)
+    mine = await sleeper_mine(request, league_id, user)
     return out.model_copy(update={"my_team": mine if mine in out.teams else None})
 
 
@@ -230,8 +230,8 @@ async def sleeper_history(
     request: Request,
     user: MyUser = None,
 ) -> HistoryOut:
-    value = await _sleeper_read(service, league_id)
-    return HistoryOut.of(value, await _sleeper_mine(request, league_id, user))
+    value = await sleeper_read(service, league_id)
+    return HistoryOut.of(value, await sleeper_mine(request, league_id, user))
 
 
 @contextmanager
@@ -248,12 +248,12 @@ def _sleeper_errors() -> Iterator[None]:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
-async def _sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
+async def sleeper_read(service: RivalryService, league_id: str) -> LeagueRivalries:
     with _sleeper_errors():
         return await service.report(league_id)
 
 
-async def _sleeper_mine(request: Request, league_id: str, user: str | None) -> int | None:
+async def sleeper_mine(request: Request, league_id: str, user: str | None) -> int | None:
     with _sleeper_errors():
         return await sleeper_my_team(request.app.state.sleeper_client, league_id, user)
 
@@ -274,7 +274,7 @@ def get_rivalry_store(request: Request) -> RivalryStore:
     return get_rivalry_store_of(request.app)
 
 
-def _named(request: Request, league_id: str, value: LeagueRivalries) -> LeagueRivalries:
+def named(request: Request, league_id: str, value: LeagueRivalries) -> LeagueRivalries:
     """The rivalries with ESPN's team names from the person's other reads of this league
     (issue #812); as they were when there are none."""
     if value.team_names:
@@ -313,7 +313,7 @@ async def espn_rivalries_from_games(
     newer = store.get(_caller_key(request), league_id)
     if newer is not None and newer.value.latest_season > value.latest_season:
         # Last season's page changes nothing (#1267).
-        return RivalriesOut.of(_named(request, league_id, newer.value), newer.read_at)
+        return RivalriesOut.of(named(request, league_id, newer.value), newer.read_at)
     read_at = datetime.now(UTC)
     long = _history_kept_for_months(request, league_id, max(s.season for s in snapshot.seasons))
     store.put(
@@ -326,7 +326,7 @@ async def espn_rivalries_from_games(
     kind = Kind.RIVALRIES_OVER if long else Kind.RIVALRIES
     await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return RivalriesOut.of(_named(request, league_id, value), read_at)
+    return RivalriesOut.of(named(request, league_id, value), read_at)
 
 
 @router.get(
@@ -339,8 +339,8 @@ def espn_rivalries_kept(
     league_id: EspnLeagueId,
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> RivalriesOut:
-    kept = _espn_kept(request, league_id, store)
-    return RivalriesOut.of(_named(request, league_id, kept.value), kept.read_at)
+    kept = espn_kept(request, league_id, store)
+    return RivalriesOut.of(named(request, league_id, kept.value), kept.read_at)
 
 
 @router.get(
@@ -353,11 +353,11 @@ def espn_history_kept(
     league_id: EspnLeagueId,
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> HistoryOut:
-    value = _named(request, league_id, _espn_kept(request, league_id, store).value)
+    value = named(request, league_id, espn_kept(request, league_id, store).value)
     return HistoryOut.of(value, value.my_team)
 
 
-def _espn_kept(request: Request, league_id: str, store: RivalryStore) -> KeptRivalries:
+def espn_kept(request: Request, league_id: str, store: RivalryStore) -> KeptRivalries:
     kept = store.get(_caller_key(request), league_id)
     # A value that doesn't say its season (0) is as kept before.
     season = None if kept is None else kept.value.latest_season or ANY_SEASON

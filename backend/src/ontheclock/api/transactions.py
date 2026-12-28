@@ -50,6 +50,7 @@ from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, espn_moves
+from ontheclock.transactions.built import built_of
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -801,6 +802,16 @@ async def _grade(
             nfl_teams=teams,
         )
     )
+    built = await asyncio.to_thread(
+        built_of,
+        data,
+        moves,
+        espn_draft_picks(snapshot),
+        last_week=schedule.regular_weeks,
+        dynasty=False,
+        names=names,
+        about=about,
+    )
     card = card_of(
         report,
         names,
@@ -813,6 +824,7 @@ async def _grade(
         regret=regret,
         story=story,
         season=snapshot.season,
+        built=built,
     )
     regular = regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS
     counted = tuple(w for w in data.weeks if w <= regular)

@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
+import { AwardsLine } from "./AwardsLine";
 import { useRecapDraft } from "./DraftVsReality";
 import type { LeagueFetch, Platform } from "./load";
 import { Recap } from "./Recap";
@@ -34,6 +35,7 @@ export function RecapPanel(props: {
   return (
     <>
       <Recap input={recapInput(card, draft, finish, over)} you={card.mine ?? finish?.mine?.team} />
+      <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />
       {/* Only once the league has finished, and only where drafts can be read (#2149). */}
       {platform === "sleeper" && finish !== null && (
         <p class="otr-best">
