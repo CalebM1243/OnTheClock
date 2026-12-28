@@ -41,7 +41,9 @@ describe("SiteNav", () => {
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
   });
 
-  it.each(ALL_PAGES.filter((p) => p.page !== "dynasty").map((p) => p.page))(
+  const footerOnly = ["dynasty", "trending"];
+
+  it.each(ALL_PAGES.map((p) => p.page).filter((p) => !footerOnly.includes(p)))(
     "from %s marks its own section",
     (current) => {
       render(<SiteNav current={current} />);
@@ -55,8 +57,9 @@ describe("SiteNav", () => {
     },
   );
 
-  it("is in no section on Dynasty (a footer page)", () => {
+  it("is in no section on the footer's own pages", () => {
     expect(sectionOf("dynasty")).toBeNull();
+    expect(sectionOf("trending")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 

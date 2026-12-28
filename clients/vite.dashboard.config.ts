@@ -33,7 +33,8 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
 // the advice) and the scouting report (scouting/index.html, at /app/scouting/:
 // leaguemates' habits before a draft), the handcuffs page (handcuffs/index.html, at
-// /app/handcuffs/: every team's backup running back), the problem report form
+// /app/handcuffs/: every team's backup running back), Trending (trending/index.html, at
+// /app/trending/: whom everybody adds and drops), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
@@ -89,6 +90,7 @@ export default defineConfig({
         handcuffs: resolve(root, "handcuffs/index.html"),
         try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
+        trending: resolve(root, "trending/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.

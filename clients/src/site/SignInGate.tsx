@@ -67,6 +67,11 @@ const WORDS = {
     "Sign in to see which strategies work",
     "Well-known plans, tested against the advice.",
   ],
+  trending: [
+    "Trending",
+    "Sign in to see who is trending",
+    "Whom everybody is adding and dropping, and whether he is free in your leagues.",
+  ],
   account: [
     "Account",
     "Sign in to see your account",

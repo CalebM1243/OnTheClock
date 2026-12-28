@@ -16559,6 +16559,193 @@
     "title": "TransactionCard",
     "type": "object"
    },
+   "TrendingLeague": {
+    "additionalProperties": false,
+    "properties": {
+     "free": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Free",
+      "type": "array"
+     },
+     "ids": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Ids",
+      "type": "object"
+     },
+     "known": {
+      "title": "Known",
+      "type": "boolean"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId",
+     "known",
+     "free",
+     "ids"
+    ],
+    "title": "TrendingLeague",
+    "type": "object"
+   },
+   "TrendingLeagues": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingLeague"
+      },
+      "title": "Leagues",
+      "type": "array"
+     }
+    },
+    "required": [
+     "leagues"
+    ],
+    "title": "TrendingLeagues",
+    "type": "object"
+   },
+   "TrendingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "added": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingPlayer"
+      },
+      "title": "Added",
+      "type": "array"
+     },
+     "dropped": {
+      "items": {
+       "$ref": "#/components/schemas/TrendingPlayer"
+      },
+      "title": "Dropped",
+      "type": "array"
+     },
+     "hours": {
+      "title": "Hours",
+      "type": "integer"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "hours",
+     "week",
+     "added",
+     "dropped"
+    ],
+    "title": "TrendingOut",
+    "type": "object"
+   },
+   "TrendingPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "fact": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fact"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "count",
+     "opponent",
+     "fact"
+    ],
+    "title": "TrendingPlayer",
+    "type": "object"
+   },
    "UnusedDraft": {
     "additionalProperties": false,
     "description": "A past season whose draft was read but says nothing about habits.",
@@ -25734,6 +25921,102 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/trending": {
+   "get": {
+    "operationId": "trending_api_v1_trending_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TrendingOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Trending",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/trending/leagues": {
+   "get": {
+    "operationId": "trending_leagues_api_v1_trending_leagues_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "sleeper",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "pattern": "^\\d{1,20}$",
+          "type": "string"
+         },
+         "maxItems": 10,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sleeper"
+      }
+     },
+     {
+      "in": "query",
+      "name": "espn",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "pattern": "^\\d{1,20}$",
+          "type": "string"
+         },
+         "maxItems": 10,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Espn"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TrendingLeagues"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trending Leagues",
+    "tags": [
+     "waivers"
     ]
    }
   },

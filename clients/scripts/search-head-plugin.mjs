@@ -29,6 +29,8 @@ export const DESCRIPTIONS = {
         "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
     "/handcuffs/index.html":
         "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
+    "/trending/index.html":
+        "The fantasy football players everybody is adding and dropping today, and whether they are free in your leagues.",
     "/league/index.html":
         "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
     "/board/index.html":
