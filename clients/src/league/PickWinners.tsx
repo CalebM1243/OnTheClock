@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { LuckTeamOut, PlayoffOdds, TransactionCard } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { Icon } from "../site/Icon";
+import { TeamDisc } from "../site/TeamDisc";
 import { record } from "./whatif-standings";
 import { loadTransactions, type LeagueFetch, type Platform } from "./load";
 import { teamLabel, teamLabelFor } from "./names";
@@ -219,8 +220,11 @@ function Games(props: {
                     aria-pressed={picks[keyOf(game)] === team}
                     onClick={() => onPick(game, team)}
                   >
-                    {picks[keyOf(game)] === team && <Icon name="check" />}
-                    <span>{name(team)}</span>
+                    <span class="otl-picks-side">
+                      {picks[keyOf(game)] === team && <Icon name="check" />}
+                      <TeamDisc team={team} name={name(team)} mine={team === odds.mine} size="s" />
+                      <span>{name(team)}</span>
+                    </span>
                   </button>
                 ))}
               </div>

@@ -427,6 +427,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/DraftVsReality.tsx": "Draft vs reality: not in the issue's list",
   "league/Recap.tsx": "Season recap: not in the issue's list",
   "league/OffSeason.tsx": "between seasons: no rosters to show",
+  "league/PickWinners.tsx": "picks the winner of a game: the disc is inside that button",
   "league/TradePicker.tsx": "picks a side of a trade",
   "league/ScoreStrip.tsx": "the whole tile is a button",
   "league/ScorePin.tsx": "the whole pinned score is a button",
