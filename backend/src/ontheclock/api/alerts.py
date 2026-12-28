@@ -225,7 +225,16 @@ class SentOut(DomainModel):
 
 
 MessageKind = Literal[
-    "kickoff", "saturday", "waivers", "evening", "midweek", "draft", "deadline", "recap", "status"
+    "kickoff",
+    "saturday",
+    "waivers",
+    "evening",
+    "midweek",
+    "draft",
+    "deadline",
+    "recap",
+    "status",
+    "final",
 ]
 
 

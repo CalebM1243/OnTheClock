@@ -298,6 +298,15 @@ export const screensOf = (site, demo, only) =>
             act: press(["Lineup", "See both lineups"]),
         },
         {
+            name: "Just now",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, made.justNow().lineup],
+                "/lineup/matchup": [200, made.justNow().both],
+            }),
+            act: press(["This week", "Show all"]),
+        },
+        {
             name: "Both lineups of another game",
             url: `${address(site)}/league/`,
             before: answered({
