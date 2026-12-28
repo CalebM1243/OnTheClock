@@ -19,7 +19,6 @@ const TODAYS_ADDRESSES = [
   "/app/cheatsheet/",
   "/app/dynasty/",
   "/app/rankings/",
-  "/app/how-long-out/",
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",

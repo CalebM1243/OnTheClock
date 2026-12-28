@@ -69,7 +69,6 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   guide: { icon: "book-open", words: "help how to" },
   dynasty: { icon: "arrow-left-right", words: "trade chart values" },
   rankings: { icon: "list-ordered", words: "start this week rest of season best players" },
-  timeout: { icon: "clock", words: "injury hurt injured hamstring knee return weeks" },
   account: { icon: "users", words: "settings sign out alerts profile" },
 };
 
@@ -92,6 +91,13 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
 }));
 
 const OTHER_PLACES: readonly Place[] = [
+  {
+    label: "How long out",
+    where: "Page",
+    icon: "clock",
+    href: "/app/how-long-out/",
+    words: "injury hurt injured hamstring knee return weeks",
+  },
   {
     label: "What's new",
     where: "Page",

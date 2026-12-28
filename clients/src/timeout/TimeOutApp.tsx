@@ -59,14 +59,16 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
-    return (
-      <SignInPage page="timeout" wrongKey={wrong} onKey={useKey} current="/app/how-long-out/" />
-    );
+    return <SignInPage page="timeout" wrongKey={wrong} onKey={useKey} />;
   }
   const pick = (change: Partial<Choice>): void => setChoice((was) => ({ ...was, ...change }));
   return (
     <div class="ots-frame">
-      <PageHeader page="timeout" line="What happened to others with the same injury." />
+      <PageHeader
+        page={null}
+        heading="How long out"
+        line="What happened to others with the same injury."
+      />
       <div class="ots-page">
         {loaded === null && <Loading shape="rows">Counting the weeks…</Loading>}
         {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
@@ -82,7 +84,7 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
           <Found timeOut={loaded.timeOut} choice={choice} whose={whose} onPick={pick} />
         )}
       </div>
-      <SiteFooter current="/app/how-long-out/" />
+      <SiteFooter />
     </div>
   );
 }
