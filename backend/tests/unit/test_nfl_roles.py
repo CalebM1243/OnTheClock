@@ -86,12 +86,29 @@ def test_a_new_club_counts_only_its_games() -> None:
     assert not roles.roles(season(games), {"a": None}).rows
 
 
-def test_a_missing_field_is_not_counted_as_nothing() -> None:
+def test_a_missing_snap_count_is_not_counted_as_nothing() -> None:
     games = [row("a", None, 3)] * 2 + [row("a", None, 9)] * 2
     found = only(games)
     assert (found.snaps_before, found.snaps_now, found.way) == (None, None, "up")
-    unknown = [row("a", 60, 4)] * 2 + [row("a", 60, None, None)] * 2
-    assert not roles.roles(season(unknown)).rows
+
+
+def test_a_count_sleeper_leaves_out_is_zero() -> None:
+    # Sleeper writes no zeros: a game on the field without a target has no field for it.
+    found = only([row("a", 60, 4, None)] * 2 + [row("a", 60, None, None)] * 2)
+    assert (found.targets_before, found.targets_now) == (4.0, 0.0)
+    assert (found.carries_before, found.carries_now) == (0.0, 0.0)
+
+
+def test_a_man_out_for_weeks_is_not_listed() -> None:
+    other: list[SleeperStatRow | None] = [row("b", 50)] * 7
+    games = [row("a", 20), row("a", 20), row("a", 80), row("a", 80)]
+    assert roles.roles(season(games + [None] * 2, other[:6])).rows
+    assert not roles.roles(season(games + [None] * 3, other)).rows
+
+
+def test_a_new_club_he_has_not_played_for_is_not_listed() -> None:
+    out = roles.roles(season([row("a", 40, team="DAL")] * 4), {"a": "NYG"})
+    assert not out.rows and not out.new_team
 
 
 @pytest.mark.parametrize("position", ["QB", "K"])

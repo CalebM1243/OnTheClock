@@ -1,13 +1,15 @@
 """Whose part in the offense is growing or shrinking (issue #2139): each back's, wide
 receiver's and tight end's last two games against the games before them, in snap share,
-targets and carries. The figures are the player view's own
-(:func:`~ontheclock.waivers.usage_line.usage_weeks`). Facts only: nothing here is advice
+targets and carries. The games and snap shares are the player view's own
+(:func:`~ontheclock.waivers.usage_line.usage_weeks`). Sleeper leaves a count of zero out of
+a row, so here a game he got into without targets or carries counts as none of them: an
+average over several games needs every one of them. Facts only: nothing here is advice
 (usage shares were tested as a way to find pickups early and gained nothing)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 from typing import Literal
 
@@ -25,6 +27,9 @@ HURT_AFTER = 50
 HURT_UNDER = 10
 """A game under this share after one over :data:`HURT_AFTER` is one he left."""
 REST_WEEK = 18
+STALE_WEEKS = 2
+"""Listed only when his last game is this close to the last week read: a bye and a week
+missed, not a man who has been out for a month."""
 
 POSITIONS = {p.value: p for p in (Position.RB, Position.WR, Position.TE)}
 
@@ -119,11 +124,7 @@ def _compare(
     snaps = pairs["snaps"]
     if snaps[0] is not None and snaps[1] is not None:
         changes.append((snaps[1] - snaps[0]) / SNAP_CHANGE)
-    # A row that has one of the two but not the other has none of the missing kind.
-    touches = [
-        _mean([(g.targets or 0) + (g.carries or 0) if _has_touches(g) else None for g in side])
-        for side in (before, now)
-    ]
+    touches = [_mean([(g.targets or 0) + (g.carries or 0) for g in side]) for side in (before, now)]
     if touches[0] is not None and touches[1] is not None:
         changes.append((touches[1] - touches[0]) / TOUCH_CHANGE)
     biggest = max(changes, key=abs, default=0.0)
@@ -150,10 +151,6 @@ def _compare(
     )
 
 
-def _has_touches(game: WeekUsage) -> bool:
-    return game.targets is not None or game.carries is not None
-
-
 def roles(
     weeks: Sequence[Sequence[SleeperStatRow]], clubs: Mapping[str, str | None] | None = None
 ) -> Roles:
@@ -162,7 +159,10 @@ def roles(
     rows: list[Role] = []
     moved: list[NewTeam] = []
     for player_id, one in _gather(weeks).items():
-        played = usage_weeks(one.lines, POSITIONS[one.position])
+        played = [
+            replace(g, targets=g.targets or 0, carries=g.carries or 0)
+            for g in usage_weeks(one.lines, POSITIONS[one.position])
+        ]
         if not played:
             continue
         team = one.teams.get(played[-1].week)
@@ -171,10 +171,12 @@ def roles(
         if not team:
             continue
         here = [g for g in played if one.teams.get(g.week) == team]
+        if here and here[-1].week < len(weeks) - STALE_WEEKS:
+            continue
         left = _left_early(here)
         games = [g for g in here if g.week not in left]
         if len(games) < MIN_GAMES:
-            if len(played) >= MIN_GAMES and len(games) < len(played) - len(left):
+            if games and len(played) >= MIN_GAMES and len(games) < len(played) - len(left):
                 moved.append(NewTeam(player_id, one.position, team, len(games)))
             continue
         role = _compare(player_id, one, team, games, left)
