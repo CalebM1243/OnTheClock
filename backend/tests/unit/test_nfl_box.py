@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
+from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import league_table, result_points
 from ontheclock.api import nfl_box
 from ontheclock.backtest.scoring import league_scoring
@@ -262,3 +263,20 @@ def test_an_espn_league_that_was_never_read_opens_nobody(
     status, body = _ask(platform="espn", league="1")
     assert (status, body["scoring"]) == (200, "ppr")
     assert {p["playerId"] for g in body["clubs"][0]["groups"] for p in g["players"]} == {""}
+
+
+async def test_projections_that_cannot_be_read_are_none_and_asked_again() -> None:
+    answers: list[Any] = [AdapterError("down"), []]
+
+    async def week(season: str, number: int) -> Any:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    service = SimpleNamespace(client=SimpleNamespace(get_week_projections=week))
+    request: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(waivers=service)))
+    held = nfl_box.Projections()
+    assert await held.week(request, 2026, 3) is None
+    assert await held.week(request, 2026, 3) == []
+    assert await held.week(request, 2026, 3) == []  # kept: nothing is left to answer it
