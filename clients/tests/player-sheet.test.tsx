@@ -722,7 +722,10 @@ describe("what a week's points are made of (#2043)", () => {
     await waitFor(() => expect(list.textContent).toContain("Total16.52"));
     expect(list.textContent).toContain("6 catches6.0");
     expect(list.textContent).not.toContain("differently");
-    expect(fetch.mock.calls[1]![0]).toContain("/players/77/weeks/1/points");
+    // His injuries are asked for as the view opens, so the order of the asks isn't fixed.
+    expect(fetch.mock.calls.map((call) => String(call[0]))).toContainEqual(
+      expect.stringContaining("/players/77/weeks/1/points"),
+    );
     fireEvent.click(tap);
     expect(within(sheet).queryByRole("status", { name: "Week 1 points" })).toBeNull();
   });
