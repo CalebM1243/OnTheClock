@@ -6,7 +6,7 @@
  * your league. No browser globals here.
  */
 import type { IconName } from "./Icon";
-import { ALSO, MISSING_PLACES } from "./search-also";
+import { ALSO } from "./search-also";
 import { MORE } from "../league/more-meta";
 import { addressOf } from "./page-address";
 import { SEARCH } from "./page-search-rows";
@@ -125,7 +125,6 @@ export const PLACES: readonly Place[] = [
   ...PAGE_PLACES,
   ...INSIDE_PLACES,
   ...OTHER_PLACES,
-  ...MISSING_PLACES,
 ];
 
 const wordsOf = (text: string): readonly string[] =>

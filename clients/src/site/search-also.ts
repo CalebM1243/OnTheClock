@@ -1,10 +1,8 @@
 /**
  * The other things people type into site search (issue #2499): phrases for a place, by its
- * address, and the places search had left out. A phrase typed whole puts its place first;
+ * address. A phrase typed whole puts its place first;
  * each of its words also counts on its own. Never shown.
  */
-import type { Place } from "./jump-list";
-
 const L = "/app/league/#";
 
 /** Phrases split by commas, by the place's address (or name, where it has none). */
@@ -42,34 +40,3 @@ export const ALSO: Readonly<Record<string, string>> = {
     "download my data,install app,home screen,settings",
   "/app/guide/": "how does it work,help",
 };
-
-export const MISSING_PLACES: readonly Place[] = [
-  {
-    label: "Get the extension",
-    where: "Page",
-    icon: "plus",
-    href: "/app/extension/",
-    words: "chrome espn connect install computer",
-  },
-  {
-    label: "Your best possible draft",
-    where: "How it did",
-    icon: "award",
-    href: "/app/hindsight/",
-    words: "perfect hindsight",
-  },
-  {
-    label: "Your season",
-    where: "How it did",
-    icon: "award",
-    href: "/app/season/",
-    words: "cards year wrapped",
-  },
-  {
-    label: "Privacy",
-    where: "Page",
-    icon: "book-open",
-    href: "/app/privacy/",
-    words: "policy data",
-  },
-];
