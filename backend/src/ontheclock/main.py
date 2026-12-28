@@ -77,6 +77,7 @@ from ontheclock.api import (
     earlier_assets,
     espn,
     followed,
+    grade,
     imports,
     keepers,
     league_rules,
@@ -341,6 +342,25 @@ async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         await asyncio.gather(task, asking, return_exceptions=True)
 
 
+def _grade_service(
+    app: FastAPI,
+    settings: Settings,
+    client: SleeperClient,
+    advice: AdviceService,
+    reports: ReportService,
+    hub: DraftHub,
+) -> grade.GradeService:
+    """Grading a pasted draft (#2108): it waits while many live drafts are followed."""
+    most = max(1, settings.live_drafts_limit // 2)
+    return grade.GradeService(
+        client,
+        advice,
+        reports,
+        players=lambda: app.state.sleeper_players.positions(),
+        busy=lambda: hub.polled >= most,
+    )
+
+
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
     """The limiter for League pages and lookups. They take the lookups' share
     (``background``) only while the server follows a Sleeper draft itself
@@ -495,6 +515,7 @@ def create_app(
                 app, settings, projections, predictions, client, timed=app.state.monitor.advice
             )
             app.state.sleeper_client = client
+            app.state.grades = _grade_service(app, settings, client, advice, reports, hub)
             app.state.sleeper_limiter = limiter
             app.state.sleeper_background_limiter = background
             app.state.draft_hub = hub
@@ -610,6 +631,7 @@ def create_app(
         practice.router,
         practice.espn_router,
         trydraft.router,
+        grade.router,
         practice.channel_router,
         sheet.router,
     ):

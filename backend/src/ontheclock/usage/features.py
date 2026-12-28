@@ -200,6 +200,11 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /try/{pack}/{path}",
     ),
     **_not(
+        "grading a pasted draft without an account: nothing about the visitor is kept (#2108)",
+        "GET /grade",
+        "POST /grade",
+    ),
+    **_not(
         _UPLOAD,
         "POST /sleeper/drafts/{draft_id}/feed",
         "POST /espn/feeds",
