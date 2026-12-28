@@ -323,6 +323,19 @@ export function draftReport(extremes = false) {
     };
 }
 
+/** Where each team stands at each position: every place used once. */
+export function strengths() {
+    const usual = { QB: 18, RB: 31, WR: 34, TE: 9, K: 8, DEF: 7 };
+    const teams = Array.from({ length: TEAMS }, (_, i) => ({
+        team: i + 1,
+        positions: Object.entries(usual).map(([position, points], row) => {
+            const place = ((i * (row * 2 + 1) + row) % TEAMS) + 1;
+            return { position, points: tenth(points * (1.25 - place / (TEAMS * 2))), place };
+        }),
+    }));
+    return { week: WEEKS + 1, weeks: 14 - WEEKS, teams };
+}
+
 /** This week's power rankings with how each team moved. */
 export function powerRankings(extremes = false) {
     const rnd = random(13);

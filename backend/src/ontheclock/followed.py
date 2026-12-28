@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -32,9 +33,11 @@ CREATE TABLE IF NOT EXISTS followed (
     league TEXT NOT NULL,
     player TEXT NOT NULL,
     data TEXT NOT NULL,
+    told INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (account, league, player)
 );
 """
+_ADD_TOLD = "ALTER TABLE followed ADD COLUMN told INTEGER NOT NULL DEFAULT 1"
 
 
 class FollowLimitError(ValueError):
@@ -66,6 +69,9 @@ class FollowStore:
             verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
             erase_deleted(self._db)  # an unfollowed player leaves no bytes behind
             self._db.executescript(_SCHEMA)
+            columns = {row[1] for row in self._db.execute("PRAGMA table_info(followed)")}
+            if "told" not in columns:  # a file from before messages spoke of them
+                self._db.execute(_ADD_TOLD)
             erase_earlier(self._db)
         except BaseException:
             self._db.close()
@@ -105,8 +111,11 @@ class FollowStore:
                 return None
         return Followed(**json.loads(data))
 
-    def add(self, account: str, platform: str, league_id: str, followed: Followed) -> None:
-        """Follow a player; one already followed keeps his place."""
+    def add(
+        self, account: str, platform: str, league_id: str, followed: Followed, *, free: bool = True
+    ) -> None:
+        """Follow a player; one already followed keeps his place. ``free``: nobody has him
+        as he is followed, so no message needs to say he is (:meth:`watched`)."""
         league = self._league(platform, league_id)
         player = self._player(league, followed.player_id)
         with self._lock:
@@ -117,9 +126,9 @@ class FollowStore:
             if exists is None:
                 self._room(account, league)
             self._db.execute(
-                "INSERT INTO followed (account, league, player, data) VALUES (?,?,?,?) "
+                "INSERT INTO followed (account, league, player, data, told) VALUES (?,?,?,?,?) "
                 "ON CONFLICT (account, league, player) DO UPDATE SET data = excluded.data",
-                (account, league, player, self._seal(account, league, player, followed)),
+                (account, league, player, self._seal(account, league, player, followed), free),
             )
 
     def _room(self, account: str, league: str) -> None:
@@ -147,14 +156,35 @@ class FollowStore:
 
     def all(self, account: str, platform: str, league_id: str) -> list[Followed]:
         """A league's followed players, first followed first."""
+        return [followed for followed, _ in self.watched(account, platform, league_id)]
+
+    def watched(self, account: str, platform: str, league_id: str) -> list[tuple[Followed, bool]]:
+        """:meth:`all`, each with whether he counts as told that he is free."""
         league = self._league(platform, league_id)
         with self._lock:
             rows = self._db.execute(
-                "SELECT player, data FROM followed WHERE account = ? AND league = ? ORDER BY rowid",
+                "SELECT player, data, told FROM followed "
+                "WHERE account = ? AND league = ? ORDER BY rowid",
                 (account, league),
             ).fetchall()
-        opened = (self._open(account, league, player, data) for player, data in rows)
-        return [followed for followed in opened if followed is not None]
+        opened = ((self._open(account, league, p, data), bool(told)) for p, data, told in rows)
+        return [(followed, told) for followed, told in opened if followed is not None]
+
+    def set_told(
+        self,
+        account: str,
+        platform: str,
+        league_id: str,
+        player_ids: Sequence[str],
+        told: bool,
+    ) -> None:
+        league = self._league(platform, league_id)
+        with self._lock:
+            for player_id in player_ids:
+                self._db.execute(
+                    "UPDATE followed SET told = ? WHERE account = ? AND league = ? AND player = ?",
+                    (told, account, league, self._player(league, player_id)),
+                )
 
     def _count(self, account: str) -> int:
         row = self._db.execute("SELECT COUNT(*) FROM followed WHERE account = ?", (account,))

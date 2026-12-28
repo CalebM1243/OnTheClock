@@ -19,6 +19,7 @@ import { YOU } from "./names";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { loadPower, type LoadedPower } from "./power-load";
 import type { LeagueTab, TabProps } from "./types";
+import { StrengthsCard, STRENGTHS_CSS, useStrengths } from "./Strengths";
 import { Loading } from "./Loading";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
@@ -37,6 +38,7 @@ export interface PowerRankingsProps {
 
 export function PowerRankings(props: PowerRankingsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const strengths = useStrengths(props);
   const [loaded, setLoaded] = useState<LoadedPower | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -73,7 +75,18 @@ export function PowerRankings(props: PowerRankingsProps): JSX.Element {
       />
     );
   }
-  return <PowerView power={loaded.power} />;
+  const { power } = loaded;
+  return (
+    <>
+      <PowerView power={power} />
+      <StrengthsCard
+        loaded={strengths.loaded}
+        names={power.teams}
+        mine={power.myTeam}
+        onAgain={strengths.again}
+      />
+    </>
+  );
 }
 
 /** "▲ 2" / "▼ 1" / "–" and the words a screen reader says instead. */
@@ -362,7 +375,7 @@ function PowerPanel(props: TabProps): JSX.Element {
   );
 }
 
-export const POWER_CSS = `
+export const POWER_CSS = `${STRENGTHS_CSS}
 /* With large text the chart takes a line of its own. */
 .otl-yours { display: flex; flex-wrap: wrap; gap: var(--ot-space-3) var(--ot-space-5); align-items: flex-end; padding-bottom: var(--ot-space-4); border-bottom: 1px solid var(--ot-line); }
 .ots-card .otl-yours-place { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-2); margin: 0; }

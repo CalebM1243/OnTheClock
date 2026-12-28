@@ -48,6 +48,7 @@ const ANSWERS = {
     "/lineup/matchup": made.bothLineups,
     "/waivers": made.waiverAdvice,
     "/power": made.powerRankings,
+    "/strengths": made.strengths,
     "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
     "/history": made.history,
