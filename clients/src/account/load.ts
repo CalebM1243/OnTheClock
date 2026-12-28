@@ -4,7 +4,7 @@
  * globals here: the page passes its own `fetch`.
  */
 import { readableDetail } from "../site/problem-words";
-import type { KeptOut } from "../core/api.gen";
+import type { KeptOut, SharedLink } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
@@ -244,6 +244,54 @@ export function loadImports(
   );
 }
 
+export const RECAPS_PATH = "/api/v1/recaps";
+
+export type LoadedRecapLinks = { readonly kind: "ok"; readonly links: SharedLink[] } | Failure;
+
+/** The week recaps this account made links to. Never throws. */
+export function loadRecapLinks(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedRecapLinks> {
+  return call<LoadedRecapLinks>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const links = (body as { links?: unknown } | null)?.links;
+      return Array.isArray(links)
+        ? { kind: "ok", links: links as SharedLink[] }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    RECAPS_PATH,
+  );
+}
+
+/** Take one link back. Never throws. */
+export function deleteRecapLink(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  id: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<ImportDeleted> {
+  return call<ImportDeleted>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "DELETE" },
+    (status, body, sentKey) =>
+      status === 204 ? { kind: "deleted" } : failure(status, body, sentKey),
+    timeoutMs,
+    `${RECAPS_PATH}/${encodeURIComponent(id)}`,
+  );
+}
+
 /** Delete one shared league. `league` is the server's code for it. Never throws. */
 export function deleteImport(
   fetchFn: AccountFetch,
@@ -342,6 +390,33 @@ export function signOutOthers(
     },
     timeoutMs,
     SIGN_OUT_OTHERS_PATH,
+  );
+}
+
+export const SIGN_OUT_ONE_PATH = "/auth/signout-one";
+
+/** `gone`: that sign-in had already ended. */
+export type OneSignedOut = { readonly kind: "done" } | { readonly kind: "gone" } | Failure;
+
+/** End one other sign-in of this account, by its number. Never throws. */
+export function signOutOne(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  session: number,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OneSignedOut> {
+  return call<OneSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST", body: JSON.stringify({ session }) },
+    (status, body, sentKey) => {
+      if (status === 204) return { kind: "done" };
+      return status === 404 ? { kind: "gone" } : failure(status, body, sentKey);
+    },
+    timeoutMs,
+    SIGN_OUT_ONE_PATH,
   );
 }
 
