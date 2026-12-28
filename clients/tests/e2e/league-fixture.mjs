@@ -1084,6 +1084,43 @@ export function claimsNight(extremes = false) {
     };
 }
 
+/** How teams were built: every team's points by source, your weeks and players. */
+export function built(extremes = false) {
+    const names = rivalries(extremes).teamNames;
+    const view = (i, skill) => {
+        const points = { drafted: 700 - i * 20, added: 250 + i * 15, traded: 40 + i * 9 };
+        if (skill) points.added -= 60;
+        const player = (k, total) => {
+            const [name, position] = PLAYERS[k % PLAYERS.length];
+            const shown = extremes ? "N".repeat(60) : name;
+            return { playerId: `b${k}`, name: shown, position, team: "KC", points: total };
+        };
+        return {
+            points,
+            best: {
+                drafted: [player(1, 210.4), player(2, 160), player(3, 98.2)],
+                added: [player(4, 88.1), player(5, 61)],
+                traded: [player(6, 40.5)],
+            },
+            byWeek: Array.from({ length: 7 }, (_, w) => ({
+                week: w + 1,
+                points: { drafted: 110 - w * 8, added: 15 + w * 6, traded: w > 3 ? 12 : 0 },
+            })),
+        };
+    };
+    return {
+        teams: Array.from({ length: TEAMS }, (_, i) => ({
+            team: i + 1,
+            all: view(i, false),
+            skill: view(i, true),
+        })),
+        weeks: [1, 2, 3, 4, 5, 6, 7],
+        missingWeeks: [],
+        myTeam: 4,
+        teamNames: names,
+    };
+}
+
 /** The awards shelf: every team with a few, one with many weeks of one. */
 export function awardShelves(extremes = false) {
     const names = rivalries(extremes).teamNames;

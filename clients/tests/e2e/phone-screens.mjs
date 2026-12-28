@@ -28,6 +28,7 @@ const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
     "Waiver results",
+    "How teams were built",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -59,6 +60,7 @@ const ANSWERS = {
     "/history": made.history,
     "/records": made.records,
     "/claims": made.claimsNight,
+    "/built": made.built,
     "/awards": made.awardShelves,
     "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,

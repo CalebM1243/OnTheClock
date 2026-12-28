@@ -14,6 +14,7 @@ export const MORE = {
   history: { id: "league-history", label: "League history", needsOpponents: true },
   records: { id: "records", label: "Record book", needsOpponents: true },
   claims: { id: "waiver-results", label: "Waiver results" },
+  built: { id: "built", label: "How teams were built" },
   awards: { id: "awards", label: "Awards" },
   story: { id: "week-recap", label: "Week recap" },
   moves: { id: "moves", label: "Trades and pickups" },

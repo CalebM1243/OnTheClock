@@ -32,6 +32,7 @@ const MORE_LINKED = [
   "history",
   "records",
   "claims",
+  "built",
   "awards",
   "story",
   "moves",

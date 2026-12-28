@@ -11,6 +11,7 @@ import { awardsTab } from "./Awards";
 import { oddsTab } from "./Odds";
 import { powerTab } from "./PowerRankings";
 import { rulesTab } from "./LeagueRules";
+import { builtTab } from "./Built";
 import { claimsTab } from "./ClaimsNight";
 import { recordsTab } from "./RecordBook";
 import { regretTab } from "./RegretTab";
@@ -37,6 +38,7 @@ export const PAGES: Readonly<Record<MoreId, LeagueTab>> = {
   history: historyTab,
   records: recordsTab,
   claims: claimsTab,
+  built: builtTab,
   awards: awardsTab,
   story: storyTab,
   moves: movesTab,

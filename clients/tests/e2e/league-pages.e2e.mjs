@@ -59,6 +59,7 @@ const TABS = [
     ["league-history", "League history", null],
     ["records", "Record book", "Most points in a week"],
     ["waiver-results", "Waiver results", "Week 7"],
+    ["built", "How teams were built", "Every team"],
     ["awards", "Awards", "This season"],
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
