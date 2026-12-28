@@ -972,6 +972,12 @@ export interface GuillotineTeam {
   readonly waiverRank: number | null;
 }
 
+export interface HandcuffOut {
+  readonly name: string;
+  readonly owner: string | null;
+  readonly status: "yours" | "taken" | "free";
+}
+
 export interface HandcuffTeam {
   readonly backup: string;
   readonly backupId: string | null;
@@ -1020,6 +1026,30 @@ export interface HistoryReport {
   readonly notes: readonly string[];
   readonly otherLeagueDrafts: number;
   readonly seasons: readonly string[];
+}
+
+export interface HurtOut {
+  readonly espnReadAt: string | null;
+  readonly opponent: string | null;
+  readonly players: readonly HurtPlayerOut[];
+  readonly readAt: string | null;
+  readonly week: number;
+}
+
+export interface HurtPlayerOut {
+  readonly bodyPart: string | null;
+  readonly bye: boolean;
+  readonly group: "mine" | "opponent" | "others" | "free";
+  readonly handcuff: HandcuffOut | null;
+  readonly injury: string;
+  readonly kickoff: string | null;
+  readonly name: string;
+  readonly owner: string | null;
+  readonly played: boolean;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly starter: boolean;
+  readonly team: string | null;
 }
 
 export interface ImportedLeagueOut {

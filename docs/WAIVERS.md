@@ -2216,3 +2216,19 @@ so it reads nothing new and changes no advice number.
   defensive slots) is left out.
 - A team that has been knocked out gets no weeks, with the reason.
 
+
+## Who is hurt (issue #2078)
+
+`GET /api/v1/{sleeper|espn}/leagues/{league}/hurt` lists every player on a team of the league
+with an injury status, and the hurt free players who matter. It is worked out by
+`waivers/hurt.py` from the same `Context` the pickup pages use and changes no advice number.
+
+- Order: your team, the team you play this week, other teams, free. Within a group a player
+  whose game is over goes last (`played`: 4 hours after kickoff), then your starters who
+  can't play, then the worse status, then the better player.
+- A free player is listed when his season's points per game would put him among the league's
+  best 100. Per game, not this week's number: a player who is out is expected to score 0.
+- Statuses are the site's words. An ESPN league shows what its Lineup tab shows: ESPN's, or
+  Sleeper's where its news is newer. The body part is Sleeper's and is often missing.
+- Practice reports are not in the lists we hold, so none are shown.
+- A starting running back's handcuff comes from the Handcuffs page's list.
