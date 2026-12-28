@@ -926,6 +926,35 @@ export interface Highlight {
   readonly value: string;
 }
 
+export interface HindsightOut {
+  readonly margin: number;
+  readonly picks: readonly HindsightPickOut[];
+  readonly place: number;
+  readonly points: number;
+  readonly realPlace: number;
+  readonly realPoints: number;
+  readonly rounds: number;
+  readonly season: string;
+  readonly seat: number;
+  readonly teams: number;
+}
+
+export interface HindsightPickOut {
+  readonly best: HindsightPlayerOut;
+  readonly kept: boolean;
+  readonly pickNo: number;
+  readonly real: HindsightPlayerOut;
+  readonly round: number;
+}
+
+export interface HindsightPlayerOut {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly position: Position | null;
+  readonly seasonPoints: number;
+}
+
 export interface HistoryOut {
   readonly best: RecordOut | null;
   readonly champions: readonly ChampionOut[];
