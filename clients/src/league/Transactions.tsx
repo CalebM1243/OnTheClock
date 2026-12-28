@@ -89,8 +89,10 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (loaded?.kind !== "ok") {
     return <NoCard loaded={loaded} page={props.as} onRetry={() => setAttempt((n) => n + 1)} />;
   }
-  // The recap is text for a group chat, where "(you)" would be wrong.
-  const card = props.as === "recap" ? loaded.card : marked(loaded.card);
+  // The recap is text for a group chat, where "(you)" would be wrong. The all-league team
+  // marks the names itself, and copies them unmarked.
+  const unmarked = props.as === "recap" || props.as === "stars";
+  const card = unmarked ? loaded.card : marked(loaded.card);
   if (props.as === "managers") {
     const names = card.teamNames;
     return (

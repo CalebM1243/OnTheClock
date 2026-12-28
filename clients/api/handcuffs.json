@@ -1,0 +1,135 @@
+{
+ "paths": {
+  "/api/v1/handcuffs": {
+   "get": {
+    "description": "The list as last read.",
+    "operationId": "handcuffs_api_v1_handcuffs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Handcuffs"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Handcuffs",
+    "tags": [
+     "handcuffs"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "HandcuffTeam": {
+   "additionalProperties": false,
+   "properties": {
+    "backup": {
+     "title": "Backup",
+     "type": "string"
+    },
+    "backupId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Backupid"
+    },
+    "backupSleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Backupsleeperid"
+    },
+    "logo": {
+     "title": "Logo",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "starter": {
+     "title": "Starter",
+     "type": "string"
+    },
+    "starterId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Starterid"
+    },
+    "starterSleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Startersleeperid"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "team",
+    "name",
+    "logo",
+    "starter",
+    "backup"
+   ],
+   "title": "HandcuffTeam",
+   "type": "object"
+  },
+  "Handcuffs": {
+   "additionalProperties": false,
+   "properties": {
+    "line": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Line"
+    },
+    "teams": {
+     "items": {
+      "$ref": "#/components/schemas/HandcuffTeam"
+     },
+     "title": "Teams",
+     "type": "array"
+    }
+   },
+   "required": [
+    "line",
+    "teams"
+   ],
+   "title": "Handcuffs",
+   "type": "object"
+  }
+ }
+}
