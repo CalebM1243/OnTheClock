@@ -62,6 +62,7 @@ const TABS = [
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
     ["defenses", "What defenses give up", "points given up"],
+    ["who-is-hurt", "Who is hurt", "On your team"],
     ["week-recap", "Week recap", "Awards"],
     ["trade", "Trades", "What this trade changes"],
 ];

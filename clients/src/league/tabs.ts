@@ -35,6 +35,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
     items: [
       { ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" },
       { ...more("allowed"), about: "Points each defense has given up.", icon: "list-ordered" },
+      { ...more("hurt"), about: "Hurt players, yours first.", icon: "users" },
     ],
   },
   {

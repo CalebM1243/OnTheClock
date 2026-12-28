@@ -38,6 +38,7 @@ export const LEAGUE_TAB_NAMES = [
   "nfl-games",
   "defenses",
   "two-teams",
+  "who-is-hurt",
   "more",
 ] as const;
 

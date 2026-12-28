@@ -42,6 +42,7 @@ LEAGUE_TABS = (
     "nfl-games",
     "defenses",
     "two-teams",
+    "who-is-hurt",
     "more",
 )
 """The League page's tab ids (``clients/src/league/tabs.ts``)."""

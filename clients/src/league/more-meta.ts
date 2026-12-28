@@ -3,6 +3,7 @@
 export const MORE = {
   nfl: { id: "nfl-games", label: "NFL games" },
   allowed: { id: "defenses", label: "What defenses give up" },
+  hurt: { id: "who-is-hurt", label: "Who is hurt" },
   players: { id: "players", label: "All players" },
   who: { id: "whos-left", label: "Who's left" },
   rules: { id: "league-rules", label: "League rules" },

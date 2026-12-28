@@ -7,6 +7,7 @@ import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
 import { DRAFT_CSS } from "./draft-styles";
 import { HISTORY_CSS } from "./history.styles";
+import { HURT_CSS } from "./hurt.styles";
 import { LUCK_CSS } from "./luck.styles";
 import { NFL_GAME_CSS } from "./nfl-game.styles";
 import { NFL_CSS } from "./nfl.styles";
@@ -32,6 +33,7 @@ import type { MoreId } from "./more-meta";
 export const MORE_STYLES = {
   nfl: `${NFL_CSS}${NFL_GAME_CSS}`,
   allowed: ALLOWED_CSS,
+  hurt: HURT_CSS,
   players: PLAYERS_CSS,
   who: WHO_CSS,
   rules: LEAGUE_RULES_CSS,

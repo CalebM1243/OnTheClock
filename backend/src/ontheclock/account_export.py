@@ -427,6 +427,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "allowed_emails": "The invite list: the account's own address is at the top of the file.",
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
+    "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "account_features": "Which extra features the operator switched on.",
     "open_accounts": "A mark that the account was made while sign-up was open.",
