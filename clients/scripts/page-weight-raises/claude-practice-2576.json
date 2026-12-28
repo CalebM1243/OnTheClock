@@ -1,15 +1,9 @@
 {
-  "account+later": 80,
-  "career+later": 590,
-  "career": 20,
-  "cheatsheet+later": 590,
-  "corrections+later": 600,
-  "injuries+later": 160,
-  "injuries": 530,
-  "moves+later": 600,
-  "practice+later": 600,
-  "rookies+later": 590,
-  "sample+later": 650,
-  "streamers+later": 600,
-  "teams+later": 590
+  "account+later": 90,
+  "injuries+later": 220,
+  "injuries": 580,
+  "practice+later": 670,
+  "sample+later": 930,
+  "streamers+later": 650,
+  "teams+later": 670
 }
