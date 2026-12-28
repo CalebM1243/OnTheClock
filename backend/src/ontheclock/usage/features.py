@@ -288,6 +288,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "the playoff pool: the whole NFL, no league in it, and no feature bit of its own",
         "GET /playoff-pool",
     ),
+    **_not(
+        "survivor pools: the whole NFL, no league in it, and no feature bit of its own",
+        "GET /win-chances",
+    ),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

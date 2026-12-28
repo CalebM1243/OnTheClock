@@ -106,6 +106,7 @@ from ontheclock.api import (
     watching,
     web,
     weeks_ahead,
+    win_chances,
     yahoo,
     yahoo_season,
 )
@@ -594,6 +595,7 @@ def create_app(
         lineup.router,
         nfl_games.router,
         playoff_pool.router,
+        win_chances.router,
         alerts.router,
         board.router,
         channel.router,

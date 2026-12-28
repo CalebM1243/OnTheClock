@@ -379,6 +379,11 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ClubChancesOut {
+  readonly team: string;
+  readonly weeks: readonly WinCellOut[];
+}
+
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
@@ -3300,6 +3305,23 @@ export interface WhatIfTradeOut {
   readonly money?: boolean;
   readonly picks?: number;
   readonly sides: readonly WhatIfSideOut[];
+  readonly week: number;
+}
+
+export interface WinCellOut {
+  readonly chance: number;
+  readonly home: boolean;
+  readonly lined: boolean;
+  readonly neutral: boolean;
+  readonly opponent: string;
+  readonly week: number;
+  readonly won: boolean | null;
+}
+
+export interface WinChancesOut {
+  readonly clubs: readonly ClubChancesOut[];
+  readonly season: number;
+  readonly status: "waiting" | "open" | "over";
   readonly week: number;
 }
 
