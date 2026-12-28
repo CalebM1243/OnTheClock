@@ -1,3 +1,6 @@
 {
-  "sunday-plan+later": 300
+  "record+later": 20,
+  "seasons+later": 20,
+  "sunday-plan+later": 430,
+  "sunday-plan": 60
 }
