@@ -104,6 +104,7 @@ from ontheclock.api import (
     nfl_outlook,
     nfl_roles,
     nfl_schedule,
+    pickup_record,
     player,
     player_list,
     player_names,
@@ -135,6 +136,7 @@ from ontheclock.api import (
     transactions,
     trydraft,
     usage,
+    waiver_money,
     waivers,
     watching,
     web,
@@ -261,6 +263,7 @@ from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.practice_days import PracticeDays
+from ontheclock.waivers.record_store import PICKUP_FILE, PickupStore
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
@@ -674,6 +677,7 @@ def create_app(
         sleeper.router,
         dynasty.router,
         dynasty_roster.router,
+        waiver_money.router,
         waivers.router,
         swap.router,
         weeks_ahead.router,
@@ -842,6 +846,16 @@ def _open_record(app: FastAPI, beside: Path | None, key: DataKey | None) -> Reco
     ) or RecordStore(None, key=key)
 
 
+def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> PickupStore:
+    """The pickups advised for each person's own teams (waivers/record.py)."""
+    if beside is None:
+        return PickupStore(None, key=key)
+    path = beside.with_name(PICKUP_FILE)
+    return opened_or_replaced(
+        lambda: PickupStore(path, key=key), path, "advised pickups", app.state.data_health
+    ) or PickupStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -880,6 +894,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     followed_store = app.state.followed = _open_followed(app, beside, key)
     shared_recaps = app.state.shared_recaps = _open_shared_recaps(app, beside)
     record_store = app.state.advice_record = _open_record(app, beside, key)
+    pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
     try:
         yield
     finally:
@@ -889,6 +904,8 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         shared_recaps.close()
         app.state.advice_record = None
         record_store.close()
+        app.state.pickup_record = None
+        pickup_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
@@ -1738,11 +1755,33 @@ def _register_advice_record(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_pickup_record(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The pickups advised for a person's own teams (waivers/record_store.py)."""
+
+    def pickup_count(account_id: int) -> int:
+        return pickup_record.get_pickups_of(app).count(caller_key(account_id))
+
+    def pickup_forget(account_id: int) -> int:
+        gone = pickup_record.get_pickups_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "pickup-record",
+        "Pickups advised for your teams",
+        count=pickup_count,
+        forget=pickup_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
     _register_followed(app, holders)
     _register_advice_record(app, holders)
+    _register_pickup_record(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

@@ -18,7 +18,7 @@ import { More } from "./More";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { movementText } from "./PowerRankings";
 import { PastGameButton } from "./PastGameButton";
 import { gamePts, pts } from "./pts";
@@ -262,7 +262,14 @@ function NoGames({ story }: { readonly story: WeekStory }): JSX.Element {
   return (
     <div class="otw-chop">
       {teams.map((t) => (
-        <TeamDisc key={t.team} team={t.team} name={t.name} mine={t.team === story.mine} size="l" />
+        <TeamTap
+          key={t.team}
+          team={t.team}
+          name={t.name}
+          mine={t.team === story.mine}
+          size="l"
+          alone
+        />
       ))}
       <p>
         <strong>{story.recap.lead}</strong>
@@ -329,6 +336,7 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
       <h3>{text.headline}</h3>
       {game !== undefined && (
         <GameRows
+          opens
           sides={[game.first, game.second].map((side, i) => ({
             ...side,
             points: shownPts[i] ?? null,
@@ -368,8 +376,9 @@ function Scores({ story }: { readonly story: WeekStory }): JSX.Element {
       <h2 id="otw-scores">Scores</h2>
       <ol class="otl-teams">
         {teams.map((t) => (
-          <li key={t.team}>
+          <li key={t.team} class="ot-taps">
             <TeamRow
+              opens
               team={t.team}
               name={listedAs(story, t)}
               mine={t.team === story.mine}
@@ -431,7 +440,7 @@ function AwardRow(props: {
   return (
     <>
       {player === null ? (
-        <TeamDisc team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
+        <TeamTap team={entry.team} name={entry.name} mine={entry.team === story.mine} size="m" />
       ) : (
         <Tap player={pictured({ ...entry, name: player })} />
       )}
@@ -463,8 +472,9 @@ function Power(props: {
       <h2 id="otw-power">Power rankings after week {story.week}</h2>
       <ol class="otl-teams">
         {rows.map((t) => (
-          <li key={t.team}>
+          <li key={t.team} class="ot-taps">
             <TeamRow
+              opens
               team={t.team}
               name={listedAs(story, t)}
               mine={t.team === story.mine}
@@ -513,6 +523,7 @@ function NextWeek({ story }: { readonly story: WeekStory }): JSX.Element | null 
           <li key={game.first}>
             <span class="otl-game">
               <GameRows
+                opens
                 sides={[
                   {
                     team: game.first,

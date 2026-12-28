@@ -7,8 +7,8 @@ import type { JSX } from "preact";
 import { Tap } from "../player/Tap";
 
 import type { StoryPlayerLineOut } from "../core/api.gen";
-import { TeamDisc } from "../site/TeamDisc";
 import { pts } from "./pts";
+import { TeamTap } from "./TeamTap";
 
 export interface LeadSide {
   readonly team: number;
@@ -30,8 +30,12 @@ export function LeadScore(props: {
   return (
     <div class="otw-score">
       {sides.map((side) => (
-        <div key={side.team} class="otw-side" data-lost={winner !== null && winner !== side.team}>
-          <TeamDisc team={side.team} name={side.name} mine={side.team === mine} size="m" />
+        <div
+          key={side.team}
+          class="otw-side ot-taps"
+          data-lost={winner !== null && winner !== side.team}
+        >
+          <TeamTap team={side.team} name={side.name} mine={side.team === mine} size="m" />
           <span class="otl-team-name">{side.shown ?? side.name}</span>{" "}
           <span class="otw-pts">{side.points}</span>
         </div>

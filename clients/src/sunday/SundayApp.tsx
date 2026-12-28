@@ -31,7 +31,7 @@ const LEAGUE_PAGE = "../league/";
 function Plain(props: { readonly children: JSX.Element }): JSX.Element {
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Sunday on the TV" />
+      <PageHeader page={null} heading="Sunday on the TV" help="sunday" />
       <div class="ots-page">{props.children}</div>
     </div>
   );
