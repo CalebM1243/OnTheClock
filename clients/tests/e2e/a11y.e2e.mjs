@@ -719,6 +719,57 @@ const compareShown = {
     },
 };
 
+/** "Who should I start?" answered: a doubt, rain, and one who can't be started. */
+const startRow = (playerId, name, team, projected, more) => ({
+    playerId,
+    name,
+    position: "WR",
+    team,
+    opponent: "BUF",
+    home: true,
+    kickoff: "2026-11-08T18:00:00Z",
+    injury: null,
+    projected,
+    counted: null,
+    rain: null,
+    why: null,
+    ...more,
+});
+const startShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/start?**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    week: 9,
+                    message: null,
+                    asOf: null,
+                    rainPending: false,
+                    players: [
+                        startRow("1", "Player One", "KC", 14.2),
+                        startRow("2", "Player Two With A Longer Name", "SF", 12.4, {
+                            counted: 7.8,
+                            injury: "Questionable",
+                            rain: "Santa Clara",
+                        }),
+                        startRow("3", "Player Three", "DET", null, { why: "bye", opponent: null }),
+                    ],
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Start Player One." }).waitFor();
+    },
+};
+
 /** The scouting page with a (synthetic) 12-team report on it. */
 const scoutingShown = {
     prepare: (page) =>
@@ -1099,6 +1150,16 @@ async function main(colorScheme) {
                 const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
                 screen(`dashboard ${path} ${name}`, url, device, null);
             }
+        // "Who should I start?" with its answer and three rows.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/start/?players=1.2.3`;
+            const { prepare, act } = startShown;
+            screen(`dashboard /start/ answered ${name}`, url, device, null, prepare, act);
+        }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [
             ["desktop", DESKTOP],
