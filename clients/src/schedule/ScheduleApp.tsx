@@ -75,7 +75,8 @@ function useMine(props: ScheduleAppProps, token: string, setup: LeagueSetup) {
     () => (loaded?.kind === "ok" ? mineByClub(loaded.league) : null),
     [loaded],
   );
-  const problem = loaded?.kind === "problem" || loaded?.kind === "over" ? loaded.message : null;
+  // A finished league has no players to name, which is no fault (issue #2500).
+  const problem = loaded?.kind === "problem" ? loaded.message : null;
   return { mine, problem };
 }
 

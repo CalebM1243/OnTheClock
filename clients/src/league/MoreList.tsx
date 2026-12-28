@@ -8,6 +8,7 @@ import { Icon } from "../site/Icon";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
+import { OFF_SEASON } from "./off-season";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
 
@@ -57,6 +58,8 @@ export function MoreList(
           <ul>
             {shownOn(props.platform, group.items)
               .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
+              // Nothing is left to come once the season is known to be over (issue #2500).
+              .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON)
               .map(({ tab, page, about, icon }) => (
                 <li key={tab.id}>
                   <button
