@@ -83,6 +83,11 @@ describe("the site's addresses", () => {
         "next-season",
         "playoff-pool",
         "standings",
+        // Who is near a milestone (#2219) is found by search.
+        "milestones",
+        // The survivor pool (#2238): the guide and search.
+        "survivor",
+        "season-values",
         // The sample league (#2533): the League page of someone with no league links to it.
         "sample",
       ].includes(p.page ?? "");
@@ -133,6 +138,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(50);
+    expect(seen).toHaveLength(58);
   });
 });

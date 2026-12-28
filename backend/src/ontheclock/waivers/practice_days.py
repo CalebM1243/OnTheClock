@@ -26,6 +26,8 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from ontheclock.domain.nfl import name_key, team_code
+
 log = logging.getLogger(__name__)
 
 URL = "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_{season}.csv"
@@ -164,6 +166,35 @@ def practice_mark(week: Week, player: Player, day: date, today: date) -> Mark:
     if mark != "full" and "resting" in said[-1].injury.lower():
         return "resting"
     return mark
+
+
+def _spot(position: str) -> str:
+    return "RB" if position == "FB" else position
+
+
+def player_days(
+    week: Week,
+    name: str,
+    team: str,
+    position: str,
+    kickoff: datetime,
+    today: date,
+) -> tuple[tuple[date, Mark], ...]:
+    """One player's three days before ``kickoff`` (issue #2576), matched by name, club
+    and position; empty when the report doesn't list him or lists two it could be."""
+    club, spoken = team_code(team) or team, name_key(name)
+    found = [
+        p
+        for p in week.players.values()
+        if (team_code(p.team) or p.team) == club
+        and _spot(p.position) == _spot(position)
+        and name_key(p.name) == spoken
+    ]
+    if len(found) != 1 or not week.published:
+        return ()
+    return tuple(
+        (day, practice_mark(week, found[0], day, today)) for day in practice_dates(kickoff)
+    )
 
 
 def newest_week(rows: Iterable[Mapping[str, str]]) -> tuple[int, dict[str, tuple[str, ...]]]:

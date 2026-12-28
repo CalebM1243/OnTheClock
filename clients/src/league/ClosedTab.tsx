@@ -32,7 +32,7 @@ export function ClosedTab(
       {toKickoff(props.now())}.
     </Empty>
   );
-  if (tab !== "waivers" || props.platform !== "sleeper") return closed;
+  if (tab !== "waivers" || props.platform === "yahoo") return closed;
   return (
     <>
       {closed}

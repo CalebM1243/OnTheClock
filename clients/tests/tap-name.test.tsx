@@ -145,7 +145,10 @@ it("no League page draws a player's picture that doesn't open him", () => {
   const bare = readdirSync(league).filter((file) => {
     if (!file.endsWith(".tsx")) return false;
     // A picture handed to Tap to draw is inside it.
-    const source = readFileSync(join(league, file), "utf8").replace(/pic=\{<Pic\b[^}]*\/>\}/g, "");
+    const source = readFileSync(join(league, file), "utf8").replace(
+      /pic=\{<(Pic|PlayerPic)\b.*\/>\}/g,
+      "",
+    );
     return /<(Pic|PlayerPic)\b/.test(source);
   });
   expect(bare.sort()).toEqual(Object.keys(BARE_PICTURES).sort());

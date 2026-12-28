@@ -106,6 +106,8 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    milestones,
+    near_goal,
     nfl_box,
     nfl_byes,
     nfl_games,
@@ -114,6 +116,8 @@ from ontheclock.api import (
     nfl_roles,
     nfl_schedule,
     nfl_standings,
+    offenses,
+    owners,
     picks,
     pickup_record,
     pickup_results,
@@ -135,17 +139,20 @@ from ontheclock.api import (
     rivalries,
     rookies,
     scouting,
+    season_values,
     share,
     shared_recap,
     sheet,
     sleeper,
     start,
+    steady,
     story,
     streamers,
     strengths,
     swap,
     time_out,
     touchdowns,
+    trade_chart,
     trade_check,
     trades,
     transactions,
@@ -158,6 +165,7 @@ from ontheclock.api import (
     web,
     week_leaders,
     weeks_ahead,
+    win_chances,
     yahoo,
     yahoo_season,
 )
@@ -272,6 +280,7 @@ from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomLi
 from ontheclock.signin import SignIn
 from ontheclock.story.shared import SHARED_FILE, SharedStore
 from ontheclock.story.writer import writer_from_settings
+from ontheclock.trades.chart import CHART_COPIES_FILE, ChartCopies
 from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.espn_changes import ChangeStore
@@ -369,7 +378,7 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
     ]
     try:
-        async with _corrections_kept(app, app.state.settings):
+        async with _corrections_kept(app, app.state.settings), near_goal.counting_nightly(app):
             yield
     finally:
         for task in tasks:
@@ -395,7 +404,8 @@ async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[N
     app.state.corrections = keeper
     task = asyncio.create_task(keeper.run(), name="score-corrections")
     try:
-        yield
+        async with near_goal.counting_nightly(app), offenses.counting_nightly(app):
+            yield
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -721,6 +731,8 @@ def create_app(
         player_names.router,
         hurt.router,
         player_plain.router,
+        owners.router,
+        steady.router,
         transactions.router,
         activity.router,
         player_path.router,
@@ -734,6 +746,7 @@ def create_app(
         rivalries.router,
         keepers.router,
         trade_check.router,
+        trade_chart.router,
         start.router,
         touchdowns.router,
         club_changes.router,
@@ -749,8 +762,11 @@ def create_app(
         lineup.router,
         nfl_byes.router,
         nfl_games.router,
+        milestones.router,
+        near_goal.router,
         nfl_playoffs.router,
         playoff_pool.router,
+        offenses.router,
         nfl_roles.router,
         nfl_schedule.router,
         nfl_box.router,
@@ -762,6 +778,8 @@ def create_app(
         career.router,
         career.espn_router,
         preview.router,
+        win_chances.router,
+        season_values.router,
         alerts.router,
         board.router,
         early_picks.router,
@@ -950,6 +968,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.early_picks = EarlyPicks(None if beside is None else beside.with_name(EARLY_FILE))
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
+    )
+    app.state.trade_chart_copies = ChartCopies(
+        None if beside is None else beside.with_name(CHART_COPIES_FILE)
     )
     app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
@@ -3178,6 +3199,7 @@ async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today
     history: ValueHistory | None = getattr(app.state, "value_history", None)
     if history is not None:
         await keep_today(history, projections, today)
+    await trade_chart.keep_week(app, waivers.game_lines_of(app))
 
 
 async def _keep_club_changes(app: FastAPI, players: SleeperPlayerList, today: date) -> None:

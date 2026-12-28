@@ -19,7 +19,7 @@ const CSS = `
 export function SeeAlso({ address }: { readonly address: string }): JSX.Element | null {
   const here = ENTRIES.find((e) => !e.league && e.href === address);
   useEffect(() => {
-    // Not the front page: a visitor who tries a draft from it is promised nothing is kept.
+    // Not the front page: it is one tap away anyway, and a first visit there keeps nothing.
     if (here !== undefined && here.href !== "/app/") noteOpened(browserStore(), here.href);
   }, [here]);
   if (here === undefined) return null;

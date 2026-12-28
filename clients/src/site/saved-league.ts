@@ -6,6 +6,7 @@
  */
 import { clearJobs } from "./app-badge-clear";
 import { dropKeptSheet } from "./drop-sheet";
+import { LATELY_PAGES_KEY } from "./lately-pages";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -36,6 +37,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.count.v1",
   "ontheclock.league.drafts.v1",
   "ontheclock.league.guillotine.v1",
+  // A trade on its way from the trade chart to the trade check (tradecheck/carry.ts).
+  "ontheclock.trade.carry.v1",
   "ontheclock.league.nomoves.v1",
   "ontheclock.league.keep.v1",
   "ontheclock.league.espn.v1",
@@ -61,6 +64,8 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.practice.last.v1",
   "ontheclock.practice.past.v1",
   "ontheclock.draft-record.v1",
+  // Survivor picks: whose clubs have been used says who was here.
+  "ontheclock.survivor.v1",
   "ontheclock.pick-notes.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
@@ -117,7 +122,8 @@ export function clearSavedLeague(
     // Blocked or full storage: the other windows go by the key and the sign-in note.
   }
   const target = store as Clearable;
-  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, DRAFT_ORDER_KEY]) {
+  const alone = [FRONT_PEEK_KEY, DRAFT_ORDER_KEY, LATELY_PAGES_KEY];
+  for (const key of [...SAVED_LEAGUE_KEYS, ...alone]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

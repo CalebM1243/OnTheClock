@@ -26,8 +26,34 @@ describe("descriptions", () => {
       expect(texts[0]?.[1]?.length ?? 0).toBeGreaterThan(50);
       expect(texts[0]?.[1]?.length ?? 999).toBeLessThanOrEqual(160);
       expect(built.match(/property="og:title"/g), file).toHaveLength(1);
-      expect(built, file).toContain('content="/app/share.png"');
+      const own = readPages().find((page) => page.file === file)?.sharePicture;
+      expect(built, file).toContain(`content="/app/${own ?? "share.png"}"`);
     }
+  });
+
+  it("names a page's own picture where it has one, a 1200 by 630 file under 300 KB", () => {
+    const own = readPages().filter((page) => page.sharePicture !== undefined);
+    expect(own.map((page) => page.id).sort()).toEqual([
+      "draft-order",
+      "grade",
+      "guillotine",
+      "handcuffs",
+      "host",
+      "schedule",
+      "strategies",
+      "team-names",
+    ]);
+    for (const page of own) {
+      const built = withDescription("<title>x</title>", `/${page.file}`);
+      expect(built).toContain(`property="og:image" content="/app/${page.sharePicture}"`);
+      expect(built).toContain(`content="Handcuff: ${page.label}."`);
+      const file = readFileSync(resolve(SOURCE, "public", page.sharePicture ?? ""));
+      // A PNG's header holds its width and height.
+      expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([1200, 630]);
+      expect(file.length).toBeLessThan(300 * 1024);
+    }
+    const plain = withDescription("<title>x</title>", "/board/index.html");
+    expect(plain).toContain('property="og:image" content="/app/share.png"');
   });
 
   it("no two pages share one", () => {

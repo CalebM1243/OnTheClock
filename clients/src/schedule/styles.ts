@@ -6,7 +6,7 @@ export const SCHEDULE_CSS = `${NARROW_CSS}
 .ons-year { margin: var(--ot-space-3) 0 var(--ot-space-2); font-size: var(--ot-text-lg); }
 .ons-choices { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .ons-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
-.ons-scroll { max-width: 100%; max-height: 75vh; overflow: auto; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.ons-scroll { position: relative; max-width: 100%; max-height: 75vh; overflow: auto; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .ons-grid { border-collapse: separate; border-spacing: 0; font-size: var(--ot-text-sm); }
 .ons-grid th, .ons-grid td { padding: var(--ot-space-1) var(--ot-space-2); border-bottom: 1px solid var(--ot-line); white-space: nowrap; text-align: center; vertical-align: middle; }
 .ons-grid thead th, .ons-grid thead td { position: sticky; top: 0; z-index: 2; background: var(--ot-raised); }

@@ -68,6 +68,7 @@ const WORDS = {
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  survivor: ["Survivor pool", "Sign in to plan your pool", "Every club's chance, week by week."],
   leaders: ["Best of the week", "Sign in to see the week's best", "The best team and the leaders."],
   schedule: ["Schedule", "Sign in to see the schedule", "Every club's opponents and byes."],
   teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
@@ -87,6 +88,11 @@ const WORDS = {
   picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
   "nfl-playoffs": ["Playoffs", "Sign in to see the playoff bracket", ""],
   "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
+  "season-values": [
+    "Steals and busts",
+    "Sign in to see the steals and busts",
+    "Who gave more or less than his usual pick.",
+  ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
   "next-season": [
@@ -116,6 +122,16 @@ const WORDS = {
     "Well-known plans, tested against the advice.",
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
+  offenses: [
+    "How offenses play",
+    "Sign in to see how each team plays",
+    "Pace, pass share and who gets the ball.",
+  ],
+  "near-the-goal": [
+    "Chances near the goal line",
+    "Sign in to see who gets the ball there",
+    "Carries and targets inside the 20.",
+  ],
   trending: [
     "Trending",
     "Sign in to see who is trending",

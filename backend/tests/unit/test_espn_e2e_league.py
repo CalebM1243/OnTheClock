@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 
-# It plays a made-up season in a process of its own: 20 s on a CI runner when all goes well.
+# Starts a second Python and a whole server: 14 to 30 s alone, over the usual 30 s on a busy runner.
 @pytest.mark.timeout(120)
 def test_the_server_answers_for_the_made_up_league(tmp_path: Path) -> None:
     # The generator as the browser check runs it: none of the settings the tests give a server.

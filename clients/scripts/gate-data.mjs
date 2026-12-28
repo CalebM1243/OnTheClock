@@ -255,7 +255,41 @@ const trend = (i) => ({
 });
 
 /** Address pattern and answer, on top of the League pages' own. */
+/** Made-up offenses for the How offenses play picture. */
+const offense = (team, points, passShare, pace) => {
+    const season = {
+        games: 9,
+        plays: 62.4,
+        pace,
+        passShare,
+        overExpected: (passShare - 0.57) * 100,
+        points,
+        sacks: 2.1,
+        wrShare: 0.6,
+        teShare: 0.2,
+        rbShare: 0.2,
+        firstBackShare: 0.64,
+    };
+    return { team, season, recent: season, lastSeason: season, sentence: null };
+};
+
 export const EXTRA = [
+    [
+        "**/api/v1/offenses",
+        {
+            season: 2026,
+            through: 9,
+            lastSeason: 2025,
+            teams: [
+                offense("BUF", 29, 0.55, 26.1),
+                offense("KC", 26, 0.63, 28.4),
+                offense("DET", 28, 0.51, 25.3),
+                offense("SF", 24, 0.48, 30.6),
+                offense("CIN", 23, 0.66, 27.2),
+                offense("NYJ", 17, 0.58, 29.5),
+            ],
+        },
+    ],
     [
         "**/api/v1/injuries",
         {

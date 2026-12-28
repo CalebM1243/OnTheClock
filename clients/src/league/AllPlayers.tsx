@@ -463,6 +463,14 @@ function List(props: Asking): JSX.Element {
         over={state.pages.answers[0]?.over !== undefined}
       />
       <Results state={state} choices={choices} onSort={(sort) => change({ ...choices, sort })} />
+      <p class="otl-note">
+        <a
+          href="/app/steady/"
+          style={{ display: "inline-flex", alignItems: "center", minHeight: "40px" }}
+        >
+          Who is steady and who goes up and down
+        </a>
+      </p>
     </section>
   );
 }

@@ -11,7 +11,6 @@
     "icon": "clock",
     "words": "nfl schedule bye byes strength playoff weeks opponents grid"
   },
-  "preview": false,
   "checks": {
     "phone": false,
     "a11y": false
@@ -20,5 +19,6 @@
     "group": "NFL",
     "line": "Who plays who, and who is off?"
   },
+  "sharePicture": "share-schedule.png",
   "description": "The NFL schedule: every club's opponents, byes and weeks 15 to 17."
 }

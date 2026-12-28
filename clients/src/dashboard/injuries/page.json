@@ -4,13 +4,13 @@
   "menu": null,
   "footer": null,
   "search": {
-    "order": 147,
+    "order": 157,
     "icon": "clock",
     "words": "injuries practice hurt questionable doubtful out who plays"
   },
   "everything": {
-    "group": "NFL",
-    "line": "Who practiced this week?"
+    "group": "Players",
+    "line": "Who practiced, and who is out?"
   },
   "description": "Who practiced on which day this week, and who is listed for each NFL game."
 }
