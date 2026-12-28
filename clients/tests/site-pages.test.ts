@@ -25,7 +25,6 @@ const TODAYS_ADDRESSES = [
   "/app/privacy/",
   "/app/rewind/",
   "/app/scouting/",
-  "/app/standings/",
   "/app/stats/",
   "/app/strategies/",
   "/app/teams/",
@@ -60,9 +59,11 @@ describe("the site's addresses", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
       // The draft order draw (#2068), what your scoring changes (#2138) and the NFL schedule
-      // (#2073) have room in neither row: the Board links to them, and so does search.
-      const fromBoard = ["draft-order", "scoring", "schedule"].includes(p.page);
-      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
+      // (#2073) have room in neither row: the Board links to them, and so does search. The NFL
+      // standings are linked from the League page's games: a footer link is small text on
+      // every page, and the Lineup has no room for more (text-size.e2e).
+      const linked = ["draft-order", "scoring", "schedule", "standings"].includes(p.page);
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
     }
   });
