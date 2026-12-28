@@ -111,18 +111,21 @@ export function Transactions(props: TransactionsProps): JSX.Element {
     const race = { card, platform, asking, chat };
     return <Race {...race} as={props.as} page={props.page} />;
   }
-  if (props.as === "whatif") {
-    const whatif = card.whatif ?? null;
-    const trades =
-      whatif === null ? (
-        <NoWhatIf card={card} platform={platform} />
-      ) : (
-        <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
-      );
-    return <WhatIfPage card={card} trades={trades} />;
-  }
+  if (props.as === "whatif") return whatIf(card, platform);
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
   return <CardView card={card} lately={lately(props, card)} />;
+}
+
+/** The what-if page: what the trades changed. */
+function whatIf(card: TransactionCard, platform: Platform): JSX.Element {
+  const whatif = card.whatif ?? null;
+  const trades =
+    whatif === null ? (
+      <NoWhatIf card={card} platform={platform} />
+    ) : (
+      <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
+    );
+  return <WhatIfPage card={card} trades={trades} />;
 }
 
 /** The newest moves, where the page has somewhere to remember what was seen. */
