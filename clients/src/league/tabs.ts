@@ -53,6 +53,7 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
         about: "Wins that luck gave or took.",
         icon: "clover",
       },
+      { ...more("prizes"), about: "Who has paid and who has won what.", icon: "trophy" },
       { ...more("rules"), about: "Scoring, spots and playoffs.", icon: "book-open" },
     ],
   },

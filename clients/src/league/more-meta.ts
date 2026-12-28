@@ -15,6 +15,7 @@ export const MORE = {
   records: { id: "records", label: "Record book", needsOpponents: true },
   claims: { id: "waiver-results", label: "Waiver results" },
   built: { id: "built", label: "How teams were built" },
+  prizes: { id: "prizes", label: "Prizes" },
   story: { id: "week-recap", label: "Week recap" },
   moves: { id: "moves", label: "Trades and pickups" },
   whatif: { id: "whatif", label: "What if", needsOpponents: true },

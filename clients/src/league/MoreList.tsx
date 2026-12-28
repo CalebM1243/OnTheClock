@@ -23,7 +23,10 @@ const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): re
   items.filter(
     (item) =>
       (platform !== "yahoo" ||
-        (item.page !== "weeks" && item.page !== "rules" && item.page !== "built")) &&
+        (item.page !== "weeks" &&
+          item.page !== "rules" &&
+          item.page !== "built" &&
+          item.page !== "prizes")) &&
       (platform === "sleeper" || item.page !== "claims"),
   );
 

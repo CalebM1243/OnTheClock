@@ -33,6 +33,7 @@ const MORE_LINKED = [
   "records",
   "claims",
   "built",
+  "prizes",
   "story",
   "moves",
   "whatif",

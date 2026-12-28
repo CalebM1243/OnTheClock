@@ -24,6 +24,7 @@ export const LEAGUE_TAB_NAMES = [
   "records",
   "waiver-results",
   "built",
+  "prizes",
   "moves",
   "whatif",
   "regret",

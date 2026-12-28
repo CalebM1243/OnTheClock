@@ -1084,6 +1084,44 @@ export function claimsNight(extremes = false) {
     };
 }
 
+/** Prizes: a saved setup, a few decided and a few open. */
+export function prizes(extremes = false) {
+    const teamNames = rivalries(extremes).teamNames;
+    const teams = Array.from({ length: 12 }, (_, i) => i + 1);
+    const row = (kind, amount, winners, more = {}) => ({ kind, amount, winners, ...more });
+    return {
+        setup: {
+            fee: 50,
+            currency: "$",
+            paid: teams.slice(0, 9),
+            prizes: [
+                { kind: "champion", amount: 300 },
+                { kind: "most_points", amount: 100 },
+                { kind: "weekly", amount: 10 },
+            ],
+            playoffWeeks: false,
+            finish: {},
+        },
+        teams,
+        teamNames,
+        rows: [
+            row("champion", 300, [], { open: true }),
+            row("most_points", 100, [2], { open: true, value: 1010.4, margin: 31 }),
+            ...Array.from({ length: 7 }, (_, w) =>
+                row("weekly", 10, w === 2 ? [1, 4] : [w + 1], { week: w + 1, value: 140 + w }),
+            ),
+        ],
+        totals: [
+            { team: 1, won: 15 },
+            { team: 2, won: 10 },
+        ],
+        offered: 540,
+        paidIn: 450,
+        expectedIn: 600,
+        finishKnown: false,
+    };
+}
+
 /** How teams were built: every team's points by source, your weeks and players. */
 export function built(extremes = false) {
     const names = rivalries(extremes).teamNames;
