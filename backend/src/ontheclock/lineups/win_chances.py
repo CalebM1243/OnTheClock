@@ -42,10 +42,10 @@ def grid(rows: Iterable[Mapping[str, str]], season: int) -> Grid | None:
     """``None`` until the season's schedule is out with at least one line."""
     games: list[tuple[int, nfl_bracket.Game]] = []
     for row in rows:
-        week = row.get("week") or ""
-        if row.get("season") != str(season) or not week.isdecimal() or int(week) not in WEEKS:
+        number = row.get("week") or ""
+        if row.get("season") != str(season) or not number.isdecimal() or int(number) not in WEEKS:
             continue
-        games.extend((int(week), game) for game in nfl_bracket.parse([row], season))
+        games.extend((int(number), game) for game in nfl_bracket.parse([row], season))
     games = [(week, game) for week, game in games if game.round == "REG"]
     if not any(game.line is not None for _, game in games):
         return None
