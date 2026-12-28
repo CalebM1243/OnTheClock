@@ -121,8 +121,9 @@ async def read_everyone(
     mine = roster_of(rosters, user.user_id).roster_id
     users = {u.user_id: u for u in await client.get_league_users(league_id)}
     upcoming = newest_draft(drafts, complete=False)
-    fmt = format_of(league, upcoming, user.user_id, drafted=has_drafted(upcoming, drafts))
     last = await last_complete(client, league, drafts)
+    drafted = has_drafted(upcoming, drafts)
+    fmt = format_of(league, upcoming, user.user_id, drafted=drafted, last=last)
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"
     coming = await client.get_draft_picks(upcoming.draft_id) if upcoming is not None else []
