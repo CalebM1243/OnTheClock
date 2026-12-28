@@ -6,7 +6,7 @@
  * sent on the platform.
  */
 import { Icon } from "../site/Icon";
-import { takeTradeWish } from "../player/trade-wish";
+import { takeTradeTeam, takeTradeWish } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -111,12 +111,19 @@ interface TradeAsked {
   readonly bGives: string[];
 }
 
+/** The team asked for from its team view, else another than the person's. */
+function startTeam(league: TradeLeagueOut, mine: string): string {
+  const asked = takeTradeTeam();
+  const found = league.teams.some((t) => t.teamId === asked && asked !== mine);
+  return found && asked !== null ? asked : otherTeam(league, mine);
+}
+
 /** The two teams and the players each would give; changing any of it clears the
  * shown result (`onChange`). */
 function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
   const mine = league.teams.find((t) => t.mine) ?? league.teams[0];
   const [teamA, setTeamA] = useState(mine?.teamId ?? "");
-  const [teamB, setTeamB] = useState(() => otherTeam(league, mine?.teamId ?? ""));
+  const [teamB, setTeamB] = useState(() => startTeam(league, mine?.teamId ?? ""));
   const [givesA, setGivesA] = useState<ReadonlySet<string>>(new Set());
   const [givesB, setGivesB] = useState<ReadonlySet<string>>(new Set());
   const [filled, setFilled] = useState(0);

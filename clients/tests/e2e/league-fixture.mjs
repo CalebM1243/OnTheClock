@@ -215,6 +215,44 @@ export function transactionsCard(extremes = false) {
     };
 }
 
+/** "Lately" on Trades and pickups: every kind of move, over a few days. */
+export function leagueActivity(extremes = false) {
+    const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const player = (n) => ({
+        playerId: String(9000 + n),
+        name: extremes ? "W".repeat(40) : PLAYERS[n][0],
+        position: PLAYERS[n][1],
+        team: "KC",
+    });
+    const side = (team, gets = [], gives = [], picks = [], money = 0) => ({
+        team,
+        gets: gets.map(player),
+        gives: gives.map(player),
+        picks,
+        money,
+    });
+    const move = (kind, hours, paid, ...sides) => ({
+        kind,
+        week: 10,
+        at: ago(hours),
+        paid,
+        sides,
+    });
+    const pick = { season: "2027", round: 2, fromTeam: 3 };
+    return {
+        moves: [
+            move("claim", 2, extremes ? 1000 : 12, side(1, [1], [2])),
+            move("drop", 5, null, side(2, [], [3])),
+            move("trade", 30, null, side(3, [4], [5]), side(4, [5], [4], [pick], 15)),
+            move("free_agent", 50, null, side(5, [6])),
+            move("commissioner", 80, null, side(6, [7], [8])),
+            move("free_agent", 120, null, side(7, [9], [10])),
+            move("free_agent", 160, null, side(8, [11], [12])),
+            move("free_agent", 200, null, side(1, [13], [14])),
+        ],
+    };
+}
+
 /** This season's draft graded against what the players scored. */
 export function draftReport(extremes = false) {
     const rnd = random(11);
@@ -308,6 +346,66 @@ export function nflGames() {
             }),
             game("PHI", "DAL", { kickoff: "2026-12-20T21:25:00Z", channel: "CBS" }),
             game("SF", "SEA", { state: "over", awayScore: 31, homeScore: 13 }),
+        ],
+    };
+}
+
+/** What every defense has given up, by position. Made up. */
+export function allowedByDefense() {
+    const clubs = (
+        "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC " +
+        "LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS"
+    ).split(" ");
+    const usual = { QB: 18, RB: 22, WR: 33, TE: 11, K: 8 };
+    const opponents = {};
+    for (let i = 0; i + 1 < clubs.length; i += 2) {
+        opponents[clubs[i]] = clubs[i + 1];
+        opponents[clubs[i + 1]] = clubs[i];
+    }
+    const positions = Object.entries(usual).map(([position, points], row) => {
+        const defenses = clubs.map((team, i) => {
+            const place = ((i * (row * 2 + 3)) % clubs.length) + 1;
+            const perGame = tenth(points * (1.4 - place / 45));
+            return { team, games: WEEKS, perGame, place, recent: tenth(perGame + (i % 5) - 2) };
+        });
+        return { position, defenses: defenses.sort((a, b) => a.place - b.place) };
+    });
+    return {
+        ...{ unread: false, early: false, weeks: WEEKS, missing: [], week: WEEKS + 1 },
+        ...{ opponents, positions },
+    };
+}
+
+/** One game's players, both clubs: a long name among them, and one without points. */
+export function nflBox() {
+    const one = (playerId, name, position, line, points) => ({
+        ...{ playerId, name, position, line, points },
+    });
+    const groups = (n) => [
+        {
+            key: "passing",
+            players: [one(`q${n}`, "Alex Quarter", "QB", "20/30 pass, 250 yds, 2 TD", 18.4)],
+        },
+        {
+            key: "receiving",
+            players: [
+                one(`w${n}`, "Maximiliano Vanderschoot-Abernathy", "WR", "7 rec, 92 yds", 22.2),
+                one(`t${n}`, "Sam Block", "TE", "1 rec, 3 yds", null),
+            ],
+        },
+    ];
+    return {
+        week: lineupAdvice().week,
+        game: nflGames().games[0],
+        previous: "DAL",
+        following: "SEA",
+        scoring: "league",
+        kind: "played",
+        read: true,
+        asOf: "2026-12-20T19:30:00Z",
+        clubs: [
+            { team: "KC", groups: groups(1) },
+            { team: "BUF", groups: groups(2) },
         ],
     };
 }
@@ -455,6 +553,8 @@ export function freePlayers(position = null) {
         drop: null,
         toIr: null,
         clearsFloor: null,
+        // Not every player is on Sleeper's list.
+        ...(i % 4 === 3 ? {} : { owned: (62 + i * 17) % 64, started: (i * 7) % 40 }),
     }));
     const players = all.filter((row) => position === null || row.player.position === position);
     const drop = { ...all[1].player, playerId: "11" };
@@ -468,6 +568,39 @@ export function freePlayers(position = null) {
         positions: ["QB", "RB", "WR", "TE", "K", "DEF"].filter((at) =>
             all.some((row) => row.player.position === at),
         ),
+        projectionsAt: "2026-12-15T16:00:00Z",
+    };
+}
+
+/** Three followed players for "Players you follow": one free, one on waivers, one on a team
+ * with a long name. */
+export function followedPlayers() {
+    const [first, second, third] = freePlayers().players;
+    const row = (from, name, over) => ({
+        player: { ...from.player, playerId: `f${from.player.playerId}`, name },
+        listed: true,
+        status: "free",
+        owner: null,
+        addable: "now",
+        thisWeek: from.thisWeek,
+        ahead: from.ahead,
+        ...over,
+    });
+    return {
+        week: 15,
+        weeks: 3,
+        players: [
+            row(first, "Odell Varga", {
+                status: "taken",
+                owner: "The Longshot Society of Upper Creek",
+                addable: null,
+            }),
+            row(second, "Percival Lindqvist-Okoye", {
+                addable: "claim",
+                claimRuns: "2099-12-16T09:00:00Z",
+            }),
+            row(third, "Sam Ortega", {}),
+        ],
         projectionsAt: "2026-12-15T16:00:00Z",
     };
 }
@@ -1123,6 +1256,32 @@ export function tradeAnalysis(extremes = false) {
 }
 
 /** Both lineups of the week, from the same made-up team as `lineupAdvice`. */
+/** The rest of the week's games, to step through from Both lineups (#2005). */
+export function otherGames() {
+    const side = (teamId, name, points, left) => ({
+        teamId,
+        name,
+        points,
+        left,
+        projected: points + 40,
+        chance: 0.5,
+    });
+    const long = "The Featherstonehaugh-Worthington Invitational";
+    return {
+        teamId: "1",
+        around: {
+            games: [
+                { first: side("1", "Your team", 61.4, 3), second: side("2", "Rivals", 55, 4) },
+                { first: side("3", long, 88.2, 2), second: side("4", "Gridiron Gurus", 71.9, 5) },
+            ],
+            ranked: [],
+            idle: [],
+            asOf: "2026-12-20T17:00:00Z",
+            before: false,
+        },
+    };
+}
+
 export function bothLineups(extremes = false) {
     const { best } = lineupAdvice(extremes);
     const other = (player, i) => ({
@@ -1641,11 +1800,16 @@ function madeByTheServer() {
  * fault. */
 export function espnLeague() {
     const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
-    const under = `/api/v1/espn/leagues/${league.leagueId}/`;
+    // A second league beside it, with the same answers: "Your players" needs two.
+    const second = { ...leagues[0], leagueId: `${league.leagueId}2`, name: "Second League" };
+    const ids = [league.leagueId, second.leagueId];
     const answer = (path) => {
-        if (path === "/api/v1/espn/leagues") return leagues;
+        if (path === "/api/v1/espn/leagues") return [...leagues, second];
         if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
-        if (!path.startsWith(under)) return null;
+        const under = ids
+            .map((id) => `/api/v1/espn/leagues/${id}/`)
+            .find((start) => path.startsWith(start));
+        if (under === undefined) return null;
         const asked = decodeURIComponent(path.slice(under.length));
         return answers[asked] ?? answers[asked.split("?")[0]] ?? null;
     };
@@ -1654,4 +1818,80 @@ export function espnLeague() {
         .find((key) => key.startsWith("player?name="))
         .slice("player?name=".length);
     return { ...league, compared, answer };
+}
+
+/** All players (issue #2008): fifty to a page, two pages. The second name is long, and some
+ * rows have no numbers or no club. */
+export function playerList(page = 1) {
+    const holders = ["yours", "free", "taken"];
+    const players = Array.from({ length: 50 }, (_, i) => {
+        const at = (page - 1) * 50 + i;
+        const status = holders[at % 3];
+        return {
+            playerId: `list${at}`,
+            name: at === 1 ? "Marquez Valdes-Scantling" : `Player Number ${at}`,
+            position: ["QB", "RB", "WR", "TE", "K", "DEF"][at % 6],
+            team: at === 4 ? null : "KC",
+            status,
+            owner: status === "taken" ? "The Longest Team Name In The League" : null,
+            addable: status === "free" ? "claim" : null,
+            injury: at === 2 ? "Questionable" : null,
+            points: at === 5 ? null : 188.4 - at,
+            perGame: at === 5 ? null : 15.7,
+            games: 4,
+            expected: at === 5 ? null : 14.2,
+            bye: at === 4 ? null : 9,
+        };
+    });
+    return {
+        firstWeek: 13,
+        week: 16,
+        weeks: 16,
+        scored: true,
+        hidden: 2,
+        total: 100,
+        page,
+        more: page < 2,
+        players,
+    };
+}
+
+/** Dynasty values with 30 days behind them: who rose, who fell, and one who is new. */
+export function dynastyMovers() {
+    return {
+        format: "1qb",
+        season: "2027",
+        horizon: 3,
+        teams: 12,
+        fittedOn: "ppr startups 2021-2024",
+        players: Array.from({ length: 24 }, (_, i) => ({
+            playerId: `p${i}`,
+            name: i === 1 ? "Marquez Valdes-Scantling" : `Player Number ${i}`,
+            position: ["QB", "RB", "WR", "TE"][i % 4],
+            team: "KC",
+            place: i + 1,
+            value: 300 - i * 10,
+            ...(i === 3
+                ? { change: { places: null, value: null, new: true } }
+                : { change: { places: (i % 2 ? -1 : 1) * (i + 3), value: i % 2 ? -8 : 8 } }),
+        })),
+        changeDays: 30,
+        countingSince: "2026-12-28",
+        picks: [{ round: 1, slot: null, value: 100 }],
+        margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+        evenLead: 0.1,
+    };
+}
+
+/** One dynasty player's value over the days kept. */
+export function valueLine() {
+    return {
+        playerId: "p0",
+        format: "1qb",
+        points: [
+            { day: "2026-12-28", value: 250, place: 4 },
+            { day: "2027-01-12", value: 270, place: 2 },
+            { day: "2027-01-27", value: 294, place: 1 },
+        ],
+    };
 }

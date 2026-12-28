@@ -308,6 +308,9 @@ def sleeper_week(
         out=out,
         out_week=out_week,
         knockout=knockout,
+        teams=tuple(
+            _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id))) for t in read.teams
+        ),
         season=_season(league),
         scored=_scored(entries, own, None if opponent is None else opponent.team_id),
         max_subs=_max_subs(league),

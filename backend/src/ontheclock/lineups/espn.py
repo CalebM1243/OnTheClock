@@ -183,6 +183,7 @@ def espn_week(
         out=out,
         out_week=out_week,
         knockout=knockout,
+        teams=() if as_team is not None else tuple(team(t) for t in snapshot.teams),
         season=snapshot.season,
         scored={str(p.id): p.actual or 0.0 for p in snapshot.players} if snapshot.actuals else None,
         scored_at=read_at,

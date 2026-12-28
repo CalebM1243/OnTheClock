@@ -21,7 +21,7 @@ notifications.
 | **No accounts** | the accounts file holds no account, so every key answers 401 (`accounts` is `none`): the file was lost or replaced, or this is a new server | same |
 | **Accounts at 80% / full / day cap** | only while sign-up is open (`signup` is `open` or `full`): `accountCount` is 80% or more of `accountMax`, or all of it, or `newToday` reached `newTodayMax`. Raise `ONTHECLOCK_MAX_ACCOUNTS` or close sign-up ([DEPLOY.md](DEPLOY.md#opening-sign-up-to-anyone)). `/healthz` shows these four numbers only to readers of the details | `server-health.yml`, every 15 min |
 | **ESPN store at 80%** | `storeUse` in `/healthz` (readers of the details): `leagueCopies`, `espnUploads`, `espnNumbers` or `sharedDrafts` has `share` 0.8 or more of its total. Raise `ONTHECLOCK_LEAGUE_COPIES_TOTAL_MB`, `ONTHECLOCK_ESPN_UPLOADS_TOTAL_MB`, `ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB` or `ONTHECLOCK_IMPORTS_TOTAL_MB`, or the volume ([CAPACITY.md](CAPACITY.md#saved-espn-data-accounts-against-disk-and-memory-issue-1109-2026-12-24)) | `server-health.yml`, every 15 min |
-| **Disk nearly full** | `diskFreeMb` in `/healthz` (readers of the details) is under 200. Saving to the shared past drafts, the ESPN dated numbers and the in-season captures stops at 100 MB free; deleting still works. Free space or raise the volume | `server-health.yml`, every 15 min |
+| **Disk nearly full** | `diskFreeMb` in `/healthz` (readers of the details) is under 200 (the notice names the three largest stores, and the server has cleared what can be made again: [CAPACITY.md](CAPACITY.md#what-is-on-the-volume)). A store 30% over its limit in `diskUse` alerts too. Saving to the shared past drafts, the ESPN dated numbers and the in-season captures stops at 100 MB free; deleting still works. Free space or raise the volume | `server-health.yml`, every 15 min |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 | **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 | **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
@@ -35,12 +35,15 @@ notifications.
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
 **The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
-numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast and
-Google sign-in, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
+numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast,
+Google sign-in, the live scores feed and the depth charts, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
 server asks Sleeper itself every three hours, and every ten minutes while something is
 wrong. The alert waits until a site has been failing for its time: Sleeper 1 hour from
 Thursday to Monday in season, else 6; Sleeper's numbers 6 hours; the schedule
-file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once. From
+file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once; live
+scores 1 hour from Thursday to Monday, else 24; depth charts 72 hours. The last two are not
+looked at from February to August. Live scores are read only while someone looks, so an
+unread feed is `not tried yet` and never alarms; an answer with no games is a bad read. From
 February to April an empty projections list is normal and not looked at.
 
 **Dated reminders.** The few things only the owner can do, with their days, are in
