@@ -1,3 +1,5 @@
+import { CLUB_LOGO_CSS } from "../teams/logo.styles";
+
 /** Defenses and kickers: one table, the club's column staying as the weeks scroll. */
 export const STREAMERS_CSS = `
 .ost-note, .ost-why { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
@@ -13,6 +15,8 @@ export const STREAMERS_CSS = `
 .ost-grid tr > :first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; max-width: 200px; text-align: left; background: var(--ot-surface); }
 .ost-name, .ost-holder, .ost-points, .ost-vs { display: block; }
 .ost-name { font-size: var(--ot-text-sm); font-weight: 600; }
+.ost-grid .ont-logo { white-space: nowrap; float: left; width: 24px; height: 24px; margin: 0 6px 2px 0; }
+.ost-grid .ont-logo img { width: 18px; height: 18px; }
 .ost-holder { color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 400; overflow-wrap: anywhere; }
 .ost-grid tr[data-holder="free"] .ost-holder, .ost-grid tr[data-holder="yours"] .ost-holder { color: var(--ot-text); font-weight: 700; }
 .ost-points { font-size: var(--ot-text-md); font-weight: 700; }
@@ -22,10 +26,11 @@ export const STREAMERS_CSS = `
   .ost-grid th, .ost-grid td { padding-inline: 2px; }
   .ost-grid thead th { white-space: normal; }
   .ost-grid thead button { min-width: 44px; padding: 0; }
+  .ost-grid .ont-logo { margin-right: 4px; }
   .ost-grid tr > :first-child { min-width: 72px; padding-left: var(--ot-space-1); overflow-wrap: anywhere; }
 }
 .ost-grid td[data-shade="1"] { background: color-mix(in srgb, var(--ot-accent-mark) 8%, transparent); }
 .ost-grid td[data-shade="2"] { background: color-mix(in srgb, var(--ot-accent-mark) 16%, transparent); }
 .ost-grid td[data-shade="3"] { background: color-mix(in srgb, var(--ot-accent-mark) 24%, transparent); }
 .ost-grid td[data-shade="4"] { background: color-mix(in srgb, var(--ot-accent-mark) 32%, transparent); }
-`;
+${CLUB_LOGO_CSS}`;
