@@ -14360,28 +14360,158 @@
     "title": "SpeedRow",
     "type": "object"
    },
-   "StartOut": {
+   "StartPlayer": {
     "additionalProperties": false,
-    "description": "A player whose starts change with the trade.",
     "properties": {
-     "after": {
-      "title": "After",
-      "type": "number"
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
      },
-     "before": {
-      "title": "Before",
-      "type": "number"
+     "home": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Home"
      },
-     "player": {
-      "$ref": "#/components/schemas/TradePlayerOut"
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "projected": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projected"
+     },
+     "rain": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rain"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "why": {
+      "anyOf": [
+       {
+        "enum": [
+         "unknown",
+         "bye",
+         "started",
+         "out",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Why"
      }
     },
     "required": [
-     "player",
-     "before",
-     "after"
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "opponent",
+     "home",
+     "kickoff",
+     "injury",
+     "projected",
+     "counted",
+     "rain",
+     "why"
     ],
-    "title": "StartOut",
+    "title": "StartPlayer",
     "type": "object"
    },
    "Status": {
@@ -16315,7 +16445,7 @@
      },
      "starts": {
       "items": {
-       "$ref": "#/components/schemas/StartOut"
+       "$ref": "#/components/schemas/ontheclock__api__trades__StartOut"
       },
       "title": "Starts",
       "type": "array"
@@ -18674,6 +18804,89 @@
      "scoringNotRead"
     ],
     "title": "YahooSetupOut",
+    "type": "object"
+   },
+   "ontheclock__api__start__StartOut": {
+    "additionalProperties": false,
+    "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/StartPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "rainPending": {
+      "title": "Rainpending",
+      "type": "boolean"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "week",
+     "message",
+     "players",
+     "asOf",
+     "rainPending"
+    ],
+    "title": "StartOut",
+    "type": "object"
+   },
+   "ontheclock__api__trades__StartOut": {
+    "additionalProperties": false,
+    "description": "A player whose starts change with the trade.",
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "number"
+     },
+     "before": {
+      "title": "Before",
+      "type": "number"
+     },
+     "player": {
+      "$ref": "#/components/schemas/TradePlayerOut"
+     }
+    },
+    "required": [
+     "player",
+     "before",
+     "after"
+    ],
+    "title": "StartOut",
     "type": "object"
    }
   }
@@ -25690,6 +25903,86 @@
     "summary": "Sleeper User Leagues",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/start": {
+   "get": {
+    "operationId": "who_to_start_api_v1_start_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "players",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9]{1,8}(,[A-Za-z0-9]{1,8}){1,3}$",
+       "title": "Players",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "passTd",
+      "required": false,
+      "schema": {
+       "default": "4",
+       "pattern": "^[46]$",
+       "title": "Passtd",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "te",
+      "required": false,
+      "schema": {
+       "default": "0",
+       "pattern": "^(0|0\\.5|1)$",
+       "title": "Te",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ontheclock__api__start__StartOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Who To Start",
+    "tags": [
+     "start"
     ]
    }
   },
