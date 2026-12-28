@@ -44,6 +44,7 @@ from ontheclock.playoffodds.espn_title import EspnTitleInputs
 from ontheclock.playoffodds.service import OddsReport, OddsService
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.rewind.espn import EspnDraft, draft_of
 from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
@@ -721,6 +722,8 @@ class _Graded:
     """ESPN's word for the last week, when the extension sent it."""
     odds_inputs: EspnTitleInputs | None = None
     """What the title odds need to be worked out again on this week's lineups."""
+    picks: EspnDraft | None = None
+    """The draft itself, for rewinding it (#2263)."""
     name: str | None = None
     """The league's own name."""
     team: int | None = None
@@ -812,6 +815,7 @@ async def _grade(
         odds,
         kept_for_the_winter(snapshot, read_at),
         odds_inputs=odds_inputs,
+        picks=draft_of(snapshot),
         events=tendency_events(snapshot),
         last_week=last_week_in(snapshot),
         final_week=league_last_week(snapshot),
@@ -852,6 +856,7 @@ def _keep_history_reads(
         age=age,
         keep=keep,
         last_week=graded.last_week,
+        picks=graded.picks,
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(
