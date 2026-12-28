@@ -1141,6 +1141,14 @@ export interface LeagueReadOut {
   readonly roundsEarlier: number;
 }
 
+export interface LeagueRulesAnswer {
+  readonly bestBall: boolean;
+  readonly different: readonly string[];
+  readonly groups: readonly RuleGroup[];
+  readonly partial: boolean;
+  readonly readAt: string | null;
+}
+
 export interface LeagueShare {
   readonly notes: readonly string[];
   readonly seasons: readonly string[];
@@ -2219,6 +2227,17 @@ export const RosterSlot_VALUES = [
   "BN",
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
+
+export interface RuleGroup {
+  readonly closed: boolean;
+  readonly rows: readonly RuleRow[];
+  readonly title: string;
+}
+
+export interface RuleRow {
+  readonly label: string;
+  readonly value: string;
+}
 
 export interface RunOut {
   readonly games: number;
