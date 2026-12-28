@@ -80,7 +80,7 @@ class CareerLeague(DomainModel):
 
 class Career(DomainModel):
     name: str | None
-    """``None``: the account follows no Sleeper league, so there is no name to read."""
+    """``None``: the account has followed no Sleeper league, so there is no name to read."""
     read: int = 0
     total: int = 0
     older: int = 0
@@ -97,8 +97,8 @@ async def _who(request: Request, named: str | None) -> tuple[int, str | None]:
     accounts: AccountStore | None = request.app.state.accounts
     if caller.account is None or accounts is None:
         return OWNER, named
-    choice = await asyncio.to_thread(SavedLeagues(accounts).get, caller.account.id)
-    return caller.account.id, None if choice is None else choice.username
+    name = await asyncio.to_thread(SavedLeagues(accounts).sleeper_name, caller.account.id)
+    return caller.account.id, name
 
 
 async def _read(client: SleeperClient, held: dict[str, Any] | None, name: str) -> Any:
