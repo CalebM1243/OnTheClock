@@ -140,6 +140,7 @@ const player = (n: number): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 const BOARD: BoardOut = {
   season: "2027",
