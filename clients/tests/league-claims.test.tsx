@@ -99,7 +99,7 @@ describe("the waiver results page", () => {
     cleanup();
     render(<ClaimsView night={{ ...NIGHT, week: 3, runs: [] }} onWeek={() => undefined} />);
     expect(screen.queryByRole("button", { name: "Week 4" })).toBeNull();
-    expect(screen.getByText("Nobody put in a claim this week.")).toBeTruthy();
+    expect(screen.getByText("Nobody put in a claim in week 3.")).toBeTruthy();
   });
 
   it("asks for the week, and reads its answers", async () => {

@@ -490,7 +490,11 @@ async function arrive(page: Page, moment: Moment, run: Run): Promise<void> {
 async function checkMoment(page: Page, moment: Moment, sleeper: Sleeper, run: Run): Promise<void> {
   await arrive(page, moment, run);
   const rows = await moreRowNames(page);
-  run.faults.push(...rowFaults(rows, moment.when ?? "season").map((f) => `${moment.name}: ${f}`));
+  run.faults.push(
+    ...rowFaults(rows, moment.when ?? "season", moment.espn !== undefined).map(
+      (f) => `${moment.name}: ${f}`,
+    ),
+  );
   for (const known of KNOWN.filter((entry) => entry.moment === moment.name)) {
     await page.goto(APP + known.path);
     await settle(page);
