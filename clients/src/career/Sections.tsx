@@ -1,8 +1,9 @@
 /** The career, large numbers first. */
 import type { JSX } from "preact";
 
-import type { CareerLeague, CareerTotals, TakenPlayer } from "../core/api.gen";
+import type { CareerLeague, CareerTotals, EspnCareerLeague, TakenPlayer } from "../core/api.gen";
 import { Tap } from "../player/Tap";
+import { ESPN_HEADING, ESPN_UNNAMED, espnLine, espnSpan, espnTotals } from "./espn";
 import { leagueLine, notCounted, NOTE, percent, record, seasonLine, winShare } from "./words";
 
 export function Numbers({ totals }: { readonly totals: CareerTotals }): JSX.Element {
@@ -98,11 +99,50 @@ export function Taken({
   );
 }
 
+export function EspnNumbers({
+  leagues,
+}: {
+  readonly leagues: readonly EspnCareerLeague[];
+}): JSX.Element {
+  const totals = espnTotals(leagues);
+  return (
+    <section class="ots-card ocr-card" aria-labelledby="ocr-espn">
+      <h2 id="ocr-espn">{ESPN_HEADING}</h2>
+      <p class="ocr-headline">{record(totals)}</p>
+      <p>{espnSpan(totals)}</p>
+      <p class="ocr-note">Regular season only, so these aren't final records or places.</p>
+    </section>
+  );
+}
+
+function EspnRows({ leagues }: { readonly leagues: readonly EspnCareerLeague[] }): JSX.Element {
+  return (
+    <>
+      {leagues.flatMap((league) =>
+        league.seasons.map((season) => (
+          <li key={`espn-${league.leagueId}-${season.season}`}>
+            <strong>
+              {league.name ?? ESPN_UNNAMED} <small class="ocr-site">ESPN</small>
+            </strong>
+            <span>
+              {season.season} · {espnLine(season, league.leftOut)}
+            </span>
+          </li>
+        )),
+      )}
+    </>
+  );
+}
+
+/** Every league-season, Sleeper's and then ESPN's. `totals` is null with no Sleeper name. */
 export function Leagues(props: {
   readonly leagues: readonly CareerLeague[];
-  readonly totals: CareerTotals;
+  readonly totals: CareerTotals | null;
+  readonly espn: readonly EspnCareerLeague[];
+  /** Leagues too old to have been read. */
+  readonly older: number;
 }): JSX.Element {
-  const note = notCounted(props.totals);
+  const note = props.totals === null ? null : notCounted(props.totals, props.older);
   return (
     <section class="ots-card ocr-card" aria-labelledby="ocr-leagues">
       <h2 id="ocr-leagues">All leagues</h2>
@@ -115,9 +155,10 @@ export function Leagues(props: {
             </span>
           </li>
         ))}
+        <EspnRows leagues={props.espn} />
       </ul>
       {note !== null && <p class="ocr-note">{note}</p>}
-      <p class="ocr-note">{NOTE}</p>
+      {props.totals !== null && <p class="ocr-note">{NOTE}</p>}
     </section>
   );
 }

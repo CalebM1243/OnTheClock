@@ -3,6 +3,10 @@ export const HANDCUFFS_CSS = `
 .oth-lead { background: linear-gradient(100deg, var(--ot-accent-bg), var(--ot-surface) 55%); }
 .ots-card.oth-lead, .ots-card.oth-card, .ots-card.oth-fold { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .ots-card.oth-fold:not([open]) { gap: 0; }
+/* Where "Your running backs" will be, for someone who has been here before (theme-init.js
+   marks them): without it the whole page moves down when the card arrives. */
+.oth-yours-room { display: none; }
+:root[data-known] .oth-yours-room { display: block; min-height: 19rem; }
 .ots-page .oth-lead h2, .ots-page .oth-card h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .oth-lead p, .oth-card p, .oth-fold p { margin: 0; }
 .oth-figures { display: flex; flex-wrap: wrap; gap: var(--ot-space-3) var(--ot-space-4); }

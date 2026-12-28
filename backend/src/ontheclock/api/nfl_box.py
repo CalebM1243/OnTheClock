@@ -12,7 +12,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -25,7 +25,7 @@ from ontheclock.api.nfl_games import LAST_WEEK, NflGameOut, current_week, week_g
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.stat_lines import stat_lines_of
 from ontheclock.api.swap import _espn_kept
-from ontheclock.api.waivers import get_waivers
+from ontheclock.api.waivers import get_waivers, league_place
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import team_code
@@ -33,6 +33,7 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.lineups import box
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_news import sleeper_id
+from ontheclock.waivers.kept_weeks import KeptWeeks
 
 _LOG = logging.getLogger(__name__)
 
@@ -144,25 +145,23 @@ class Projections:
     """A week's projections, read once per :data:`PROJECTIONS_KEPT` however many ask."""
 
     def __init__(self) -> None:
-        self._kept: dict[tuple[int, int], tuple[datetime, list[SleeperStatRow]]] = {}
-        self._lock = asyncio.Lock()
+        self._kept = KeptWeeks(_WEEKS_KEPT)
 
     async def week(self, request: Request, season: int, week: int) -> list[SleeperStatRow] | None:
-        async with self._lock:
-            now = datetime.now(UTC)
-            kept = self._kept.get((season, week))
-            if kept is not None and now - kept[0] < PROJECTIONS_KEPT:
-                return kept[1]
-            try:
-                client = get_waivers(request).client
-                rows = await asyncio.wait_for(client.get_week_projections(str(season), week), 8.0)
-            except Exception:  # someone else's feed: any failure is the same here
-                _LOG.warning("nfl box: the projections couldn't be read", exc_info=True)
-                return None
-            if len(self._kept) >= _WEEKS_KEPT:
-                self._kept.clear()
-            self._kept[(season, week)] = (now, rows)
-            return rows
+        try:
+            client = get_waivers(request).client
+            return await asyncio.wait_for(
+                self._kept.get(
+                    season,
+                    week,
+                    PROJECTIONS_KEPT.total_seconds(),
+                    lambda: client.get_week_projections(str(season), week),
+                ),
+                8.0,
+            )
+        except Exception:  # someone else's feed: any failure is the same here
+            _LOG.warning("nfl box: the projections couldn't be read", exc_info=True)
+            return None
 
 
 def _projections(request: Request) -> Projections:
@@ -196,7 +195,7 @@ def _group(group: box.BoxGroup, ids: Mapping[str, str] | None) -> BoxGroupOut:
     )
 
 
-@router.get("/games/{week}/{home}", response_model=NflBoxOut)
+@router.get("/games/{week}/{home}", response_model=NflBoxOut, dependencies=[Depends(league_place)])
 async def nfl_box(
     request: Request,
     week: Annotated[int, Path(ge=1, le=LAST_WEEK)],

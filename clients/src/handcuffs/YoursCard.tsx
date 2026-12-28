@@ -47,7 +47,11 @@ export function useMyLeague(props: YoursProps): MyState {
   const [{ source }] = useState(() => loadSetupWithLeague(storage));
   const platform = source.kind === "typed" || signedOut ? null : source.kind;
   const leagueId = source.kind === "typed" ? null : source.id;
-  const [state, setState] = useState<MyState>(NONE);
+  // Loading from the very first draw where there is a league to read: a card that is nothing
+  // for one frame takes the room away and gives it back, and the page jumps twice.
+  const [state, setState] = useState<MyState>(() =>
+    platform === null || leagueId === null ? NONE : { kind: "loading" },
+  );
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (platform === null || leagueId === null) {
@@ -64,8 +68,9 @@ export function useMyLeague(props: YoursProps): MyState {
     ]).then(([read, list]) => {
       if (!live) return;
       const retry = () => setAttempt((n) => n + 1);
-      // A finished season, or a key the server no longer takes: no card.
-      if (read.kind === "over" || read.kind === "needs-key") setState(NONE);
+      // A finished season, one not begun, or a key the server no longer takes: no card.
+      const early = read.kind === "problem" && read.waiting === true;
+      if (read.kind === "over" || read.kind === "needs-key" || early) setState(NONE);
       else if (read.kind !== "ok") setState({ kind: "problem", message: read.message, retry });
       else if (list === null) setState(NONE);
       else setState({ kind: "ok", platform, league: read.league, teams: list.teams });
@@ -131,7 +136,13 @@ function YoursCard({ mine }: { readonly mine: MyState }): JSX.Element | null {
     () => (mine.kind === "ok" ? yourBacks(mine.league, mine.platform, mine.teams) : []),
     [mine],
   );
-  if (mine.kind === "loading") return <Loading shape="card">Reading your league…</Loading>;
+  if (mine.kind === "loading") {
+    return (
+      <div class="oth-yours-room">
+        <Loading shape="card">Reading your league…</Loading>
+      </div>
+    );
+  }
   if (mine.kind === "problem") {
     return <Problem what="your running backs" message={mine.message} onRetry={mine.retry} />;
   }
