@@ -75,7 +75,6 @@ export const SITE_PAGES: readonly SiteSection[] = [
       { page: "keepers", href: "/app/keepers/", label: "Keepers" },
       { page: "scouting", href: "/app/scouting/", label: "Scouting" },
       { page: "cheatsheet", href: "/app/cheatsheet/", label: "Sheet" },
-      { page: "schedule", href: "/app/schedule/", label: "Schedule" },
     ],
   },
   {
@@ -121,6 +120,7 @@ export const ALL_PAGES: readonly SiteLink[] = [
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
+  { page: "schedule", href: "/app/schedule/", label: "NFL schedule" },
   SITE_ACCOUNT,
 ];
 
