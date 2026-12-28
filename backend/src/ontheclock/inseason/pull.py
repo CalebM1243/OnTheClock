@@ -492,9 +492,11 @@ class _Store:
     """The only names taken from the server, relative to the folder."""
 
 
+LIVE_DAY_NAME = re.compile(r"\d{4}-\d{2}-\d{2}\.jsonl\.gz")
 STORES = (
     _Store("ESPN numbers", "/api/v1/admin/espn-numbers", "espn-numbers", ESPN_FILE_NAME),
     _Store("Wednesday files", "/api/v1/admin/wednesday", "wednesday", WEDNESDAY_FILE_NAME),
+    _Store("Live days", "/api/v1/admin/live-day", "live-day", LIVE_DAY_NAME),
 )
 PREV = ".prev"
 COPIED_ROUTE = f"{ROUTE}/copied"

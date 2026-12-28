@@ -14,9 +14,17 @@ export const ESPN_LEAGUES = "/api/v1/espn/leagues";
 export const lineupPath = (platform: Platform, leagueId: string, username: string | null): string =>
   `${league(platform, leagueId)}/lineup${userQuery(platform, username)}`;
 
-/** Both lineups of this week's matchup. */
-export const bothPath = (platform: Platform, leagueId: string, username: string | null): string =>
-  `${league(platform, leagueId)}/lineup/matchup${userQuery(platform, username)}`;
+/** Both lineups of this week's matchup, or of `team`'s. */
+export function bothPath(
+  platform: Platform,
+  leagueId: string,
+  username: string | null,
+  team: string | null = null,
+): string {
+  const user = userQuery(platform, username);
+  const other = team === null ? "" : `${user ? "&" : "?"}team=${encodeURIComponent(team)}`;
+  return `${league(platform, leagueId)}/lineup/matchup${user}${other}`;
+}
 
 export const advicePath = (platform: Platform, leagueId: string, username: string | null): string =>
   `${league(platform, leagueId)}/waivers${userQuery(platform, username)}`;

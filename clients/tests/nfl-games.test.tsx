@@ -6,6 +6,7 @@ import type { LineupPlayerOut, MatchupOut, NflGameOut, NflGamesOut } from "../sr
 import { inGame, NOBODY, sidesOf } from "../src/league/nfl-mine";
 import { askAgainIn, grouped, kickoffHeading, stateWords } from "../src/league/nfl-words";
 import { nflTab, NflWeek } from "../src/league/NflGames";
+import { PlayerOpener } from "../src/player/Tap";
 import type { TabProps } from "../src/league/types";
 
 afterEach(cleanup);
@@ -127,12 +128,31 @@ describe("the page", () => {
     expect(yours.textContent).toContain("A. Field");
   });
 
-  it("says when there are no scores, and when the season is over", async () => {
+  it("opens a benched player from the name, like every player's name", () => {
+    render(
+      <PlayerOpener
+        platform="sleeper"
+        fetch={() => new Promise<never>(() => undefined)}
+        storage={store()}
+        serverUrl="https://x.test"
+      >
+        <NflWeek games={week([game()])} sides={sidesOf(both, null)} />
+      </PlayerOpener>,
+    );
+    const bench = document.querySelector<HTMLElement>(".otl-nfl-bench")!;
+    expect(bench.textContent).toBe("On your bench: B. Waits");
+    const name = within(bench).getByRole("button", { name: "B. Waits" });
+    expect(name.dataset.player).toBe("3");
+  });
+
+  it("says when there are no scores, and when there are no games", async () => {
     render(<NflWeek games={week([game()], { scores: false })} sides={NOBODY} />);
     expect(screen.getByText("Scores aren't available right now.")).toBeTruthy();
     cleanup();
     render(<NflWeek games={week([], { week: null })} sides={NOBODY} />);
-    await waitFor(() => expect(screen.getByText("The regular season is over.")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("No regular-season games right now.")).toBeTruthy(),
+    );
   });
 });
 
