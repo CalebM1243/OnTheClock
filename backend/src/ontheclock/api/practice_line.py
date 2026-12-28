@@ -27,6 +27,12 @@ class PracticeLine(DomainModel):
     """When the newest version of the report read for this week was published."""
 
 
+def has_days(app: FastAPI, season: int | None, week: int) -> bool:
+    """Whether anything is kept for this week: without it Sleeper's list isn't asked for."""
+    keeper: PracticeDays | None = getattr(app.state, "practice_days", None)
+    return keeper is not None and week in keeper.kept.seasons.get(season or 0, {})
+
+
 def practice_line(
     app: FastAPI,
     player: SleeperPlayer | None,

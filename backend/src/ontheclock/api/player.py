@@ -33,7 +33,7 @@ from ontheclock.api.lineup import (
 )
 from ontheclock.api.listed import listed_depth, listed_players, read_players
 from ontheclock.api.ownership import owned_now
-from ontheclock.api.practice_line import PracticeLine, practice_line
+from ontheclock.api.practice_line import PracticeLine, has_days, practice_line
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import StandOut, stands_out
 from ontheclock.api.swap import (
@@ -474,6 +474,8 @@ async def _with_practice(
     """``view`` with the practice days of the player Sleeper knows as ``key``. An extra:
     any read that fails leaves them out."""
     if not key or context is None or season is None:
+        return view
+    if not has_days(request.app, season, context.view.week):
         return view
     try:
         player = (await read_players(request.app)).get(key)

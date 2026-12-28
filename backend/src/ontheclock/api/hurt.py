@@ -17,7 +17,7 @@ from pydantic import Field
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.api.lineup import OMITTED
 from ontheclock.api.listed import read_players
-from ontheclock.api.practice_line import PracticeLine, practice_line
+from ontheclock.api.practice_line import PracticeLine, has_days, practice_line
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
     SleeperLeagueId,
@@ -140,12 +140,14 @@ async def _with_practice(
 ) -> list[HurtPlayerOut]:
     """``found`` with each player's practice days. ``keys``: Sleeper's id for each player
     id that isn't one. An extra: without Sleeper's list there are none."""
+    week = facts.context.view.week
+    if not (found and has_days(request.app, season, week)):
+        return found
     try:
-        listed = await read_players(request.app) if found else {}
+        listed = await read_players(request.app)
     except (AdapterError, ValueError) as exc:
         _log.warning("Sleeper's player list could not be read (%s)", type(exc).__name__)
         return found
-    week = facts.context.view.week
     return [
         entry.model_copy(
             update={
