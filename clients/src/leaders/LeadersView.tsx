@@ -1,8 +1,10 @@
 /** A week's best team, then the leaders at each position. */
 import type { JSX } from "preact";
+import { useState } from "preact/hooks";
 
 import type { LeaderOut, WeekLeadersOut } from "../core/api.gen";
 import { shortSlot } from "../league/slot-name";
+import { useShort } from "../league/two-columns";
 import { Tap, TapName } from "../player/Tap";
 import { comparison, holder, NAMES, points, under } from "./words";
 
@@ -73,7 +75,35 @@ export function LeadersView({ leaders }: { readonly leaders: WeekLeadersOut }): 
   return (
     <>
       <BestTeam leaders={leaders} />
-      {leaders.positions.map(({ position, players }) => (
+      <Positions positions={leaders.positions} />
+    </>
+  );
+}
+
+/** The leaders at each position. On a phone one position is shown at a time, chosen by a
+ * button, so the page isn't ten screens long. */
+function Positions({ positions }: Pick<WeekLeadersOut, "positions">): JSX.Element {
+  const narrow = useShort();
+  const [picked, setPicked] = useState<string | null>(null);
+  const one = positions.find((p) => p.position === picked) ?? positions[0];
+  const shown = !narrow ? positions : one === undefined ? [] : [one];
+  return (
+    <>
+      {narrow && (
+        <div class="ot-chips" role="group" aria-label="Position">
+          {positions.map(({ position }) => (
+            <button
+              key={position}
+              type="button"
+              aria-pressed={position === one?.position}
+              onClick={() => setPicked(position)}
+            >
+              {NAMES[position] ?? position}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.map(({ position, players }) => (
         <section class="ots-card onl-card" key={position} aria-labelledby={`onl-${position}`}>
           <h2 id={`onl-${position}`}>{NAMES[position] ?? position}</h2>
           <ol class="onl-list">

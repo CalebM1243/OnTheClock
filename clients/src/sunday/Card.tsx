@@ -37,13 +37,14 @@ export function useCounting(value: number | null): number | null {
   return shown;
 }
 
-function Side({ side }: { readonly side: TeamScoreOut }): JSX.Element {
+function Side(props: { readonly side: TeamScoreOut; readonly you: boolean }): JSX.Element {
+  const { side, you } = props;
   const points = useCounting(side.points);
   return (
     <div class="osu-side">
       <TeamDisc team={Number(side.teamId)} name={side.name} mine={false} />
       <p class="osu-team">
-        <span class="osu-name">{side.name}</span>{" "}
+        <span class="osu-name">{side.name}</span> {you && <span class="osu-you">You</span>}{" "}
         <span class="osu-left">{leftText(side) ?? ""}</span>
       </p>{" "}
       <p class="osu-points">{score(points)}</p>
@@ -66,12 +67,17 @@ function Chances({ card }: { readonly card: Card }): JSX.Element | null {
   );
 }
 
-export function GameCard(props: { readonly card: Card; readonly lead?: boolean }): JSX.Element {
-  const { card } = props;
+export function GameCard(props: {
+  readonly card: Card;
+  readonly lead?: boolean;
+  /** Your team, marked "You": only a phone's list is given it, never a TV. */
+  readonly mine?: string | undefined;
+}): JSX.Element {
+  const { card, mine } = props;
   return (
     <li class={props.lead === true ? "osu-card osu-lead" : "osu-card"}>
       {card.map((side) => (
-        <Side key={side.teamId} side={side} />
+        <Side key={side.teamId} side={side} you={side.teamId === mine} />
       ))}
       <Chances card={card} />
     </li>

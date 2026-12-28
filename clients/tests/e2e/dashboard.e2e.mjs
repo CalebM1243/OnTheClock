@@ -348,6 +348,13 @@ async function main() {
         // after the 15 s of silence, and says it again as "now" once it is back. The
         // clock is shown from the board, before the advice has arrived: wait for the
         // advice too, or there is nothing on the card to age.
+        // And for the last board's advice: "Best pick now" is already up for the board before
+        // it, and with the last board in but not its advice the card says "Your pick", which
+        // is what a slow WebKit was cut off in the middle of (12-28).
+        await page
+            .getByText(/Round 2, pick 1/)
+            .first()
+            .waitFor();
         await page.getByLabel("Best pick now").waitFor();
         // WebKit's offline does not hold back a live connection, and the panel tries again
         // within a second: refused here too, or a slow runner looks once it is back.
@@ -355,15 +362,31 @@ async function main() {
         wentOffline = true;
         await context.setOffline(true);
         const lost = Date.now();
-        await page
-            .getByRole("alert")
-            .getByText(/Connection lost/)
-            .waitFor({ timeout: 2000 });
+        // The notice and the card read together, until both are right: read one after the
+        // other, WebKit once had the notice up and the check still failed (12-28), with
+        // nothing to say which half was wrong.
+        let lostSeen;
+        let right = false;
+        while (!right && Date.now() - lost < 2000) {
+            lostSeen = {
+                notice: await page
+                    .getByRole("alert")
+                    .getByText(/Connection lost/)
+                    .count(),
+                asOf: await page.getByLabel(/^Best pick as of /).count(),
+                now: await page.getByLabel("Best pick now").count(),
+            };
+            right = lostSeen.notice > 0 && lostSeen.asOf === 1 && lostSeen.now === 0;
+        }
+        const labels = right
+            ? []
+            : await page
+                  .locator("section[aria-label]")
+                  .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
         check(
-            Date.now() - lost < 2500 &&
-                (await page.getByLabel(/^Best pick as of /).count()) === 1 &&
-                (await page.getByLabel("Best pick now").count()) === 0,
-            "when the phone goes offline the panel says so within 2 s and ages the advice",
+            right,
+            "when the phone goes offline the panel says so within 2 s and ages the advice" +
+                (right ? "" : ` ${JSON.stringify({ ...lostSeen, labels })}`),
         );
         check(await fits(page), "the lost-connection notice fits a phone");
         if (process.env.OTC_SHOTS) {
