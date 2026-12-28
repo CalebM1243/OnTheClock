@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
@@ -575,8 +575,12 @@ async def espn_player_view(
     player_id: PlayerId,
     service: Annotated[WaiverService, Depends(get_waivers)],
     lines: Lines,
+    ids: Annotated[Literal["espn", "sleeper"], Query(alias="from")] = "espn",
 ) -> PlayerView:
-    """As :func:`sleeper_player_view`, for a league the extension read on ESPN."""
+    """As :func:`sleeper_player_view`, for a league the extension read on ESPN.
+    ``from=sleeper``: ``player_id`` is Sleeper's id, from a page that has no ESPN one."""
+    if ids == "sleeper":
+        player_id = _espn_id(request, player_id)
     context, closed = await _or_closed(_espn(request, league_id, lines))
     try:
         kept = await current_league(request, league_id, this_week_only=False)
@@ -595,6 +599,14 @@ async def espn_player_view(
     read_at = None if kept is None else kept.read_at
     view = await _with_game(request, view, context, season, lines, read_at)
     return await _espn_latest(request, service, kept, view)
+
+
+def _espn_id(request: Request, sleeper_id_of: str) -> str:
+    """ESPN's id of the player Sleeper knows as ``sleeper_id_of``, by Sleeper's list."""
+    listed = listed_players(request.app).get(sleeper_id_of)
+    if listed is None or listed.espn_id is None:
+        raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
+    return str(listed.espn_id)
 
 
 def _espn_scored(kept: Kept, week: int, player_id: str) -> float | None:
