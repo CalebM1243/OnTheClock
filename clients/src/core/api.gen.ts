@@ -2273,6 +2273,16 @@ export interface PlayerView {
   readonly status: "yours" | "free" | "taken" | null;
   readonly unrated?: PlayerUnrated;
   readonly usage?: readonly PlayerUsage[];
+  readonly who?: PlayerWho;
+}
+
+/**
+ * Who he is, for a page that has only his id (a link followed to him).
+ */
+export interface PlayerWho {
+  readonly name: string;
+  readonly position: Position | null;
+  readonly team: string | null;
 }
 
 export interface PlayoffOdds {

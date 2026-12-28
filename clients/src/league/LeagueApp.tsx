@@ -4,6 +4,7 @@
  * in tabs.ts. The open tab is kept in the browser's history (tab-history.ts).
  */
 import { LeaguePictures } from "./team-pictures";
+import { wishPlayer } from "../player/address";
 import { PlayerOpener } from "../player/Tap";
 import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -509,6 +510,7 @@ function useStartLink(props: LeagueAppProps) {
     const link = parseDeepLink(props.startHash ?? "");
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
+    if (link?.player !== undefined) wishPlayer(link.player);
     if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
@@ -542,6 +544,7 @@ function useAlertLinks(
       show(link.tab);
       changed();
       if (link.game !== undefined) wishGame(link.game);
+      if (link.player !== undefined) wishPlayer(link.player);
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);
