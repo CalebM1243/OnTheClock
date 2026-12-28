@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.errors import PlatformUnavailableError
-from ontheclock.adapters.sleeper import SleeperClient, weeks
+from ontheclock.adapters.sleeper import SharedSleeperClient, SleeperClient, weeks
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -260,8 +260,44 @@ async def test_a_seasons_weeks_are_asked_a_few_at_a_time_and_come_back_in_order(
         under_way.remove(week)
         return week
 
-    assert await weeks.in_week_order(read(w) for w in range(1, 18)) == list(range(1, 18))
+    assert await weeks.in_week_order(_Client(), (read(w) for w in range(1, 18))) == list(
+        range(1, 18)
+    )
     assert most == weeks.WEEK_READS_AT_ONCE
+
+
+async def test_with_calls_queued_the_weeks_are_asked_one_at_a_time() -> None:
+    client = _Client()
+    queued = [3]
+    client.waiting = lambda: queued[0]  # type: ignore[method-assign]
+    under_way = 0
+    at_once: list[int] = []
+
+    async def read(week: int) -> int:
+        nonlocal under_way
+        under_way += 1
+        at_once.append(under_way)
+        await asyncio.sleep(0.005)
+        under_way -= 1
+        if week == 5:
+            queued[0] = 0  # the queue has gone
+        return week
+
+    got = await weeks.in_week_order(client, (read(w) for w in range(1, 12)))
+    assert got == list(range(1, 12))
+    assert at_once[:5] == [1, 1, 1, 1, 1]
+    assert max(at_once) == weeks.WEEK_READS_AT_ONCE
+
+
+def test_a_client_says_how_many_calls_are_queued() -> None:
+    class Queue:
+        async def acquire(self) -> None: ...
+        def waiting(self) -> int:
+            return 7
+
+    assert SleeperClient(limiter=Queue()).waiting() == 7
+    assert SharedSleeperClient(limiter=Queue()).waiting() == 7
+    assert SleeperClient().waiting() == 0
 
 
 async def test_the_first_week_that_fails_ends_the_asking() -> None:
@@ -275,7 +311,7 @@ async def test_the_first_week_that_fails_ends_the_asking() -> None:
         return week
 
     with pytest.raises(PlatformUnavailableError, match="week 2"):
-        await weeks.in_week_order(read(w) for w in range(1, 18))
+        await weeks.in_week_order(_Client(), (read(w) for w in range(1, 18)))
     assert len(asked) < 2 * weeks.WEEK_READS_AT_ONCE
 
 

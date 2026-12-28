@@ -22,7 +22,7 @@ import asyncio
 import json
 import time
 import zlib
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Coroutine, Iterable, Mapping
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -39,8 +39,8 @@ whole seasons (one League page is ~30 weeks of a league)."""
 SWEEP_SECONDS = 60.0
 WEEK_READS_AT_ONCE = 6
 """A season's weeks one page asks for at the same time. Each still waits its turn at the
-server's Sleeper budget: this only stops a page from waiting for one answer before it
-asks for the next."""
+server's Sleeper budget: this only stops a page with nobody ahead of it from waiting for
+one answer before it asks for the next."""
 
 
 class _Kept:
@@ -87,27 +87,38 @@ def week_is_over(league: Mapping[str, Any], state: Mapping[str, Any] | None, wee
 
 
 async def in_week_order[T](
-    reads: Iterable[Coroutine[Any, Any, T]],
+    client: SleeperClient, reads: Iterable[Coroutine[Any, Any, T]]
 ) -> list[T]:
-    """The answers of ``reads``, :data:`WEEK_READS_AT_ONCE` of them under way at a time, in
-    the order given. As one after another: the first that fails in that order is raised, and what
-    has not been asked yet is then not asked."""
-    limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
+    """The answers of ``reads`` in the order given, :data:`WEEK_READS_AT_ONCE` of them
+    under way at a time. One at a time while calls are queued at the Sleeper budget: each
+    waiting call may only wait so long for its turn, and an account's turns come one by
+    one, so calls asked together would be refused where calls asked in turn are not. (The
+    first is always asked alone, which is how a queue shows itself.)
 
-    async def one(read: Coroutine[Any, Any, T]) -> T:
-        try:
-            async with limit:
-                return await read
-        finally:
-            read.close()  # one that never started leaves no warning behind
-
-    tasks = [asyncio.ensure_future(one(read)) for read in reads]
+    As one after another: the first that fails in that order is raised, and what has not
+    been asked yet is then not asked (``reads`` must make each coroutine as it is taken,
+    as a generator does)."""
+    queued = getattr(client, "waiting", lambda: 0)  # (a stand-in client may have none)
+    answers: list[T] = []
+    under_way: deque[asyncio.Future[T]] = deque()
     try:
-        return [await task for task in tasks]
+        for read in reads:
+            try:
+                while under_way and len(under_way) >= (
+                    WEEK_READS_AT_ONCE if answers and not queued() else 1
+                ):
+                    answers.append(await under_way.popleft())
+            except BaseException:
+                read.close()  # taken but never to be started
+                raise
+            under_way.append(asyncio.ensure_future(read))
+        while under_way:
+            answers.append(await under_way.popleft())
+        return answers
     finally:
-        for task in tasks:
+        for task in under_way:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*under_way, return_exceptions=True)
 
 
 def with_set_scores(rows: list[Any]) -> list[Any]:

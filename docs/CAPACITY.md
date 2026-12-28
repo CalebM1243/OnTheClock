@@ -2,13 +2,94 @@
 
 > **In short (25 December 2026): one CPU carries 200 snake drafts at once with advice for the person on the clock in about 2 s (three CPUs: 400, about 5 s), and 300 people opening Lineup and Waivers within five minutes. On a draft evening the CPU gives out first, on a Sunday our own Sleeper call queue. Drafts nobody's extension feeds are the exception: 7 at once, whatever the server.** Settings per size are in the next section.
 >
-> **A live Sunday, with pages left open: 100 people are carried with nothing to wait for; at 200 nothing is refused but one read in twenty takes 4 s or more, and what gives out first is our own Sleeper call queue** (27 December, next section).
+> **A live Sunday, with pages left open: 100 people are carried with nothing to wait for; at 200 nothing is refused but one read in twenty takes 4 s or more, and what gives out first is our own Sleeper call queue** (27 December, "A live Sunday: pages that read" below).
+>
+> **With the season pages opened too: 100 people are carried; at 200 about one page in ten times out after 60 s or is refused, always a season page's turn at our Sleeper calls** (28 December, next section).
 
 Measured 2026-12-15 with the load test (`backend/tests/load/run.py`) against a server
 process of its own, never production. The server ran as it does on Railway (the same app
 and uvicorn options), pinned to **one CPU** like Railway's free plan, with the real
 2025 models (`models-train2025-*`). Each simulated draft had one person following it on
 the live channel with advice on, and made a pick every 30 seconds.
+
+## A Sunday with the new pages (issue #2144, measured 2026-12-28)
+
+The table below this one measures Lineup and This week only. Since then the League tab has
+gained standings during games, all NFL games, all players, free players as rows, team
+strength, weeks ahead and more. `python -m tests.load.run --sunday N --window 300
+--stay 600 --visit` (in `backend/`) plays a visit: each person opens This week, then two
+or three other pages picked by the weights written in `tests/load/sunday_live.py`, stays on
+the last one and leaves; the games are on and a third of the leagues are ESPN. The
+stand-in Sleeper fails the run if it is asked for something it has no answer for.
+
+### What each route asks of Sleeper for one league
+
+`python -m tests.load.sunday_routes` (a server just started for each line). "After This
+week" is what the page adds for a person who has been there. Asked again at once, every
+route costs nothing.
+
+| Sleeper route | Asked alone | After This week | What it reads alone |
+| --- | ---: | ---: | --- |
+| draft report, week recap, trades and pickups | 40 | 33 | 16 weeks of matchups, 15 of transactions |
+| playoff odds | 22 | 15 | 16 weeks of matchups |
+| power rankings | 19 | 15 | 15 weeks of matchups |
+| league history, rivalries | 18 | 14 | 14 weeks of matchups |
+| strengths | 18 | 14 | 15 weeks of transactions |
+| Lineup / This week (lineup, then pickups) | 9, 7 | 4, 3 | |
+| compare lineups, all players, free players, weeks ahead | 8, 6, 5, 5 | 0 | |
+| pictures, NFL games, league rules | 2, 1, 1 | 0 | |
+
+An ESPN league's pages cost Sleeper nothing of its own, but for the week's stats and the
+scores (at most 2 calls, one each for the whole server).
+
+### A visit
+
+Server: one CPU, 600 Sleeper calls a minute, half the people with phone alerts on, main of
+28 December. **Before** is main; **after** is this change (below). Each cell of two numbers
+is two runs a row. Seconds are p50 / p95.
+
+| People | | Pages refused | This week | Trades and pickups | Week recap | Standings | Sleeper calls a minute, average / busiest | Peak memory |
+|---|---|---|---|---|---|---|---|---|
+| 50 | before | 0, 0 | 0.24 / 0.42, 0.24 / 0.36 | 2.5 / 3.3, 2.4 / 2.8 | 2.5 / 2.9, 2.5 / 2.8 | 2.3 / 3.0, 2.3 / 3.0 | 127 / 387, 127 / 352 | 402, 343 MB |
+| 50 | after | AFTER50 |
+| 100 | before | 0, 0 | 0.26 / 0.78, 0.24 / 1.4 | 2.6 / 18, 2.7 / 12 | 2.7 / 11, 2.6 / 8.4 | 0.48 / 10, 1.3 / 8.2 | 231 / 659, 236 / 659 | **525**, 452 MB |
+| 100 | after | AFTER100 |
+| 200 | before | 180 of 1,362, 168 of 1,405 | 0.40 / 16, 1.4 / 21 | 0.01 / 58, 0.01 / 60 | 2.4 / 51, 2.2 / 52 | 0.02 / 29, 0.02 / 28 | 363 / 660, 363 / 659 | **532, 530 MB** |
+| 200 | after | AFTER200 |
+
+The old measurement (Lineup and This week left open, `--live`, next section) at 200 on the
+same main in the same sitting: 2 and 0 refused of 4,200, read again 0.15 / 4.0 s and
+0.15 / 4.1 s, busiest minute 659 calls, 351 and 352 MB. So the server does what it did on
+27 December; it is the season pages that ask for more.
+
+**What gives out first: our Sleeper calls, on the season pages.** A league's first season
+page needs 15 to 33 calls. At 200 people some 134 of them play on Sleeper and arrive within
+5 minutes, which is more than 600 calls a minute hold, so those pages wait their turn, the
+busiest ones past the 60 s the tool waits. This week and an open page's reads keep going
+(This week p95 16 s when the queue is at its worst, against 1 s with 100). A league's weeks
+cannot be asked for in fewer calls, so beyond 100 people at once the next step is a higher
+`ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` (840 is the most, not measured) or keeping finished
+weeks on disk between visits (not built). CPU is not the limit (under 0.1 of a core).
+
+### What this change fixes
+
+1. **Finished weeks were pushed out before they could be used again.** The season pages
+   share the weeks that are over (`adapters/sleeper/weeks.py`), but held 300 of them, some
+   ten leagues. They are now held as compressed JSON up to 8 MB. It asks Sleeper for about
+   as few calls as before in this test (each person has a league of their own and visits
+   once), and peak memory is lower: on the runs with only this fix 396 MB at 50 people, 476
+   at 100 and 487 at 200.
+2. **A season page read its weeks one after another**, about 2.5 s with nothing else to
+   wait for. It now asks for six at a time (the same calls, the same answers, held by
+   `tests/unit/test_sleeper_week_reads.py`): trades and pickups, the week recap and
+   standings open in under 1 s at 50 and 100 people.
+
+Peak memory at 200 is under the 512 MB of the small plan; before it was over.
+
+What this does not say: every account had a league of its own and came once; the weights of
+the pages are a judgement; Yahoo, guillotine and dynasty leagues were left out; ESPN's own
+projections and news couldn't be read with no internet. Machines differ by about a fifth
+between sittings, so only bigger differences count.
 
 ## A live Sunday: pages that read every half minute (issue #1929, measured 2026-12-27)
 

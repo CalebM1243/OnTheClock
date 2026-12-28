@@ -266,7 +266,8 @@ class OddsService:
                     raise
                 return None  # a playoff week the platform doesn't list: not played
 
-        for found in await in_week_order(listed(n) for n in range(start, last_read)):
+        listed_weeks = (listed(n) for n in range(start, last_read))
+        for found in await in_week_order(self._client, listed_weeks):
             if found is None:
                 continue
             number, matchups = found

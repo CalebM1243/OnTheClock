@@ -108,11 +108,14 @@ class PowerService:
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         matchups: dict[int, Any] = {}
         got = await in_week_order(
-            read_week(
-                self._client, league_id, "matchups", number,
-                league=league, state=state, monotonic=self._monotonic,
-            )
-            for number in range(1, upto + 1)
+            self._client,
+            (
+                read_week(
+                    self._client, league_id, "matchups", number,
+                    league=league, state=state, monotonic=self._monotonic,
+                )
+                for number in range(1, upto + 1)
+            ),
         )  # fmt: skip
         for number, rows in enumerate(got, start=1):
             if not isinstance(rows, list):

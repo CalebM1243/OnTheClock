@@ -231,9 +231,12 @@ class TransactionService:
             raise UnexpectedPayloadError("rosters are not a list")
         weeks: dict[int, tuple[Any, Any]] = {}
         got = await in_week_order(
-            self._week(league_id, kind, number, league, state)
-            for number in range(1, upto + 1)
-            for kind in ("matchups", "transactions")
+            self._client,
+            (
+                self._week(league_id, kind, number, league, state)
+                for number in range(1, upto + 1)
+                for kind in ("matchups", "transactions")
+            ),
         )
         for number, matchups, moves in zip(range(1, upto + 1), got[::2], got[1::2], strict=True):
             if not isinstance(matchups, list) or not isinstance(moves, list):

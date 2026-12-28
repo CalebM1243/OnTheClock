@@ -794,6 +794,7 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             "refused": len(refused),
             "refusedShare": round(len(refused) / max(1, len(pages)), 3),
             "accountsWithARefusal": len({r["account"] for r in refused}),
+            "refusedBy": dict(Counter(f"{r['code']} {r['step']}" for r in refused).most_common()),
             "refusalNotes": sorted(
                 {f"{r['code']} {r.get('route', r['step'])} {r['note'][:80]}" for r in refused}
             )[:5],
