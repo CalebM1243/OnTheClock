@@ -24,7 +24,7 @@ from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
 from ontheclock.problems.names import page_label
-from ontheclock.route_times import MIN_REQUESTS, SLOW_SECONDS, STEPS, Row, RouteTimes
+from ontheclock.route_times import MIN_REQUESTS, SLOW_SECONDS, STEPS, RouteTimes, Row
 from ontheclock.usage import telling
 from ontheclock.usage.features import Feature
 from ontheclock.usage.report import (
