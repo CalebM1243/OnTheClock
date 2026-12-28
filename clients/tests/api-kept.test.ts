@@ -231,7 +231,7 @@ describe("reading the description", () => {
   });
 
   it("finds nothing against itself, and every exception in place is whole", () => {
-    const now = load("api/openapi.json");
+    const now = load("api");
     expect(compare(now, now)).toEqual([]);
     const today = new Date().toISOString().slice(0, 10);
     expect(judge([], exceptions("api/dropped"), today).errors).toEqual([]);
