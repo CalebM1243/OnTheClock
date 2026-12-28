@@ -1,5 +1,5 @@
 // Made by scripts/sample-league.mjs. Don't edit by hand.
-import type { LineupOut, MatchupOut } from "../../core/api.gen";
+import type { LineupOut, MatchupOut, PreviewOut } from "../../core/api.gen";
 
 export const lineup = {
   week: 10,
@@ -457,90 +457,7 @@ export const lineup = {
         },
       },
     ],
-    ranked: [
-      { teamId: "4", name: "Hail Marys", points: null, projected: 126.4, chance: null, left: null },
-      {
-        teamId: "12",
-        name: "Flex Appeal",
-        points: null,
-        projected: 121.6,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "11",
-        name: "Monday Miracles",
-        points: null,
-        projected: 120.5,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "1",
-        name: "Sunday Scaries",
-        points: null,
-        projected: 120.2,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "2",
-        name: "Gridiron Gurus",
-        points: null,
-        projected: 120.1,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "9",
-        name: "Red Zone Regulars",
-        points: null,
-        projected: 119.7,
-        chance: null,
-        left: null,
-      },
-      { teamId: "3", name: "Bench Mob", points: null, projected: 119.2, chance: null, left: null },
-      {
-        teamId: "6",
-        name: "Lucky Bounce",
-        points: null,
-        projected: 115.9,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "8",
-        name: "Two-Minute Drill",
-        points: null,
-        projected: 113.6,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "10",
-        name: "Blitz Happens",
-        points: null,
-        projected: 112.1,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "7",
-        name: "End Zone Dance",
-        points: null,
-        projected: 108.3,
-        chance: null,
-        left: null,
-      },
-      {
-        teamId: "5",
-        name: "Fourth and Long",
-        points: null,
-        projected: 100.3,
-        chance: null,
-        left: null,
-      },
-    ],
+    ranked: [],
   },
 } satisfies LineupOut;
 
@@ -955,3 +872,28 @@ export const matchup = {
     },
   ],
 } satisfies MatchupOut;
+
+export const preview = {
+  state: "preview",
+  week: 10,
+  headline: "Sunday Scaries and Monday Miracles meet in week 10",
+  sentences: [
+    "Sunday Scaries is expected to score 117.6 and Monday Miracles 120.5.",
+    "Your biggest edge is at WR: 42.6 against 26.4.",
+  ],
+  positions: [
+    { position: "QB", mine: 19.7, theirs: 18 },
+    { position: "RB", mine: 33.4, theirs: 50.1 },
+    { position: "WR", mine: 42.6, theirs: 26.4 },
+    { position: "TE", mine: 9.8, theirs: 8.6 },
+  ],
+  me: "Sunday Scaries",
+  them: "Monday Miracles",
+  others: [],
+  first: null,
+  last: null,
+  started: false,
+  late: false,
+  swapOpen: true,
+  madeAt: "2026-11-10T15:30:00Z",
+} satisfies PreviewOut;

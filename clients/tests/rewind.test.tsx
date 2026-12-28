@@ -388,6 +388,18 @@ describe("which seasons are ready", () => {
   const names = (): string[] =>
     [...document.querySelectorAll(".otw-draft strong")].map((one) => one.textContent ?? "");
 
+  it("looks up the Sleeper name the League page was told, without asking again", async () => {
+    const store = new Store();
+    store.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: "1180208371531350016", username: "caleb" }),
+    );
+    const seen: string[] = [];
+    render(<RewindApp serverUrl={SERVER} storage={store} fetch={answering({}, seen)} />);
+    await waitFor(() => expect(seen.some((s) => s.includes("drafts?user=caleb"))).toBe(true));
+    expect(screen.getByLabelText<HTMLInputElement>("Sleeper username").value).toBe("caleb");
+  });
+
   it("lists an ESPN draft with no Sleeper username, and replays it", async () => {
     const seen: string[] = [];
     const fetch = answering(

@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { SteadyListOut, SteadyRowOut } from "../core/api.gen";
+import { Tap } from "../player/Tap";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { PlayerPic } from "../ui/PlayerPic";
 import { emptyLine, sorted, teamLine, type Sort } from "./load";
@@ -87,8 +88,9 @@ function Row(props: { row: SteadyRowOut; list: SteadyListOut; scale: Scale }): J
   const missed = row.missed === 0 ? "" : `, ${row.missed} missed`;
   return (
     <li class="ots-card ostd-row">
-      <div class="ostd-who">
-        <PlayerPic player={player} source="sleeper" />
+      {/* The picture is the button; its press covers the name beside it too. */}
+      <div class="ostd-who ot-taps">
+        <Tap player={player} pic={<PlayerPic player={player} source="sleeper" />} />
         <div class="ostd-name">
           <h2>
             {row.name}

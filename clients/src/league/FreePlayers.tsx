@@ -9,7 +9,7 @@
  */
 import { defensesAhead } from "../site/links-to";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { FreePlayerOut, FreePlayersAnswer } from "../core/api.gen";
 import { ProblemRow } from "../site/Problem";
@@ -17,6 +17,7 @@ import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
+import { OnlyPages } from "./limit";
 import { MORE } from "./more-meta";
 import { dayAndTime, howToAdd } from "./move-row";
 import { percent } from "./owned";
@@ -395,12 +396,14 @@ export function FreePlayers(
   // One row is open at a time.
   const [opened, setOpened] = useState<string | null>(null);
   const { read, first, again } = useFree(props, position);
+  // The sample league (limit.ts) has no page of all players.
+  const whole = useContext(OnlyPages) === null;
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
   return (
     <section ref={card} class="ots-card otl-free" aria-labelledby="otl-free-title">
       <div class="otl-free-head">
         <h2 id="otl-free-title">Best free players</h2>
-        {props.onOpenTab && <AllLink onOpen={props.onOpenTab} />}
+        {props.onOpenTab && whole && <AllLink onOpen={props.onOpenTab} />}
       </div>
       {props.find}
       <PositionTabs

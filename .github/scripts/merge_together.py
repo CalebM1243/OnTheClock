@@ -25,9 +25,9 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import combinations
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-GENERATED = frozenset({"clients/api/openapi.json", "clients/src/core/api.gen.ts"})
+GENERATED = ("clients/api/*.json", "clients/src/core/api.gen.ts")
 """Made again by a command, so a conflict in one of them is no clash."""
 REFS = "refs/merge-together"
 NEEDS_GIT = (2, 38)
@@ -116,13 +116,17 @@ def open_pulls(repo: Path) -> list[Pull]:
     return pulls
 
 
+def is_made(file: str) -> bool:
+    return any(PurePosixPath(file).match(one) for one in GENERATED)
+
+
 def try_merge(repo: Path, ours: str, theirs: str) -> tuple[str, frozenset[str]]:
     """The merged tree, and the files that conflict in it (made ones left out)."""
     done = git(repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs)
     if done.returncode not in (0, 1):
         raise Stop(f"git merge-tree failed: {done.stderr.strip()}")
     tree, *files = done.stdout.splitlines()
-    return tree, frozenset(f for f in files if f) - GENERATED
+    return tree, frozenset(f for f in files if f and not is_made(f))
 
 
 def joined(repo: Path, tree: str, ours: str, theirs: str) -> str:

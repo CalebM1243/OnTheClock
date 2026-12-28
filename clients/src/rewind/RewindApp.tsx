@@ -15,14 +15,13 @@ import type {
   RewindTotalsOut,
 } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { draftName, DraftsBody, USER_KEY, useDrafts, UserForm } from "./DraftPicker";
+import { draftName, DraftsBody, keptUser, USER_KEY, useDrafts, UserForm } from "./DraftPicker";
 import {
   LINEUPS,
   loadRewind,
   percent,
   place,
   signed,
-  validUsername,
   type LoadedRewind,
   type LoadedSeasons,
   type RewindFetch,
@@ -46,10 +45,7 @@ export interface RewindAppProps {
 export function RewindApp(props: RewindAppProps): JSX.Element {
   const { storage, fetch, serverUrl } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [user, setUser] = useState(() => {
-    const kept = storage.getItem(USER_KEY) ?? "";
-    return validUsername(kept) ? kept : "";
-  });
+  const [user, setUser] = useState(() => keptUser(storage));
   const [chosen, setChosen] = useState<SiteDraft | null>(null);
   const [attempt, setAttempt] = useState(0);
   const seasons = useSeasons(fetch, serverUrl, token);
