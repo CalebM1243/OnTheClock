@@ -6,6 +6,7 @@
   "board+later": 9300,
   "cheatsheet": 1900,
   "cheatsheet+later": 500,
+  "draft-order": 71000,
   "draft-order+later": 10620,
   "dynasty": 500,
   "dynasty+later": 3500,
@@ -29,6 +30,8 @@
   "scouting+later": 3400,
   "stats": 500,
   "strategies": 500,
+  "teams": 106600,
+  "teams+later": 50800,
   "terms": 400,
   "try": 400
 }
