@@ -9,6 +9,7 @@ import type { IconName } from "./Icon";
 import { ALSO } from "./search-also";
 import { MORE } from "../league/more-meta";
 import { addressOf } from "./page-address";
+import { WHY_DIFFER } from "./why-differ";
 import { SEARCH } from "./page-search-rows";
 
 export interface Place {
@@ -101,6 +102,7 @@ const INSIDE_PLACES: readonly Place[] = [
     href: "/app/account/#alert-messages",
     words: "alerts again read missed notifications",
   },
+  { where: "Guide", icon: "book-open", ...WHY_DIFFER },
 ];
 
 const OTHER_PLACES: readonly Place[] = [

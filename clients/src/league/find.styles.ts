@@ -28,6 +28,8 @@ export const FIND_CSS = `
 .otl-free-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .otl-free-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 @media (forced-colors: active) { .otl-free-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+/* Room for the first rows, so the cards under them are not pushed away as they arrive. */
+.otl-free-wait { min-height: 60vh; }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-free-lead { margin-block: var(--ot-space-1) var(--ot-space-3); }
 /* A free player: one slim row, his name on the left and his figures on the right. */

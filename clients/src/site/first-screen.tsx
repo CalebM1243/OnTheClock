@@ -359,7 +359,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/career/index.html": gated(
     "career",
-    plain("career", "Your career", "Every league and season you have played.", "card"),
+    plain("career", "Your career", "Your leagues, season by season.", "card"),
   ),
   "/schedule/index.html": gated(
     "schedule",

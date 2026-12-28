@@ -207,7 +207,7 @@ describe("trade analyzer data", () => {
       "123",
       "ignored",
     );
-    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league`]);
+    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league?rosters=true`]);
     const cases: [number, string][] = [
       [401, "needs-key"],
       [404, "wasn't found"],
@@ -2041,5 +2041,18 @@ describe("from a trade to an offer (#1471)", () => {
     expect(screen.getByText("−6.2, next 6 weeks")).toBeTruthy();
     // a record ("6-2") and a name keep theirs: only a minus written as a hyphen counts
     expect(document.body.textContent).not.toMatch(/(?<![0-9A-Za-z])-\d/);
+  });
+});
+
+describe("an ESPN league's teams", () => {
+  it("are asked for after the season too, except to make a trade", async () => {
+    const asked: string[] = [];
+    const fetch = (url: string) => {
+      asked.push(url.slice(url.indexOf("/trade-league")));
+      return Promise.resolve({ status: 404, json: () => Promise.resolve({}) });
+    };
+    await loadTradeLeague(fetch, "https://ontheclock.example", "k", "espn", "123", null);
+    await loadTradeLeague(fetch, "https://ontheclock.example", "k", "espn", "123", null, 100, true);
+    expect(asked).toEqual(["/trade-league?rosters=true", "/trade-league"]);
   });
 });
