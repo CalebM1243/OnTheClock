@@ -474,6 +474,39 @@ export function freePlayers(position = null) {
     };
 }
 
+/** Three followed players for "Players you follow": one free, one on waivers, one on a team
+ * with a long name. */
+export function followedPlayers() {
+    const [first, second, third] = freePlayers().players;
+    const row = (from, name, over) => ({
+        player: { ...from.player, playerId: `f${from.player.playerId}`, name },
+        listed: true,
+        status: "free",
+        owner: null,
+        addable: "now",
+        thisWeek: from.thisWeek,
+        ahead: from.ahead,
+        ...over,
+    });
+    return {
+        week: 15,
+        weeks: 3,
+        players: [
+            row(first, "Odell Varga", {
+                status: "taken",
+                owner: "The Longshot Society of Upper Creek",
+                addable: null,
+            }),
+            row(second, "Percival Lindqvist-Okoye", {
+                addable: "claim",
+                claimRuns: "2099-12-16T09:00:00Z",
+            }),
+            row(third, "Sam Ortega", {}),
+        ],
+        projectionsAt: "2026-12-15T16:00:00Z",
+    };
+}
+
 /** What became of the claims of Wednesday 16 December's run: one won, one lost, long names. */
 export function claimResults() {
     const player = (playerId, name, position, team) => ({ playerId, name, position, team });

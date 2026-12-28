@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
     bothLineups,
     draftReport,
+    followedPlayers,
     freePlayers,
     keeperLeague,
     keeperPlan,
@@ -76,6 +77,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                     knockedOut: { week: 8 },
                 });
             }
+            if (path.endsWith("/followed")) return json(route, followedPlayers());
             if (path.endsWith("/free"))
                 return json(route, freePlayers(url.searchParams.get("position")));
             if (path.endsWith("/weeks-ahead")) return json(route, weeksAhead(extremes));

@@ -162,6 +162,8 @@ function Head(props: {
   /** Puts another player beside him; not there when he has no numbers to compare. */
   readonly onCompare?: (() => void) | undefined;
   readonly comparing?: boolean;
+  /** The star, where he can be followed. */
+  readonly follow?: JSX.Element | null;
 }): JSX.Element {
   const { view, place } = props;
   const player = known(place.player, view);
@@ -206,6 +208,7 @@ function Head(props: {
             <Icon name="scale" />
           </button>
         )}
+        {props.follow}
       </span>
     </div>
   );
@@ -436,6 +439,33 @@ function Help(props: { readonly place: SheetProps; readonly loaded: Ready }): JS
   return Words === null ? waiting : <Words {...props} waiting={waiting} />;
 }
 
+function Unsaved({ why }: { readonly why: string | null }): JSX.Element | null {
+  if (why === null) return null;
+  return (
+    <p class="otv-note otv-unsaved" role="alert">
+      {why}
+    </p>
+  );
+}
+
+/** Follow, on a League page: its script comes only there, so a prep page's view stays light. */
+function Star(props: {
+  readonly place: SheetProps;
+  readonly loaded: Ready;
+  /** Said under the head when a press didn't save; null when it did. */
+  readonly onSaved: (why: string | null) => void;
+}): JSX.Element | null {
+  const [Button, setButton] = useState<(typeof import("./FollowStar"))["FollowStar"] | null>(null);
+  useEffect(() => {
+    // Without it the view does as it did: nothing to say.
+    import("./FollowStar").then(
+      (module) => setButton(() => module.FollowStar),
+      () => undefined,
+    );
+  }, []);
+  return Button === null ? null : <Button {...props} />;
+}
+
 /** How he is used, under his games: its script comes only when there is something to show. */
 function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | null {
   const [Part, setPart] = useState<(typeof import("./Usage"))["Usage"] | null>(null);
@@ -652,6 +682,27 @@ function Shown(props: {
   );
 }
 
+/** Where the focus goes when the sheet shows another player. */
+function useSheetFocus(
+  box: { readonly current: HTMLDialogElement | null },
+  playerId: string,
+  stepped: { readonly to: TapPlayer } | null,
+): void {
+  // Another player, chosen by a name inside the view: what was pressed is gone with the old
+  // one, so the focus goes to Close and not to the page under the sheet.
+  const first = useRef(playerId);
+  useEffect(() => {
+    if (first.current === playerId) return;
+    first.current = "";
+    box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
+  }, [playerId]);
+  useLayoutEffect(() => {
+    if (stepped === null || box.current === null) return;
+    box.current.scrollTop = 0;
+    box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
+  }, [stepped]);
+}
+
 export function PlayerSheet(props: SheetProps): JSX.Element {
   const { fetch, serverUrl, storage, token, platform } = props;
   // A player around him, chosen in the view: the sheet stays and shows that one.
@@ -663,27 +714,17 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
     if (props.leaving === true) close(props.onLeft);
   }, [props.leaving]);
   const slide = useSlide(box, () => close());
-  // Another player, chosen by a name inside the view: what was pressed is gone with the old
-  // one, so the focus goes to Close and not to the page under the sheet.
-  const first = useRef(props.player.playerId);
-  useEffect(() => {
-    if (first.current === props.player.playerId) return;
-    first.current = "";
-    box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
-  }, [props.player.playerId]);
-  useLayoutEffect(() => {
-    if (stepped === null || box.current === null) return;
-    box.current.scrollTop = 0;
-    box.current.querySelector<HTMLElement>("#otv-name")?.focus({ preventScroll: true });
-  }, [stepped]);
+  useSheetFocus(box, props.player.playerId, stepped);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [comparing, setComparing] = useState(false);
   const ready = loaded?.kind === "ok" ? loaded : null;
   const comparable = ready !== null && (ready.view.ahead !== null || ready.view.season !== null);
+  const [unsaved, setUnsaved] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     setLoaded(null);
+    setUnsaved(null);
     setComparing(false);
     if (player.facts !== undefined || fetch === undefined || serverUrl === undefined) return;
     if (storage === undefined || token === undefined) return;
@@ -717,7 +758,13 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
           slide={slide}
           onCompare={comparable ? () => setComparing((on) => !on) : undefined}
           comparing={comparing}
+          follow={
+            ready && (
+              <Star key={player.playerId} place={place} loaded={ready} onSaved={setUnsaved} />
+            )
+          }
         />
+        <Unsaved why={unsaved} />
         <Shown
           place={place}
           loaded={loaded}

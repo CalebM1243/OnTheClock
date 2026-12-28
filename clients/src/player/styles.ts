@@ -25,6 +25,8 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-tools { align-self: start; display: flex; flex-direction: column; margin: -8px 0 -12px; }
 .otv-tools .otv-close { margin: 0; }
 .otv-compare[aria-pressed="true"] { background: color-mix(in srgb, var(--ot-text) 18%, transparent); }
+.otv-follow[aria-pressed="true"] svg { fill: currentColor; }
+.otv .otv-unsaved { margin: var(--ot-space-2) var(--ot-space-4) 0; }
 .otv-close:hover { background: color-mix(in srgb, var(--ot-text) 14%, transparent); }
 .otv :is(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 /* His numbers came: the waiting shapes fade off them, so nothing is empty in between. */

@@ -4540,6 +4540,19 @@
       ],
       "title": "Ahead"
      },
+     "claimRuns": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimruns",
+      "x-omitted": true
+     },
      "listed": {
       "title": "Listed",
       "type": "boolean"

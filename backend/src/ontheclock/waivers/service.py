@@ -1498,10 +1498,23 @@ class WaiverService:
         pool = advice.stream_pool
         named = [m.add for m in advice.moves] + ([] if pool is None else list(pool.free))
         teams = {p.player_id: p.team for p in named if advice.addable.get(p.player_id) == Add.CLAIM}
-        if not teams or advice.season is None:
+        if advice.season is None:
             return {}
-        numbers = range(max(1, advice.week - 1), advice.week + 1)
-        games = [await lines.week(advice.season, n) for n in numbers]
+        return await self.claim_runs_of(league_id, teams, advice.season, advice.week, lines)
+
+    async def claim_runs_of(
+        self,
+        league_id: str,
+        teams: Mapping[str, str | None],
+        season: int,
+        week: int,
+        lines: GameLines,
+    ) -> dict[str, datetime]:
+        """The same for ``teams`` (player id -> NFL team) of players who must be claimed."""
+        if not teams:
+            return {}
+        numbers = range(max(1, week - 1), week + 1)
+        games = [await lines.week(season, n) for n in numbers]
         try:
             league = await self._last_read(league_id)
             moves = [await self._transactions(league_id, n) for n in numbers]

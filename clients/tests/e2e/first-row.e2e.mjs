@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { WAIT, check, serve } from "./audit.mjs";
-import { freePlayers, lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
+import { followedPlayers, freePlayers, lineupAdvice, waiverAdvice } from "./league-fixture.mjs";
 import { consolationLineup, sawThisMorning } from "./phone-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -46,6 +46,7 @@ async function open(settings, live, tab) {
     await page.route(/sleepercdn|espncdn/, (route) => route.abort());
     await page.route("**/api/v1/**", (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/followed")) return route.fulfill({ json: followedPlayers() });
         const answer = path.endsWith("/lineup")
             ? // Names of everyday length: the longest ones may take the first job further down.
               // Read today: projections some days old take a line of their own over the row.
@@ -172,6 +173,7 @@ async function quiet(settings) {
     await page.route("**/api/v1/**", (route) => {
         const path = new URL(route.request().url()).pathname;
         const nothing = { moves: [], streams: [], irReturns: [], alerts: [], lockHold: "" };
+        if (path.endsWith("/followed")) return route.fulfill({ json: followedPlayers() });
         const answer = path.endsWith("/lineup")
             ? gameDay(odds)
             : path.endsWith("/waivers")
@@ -216,6 +218,7 @@ async function consolation(settings) {
     await page.route(/sleepercdn|espncdn/, (route) => route.abort());
     await page.route("**/api/v1/**", (route) => {
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/followed")) return route.fulfill({ json: followedPlayers() });
         const answer = path.endsWith("/lineup")
             ? consolationLineup(0.16)
             : path.endsWith("/waivers")
@@ -297,7 +300,9 @@ async function nothingToClaim() {
             ? { ...waiverAdvice(), ...nothing, projectionsAt: new Date().toISOString() }
             : path.endsWith("/free")
               ? freePlayers()
-              : null;
+              : path.endsWith("/followed")
+                ? followedPlayers()
+                : null;
         return route.fulfill({
             status: answer === null ? 503 : 200,
             contentType: "application/json",
@@ -314,8 +319,16 @@ async function nothingToClaim() {
     await page.waitForLoadState("networkidle");
     await settle(page);
     const found = await page.evaluate(() => {
-        const rows = [...document.querySelectorAll(".otl-slim")];
+        const followed = document.querySelector('[aria-labelledby="otl-followed-title"]');
+        const rows = [...document.querySelectorAll(".otl-slim")].filter(
+            (row) => !followed?.contains(row),
+        );
+        // A followed player who is free says it beside his team, so his row is as slim.
+        const free = [...(followed?.querySelectorAll(".otl-slim") ?? [])].find((row) =>
+            row.textContent.includes("Free now"),
+        );
         return {
+            followedFree: free?.getBoundingClientRect().height ?? 0,
             top: rows[0].getBoundingClientRect().top,
             // Rows whose name takes one line: a longer name takes two rather than being cut.
             tallest: Math.max(
@@ -337,6 +350,10 @@ async function nothingToClaim() {
     check(
         found.tallest <= 72,
         `a free player's closed row is slim (${Math.round(found.tallest)} px)`,
+    );
+    check(
+        found.followedFree > 0 && found.followedFree <= 72,
+        `a followed free player's row is slim (${Math.round(found.followedFree)} px)`,
     );
     await page.evaluate(() => globalThis.scrollTo(0, 400));
     await settle(page);
