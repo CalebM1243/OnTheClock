@@ -6021,48 +6021,6 @@
     "title": "EndedByHand",
     "type": "object"
    },
-   "EspnChange": {
-    "additionalProperties": false,
-    "properties": {
-     "away": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/EspnSide"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "home": {
-      "$ref": "#/components/schemas/EspnSide"
-     },
-     "players": {
-      "items": {
-       "$ref": "#/components/schemas/EspnPlayerChange"
-      },
-      "title": "Players",
-      "type": "array"
-     },
-     "week": {
-      "title": "Week",
-      "type": "integer"
-     },
-     "winnerChanged": {
-      "title": "Winnerchanged",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "week",
-     "home",
-     "away",
-     "players",
-     "winnerChanged"
-    ],
-    "title": "EspnChange",
-    "type": "object"
-   },
    "EspnHindsightOut": {
     "additionalProperties": false,
     "properties": {
@@ -6131,45 +6089,6 @@
      "notes"
     ],
     "title": "EspnHindsightOut",
-    "type": "object"
-   },
-   "EspnLeagueChanges": {
-    "additionalProperties": false,
-    "properties": {
-     "changes": {
-      "items": {
-       "$ref": "#/components/schemas/EspnChange"
-      },
-      "title": "Changes",
-      "type": "array"
-     },
-     "leagueId": {
-      "title": "Leagueid",
-      "type": "string"
-     },
-     "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Name"
-     },
-     "season": {
-      "title": "Season",
-      "type": "integer"
-     }
-    },
-    "required": [
-     "leagueId",
-     "name",
-     "season",
-     "changes"
-    ],
-    "title": "EspnLeagueChanges",
     "type": "object"
    },
    "EspnLeagueKept": {
@@ -6294,35 +6213,6 @@
      "readAt"
     ],
     "title": "EspnLeagueKept",
-    "type": "object"
-   },
-   "EspnPlayerChange": {
-    "additionalProperties": false,
-    "properties": {
-     "after": {
-      "title": "After",
-      "type": "number"
-     },
-     "before": {
-      "title": "Before",
-      "type": "number"
-     },
-     "mine": {
-      "title": "Mine",
-      "type": "boolean"
-     },
-     "name": {
-      "title": "Name",
-      "type": "string"
-     }
-    },
-    "required": [
-     "name",
-     "before",
-     "after",
-     "mine"
-    ],
-    "title": "EspnPlayerChange",
     "type": "object"
    },
    "EspnPracticeLeague": {
@@ -6602,35 +6492,6 @@
      "notes"
     ],
     "title": "EspnRewindOut",
-    "type": "object"
-   },
-   "EspnSide": {
-    "additionalProperties": false,
-    "properties": {
-     "after": {
-      "title": "After",
-      "type": "number"
-     },
-     "before": {
-      "title": "Before",
-      "type": "number"
-     },
-     "mine": {
-      "title": "Mine",
-      "type": "boolean"
-     },
-     "name": {
-      "title": "Name",
-      "type": "string"
-     }
-    },
-    "required": [
-     "name",
-     "mine",
-     "before",
-     "after"
-    ],
-    "title": "EspnSide",
     "type": "object"
    },
    "EveryoneOut": {
@@ -28036,32 +27897,6 @@
      }
     },
     "summary": "Corrections",
-    "tags": [
-     "corrections"
-    ]
-   }
-  },
-  "/api/v1/corrections/espn": {
-   "get": {
-    "description": "What ESPN changed in finished weeks of the caller's ESPN leagues (#2270), newest\nweek first. A league with nothing to say is left out.",
-    "operationId": "espn_changes_api_v1_corrections_espn_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "items": {
-          "$ref": "#/components/schemas/EspnLeagueChanges"
-         },
-         "title": "Response Espn Changes Api V1 Corrections Espn Get",
-         "type": "array"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Espn Changes",
     "tags": [
      "corrections"
     ]
