@@ -11,7 +11,7 @@ import { clockText } from "../core/clock";
 import { keepScreenOn } from "../dashboard/wakelock";
 import { useIdle, useWindowSize } from "../site/tv";
 import { GameCard } from "./Card";
-import { bestOf, type Card, cardsOf, TURN_MS, turnsOf } from "./scores";
+import { bestOf, type Card, cardsOf, TURN_MS, turnsOf, yoursFirst } from "./scores";
 
 export const HIDE_MS = 60_000;
 export const BEST_MS = 8_000;
@@ -76,9 +76,13 @@ function Best({ around }: { readonly around: AroundOut }): JSX.Element | null {
 }
 
 function Games({
+  first,
+  mine,
   lead,
   rest,
 }: {
+  readonly first: Card | null;
+  readonly mine: string | undefined;
   readonly lead: Card | null;
   readonly rest: readonly Card[];
 }): JSX.Element {
@@ -87,6 +91,7 @@ function Games({
   const columns = rest.length <= 3 ? Math.max(1, rest.length) : half;
   return (
     <ul class="osu-grid" style={{ "--columns": String(columns) }}>
+      {first === null ? null : <GameCard card={first} mine={mine} />}
       {lead === null ? null : <GameCard card={lead} lead />}
       {rest.map((card) => (
         <GameCard key={card[0].teamId} card={card} />
@@ -118,6 +123,8 @@ export function Board(props: {
   /** What the reader should know about the scores' age, small. */
   readonly age: string | null;
   readonly back: ComponentChildren;
+  /** Your team, for a phone's list. */
+  readonly mine?: string | undefined;
 }): JSX.Element {
   const { around } = props;
   const { width, height } = useWindowSize();
@@ -127,6 +134,9 @@ export function Board(props: {
   const { lead, turns } = turnsOf(cardsOf(around), around.idle.length);
   const turn = useBeat(TURN_MS) % turns.length;
   const narrow = width < NARROW;
+  // Nothing is marked on a TV: the whole league watches it.
+  const mine = narrow ? props.mine : undefined;
+  const games = yoursFirst(cardsOf(around), mine, lead, turns[turn] ?? []);
   const scale = Math.min(width / WIDE, height / TALL);
   const style = narrow
     ? undefined
@@ -147,7 +157,7 @@ export function Board(props: {
           </div>
         </header>
         {narrow && <p class="osu-note">Better on a big screen.</p>}
-        <Games lead={lead} rest={turns[turn] ?? []} />
+        <Games {...games} mine={mine} />
         <Foot
           around={around}
           age={props.age}
