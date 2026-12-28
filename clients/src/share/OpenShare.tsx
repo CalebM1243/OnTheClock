@@ -1,6 +1,6 @@
 /**
- * The button that opens a share sheet, on its own so a page with one card doesn't
- * reach every other card's code (#2224).
+ * A button that opens a share sheet. Only this is in a page: the sheet, the cards and the
+ * drawing are one extra script, fetched at the first press.
  */
 import type { FunctionComponent, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";

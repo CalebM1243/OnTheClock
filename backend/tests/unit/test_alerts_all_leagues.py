@@ -501,6 +501,7 @@ def test_a_league_turned_off_on_the_tab_stays_off_and_back_on(
             "waivers": False,
             "found": True,
             "recap": False,
+            "status": True,  # a new account
             "kickoff": True,
             "muted": False,
             "name": "League 12",

@@ -1,15 +1,13 @@
 /**
- * The Share buttons on the League pages (issue #1179). Only this file is in the page: the
- * sheet, the cards and the drawing are one extra script, fetched at the first press.
+ * The Share buttons on the League pages (issue #1179): the sheet, the cards and the drawing
+ * are one extra script, fetched at the first press (OpenShare.tsx).
  */
 import type { JSX } from "preact";
 
 import type { PlayoffOdds, RivalriesOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { rivals, type VersusRow } from "../league/rivalry";
-import { ShareButton } from "./OpenButton";
-
-export { ShareButton };
+import { ShareButton } from "./OpenShare";
 
 export function ShareRivalry(props: {
   readonly data: RivalriesOut;
@@ -49,3 +47,5 @@ export function ShareChance(props: {
     />
   );
 }
+
+export { ShareButton };

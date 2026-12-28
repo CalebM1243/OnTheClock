@@ -11,7 +11,7 @@ import { loadChoice } from "../league/choice";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { PlayerOpener } from "../player/Tap";
-import { ShareButton } from "../share/OpenButton";
+import { ShareButton } from "../share/OpenShare";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
