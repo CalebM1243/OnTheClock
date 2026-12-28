@@ -70,6 +70,7 @@ from ontheclock.api import (
     admin_captures,
     admin_copied,
     admin_espn_numbers,
+    admin_live_day,
     admin_models,
     admin_problems,
     admin_usage,
@@ -86,12 +87,14 @@ from ontheclock.api import (
     earlier_assets,
     espn,
     followed,
+    hindsight,
     imports,
     keepers,
     league_rules,
     lineup,
     nfl_byes,
     nfl_games,
+    nfl_roles,
     player,
     player_list,
     playoff_odds,
@@ -104,9 +107,11 @@ from ontheclock.api import (
     share,
     sheet,
     sleeper,
+    start,
     story,
     strengths,
     swap,
+    trade_check,
     trades,
     transactions,
     trydraft,
@@ -118,7 +123,9 @@ from ontheclock.api import (
     yahoo,
     yahoo_season,
 )
+from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
+from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -155,6 +162,7 @@ from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
+from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
@@ -296,7 +304,7 @@ PROBE_DELAY_SECONDS = 20.0
 
 
 @asynccontextmanager
-async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
+async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
     """Read two of nflverse's public files a little after a start and then on their own
     clocks: the depth charts for the handcuffs page, and the practice report, whose earlier
     days are gone at the source (issue #2197)."""
@@ -306,19 +314,12 @@ async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
     ]
     try:
-        yield
+        async with _corrections_kept(app, app.state.settings):
+            yield
     finally:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-
-
-@asynccontextmanager
-async def _public_files_kept(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
-    """The files of public NFL facts the server keeps up by itself. One entry in the
-    lifespan's list: Python allows only so many blocks inside one another."""
-    async with _handcuffs_kept(app), _corrections_kept(app, settings):
-        yield
 
 
 @asynccontextmanager
@@ -488,7 +489,7 @@ def create_app(
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
-                    _public_files_kept(app, settings),
+                    _public_files_kept(app),
                     _alert_loop(app),
                     pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
@@ -519,6 +520,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
+            live_day.running(_live_day(app, settings, reader)),
             _standing_in(app, client),
         ):
             hub = DraftHub(
@@ -629,12 +631,17 @@ def create_app(
         weeks_ahead.router,
         followed.router,
         player.router,
+        nfl_team_api.router,
+        allowed_api.router,
         player_list.router,
         transactions.router,
         league_rules.router,
         rewind.router,
+        hindsight.router,
         rivalries.router,
         keepers.router,
+        trade_check.router,
+        start.router,
         playoff_odds.router,
         powerrank.router,
         strengths.router,
@@ -645,6 +652,7 @@ def create_app(
         lineup.router,
         nfl_byes.router,
         nfl_games.router,
+        nfl_roles.router,
         corrections.router,
         alerts.router,
         board.router,
@@ -1894,6 +1902,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # What each store on the volume holds, counted now and then in the
             # background (docs/CAPACITY.md, "What is on the volume").
             **_disk_use(request.app),
+            **_live_day_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -2418,6 +2427,7 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     ):
         app.include_router(admin_captures.router)
         app.include_router(admin_copied.router)
+        app.include_router(admin_live_day.router)
     if settings.accounts_db is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
@@ -2499,6 +2509,35 @@ def _capture_loop(
     )
     app.state.captures = loop
     return loop
+
+
+def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_day.LiveDay | None:
+    """The kept Sundays of live scores, beside the captures (``live_day_dates``)."""
+    if settings.captures_dir is None:
+        return None
+    loop = live_day.LiveDay(
+        reader,
+        settings.captures_dir / live_day.FOLDER,
+        live_day.days_from(settings.live_day_dates),
+        min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+    )
+    app.state.live_day = loop
+    return loop
+
+
+def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
+    """Only when a Sunday of live scores due today or tomorrow has no room."""
+    loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
+    if loop is None:
+        return {}
+    try:
+        short = loop.short_of_room()
+    except OSError as exc:
+        log.warning("live day: room not read (%s)", type(exc).__name__)
+        return {}
+    return (
+        {} if short is None else {"liveDayShort": {"day": short[0].isoformat(), "freeMb": short[1]}}
+    )
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
