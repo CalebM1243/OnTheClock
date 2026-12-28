@@ -70,6 +70,47 @@ def test_kept_players_and_traded_picks_are_where_the_league_has_them(
         assert done["picksMade"] == done["totalPicks"]
 
 
+def test_the_setup_lists_the_kept_players_with_the_round_each_costs(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = api.get(f"{PRACTICE}/leagues/{LEAGUE}")
+        assert answer.status_code == 200, answer.text
+        kept = answer.json()["kept"]
+        # The one with a pick on the board first; the one with none last.
+        assert [(k["teamId"], k["round"]) for k in kept] == [("4", 3), ("1", None)]
+        assert all(k["name"] and k["position"] for k in kept)
+
+
+def test_a_league_without_keepers_lists_none(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    for path in [p for p in fake_sleeper.responses if p.endswith("/picks")]:
+        fake_sleeper.responses[path] = []
+    rosters = f"/league/{LEAGUE}/rosters"
+    fake_sleeper.responses[rosters] = [
+        r | {"keepers": None} for r in fake_sleeper.responses[rosters]
+    ]
+    with practice_api(tmp_path) as api:
+        assert api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["kept"] == []
+
+
+def test_practice_without_the_kept_players_leaves_them_all_in_the_draft(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = api.post(
+            PRACTICE, json={"sleeperLeague": LEAGUE, "team": "4", "withoutKept": True}
+        )
+        assert answer.status_code == 201, answer.text
+        state = answer.json()
+        notes = " ".join(state["notes"]).lower()
+        assert "this league has keepers: they are not used here" in notes
+        assert "already on" not in notes
+        assert not any(p["kept"] for p in state["mine"])
+
+
 def test_a_traded_pick_goes_to_the_team_that_has_it(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:

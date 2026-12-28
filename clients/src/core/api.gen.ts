@@ -1911,6 +1911,17 @@ export interface PowerTeamOut {
   readonly team: number;
 }
 
+/**
+ * A kept player a practice draft of the league would start with.
+ */
+export interface PracticeKept {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly position: string | null;
+  readonly round: number | null;
+  readonly teamId: string;
+}
+
 export interface PracticePlayer {
   readonly adp: number;
   readonly name: string;
@@ -1952,6 +1963,7 @@ export interface PracticeTeam {
 
 export interface PracticeTeams {
   readonly defenders: number;
+  readonly kept: readonly PracticeKept[];
   readonly teams: readonly PracticeTeam[];
 }
 

@@ -54,7 +54,9 @@ on the page is the live one, fed by the same `PracticeSource`.
   the draft's board (which give the round). A kept player with a round is on the board on that
   pick from the start; one without is on the team and costs no pick. The computer seats skip
   those picks, count him on the team and can't take him; Undo and "Try it differently" keep
-  them. Not yet: ESPN's kept players, and players typed in by hand.
+  them. The setup lists a Sleeper league's kept players (`GET /practice/leagues/{id}`,
+  `practice/Kept.tsx`), and "Practice without them" (`withoutKept`) leaves them in the draft.
+  Not yet: ESPN's kept players, and players typed in by hand.
 - **What a league practice leaves out**: ESPN keepers, and in an auction or after the league's
   draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
   roster spot is refused when practice starts (422).

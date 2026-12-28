@@ -63,7 +63,7 @@ from ontheclock.practice.league import (
 from ontheclock.practice.market import DEFAULT_SHIFT, shifted_universe
 from ontheclock.practice.source import PracticeSource
 from ontheclock.prediction.dataset import IDP_SLOTS
-from ontheclock.prediction.live import LivePredictor, LiveState
+from ontheclock.prediction.live import LivePredictor, LiveState, PredictionUnavailableError
 from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
@@ -1545,6 +1545,9 @@ class PracticeDrafts:
                 raise PracticeError(str(exc), exc.code) from exc
         if all(m.platform_id != settings.team for m in context.managers):
             raise PracticeError("That team isn't in this league. Choose your team again.")
+        if settings.without_kept and context.keepers:
+            context = context.model_copy(update={"keepers": ()})
+            left_out.keepers = True
         context, other = _take_spot(context, settings.team, settings.slot)
         me = context.manager(settings.team)
         names = {m.platform_id: (YOU if m is me else m.name) for m in context.managers}
@@ -1592,19 +1595,22 @@ class PracticeDrafts:
 
     async def peek_league(self, league_id: str) -> list[tuple[str, str]]:
         """The league's teams as ``(team id, name)``, for choosing which is yours."""
-        teams, _ = await self.peek_league_lineup(league_id)
+        teams, _, _ = await self.peek_league_lineup(league_id)
         return teams
 
-    async def peek_league_lineup(self, league_id: str) -> tuple[list[tuple[str, str]], int]:
-        """The league's teams as in :meth:`peek_league`, and how many starting spots take
-        individual defenders (0 in a league that starts none)."""
+    async def peek_league_lineup(
+        self, league_id: str
+    ) -> tuple[list[tuple[str, str]], int, list[tuple[str, PlayerRef, int | None]]]:
+        """The league's teams as in :meth:`peek_league`, how many starting spots take
+        individual defenders (0 in a league that starts none), and the kept players a
+        practice draft would have: ``(team id, player, round)``, round by round."""
         if self._sleeper is None:
             raise PracticeError("Sleeper leagues can't be read here")
         with redacting_logs():
             try:
                 context = await read_sleeper_league(
                     self._sleeper, league_id, draft_id="peek", season=self._season(),
-                    rng=random.Random(0),  # noqa: S311 - not security
+                    rng=random.Random(0), carry=True,  # noqa: S311 - not security
                 )  # fmt: skip
             except LeagueNotUsableError as exc:
                 raise PracticeError(str(exc), exc.code) from exc
@@ -1615,7 +1621,27 @@ class PracticeDrafts:
             for m in sorted(context.managers, key=lambda m: (len(m.platform_id), m.platform_id))
         ]
         defenders = sum(context.roster.slots.get(slot, 0) for slot in IDP_SLOTS)
-        return teams, defenders
+        return teams, defenders, await self._kept_players(context)
+
+    async def _kept_players(self, context: DraftContext) -> list[tuple[str, PlayerRef, int | None]]:
+        """The context's kept players that a practice draft knows, the earliest round
+        first and those that cost no pick last."""
+        if not context.keepers:
+            return []
+        try:
+            predictor = self._predictions.predictor(context)
+        except PredictionUnavailableError:
+            return []  # Start says why there is no draft
+        # As the draft itself reads them: the room's list can name players the table lacks.
+        room_list = await self._predictions.room_places(context)
+        table = predictor.table_for(room_list, context.season)
+        public = Universe.from_adp(table, size=len(table.entries))
+        found = [
+            (k.manager_id, _player_of(public, public.index[k.player_platform_id]), k.round)
+            for k in context.keepers
+            if k.player_platform_id in public.index
+        ]
+        return sorted(found, key=lambda kept: (kept[2] is None, kept[2] or 0, kept[1].name))
 
 
 __all__ = [

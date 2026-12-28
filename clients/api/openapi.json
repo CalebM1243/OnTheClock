@@ -10773,6 +10773,60 @@
     "title": "PowerTeamOut",
     "type": "object"
    },
+   "PracticeKept": {
+    "additionalProperties": false,
+    "description": "A kept player a practice draft of the league would start with.",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "teamId",
+     "name",
+     "position"
+    ],
+    "title": "PracticeKept",
+    "type": "object"
+   },
    "PracticePlayer": {
     "additionalProperties": false,
     "properties": {
@@ -11001,6 +11055,13 @@
       "default": 0,
       "title": "Defenders",
       "type": "integer"
+     },
+     "kept": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeKept"
+      },
+      "title": "Kept",
+      "type": "array"
      },
      "teams": {
       "items": {
