@@ -70,6 +70,9 @@ async function visitor(browser, known) {
     const context = await contextWithStore(browser, PHONE);
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
+    // The check below finds the last file in the browser's list of requests, which WebKit
+    // stops filling at 150; the bar's pages are now more files than that.
+    await page.addInitScript(() => globalThis.performance.setResourceTimingBufferSize(2000));
     if (known)
         await page.addInitScript(() => {
             if (globalThis.localStorage.getItem("ontheclock.dashboard.v1") === null)
