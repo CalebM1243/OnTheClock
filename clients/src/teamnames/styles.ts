@@ -4,6 +4,8 @@ export const TEAM_NAMES_CSS = `
 .ots-card.otn-fold:not([open]) { gap: 0; }
 .ots-page .otn-card h2, .otn-fold h3 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
 .otn-card p, .otn-fold p { margin: 0; }
+/* Room for the names, so the foot of the page does not show and then jump away. */
+.otn-wait { min-height: 70vh; }
 .otn-find { display: block; }
 .otn-find > span { display: block; margin-bottom: var(--ot-space-1); }
 :is(#app, .ots-frame) .otn-find input[type="search"], :is(#app, .ots-frame) .otn-find select { display: block; width: 100%; min-height: 44px; margin: 0; }

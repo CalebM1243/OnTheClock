@@ -5463,6 +5463,59 @@
     "title": "EndedByHand",
     "type": "object"
    },
+   "EspnCareer": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/EspnCareerLeague"
+      },
+      "title": "Leagues",
+      "type": "array"
+     }
+    },
+    "title": "EspnCareer",
+    "type": "object"
+   },
+   "EspnCareerLeague": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "leftOut": {
+      "title": "Leftout",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "seasons": {
+      "items": {
+       "$ref": "#/components/schemas/EspnSeason"
+      },
+      "title": "Seasons",
+      "type": "array"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "leftOut",
+     "seasons"
+    ],
+    "title": "EspnCareerLeague",
+    "type": "object"
+   },
    "EspnHindsightOut": {
     "additionalProperties": false,
     "properties": {
@@ -5941,6 +5994,56 @@
      "notes"
     ],
     "title": "EspnRewindOut",
+    "type": "object"
+   },
+   "EspnSeason": {
+    "additionalProperties": false,
+    "properties": {
+     "champion": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champion"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "pointsPerGame": {
+      "title": "Pointspergame",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "wins",
+     "losses",
+     "ties",
+     "pointsPerGame",
+     "games"
+    ],
+    "title": "EspnSeason",
     "type": "object"
    },
    "EveryoneOut": {
@@ -27605,6 +27708,28 @@
     "summary": "Value History Of",
     "tags": [
      "dynasty"
+    ]
+   }
+  },
+  "/api/v1/espn/career": {
+   "get": {
+    "description": "Your seasons in the ESPN leagues whose games are saved for your account. Nothing\nis asked of ESPN, and nobody else's saved copy is read.",
+    "operationId": "espn_career_api_v1_espn_career_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EspnCareer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Career",
+    "tags": [
+     "career"
     ]
    }
   },
