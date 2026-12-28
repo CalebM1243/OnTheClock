@@ -53,6 +53,22 @@ def _saved_league(app: FastAPI, account_id: int, names: Names) -> Any:
     return None if choice is None else choice.model_dump(by_alias=True, mode="json")
 
 
+def _career(app: FastAPI, account_id: int, names: Names) -> Any:
+    held = app.state.career.get(account_id)
+    if held is None:
+        return None
+    return {
+        "sleeperName": held.get("username"),
+        "leagues": [
+            {
+                **{k: v for k, v in one.items() if k not in ("leagueId", "kind", "taken")},
+                "youDrafted": [p["name"] for p in one.get("taken", [])],
+            }
+            for one in held.get("leagues", {}).values()
+        ],
+    }
+
+
 def _draft_reading(app: FastAPI, account_id: int, names: Names) -> Any:
     store = app.state.accounts
     found = {} if store is None else DraftReadings(store).get(account_id)
@@ -224,6 +240,7 @@ def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
 
 EXPORTS: Mapping[str, Export] = {
     "saved-league": _saved_league,
+    "career": _career,
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
