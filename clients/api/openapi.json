@@ -14290,6 +14290,18 @@
       "title": "Games",
       "type": "array"
      },
+     "injuryPart": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injurypart",
+      "x-omitted": true
+     },
      "latest": {
       "anyOf": [
        {

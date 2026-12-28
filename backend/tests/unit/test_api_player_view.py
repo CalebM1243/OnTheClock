@@ -18,6 +18,7 @@ from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.game_clock import GameClock
 from ontheclock.main import create_app
+from ontheclock.time_out.parts import part_of
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, Venue, WeekLines
 from ontheclock.waivers.player_games import club_in, opponent_of, played_weeks, season_line
@@ -652,3 +653,8 @@ def test_an_espn_league_can_be_asked_by_sleepers_id(league: FakeSleeperAPI) -> N
     # No ESPN league has been sent: the id is turned first, then the league is missing.
     assert unknown.json()["detail"] == "This league's numbers don't have him."
     assert known.json()["detail"] != unknown.json()["detail"]
+
+
+def test_an_injury_to_the_body_names_the_part_the_time_out_page_knows() -> None:
+    assert part_of("Right Hamstring") == "hamstring"
+    assert part_of("Illness") is None

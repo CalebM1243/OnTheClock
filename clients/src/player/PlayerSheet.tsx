@@ -25,6 +25,7 @@ import { showRow } from "./find-row";
 import { loadPlayer, type LoadedPlayer, type PlayerPlace } from "./load";
 import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
 import { GameLog } from "./GameLog";
+import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
@@ -588,8 +589,28 @@ function Star(props: {
   return <Button {...props} place={place} />;
 }
 
+const TIMED = new Set(["QB", "RB", "WR", "TE"]);
+
+/** Under an injury that names a part of the body: what others with it missed. */
+function HowLong({ view }: { readonly view: PlayerView }): JSX.Element | null {
+  const position = view.ahead?.player.position;
+  if (!view.injuryPart || position === undefined || position === null) return null;
+  if (!TIMED.has(position)) return null;
+  return (
+    <p class="otv-note">
+      <a class="ots-asked" href={howLong(view.injuryPart, position)}>
+        How long this usually takes
+      </a>
+    </p>
+  );
+}
+
 /** How he is used, under his games: its script comes only when there is something to show. */
-function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | null {
+function Used(props: {
+  readonly usage: PlayerView["usage"];
+  /** The season is on, so there is a page on who is playing more. */
+  readonly inSeason: boolean;
+}): JSX.Element | null {
   const [Part, setPart] = useState<(typeof import("./Usage"))["Usage"] | null>(null);
   const asked = (props.usage?.length ?? 0) > 0;
   useEffect(() => {
@@ -600,7 +621,19 @@ function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | nul
       () => undefined,
     );
   }, [asked]);
-  return Part === null ? null : <Part usage={props.usage} />;
+  if (Part === null) return null;
+  return (
+    <>
+      <Part usage={props.usage} />
+      {props.inSeason && (
+        <p class="otv-note">
+          <a class="ots-asked" href={PLAYING_TIME}>
+            Who is playing more or less
+          </a>
+        </p>
+      )}
+    </>
+  );
 }
 
 /** How often he has had a good week, under his game log: its script comes only when he has
@@ -694,6 +727,7 @@ function Body(props: {
           ))}
         </p>
       )}
+      <HowLong view={view} />
       <Help place={props.place} loaded={props.loaded} />
       {weeks.length > 0 && <WeekBars weeks={weeks} team={known(props.place.player, view).team} />}
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
@@ -703,7 +737,7 @@ function Body(props: {
         view={view}
         position={view.ahead?.player.position ?? props.place.player.position}
       />
-      <Used usage={view.usage} />
+      <Used usage={view.usage} inSeason={view.ahead !== null} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>
   );
