@@ -5,8 +5,10 @@ for the season the board shows; if not, it takes one from the projections it alr
 holds for advice (the :class:`~ontheclock.sessions.advice.ProjectionStore` reads
 Sleeper at most every few hours, so this adds no reads of its own beyond that). So the
 movers fill in every day whether or not anyone opens the board. The same hourly look also
-keeps the day's dynasty values (:mod:`ontheclock.dynasty.value_history`). A failed look is
-logged and tried again next hour; nothing here can stop the server.
+keeps the day's dynasty values (:mod:`ontheclock.dynasty.value_history`), and once a week
+the next season's list
+(:mod:`.early_picks`). A failed look is logged and tried again next hour; nothing here can
+stop the server.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime
 
 from ontheclock.board.adp_history import AdpHistory
+from ontheclock.board.early_picks import EarlyPicks
 from ontheclock.sessions.advice import AdviceService
 
 log = logging.getLogger(__name__)
@@ -25,6 +28,21 @@ log = logging.getLogger(__name__)
 INTERVAL_SECONDS = 3600.0
 FIRST_DELAY_SECONDS = 120.0
 """After a start, let the server settle (and a deploy's checks pass) first."""
+
+
+async def keep_week(store: EarlyPicks, advice: AdviceService, today: date) -> bool:
+    """Keep this week's copy of the next season's list if it is missing."""
+    season = advice.upcoming_season()
+    if store.has_week(season, today):
+        return False
+    inputs = await advice.season_inputs(season)
+    # A copy saved before a restart is not this week's list.
+    if inputs.payload.saved_copy:
+        return False
+    kept = await asyncio.to_thread(store.record, inputs.payload.season, inputs.payload.rows, today)
+    if kept:
+        log.info("kept this week's early picks for the %s season", inputs.payload.season)
+    return kept
 
 
 def _today() -> date:
@@ -41,11 +59,13 @@ class AdpSnapshotLoop:
         interval_seconds: float = INTERVAL_SECONDS,
         first_delay_seconds: float = FIRST_DELAY_SECONDS,
         dynasty: Callable[[date], Awaitable[object]] | None = None,
+        early: Callable[[], EarlyPicks | None] | None = None,
     ) -> None:
         self._advice = advice
         self._history = history
         self._today = today
         self._dynasty = dynasty
+        self._early = early
         self.interval_seconds = interval_seconds
         self.first_delay_seconds = first_delay_seconds
         self.kept = 0
@@ -84,7 +104,20 @@ class AdpSnapshotLoop:
                 log.warning(
                     "could not keep today's dynasty values; trying again in an hour", exc_info=True
                 )
+            try:
+                await self.tick_week()
+            except Exception:
+                log.warning(
+                    "could not keep this week's early picks; trying again in an hour", exc_info=True
+                )
             await asyncio.sleep(self.interval_seconds)
+
+    async def tick_week(self) -> bool:
+        """Keep this week's early picks if missing; whether a copy was kept."""
+        store = None if self._early is None else self._early()
+        if store is None:
+            return False
+        return await keep_week(store, self._advice, self._today())
 
 
 @contextlib.asynccontextmanager
