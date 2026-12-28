@@ -1,9 +1,12 @@
 {
-  "account": 20,
-  "career+later": 280,
-  "career": 20,
-  "corrections+later": 280,
-  "corrections": 20,
-  "leaders": 50,
-  "rankings+later": 280
+  "board": 360,
+  "career+later": 480,
+  "career": 30,
+  "corrections+later": 480,
+  "corrections": 40,
+  "guillotine": 80,
+  "leaders": 70,
+  "moves+later": 480,
+  "rookies+later": 480,
+  "teams+later": 480
 }
