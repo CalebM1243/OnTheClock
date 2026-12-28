@@ -57,7 +57,7 @@ function aheadWords(fact: AheadFact, people: string): string {
       : `His next three opponents are all ${end}`;
   }
   const count = COUNT[fact.count] ?? String(fact.count);
-  return `${count[0]!.toUpperCase()}${count.slice(1)} of his next ${COUNT[fact.of]} opponents are ${end}`;
+  return `${count.charAt(0).toUpperCase()}${count.slice(1)} of his next ${COUNT[fact.of]} opponents are ${end}`;
 }
 
 interface Row {
