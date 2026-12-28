@@ -102,15 +102,12 @@ const WORDS = {
 
 export type GatedPage = keyof typeof WORDS;
 
-/** The page the header marks as open: "Who should I start?" is in no part of the menu, and
- * the weather page is reached by search, so none for either. */
-export const headerOf = (page: GatedPage): Exclude<GatedPage, "start" | "outlook"> | null =>
-  page === "start" || page === "outlook" ? null : page;
-/** The page the header marks as open: some are in no part of the menu. */
+/** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
+ * and the weather, touchdown and club change pages, so none for them. */
 export const headerOf = (
   page: GatedPage,
-): Exclude<GatedPage, "start" | "touchdowns" | "moves"> | null =>
-  page === "start" || page === "touchdowns" || page === "moves" ? null : page;
+): Exclude<GatedPage, "start" | "outlook" | "touchdowns" | "moves"> | null =>
+  page === "start" || page === "outlook" || page === "touchdowns" || page === "moves" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];

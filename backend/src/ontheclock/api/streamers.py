@@ -22,7 +22,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.api.nfl_games import _current
+from ontheclock.api.nfl_games import current_week
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
     SleeperLeagueId,
@@ -241,7 +241,7 @@ async def all_streamers(
     request: Request, lines: Lines, position: AskedSpot = "DEF"
 ) -> StreamersAnswer:
     """Every club's defense or kicker, in standard scoring, with no league."""
-    season, week = await _current(request)
+    season, week = await current_week(request)
     return await _answer(request, lines, position, season, week)
 
 
@@ -266,7 +266,7 @@ async def sleeper_streamers(
     table = finite_numbers(league.get("scoring_settings"))
     scoring = league_scoring(table.get("rec", 0.0), table.get("bonus_rec_te", 0.0), table=table)
     if context.season is None:
-        season, _ = await _current(request)
+        season, _ = await current_week(request)
     else:
         season = context.season
     return await _answer(request, lines, position, season, context.view.week, scoring, context)

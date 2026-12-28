@@ -107,26 +107,7 @@ describe("every page's header", () => {
       }
     };
     walk(resolve("src"));
-    // 19 pages draw the shared header: every page of the site but the three script-free ones
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(28);
-    // 17 pages draw the shared header: every page of the site but the three script-free ones
-    // (the 13th is the extension page, /app/extension/, reached from the "no league" texts;
-    // the 14th is the handcuffs page, reached from a search engine;
-    // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
-    // the 16th is the report form, /app/problem/, reached from every footer;
-    // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/; the 19th is a shared week recap, /app/recap/).
-    // /app/new/; the 19th is defenses and kickers ahead, /app/streamers/).
-    expect(seen).toHaveLength(19);
-    // /app/new/; the 19th is "Who to start", /app/start/, reached from search and the League
-    // page of someone with no league; the 20th is Touchdown luck, /app/touchdowns/, reached
-    // from search; the 21st, /app/moves/, from the League page once a season is over).
-    expect(seen).toHaveLength(21);
-    // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer).
-    expect(seen).toHaveLength(19);
-    // /app/new/; the 19th is the rankings, /app/rankings/, reached from every footer;
-    // the 20th is how long he is out, /app/how-long-out/).
-    expect(seen).toHaveLength(20);
+    expect(seen).toHaveLength(34);
   });
 });

@@ -317,6 +317,8 @@ export const screensOf = (site, demo, only) =>
                 "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
             }),
             act: press(["Lineup", "See both lineups", "Next game"]),
+        },
+        {
             name: "shared recap",
             url: `${address(site)}/recap/?id=demo`,
             before: answered({ "/recaps/demo": [200, SHARED] }),

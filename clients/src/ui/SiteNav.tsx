@@ -117,17 +117,12 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: PROBLEM_HREF, label: "Report a problem" },
 ];
 
-/** Every page of the site that has a SitePage name: the menu's pages, then those kept out
- * of it (Dynasty, the depth charts). */
+/** Every page of the site that has a SitePage name: the menu's pages, then those outside it. */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "teams", href: "/app/teams/", label: "NFL teams" },
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
-/** Every page of the site that has a SitePage name: the menu's pages, then those outside it. */
-export const ALL_PAGES: readonly SiteLink[] = [
-  ...SITE_PAGES.flatMap((section) => section.pages),
-  { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "rankings", href: "/app/rankings/", label: "Rankings" },
   SITE_ACCOUNT,
 ];

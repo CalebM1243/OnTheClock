@@ -11,8 +11,6 @@
  * --layout-features=kern --no-hinting`. tests/fonts.test.ts says when a title needs a new cut. */
 export const TITLE_LETTERS = " '.ABCDGHKLMPRSTWYacdefghiklmnoprstuvwy";
 const TITLE_FILE = "barlow-condensed-title-v3.woff2";
-export const TITLE_LETTERS = " '.ABCDHKLMPRSTWYacdefghiklnoprstuvwy";
-const TITLE_FILE = "barlow-condensed-title-v2.woff2";
 const FILES = { 600: "barlow-condensed-600-v1.woff2", 700: "barlow-condensed-700-v1.woff2" };
 
 /** The page's way back to the built folder's root, like `../` from `/league/index.html`. */

@@ -147,6 +147,9 @@ function StillSignedIn(): JSX.Element {
     <p class="otd-problem" role="alert">
       {STILL_SIGNED_IN}
     </p>
+  );
+}
+
 /** What the account has passed on to others: league drafts, and week recap links. */
 function Shared(props: RecapLinksProps): JSX.Element {
   const { serverUrl, fetch, token, onChange } = props;

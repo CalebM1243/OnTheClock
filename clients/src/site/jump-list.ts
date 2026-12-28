@@ -44,6 +44,8 @@ const LEAGUE_PLACES: readonly Place[] = [
     icon: "swords",
     href: "/app/sunday/",
     words: "big screen scoreboard matchups live full",
+  },
+  {
     label: "Defenses and kickers ahead",
     where: "League",
     icon: "plus",
@@ -122,6 +124,8 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "trending-up",
     href: "/app/roles/",
     words: "snaps targets carries usage share trends role",
+  },
+  {
     label: "Who went where",
     where: "Page",
     icon: "arrow-left-right",
@@ -155,6 +159,8 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "users",
     href: "/app/host/",
     words: "living room tv board offline type picks party",
+  },
+  {
     label: "How long out",
     where: "Page",
     icon: "clock",
