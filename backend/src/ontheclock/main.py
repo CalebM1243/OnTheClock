@@ -613,6 +613,7 @@ def create_app(
     ):
         app.include_router(router)
     practice.add_coded_errors(app)
+    web.add_refusals(app)
     handcuffs_api.add_public_routes(app, settings.kept_dir)
     _include_admin(app, settings)
     _add_pages(app, settings, listing)
