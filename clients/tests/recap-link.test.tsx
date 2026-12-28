@@ -122,7 +122,7 @@ describe("Send as a link", () => {
 
   it("passes on the server's words when there are too many", async () => {
     await signedInWith(["recap_link"]);
-    button(json(409, { detail: "Take one back first." }) as never);
+    button(json(409, { detail: "Take one back first." }));
     fireEvent.click(await screen.findByRole("button", { name: "Send as a link" }));
     fireEvent.click(screen.getByRole("button", { name: "Make the link" }));
     expect(await screen.findByText("Take one back first.")).toBeTruthy();
