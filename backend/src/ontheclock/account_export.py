@@ -10,6 +10,7 @@ in messages say) goes in as it was sent; it is data."""
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import asdict
@@ -20,7 +21,7 @@ from fastapi import FastAPI
 
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
-from ontheclock.api import board, followed, trades, waivers
+from ontheclock.api import board, followed, prizes, trades, waivers
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.usage.features import Feature, name_of
@@ -84,6 +85,11 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
     ]
+
+
+def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = prizes.get_prizes_of(app).everything(caller_key(account_id))
+    return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
 
 
 def _trade_offers(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -227,6 +233,7 @@ EXPORTS: Mapping[str, Export] = {
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
+    "prizes": _prizes,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,

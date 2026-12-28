@@ -77,9 +77,9 @@ class PrizeStore:
             row = self._db.execute(
                 "SELECT data FROM prizes WHERE account = ? AND league = ?", (account, league)
             ).fetchone()
-        if row is None:
-            return None
-        data = str(row[0])
+        return None if row is None else self._open(account, league, str(row[0]))
+
+    def _open(self, account: str, league: str, data: str) -> str | None:
         if not is_sealed(data):
             return data
         if self._key is None:
@@ -104,6 +104,16 @@ class PrizeStore:
                 "ON CONFLICT (account, league) DO UPDATE SET data = excluded.data",
                 (account, league, text),
             )
+
+    def everything(self, account: str) -> list[str]:
+        """Each league's setup the account keeps, for its own download. The leagues
+        themselves are kept only as tags, so they are not named."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, data FROM prizes WHERE account = ? ORDER BY rowid", (account,)
+            ).fetchall()
+        found = (self._open(account, str(league), str(data)) for league, data in rows)
+        return [text for text in found if text is not None]
 
     def _count(self, account: str) -> int:
         row = self._db.execute("SELECT COUNT(*) FROM prizes WHERE account = ?", (account,))
