@@ -350,6 +350,32 @@ export function nflGames() {
     };
 }
 
+/** What every defense has given up, by position. Made up. */
+export function allowedByDefense() {
+    const clubs = (
+        "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX KC " +
+        "LAC LAR LV MIA MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS"
+    ).split(" ");
+    const usual = { QB: 18, RB: 22, WR: 33, TE: 11, K: 8 };
+    const opponents = {};
+    for (let i = 0; i + 1 < clubs.length; i += 2) {
+        opponents[clubs[i]] = clubs[i + 1];
+        opponents[clubs[i + 1]] = clubs[i];
+    }
+    const positions = Object.entries(usual).map(([position, points], row) => {
+        const defenses = clubs.map((team, i) => {
+            const place = ((i * (row * 2 + 3)) % clubs.length) + 1;
+            const perGame = tenth(points * (1.4 - place / 45));
+            return { team, games: WEEKS, perGame, place, recent: tenth(perGame + (i % 5) - 2) };
+        });
+        return { position, defenses: defenses.sort((a, b) => a.place - b.place) };
+    });
+    return {
+        ...{ unread: false, early: false, weeks: WEEKS, missing: [], week: WEEKS + 1 },
+        ...{ opponents, positions },
+    };
+}
+
 /** Where each team stands at each position: every place used once. */
 export function strengths() {
     const usual = { QB: 18, RB: 31, WR: 34, TE: 9, K: 8, DEF: 7 };

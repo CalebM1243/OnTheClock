@@ -24,7 +24,13 @@ from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.api.lineup import OMITTED, PlayerGameOut, game_out, shown_clocks
+from ontheclock.api.lineup import (
+    OMITTED,
+    PlayerGameOut,
+    espn_counted_points,
+    game_out,
+    shown_clocks,
+)
 from ontheclock.api.listed import listed_depth, listed_players
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
@@ -609,7 +615,12 @@ async def espn_player_view(
     past = _Past() if kept is None else await _espn_past(request, service, kept, player_id, club)
 
     async def scored(week: int) -> tuple[float | None, datetime | None]:
-        return (None, None) if kept is None else (_espn_scored(kept, week, player_id), kept.read_at)
+        if kept is None:
+            return None, None
+        ours = await espn_counted_points(request, league_id, player_id, week)
+        if ours is not None:  # as the Lineup page says it: counted just now
+            return ours, None
+        return _espn_scored(kept, week, player_id), kept.read_at
 
     season = None if kept is None else kept.season
     view = await _view(player_id, context, closed, past, season, lines, scored)

@@ -972,6 +972,20 @@ async def sleeper_advice(
     return week, out
 
 
+async def espn_counted_points(
+    request: Request, league_id: str, player_id: str, week: int
+) -> float | None:
+    """What the Lineup page counts for him in ``week`` where ESPN was last read before
+    his game ended (:mod:`ontheclock.lineups.espn_count`), for the pages that show one
+    player's points; ``None``: the read's own number stands."""
+    caller = _caller_key(request)
+    held = get_lineup_store_of(request.app).get(caller, league_id)
+    if held is None or held.week != week:
+        return None
+    _, count = await counted(request, held, caller, league_id, get_game_lines(request))
+    return None if count is None else count.points.get(player_id)
+
+
 @router.get(
     "/sleeper/leagues/{league_id}/lineup",
     response_model=LineupOut,

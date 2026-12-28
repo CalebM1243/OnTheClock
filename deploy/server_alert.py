@@ -252,6 +252,7 @@ def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> lis
     found.extend(_restart_alerts(body))
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
+    found.extend(_live_day_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
@@ -465,6 +466,25 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
                 )
             )
     return found
+
+
+def _live_day_alerts(body: dict[str, Any]) -> list[str]:
+    """A Sunday of live scores (docs/CAPTURES.md) due today or tomorrow has no room."""
+    short = body.get("liveDayShort")
+    if not isinstance(short, dict):
+        return []
+    day, free = short.get("day"), short.get("freeMb")
+    if not isinstance(day, str) or not isinstance(free, int):
+        return []
+    return [
+        trouble(
+            "Sunday scores will not be saved",
+            f"Nobody notices, but the live scores of {day} can't be fetched later, and with "
+            f"{free} MB free they will not be kept (180 MB is needed to start).",
+            "Before the first kickoff, make the volume bigger in Railway (docs/CAPACITY.md) "
+            "or start a Claude thread with this issue's link.",
+        )
+    ]
 
 
 def _signup_alerts(body: dict[str, Any]) -> list[str]:

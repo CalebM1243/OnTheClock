@@ -22,6 +22,7 @@ import { MORE } from "./more-meta";
  * pages under More that every league has (site search opens those, site/jump-list.ts). */
 const MORE_LINKED = [
   "nfl",
+  "allowed",
   "players",
   "standings",
   "weeks",

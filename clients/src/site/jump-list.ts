@@ -39,7 +39,15 @@ const LEAGUE_PLACES: readonly Place[] = [
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
   tab("your-players", "Your players", "users", "every league cheer against exposure"),
+  {
+    label: "Sunday on the TV",
+    where: "League",
+    icon: "swords",
+    href: "/app/sunday/",
+    words: "big screen scoreboard matchups live full",
+  },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
+  more("allowed", "list-ordered", "matchup points allowed defense against position"),
   more("players", "users", "every position free owned points stats"),
   more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
@@ -67,6 +75,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
   "draft-order": { icon: "list-ordered", words: "lottery random picker draw odds commissioner" },
   teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
+  scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
   strategies: { icon: "trending-up", words: "zero rb hero" },
   rewind: { icon: "undo-2", words: "replay rewind" },
@@ -83,6 +92,14 @@ const SECTION: Record<string, string> = {
   cheatsheet: "Prep",
   strategies: "How it did",
   rewind: "How it did",
+};
+
+const TRADE_CHECK: Place = {
+  label: "Trade check",
+  where: "Page",
+  icon: "arrow-left-right",
+  href: "/app/trade-check/",
+  words: "trade calculator analyzer offer deal",
 };
 
 const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
@@ -127,6 +144,20 @@ const INSIDE_PLACES: readonly Place[] = [
 
 const OTHER_PLACES: readonly Place[] = [
   {
+    label: "Playing time",
+    where: "Page",
+    icon: "trending-up",
+    href: "/app/roles/",
+    words: "snaps targets carries usage share trends role",
+  },
+  {
+    label: "Who should I start?",
+    where: "Page",
+    icon: "list-ordered",
+    href: "/app/start/",
+    words: "compare players",
+  },
+  {
     label: "What's new",
     where: "Page",
     icon: "clock",
@@ -161,6 +192,7 @@ export const PLACES: readonly Place[] = [
   ...LEAGUE_PLACES,
   ...PAGE_PLACES,
   ...INSIDE_PLACES,
+  TRADE_CHECK,
   ...OTHER_PLACES,
 ];
 

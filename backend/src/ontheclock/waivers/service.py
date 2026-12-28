@@ -1225,6 +1225,16 @@ class WaiverService:
         season_rows = await self._rows(season, 0)
         return await self._played(season, week, season_rows, scoring)
 
+    async def played_rows(
+        self, season: str, week: int
+    ) -> tuple[list[list[SleeperStatRow]], int] | None:
+        """The rows of weeks 1 to ``week - 1`` and a number that grows when any of them
+        is read again; ``None`` when the server keeps no weekly stats."""
+        if self._weekly is None:
+            return None
+        rows = await asyncio.wait_for(self._weekly.played(season, week), WEEKLY_READ_SECONDS)
+        return rows, self._weekly.generation
+
     def week_stats(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
         """One player's stats in each week before ``week``, as :meth:`season_stats` just
         read them; nothing when they are not held."""
