@@ -7,6 +7,7 @@
  * Team names are typed by other people: they are shown as text, never as markup.
  */
 import type { ComponentChildren, JSX } from "preact";
+import { CorrectedLine } from "../corrections/Line";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
@@ -85,6 +86,16 @@ export function Story(props: StoryProps): JSX.Element {
           </div>
         </div>
       )}
+      {at !== null && platform === "sleeper" && username ? (
+        <CorrectedLine
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          leagueId={leagueId}
+          username={username}
+          week={at}
+        />
+      ) : null}
       <StoryBody
         loaded={loaded}
         platform={platform}
@@ -220,6 +231,9 @@ function StoryView({
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}
               <RecapLink {...asked} week={story.week} />
+              <a class="ot-btn" data-wrap="true" href={`/app/leaders/#week-${story.week}`}>
+                The NFL's best of the week
+              </a>
             </div>
           </section>
           {rest.length > 0 && (

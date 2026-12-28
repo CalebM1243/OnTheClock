@@ -13,8 +13,7 @@ export const RANKINGS_CSS = `
 .otrk-rank { flex: none; min-width: 2.2em; text-align: right; color: var(--ot-muted); font-variant-numeric: tabular-nums; }
 .otrk-words { display: flex; flex: 1 1 0; flex-direction: column; min-width: min(7em, 100%); }
 .otrk-name { font-weight: 650; overflow-wrap: anywhere; }
-.otrk-mark { margin-left: var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; color: var(--ot-text-2); text-transform: uppercase; }
-.otrk-facts { font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otrk-mark { display: inline-block; white-space: nowrap; margin-left: var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; color: var(--ot-text-2); text-transform: uppercase; }
 .otrk-figs { display: flex; flex: none; margin-left: auto; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 .otrk-points { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otrk-move { font-size: var(--ot-text-xs); color: var(--ot-muted); }

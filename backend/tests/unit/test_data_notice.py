@@ -23,8 +23,10 @@ NOTICE = ROOT / "clients" / "src" / "dashboard" / "privacy" / "index.html"
 DATA_MAP = ROOT / "docs" / "DATA_MAP.md"
 
 SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
+    "game-picks": ("the winners you pick are kept on the server's disk",),
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
     "advice-record": ("the server keeps that advice on its disk",),
+    "chance-lines": ("your chance to win as it went during your games",),
     "pickup-record": ("the server keeps the first three on its disk",),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
@@ -32,6 +34,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "the server notes when the extension last read a draft room",
         "It is deleted after 400 days and with your account",
     ),
+    "career": ("Your career page keeps your past Sleeper leagues",),
     "claude-connector": ("the server keeps a list of the apps connected to the account",),
     "espn-league-copies": ("So that a server restart does not empty your League page",),
     "espn-lineups": ("lineup tab also keeps each team's starters and who plays whom this week",),
