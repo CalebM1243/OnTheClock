@@ -10132,7 +10132,8 @@
        "draft",
        "deadline",
        "recap",
-       "status"
+       "status",
+       "final"
       ],
       "title": "Kind",
       "type": "string"
