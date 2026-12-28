@@ -737,6 +737,8 @@ def _awards(
     started: Mapping[int, frozenset[str]],
 ) -> tuple[Award, ...]:
     out: list[Award] = []
+    if not scores:  # every team that scored is out of the week's awards
+        return ()
 
     def entries(teams: Iterable[int], **kw: object) -> tuple[AwardEntry, ...]:
         return tuple(AwardEntry(t, label[t], scores[t], **kw) for t in sorted(teams))  # type: ignore[arg-type]
