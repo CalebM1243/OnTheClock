@@ -1,13 +1,13 @@
 {
-  ". +boot-app": 110,
+  ". +boot-app": 70,
   "guide+later": 40,
   "guillotine+later": 40,
-  "keepers+later": 50,
+  "keepers+later": 40,
   "next-season+later": 26370,
-  "next-season": 76370,
+  "next-season": 76770,
   "privacy+later": 40,
-  "rewind+later": 50,
-  "scouting+later": 50,
+  "rewind+later": 40,
+  "scouting+later": 40,
   "stats+later": 40,
   "strategies+later": 40,
   "terms+later": 40

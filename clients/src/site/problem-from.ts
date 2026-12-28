@@ -84,7 +84,7 @@ const WORDS: Readonly<Record<string, string>> = {
   board: "Board",
   league: "League",
   scouting: "Scouting",
-  "next-season": "Next season",
+  "next-season": "Early picks",
   dynasty: "Dynasty trades",
   stats: "How it did",
   strategies: "Strategies",

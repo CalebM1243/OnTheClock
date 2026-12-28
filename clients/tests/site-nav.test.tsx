@@ -41,18 +41,19 @@ describe("SiteNav", () => {
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
   });
 
-  it.each(
-    ALL_PAGES.filter((p) => p.page !== "dynasty" && p.page !== "next-season").map((p) => p.page),
-  )("from %s marks its own section", (current) => {
-    render(<SiteNav current={current} />);
-    const marked = screen
-      .getAllByRole("link", { hidden: true })
-      .filter((a) => a.getAttribute("aria-current") === "page");
-    expect(marked).toHaveLength(1);
-    expect(marked[0]?.getAttribute("href")).toBe(
-      current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
-    );
-  });
+  it.each(ALL_PAGES.filter((p) => p.page !== "dynasty").map((p) => p.page))(
+    "from %s marks its own section",
+    (current) => {
+      render(<SiteNav current={current} />);
+      const marked = screen
+        .getAllByRole("link", { hidden: true })
+        .filter((a) => a.getAttribute("aria-current") === "page");
+      expect(marked).toHaveLength(1);
+      expect(marked[0]?.getAttribute("href")).toBe(
+        current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
+      );
+    },
+  );
 
   it("is in no section on Dynasty (a footer page)", () => {
     expect(sectionOf("dynasty")).toBeNull();
@@ -74,6 +75,7 @@ describe("SiteNav", () => {
       "Keepers",
       "Scouting",
       "Sheet",
+      "Early picks",
     ]);
     expect(SITE_PAGES.find((s) => s.label === "How it did")?.pages.map((p) => p.label)).toEqual([
       "How it did",
@@ -95,6 +97,7 @@ describe("PageHeader", () => {
       "Keepers",
       "Scouting",
       "Sheet",
+      "Early picks",
     ]);
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
     expect(links.find((a) => a.getAttribute("aria-current") === "page")?.textContent).toBe(
