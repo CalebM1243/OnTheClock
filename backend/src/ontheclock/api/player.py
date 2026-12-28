@@ -25,7 +25,13 @@ from pydantic import Field
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.api.lineup import OMITTED, PlayerGameOut, game_out, shown_clocks
+from ontheclock.api.lineup import (
+    OMITTED,
+    PlayerGameOut,
+    espn_counted_points,
+    game_out,
+    shown_clocks,
+)
 from ontheclock.api.listed import listed_depth, listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
@@ -45,6 +51,7 @@ from ontheclock.api.waivers import (
     shown_of,
 )
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.inseason.seasons import finite_numbers
@@ -289,10 +296,15 @@ async def _view(
     season: int | None,
     lines: Any,
     scored: Scored,
+    *,
+    defender: bool = False,
 ) -> PlayerView:
+    """``defender``: the site's player list knows him as one, so he has a view (who he is,
+    no numbers) even when no team has him."""
     known = None if context is None else context.players.get(player_id)
     unrated = context is not None and known is None and not past.games and past.team is None
-    if unrated and context is not None and player_id not in context.mine | context.owners.keys():
+    rostered = context is not None and player_id in context.mine | context.owners.keys()
+    if unrated and not rostered and not defender:
         raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
     status: Literal["yours", "free", "taken"] | None = None
     owner = None
@@ -391,6 +403,8 @@ async def _latest(
 
 # -------------------------------------------------------------------------- Sleeper
 
+DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
+
 
 async def _sleeper_stats(
     service: WaiverService, league_id: str
@@ -455,7 +469,8 @@ async def sleeper_player_view(
         return await _sleeper_scored(service, league_id, week, player_id), None
 
     listed = listed_players(request.app).get(player_id)
-    view = await _view(player_id, context, closed, past, season, lines, scored)
+    defender = listed is not None and listed.position in DEFENDERS
+    view = await _view(player_id, context, closed, past, season, lines, scored, defender=defender)
     if (
         context is not None
         and player_id not in context.players
@@ -588,7 +603,12 @@ async def espn_player_view(
     past = _Past() if kept is None else await _espn_past(request, service, kept, player_id, club)
 
     async def scored(week: int) -> tuple[float | None, datetime | None]:
-        return (None, None) if kept is None else (_espn_scored(kept, week, player_id), kept.read_at)
+        if kept is None:
+            return None, None
+        ours = await espn_counted_points(request, league_id, player_id, week)
+        if ours is not None:  # as the Lineup page says it: counted just now
+            return ours, None
+        return _espn_scored(kept, week, player_id), kept.read_at
 
     season = None if kept is None else kept.season
     view = await _view(player_id, context, closed, past, season, lines, scored)

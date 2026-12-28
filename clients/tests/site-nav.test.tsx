@@ -41,24 +41,25 @@ describe("SiteNav", () => {
     expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
   });
 
-  const footerOnly = ["dynasty", "trending"];
+  it.each(
+    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "trending"].includes(p.page)).map(
+      (p) => p.page,
+    ),
+  )("from %s marks its own section", (current) => {
+    render(<SiteNav current={current} />);
+    const marked = screen
+      .getAllByRole("link", { hidden: true })
+      .filter((a) => a.getAttribute("aria-current") === "page");
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.getAttribute("href")).toBe(
+      current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
+    );
+  });
 
-  it.each(ALL_PAGES.map((p) => p.page).filter((p) => !footerOnly.includes(p)))(
-    "from %s marks its own section",
-    (current) => {
-      render(<SiteNav current={current} />);
-      const marked = screen
-        .getAllByRole("link", { hidden: true })
-        .filter((a) => a.getAttribute("aria-current") === "page");
-      expect(marked).toHaveLength(1);
-      expect(marked[0]?.getAttribute("href")).toBe(
-        current === "account" ? SITE_ACCOUNT.href : sectionOf(current)?.href,
-      );
-    },
-  );
-
-  it("is in no section on the footer's own pages", () => {
+  it("is in no section on Dynasty or the depth charts (footer pages)", () => {
     expect(sectionOf("dynasty")).toBeNull();
+    expect(sectionOf("teams")).toBeNull();
+    expect(sectionOf("scoring")).toBeNull();
     expect(sectionOf("trending")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });

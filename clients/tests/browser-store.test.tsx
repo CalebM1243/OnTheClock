@@ -104,6 +104,8 @@ const ALLOWED = [
   "site/theme.ts",
   "site/theme-init.js",
   "dashboard/public/offline.js",
+  // Beside sw.js, with no modules: it reads one entry, inside a try.
+  "dashboard/public/app-mode.js",
 ];
 
 function files(folder: string): string[] {

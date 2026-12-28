@@ -3,12 +3,12 @@
  * starters and my opponent's in each. Under More. The scores have no league in them; the
  * players are those of the lineup answers This week already reads.
  */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
@@ -21,7 +21,6 @@ import { useChosenLeague } from "./Moves";
 import { loadNflGames, type LoadedNfl } from "./nfl-load";
 import { inGame, NOBODY, sidesOf, type Sides } from "./nfl-mine";
 import { askAgainIn, grouped, stateWords, winnerOf } from "./nfl-words";
-import { NFL_CSS } from "./nfl.styles";
 import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
@@ -140,7 +139,12 @@ function Game(props: {
       {here.bench.length > 0 && (
         <p class="otl-nfl-bench">
           On your bench:{" "}
-          {here.bench.map((player) => shortName(player.name, player.position)).join(", ")}
+          {here.bench.map((player, i) => (
+            <Fragment key={player.playerId}>
+              {i > 0 && ", "}
+              <TapName player={player}>{shortName(player.name, player.position)}</TapName>
+            </Fragment>
+          ))}
         </p>
       )}
     </li>
@@ -152,7 +156,7 @@ export function NflWeek(props: {
   readonly sides: Sides;
 }): JSX.Element {
   const { games, sides } = props;
-  if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
+  if (games.week === null) return <p class="ots-status">No regular-season games right now.</p>;
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
       <h2 id="otl-nfl-title" data-page-heading>
@@ -199,7 +203,6 @@ function Panel(props: TabProps): JSX.Element {
 
 export const nflTab: LeagueTab = {
   ...MORE.nfl,
-  css: NFL_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />

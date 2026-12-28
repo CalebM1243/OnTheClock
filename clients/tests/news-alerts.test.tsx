@@ -505,10 +505,24 @@ describe("the alerts card", () => {
     expect(screen.getByText("−24.6 pts")).toBeTruthy();
     expect(screen.getByText(/Best pickup: Cal Pickup/)).toBeTruthy();
     expect(screen.getByText(/No longer on the injury report/)).toBeTruthy();
-    // The card serves both platforms, so its footnote must not name only one.
-    expect(screen.getByText(/your league's site \(Sleeper or ESPN\)/)).toBeTruthy();
+    // Told no site, the footnote names none.
+    expect(screen.getByText(/the status your league's site gives the player/)).toBeTruthy();
     // What was shown is the next visit's baseline.
     expect(loadSeen(storage, "espn:1")).toEqual({ "1": "Out", "7": "rising" });
+  });
+
+  it("says which news an ESPN league's injury statuses come from", () => {
+    render(
+      <AdviceView
+        advice={advice()}
+        now={0}
+        onRefresh={() => {}}
+        go={{ platform: "espn", leagueId: "1" }}
+      />,
+    );
+    expect(
+      screen.getByText(/ESPN gives the player, or Sleeper where its news is newer/),
+    ).toBeTruthy();
   });
 
   it("says so when there is no news, and works without storage", () => {

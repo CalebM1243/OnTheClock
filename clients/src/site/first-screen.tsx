@@ -27,7 +27,7 @@ import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
-import { gateTitle, type GatedPage } from "./SignInGate";
+import { gateTitle, headerOf, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
 
 export interface FirstScreen {
@@ -211,9 +211,11 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
     view: (
       <>
         <div class="otc-first-new">
-          <Frame page={page}>
-            <PageHeader page={page} heading={null} />
-            <PageTitle said={saidAbove(page, gateTitle(page))}>{gateTitle(page)}</PageTitle>
+          <Frame page={headerOf(page)}>
+            <PageHeader page={headerOf(page)} heading={null} />
+            <PageTitle said={saidAbove(headerOf(page), gateTitle(page))}>
+              {gateTitle(page)}
+            </PageTitle>
             <Skeleton shape="card" />
           </Frame>
         </div>
@@ -275,11 +277,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
     "keepers",
     "Keepers",
     "For leagues where you keep players from last season.",
     "both",
+    <LeagueLine />,
+  ),
+  "/trade-check/index.html": plain(
+    null,
+    "Trade check",
+    "No league needed: name the players and see who gets more.",
+    "card",
     <LeagueLine />,
   ),
   "/scouting/index.html": gated(
@@ -288,6 +298,25 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "scouting",
       "Scouting",
       "How the people in your league draft, and who they may take first.",
+      "card",
+      <LeagueLine />,
+    ),
+  ),
+  "/teams/index.html": gated(
+    "teams",
+    plain(
+      "teams",
+      "Depth charts",
+      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "rows",
+    ),
+  ),
+  "/scoring/index.html": gated(
+    "scoring",
+    plain(
+      "scoring",
+      "Your scoring",
+      "Who is worth more or less in your league than usual.",
       "card",
       <LeagueLine />,
     ),
@@ -318,6 +347,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "rows",
       <ViewRow class="ot-seg" labels={DYNASTY_VIEWS.map(([, label]) => label)} />,
     ),
+  ),
+  "/roles/index.html": gated(
+    "roles",
+    titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
+      shape: "card",
+    }),
   ),
   "/trending/index.html": gated(
     "trending",

@@ -7,7 +7,7 @@
  */
 import { keyHeaders } from "../core/ask";
 import { loadRemembered, REMEMBERED_KEY, type TextStore } from "../dashboard/remembered";
-import { dropKeptSheet } from "./kept-sheet-store";
+import { dropKeptSheet } from "./drop-sheet";
 import { clearSavedLeague } from "./saved-league";
 
 /** The front page's note that someone here has signed in (`dashboard/front/stranger.ts`).
