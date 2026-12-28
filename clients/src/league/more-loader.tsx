@@ -43,6 +43,7 @@ export const loadMorePage = (page: MoreId): Promise<LeagueTab> => codeOf(page).l
 const WHAT: Record<MoreId, string> = {
   nfl: "NFL games",
   allowed: "what defenses give up",
+  hurt: "who is hurt",
   players: "the players",
   who: "who's left",
   rules: "the league's rules",
