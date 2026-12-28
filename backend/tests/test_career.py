@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -118,6 +119,20 @@ def test_sixty_leagues_a_few_at_a_time_and_none_twice() -> None:
     assert not stopped
     assert sum("rosters" in path for path in fake.asked) == 60
     assert sum(path.startswith("/user/") for path in fake.asked) == 10
+
+
+def test_what_is_kept_stays_small_for_someone_in_very_many_leagues() -> None:
+    many = {str(y): [league(f"{y}{n:04}", str(y)) for n in range(800)] for y in range(2017, 2027)}
+    for one in (one for season in many.values() for one in season):
+        one["name"] = "A long name " * 40
+        one["settings"] |= {f"setting_{n}": n for n in range(60)}
+        one["scoring_settings"] = {"rec": 1}
+    kept = held()
+    for _ in range(12):
+        listed, _ = asyncio.run(read_more(Fake(many), kept, "2026", NOW))  # type: ignore[arg-type]
+    assert [one["league_id"] for one in listed] == [f"2026{n:04}" for n in range(60)]
+    assert len(kept["leagues"]) == 60
+    assert len(json.dumps(kept)) < 300_000
 
 
 def test_a_failure_in_the_middle_goes_on_later() -> None:
