@@ -87,6 +87,11 @@ describe("the site's addresses", () => {
         p === SITE_ACCOUNT ||
         fromBoard ||
         p.href in LINKED_FROM;
+      // (#2073) have room in neither row: the Board links to them, and so does search. The NFL
+      // standings are linked from the League page's games: a footer link is small text on
+      // every page, and the Lineup has no room for more (text-size.e2e).
+      const linked = ["draft-order", "scoring", "schedule", "standings"].includes(p.page);
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
     }
   });
@@ -134,5 +139,6 @@ describe("every page's header", () => {
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
     expect(seen).toHaveLength(42);
+    expect(seen).toHaveLength(38);
   });
 });

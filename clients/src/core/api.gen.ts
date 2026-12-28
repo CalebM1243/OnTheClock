@@ -536,6 +536,27 @@ export interface ClubSeasonOut {
   readonly weeks: readonly (FixtureOut | null)[];
 }
 
+export interface ClubStandingOut {
+  readonly away: StandingRecordOut;
+  readonly conference: "AFC" | "NFC";
+  readonly conferenceLevel: boolean;
+  readonly conferencePlace: number;
+  readonly division: "East" | "North" | "South" | "West";
+  readonly home: StandingRecordOut;
+  readonly inConference: StandingRecordOut;
+  readonly inDivision: StandingRecordOut;
+  readonly last: readonly ("W" | "L" | "T")[];
+  readonly level: boolean;
+  readonly next: NextGameOut | null;
+  readonly place: number;
+  readonly playing: boolean;
+  readonly pointsAgainst: number;
+  readonly pointsFor: number;
+  readonly record: StandingRecordOut;
+  readonly run: string | null;
+  readonly team: string;
+}
+
 export interface ComingGameOut {
   readonly home: boolean;
   readonly kickoff: string;
@@ -1994,6 +2015,13 @@ export interface NewTeamOut {
   readonly team: string;
 }
 
+export interface NextGameOut {
+  readonly home: boolean;
+  readonly kickoff: string | null;
+  readonly opponent: string;
+  readonly week: number;
+}
+
 export interface NflBoxOut {
   readonly asOf: string | null;
   readonly clubs: readonly BoxClubOut[];
@@ -2054,6 +2082,13 @@ export interface NflScheduleOut {
   readonly clubs: readonly ClubSeasonOut[];
   readonly season: number;
   readonly week: number | null;
+}
+
+export interface NflStandingsOut {
+  readonly behind: boolean;
+  readonly clubs: readonly ClubStandingOut[];
+  readonly final: boolean;
+  readonly season: number;
 }
 
 export interface NflTeamOut {
@@ -3506,6 +3541,13 @@ export interface SpotsIn {
   readonly superflex: number;
   readonly te: number;
   readonly wr: number;
+}
+
+export interface StandingRecordOut {
+  readonly losses: number;
+  readonly percent: number;
+  readonly ties: number;
+  readonly wins: number;
 }
 
 /**
