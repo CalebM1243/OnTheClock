@@ -5,6 +5,6 @@ export const ROLES_CSS = `
 .otro-list { list-style: none; margin: 0; padding: 0; }
 .otro-row { display: flex; align-items: flex-start; gap: var(--ot-space-3); padding: var(--ot-space-3) 0; border-top: 1px solid var(--ot-line); }
 .otro-row:first-child { border-top: 0; }
-.otro-who { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.otro-who { display: flex; flex-direction: column; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
 .otro-club, .otro-when { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;
