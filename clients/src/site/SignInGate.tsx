@@ -49,6 +49,11 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  touchdowns: [
+    "Touchdown luck",
+    "Sign in to see touchdown luck",
+    "Who has scored more or fewer than his chances were worth.",
+  ],
   start: [
     "Who to start",
     "Sign in to compare players",
@@ -90,6 +95,9 @@ export type GatedPage = keyof typeof WORDS;
  * the weather page is reached by search, so none for either. */
 export const headerOf = (page: GatedPage): Exclude<GatedPage, "start" | "outlook"> | null =>
   page === "start" || page === "outlook" ? null : page;
+/** The page the header marks as open: some are in no part of the menu. */
+export const headerOf = (page: GatedPage): Exclude<GatedPage, "start" | "touchdowns"> | null =>
+  page === "start" || page === "touchdowns" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];

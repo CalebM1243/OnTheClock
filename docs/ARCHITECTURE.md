@@ -2665,6 +2665,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 | League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
+| `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/scouting/` | The pre-draft scouting report: which leaguemate habits repeat | `scouting/`, `api/scouting.py` | [SCOUTING.md](SCOUTING.md) |

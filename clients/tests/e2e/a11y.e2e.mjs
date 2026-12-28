@@ -808,6 +808,44 @@ const startRow = (playerId, name, team, projected, more) => ({
     why: null,
     ...more,
 });
+const luckLine = (playerId, name, position, team, touchdowns, expected) => ({
+    playerId,
+    name,
+    position,
+    team,
+    games: 11,
+    touchdowns,
+    expected,
+    difference: touchdowns - expected,
+    points: 182.4,
+    expectedPoints: 164.1,
+});
+const luckShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/touchdown-luck?**", (route) =>
+            route.fulfill({
+                json: {
+                    season: 2026,
+                    throughWeek: 15,
+                    more: [
+                        luckLine("1", "Alexander Longname-Fieldingham", "RB", "KC", 14, 8.3),
+                        luckLine("2", "Bo Wide", "WR", "PHI", 9, 6.8),
+                    ],
+                    fewer: [luckLine("3", "Cy Tight", "TE", "SF", 2, 5.4)],
+                },
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Scored fewer" }).waitFor();
+    },
+};
 const startShown = {
     prepare: (page) =>
         page.route("**/api/v1/start?**", (route) =>
@@ -1240,6 +1278,16 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/start/?players=1.2.3`;
             const { prepare, act } = startShown;
             screen(`dashboard /start/ answered ${name}`, url, device, null, prepare, act);
+        }
+        // Touchdown luck with both of its lists.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/touchdowns/`;
+            const { prepare, act } = luckShown;
+            screen(`dashboard /touchdowns/ answered ${name}`, url, device, null, prepare, act);
         }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [

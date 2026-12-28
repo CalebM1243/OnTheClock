@@ -118,5 +118,9 @@ describe("every page's header", () => {
     // /app/new/; the 19th is a shared week recap, /app/recap/).
     // /app/new/; the 19th is defenses and kickers ahead, /app/streamers/).
     expect(seen).toHaveLength(19);
+    // /app/new/; the 19th is "Who to start", /app/start/, reached from search and the League
+    // page of someone with no league; the 20th is Touchdown luck, /app/touchdowns/, reached
+    // from search).
+    expect(seen).toHaveLength(20);
   });
 });

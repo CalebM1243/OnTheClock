@@ -2531,6 +2531,13 @@ export const RosterSlot_VALUES = [
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
 
+export interface RosteredOut {
+  readonly mine: readonly string[];
+  readonly ready: boolean;
+  readonly taken: readonly string[];
+  readonly unmatched: readonly string[];
+}
+
 export interface RuleGroup {
   readonly closed: boolean;
   readonly rows: readonly RuleRow[];
@@ -3250,6 +3257,26 @@ export interface TeamState {
 export interface TeamStrengthOut {
   readonly positions: readonly PositionStrengthOut[];
   readonly team: number;
+}
+
+export interface TouchdownLineOut {
+  readonly difference: number;
+  readonly expected: number;
+  readonly expectedPoints: number;
+  readonly games: number;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly team: string;
+  readonly touchdowns: number;
+}
+
+export interface TouchdownLuckOut {
+  readonly fewer: readonly TouchdownLineOut[];
+  readonly more: readonly TouchdownLineOut[];
+  readonly season: number;
+  readonly throughWeek: number;
 }
 
 export interface TradeAnalysisOut {

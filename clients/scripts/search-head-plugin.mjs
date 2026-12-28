@@ -43,6 +43,8 @@ export const DESCRIPTIONS = {
         "Practice your fantasy football draft against computer managers, with your league's settings.",
     "/trade-check/index.html":
         "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed.",
+    "/touchdowns/index.html":
+        "Which players have scored more or fewer touchdowns than their chances were worth.",
     "/start/index.html":
         "Who should you start? This week's expected points for any two to four players, in your scoring.",
     "/keepers/index.html":
