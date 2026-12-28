@@ -26,6 +26,7 @@ from ontheclock.alerts_push import status_news
 from ontheclock.api import (
     advice_record,
     board,
+    chance_line,
     followed,
     picks,
     pickup_record,
@@ -165,6 +166,22 @@ def _advice_record(app: FastAPI, account_id: int, names: Names) -> Any:
             "seenAt": None if kept.seen is None else kept.seen.isoformat(),
         }
         for season, week, kept in store.everything(caller_key(account_id))
+    ]
+
+
+def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = chance_line.get_chances_of(app)
+    return [
+        {
+            "season": season,
+            "week": week,
+            "points": [
+                json.loads(json.dumps(asdict(one), default=datetime.isoformat))
+                for one in line.points
+            ],
+            "players": dict(line.names),
+        }
+        for season, week, line in store.everything(caller_key(account_id))
     ]
 
 
@@ -317,6 +334,7 @@ EXPORTS: Mapping[str, Export] = {
     "game-picks": _game_picks,
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
+    "chance-lines": _chance_lines,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -380,6 +398,7 @@ TABLES: Mapping[str, str] = {
     "copies": "espn-league-copies",
     "imports": "league-imports",
     "weeks": "advice-record",
+    "lines": "chance-lines",
     "recaps": "shared-recaps",
     "picks": "game-picks",
 }
