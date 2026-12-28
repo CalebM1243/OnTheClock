@@ -890,6 +890,16 @@ const spotToCome = (
 ): boolean =>
   first?.platform !== "espn" && first?.leagueId === props.leagueId && chosen === undefined;
 
+/** Whether the chosen league, with no draft in the list, holds its draft's date itself. */
+function ownDate(
+  finished: Finished | null | undefined,
+  chosen: SleeperLeagueRead | null | undefined,
+  espn: ListedEspnLeague | null | undefined,
+): boolean {
+  if (finished) return false;
+  return chosen?.coming?.start !== undefined || espn?.draftAt !== undefined;
+}
+
 /** The top of the page: the next draft, or what comes after it. */
 export function useDraftNight(props: DraftNightProps): DraftNight {
   const [due, setDue] = useState<number | null>(null);
@@ -941,9 +951,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     renewed(false),
   );
   if (top === null) return noCard(props, platform, readFailure(props, platform, answers), again);
-  // A league with no draft in the list may still hold its date itself.
-  const dated = chosen?.coming?.start !== undefined || espn?.draftAt !== undefined;
-  return { ...lobbyOf(finished, platform, top), dated: finished ? false : dated };
+  return { ...lobbyOf(finished, platform, top), dated: ownDate(finished, chosen, espn) };
 }
 
 export const DRAFT_NIGHT_CSS =

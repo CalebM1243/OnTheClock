@@ -560,9 +560,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
-        {night.kind === "reading" || night.dated === true || night.stage === "after" ? null : (
-          <RoadLater />
-        )}
+        <RoadLater night={night} />
         <Place at="foot" away={sleeper}>
           {espn}
         </Place>

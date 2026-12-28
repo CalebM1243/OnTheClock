@@ -98,11 +98,11 @@ describe("the road's card", () => {
   it("is fetched for the Draft page in the road's months only", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(noon("2027-06-01"));
-    render(<RoadLater />);
+    render(<RoadLater night={{ kind: "form" }} />);
     await screen.findByRole("heading", { name: "Road to the draft" });
     cleanup();
     vi.setSystemTime(noon("2027-10-01"));
-    const { container } = render(<RoadLater />);
+    const { container } = render(<RoadLater night={{ kind: "form" }} />);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(container.textContent).toBe("");
   });
