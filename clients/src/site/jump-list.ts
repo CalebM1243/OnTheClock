@@ -98,6 +98,13 @@ const OTHER_PLACES: readonly Place[] = [
     words: "snaps targets carries usage share trends role",
   },
   {
+    label: "Near the goal line",
+    where: "Page",
+    icon: "trending-up",
+    href: "/app/near-the-goal/",
+    words: "red zone carries targets touchdowns inside 20 10 5",
+  },
+  {
     label: "What's new",
     where: "Page",
     icon: "clock",

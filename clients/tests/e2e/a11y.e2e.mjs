@@ -146,6 +146,34 @@ const withRoles = (page) =>
         route.fulfill({ contentType: "application/json", body: JSON.stringify(ROLES) }),
     );
 
+/** Chances near the goal line: two players, one with a long name. */
+const zone = (carries, targets, touchdowns, club) => ({
+    carries,
+    targets,
+    catches: targets,
+    touchdowns,
+    club,
+});
+const NEAR = {
+    playerId: "1",
+    espnId: null,
+    name: "Alexander Example-Longname",
+    position: "RB",
+    team: "SEA",
+    inside20: zone(59, 7, 15, 166),
+    inside10: zone(38, 1, 11, 80),
+    inside5: zone(29, 1, 10, 50),
+};
+const NEAR_GOAL = {
+    season: 2026,
+    through: 16,
+    rows: [NEAR, { ...NEAR, playerId: "2", name: "Sam Sample", position: "WR" }],
+};
+const withNearGoal = (page) =>
+    page.route("**/api/v1/near-goal*", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(NEAR_GOAL) }),
+    );
+
 /** The account page with the alerts card's list of messages open: one that no phone took and
  * one past. */
 const MESSAGE = {
@@ -1272,6 +1300,15 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/roles/`;
             const listed = (page) => page.getByText("Cal Moved").waitFor();
             screen(`dashboard /roles/ ${name}`, url, device, null, withRoles, listed);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/near-the-goal/`;
+            const listed = (page) => page.getByText("Sam Sample").waitFor();
+            const at = `dashboard /near-the-goal/ ${name}`;
+            screen(at, url, device, null, withNearGoal, listed);
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))

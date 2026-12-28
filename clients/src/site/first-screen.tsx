@@ -325,6 +325,17 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       shape: "card",
     }),
   ),
+  "/near-the-goal/index.html": gated(
+    "near-the-goal",
+    titled(
+      null,
+      "Chances near the goal line",
+      "Carries and targets inside the 20, the 10 and the 5.",
+      {
+        shape: "card",
+      },
+    ),
+  ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,

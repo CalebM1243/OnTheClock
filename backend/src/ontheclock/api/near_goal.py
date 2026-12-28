@@ -115,6 +115,9 @@ async def near_the_goal(
     if kept is None:
         return NearGoalOut(season=None, through=None, rows=[])
     listed = listed_players(request.app)
+    if not listed:
+        # Nobody can be named until Sleeper's list is in: not the same as no chances.
+        return NearGoalOut(season=None, through=None, rows=[])
     last = None if weeks == "season" else int(weeks)
     rows = await asyncio.to_thread(_rows, kept, listed, last)
     return NearGoalOut(

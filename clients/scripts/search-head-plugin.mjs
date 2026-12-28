@@ -52,6 +52,8 @@ export const DESCRIPTIONS = {
         "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
     "/roles/index.html":
         "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
+    "/near-the-goal/index.html":
+        "Which players get the carries and targets inside the 20, the 10 and the 5, with each one's share of their team's.",
     "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
 };
 
