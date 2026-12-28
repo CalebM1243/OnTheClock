@@ -58,7 +58,9 @@ const press = (name: string) => fireEvent.click(button(name));
 describe("a finished draft in the list on the first screen", () => {
   const rows = (list: readonly PastDraft[]) => {
     render(<PastDrafts past={list} onClear={() => undefined} />);
-    return screen.getAllByRole("group", { hidden: true });
+    // Not the row of habits above the list (#2066).
+    const groups = screen.getAllByRole("group", { hidden: true });
+    return groups.filter((g) => !g.classList.contains("otp-habits"));
   };
   const summary = (list: readonly PastDraft[]) =>
     rows(list).map((row) => row.querySelector("summary")?.textContent);
@@ -196,6 +198,7 @@ describe("the end of a draft", () => {
   const finished = (props: Partial<Parameters<typeof Finished>[0]> = {}) => (
     <Finished
       api={client(() => ({ status: 201 })).api}
+      draftId="practice-1"
       teams={12}
       auction={null}
       mine={[]}

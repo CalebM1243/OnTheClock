@@ -1,14 +1,5 @@
 {
-  "guide+later": 40,
-  "guillotine+later": 50,
-  "keepers+later": 50,
-  "privacy+later": 40,
-  "rewind+later": 50,
-  "scouting+later": 50,
-  "stats+later": 50,
-  "strategies+later": 50,
-  "team-names+later": 5970,
-  "team-names": 70730,
-  "terms+later": 40,
-  "try+later": 50
+  "roles": 89010,
+  "team-names+later": 6740,
+  "team-names": 71200
 }

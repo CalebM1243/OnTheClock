@@ -567,6 +567,19 @@ class UsageStore:
                 days.update(day for day, who in self._marks if who == account_id)
         return len(days)
 
+    def days(self, account_id: int) -> dict[str, int]:
+        """This account's days, each with its features as bits."""
+        with self._disk:
+            rows = self._db.execute(
+                "SELECT day, features FROM marks WHERE account_id = ?", (account_id,)
+            )
+            days: dict[str, int] = dict(rows)
+            with self._memory:
+                for (day, who), features in self._marks.items():
+                    if who == account_id:
+                        days[day] = days.get(day, 0) | features
+        return days
+
     def forget(self, account_id: int) -> int:
         """Drop this account's days, from memory and the file. Totals stay: they are
         numbers about nobody."""

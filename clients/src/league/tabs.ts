@@ -32,7 +32,10 @@ export const MORE_GROUPS: readonly MoreGroup[] = [
   {
     // The NFL's own games, for every kind of league (issue #2035).
     title: "This week",
-    items: [{ ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" }],
+    items: [
+      { ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" },
+      { ...more("allowed"), about: "Points each defense has given up.", icon: "list-ordered" },
+    ],
   },
   {
     title: "The race",

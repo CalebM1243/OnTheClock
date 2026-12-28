@@ -19,6 +19,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -61,6 +62,9 @@ log = logging.getLogger(__name__)
 ESPN_SIMULATIONS = 300
 ESPN_DEFAULT_REGULAR_WEEKS = 14
 TWO_WEEK_ODDS = "Playoff odds are not worked out for leagues with two-week matchups."
+
+_OMITTED: JsonDict = {"x-omitted": True}
+"""As ``api.transactions.OMITTED_WHEN_OFF``, which imports this module."""
 
 router = APIRouter(
     prefix="/api/v1",
@@ -211,6 +215,9 @@ class PlayoffOdds(DomainModel):
     pairings aren't known has none at all."""
     median_game: bool = False
     """Each week also holds a game against the league's median score (not in ``ahead``)."""
+    own_order: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=_OMITTED)
+    """The league has divisions, so its table is not only wins then points scored."""
+    best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=_OMITTED)
 
     @classmethod
     def of(cls, report: OddsReport, mine: int | None) -> PlayoffOdds:
@@ -235,6 +242,8 @@ class PlayoffOdds(DomainModel):
                 for g in report.ahead
             ],
             median_game=report.median_game,
+            own_order=report.own_order,
+            best_ball=report.best_ball,
         )
 
 
@@ -383,7 +392,9 @@ def espn_report_and_inputs(
                 week_scores=_week_scores(snapshot),
             )
             report = replace(report, bracket=espn_bracket(inputs, now))
-        return replace(report, team_names=team_names(snapshot)), inputs
+        divided = {t.division for t in getattr(snapshot, "teams", ()) if hasattr(t, "division")}
+        own_order = len(divided - {None}) >= 2
+        return replace(report, team_names=team_names(snapshot), own_order=own_order), inputs
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
         return None, None

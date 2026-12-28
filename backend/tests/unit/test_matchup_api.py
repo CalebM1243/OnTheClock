@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
-from ontheclock.api.lineup import NO_MATCHUP
+from ontheclock.api.lineup import NO_MATCHUP, NO_SUCH_TEAM
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
@@ -97,3 +97,58 @@ def test_only_the_account_that_read_an_espn_league_sees_it(tmp_path: Any) -> Non
         assert api.get(f"{ESPN}/lineup/matchup", headers=two).status_code == 404
         for route in (f"{ESPN}/lineup/matchup", f"{ROUTE}/lineup/matchup?user=me_user"):
             assert api.get(route).status_code == 401
+
+
+def test_any_sleeper_team_of_the_league_gives_that_team_s_game(league: FakeSleeperAPI) -> None:
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(
+        ["q1", "r1", "0", "0"], ["q2", "r2", "0", "0"]
+    )
+    with _api() as api:
+
+        def game(**params: str) -> Any:
+            return api.get(f"{ROUTE}/lineup/matchup", params={"user": "me_user", **params})
+
+        own = game()
+        assert game(team="1").content == own.content  # byte for byte
+        swapped = game(team="2").json()
+        unknown = game(team="31")
+        assert game(team="x").status_code == 422
+    body = own.json()
+    assert (swapped["mine"], swapped["theirs"]) == (body["theirs"], body["mine"])
+    assert _ids(swapped["seats"], "mine") == _ids(body["seats"], "theirs")
+    assert (unknown.status_code, unknown.json()) == (404, {"detail": NO_SUCH_TEAM})
+
+
+def test_any_espn_team_gives_that_team_s_game() -> None:
+    raw = _espn()
+    one, two = raw["teams"][:2]
+    # Two more teams, each with half of one of the first two teams' players.
+    for base, number in ((one, 71), (two, 72)):
+        kept, moved = base["players"][::2], base["players"][1::2]
+        base["players"], base["starters"] = kept, kept[:1]
+        raw["teams"].append(
+            base
+            | {"id": number, "name": f"Team {number}", "players": moved}
+            | {"starters": moved[:1], "reserve": []}
+        )
+    first, second, third, fourth = one["id"], two["id"], 71, 72
+    raw["games"] = [[first, second], [third, fourth]]
+    raw["actuals"] = True
+    with _api() as api:
+        assert api.post(f"{ESPN}/waivers", content=json.dumps(raw)).status_code == 200
+        names = {}
+        for number in (first, second, third, fourth):
+            body = api.get(f"{ESPN}/lineup/matchup", params={"team": str(number)}).json()
+            names[number] = (body["mine"]["teamId"], body["theirs"]["teamId"])
+        third_game = api.get(f"{ESPN}/lineup/matchup", params={"team": str(third)}).json()
+        fourth_game = api.get(f"{ESPN}/lineup/matchup", params={"team": str(fourth)}).json()
+        unknown = api.get(f"{ESPN}/lineup/matchup", params={"team": "999"})
+    assert names == {
+        first: (str(first), str(second)),
+        second: (str(second), str(first)),
+        third: (str(third), str(fourth)),
+        fourth: (str(fourth), str(third)),
+    }
+    assert third_game["mine"] == fourth_game["theirs"]
+    assert third_game["theirs"] == fourth_game["mine"]
+    assert unknown.status_code == 404
