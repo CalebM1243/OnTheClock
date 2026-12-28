@@ -51,6 +51,7 @@ export interface AlertsOut {
   readonly allKickoff: boolean;
   readonly allLeagues: boolean | null;
   readonly allRecap: boolean;
+  readonly allStatus?: boolean;
   readonly allWaivers: boolean;
   readonly available: boolean;
   readonly devices: number;
@@ -1105,7 +1106,7 @@ export interface KeptPhoneOut {
 }
 
 export interface KindIn {
-  readonly kind: "kickoff" | "waivers" | "recap";
+  readonly kind: "kickoff" | "waivers" | "recap" | "status";
   readonly on: boolean;
 }
 
@@ -1543,7 +1544,15 @@ export interface MessageOut {
   readonly at: number;
   readonly body: string;
   readonly kind:
-    "kickoff" | "saturday" | "waivers" | "evening" | "midweek" | "draft" | "deadline" | "recap";
+    | "kickoff"
+    | "saturday"
+    | "waivers"
+    | "evening"
+    | "midweek"
+    | "draft"
+    | "deadline"
+    | "recap"
+    | "status";
   readonly sent: boolean;
   readonly title: string;
   readonly until: number | null;
@@ -1589,6 +1598,11 @@ export interface MyReport {
 
 export interface MyReports {
   readonly reports: readonly MyReport[];
+}
+
+export interface NflByesOut {
+  readonly byes: Readonly<Partial<Record<string, number>>>;
+  readonly season: string | null;
 }
 
 export interface NflGameOut {
@@ -1916,10 +1930,12 @@ export interface PlayerView {
 
 export interface PlayoffOdds {
   readonly ahead: readonly OddsGameOut[];
+  readonly bestBall?: boolean;
   readonly bracket: BracketOut | null;
   readonly inSeason: boolean;
   readonly medianGame: boolean;
   readonly mine: number | null;
+  readonly ownOrder?: boolean;
   readonly playoffTeams: number;
   readonly readAt: string;
   readonly regularWeeks: number;
@@ -3217,6 +3233,7 @@ export interface WatchedOut {
   readonly name: string;
   readonly platform: "sleeper" | "espn" | "yahoo";
   readonly recap: boolean;
+  readonly status?: boolean;
   readonly waivers: boolean;
 }
 

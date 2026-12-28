@@ -18,6 +18,8 @@ import type {
 export const ACCOUNT_PATH = "/api/v1/account";
 export const IMPORTS_PATH = "/api/v1/imports";
 export const ALERTS_PATH = "/api/v1/alerts";
+export const DATA_PATH = "/api/v1/account/data";
+export const DATA_FILE = "handcuff-my-data.json";
 export const LOAD_TIMEOUT_MS = 15_000;
 
 export type AccountFetch = (
@@ -136,6 +138,32 @@ export function loadAccount(
         : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
+  );
+}
+
+export type LoadedData = { readonly kind: "ok"; readonly text: string } | Failure;
+
+/** Everything kept for this account, as the text of the file to save. Never throws. */
+export function loadData(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedData> {
+  return call<LoadedData>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const file = body as { account?: unknown; kept?: unknown } | null;
+      return typeof file?.account === "object" && Array.isArray(file.kept)
+        ? { kind: "ok", text: `${JSON.stringify(file, null, 2)}\n` }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    DATA_PATH,
   );
 }
 
