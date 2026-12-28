@@ -57,7 +57,10 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      expect(sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT, p.href).toBe(true);
+      // The draft order draw (#2068) has room in neither: the Board links to it, and search.
+      const fromBoard = p.page === "draft-order";
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
+      expect(placed, p.href).toBe(true);
     }
   });
 });
