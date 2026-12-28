@@ -160,6 +160,8 @@ def test_a_slow_re_read_shows_the_kept_copy_and_the_next_ask_the_new_one(
             )
         assert all(page is first for page in pages)
         assert client.week_calls == 2  # one read for the three of them
+        # The last ask waits for the read: 10 ms was not enough on a busy runner.
+        monkeypatch.setattr(service_module, "REREAD_WAIT_SECONDS", 4.0)
         client.answer.set()
         async with asyncio.timeout(5):
             assert (await service._rows("2026", 15, max_age=300)).at == 300

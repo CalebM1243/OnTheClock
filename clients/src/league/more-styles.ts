@@ -1,6 +1,7 @@
 /** The styles of every page under More, in one script: a page may use a class another
  * page's file defines, so they arrive together, in this order, with the first page opened
  * (more-loader.tsx). Each page's own code is still fetched alone (more-pages.ts). */
+import { ALL_LEAGUE_CSS } from "./all-league.styles";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
@@ -22,6 +23,7 @@ import { LEAGUE_RULES_CSS } from "./rules.styles";
 import { STANDINGS_CSS } from "./standings.styles";
 import { STORY_CSS } from "./story.styles";
 import { TRADES_CSS } from "./trades.styles";
+import { TWO_TEAMS_CSS } from "./two-teams.styles";
 import { WEEKS_AHEAD_CSS } from "./weeks-ahead.styles";
 import { WHATIF_CSS } from "./whatif.styles";
 import { WHO_CSS } from "./who.styles";
@@ -47,8 +49,10 @@ export const MORE_STYLES = {
   whatif: WHATIF_CSS,
   regret: REGRET_CSS,
   recap: RECAP_CSS,
+  stars: ALL_LEAGUE_CSS,
   managers: PROFILES_CSS,
   draft: DRAFT_CSS,
+  compare: TWO_TEAMS_CSS,
   roster: WORTH_CSS,
 } as const satisfies Record<MoreId, string>;
 
