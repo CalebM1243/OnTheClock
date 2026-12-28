@@ -1062,6 +1062,7 @@ export interface EveryoneOut {
   readonly maxKeepers: number | null;
   readonly roundsEarlier: number;
   readonly teams: readonly TeamGuess[];
+  readonly unmatched?: number;
 }
 
 /**
