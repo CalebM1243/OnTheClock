@@ -5,6 +5,7 @@ import { useContext, useMemo, useRef, useState } from "preact/hooks";
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
+import { AveragePickLine } from "./AveragePickLine";
 import { Tap, type Facts } from "../player/Tap";
 import { useGrowing } from "../ui/growing";
 import { StatusTag } from "../ui/StatusTag";
@@ -637,6 +638,25 @@ function pickTile(
   return [{ name: "Avg pick", value: roundPick(player.adp, board.teams), under }];
 }
 
+/** How his average pick has moved, where the list shows one. */
+function pickHistory(
+  player: BoardPlayer,
+  board: BoardOut,
+  auction: Auction | null,
+): Partial<Facts> {
+  if (auction !== null || player.adp === null || player.adp < 1) return {};
+  return {
+    extra: (
+      <AveragePickLine
+        key={player.playerId}
+        playerId={player.playerId}
+        list={board.listField}
+        teams={board.teams}
+      />
+    ),
+  };
+}
+
 export function boardFacts(
   player: BoardPlayer,
   board: BoardOut,
@@ -658,6 +678,7 @@ export function boardFacts(
       { name: "Projected", value: player.points.toFixed(0), under: "points" },
       ...pickTile(player, board, move, auction),
     ],
+    ...pickHistory(player, board, auction),
     ways: [{ label: "Write a note", run: write }],
     standing: () =>
       standingOf(player, board.players, {

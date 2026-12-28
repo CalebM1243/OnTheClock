@@ -49,6 +49,7 @@ import {
 import { sourceIsDynasty } from "../site/league-kind";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
+import { PickSource } from "./AveragePickLine";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface BoardAppProps {
@@ -268,47 +269,49 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PlayerOpener platform="sleeper">
-        <PageHeader page={"board"} />
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          onSettled={settle}
-          storage={storage}
-          serverUrl={serverUrl}
-          token={token}
-          fetch={fetch}
-          needSpot={needSpot}
-        />
-        <DraftsOnly setup={setup} storage={storage} />
-        <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
-        {setup.rookie !== undefined && (
-          <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
-        )}
-        <KeptNotes keeping={keeping} />
-        {auction !== null && <PriceLine words={auction.words} />}
-        <StarContext.Provider value={notes.star}>
-          <DraftSpotContext.Provider value={spot}>
-            <AuctionContext.Provider value={auction}>
-              <KeptContext.Provider value={kept}>
-                <RookiesContext.Provider value={rookies}>
-                  <Body
-                    board={listed}
-                    view={shown}
-                    twoQb={lineupOf(setup.slots) === "2qb"}
-                    dynasty={sourceIsDynasty(storage, setup.source)}
-                    notes={notes}
-                    onKey={useKey}
-                    onSeeNotes={() => setView("notes")}
-                    onRetry={() => setAttempt((n) => n + 1)}
-                  />
-                </RookiesContext.Provider>
-              </KeptContext.Provider>
-            </AuctionContext.Provider>
-          </DraftSpotContext.Provider>
-        </StarContext.Provider>
-        <SiteFooter />
-      </PlayerOpener>
+      <PickSource.Provider value={{ fetch, serverUrl, token }}>
+        <PlayerOpener platform="sleeper">
+          <PageHeader page={"board"} />
+          <LeagueBar
+            setup={setup}
+            onChange={setSetup}
+            onSettled={settle}
+            storage={storage}
+            serverUrl={serverUrl}
+            token={token}
+            fetch={fetch}
+            needSpot={needSpot}
+          />
+          <DraftsOnly setup={setup} storage={storage} />
+          <ViewChoice shown={shown} noGaps={noGaps} onView={setView} />
+          {setup.rookie !== undefined && (
+            <PoolLine rookies={rookies} onChange={() => setEvery((on) => !on)} />
+          )}
+          <KeptNotes keeping={keeping} />
+          {auction !== null && <PriceLine words={auction.words} />}
+          <StarContext.Provider value={notes.star}>
+            <DraftSpotContext.Provider value={spot}>
+              <AuctionContext.Provider value={auction}>
+                <KeptContext.Provider value={kept}>
+                  <RookiesContext.Provider value={rookies}>
+                    <Body
+                      board={listed}
+                      view={shown}
+                      twoQb={lineupOf(setup.slots) === "2qb"}
+                      dynasty={sourceIsDynasty(storage, setup.source)}
+                      notes={notes}
+                      onKey={useKey}
+                      onSeeNotes={() => setView("notes")}
+                      onRetry={() => setAttempt((n) => n + 1)}
+                    />
+                  </RookiesContext.Provider>
+                </KeptContext.Provider>
+              </AuctionContext.Provider>
+            </DraftSpotContext.Provider>
+          </StarContext.Provider>
+          <SiteFooter />
+        </PlayerOpener>
+      </PickSource.Provider>
     </div>
   );
 }

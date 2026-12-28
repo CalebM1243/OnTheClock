@@ -209,6 +209,11 @@ export interface AvailabilityReport {
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
+export interface AveragePicks {
+  readonly days: readonly DayPlace[];
+  readonly since: string | null;
+}
+
 export interface BlockOut {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -387,6 +392,11 @@ export interface ConfidenceOut {
   readonly favoured: string;
   readonly gap: number;
   readonly rate: number;
+}
+
+export interface DayPlace {
+  readonly day: string;
+  readonly place: number;
 }
 
 export interface DeleteRequest {

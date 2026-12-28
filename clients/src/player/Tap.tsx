@@ -39,6 +39,8 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** A page's own part, under the tiles. */
+  readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
   /** The view's facts for one of the players around him. */

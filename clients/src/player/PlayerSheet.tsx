@@ -544,6 +544,7 @@ function FactsBody(props: {
           ))}
         </dl>
       )}
+      {facts.extra}
       {standing !== undefined && (
         <StandingPart
           standing={standing}

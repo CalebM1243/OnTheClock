@@ -1144,6 +1144,36 @@
     "title": "AvailabilityReport",
     "type": "object"
    },
+   "AveragePicks": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "items": {
+       "$ref": "#/components/schemas/DayPlace"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "since": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Since"
+     }
+    },
+    "required": [
+     "since",
+     "days"
+    ],
+    "title": "AveragePicks",
+    "type": "object"
+   },
    "BlockOut": {
     "additionalProperties": false,
     "properties": {
@@ -2210,6 +2240,26 @@
      "rate"
     ],
     "title": "ConfidenceOut",
+    "type": "object"
+   },
+   "DayPlace": {
+    "additionalProperties": false,
+    "properties": {
+     "day": {
+      "format": "date",
+      "title": "Day",
+      "type": "string"
+     },
+     "place": {
+      "title": "Place",
+      "type": "number"
+     }
+    },
+    "required": [
+     "day",
+     "place"
+    ],
+    "title": "DayPlace",
     "type": "object"
    },
    "DeleteRequest": {
@@ -19828,6 +19878,65 @@
      }
     },
     "summary": "Put Note",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/players/{player_id}/average-picks": {
+   "get": {
+    "description": "One player's average pick day by day, from the copies already kept.",
+    "operationId": "average_picks_api_v1_board_players__player_id__average_picks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "list",
+      "required": true,
+      "schema": {
+       "enum": [
+        "adp_ppr",
+        "adp_half_ppr",
+        "adp_std",
+        "adp_2qb"
+       ],
+       "title": "List",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AveragePicks"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Average Picks",
     "tags": [
      "board"
     ]
