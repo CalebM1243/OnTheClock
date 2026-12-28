@@ -1,11 +1,11 @@
 {
-  "guide+later": 50,
-  "guillotine+later": 40,
-  "keepers+later": 30,
-  "privacy+later": 50,
-  "rewind+later": 30,
-  "scouting+later": 30,
-  "stats+later": 40,
-  "strategies+later": 40,
-  "terms+later": 50
+  "career+later": 360,
+  "corrections+later": 350,
+  "grade+later": 350,
+  "leaders": 30,
+  "moves+later": 350,
+  "rookies+later": 360,
+  "steady+later": 25600,
+  "steady": 73560,
+  "teams+later": 360
 }
