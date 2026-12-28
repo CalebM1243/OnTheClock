@@ -259,3 +259,15 @@ def test_the_memory_goes_with_the_account_and_with_the_switch(store: PushStore) 
     store.delete_account(1)
     assert store.final_memory(1) is None
     asyncio.run(made.loop.tick())
+
+
+def test_a_league_no_longer_followed_is_forgotten(store: PushStore) -> None:
+    made = world(store)
+    made.run_to(EVENING + timedelta(minutes=10))
+    kept = store.final_memory(1)
+    assert isinstance(kept, dict)
+    store.keep_final_memory(1, {**kept, "told": {**kept["told"], "gone": 202701}})
+    made.run_to(EVENING + timedelta(minutes=20))
+    after = store.final_memory(1)
+    assert isinstance(after, dict)
+    assert after["told"] == kept["told"]

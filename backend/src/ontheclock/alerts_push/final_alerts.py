@@ -81,11 +81,8 @@ class FinalAlerts:
 
     async def check(self, account: int, slate: Slate) -> None:
         kept = await asyncio.to_thread(self._store.final_memory, account)
-        leagues = [
-            x
-            for x in await asyncio.to_thread(self._store.leagues, account)
-            if x.wants_recap and x.platform != "yahoo"
-        ]
+        kept_leagues = await asyncio.to_thread(self._store.leagues, account)
+        leagues = [x for x in kept_leagues if x.wants_recap and x.platform != "yahoo"]
         if not leagues:
             if kept is not None:
                 await asyncio.to_thread(self._store.keep_final_memory, account, None)
@@ -96,6 +93,10 @@ class FinalAlerts:
             "first": dict(memory.get("first", {})),
             "held": list(memory.get("held", [])),
         }
+        # A league no longer followed is forgotten, so the memory stays small.
+        tags = {self._store.tag_of(x.platform, x.league_id) for x in kept_leagues}
+        for name in ("told", "first"):
+            memory[name] = {k: v for k, v in memory[name].items() if k in tags}
         waiting = await self._look(account, slate, leagues, memory)
         await self._send(account, leagues, memory, waiting, kept)
 
