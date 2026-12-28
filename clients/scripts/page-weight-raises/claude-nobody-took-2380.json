@@ -1,3 +1,7 @@
 {
-  ". +boot-app": 1510
+  ". +boot-app": 1500,
+  "account+later": 60,
+  "practice+later": 1500,
+  "sample+later": 80,
+  "try": 430
 }
