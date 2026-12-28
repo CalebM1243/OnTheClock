@@ -379,6 +379,11 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ClubSeasonOut {
+  readonly team: string;
+  readonly weeks: readonly (FixtureOut | null)[];
+}
+
 export interface ComingGameOut {
   readonly home: boolean;
   readonly kickoff: string;
@@ -805,6 +810,12 @@ export interface FeedStarted {
 
 export interface FeedTaken {
   readonly taken: boolean;
+}
+
+export interface FixtureOut {
+  readonly home: boolean;
+  readonly neutral: boolean;
+  readonly opponent: string;
 }
 
 export interface FollowedAnswer {
@@ -1566,6 +1577,12 @@ export interface NflGamesOut {
   readonly asOf: string | null;
   readonly games: readonly NflGameOut[];
   readonly scores: boolean;
+  readonly week: number | null;
+}
+
+export interface NflScheduleOut {
+  readonly clubs: readonly ClubSeasonOut[];
+  readonly season: number;
   readonly week: number | null;
 }
 
