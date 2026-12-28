@@ -4,6 +4,7 @@ export interface PageFacts {
     readonly address: string;
     readonly file: string;
     readonly label: string;
+    readonly sharePicture?: string;
     readonly report: string;
     readonly menu: { readonly section: string | null; readonly order: number } | null;
     readonly footer: { readonly order: number } | null;

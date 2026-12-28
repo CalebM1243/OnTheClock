@@ -13,5 +13,6 @@
     "phone": false,
     "a11y": false
   },
+  "sharePicture": "share-host.png",
   "description": "Host a fantasy football draft at home: type the picks in and show the draft board on your TV."
 }
