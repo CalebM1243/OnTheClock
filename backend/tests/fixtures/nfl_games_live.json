@@ -1,0 +1,79 @@
+[
+ {
+  "status": "pre_game",
+  "metadata": {
+   "away_team": "TB",
+   "home_team": "ATL",
+   "date_time": "2026-12-27T18:00:00+00:00",
+   "channel": "CBS",
+   "status": "scheduled",
+   "canceled": false,
+   "is_over": false,
+   "is_in_progress": false,
+   "is_overtime": false,
+   "quarter": "",
+   "quarter_num": "",
+   "away_record": "5-9-0",
+   "home_record": "4-10-0"
+  }
+ },
+ {
+  "status": "pre_game",
+  "metadata": {
+   "away_team": "CLE",
+   "home_team": "BAL",
+   "date_time": "2026-12-27T18:00:00+00:00",
+   "channel": "CBS",
+   "status": "scheduled",
+   "canceled": false,
+   "is_over": false,
+   "is_in_progress": false,
+   "is_overtime": false,
+   "quarter": "",
+   "quarter_num": "",
+   "away_record": "8-6-0",
+   "home_record": "4-9-1"
+  }
+ },
+ {
+  "status": "in_game",
+  "metadata": {
+   "away_team": "GB",
+   "home_team": "CHI",
+   "date_time": "2026-12-25T18:00:00+00:00",
+   "channel": "Netflix",
+   "status": "inprogress",
+   "canceled": false,
+   "is_over": false,
+   "is_in_progress": true,
+   "is_overtime": false,
+   "quarter": "2",
+   "quarter_num": 2,
+   "time_remaining": "00:51",
+   "away_score": 7,
+   "home_score": 7,
+   "possession": "GB",
+   "red_zone": "GB",
+   "away_record": "8-6-0",
+   "home_record": "11-3-0"
+  }
+ },
+ {
+  "status": "pre_game",
+  "metadata": {
+   "away_team": "JAX",
+   "home_team": "DAL",
+   "date_time": "2026-12-28T01:20:00+00:00",
+   "channel": "NBC/Peacock",
+   "status": "scheduled",
+   "canceled": false,
+   "is_over": false,
+   "is_in_progress": false,
+   "is_overtime": false,
+   "quarter": "",
+   "quarter_num": "",
+   "away_record": "10-4-0",
+   "home_record": "5-9-0"
+  }
+ }
+]
