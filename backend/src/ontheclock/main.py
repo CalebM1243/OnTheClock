@@ -990,6 +990,17 @@ def _open_prizes(app: FastAPI, beside: Path | None, key: DataKey | None) -> Priz
 
 
 @contextlib.contextmanager
+def _prizes_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The prizes' store, open while the server runs."""
+    store = app.state.prizes = _open_prizes(app, beside, key)
+    try:
+        yield
+    finally:
+        app.state.prizes = None
+        store.close()
+
+
+@contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
     public ADP history: files beside the accounts file when there is one (else memory
@@ -1027,9 +1038,9 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     record_store = app.state.advice_record = _open_record(app, beside, key)
     chance_store = app.state.chance_lines = _open_chances(app, beside, key)
     pickup_store = app.state.pickup_record = _open_pickups(app, beside, key)
-    prize_store = app.state.prizes = _open_prizes(app, beside, key)
     try:
-        yield
+        with _prizes_held(app, beside, key):
+            yield
     finally:
         app.state.followed = None
         followed_store.close()
@@ -1045,8 +1056,6 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         chance_store.close()
         app.state.pickup_record = None
         pickup_store.close()
-        app.state.prizes = None
-        prize_store.close()
         app.state.notes = None
         app.state.trade_offers = None
         app.state.adp_history = None
