@@ -178,7 +178,7 @@ function Report(props: {
         "Not known" is a day we didn't read, not a missed practice.
       </p>
       <p class="oti-note">
-        <a href="/app/league/#who-is-hurt">Who is hurt in your league, and who has them</a>
+        <a class="oti-across" href="/app/league/#who-is-hurt">Who is hurt in your league, and who has them</a>
       </p>
     </div>
   );
