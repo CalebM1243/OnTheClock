@@ -1,3 +1,4 @@
+import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { CLUB_LOGO_CSS } from "../teams/logo.styles";
 
 /** Defenses and kickers: one table, the club's column staying as the weeks scroll. */
@@ -33,4 +34,5 @@ export const STREAMERS_CSS = `
 .ost-grid td[data-shade="2"] { background: color-mix(in srgb, var(--ot-accent-mark) 16%, transparent); }
 .ost-grid td[data-shade="3"] { background: color-mix(in srgb, var(--ot-accent-mark) 24%, transparent); }
 .ost-grid td[data-shade="4"] { background: color-mix(in srgb, var(--ot-accent-mark) 32%, transparent); }
+${CLUB_LINK_CSS}
 ${CLUB_LOGO_CSS}`;
