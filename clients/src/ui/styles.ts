@@ -221,7 +221,9 @@ export const PANEL_CSS = `
 .otc-lead .otc-best-value small { grid-column: 2; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
 .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-card-role { grid-column: 3; grid-row: 2; justify-self: end; }
 .otc-lead .otc-lead-band[data-band="toss"] .otc-best-value b { color: var(--text); }
+/* As tall as a lead, so the card doesn't grow when the whole-draft answer lands. */
 .otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
+.otc-card-lead[data-working="true"] .otc-lead .otc-lead-band[data-band="role"] { min-height: calc(39 * var(--otc-u)); box-sizing: border-box; }
 .otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; }
 .otc-card-lead .otc-reasons { gap: 4px; }
 /* An answer still being worked out: the same card, the name a size smaller and quiet, what
