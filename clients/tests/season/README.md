@@ -2,7 +2,7 @@
 
 `npm run test:season` plays one made-up league through a year as a Sleeper league and as an
 ESPN league, on a phone, in a real browser against the real server with a moved clock. At each
-moment it opens the four tabs, every page under More and the pages elsewhere that say what week
+moment from the first week on it opens the four tabs, every page under More and the pages elsewhere that say what week
 it is, on four phones at once. It takes two to three minutes.
 CI runs it when the League pages or the server code behind them change (`season, short`).
 
@@ -27,6 +27,7 @@ them for 7 days when it fails).
 | `league.ts`  | the league: draft, lineups, claims, trades, standings, playoffs            |
 | `sleeper.ts` | answers as Sleeper (and Google, to sign in)                                |
 | `espn.ts`    | the same league as the extension would send it after reading ESPN          |
+| `before.ts`  | the ESPN league from June to week 1                                        |
 | `server.py`  | the real server with its clock moved by `time-machine`                     |
 | `season.ts`  | the moments and the run                                                    |
 | `pages.ts`   | every page besides the tabs, and when More has no row for it               |
@@ -53,6 +54,13 @@ checked against the server's own model of it (`/_model` in `server.py`): the ser
 renamed one would otherwise only leave something out. After the final, both leagues'
 standings, points and champion must read the same.
 
+## Before week 1
+
+Five moments take the ESPN league from June to its first week: renewed with no date, a date, a
+draft order, drafted with no week yet, then week 1. What is sent is made from a made-up ESPN
+answer by the extension's own reader (`before.ts`). No page may show an error card, offer the
+extension, or leave out the league's name. Filed faults are listed in `before.ts`.
+
 ## Known faults
 
 `KNOWN` in `checks.ts` lists filed faults the run would otherwise trip on, each with its issue.
@@ -61,5 +69,5 @@ or an `expect`, that fails if it comes back.
 
 ## Not covered
 
-The extension's own reading of ESPN, the ESPN league before its draft, live drafts, several
+A live ESPN answer before the season (#244), live drafts, several
 people, and alerts to a real phone.
