@@ -649,6 +649,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "power",
         "rivalries",
         "transactions",
+        "activity",
     ):
         keep(out, api, name)
     for name in ("draft-report", "trade-league"):
