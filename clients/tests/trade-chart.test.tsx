@@ -217,6 +217,12 @@ describe("the trade chart page", () => {
     expect(await screen.findByText("Most leagues don't trade any more.")).toBeTruthy();
   });
 
+  it("offers to try again when our side fails", async () => {
+    open({}, 503);
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("We couldn't load the trade chart");
+  });
+
   it("says when it opens again outside the season", async () => {
     open({ detail: "The trade chart opens with week 1 of the season." }, 409);
     expect(await screen.findByRole("alert")).toHaveProperty(

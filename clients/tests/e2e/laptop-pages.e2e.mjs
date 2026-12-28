@@ -72,6 +72,14 @@ try {
     check(chart.height <= 100, `board: the tier chart stays low (${chart.height} px)`);
     check(order.y < chart.y + chart.height, "board: the order choice stands beside the chart");
 
+    await page.goto(`${base}/seasons/`);
+    const [what, scoring] = await Promise.all(
+        [page.getByRole("group", { name: "What to list" }), page.locator(".otse-scoring")].map(
+            (part) => part.boundingBox(),
+        ),
+    );
+    check(scoring.y < what.y + what.height, "best seasons: the choices share a row");
+
     await page.goto(`${base}/draft-order/`);
     const [teams, how] = await Promise.all(
         ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),
