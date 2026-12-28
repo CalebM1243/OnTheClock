@@ -10,6 +10,10 @@ export const GAME_CSS = `.otl-game { flex: 1 1 0; min-width: 0; display: flex; f
 .otl-gameside .otl-team-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1 1 calc(88 * var(--ot-u)); min-width: 0; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.2; }
 .otl-gameleft { flex: none; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-gameside[data-lost="true"] :is(.otl-team-name, .otl-fig-num) { color: var(--ot-muted); font-weight: 500; }
+/* A list of games, each in a panel of its own, as "Around the league" has them; yours outlined. */
+.otl-teams.otl-scoreboxes { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
+.otl-teams > li.otl-scorebox.otl-scorebox { padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: var(--ot-raised); }
+.otl-teams > li.otl-scorebox.otl-scorebox[data-mine] { border-color: var(--ot-accent-mark); }
 `;
 
 /** One side of a game. */
