@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections import Counter
 from collections.abc import Mapping
 
 from pydantic import ValidationError
@@ -367,6 +368,19 @@ def map_roster(league: EspnLeague) -> RosterRequirements:
     return RosterRequirements(slots=slots, reserve_slots=reserve)
 
 
+def map_position_limits(league: EspnLeague, roster_size: int) -> dict[Position, int]:
+    """The league's position limits that can be reached: 0, -1 or more than a roster
+    holds is no limit. A position that is two of ESPN's (DL, DB) is left out, as one
+    number can't say which of the two is full."""
+    limits: dict[Position, int] = {}
+    shared = Counter(POSITIONS.values())
+    for position_id, limit in league.settings.roster_settings.position_limits.items():
+        position = POSITIONS.get(position_id)
+        if position is not None and shared[position] == 1 and 0 < limit <= roster_size:
+            limits[position] = limit
+    return limits
+
+
 # -------------------------------------------------------------------------- draft
 
 
@@ -554,6 +568,7 @@ def build_context(
         managers=managers,
         slot_to_manager_id=slot_map,
         roster=roster,
+        position_limits=map_position_limits(league, roster.size),
         scoring=scoring,
         start_time=from_epoch_ms(draft.date),
         season_settings=map_season(league),

@@ -18,6 +18,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { Faces, Face } from "./faces";
 import { withNames } from "../player/Tap";
 import { Charts } from "./Charts";
@@ -38,6 +39,7 @@ import { LuckPanel } from "./Luck";
 import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
+import { WhatIfPage } from "./WhatIfPage";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -101,8 +103,13 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
-    if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
-    return <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />;
+    const trades =
+      whatif === null ? (
+        <NoWhatIf card={card} platform={platform} />
+      ) : (
+        <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
+      );
+    return <WhatIfPage card={card} trades={trades} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
   return <CardView card={card} lately={lately(props, card)} />;
@@ -132,7 +139,8 @@ function Race(props: {
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
-  if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
+  if (props.as === "regret")
+    return <RegretPanel regret={card.regret} label={label} mine={card.mine} />;
   if (props.as === "luck")
     return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
   const standings = {
@@ -468,7 +476,7 @@ function Highlights(props: { readonly card: TransactionCard }): JSX.Element | nu
               key={kicker}
               kicker={kicker}
               title={teamLabel(names, at.team)}
-              picture={<TeamDisc team={at.team} name={teamLabel(names, at.team)} />}
+              picture={<TeamTap team={at.team} name={teamLabel(names, at.team)} />}
               under="pts from trades"
               value={points(at.points)}
               tone={toneOf(at.points)}
@@ -529,7 +537,7 @@ function GapTile(props: { readonly move: CardMoveOut; readonly names: Names }): 
     <Tile
       kicker="Biggest trade gap"
       title={winner === null ? "Even trade" : `${teamLabel(names, winner)} won`}
-      picture={winner === null ? null : <TeamDisc team={winner} name={teamLabel(names, winner)} />}
+      picture={winner === null ? null : <TeamTap team={winner} name={teamLabel(names, winner)} />}
       sub={`Week ${move.week}`}
       value={points(Math.abs(move.swing))}
       under="pts gap"

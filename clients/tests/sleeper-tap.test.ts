@@ -26,7 +26,8 @@ describe("mentionsPick", () => {
       { pick_no: 4, player_id: "4034", draft_id: DRAFT },
     ]);
     expect(mentionsPick(frame, DRAFT)).toBe(true);
-    expect(mentionsPick(new TextEncoder().encode(frame).buffer, DRAFT)).toBe(true);
+    // Copied into this file's own ArrayBuffer: in the test pool the encoder's belongs to Node.
+    expect(mentionsPick(new Uint8Array(new TextEncoder().encode(frame)).buffer, DRAFT)).toBe(true);
   });
 
   it("leaves out other drafts, other news, and what it can't or won't read", () => {
