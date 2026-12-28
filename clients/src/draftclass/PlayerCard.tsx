@@ -3,9 +3,12 @@
 import type { JSX } from "preact";
 
 import type { ClassPlayer } from "../core/api.gen";
+import { Tap } from "../player/Tap";
+import { PlayerPic } from "../ui/PlayerPic";
 import {
   becameWords,
   beaten,
+  clubCode,
   initials,
   pickedWords,
   sizeWords,
@@ -38,13 +41,32 @@ function Tests({ player }: { readonly player: ClassPlayer }): JSX.Element {
   );
 }
 
+/** His face, which opens his player view, where Sleeper's list holds him; else initials. */
+function Face({ player }: { readonly player: ClassPlayer }): JSX.Element {
+  // An older kept answer can lack the id.
+  if (!player.sleeperId) {
+    return (
+      <span class="odc-disc" aria-hidden="true">
+        {initials(player.name)}
+      </span>
+    );
+  }
+  const man = {
+    playerId: player.sleeperId,
+    name: player.name,
+    position: player.position,
+    team: clubCode(player.club),
+  };
+  return (
+    <Tap player={{ ...man, bySleeperId: true }} pic={<PlayerPic player={man} source="sleeper" />} />
+  );
+}
+
 export function PlayerCard({ player }: { readonly player: ClassPlayer }): JSX.Element {
   return (
     <li class="ots-card odc-card">
       <div class="odc-who">
-        <span class="odc-disc" aria-hidden="true">
-          {initials(player.name)}
-        </span>
+        <Face player={player} />
         <div>
           <h3>{player.name}</h3>
           <p>{[player.college, sizeWords(player)].filter(Boolean).join(" · ")}</p>

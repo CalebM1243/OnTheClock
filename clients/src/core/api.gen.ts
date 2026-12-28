@@ -590,6 +590,7 @@ export interface ClassPlayer {
   readonly pick: number | null;
   readonly position: string;
   readonly round: number | null;
+  readonly sleeperId: string | null;
   readonly teammates: readonly string[];
   readonly tests: readonly ClassTest[];
   readonly weight: number | null;
@@ -1552,6 +1553,7 @@ export interface InjuredPlayer {
   readonly playerId: string;
   readonly position: string;
   readonly practice: readonly ("full" | "limited" | "none" | "resting" | "unknown" | "later")[];
+  readonly sleeperId: string | null;
   readonly status: string;
   readonly tag: string | null;
   readonly tagAt: string | null;

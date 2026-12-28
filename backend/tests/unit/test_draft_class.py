@@ -13,6 +13,7 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.draft_class import shown, teammates
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.domain.nfl import listed_match
 from ontheclock.draft_class import (
     ClassKeeper,
     DraftClasses,
@@ -167,3 +168,17 @@ def test_only_a_signed_in_caller_is_told_who_else_is_on_the_chart() -> None:
     assert out.headers["Cache-Control"].startswith("public")
     assert signed.headers["Cache-Control"].startswith("private")
     assert "Cookie" in signed.headers["Vary"]
+
+
+def test_the_newest_classs_picks_carry_sleepers_id_when_one_man_fits() -> None:
+    listed = {
+        "9": SleeperPlayer("9", "New Man Jr.", Position.WR, "KC"),
+        "8": SleeperPlayer("8", "Old Man", Position.WR, "KC"),
+    }
+    classes = DraftClasses((_drafted("New Man", 2026), _drafted("Old Man", 2025)))
+    match = listed_match(listed)
+    assert shown(classes, 2026, match=match).players[0].sleeper_id == "9"
+    assert shown(classes, 2025, match=match).players[0].sleeper_id is None
+    assert shown(classes, 2026).players[0].sleeper_id is None
+    undrafted = DraftClasses((_wr("New Man", 2026, 4.4),))
+    assert shown(undrafted, 2026, match=match).players[0].sleeper_id is None

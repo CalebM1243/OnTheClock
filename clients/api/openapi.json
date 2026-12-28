@@ -3415,6 +3415,17 @@
       ],
       "title": "Round"
      },
+     "sleeperId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sleeperid"
+     },
      "teammates": {
       "default": [],
       "items": {
@@ -8849,6 +8860,17 @@
       },
       "title": "Practice",
       "type": "array"
+     },
+     "sleeperId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sleeperid"
      },
      "status": {
       "title": "Status",

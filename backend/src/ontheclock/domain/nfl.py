@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable, Mapping
+from typing import Protocol
 
 from ontheclock.domain.enums import Position
 
@@ -100,3 +102,39 @@ def name_key(name: str) -> str:
     lowered = ascii_name.lower().replace(".", "").replace("'", "").replace("-", " ")
     cleaned = _SUFFIX.sub(" ", _NOT_LETTERS.sub(" ", lowered))
     return _SPACES.sub(" ", cleaned).strip()
+
+
+class Listed(Protocol):
+    """What the match reads of one player in a platform's list."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def position(self) -> Position | None: ...
+    @property
+    def team(self) -> str | None: ...
+
+
+Match = Callable[[str, str | None, str | None], str | None]
+"""``(name, club, position)`` to the list's id for him, or ``None``."""
+
+
+def listed_match(players: Mapping[str, Listed]) -> Match:
+    """Finds a player of another source (nflverse) in ``players``: the same name key, the
+    same club and the same position. None that fit, or two, is ``None``: a wrong face is
+    worse than none. Never by name alone."""
+    found: dict[tuple[str, str, Position], str | None] = {}
+    for player_id, player in players.items():
+        team, key = team_code(player.team), name_key(player.name)
+        if team is None or player.position is None or not key:
+            continue
+        spot = (key, team, player.position)
+        found[spot] = None if spot in found else player_id
+
+    def match(name: str, team: str | None, position: str | None) -> str | None:
+        club, at = team_code(team), normalize_position(position)
+        if club is None or at is None:
+            return None
+        return found.get((name_key(name), club, at))
+
+    return match

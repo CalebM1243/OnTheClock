@@ -22,6 +22,7 @@ const player = (name: string, more: Partial<ClassPlayer> = {}): ClassPlayer => (
   tests: [],
   alike: [],
   teammates: [],
+  sleeperId: null,
   ...more,
 });
 
@@ -127,6 +128,15 @@ describe("the page", () => {
       expect.any(String),
       expect.objectContaining({ headers: { Authorization: "Bearer key" } }),
     );
+  });
+
+  it("opens a man Sleeper's list holds from his face, and leaves the others as initials", async () => {
+    const [slow, ...rest] = CLASS.players;
+    show(answering({ ...CLASS, players: [{ ...slow!, sleeperId: "9" }, ...rest] }));
+    const face = await screen.findByRole("button", { name: "Slow Joe, player details" });
+    expect(face.querySelector(".op-pic")).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: /player details/ })).toHaveLength(1);
+    expect(screen.getByText("QS")).toBeTruthy();
   });
 
   it("asks for another year when one is chosen", async () => {
