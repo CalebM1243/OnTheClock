@@ -7,6 +7,7 @@
 import { render, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { useAccountProbe } from "./account-probe";
 import { Icon } from "./Icon";
 import { listed, type Place } from "./jump-list";
 import { setChoice } from "./theme";
@@ -115,7 +116,7 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
-  const found = listed(typed);
+  const found = listed(typed, useAccountProbe()?.gradeDraft === true);
   const close = (): void => leave(box.current, props.onGone);
   const go = (place: Place | undefined): void => {
     if (place === undefined) return;

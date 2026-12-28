@@ -426,6 +426,12 @@ export function FrontPage(props: {
           {tryDraft ? "Practice a full draft" : "Try a practice draft"}
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
         </a>
+        {account?.gradeDraft === true ? (
+          <a class="otf-secondary" href="grade/">
+            Grade a finished draft
+            <small>paste a Sleeper link</small>
+          </a>
+        ) : null}
       </div>
       <Covers />
       {props.phone ? (

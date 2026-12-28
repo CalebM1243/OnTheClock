@@ -270,3 +270,12 @@ describe("a player's name in search", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("grading a draft in search", () => {
+  it("is listed only where the server does it", () => {
+    const has = (grades: boolean) =>
+      listed("grade", grades).some((place) => place.href === "/app/grade/");
+    expect(has(false)).toBe(false);
+    expect(has(true)).toBe(true);
+  });
+});

@@ -7,6 +7,7 @@ import asyncio
 import copy
 import threading
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any, Literal
 
 import pytest
@@ -345,3 +346,17 @@ def test_sleeper_down_or_talking_nonsense(
     with TestClient(app) as api:
         answer = api.post("/api/v1/grade", json={"id": DRAFT_ID, "kind": "draft"})
         assert (answer.status_code, answer.json()["detail"]) == (status, words)
+
+
+@pytest.mark.parametrize(("features", "status"), [("", 404), ("grade_draft=all", 200)])
+def test_the_page_is_there_only_while_the_switch_is_on(
+    tmp_path: Path, features: str, status: int
+) -> None:
+    (tmp_path / "grade").mkdir()
+    (tmp_path / "grade" / "index.html").write_text("<title>Grade your draft</title>")
+    (tmp_path / "index.html").write_text("<title>Front</title>")
+    app = create_app(Settings(environment="test", dashboard_dir=tmp_path, features=features))
+    with TestClient(app) as web:
+        for address in ("/app/grade/", "/app/grade/index.html", "/app/grade"):
+            assert web.get(address).status_code == status, address
+        assert web.get("/app/").status_code == 200

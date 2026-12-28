@@ -44,7 +44,7 @@ const SHORT: Readonly<Record<string, string>> = {
 
 /** One column a lineup spot, the bench last. Too many to read: kickers and defenses go
  * first, then the last starters. */
-function spots(team: TeamReport): GradeSpot[] {
+function spots(team: OwnGrade["team"]): GradeSpot[] {
   let kept = [
     ...team.lineup.filter((one) => one.slot !== "BN"),
     ...team.lineup.filter((one) => one.slot === "BN"),
