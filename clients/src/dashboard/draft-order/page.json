@@ -1,0 +1,26 @@
+{
+  "label": "Draft order",
+  "report": "Draft order",
+  "menu": {
+    "section": null,
+    "order": 121
+  },
+  "footer": null,
+  "search": {
+    "order": 121,
+    "icon": "list-ordered",
+    "words": "lottery random picker draw odds commissioner"
+  },
+  "listed": {
+    "order": 65
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Who picks first?"
+  },
+  "description": "Draw your fantasy football draft order in front of the league, with equal or weighted odds. Free, no account."
+}

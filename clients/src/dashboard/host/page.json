@@ -1,0 +1,21 @@
+{
+  "label": "Host a draft",
+  "report": "Host a draft",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 137,
+    "icon": "users",
+    "words": "living room tv board offline type picks party",
+    "where": "Prep"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Can we draft around the TV?"
+  },
+  "description": "Host a fantasy football draft at home: type the picks in and show the draft board on your TV."
+}

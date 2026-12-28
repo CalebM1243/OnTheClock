@@ -1,0 +1,17 @@
+{
+  "label": "Best possible draft",
+  "report": "Best possible draft",
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "What was the best draft I could have had?",
+    "icon": "undo-2"
+  },
+  "description": "The best team you could have drafted from your spot, if you had known."
+}

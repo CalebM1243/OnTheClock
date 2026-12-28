@@ -1,0 +1,21 @@
+{
+  "label": "Game weather",
+  "report": "Game weather",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 136,
+    "icon": "clock",
+    "words": "rain expected points forecast temperature"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Will the weather matter this week?"
+  },
+  "description": "This week's NFL game weather and each club's expected points, on one page."
+}
