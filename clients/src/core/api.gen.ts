@@ -1410,6 +1410,7 @@ export interface HurtPlayerOut {
   readonly played: boolean;
   readonly playerId: string;
   readonly position: string | null;
+  readonly practice?: PracticeLine;
   readonly starter: boolean;
   readonly team: string | null;
 }
@@ -2566,6 +2567,7 @@ export interface PlayerView {
   readonly ownedChange?: number;
   readonly owner: string | null;
   readonly playerId: string;
+  readonly practice?: PracticeLine;
   readonly restPoints: number | null;
   readonly restWeeks: number;
   readonly season: PlayerSeason | null;
@@ -2737,6 +2739,11 @@ export interface PowerTeamOut {
   readonly team: number;
 }
 
+export interface PracticeDay {
+  readonly day: string;
+  readonly mark: "full" | "limited" | "none" | "resting" | "unknown" | "later";
+}
+
 /**
  * A kept player a practice draft of the league would start with.
  */
@@ -2747,6 +2754,11 @@ export interface PracticeKept {
   readonly position: string | null;
   readonly round: number | null;
   readonly teamId: string;
+}
+
+export interface PracticeLine {
+  readonly days: readonly PracticeDay[];
+  readonly published: string;
 }
 
 export interface PracticePlayer {

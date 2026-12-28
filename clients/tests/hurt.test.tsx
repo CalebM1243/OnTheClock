@@ -14,6 +14,8 @@ import {
   whenWords,
 } from "../src/league/hurt-words";
 import type { LeagueFetch } from "../src/league/load";
+import { CREDIT, shortDays } from "../src/core/practice-marks";
+import { Practice } from "../src/player/Practice";
 
 afterEach(cleanup);
 
@@ -141,5 +143,43 @@ describe("the fetch", () => {
 
   it("refuses an answer that isn't the list", async () => {
     expect((await load(answer(200, {}))).kind).toBe("problem");
+  });
+});
+
+const LINE = {
+  published: "2026-11-06T07:01:00Z",
+  days: [
+    { day: "2026-11-04", mark: "none" },
+    { day: "2026-11-05", mark: "limited" },
+    { day: "2026-11-06", mark: "later" },
+  ],
+} as const;
+
+describe("practice days", () => {
+  it("names the days read, leaving off the ones to come", () => {
+    expect(shortDays(LINE)).toBe("Wed no, Thu limited");
+    expect(shortDays(undefined)).toBe("");
+    expect(shortDays({ ...LINE, days: [{ day: "2026-11-04", mark: "unknown" }] })).toBe(
+      "Wed not known",
+    );
+  });
+
+  it("shows them on a row with nflverse's credit, and nothing without", () => {
+    const { container, rerender } = render(
+      <HurtView found={{ ...FOUND, players: [player({ practice: LINE })] }} now={NOW} />,
+    );
+    expect(container.textContent).toContain("Practice: Wed ○ No practice, Thu ◐ Limited");
+    expect(screen.getByText(CREDIT)).toBeTruthy();
+    rerender(<HurtView found={FOUND} now={NOW} />);
+    expect(screen.queryByText(CREDIT)).toBeNull();
+  });
+
+  it("links the player view's line to his club's game", () => {
+    render(<Practice line={LINE} team="BUF" />);
+    const link = screen.getByRole("link", { name: "Practice: Wed no, Thu limited" });
+    expect(link.getAttribute("href")).toBe("/app/injuries/#club-BUF");
+    cleanup();
+    const { container } = render(<Practice line={undefined} team="BUF" />);
+    expect(container.textContent).toBe("");
   });
 });

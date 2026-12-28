@@ -7940,6 +7940,17 @@
       ],
       "title": "Position"
      },
+     "practice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PracticeLine"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "starter": {
       "title": "Starter",
       "type": "boolean"
@@ -14714,6 +14725,17 @@
       "title": "Playerid",
       "type": "string"
      },
+     "practice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PracticeLine"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
+     },
      "restPoints": {
       "anyOf": [
        {
@@ -15702,6 +15724,34 @@
     "title": "PowerTeamOut",
     "type": "object"
    },
+   "PracticeDay": {
+    "additionalProperties": false,
+    "properties": {
+     "day": {
+      "format": "date",
+      "title": "Day",
+      "type": "string"
+     },
+     "mark": {
+      "enum": [
+       "full",
+       "limited",
+       "none",
+       "resting",
+       "unknown",
+       "later"
+      ],
+      "title": "Mark",
+      "type": "string"
+     }
+    },
+    "required": [
+     "day",
+     "mark"
+    ],
+    "title": "PracticeDay",
+    "type": "object"
+   },
    "PracticeKept": {
     "additionalProperties": false,
     "description": "A kept player a practice draft of the league would start with.",
@@ -15759,6 +15809,29 @@
      "position"
     ],
     "title": "PracticeKept",
+    "type": "object"
+   },
+   "PracticeLine": {
+    "additionalProperties": false,
+    "properties": {
+     "days": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeDay"
+      },
+      "title": "Days",
+      "type": "array"
+     },
+     "published": {
+      "format": "date-time",
+      "title": "Published",
+      "type": "string"
+     }
+    },
+    "required": [
+     "days",
+     "published"
+    ],
+    "title": "PracticeLine",
     "type": "object"
    },
    "PracticePlayer": {

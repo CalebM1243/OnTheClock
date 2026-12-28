@@ -12,8 +12,12 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import Field
 
 from ontheclock.adapters.errors import AdapterError
+from ontheclock.api.lineup import OMITTED
+from ontheclock.api.listed import read_players
+from ontheclock.api.practice_line import PracticeLine, practice_line
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
     SleeperLeagueId,
@@ -21,6 +25,7 @@ from ontheclock.api.swap import (
     _espn_kept,
     _sleeper,
     get_swap_reads,
+    sleeper_key,
 )
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
@@ -80,6 +85,10 @@ class HurtPlayerOut(DomainModel):
     bye: bool
     handcuff: HandcuffOut | None
     """A starting running back's backup and who has him."""
+    practice: PracticeLine | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """His days of practice before this week's game; left out when there are none."""
 
 
 class HurtOut(DomainModel):
@@ -122,8 +131,46 @@ def _facts(
     )
 
 
+async def _with_practice(
+    request: Request,
+    facts: Facts,
+    season: int | None,
+    found: list[HurtPlayerOut],
+    keys: Mapping[str, str],
+) -> list[HurtPlayerOut]:
+    """``found`` with each player's practice days. ``keys``: Sleeper's id for each player
+    id that isn't one. An extra: without Sleeper's list there are none."""
+    try:
+        listed = await read_players(request.app) if found else {}
+    except (AdapterError, ValueError) as exc:
+        _log.warning("Sleeper's player list could not be read (%s)", type(exc).__name__)
+        return found
+    week = facts.context.view.week
+    return [
+        entry.model_copy(
+            update={
+                "practice": practice_line(
+                    request.app,
+                    listed.get(keys.get(entry.player_id, entry.player_id)),
+                    season,
+                    week,
+                    entry.kickoff,
+                    entry.injury,
+                    facts.now,
+                )
+            }
+        )
+        for entry in found
+    ]
+
+
 async def _answer(
-    request: Request, facts: Facts, read_at: datetime | None, espn_read_at: datetime | None
+    request: Request,
+    facts: Facts,
+    read_at: datetime | None,
+    espn_read_at: datetime | None,
+    season: int | None,
+    keys: Mapping[str, str] | None = None,
 ) -> HurtOut:
     found = await turns_of(request.app).run(_caller_key(request), hurt, facts)
     return HurtOut(
@@ -131,7 +178,13 @@ async def _answer(
         read_at=read_at,
         espn_read_at=espn_read_at,
         opponent=None if facts.opponent is None else facts.opponent.name,
-        players=[HurtPlayerOut.model_validate(entry, from_attributes=True) for entry in found],
+        players=await _with_practice(
+            request,
+            facts,
+            season,
+            [HurtPlayerOut.model_validate(entry, from_attributes=True) for entry in found],
+            keys or {},
+        ),
     )
 
 
@@ -203,7 +256,7 @@ async def sleeper_hurt(
         await _sleeper_defenders(service, context),
         {},
     )
-    return await _answer(request, facts, context.read_at, None)
+    return await _answer(request, facts, context.read_at, None, context.season)
 
 
 # --------------------------------------------------------------------------------- ESPN
@@ -220,6 +273,19 @@ def espn_sides(
     if other is None:
         return starters, None
     return starters, Opponent(names.get(other.id), frozenset(str(p) for p in other.players))
+
+
+async def _espn_keys(request: Request, snapshot: EspnWaiverSnapshot) -> dict[str, str]:
+    """Sleeper's id for each ESPN player, ``""`` without a sure one: ESPN's own number
+    must never be looked up as Sleeper's."""
+    keys = {str(player.id): "" for player in snapshot.players}
+    try:
+        for player in snapshot.players:
+            if key := await sleeper_key(request, player):
+                keys[str(player.id)] = key
+    except (AdapterError, ValueError) as exc:
+        _log.warning("ESPN players could not be matched (%s)", type(exc).__name__)
+    return keys
 
 
 async def _espn_body_parts(request: Request, kept: Kept) -> dict[str, str]:
@@ -264,4 +330,5 @@ async def espn_hurt(request: Request, league_id: EspnLeagueId, lines: Lines) -> 
         {},
         body_parts,
     )
-    return await _answer(request, facts, context.read_at, kept.read_at)
+    keys = await _espn_keys(request, snapshot)
+    return await _answer(request, facts, context.read_at, kept.read_at, kept.season, keys)

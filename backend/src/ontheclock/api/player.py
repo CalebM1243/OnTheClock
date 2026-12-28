@@ -31,8 +31,9 @@ from ontheclock.api.lineup import (
     game_out,
     shown_clocks,
 )
-from ontheclock.api.listed import listed_depth, listed_players
+from ontheclock.api.listed import listed_depth, listed_players, read_players
 from ontheclock.api.ownership import owned_now
+from ontheclock.api.practice_line import PracticeLine, practice_line
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import StandOut, stands_out
 from ontheclock.api.swap import (
@@ -246,6 +247,10 @@ class PlayerView(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """What stands out about him (#2539); left out when nothing does."""
+    practice: PracticeLine | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """His days of practice before this week's game; left out when there are none."""
 
 
 AVERAGED_SOURCE = "average of Sleeper's and ESPN's projections"
@@ -458,6 +463,41 @@ async def _latest(
     return view.model_copy(update={"latest": found})
 
 
+async def _with_practice(
+    request: Request,
+    view: PlayerView,
+    context: Context | None,
+    season: int | None,
+    lines: Any,
+    key: str | None,
+) -> PlayerView:
+    """``view`` with the practice days of the player Sleeper knows as ``key``. An extra:
+    any read that fails leaves them out."""
+    if not key or context is None or season is None:
+        return view
+    try:
+        player = (await read_players(request.app)).get(key)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("Sleeper's player list could not be read (%s)", type(exc).__name__)
+        return view
+    week = None if player is None or player.team is None else context.view.week
+    games = None if week is None else await lines.week(season, week)
+    if player is None or player.team is None or games is None:
+        return view
+    game = games.games.get(player.team)
+    known = context.players.get(view.player_id)
+    line = practice_line(
+        request.app,
+        player,
+        season,
+        context.view.week,
+        None if game is None else game.kickoff,
+        None if known is None else known.injury,
+        lines.now(),
+    )
+    return view.model_copy(update={"practice": line})
+
+
 # -------------------------------------------------------------------------- Sleeper
 
 DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
@@ -544,6 +584,7 @@ async def sleeper_player_view(
         )
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
+    view = await _with_practice(request, view, context, season, lines, player_id)
     facts = await stands_out(request, player_id, lines=lines, season=season, stats=stats)
     view = view.model_copy(update={"stands_out": facts})
     if view.ahead is None or context is None:
@@ -676,8 +717,24 @@ async def espn_player_view(
     read_at = None if kept is None else kept.read_at
     view = await _with_game(request, view, context, season, lines, read_at)
     view = await _espn_latest(request, service, kept, view)
+    key = await _espn_key(request, kept, view.player_id)
+    view = await _with_practice(request, view, context, season, lines, key)
     facts = await stands_out(request, matched.key, lines=lines, season=season, stats=matched.stats)
     return view.model_copy(update={"stands_out": facts})
+
+
+async def _espn_key(request: Request, kept: Kept | None, player_id: str) -> str | None:
+    """Sleeper's id for this ESPN player; ``None`` without a sure match."""
+    snapshot = None if kept is None else kept.snapshot
+    players = () if snapshot is None else snapshot.players
+    player = next((p for p in players if str(p.id) == player_id), None)
+    if player is None:
+        return None
+    try:
+        return await sleeper_key(request, player)
+    except (AdapterError, ValueError) as exc:
+        _log.warning("an ESPN player could not be matched (%s)", type(exc).__name__)
+        return None
 
 
 def _espn_id(request: Request, sleeper_id_of: str) -> str:
