@@ -122,6 +122,9 @@ KEPT.push("ontheclock.draft-order.counts.v1", "ontheclock.draft-order.v1");
  * and what stays is this device's switch. */
 KEPT.push("ontheclock.badge.v1");
 
+/** Starred team names: the person's own list on this device, like a bookmark (#2235). */
+KEPT.push("ontheclock.teamnames.v1");
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

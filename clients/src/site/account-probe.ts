@@ -32,6 +32,8 @@ export interface AccountProbe {
   readonly yahoo?: true;
   /** The browser extension has signed in to this account. */
   readonly extension?: true;
+  /** This account may send a week recap as a link (the `recap_link` switch). */
+  readonly recapLink?: true;
 }
 
 export type Signup = "invite" | "open" | "full";
@@ -111,6 +113,9 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
         ? { yahoo: true as const }
         : {}),
       ...(record.extension === true ? { extension: true as const } : {}),
+      ...(Array.isArray(record.features) && record.features.includes("recap_link")
+        ? { recapLink: true as const }
+        : {}),
     };
   })().catch(() => null);
   try {

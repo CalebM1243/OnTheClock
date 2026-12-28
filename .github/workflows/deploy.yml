@@ -168,7 +168,7 @@ jobs:
           fi
 
   # Tells the owner when a deploy fails or rolls back, through ONE GitHub issue labelled
-  # "deploy-alert" (GitHub emails it), and closes it after the next deploy that works
+  # "deploy-alert" (the owner is told if it lasts), and closes it after the next deploy that works
   # (deploy/server_alert.py, docs/MONITORING.md). Runs only when a deploy was tried:
   # no token, or a run that found nothing to deploy, says nothing.
   alert:

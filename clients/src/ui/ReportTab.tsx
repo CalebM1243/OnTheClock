@@ -10,6 +10,7 @@ import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
 import { Empty, Notes } from "./common";
 import { Face } from "./MyTeam";
+import { YourPicks } from "./YourPicks";
 import { Pos } from "./words";
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
@@ -368,6 +369,7 @@ export function ReportTab(props: {
       ) : (
         <OnlySeason season={report.onlySeason} />
       )}
+      <YourPicks reportKey={report.key} />
       <section aria-label="Power ranking">
         <div class="otc-report-head">
           <span class="otc-label">Power ranking</span>

@@ -1,0 +1,12 @@
+{
+  "label": "Best possible draft",
+  "report": "Best possible draft",
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "The best team you could have drafted from your spot, if you had known."
+}

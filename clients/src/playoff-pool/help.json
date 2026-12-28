@@ -1,0 +1,8 @@
+{
+  "name": "Playoff pool",
+  "href": "/app/playoff-pool/",
+  "answers": "Who should score most over the whole NFL playoffs.",
+  "read": "Each player's points are what he may add over every game his club is expected to play. Mark the ones taken.",
+  "source": "This season's scores and the NFL bracket played out.",
+  "limits": "A club can lose early. These are expectations, not promises."
+}

@@ -32,6 +32,7 @@ import { ThemeSwitch } from "../ui/ThemeSwitch";
 import { NewsRow } from "./NewsRow";
 import { SignedIn } from "./SignedIn";
 import { YahooCard } from "./YahooCard";
+import { RecapLinks, type RecapLinksProps } from "./RecapLinks";
 import {
   confirms,
   dayText,
@@ -127,10 +128,10 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
             onDownload={() => loadData(fetch, serverUrl, token)}
             yahoo={<YahooCard serverUrl={serverUrl} fetch={fetch} token={token} />}
             shared={
-              <SharedDrafts
-                key={token}
-                load={() => loadImports(fetch, serverUrl, token)}
-                remove={(league) => deleteImport(fetch, serverUrl, token, league)}
+              <Shared
+                serverUrl={serverUrl}
+                fetch={fetch}
+                token={token}
                 onChange={() => setAttempt((n) => n + 1)}
               />
             }
@@ -156,6 +157,22 @@ function StillSignedIn(): JSX.Element {
     <p class="otd-problem" role="alert">
       {STILL_SIGNED_IN}
     </p>
+  );
+}
+
+/** What the account has passed on to others: league drafts, and week recap links. */
+function Shared(props: RecapLinksProps): JSX.Element {
+  const { serverUrl, fetch, token, onChange } = props;
+  return (
+    <>
+      <SharedDrafts
+        key={token}
+        load={() => loadImports(fetch, serverUrl, token)}
+        remove={(league) => deleteImport(fetch, serverUrl, token, league)}
+        onChange={onChange}
+      />
+      <RecapLinks {...props} />
+    </>
   );
 }
 

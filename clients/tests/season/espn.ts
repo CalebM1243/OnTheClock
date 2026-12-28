@@ -20,7 +20,7 @@ import { SEASON, type Injury, type Player, type Position } from "./nfl.ts";
 import type { Sleeper } from "./sleeper.ts";
 
 export const ESPN_LEAGUE_ID = "55120027";
-const NAME = "Sunday Crew on ESPN";
+export const ESPN_NAME = "Sunday Crew on ESPN";
 
 /** ESPN's proTeamId of each team (adapters/espn/mapping.py, PRO_TEAMS). */
 const PRO_TEAM: Record<string, number> = Object.fromEntries(
@@ -130,7 +130,7 @@ function waiversUpload(sleeper: Sleeper, at: number): WaiverSnapshot {
   const seats = table[MINE]?.starters ?? [];
   return {
     season: SEASON,
-    name: NAME,
+    name: ESPN_NAME,
     keeperCount: 0,
     period,
     teamId: MINE + 1,
@@ -286,7 +286,7 @@ function historyUpload(sleeper: Sleeper, at: number): HistorySnapshot | null {
     finalScoringPeriod: LAST_WEEK,
     keeperCount: 0,
     teams: teamIds.map((id) => ({ id, name: names[id - 1] ?? "" })),
-    leagueName: NAME,
+    leagueName: ESPN_NAME,
     teamId: MINE + 1,
     draft: league.picks.map((id, i) => ({
       pick: i + 1,
@@ -303,6 +303,11 @@ function rivalriesUpload(league: League, at: number): RivalrySnapshot | null {
   const games = results(league, at).filter((game) => game.week < PLAYOFF_WEEK);
   if (games.length === 0) return null;
   return { teams: teamIds, myTeam: MINE + 1, seasons: [{ season: SEASON, games }], leftOut: 0 };
+}
+
+/** The league as ESPN tells it, for the moments before its season (before.ts). */
+export function espnRoom(sleeper: Sleeper) {
+  return { name: ESPN_NAME, slots: SLOT_COUNTS, scoring: SCORING, teams: teamNames(sleeper) };
 }
 
 /** What one read of the league sends, in the order the extension sends it. */

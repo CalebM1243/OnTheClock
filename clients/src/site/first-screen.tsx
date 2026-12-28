@@ -22,6 +22,7 @@ import { MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
+import { RECAP_CSS } from "../recap/styles";
 import { SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
@@ -288,6 +289,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/moves/index.html": gated(
+    "moves",
+    plain(null, "Who went where", "Since we started looking.", "rows"),
+  ),
+  "/touchdowns/index.html": gated(
+    "touchdowns",
+    plain(null, "Touchdown luck", "Scored against chances.", "rows"),
+  ),
   "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
     "keepers",
@@ -295,6 +304,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "For leagues where you keep players from last season.",
     "both",
     <LeagueLine />,
+  ),
+  "/picks/index.html": gated(
+    "picks",
+    plain(
+      null,
+      "Pick the winners",
+      "Pick every NFL game. A pick can change until kickoff.",
+      "rows",
+    ),
   ),
   "/trade-check/index.html": plain(
     null,
@@ -312,6 +330,28 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
       <LeagueLine />,
     ),
+  ),
+  "/leaders/index.html": gated(
+    "leaders",
+    plain(
+      "leaders",
+      "Best of the week",
+      "The best team anyone could have started, and the leaders.",
+      "rows",
+    ),
+  ),
+  "/corrections/index.html": gated(
+    "corrections",
+    plain(
+      "corrections",
+      "Score corrections",
+      "What the NFL changed after a week was over.",
+      "card",
+    ),
+  ),
+  "/career/index.html": gated(
+    "career",
+    plain("career", "Your career", "Every league and season you have played.", "card"),
   ),
   "/schedule/index.html": gated(
     "schedule",
@@ -342,13 +382,17 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/standings/index.html": gated(
+    "standings",
+    plain("standings", "Standings", "The NFL's eight divisions.", "rows"),
+  ),
   "/stats/index.html": titled(
     "stats",
     "How it did",
     "What the advice would have done in past drafts, and how that was measured.",
     { hide: ["rewind"] },
   ),
-  // Not the strategies, handcuffs and guillotine pages: the build draws those whole
+  // Not the strategies, handcuffs, guillotine and team names pages: the build draws those whole
   // (scripts/drawn-page-plugin.mjs).
   "/rewind/index.html": gated(
     "rewind",
@@ -357,6 +401,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Your past draft",
       "Replay one of your drafts with Handcuff picking for you.",
       "card",
+    ),
+  ),
+  "/nfl-playoffs/index.html": gated(
+    "nfl-playoffs",
+    plain("nfl-playoffs", "Playoffs", "Every round, its scores and its best players.", "rows"),
+  ),
+  "/playoff-pool/index.html": gated(
+    "playoff-pool",
+    plain(
+      "playoff-pool",
+      "Playoff pool",
+      "Who will score most over the whole NFL playoffs.",
+      "rows",
     ),
   ),
   "/draft-order/index.html": plain(
@@ -390,6 +447,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       shape: "card",
     }),
   ),
+  "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
+  "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
+  "/trending/index.html": gated(
+    "trending",
+    plain("trending", "Trending", "Whom everybody is adding and dropping today.", "card"),
+  ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,
@@ -399,4 +462,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/recap/index.html": {
+    ...plain(null, "Week recap", undefined, "card"),
+    css: SITE_CSS + RECAP_CSS,
+  },
 };

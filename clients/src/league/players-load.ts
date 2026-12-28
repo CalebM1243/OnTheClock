@@ -8,7 +8,20 @@ import { LOAD_TIMEOUT_MS, request, UNEXPECTED, notReady } from "./load";
 
 export type ListPosition = "QB" | "RB" | "WR" | "TE" | "K" | "DEF";
 export type Over = "season" | "4" | "1";
-export type ListSort = "points" | "per_game" | "ahead" | "name";
+export type UseSort =
+  | "snaps"
+  | "touches"
+  | "targets"
+  | "carries"
+  | "near_goal"
+  | "catches"
+  | "yards"
+  | "touchdowns"
+  | "passes"
+  | "pass_yards"
+  | "pass_touchdowns"
+  | "interceptions";
+export type ListSort = "points" | "per_game" | "ahead" | "name" | UseSort;
 
 /** What is asked for: the choices on the page. */
 export interface Choices {
@@ -16,6 +29,8 @@ export interface Choices {
   readonly freeOnly: boolean;
   readonly over: Over;
   readonly sort: ListSort;
+  /** Fantasy points, or what each player was given to do. */
+  readonly show: "points" | "use";
 }
 
 export type ListRead =
@@ -34,6 +49,7 @@ export function listPath(asking: Asking, choices: Choices, page: number): string
     choices.freeOnly ? "who=free" : "",
     `over=${choices.over}`,
     `sort=${choices.sort}`,
+    choices.show === "use" ? "show=use" : "",
     `page=${page}`,
   ].filter((part) => part !== "");
   return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/players?${query.join("&")}`;
