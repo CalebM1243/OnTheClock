@@ -43,6 +43,7 @@ const WITHOUT = [
   "strategies",
   "handcuffs",
   "guillotine",
+  "team-names",
   "try",
   "hindsight",
   "sunday",
