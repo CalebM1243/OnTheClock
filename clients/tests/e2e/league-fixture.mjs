@@ -215,6 +215,44 @@ export function transactionsCard(extremes = false) {
     };
 }
 
+/** "Lately" on Trades and pickups: every kind of move, over a few days. */
+export function leagueActivity(extremes = false) {
+    const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const player = (n) => ({
+        playerId: String(9000 + n),
+        name: extremes ? "W".repeat(40) : PLAYERS[n][0],
+        position: PLAYERS[n][1],
+        team: "KC",
+    });
+    const side = (team, gets = [], gives = [], picks = [], money = 0) => ({
+        team,
+        gets: gets.map(player),
+        gives: gives.map(player),
+        picks,
+        money,
+    });
+    const move = (kind, hours, paid, ...sides) => ({
+        kind,
+        week: 10,
+        at: ago(hours),
+        paid,
+        sides,
+    });
+    const pick = { season: "2027", round: 2, fromTeam: 3 };
+    return {
+        moves: [
+            move("claim", 2, extremes ? 1000 : 12, side(1, [1], [2])),
+            move("drop", 5, null, side(2, [], [3])),
+            move("trade", 30, null, side(3, [4], [5]), side(4, [5], [4], [pick], 15)),
+            move("free_agent", 50, null, side(5, [6])),
+            move("commissioner", 80, null, side(6, [7], [8])),
+            move("free_agent", 120, null, side(7, [9], [10])),
+            move("free_agent", 160, null, side(8, [11], [12])),
+            move("free_agent", 200, null, side(1, [13], [14])),
+        ],
+    };
+}
+
 /** This season's draft graded against what the players scored. */
 export function draftReport(extremes = false) {
     const rnd = random(11);

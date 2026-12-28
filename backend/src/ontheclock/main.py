@@ -58,6 +58,7 @@ from ontheclock.alerts_push.yahoo_drafts import YahooDraftReminders
 from ontheclock.api import (
     access,
     account,
+    activity,
     admin,
     admin_captures,
     admin_copied,
@@ -602,6 +603,7 @@ def create_app(
         player_list.router,
         player_names.router,
         transactions.router,
+        activity.router,
         league_rules.router,
         rewind.router,
         rivalries.router,

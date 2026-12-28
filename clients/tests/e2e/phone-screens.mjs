@@ -60,6 +60,7 @@ const ANSWERS = {
     "/trade-ideas": made.tradeIdeas,
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
+    "/activity": made.leagueActivity,
     "/nfl/games": made.nflGames,
 };
 
@@ -266,7 +267,10 @@ const GAME_DAYS = [
         ),
     ],
 ];
-const NO_WEEK = answered({ "/transactions": [409, { detail: "no week has been played yet" }] });
+const NO_WEEK = answered({
+    "/transactions": [409, { detail: "no week has been played yet" }],
+    "/activity": [409, { detail: "no week has been played yet" }],
+});
 
 const address = (server) => `http://127.0.0.1:${server.address().port}`;
 

@@ -18,7 +18,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, followedPlayers, lineupAdvice } from "./league-fixture.mjs";
+import { bothLineups, followedPlayers, leagueActivity, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -583,7 +583,9 @@ const tradesShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(TRADES_CARD),
+                body: JSON.stringify(
+                    route.request().url().includes("/activity") ? leagueActivity() : TRADES_CARD,
+                ),
             }),
         );
     },

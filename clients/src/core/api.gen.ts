@@ -19,6 +19,31 @@ export interface AccountDataOut {
   readonly signIn: "google" | "key";
 }
 
+export const ActivityKind_VALUES = [
+  "trade",
+  "claim",
+  "free_agent",
+  "drop",
+  "commissioner",
+] as const;
+export type ActivityKind = (typeof ActivityKind_VALUES)[number];
+
+export interface ActivityOut {
+  readonly at: string | null;
+  readonly kind: ActivityKind;
+  readonly paid: number | null;
+  readonly sides: readonly ActivitySideOut[];
+  readonly week: number;
+}
+
+export interface ActivitySideOut {
+  readonly gets: readonly CardPlayerOut[];
+  readonly gives: readonly CardPlayerOut[];
+  readonly money: number;
+  readonly picks: readonly TradedPickOut[];
+  readonly team: number;
+}
+
 export const Add_VALUES = ["now", "claim", "no", "unknown"] as const;
 export type Add = (typeof Add_VALUES)[number];
 
@@ -1120,6 +1145,10 @@ export interface LastWeekAnswer {
   readonly gotThrough: StoryGotThroughOut | null;
   readonly lastWeek: StoryLastWeekOut | null;
   readonly week: number | null;
+}
+
+export interface LeagueActivity {
+  readonly moves: readonly ActivityOut[];
 }
 
 export interface LeagueChoice {
@@ -3007,6 +3036,12 @@ export interface TradedPick {
   readonly originalManagerId: string;
   readonly ownerManagerId: string;
   readonly round: number;
+}
+
+export interface TradedPickOut {
+  readonly fromTeam: number;
+  readonly round: number;
+  readonly season: string;
 }
 
 export interface TransactionCard {
