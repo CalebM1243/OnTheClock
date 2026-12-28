@@ -127,9 +127,11 @@ try {
     );
     check(
         await narrow.page.evaluate(() =>
-            [...globalThis.document.querySelectorAll(".ot-sitenav > :not(.ot-jump-open)")].every(
-                (part) => part.getClientRects().length === 0,
-            ),
+            [
+                ...globalThis.document.querySelectorAll(
+                    ".ot-sitenav > :not(.ot-jump-open, .ot-help)",
+                ),
+            ].every((part) => part.getClientRects().length === 0),
         ),
         "and nothing else of the laptop's menu",
     );

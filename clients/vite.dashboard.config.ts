@@ -9,6 +9,7 @@ import { earlyStartPlugin } from "./scripts/early-start-plugin.mjs";
 import { firstScreenPlugin } from "./scripts/first-screen-plugin.mjs";
 import { staticPagesPlugin } from "./scripts/static-pages-plugin.mjs";
 import { cssCommentsPlugin } from "./scripts/css-comments-plugin.mjs";
+import { guidePages } from "./scripts/guide-pages-plugin.mjs";
 import { fontsPlugin } from "./scripts/fonts-plugin.mjs";
 import { packedPlugin } from "./scripts/packed-plugin.mjs";
 import { pageInputs, pageListPlugin } from "./scripts/pages.mjs";
@@ -28,6 +29,7 @@ export default defineConfig({
   root,
   base: "./",
   plugins: [
+    guidePages(),
     cssCommentsPlugin(),
     preact(),
     buildIdPlugin(import.meta.dirname),

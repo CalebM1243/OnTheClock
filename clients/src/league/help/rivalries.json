@@ -1,0 +1,8 @@
+{
+  "name": "Rivalries",
+  "href": "/app/league/#rivalries",
+  "answers": "Your record against each leaguemate over the seasons.",
+  "read": "A row shows wins and losses against one manager in regular-season games.",
+  "source": "Past seasons of this league.",
+  "limits": "Playoff games aren't in these records."
+}
