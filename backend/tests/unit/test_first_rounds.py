@@ -50,6 +50,7 @@ def finished(api: TestClient, body: dict[str, Any], **kwargs: Any) -> dict[str, 
     raise AssertionError("never finished")
 
 
+@pytest.mark.timeout(150)  # eight whole runs of real advice, slow under coverage
 def test_every_run_holds_the_persons_picks_of_the_first_rounds(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:

@@ -155,7 +155,8 @@ jobs:
         run: npm run build:extension && npm run build:dashboard && npm run build:demo
       - name: Run them
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 6
+        # 8: "slow" is just under 6 on a good runner and passed it on slower ones (12-28).
+        timeout-minutes: 8
         run: npm run test:e2e:${{ matrix.part }}
       - name: The panel connects (and this check fails when it can't)
         if: steps.affected.outputs.run == 'true' && matrix.part == 'rest'
