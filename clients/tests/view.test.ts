@@ -1009,8 +1009,39 @@ describe("buildView: the research, teams and picks the server adds", () => {
     ]);
   });
 
-  it("lists no picks before the person's turn on their turn, or from a stale report", () => {
-    expect(buildView(demoState({ picksMade: 30 }), 7, NOW).opponents.upcoming).toEqual([]);
+  it("on the person's turn, lists the picks before the turn after it", () => {
+    const view = buildView(demoState({ picksMade: 30 }), 7, NOW);
+    const picks = view.opponents.upcoming.map((pick) => pick.pickNo);
+    expect(picks).toEqual([32, 33, 34, 35, 36, 37, 38, 39, 40, 41]);
+    expect(view.opponents.onMyTurn).toBe("once");
+    // Every team that picks before pick 42 is among those shown first, and not the person.
+    const before = view.opponents.rows.filter((row) => row.beforeMe);
+    expect(new Set(view.opponents.upcoming.map((pick) => pick.managerId))).toEqual(
+      new Set(before.map((row) => row.managerId)),
+    );
+    expect(before.map((row) => row.managerId)).not.toContain("m7");
+  });
+
+  it("after two turns in a row, lists the picks that follow both", () => {
+    const view = buildView(demoState({ picksMade: 11, slot: 12 }), 12, NOW);
+    expect(view.opponents.upcoming.map((pick) => pick.pickNo)).toEqual(
+      Array.from({ length: 22 }, (_, i) => 14 + i),
+    );
+    expect(view.opponents.onMyTurn).toBe("twice");
+    expect(view.opponents.rows.filter((row) => row.beforeMe)).toHaveLength(11);
+  });
+
+  it("says nothing of the person's turn while another team is up, or with no list", () => {
+    expect(buildView(demoState({ picksMade: 26 }), 7, NOW).opponents.onMyTurn).toBeUndefined();
+    const older = demoState({ picksMade: 30 });
+    const report = structuredClone(older.report) as any;
+    report.upcomingPicks = []; // a server from before it named these picks
+    const view = buildView({ ...older, report }, 7, NOW);
+    expect(view.opponents.upcoming).toEqual([]);
+    expect(view.opponents.onMyTurn).toBeUndefined();
+  });
+
+  it("lists no picks from a stale report", () => {
     const [live] = demoMessages(demo({ picksMade: 27 }));
     const stale = reduce(demoState({ picksMade: 26 }), { kind: "message", message: live });
     expect(buildView(stale, 7, NOW).opponents.upcoming).toEqual([]);

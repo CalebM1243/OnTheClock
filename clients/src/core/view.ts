@@ -481,8 +481,12 @@ export interface OpponentRow {
 export interface OpponentsView {
   readonly rows: readonly OpponentRow[];
   /** Every other team's pick before the person's next turn, in order, with who it
-   * will likely take (empty without fresh predictions, or on the person's turn). */
+   * will likely take (empty without fresh predictions). On the person's turn: the
+   * picks before the turn after it, see `onMyTurn`. */
   readonly upcoming: readonly UpcomingView[];
+  /** Set on the person's turn when `upcoming` names the picks that follow it: after
+   * this one turn, or after two in a row. */
+  readonly onMyTurn?: "once" | "twice" | undefined;
   /** Why there are no likely picks, when there are none to show. */
   readonly note: string | null;
   /** True when the person can say who makes a team's picks: a draft with a pick
@@ -2935,6 +2939,19 @@ function myNextPickNo(
   return mineNow ? followingPickNo : (mine?.nextPickNo ?? null);
 }
 
+/** On the person's turn the report lists the picks that follow it: whether they follow
+ * this one turn or two in a row (the list then starts after the second). */
+function followingTurns(
+  snapshot: DraftSnapshot,
+  report: AvailabilityReport,
+  managerId: string | null,
+): OpponentsView["onMyTurn"] {
+  const first = (report.upcomingPicks as AvailabilityReport["upcomingPicks"] | undefined)?.[0];
+  if (first === undefined || snapshot.onTheClock?.managerId !== managerId) return undefined;
+  const following = report.followingPickNo;
+  return following !== null && first.pickNo > following ? "twice" : "once";
+}
+
 /** What the person has said, and is saying, about who makes the teams' picks. */
 interface Words {
   readonly said: Readonly<Record<number, Presence>> | null;
@@ -2958,7 +2975,11 @@ function opponentsView(
     fresh && report !== null && upcoming.length === 0
       ? likelyViews(report.currentPickLikely, nflTeams)
       : [];
-  const myNext = myNextPickNo(snapshot, managerId, followingPickNo);
+  const onMyTurn = mineReport ? followingTurns(snapshot, report, managerId) : undefined;
+  const myNext =
+    onMyTurn === "twice"
+      ? (report?.afterPickNo ?? null)
+      : myNextPickNo(snapshot, managerId, followingPickNo);
   const outlook = new Map((report?.opponents ?? []).map((o) => [o.managerId, o]));
   const habits = new Map(
     (report?.history?.managers ?? []).map((m) => [m.managerId, m.habits ?? []]),
@@ -2970,10 +2991,11 @@ function opponentsView(
       habits: (habits.get(row.managerId) ?? []).slice(0, 3),
     })),
     upcoming,
+    onMyTurn,
     note: opponentsNote(snapshot, report),
     canSay: settings.draftType !== "auction" && snapshot.status !== "complete",
     sayProblem: words.sayProblem,
-    notStarted: snapshot.status === "pre_draft",
+    notStarted: snapshot.status === "pre_draft" && onMyTurn === undefined,
   };
 }
 

@@ -10,7 +10,7 @@ import { percent } from "../core/format";
 import type { OpponentRow, OpponentsView, UpcomingView } from "../core/view";
 import { Empty, Notes } from "./common";
 import type { SayPresence } from "./Panel";
-import { beforeYou } from "./Rails";
+import { AsIf, beforeYou, laterTeams } from "./Rails";
 import { LikelyChips, Pos } from "./words";
 
 const PRESENCE_CHOICES: readonly {
@@ -322,7 +322,12 @@ export function OpponentsTab({
   return (
     <div class="otc-fade">
       {hasMe && before.length > 0 ? (
-        <span class="otc-label">{beforeYou(before.length, opponents.notStarted)}</span>
+        <>
+          <span class="otc-label">
+            {beforeYou(before.length, opponents.notStarted, opponents.onMyTurn === "twice")}
+          </span>
+          <AsIf opponents={opponents} />
+        </>
       ) : null}
       {problem !== null && !inRow ? (
         <div class="otc-notice" data-kind="problem" role="alert">
@@ -331,7 +336,7 @@ export function OpponentsTab({
       ) : null}
       {list(before, false)}
       {hasMe && before.length > 0 && after.length > 0 ? (
-        <span class="otc-divider otc-label">After your next turn</span>
+        <span class="otc-divider otc-label">{laterTeams(opponents)}</span>
       ) : null}
       {list(after, true)}
       {opponents.note ? <Notes notes={[opponents.note]} /> : null}
