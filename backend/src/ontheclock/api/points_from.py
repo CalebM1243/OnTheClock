@@ -21,13 +21,12 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.player import (
     PlayerId,
     _espn_scored,
-    _sleeper_key,
     _sleeper_scored,
     sleeper_scoring,
 )
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.stat_lines import stat_lines_of
-from ontheclock.api.swap import SleeperLeagueId
+from ontheclock.api.swap import SleeperLeagueId, sleeper_key
 from ontheclock.api.waivers import (
     EspnLeagueId,
     current_league,
@@ -175,7 +174,7 @@ async def espn_points_from(
         state = await service.nfl_week()
         if state is None or state[0] != str(snapshot.season) or week > state[1]:
             return _nothing(week)
-        key = await _sleeper_key(request, player)
+        key = await sleeper_key(request, player)
         stats = None if key is None else await service.season_stats(state[0], state[1], scoring)
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN week's points could not be read (%s)", type(exc).__name__)
