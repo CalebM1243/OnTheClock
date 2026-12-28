@@ -155,6 +155,50 @@ jobs:
             exit 1
           fi
 
+  # Every League page of the made-up ESPN league. The server writes its answers first
+  # (league-fixture.mjs), so unlike the parts above this runs for a server change too.
+  e2e-espn:
+    name: the ESPN League pages against the real server's answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py espn-pages
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        if: steps.affected.outputs.run == 'true'
+        with:
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          cd ../backend && uv sync --locked
+      - name: Install Chromium
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 6
+        run: ../.github/scripts/install-browser.sh chromium
+      - name: Build the dashboard
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: npm run build:dashboard
+      - name: Run them
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 5
+        run: npm run test:e2e:espn
+
   # The same page checks that need no extension, in WebKit: every browser on an iPhone uses
   # Safari's engine, and Chromium alone cannot see a fault that only it has (#1219 is one).
   # Not here: extension checks (WebKit has no extensions), Firefox (it showed no fault of
