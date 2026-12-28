@@ -18,8 +18,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice, otherGames } from "./league-fixture.mjs";
-import { bothLineups, lineupAdvice, nflBox, nflGames } from "./league-fixture.mjs";
+import { bothLineups, lineupAdvice, nflBox, nflGames, otherGames } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -741,6 +740,9 @@ const rivalShown = {
         await page.getByRole("button", { name: "Next game" }).click();
         await page.getByRole("button", { name: "Back to your game" }).waitFor();
         await page.getByRole("table", { name: "Starters" }).waitFor();
+    },
+};
+
 /** One NFL game's sheet, with a long name in it, from the game's own address. */
 const nflGameShown = {
     prepare: async (page) => {

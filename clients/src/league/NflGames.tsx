@@ -4,8 +4,6 @@
  * players are those of the lineup answers This week already reads.
  */
 import { Fragment, type JSX } from "preact";
-import { useState } from "preact/hooks";
-import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";

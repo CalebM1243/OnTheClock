@@ -123,11 +123,15 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "list-ordered",
     href: "/app/start/",
     words: "compare players",
+  },
+  {
     label: "Game weather",
     where: "Page",
     icon: "clock",
     href: "/app/outlook/",
     words: "rain expected points forecast temperature",
+  },
+  {
     label: "Host a draft",
     where: "Prep",
     icon: "users",

@@ -335,6 +335,9 @@ export function allowedByDefense() {
     return {
         ...{ unread: false, early: false, weeks: WEEKS, missing: [], week: WEEKS + 1 },
         ...{ opponents, positions },
+    };
+}
+
 /** One game's players, both clubs: a long name among them, and one without points. */
 export function nflBox() {
     const one = (playerId, name, position, line, points) => ({

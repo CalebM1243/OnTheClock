@@ -29,11 +29,13 @@ export function RecapPanel(props: {
     username: username ?? "",
     card,
   });
+  const over = ended?.kind === "over" ? ended : null;
+  const finish = over?.finish ?? null;
   return (
     <>
-      <Recap input={recapInput(card, draft, finish)} you={card.mine ?? finish?.mine?.team} />
+      <Recap input={recapInput(card, draft, finish, over)} you={card.mine ?? finish?.mine?.team} />
       {/* Only once the league has finished, and only where drafts can be read (#2149). */}
-      {platform === "sleeper" && finish !== null && finish !== undefined && (
+      {platform === "sleeper" && finish !== null && (
         <p class="otr-best">
           <a class="ot-btn" href="/app/hindsight/">
             Your best possible draft
@@ -42,35 +44,4 @@ export function RecapPanel(props: {
       )}
     </>
   );
-}
-
-function recapInput(
-  card: TransactionCard,
-  draft: RecapInput["draft"],
-  finish: RecapInput["finish"],
-): RecapInput {
-  const label = (team: number): string => teamLabel(card.teamNames, team);
-  return {
-    transactions: card,
-    teamName: label,
-    ...(draft === undefined ? {} : { draft }),
-    finish: finish ?? null,
-    records: card.luck?.teams ?? [],
-    ...(card.season === undefined ? {} : { season: card.season }),
-    bench: (card.regret?.teams ?? []).map((t) => ({
-      team: label(t.team),
-      teamNo: t.team,
-      pointsLeft: t.regret,
-      winsCost: t.winsLost,
-    })),
-    luck: (card.luck?.teams ?? []).map((t) => ({
-      team: label(t.team),
-      teamNo: t.team,
-      wins: t.wins,
-      expectedWins: t.expectedWins,
-    })),
-  };
-  const over = ended?.kind === "over" ? ended : null;
-  const input = recapInput(card, draft, over?.finish ?? null, over);
-  return <Recap input={input} you={card.mine ?? over?.finish?.mine?.team} />;
 }
