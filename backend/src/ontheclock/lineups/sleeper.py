@@ -308,6 +308,7 @@ def sleeper_week(
         out=out,
         out_week=out_week,
         knockout=knockout,
+        scoring=finite_numbers(league.get("scoring_settings")),
         teams=tuple(
             _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id))) for t in read.teams
         ),
