@@ -59,7 +59,9 @@ Saved searches (bookmark them):
 2. **Work**: one draft PR per item (or several stacked PRs for an L or XL). Put
    `Closes #N` in the PR body so the merge closes the item. The usual PR rules apply
    (draft first, the reviewer thread reviews, review findings are fixed in the same PR,
-   the reviewer merges). A change people will notice adds its own file to
+   the reviewer merges). If main has moved since its checks ran, the reviewer first runs
+   `python3 .github/scripts/check_merged.py <number>`: it merges the two on its own computer
+   and runs the types, the build and the page weight in a few minutes. A change people will notice adds its own file to
    `clients/src/site/whats-new/` in the same PR (the top of `whats-new-list.ts` says how). Does a page, tab or button move,
    change its name or go away? Not between 15 August and the end of week 17
    ([DESIGN-SYSTEM.md](DESIGN-SYSTEM.md#during-the-season)); otherwise that line says
