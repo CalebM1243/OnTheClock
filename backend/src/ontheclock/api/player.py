@@ -34,6 +34,7 @@ from ontheclock.api.lineup import (
 from ontheclock.api.listed import listed_depth, listed_players
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.standsout import StandOut, stands_out
 from ontheclock.api.swap import (
     PlayerAnswer,
     SleeperLeagueId,
@@ -235,6 +236,10 @@ class PlayerView(DomainModel):
     """By week, played or ahead, who his team of that week plays: "vs KC" at home, "@ BUF"
     away. A week is left out on a bye, when the schedule can't be read, or when he changed
     clubs around it and nothing says which one he was with."""
+    stands_out: list[StandOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """What stands out about him (#2539); left out when nothing does."""
 
 
 AVERAGED_SOURCE = "average of Sleeper's and ESPN's projections"
@@ -251,6 +256,14 @@ class _Past:
     clubs: Mapping[int, str | None] = field(default_factory=dict)
     """By week behind us, the team he belonged to then."""
     usage: tuple[WeekUsage, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Matched:
+    """An ESPN player found in Sleeper's numbers, in his league's scoring."""
+
+    key: str | None = None
+    stats: SeasonStats | None = None
 
 
 def _past(
@@ -523,6 +536,8 @@ async def sleeper_player_view(
         )
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
+    facts = await stands_out(request, player_id, lines=lines, season=season, stats=stats)
+    view = view.model_copy(update={"stands_out": facts})
     if view.ahead is None or context is None:
         return view
     shown = await service.shown_numbers(
@@ -583,31 +598,32 @@ async def _espn_latest(
 
 async def _espn_past(
     request: Request, service: WaiverService, kept: Kept, player_id: str, club_now: str | None
-) -> _Past:
+) -> tuple[_Past, _Matched]:
     """His games, from the same season stats as a Sleeper league's, scored by the ESPN
     league's own rules. An extra: no sure match, no rules or no stats, and there are none."""
     snapshot = kept.snapshot
     scoring = None if snapshot is None else league_scoring_of(snapshot)
     if snapshot is None or scoring is None:
-        return _Past()
+        return _Past(), _Matched()
     player = next((p for p in snapshot.players if str(p.id) == player_id), None)
     if player is None:
-        return _Past()
+        return _Past(), _Matched()
     try:
         # As in EspnForm: another season, or a week ahead of the NFL's, would empty the
         # store the Sleeper pages use.
         state = await service.nfl_week()
         if state is None or state[0] != str(snapshot.season) or snapshot.period > state[1]:
-            return _Past()
+            return _Past(), _Matched()
         key = await sleeper_key(request, player)
         if key is None:
-            return _Past()
+            return _Past(), _Matched()
         stats = await service.season_stats(state[0], state[1], scoring)
     except (AdapterError, ValueError) as exc:
         _log.warning("an ESPN player's games could not be read (%s)", type(exc).__name__)
-        return _Past()
+        return _Past(), _Matched()
     done = {} if stats is None else service.week_stats(state[0], stats.weeks + 1, key)
-    return await asyncio.to_thread(_past, stats, key, club_now, done)
+    past = await asyncio.to_thread(_past, stats, key, club_now, done)
+    return past, _Matched(key, stats)
 
 
 @router.get(
@@ -635,7 +651,9 @@ async def espn_player_view(
             raise
         kept = None  # the season is over and the read is gone: ``closed`` says so
     club = _club(context, player_id)
-    past = _Past() if kept is None else await _espn_past(request, service, kept, player_id, club)
+    past, matched = _Past(), _Matched()
+    if kept is not None:
+        past, matched = await _espn_past(request, service, kept, player_id, club)
 
     async def scored(week: int) -> tuple[float | None, datetime | None]:
         if kept is None:
@@ -649,7 +667,9 @@ async def espn_player_view(
     view = await _view(player_id, context, closed, past, season, lines, scored)
     read_at = None if kept is None else kept.read_at
     view = await _with_game(request, view, context, season, lines, read_at)
-    return await _espn_latest(request, service, kept, view)
+    view = await _espn_latest(request, service, kept, view)
+    facts = await stands_out(request, matched.key, lines=lines, season=season, stats=matched.stats)
+    return view.model_copy(update={"stands_out": facts})
 
 
 def _espn_id(request: Request, sleeper_id_of: str) -> str:

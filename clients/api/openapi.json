@@ -286,6 +286,40 @@
     "title": "Advice",
     "type": "object"
    },
+   "AheadFact": {
+    "additionalProperties": false,
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "kind": {
+      "const": "ahead",
+      "default": "ahead",
+      "title": "Kind",
+      "type": "string"
+     },
+     "of": {
+      "title": "Of",
+      "type": "integer"
+     },
+     "way": {
+      "enum": [
+       "most",
+       "fewest"
+      ],
+      "title": "Way",
+      "type": "string"
+     }
+    },
+    "required": [
+     "way",
+     "count",
+     "of"
+    ],
+    "title": "AheadFact",
+    "type": "object"
+   },
    "AheadSeat": {
     "additionalProperties": false,
     "properties": {
@@ -14364,6 +14398,31 @@
        }
       ]
      },
+     "standsOut": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/TouchdownsFact"
+          },
+          {
+           "$ref": "#/components/schemas/RoleFact"
+          },
+          {
+           "$ref": "#/components/schemas/AheadFact"
+          }
+         ]
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standsout",
+      "x-omitted": true
+     },
      "started": {
       "anyOf": [
        {
@@ -17422,6 +17481,102 @@
     ],
     "title": "Role",
     "type": "string"
+   },
+   "RoleFact": {
+    "additionalProperties": false,
+    "properties": {
+     "carriesBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriesbefore"
+     },
+     "carriesNow": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carriesnow"
+     },
+     "kind": {
+      "const": "role",
+      "default": "role",
+      "title": "Kind",
+      "type": "string"
+     },
+     "snapsBefore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapsbefore"
+     },
+     "snapsNow": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snapsnow"
+     },
+     "targetsBefore": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targetsbefore"
+     },
+     "targetsNow": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targetsnow"
+     },
+     "way": {
+      "enum": [
+       "up",
+       "down"
+      ],
+      "title": "Way",
+      "type": "string"
+     }
+    },
+    "required": [
+     "way",
+     "snapsBefore",
+     "snapsNow",
+     "targetsBefore",
+     "targetsNow",
+     "carriesBefore",
+     "carriesNow"
+    ],
+    "title": "RoleFact",
+    "type": "object"
    },
    "RoleOut": {
     "additionalProperties": false,
@@ -22492,6 +22647,36 @@
      "fewer"
     ],
     "title": "TouchdownLuckOut",
+    "type": "object"
+   },
+   "TouchdownsFact": {
+    "additionalProperties": false,
+    "properties": {
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "kind": {
+      "const": "touchdowns",
+      "default": "touchdowns",
+      "title": "Kind",
+      "type": "string"
+     },
+     "scored": {
+      "title": "Scored",
+      "type": "integer"
+     },
+     "thrown": {
+      "title": "Thrown",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "scored",
+     "expected",
+     "thrown"
+    ],
+    "title": "TouchdownsFact",
     "type": "object"
    },
    "TradeAnalysisOut": {
