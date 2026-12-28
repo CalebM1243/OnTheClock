@@ -519,7 +519,7 @@ describe("the report tab", () => {
   });
 });
 
-function espnReport(served: ReportMessage, draftId: string): ReportMessage {
+function espnReport(served: ServedReport, draftId: string): ServedReport {
   return { ...served, report: { ...served.report, draftId } };
 }
 
