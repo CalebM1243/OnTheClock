@@ -337,7 +337,7 @@ turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper
 
 After a merge to `main`, GitHub deploys the new code by itself
 (`.github/workflows/deploy.yml`, which runs `deploy/ci-deploy.sh`). A deploy that fails
-or rolls back opens a `deploy-alert` issue, which GitHub emails
+or rolls back opens a `deploy-alert` issue, and you are emailed if it stays open for 3 hours
 ([MONITORING.md](MONITORING.md)). The steps:
 
 1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
