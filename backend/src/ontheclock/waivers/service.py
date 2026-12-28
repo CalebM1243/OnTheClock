@@ -16,7 +16,7 @@ import math
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -761,12 +761,16 @@ class WaiverService:
         owner: bool = False,
         leave_out: frozenset[Position] = frozenset(),
         names: bool = True,
+        seen: Callable[[AdviceInputs], None] | None = None,
     ) -> tuple[LiveAdvice, OverRoster | None]:
         """:meth:`advice`, and what to do first when the team holds too many players.
-        ``names``: also work out whom to drop."""
+        ``names``: also work out whom to drop. ``seen``: handed what the advice was made
+        from."""
         read = await self.advice_inputs(
             league_id, username, refresh=refresh, lines=lines, owner=owner, leave_out=leave_out
         )
+        if seen is not None:
+            seen(read)
         advice = await self._advised(league_id, read)
         return advice, await self._over(read, owner=owner, names=names)
 
@@ -1509,6 +1513,26 @@ class WaiverService:
             return {}
         transactions = [move for found in moves if found is not None for move in found]
         return sleeper_claim_runs(teams, settings, transactions, weeks, lines.now())
+
+    async def waiting_runs(
+        self, league_id: str, read: AdviceInputs, players: Collection[str], lines: GameLines
+    ) -> dict[str, datetime]:
+        """:meth:`claim_runs` for any of ``players``, from what ``read`` was made with (the
+        same kept transactions, so Sleeper isn't asked again)."""
+        season, week = read.inputs["season"], read.inputs["week"]
+        this = await lines.week(season, week)
+        last = await lines.week(season, week - 1) if week > 1 else None
+        if this is None or (week > 1 and last is None):
+            return {}
+        weeks = [w for w in (last, this) if w is not None]
+        settings = finite_numbers(read.league.get("settings"))
+        now = lines.now()
+        moves = await self._recent_moves(league_id, week, settings, weeks, this, now)
+        if moves is None:
+            return {}
+        known: Mapping[str, LivePlayer] = read.inputs["players"]
+        teams = {p: known[p].team for p in players if p in known}
+        return sleeper_claim_runs(teams, settings, moves, weeks, now)
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:
         key = (league_id, week)

@@ -12,19 +12,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from ontheclock.alerts_push.followed import Pool
 from ontheclock.alerts_push.store import League
 from ontheclock.alerts_push.words import AGE_LINE
 from ontheclock.api.waivers import WaiverAdvice
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.practice.espn import KeptLeague
+from ontheclock.waivers.addable import espn_claim_runs
+from ontheclock.waivers.elimination import league_inputs
 from ontheclock.waivers.espn import EspnWaiverSnapshot, season_ended
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
-from ontheclock.waivers.matchup import Slate
+from ontheclock.waivers.matchup import GameLines, Slate
 
 from .evening import OPEN_ESPN as EVENING_OPEN_ESPN
 from .evening import espn_run, is_due
@@ -33,6 +36,7 @@ from .loop import (
     READ_SECONDS,
     STALE,
     EveningLook,
+    PoolReader,
     Read,
     WaiverRead,
     clock_text,
@@ -180,9 +184,32 @@ class EspnReader:
 
 
 class EspnWaiverReader:
-    def __init__(self, tab: TabReader, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+    def __init__(
+        self,
+        tab: TabReader,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        lines: GameLines | None = None,
+    ):
+        """``lines``: the schedule, for who has whom (``None``: followed players aren't
+        spoken of)."""
         self._tab = tab
         self._clock = clock
+        self._lines = lines
+
+    def _pool(self, kept: Kept, snapshot: EspnWaiverSnapshot | None) -> PoolReader | None:
+        """Who has whom in the read, worked out as the Waivers tab does it."""
+        lines = self._lines
+        if lines is None or snapshot is None:
+            return None
+
+        async def pool(players: Collection[str]) -> Pool:
+            games = await lines.week(kept.season, kept.period)
+            inputs, _, _ = league_inputs(snapshot, kept.read_at, games, self._clock())
+            taken = frozenset(str(p) for team in snapshot.teams for p in team.players)
+            stamps = {str(p.id): (p.status, p.waiver_process_date) for p in snapshot.players}
+            return Pool(taken, inputs["addable"], espn_claim_runs(stamps, self._clock()))
+
+        return pool
 
     async def __call__(self, account: int, league: League, slate: Slate) -> WaiverRead:
         try:
@@ -207,7 +234,8 @@ class EspnWaiverReader:
         checked = advice.injuries_at
         if (checked is None or now - checked > STALE) and now - kept.read_at > FRESH_ENOUGH:
             return WaiverRead(failed=True)
-        return WaiverRead(advice, note=read_note(kept.read_at, league.zone))
+        note = read_note(kept.read_at, league.zone)
+        return WaiverRead(advice, note=note, pool=self._pool(kept, snapshot))
 
     async def evening(
         self, account: int, league: League, slate: Slate, now: datetime
@@ -248,5 +276,6 @@ class EspnWaiverReader:
         checked = advice.injuries_at
         if (checked is None or now - checked > STALE) and now - kept.read_at > FRESH_ENOUGH:
             return EveningLook(run, read=WaiverRead(failed=True))
-        read = WaiverRead(advice, note=read_note(kept.read_at, league.zone))
+        note = read_note(kept.read_at, league.zone)
+        read = WaiverRead(advice, note=note, pool=self._pool(kept, snapshot))
         return EveningLook(run, read=read)
