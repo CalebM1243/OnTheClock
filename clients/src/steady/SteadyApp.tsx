@@ -3,6 +3,7 @@
  * Read-only, counts only; it says nothing about next week.
  */
 import type { JSX } from "preact";
+import { PlayerOpener } from "../player/Tap";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -92,22 +93,24 @@ export function SteadyApp(props: SteadyAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title={HEADING} line={LINE} />
-      <SignInRanOut />
-      <div class="ot-seg ostd-positions" role="group" aria-label="Position">
-        {POSITIONS.map((one) => (
-          <button
-            key={one}
-            type="button"
-            aria-pressed={one === position}
-            onClick={() => setPosition(one)}
-          >
-            {one}
-          </button>
-        ))}
-      </div>
-      <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
-      <SiteFooter />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={null} title={HEADING} line={LINE} />
+        <SignInRanOut />
+        <div class="ot-seg ostd-positions" role="group" aria-label="Position">
+          {POSITIONS.map((one) => (
+            <button
+              key={one}
+              type="button"
+              aria-pressed={one === position}
+              onClick={() => setPosition(one)}
+            >
+              {one}
+            </button>
+          ))}
+        </div>
+        <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
+        <SiteFooter />
+      </PlayerOpener>
     </div>
   );
 }

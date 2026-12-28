@@ -12,12 +12,13 @@ import { Loading } from "../league/Loading";
 import {
   draftName,
   DraftsBody,
+  keptUser,
   USER_KEY,
   useDrafts,
   UserForm,
   type Lists,
 } from "../rewind/DraftPicker";
-import { validUsername, type DraftRef, type RewindFetch } from "../rewind/load";
+import { type DraftRef, type RewindFetch } from "../rewind/load";
 import { noSeasons, useSeasons } from "../rewind/ready";
 import { Empty } from "../site/Empty";
 import { Icon } from "../site/Icon";
@@ -233,10 +234,7 @@ const shownDraft = (chosen: Chosen | null, user: string): Chosen | null =>
 export function HindsightApp(props: HindsightProps): JSX.Element {
   const { storage, fetch, serverUrl } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [user, setUser] = useState(() => {
-    const kept = storage.getItem(USER_KEY) ?? "";
-    return validUsername(kept) ? kept : "";
-  });
+  const [user, setUser] = useState(() => keptUser(storage));
   const [chosen, setChosen] = useState<Chosen | null>(() => askedDraft(props.search));
   const [attempt, setAttempt] = useState(0);
   const seasons = useSeasons(fetch, serverUrl, token);
