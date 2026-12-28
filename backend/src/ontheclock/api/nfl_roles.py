@@ -152,6 +152,9 @@ async def _all(request: Request) -> NflRolesOut:
         return _NOTHING
     weeks, generation = held
     listed = listed_players(request.app)
+    if not listed:
+        # Nobody can be named until Sleeper's list is in: not the same as too early a season.
+        raise HTTPException(503, "Couldn't read this season's games. Try again.")
     # Kept until a week is read again or Sleeper's player list is.
     key = (season, week, generation, id(listed))
     kept = getattr(request.app.state, "nfl_roles", None)

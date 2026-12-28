@@ -140,7 +140,7 @@ LISTED = {
 }
 
 
-def _ask(monkeypatch: pytest.MonkeyPatch, **params: str) -> dict[str, Any]:
+def _ask(monkeypatch: pytest.MonkeyPatch, listed: Any = LISTED, **params: str) -> dict[str, Any]:
     weeks = season(
         [row("a", 30)] * 2 + [row("a", 70)] * 2,
         [row("b", 80, position="RB")] * 2 + [row("b", 30, position="RB")] * 2,
@@ -153,9 +153,9 @@ def _ask(monkeypatch: pytest.MonkeyPatch, **params: str) -> dict[str, Any]:
 
     monkeypatch.setattr(WaiverService, "played_rows", played)
     with _api() as api:
-        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: LISTED)  # type: ignore[attr-defined]
+        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: listed)  # type: ignore[attr-defined]
         response = api.get("/api/v1/nfl/roles", params=params)
-    assert response.status_code == 200, response.text
+    assert response.status_code == (200 if listed else 503), response.text
     body: dict[str, Any] = response.json()
     return body
 
@@ -174,7 +174,7 @@ def test_the_route_names_who_changed(
     params: dict[str, str],
     names: list[str],
 ) -> None:
-    body = _ask(monkeypatch, **params)
+    body = _ask(monkeypatch, LISTED, **params)
     assert [r["name"] for r in body["rows"]] == names
     assert (body["through"], body["enough"], body["startersRest"]) == (4, True, False)
 
@@ -185,3 +185,9 @@ def test_outside_the_season_there_is_nothing(
     league.responses["/state/nfl"] = {"season": "2027", "season_type": "pre", "week": 1}
     body = _ask(monkeypatch)
     assert (body["through"], body["rows"]) == (None, [])
+
+
+def test_before_the_player_list_is_in_it_says_to_try_again(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "Try again" in _ask(monkeypatch, {})["detail"]
