@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CareerApp } from "../src/career/CareerApp";
 import { headline, leagueLine, notCounted, record, winShare } from "../src/career/words";
-import type { Career, CareerLeague, CareerTotals } from "../src/core/api.gen";
+import type { Career, CareerLeague, CareerTotals, EspnCareerLeague } from "../src/core/api.gen";
 import { careerData } from "../src/share/career-card";
 
 afterEach(cleanup);
@@ -48,16 +48,47 @@ const career = (over: Partial<Career> = {}): Career => ({
   name: "made-up",
   read: 2,
   total: 2,
+  older: 0,
   stopped: false,
   totals: totals(),
   leagues: [league(), league({ leagueId: "2", season: "2024", title: false, playoffs: false })],
   ...over,
 });
 
+const espnLeague = (over: Partial<EspnCareerLeague> = {}): EspnCareerLeague => ({
+  leagueId: "77",
+  name: "Friday Club",
+  leftOut: false,
+  seasons: [
+    {
+      season: "2026",
+      wins: 8,
+      losses: 4,
+      ties: 0,
+      pointsPerGame: 101.25,
+      games: 12,
+      champion: null,
+    },
+    { season: "2025", wins: 5, losses: 7, ties: 0, pointsPerGame: 90, games: 12, champion: null },
+  ],
+  ...over,
+});
+
+let espn: readonly EspnCareerLeague[] = [];
+let espnStatus = 200;
+afterEach(() => {
+  espn = [];
+  espnStatus = 200;
+});
+
+/** Sleeper's answers in turn; the returned mock counts only those asks. */
 function page(...answers: readonly Career[]) {
-  const fetch = vi.fn(() => {
-    const body = answers[Math.min(fetch.mock.calls.length - 1, answers.length - 1)];
-    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  const sleeper = vi.fn(() => answers[Math.min(sleeper.mock.calls.length - 1, answers.length - 1)]);
+  const fetch = vi.fn((url: string) => {
+    const onEspn = url.endsWith("/api/v1/espn/career");
+    const body = onEspn ? { leagues: espn } : sleeper();
+    const status = onEspn ? espnStatus : 200;
+    return Promise.resolve(new Response(JSON.stringify(body), { status }));
   });
   const kept = new Map<string, string>();
   const storage = {
@@ -66,7 +97,7 @@ function page(...answers: readonly Career[]) {
     removeItem: (key: string) => void kept.delete(key),
   };
   render(<CareerApp serverUrl="https://example.test" storage={storage} fetch={fetch} />);
-  return fetch;
+  return sleeper;
 }
 
 describe("the career's words", () => {
@@ -98,6 +129,9 @@ describe("the career's words", () => {
     expect(notCounted(totals({ apart: 2, leftOut: 1 }))).toBe(
       "2 best ball, guillotine or one-week leagues counted apart (titles still count). 1 league left out: never finished.",
     );
+    expect(notCounted(totals(), 15)).toBe(
+      "Only your newest leagues are read: 15 older ones left out.",
+    );
   });
 });
 
@@ -108,7 +142,7 @@ describe("the career card", () => {
     expect(hidden.titles).toHaveLength(6);
     expect(hidden.more).toBe(2);
     expect(JSON.stringify(hidden)).not.toContain("Sunday Club");
-    expect(careerData(totals(), won, true).titles[0]?.name).toBe("Sunday Club");
+    expect(careerData(totals(), won, true).titles?.[0]?.name).toBe("Sunday Club");
   });
 });
 
@@ -121,6 +155,14 @@ describe("the career page", () => {
     expect(screen.getByText("Ace Runner")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
     expect(screen.getByText("2024 · 9-5, 2nd of 12")).toBeTruthy();
+  });
+
+  it("shows the picture of a player you keep taking", async () => {
+    page(career());
+    await screen.findByText("Ace Runner");
+    expect(
+      document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/9.jpg"]'),
+    ).toBeTruthy();
   });
 
   it("asks again while leagues are being read, and offers no card until then", async () => {
@@ -143,5 +185,47 @@ describe("the career page", () => {
   it("asks for a league first when no Sleeper name is kept", async () => {
     page(career({ name: null, read: 0, total: 0, totals: null, leagues: [] }));
     expect(await screen.findByText(/Choose one of your Sleeper leagues/)).toBeTruthy();
+  });
+});
+
+const NOBODY = career({ name: null, read: 0, total: 0, totals: null, leagues: [] });
+
+describe("ESPN seasons", () => {
+  it("shows them alone, with no Sleeper name asked for first", async () => {
+    espn = [espnLeague()];
+    page(NOBODY);
+    expect(await screen.findByRole("heading", { name: /^On ESPN, against/ })).toBeTruthy();
+    expect(screen.getByText("13-11")).toBeTruthy();
+    expect(screen.getByText("54% won, 2 seasons, 1 league")).toBeTruthy();
+    expect(screen.getByText("2026 · 8-4 in 12 games, 101.3 points a game")).toBeTruthy();
+    expect(screen.getByText(/Play on Sleeper too/)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Titles" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Share" })).toBeTruthy();
+  });
+
+  it("keeps them apart from Sleeper's, in one list of leagues", async () => {
+    espn = [espnLeague({ name: null, leftOut: true })];
+    page(career());
+    expect(await screen.findByText(/^2 seasons, 2 leagues, 13 wins/)).toBeTruthy();
+    expect(screen.getAllByText("ESPN league")).toHaveLength(2);
+    expect(screen.getByText("2024 · 9-5, 2nd of 12")).toBeTruthy();
+    expect(screen.getAllByText(/managers who left aren't counted/)).toHaveLength(2);
+    expect(screen.queryByText(/Play on Sleeper too/)).toBeNull();
+  });
+
+  it("says when they didn't load, and keeps Sleeper's", async () => {
+    espnStatus = 500;
+    page(career());
+    expect(await screen.findByText("Your ESPN seasons didn't load.")).toBeTruthy();
+    expect(screen.getByText(/^2 seasons, 2 leagues/)).toBeTruthy();
+  });
+
+  it("puts both on the card, each with its own record", () => {
+    const both = careerData(totals(), [league()], false, [espnLeague()]);
+    expect(both.heading).toBe("ESPN and Sleeper");
+    expect(both.record).toBe("13-15");
+    expect(both.espn).toBe("ESPN, against managers still in: 13-11");
+    const only = careerData(null, [], false, [espnLeague()]);
+    expect(only).toMatchObject({ heading: "My career on ESPN", record: "13-11", titles: null });
   });
 });

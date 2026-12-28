@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.api.channel import LiveChannels
+from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -40,6 +41,7 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
+from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import MAX_TEAMS, DomainModel, PlayerRef
 from ontheclock.engine import UpcomingPick
@@ -291,6 +293,8 @@ class EspnPracticeLeague(DomainModel):
     your_team_id: str | None = None
     rounds: int = 0
     keeper_league: bool = False
+    team_names: list[str] = Field(default_factory=list)
+    """Every team's name, in ESPN's order (known before the season has any rosters)."""
 
 
 MAX_ESPN_NAME = 60
@@ -330,6 +334,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
         draft_date=espn_draft_date(kept),
         read_age_seconds=max(0, int(age)),
         drafted=kept.league.draft_detail.drafted or kept.league.draft_detail.in_progress,
+        team_names=[(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME] for t in kept.league.teams],
     )
 
 
@@ -513,15 +518,24 @@ def _refused(exc: Exception) -> HTTPException:
 
 
 @router.post(
-    "", response_model=PracticeState, status_code=201, dependencies=[restored(Kind.PRACTICE)]
+    "",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
 )
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
+    styles = None
+    if settings.espn_league is not None:
+        # Only this account's own read of the league's past drafts.
+        store = get_report_store_of(request.app)
+        styles = store.styles(_caller_key(request), settings.espn_league)
     try:
         draft = await drafts.create(
             settings,
+            styles=styles,
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )

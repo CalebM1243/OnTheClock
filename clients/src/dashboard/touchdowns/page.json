@@ -12,5 +12,9 @@
   "checks": {
     "a11y": false
   },
+  "everything": {
+    "group": "Players",
+    "line": "Whose touchdowns were luck?"
+  },
   "description": "Which players have scored more or fewer touchdowns than their chances were worth."
 }

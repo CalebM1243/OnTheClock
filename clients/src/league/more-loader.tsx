@@ -8,9 +8,11 @@ import { part } from "../site/later";
 import { PageTitle } from "../site/PageTitle";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
+import { ClosedTab } from "./ClosedTab";
 import { LEAGUES_LABEL } from "./league-count";
 import type { LeagueSheetProps } from "./LeagueSheet";
 import { MoreHome } from "./more-home";
+import { OffSeasonContext, SEASON_OVER } from "./off-season";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -43,22 +45,30 @@ export const loadMorePage = (page: MoreId): Promise<LeagueTab> => codeOf(page).l
 const WHAT: Record<MoreId, string> = {
   nfl: "NFL games",
   allowed: "what defenses give up",
+  hurt: "who is hurt",
   players: "the players",
   who: "who's left",
   rules: "the league's rules",
   roster: "your dynasty roster",
+  compare: "the two teams",
   standings: "the standings",
   weeks: "the weeks ahead",
   odds: "playoff odds",
   power: "power rankings",
   luck: "the luck page",
+  injuries: "the injury luck page",
   rivalries: "rivalries",
   history: "league history",
+  records: "the record book",
+  claims: "the waiver results",
+  built: "how teams were built",
+  awards: "the awards",
   moves: "trades and pickups",
   whatif: "the what if page",
   regret: "lineup regret",
   recap: "the season recap",
   story: "the week recap",
+  stars: "the all-league team",
   managers: "the managers page",
   draft: "draft vs reality",
 };
@@ -69,7 +79,13 @@ export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Eleme
   const it = codeOf(page).useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
   if (it.here === null) return it.wait;
-  return <MoreHome.Provider value={shared}>{it.here.panel(shared)}</MoreHome.Provider>;
+  // A finished season closes a page as it closes Lineup, with the way to Off-season.
+  const closed = (): JSX.Element => <ClosedTab {...shared} tab={page} message={SEASON_OVER} />;
+  return (
+    <MoreHome.Provider value={shared}>
+      <OffSeasonContext.Provider value={closed}>{it.here.panel(shared)}</OffSeasonContext.Provider>
+    </MoreHome.Provider>
+  );
 }
 
 const allLeagues = part(

@@ -419,6 +419,8 @@ class Me(DomainModel):
     extension: bool = False
     """Whether the browser extension has ever signed in to this account. A page then says
     what is left to do instead of telling its owner to get it."""
+    stats_public: bool = False
+    """Whether the results and Strategies pages open without signing in (a server setting)."""
 
 
 def _session_account(request: Request, token: str | None) -> Account | None:
@@ -437,6 +439,7 @@ def me(request: Request) -> Me:
     store = _store(request)
     signup = store.signup_stats().state if store is not None else "invite"
     results = request.app.state.settings.front_results
+    stats = request.app.state.settings.stats_public
     account = _session_account(request, bearer(request) or cookie_session(request))
     features: Features = request.app.state.features
     if account is None:
@@ -445,6 +448,7 @@ def me(request: Request) -> Me:
             google=google,
             signup=signup,
             front_results=results,
+            stats_public=stats,
             features=features.names_for_strangers(),
         )
     admins: frozenset[str] = request.app.state.settings.admin_email_set
@@ -460,6 +464,7 @@ def me(request: Request) -> Me:
         google=google,
         signup=signup,
         front_results=results,
+        stats_public=stats,
     )
 
 

@@ -19,13 +19,14 @@ import type {
 import { ordinal } from "../core/ordinal";
 import { SHEET_CSS } from "../player/styles";
 import { TapName } from "../player/Tap";
-import { wishTradeTeam } from "../player/trade-wish";
+import { wishCompareTeam, wishTradeTeam } from "../player/trade-wish";
 import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
 import { TeamDisc } from "../site/TeamDisc";
 import { extrasWords } from "./insights";
 import { chosenLeague, loadRivalries, loadTransactions } from "./load";
 import { record } from "./Luck";
+import { MORE } from "./more-meta";
 import { teamLabel } from "./names";
 import { recordText, versus, type VersusRow } from "./rivalry";
 import { type NextGame, nextGames, type SeasonGame, seasonGames } from "./season-games";
@@ -35,6 +36,7 @@ import { useAnswer } from "./team-answers";
 import { TeamRoster, type Rosters } from "./TeamRoster";
 import type { Leave, TeamPlaceProps } from "./TeamTap";
 import { TEAM_CSS } from "./team-sheet.styles";
+import { LOAD_TIMEOUT_MS } from "./load";
 import { loadTradeLeague } from "./trade-load";
 import { useWeekLineup } from "./use-week-lineup";
 
@@ -65,7 +67,16 @@ function useTeamData(props: TeamSheetProps) {
     loadRivalries(fetch, serverUrl, token, platform, leagueId, undefined, username || undefined),
   );
   const rosters = useAnswer(answers, of("rosters"), () =>
-    loadTradeLeague(fetch, serverUrl, token, platform, leagueId, username || null),
+    loadTradeLeague(
+      fetch,
+      serverUrl,
+      token,
+      platform,
+      leagueId,
+      username || null,
+      LOAD_TIMEOUT_MS,
+      true,
+    ),
   );
   const asking = { fetch, serverUrl, token, platform, leagueId, username };
   const week = useWeekLineup(asking, { storage, now }, true);
@@ -295,24 +306,39 @@ function Against(props: { readonly row: VersusRow | null }) {
   );
 }
 
-/** Ways on: your lineup from your own team, else a trade with it and how it drafts. */
+/** Ways on: your lineup from your own team, else a trade with it, how it drafts and the two
+ * side by side. */
 function Ways(props: {
   readonly place: TeamSheetProps;
   readonly yours: boolean;
   readonly guillotine: boolean;
+  /** They say when the season is over: no trade to start. */
+  readonly rosters: Rosters;
   readonly close: (next?: () => void) => void;
 }) {
   const { place, yours, close } = props;
   const go = (id: string) => () => close(() => place.onOpenTab(id));
+  const { loaded } = props.rosters;
+  const over = loaded?.kind === "ok" && typeof loaded.league.over === "string";
   const trade = (): void => {
     wishTradeTeam(String(place.team));
     go("trade")();
   };
+  const compare = (): void => {
+    wishCompareTeam(place.team);
+    go(MORE.compare.id)();
+  };
   const ways: (readonly [string, () => void] | false)[] = yours
     ? [place.view !== "lineup" && (["See your lineup", go("lineup")] as const)]
     : [
-        place.view !== "trade" && !props.guillotine && (["Trade with this team", trade] as const),
+        place.view !== "trade" &&
+          !props.guillotine &&
+          !over &&
+          (["Trade with this team", trade] as const),
         place.view !== "managers" && (["How they draft", go("managers")] as const),
+        place.view !== MORE.compare.id &&
+          !props.guillotine &&
+          (["Compare with mine", compare] as const),
       ];
   const shown = ways.filter((way) => way !== false);
   if (place.platform === "yahoo" || shown.length === 0) return null;
@@ -421,7 +447,13 @@ export function TeamSheet(props: TeamSheetProps): JSX.Element {
         />
         <Moves card={card} team={team} />
         <Against row={yours ? null : againstRow(data.rivalries, mine, team)} />
-        <Ways place={props} yours={yours} guillotine={story?.guillotine === true} close={close} />
+        <Ways
+          place={props}
+          yours={yours}
+          guillotine={story?.guillotine === true}
+          rosters={data.rosters}
+          close={close}
+        />
       </div>
     </dialog>
   );

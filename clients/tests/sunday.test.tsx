@@ -376,3 +376,30 @@ describe("the way there", () => {
     expect(screen.getByText("Put these games on a TV").getAttribute("href")).toBe("../sunday/");
   });
 });
+
+describe("outside the season", () => {
+  it("says the season is over in the server's words, not that games are coming", async () => {
+    vi.useFakeTimers();
+    const over = "This league's season ended after week 17. The pages under More still work.";
+    app(() => Promise.resolve(json(409, { detail: over })));
+    await settle();
+    expect(screen.getByText(over)).toBeTruthy();
+    expect(screen.queryByText(/no games to show for this week yet/)).toBeNull();
+  });
+
+  it("says an ESPN league not yet drafted starts with week 1, not that it wasn't read", async () => {
+    localStorage.setItem("ontheclock.league.platform.v1", "espn");
+    localStorage.setItem("ontheclock.league.espn.v1", "4242");
+    const fetch = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes("/practice/espn-leagues")
+          ? json(200, [{ leagueId: "4242", teams: 12, slots: {}, drafted: false }])
+          : url.endsWith("/api/v1/espn/leagues")
+            ? json(200, { leagues: [] })
+            : json(404, {}),
+      ),
+    );
+    render(<SundayApp serverUrl="https://example.test" storage={localStorage} fetch={fetch} />);
+    expect(await screen.findByText(/starts with week 1/)).toBeTruthy();
+  });
+});

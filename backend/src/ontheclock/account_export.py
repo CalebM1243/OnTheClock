@@ -31,6 +31,7 @@ from ontheclock.api import (
     followed,
     picks,
     pickup_record,
+    playoff_odds,
     trades,
     waivers,
 )
@@ -63,8 +64,16 @@ def _named(names: Names, player_id: str) -> str | None:
 
 def _saved_league(app: FastAPI, account_id: int, names: Names) -> Any:
     store = app.state.accounts
-    choice = None if store is None else SavedLeagues(store).get(account_id)
-    return None if choice is None else choice.model_dump(by_alias=True, mode="json")
+    if store is None:
+        return None
+    leagues = SavedLeagues(store)
+    choice = leagues.get(account_id)
+    if choice is None:
+        return None
+    out = choice.model_dump(by_alias=True, mode="json")
+    if choice.username is None and (name := leagues.sleeper_name(account_id)) is not None:
+        out["sleeperName"] = name
+    return out
 
 
 def _career(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -133,6 +142,14 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
     return [
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
+    ]
+
+
+def _champions(app: FastAPI, account_id: int, names: Names) -> Any:
+    leagues = playoff_odds.get_champion_store_of(app).everything(caller_key(account_id))
+    return [
+        {"league": number, "champions": [asdict(one) for one in champions]}
+        for number, champions in enumerate(leagues, start=1)
     ]
 
 
@@ -345,6 +362,7 @@ EXPORTS: Mapping[str, Export] = {
     "followed-players": _followed,
     "shared-recaps": _shared_recaps,
     "game-picks": _game_picks,
+    "espn-champions": _champions,
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
@@ -367,6 +385,7 @@ ONLY_COUNTED: Mapping[str, str] = {
             "espn-trades",
             "espn-transactions",
             "espn-rivalries",
+            "espn-score-changes",
             "espn-scouting",
             "espn-power-rankings",
             "espn-playoff-odds",
@@ -396,6 +415,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "followed": "followed-players",
+    "champions": "espn-champions",
     "offers": "trade-offers",
     "devices": "phone-alerts",
     "leagues": "phone-alerts",
@@ -426,6 +446,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "allowed_emails": "The invite list: the account's own address is at the top of the file.",
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
+    "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "account_features": "Which extra features the operator switched on.",
     "open_accounts": "A mark that the account was made while sign-up was open.",

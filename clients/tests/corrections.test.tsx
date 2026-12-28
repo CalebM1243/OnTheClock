@@ -1,10 +1,23 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { CorrectedPlayer, CorrectionsOut, MatchupChange } from "../src/core/api.gen";
+import type {
+  CorrectedPlayer,
+  CorrectionsOut,
+  EspnChange,
+  EspnLeagueChanges,
+  MatchupChange,
+} from "../src/core/api.gen";
 import { CorrectionsApp } from "../src/corrections/CorrectionsApp";
-import { CorrectedLine } from "../src/corrections/Line";
-import { matchupWords, NO_COPY, NONE_YET, pointsLine, statLines } from "../src/corrections/words";
+import { CorrectedLine, EspnCorrectedLine } from "../src/corrections/Line";
+import {
+  espnWords,
+  matchupWords,
+  NO_COPY,
+  NONE_YET,
+  pointsLine,
+  statLines,
+} from "../src/corrections/words";
 
 afterEach(cleanup);
 
@@ -116,6 +129,16 @@ describe("the page", () => {
     expect(screen.getByText("Receiving yards: 101 → 100")).toBeTruthy();
   });
 
+  it("shows the player's picture", async () => {
+    open(answer({}));
+    await screen.findByText("Sunday Club");
+    await waitFor(() =>
+      expect(
+        document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/1.jpg"]'),
+      ).toBeTruthy(),
+    );
+  });
+
   it("asks for another week when picked", async () => {
     const asked = open(answer({}));
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "14" } });
@@ -165,5 +188,69 @@ describe("the recap's line", () => {
     show(change({ changed: false }));
     await Promise.resolve();
     expect(within(screen.getByTestId("at")).queryByRole("link")).toBeNull();
+  });
+});
+
+const espnChange = (over: Partial<EspnChange> = {}): EspnChange => ({
+  week: 16,
+  home: { name: "Mine", mine: true, before: 118.2, after: 116.2 },
+  away: { name: "Theirs", mine: false, before: 100, after: 100 },
+  players: [{ name: "Bills D/ST", before: 9, after: 7, mine: true }],
+  winnerChanged: false,
+  ...over,
+});
+
+describe("ESPN's corrections (#2270)", () => {
+  it("say what changed on ESPN, and whether you still won", () => {
+    expect(espnWords(espnChange())).toBe(
+      "Week 16: ESPN changed your score from 118.2 to 116.2. You still won.",
+    );
+    const lost = espnChange({ home: { name: "Mine", mine: true, before: 101, after: 99 } });
+    expect(espnWords(lost)).toContain("You had won; now you lost.");
+  });
+
+  it("say who wins now in a matchup that is not yours", () => {
+    const theirs = espnChange({
+      home: { name: "Ants", mine: false, before: 90, after: 80 },
+      away: { name: "Bees", mine: false, before: 85, after: 85 },
+      winnerChanged: true,
+    });
+    expect(espnWords(theirs)).toBe(
+      "Week 16: ESPN changed Ants\u2019s score from 90.0 to 80.0. Bees now beats Ants.",
+    );
+  });
+
+  const leagues: EspnLeagueChanges[] = [
+    { leagueId: "555", name: "Made-up league", season: 2026, changes: [espnChange()] },
+  ];
+  const fetch = (url: string) =>
+    Promise.resolve(
+      reply(200, url.includes("/corrections/espn") ? leagues : answer({ players: [] })),
+    );
+
+  it("lists them on the page and names the player", async () => {
+    render(<CorrectionsApp serverUrl="https://x.test" storage={store("")} fetch={fetch} />);
+    expect(await screen.findByText("Changed on ESPN")).toBeTruthy();
+    expect(screen.getByText("Made-up league")).toBeTruthy();
+    expect(screen.getByText("Bills D/ST: 9 to 7.")).toBeTruthy();
+  });
+
+  it("gives the recap one line for that league and week, and none otherwise", async () => {
+    const line = (leagueId: string, week: number) =>
+      render(
+        <EspnCorrectedLine
+          serverUrl="https://x.test"
+          token="k"
+          fetch={fetch}
+          leagueId={leagueId}
+          week={week}
+        />,
+      );
+    line("555", 16);
+    expect(await screen.findByText(/You still won/)).toBeTruthy();
+    cleanup();
+    line("999", 16);
+    line("555", 3);
+    await waitFor(() => expect(screen.queryByText(/ESPN changed/)).toBeNull());
   });
 });

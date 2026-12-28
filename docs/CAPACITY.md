@@ -101,6 +101,26 @@ Sleeper asks for under 1,000 from one address) cuts them from about 12% to 4%, o
 plan. It is a setting on the server, not changed here. A larger paid plan would add memory
 and CPU, neither of which is what refuses pages.
 
+### Libraries the server no longer loads at start (measured 2026-12-28)
+
+Later the same day main peaked at 511 MB in one run of this visit: more features, on top of libraries
+every start loaded and almost nothing used. Claude's SDK (only the paid news checks and week
+recaps call it) is now imported by the code that calls it, and so is `scipy.stats` (fitting
+and back tests). The lineup's one use of `scipy.signal` is now the same sum in `scipy.fft`,
+to the last bit. One run each, side by side, against main as of that evening:
+
+| Server, 200 people | Memory just after startup | Peak memory | Pages refused |
+|---|---|---|---|
+| main of 28 December | 450 MB | 443 MB | 160 of 1,333 |
+| with the libraries left out | 406 MB | **397 MB** | 164 of 1,374 |
+
+"Just after startup" is a test client that runs the app's startup steps, so it is not on the
+same footing as the peak, which is the load test's reading of a real server. Main's peak
+moved from 511 MB to 443 MB between two sittings, so compare only within one row pair.
+
+With the news checks or week recaps switched on, the SDK's memory (some 50 MB) is back.
+`tests/unit/test_start_memory.py` fails if one of the three is loaded at start again.
+
 ### What the #2144 change fixes
 
 1. **A season page read its weeks one after another**, about 2.5 s with nothing else to
@@ -303,7 +323,7 @@ under `/data` needs an entry there.
 | `imports.sqlite3` | sharedDrafts | 20 | the owner is told | a person's |
 | `notes.sqlite3` | notes | 10 | the owner is told | a person's |
 | `picks.sqlite3` | picks | 10 | the owner is told | a person's |
-| `followed.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
+| `followed.sqlite3`, `champions.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, champions, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
 | `advice_record.sqlite3` | adviceRecord | 20 | the owner is told | a person's |
 | `problems.sqlite3`, `usage.sqlite3` | problems, usage | 10 each | the owner is told | a person's |
 | `shared_recaps.sqlite3` | sharedRecaps | 10 | the owner is told | a person's |
@@ -335,7 +355,9 @@ The alert names the three largest stores.
 **Why it was filling.** Measured by building versions of the pages, not read from the
 server: every version's scripts were kept (about 2.5 MB on disk each, up to 60 MB, about
 72 MB on disk), and 14 versions sampled from 25 to 27 December already held 26 MB of
-different files. The limit is now 24 MB, about 30 MB on disk.
+different files. The limit was then 24 MB of file lengths, expected to be about 30 MB on
+disk. It was not: the pages became hundreds of small files, each taking whole disk blocks, and
+`/healthz` showed 31.4 MB. The limit is now 28 MB counted on disk, the way `diskUse` counts.
 
 **What else could go, if room is ever needed** (nothing does this on its own): the weekly
 files, about 150 MB, which only the stand-in for Sleeper's weekly numbers reads

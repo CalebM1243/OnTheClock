@@ -1,5 +1,6 @@
 {
   "title": "All players in one list",
   "text": "From Waivers, sort every player by points and filter by position or free.",
-  "href": "/app/league/#players"
+  "href": "/app/league/#players",
+  "page": "/app/league/#players"
 }

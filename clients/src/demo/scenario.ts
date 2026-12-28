@@ -358,6 +358,23 @@ function chanceThere(adp: number, at: number | null): number {
   return Math.round((1 / (1 + Math.exp(-x))) * 1000) / 1000;
 }
 
+/** The other teams' picks the report names (`from` up to, not at, `until`), as the server
+ * does: those before this team's next turn; on its turn, those before the turn after, and
+ * after two turns in a row those before the one after both (`after`, else null). */
+function picksToName(
+  { picksMade, slot }: DemoOptions,
+  next: number | null,
+  following: number | null,
+): { from: number; until: number; after: number | null } {
+  const none = { from: 0, until: 0, after: null };
+  if (next === null) return none;
+  if (next !== picksMade + 1) return { from: picksMade + 1, until: next, after: null };
+  if (following === null) return none;
+  if (following > next + 1) return { from: next + 1, until: following, after: null };
+  const after = nextPickOf(slot, picksMade, 2);
+  return after === null ? none : { from: following + 1, until: after, after };
+}
+
 export function demoReport(options: DemoOptions): AvailabilityReport {
   const { picksMade, slot } = options;
   const next = nextPickOf(slot, picksMade);
@@ -373,11 +390,9 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
         nflTeam: player.team,
         probability: [0.31, 0.22, 0.14][i] ?? 0.1,
       }));
-  // The other teams' picks before this one's next turn: each likeliest to take the
-  // best players the picks before it left.
-  const before = next === null || onTheClock ? 0 : next - picksMade - 1;
-  const upcomingPicks: UpcomingPickOutlook[] = Array.from({ length: before }, (_, i) => {
-    const pickNo = picksMade + 1 + i;
+  const { from, until, after } = picksToName(options, next, following);
+  const upcomingPicks: UpcomingPickOutlook[] = Array.from({ length: until - from }, (_, i) => {
+    const pickNo = from + i;
     const at = slotOf(pickNo);
     return {
       pickNo,
@@ -405,8 +420,8 @@ export function demoReport(options: DemoOptions): AvailabilityReport {
     followingPickNo: following,
     picksBeforeNext: next === null ? 0 : next - picksMade - 1,
     picksBeforeFollowing: following === null ? null : following - picksMade - 2,
-    afterPickNo: null,
-    picksBeforeAfter: null,
+    afterPickNo: after,
+    picksBeforeAfter: after === null ? null : after - picksMade - 3,
     players: left.map((player) => ({
       playerId: player.id,
       name: player.name,

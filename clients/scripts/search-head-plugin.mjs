@@ -23,13 +23,28 @@ export const DESCRIPTIONS = Object.fromEntries(
 );
 
 const FRONT = "/index.html";
-const PICTURE = [
-    '<meta property="og:image" content="/app/share.png" />',
-    '<meta property="og:image:width" content="1200" />',
-    '<meta property="og:image:height" content="630" />',
-    '<meta property="og:image:alt" content="Handcuff: built to help you win your league, beside the draft panel." />',
-    '<meta name="twitter:card" content="summary_large_image" />',
-];
+
+/** The pictures a page names for itself (`sharePicture`, drawn by scripts/share-images.mjs),
+ * with what each shows. */
+const OWN_PICTURES = Object.fromEntries(
+    readPages()
+        .filter((page) => page.sharePicture !== undefined)
+        .map((page) => [`/${page.file}`, page]),
+);
+const EVERY_PAGE = "built to help you win your league, beside the draft panel";
+
+/** A link's picture: the page's own, or the one every page shares. */
+function picture(path) {
+    const own = OWN_PICTURES[path];
+    const alt = own === undefined ? EVERY_PAGE : own.label;
+    return [
+        `<meta property="og:image" content="/app/${own?.sharePicture ?? "share.png"}" />`,
+        '<meta property="og:image:width" content="1200" />',
+        '<meta property="og:image:height" content="630" />',
+        `<meta property="og:image:alt" content="Handcuff: ${escaped(alt)}." />`,
+        '<meta name="twitter:card" content="summary_large_image" />',
+    ];
+}
 
 const escaped = (text) =>
     text
@@ -50,13 +65,13 @@ export function withDescription(html, path) {
             '<meta property="og:site_name" content="Handcuff" />',
             `<meta property="og:title" content="${name.trim().replaceAll('"', "&quot;")}" />`,
             `<meta property="og:description" content="${escaped(text)}" />`,
-            ...PICTURE,
+            ...picture(path),
         ].join("\n"),
     );
 }
 
 /** The front page in plain HTML, from the words its code shows. */
-export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS }) {
+export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS, ...front }) {
     const { championships, playoffs, qualifier, how } = RESULT;
     const covers = COVERS.map(({ title, text, number }) => {
         const extra = number === undefined ? "" : ` ${escaped(`${number.line} ${number.note}`)}`;
@@ -73,6 +88,10 @@ export function plainFront({ HEADLINE, LEDE, WORKS_WITH, LIMITS, RESULT, COVERS 
         `<p><strong>${escaped(`${championships.value} ${championships.label}`)}.</strong> ${escaped(championships.rates)}. ` +
             `${escaped(playoffs.title)}: ${escaped(`${playoffs.ours.value} ${playoffs.ours.label}, ${playoffs.without.value} ${playoffs.without.label}`)}. ` +
             `${escaped(qualifier)} <a href="${escaped(how.href)}">${escaped(how.label)}</a></p>`,
+        `<h2>${escaped(front.FREE_TOOLS_TITLE)}</h2>`,
+        `<p>${front.FREE_TOOLS.filter((tool) => !tool.results)
+            .map((tool) => `<a href="${tool.href}">${escaped(tool.title)}</a>`)
+            .join(" ")}</p>`,
         "<ul>",
         ...covers,
         "</ul>",

@@ -4,12 +4,15 @@
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
 import { Empty, Notes } from "./common";
-import { Face } from "./MyTeam";
+import { byeOf } from "../core/byes";
+import { LeftOver } from "./LeftOver";
+import { ByesContext, Face, TeamPlayersContext } from "./MyTeam";
+import { PlayerPic } from "./PlayerPic";
 import { YourPicks } from "./YourPicks";
 import { Pos } from "./words";
 
@@ -352,6 +355,19 @@ function CopyButton({ text }: { readonly text: string }) {
   );
 }
 
+function NobodyTook({ report }: { readonly report: ReportView }) {
+  const byes = useContext(ByesContext);
+  const name = useContext(TeamPlayersContext)?.name;
+  return (
+    <LeftOver
+      rows={report.left}
+      face={(player) => <PlayerPic player={player} source="sleeper" size="s" />}
+      {...(name ? { name } : {})}
+      bye={(team) => byeOf(byes, report.season, team)}
+    />
+  );
+}
+
 export function ReportTab(props: {
   readonly report: ReportView;
   /** The league's page, for a draft that belongs to one; left out, no way there. */
@@ -370,6 +386,7 @@ export function ReportTab(props: {
         <OnlySeason season={report.onlySeason} />
       )}
       <YourPicks reportKey={report.key} />
+      <NobodyTook report={report} />
       <section aria-label="Power ranking">
         <div class="otc-report-head">
           <span class="otc-label">Power ranking</span>

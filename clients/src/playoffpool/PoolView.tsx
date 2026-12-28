@@ -5,6 +5,8 @@ import type { JSX } from "preact";
 
 import type { PlayoffPoolOut, PoolPlayerOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { ClubLink } from "../site/ClubLink";
+import { ClubLogo } from "../teams/ClubLogo";
 import { PlayerPic } from "../ui/PlayerPic";
 import { readTaken, writeTaken } from "./taken";
 import { ASSUMES, bestLeft, clubLine, playerLine, POSITIONS, type Position } from "./words";
@@ -18,8 +20,13 @@ function Clubs({ pool }: { readonly pool: PlayoffPoolOut }): JSX.Element {
           .sort((a, b) => b.champion - a.champion)
           .map((club) => (
             <li key={club.team} data-out={club.out || undefined}>
-              <strong>{club.team}</strong> <span class="pp-seed">seed {club.seed}</span>
-              <span class="pp-under">{clubLine(club)}</span>
+              <ClubLink code={club.team}>
+                <ClubLogo code={club.team} />
+              </ClubLink>
+              <span class="pp-club">
+                <strong>{club.team}</strong> <span class="pp-seed">seed {club.seed}</span>
+                <span class="pp-under">{clubLine(club)}</span>
+              </span>
             </li>
           ))}
       </ul>
@@ -46,7 +53,10 @@ function Row(props: {
         <strong>{player.name}</strong>
         {player.injury !== null && <span class="pp-hurt">{player.injury}</span>}
         <span class="pp-under">
-          {player.position} · {playerLine(player)}
+          <span class="op-pos" data-pos={player.position}>
+            {player.position}
+          </span>{" "}
+          {playerLine(player)}
         </span>
       </span>
       <span class="pp-points">
@@ -73,9 +83,15 @@ function BestLeft(props: {
       <ul class="pp-best">
         {best.map((p) => (
           <li key={p.position}>
-            <span class="pp-seed">{p.position}</span> <strong>{p.name}</strong>{" "}
-            <span class="pp-under">
-              {p.team} · {p.expected.toFixed(1)}
+            <PlayerPic player={p} source="sleeper" />
+            <span class="pp-club">
+              <strong>{p.name}</strong>
+              <span class="pp-under">
+                <span class="op-pos" data-pos={p.position}>
+                  {p.position}
+                </span>{" "}
+                {p.team} · {p.expected.toFixed(1)}
+              </span>
             </span>
           </li>
         ))}
@@ -102,33 +118,37 @@ export function PoolView(props: {
     <>
       {pool.champion !== null && <p class="ots-status">{pool.champion} won the Super Bowl.</p>}
       <Clubs pool={pool} />
-      <BestLeft players={pool.players} taken={taken} />
-      <section class="ots-card" aria-labelledby="pp-players">
-        <h2 id="pp-players">Expected points over the rest of the playoffs</h2>
-        <div class="ot-seg pp-seg" role="group" aria-label="Position">
-          {POSITIONS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={p === position}
-              onClick={() => setPosition(p)}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-        <ul class="pp-list">
-          {listed.map((p) => (
-            <Row
-              key={p.playerId}
-              player={p}
-              taken={taken.has(p.playerId)}
-              onTake={() => take(p.playerId)}
-            />
-          ))}
-        </ul>
-        <p class="ots-meaning">{ASSUMES}</p>
-      </section>
+      {pool.status !== "over" && (
+        <>
+          <BestLeft players={pool.players} taken={taken} />
+          <section class="ots-card" aria-labelledby="pp-players">
+            <h2 id="pp-players">Expected points over the rest of the playoffs</h2>
+            <div class="ot-seg pp-seg" role="group" aria-label="Position">
+              {POSITIONS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={p === position}
+                  onClick={() => setPosition(p)}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <ul class="pp-list">
+              {listed.map((p) => (
+                <Row
+                  key={p.playerId}
+                  player={p}
+                  taken={taken.has(p.playerId)}
+                  onTake={() => take(p.playerId)}
+                />
+              ))}
+            </ul>
+            <p class="ots-meaning">{ASSUMES}</p>
+          </section>
+        </>
+      )}
     </>
   );
 }

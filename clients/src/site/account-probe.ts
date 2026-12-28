@@ -24,6 +24,8 @@ export interface AccountProbe {
   readonly signup: Signup;
   /** The server lets the public front page show the replay results (off unless it says so). */
   readonly frontResults: boolean;
+  /** The results and Strategies pages open without signing in. */
+  readonly statsPublic?: true;
   /** Someone signed out may try a draft (the `try_draft` switch is open to all). */
   readonly tryDraft?: true;
   /** Finished Sleeper drafts can be graded from their link (the `grade_draft` switch). */
@@ -103,6 +105,7 @@ async function ask(fetchFn: ProbeFetch, timeoutMs: number): Promise<AccountProbe
       signedIn: record.signedIn === true,
       signup: signupOf(record.signup),
       frontResults: record.frontResults === true,
+      ...(record.statsPublic === true ? { statsPublic: true as const } : {}),
       ...(Array.isArray(record.features) && record.features.includes("try_draft")
         ? { tryDraft: true as const }
         : {}),

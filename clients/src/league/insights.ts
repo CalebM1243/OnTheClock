@@ -75,6 +75,14 @@ export function halfRated(move: Pick<CardMoveOut, "leftOut">): boolean {
   return (move.leftOut?.length ?? 0) > 0;
 }
 
+/** Two sides less than this many points apart so far: neither came out ahead (issue #2467).
+ * It doesn't grow with the season, and it changes no grade and no total. */
+const EVEN_UNDER = 5;
+
+export function aboutEven(move: Pick<CardMoveOut, "sides" | "swing">): boolean {
+  return move.sides.length === 2 && Math.abs(move.swing) < EVEN_UNDER;
+}
+
 /** What else changed hands, in words ("" when only players did). */
 export function extrasWords(move: Extras): string {
   const picks = move.picks ?? 0;
@@ -111,25 +119,36 @@ export interface Leaderboard {
   readonly biggestTrade: CardMoveOut | null;
 }
 
-export function leaderboard(card: TransactionCard): Leaderboard {
-  const traders = card.teams.filter((t) => t.moves > 0);
-  // A trade with picks, money or a player we don't rate in it has no winner, so it names no
-  // best or worst trader.
+/** What each team came out with from trades, and which teams came out behind in one that
+ * wasn't about even: only they can be the worst trader. A trade with picks, money or a player
+ * we don't rate in it has no winner, so it names no best or worst trader. */
+function tradeSums(card: TransactionCard): { net: Map<number, number>; behind: Set<number> } {
   const net = new Map<number, number>();
+  const behind = new Set<number>();
   for (const move of card.moves) {
     if (move.kind !== "trade" || hasExtras(move) || halfRated(move)) continue;
-    for (const side of move.sides) net.set(side.team, (net.get(side.team) ?? 0) + side.gain);
+    for (const side of move.sides) {
+      net.set(side.team, (net.get(side.team) ?? 0) + side.gain);
+      if (side.gain < 0 && !aboutEven(move)) behind.add(side.team);
+    }
   }
+  return { net, behind };
+}
+
+export function leaderboard(card: TransactionCard): Leaderboard {
+  const traders = card.teams.filter((t) => t.moves > 0);
+  const { net, behind } = tradeSums(card);
   const byTrades = traders
     .map((t) => ({ team: t.team, trades: Math.round((net.get(t.team) ?? 0) * 10) / 10 }))
     .sort((a, b) => b.trades - a.trades);
   const best = byTrades[0];
-  const worst = byTrades[byTrades.length - 1];
+  const worst = byTrades.filter((t) => behind.has(t.team)).pop();
   const pickups = sidesOf(card, "pickup")
     .filter((p) => p.side.gets.length > 0)
     .sort((a, b) => b.side.gain - a.side.gain);
   const trades = card.moves.filter(
-    (m) => m.kind === "trade" && !hasExtras(m) && m.unrated !== true && !halfRated(m),
+    (m) =>
+      m.kind === "trade" && !hasExtras(m) && m.unrated !== true && !halfRated(m) && !aboutEven(m),
   );
   const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
   return {

@@ -2087,6 +2087,12 @@ code gave before the split.
   (locked, worth keeping, a position limit, one we can't value) has no gain and says why
   (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
   the free list it is priced on a thread in the caller's turn.
+- `GET .../leagues/{id}/owners?ids=` (Sleeper's takes `user=` too): who has these players, by
+  Sleeper's id, for pages that mark them (issue #2262; `league_owners.py`, `api/owners.py`,
+  `clients/src/site/owners.ts`): yours, taken and by which team, on waivers, or free. A player
+  left out is not known and is never called free: on ESPN that is a read older than a day, or
+  a player who can't be matched (by ESPN's number, else one name and position). Server pages
+  use `espn_league_owners_of` and `sleeper_league_owners_of`.
 - `GET`, `PUT` and `DELETE .../leagues/{id}/followed[/{playerId}]` (Sleeper's `GET` and `PUT`
   take `user=`): the players the caller follows in this league (issue #1980; `followed.py`,
   `api/followed.py`), at most 30 a league, sealed on disk in `followed.sqlite3`. `GET` says
@@ -2230,6 +2236,12 @@ so it reads nothing new and changes no advice number.
   defensive slots) is left out.
 - A team that has been knocked out gets no weeks, with the reason.
 
+## The league's waiver results
+
+`GET /api/v1/sleeper/leagues/{id}/claims?week=` (issue #2203): each run of the week, who got each
+player, the other bids and why they failed, and each team's money after the run. Only finished
+claims are read, so nothing waiting is shown. Free adds are left out. Sleeper only: ESPN sends no
+failed claims. A report, with no advice on bids.
 
 ## Who is hurt (issue #2078)
 

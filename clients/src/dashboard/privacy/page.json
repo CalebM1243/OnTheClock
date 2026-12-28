@@ -5,7 +5,8 @@
   "footer": {
     "order": 30
   },
-  "search": null,
+  "search": { "order": 151, "icon": "book-open", "words": "policy data", "where": "Page" },
+  "everything": null,
   "listed": {
     "order": 30
   },

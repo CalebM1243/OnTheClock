@@ -141,12 +141,18 @@ function plain(
   line?: string,
   shape: Shape = "both",
   above?: JSX.Element,
+  back = false,
 ): FirstScreen {
   return {
     view: (
       <Frame page={page}>
-        <PageHeader page={page} heading={null} />
-        {title !== null && (
+        <PageHeader
+          page={page}
+          heading={back ? title : null}
+          back={back}
+          {...(line === undefined ? {} : { line })}
+        />
+        {!back && title !== null && (
           <PageTitle line={line} said={saidAbove(page, title)}>
             {title}
           </PageTitle>
@@ -168,6 +174,7 @@ function titled(
     readonly hide?: readonly SitePage[];
     readonly shape?: Shape;
     readonly above?: JSX.Element;
+    readonly back?: boolean;
     /** In place of the shapes. */
     readonly body?: JSX.Element;
   } = {},
@@ -178,6 +185,7 @@ function titled(
         <PageHeader
           page={page}
           heading={title}
+          back={more.back === true}
           hide={more.hide ?? []}
           {...(line === undefined ? {} : { line })}
         />
@@ -281,8 +289,34 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
     shape: "rows",
   }),
+  "/all/index.html": titled(null, "Everything", "Every page, by what you want to know.", {
+    shape: "rows",
+  }),
+  "/draft-class/index.html": titled(null, "Draft class", "Combine numbers and draft places.", {
+    shape: "rows",
+  }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/season-values/index.html": titled(
+    "season-values",
+    "Steals and busts",
+    "Who gave more or less than his usual pick.",
+    { shape: "rows" },
+  ),
   "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
+  "/milestones/index.html": titled(
+    null,
+    "Milestones",
+    "Who is close to a round number, or to passing their own best season.",
+    { shape: "rows" },
+  ),
+  "/record/index.html": titled(
+    null,
+    "Lineup record",
+    "Every swap we advised, and how it came out.",
+    {
+      shape: "rows",
+    },
+  ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,
@@ -321,6 +355,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "card",
     <LeagueLine />,
   ),
+  "/steady/index.html": plain(
+    null,
+    "Steady or up and down",
+    "How often each player has given a good week so far.",
+    "rows",
+  ),
+  "/trade-chart/index.html": plain(
+    null,
+    "Trade chart",
+    "One number for every player: add up both sides of a trade.",
+    "card",
+    <LeagueLine />,
+  ),
   "/scouting/index.html": gated(
     "scouting",
     plain(
@@ -330,6 +377,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
       <LeagueLine />,
     ),
+  ),
+  "/survivor/index.html": gated(
+    "survivor",
+    plain("survivor", "Survivor pool", "Use each club once: where the good weeks are.", "rows"),
   ),
   "/leaders/index.html": gated(
     "leaders",
@@ -351,7 +402,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   "/career/index.html": gated(
     "career",
-    plain("career", "Your career", "Every league and season you have played.", "card"),
+    plain("career", "Your career", "Your leagues, season by season.", "card"),
   ),
   "/schedule/index.html": gated(
     "schedule",
@@ -370,6 +421,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Depth charts",
       "Every NFL team: who is hurt, who is next up and who it plays.",
       "rows",
+      undefined,
+      true,
     ),
   ),
   "/scoring/index.html": gated(
@@ -380,6 +433,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Who is worth more or less in your league than usual.",
       "card",
       <LeagueLine />,
+      true,
     ),
   ),
   "/standings/index.html": gated(
@@ -431,6 +485,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "rows",
     ),
   ),
+  "/injuries/index.html": gated(
+    "injuries",
+    plain(null, "Practice report", "Who practiced on which day, and who plays.", "rows"),
+  ),
   "/dynasty/index.html": gated(
     "dynasty",
     plain(
@@ -441,9 +499,34 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <ViewRow class="ot-seg" labels={DYNASTY_VIEWS.map(([, label]) => label)} />,
     ),
   ),
+  "/next-season/index.html": gated(
+    "next-season",
+    plain(
+      "next-season",
+      "Draft picks",
+      "From early drafts on Sleeper. It will move a lot.",
+      "rows",
+    ),
+  ),
   "/roles/index.html": gated(
     "roles",
     titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
+      shape: "card",
+      back: true,
+    }),
+  ),
+  "/near-the-goal/index.html": gated(
+    "near-the-goal",
+    titled(
+      null,
+      "Chances near the goal line",
+      "Carries and targets inside the 20, the 10 and the 5.",
+      { shape: "card" },
+    ),
+  ),
+  "/offenses/index.html": gated(
+    "offenses",
+    titled(null, "How offenses play", "Fast or slow, pass or run, and who gets the ball.", {
       shape: "card",
     }),
   ),
@@ -462,6 +545,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/sample/index.html": plain(null, null, undefined, "card"),
   "/recap/index.html": {
     ...plain(null, "Week recap", undefined, "card"),
     css: SITE_CSS + RECAP_CSS,

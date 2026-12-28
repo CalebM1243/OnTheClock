@@ -11,5 +11,10 @@
   "listed": {
     "order": 62
   },
+  "everything": {
+    "group": "For fun",
+    "line": "What should I call my team?"
+  },
+  "sharePicture": "share-team-names.png",
   "description": "Fantasy football team names from your own players, any player or a theme. Tap to copy, keep the ones you like. Free."
 }

@@ -2,11 +2,11 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { CorrectedPlayer } from "../core/api.gen";
+import type { CorrectedPlayer, EspnLeagueChanges } from "../core/api.gen";
 import { loadUserLeagues } from "../league/load";
 import { Tap } from "../player/Tap";
-import { loadMatchupChange, type Asking } from "./load";
-import { matchupWords, pointsLine, statLines } from "./words";
+import { loadEspnChanges, loadMatchupChange, type Asking } from "./load";
+import { espnPlayerLine, espnWords, matchupWords, pointsLine, statLines } from "./words";
 
 export function Players({
   players,
@@ -21,7 +21,7 @@ export function Players({
           <li key={player.playerId} class="ot-taps">
             <Tap player={player} />
             <span class="osc-who">
-              <strong>{player.name}</strong>
+              <strong class="ot-keep">{player.name}</strong>
               <small>
                 <span class="op-pos" data-pos={player.position}>
                   {player.position}
@@ -129,5 +129,43 @@ function YourBody(props: {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What ESPN changed in your ESPN leagues (#2270); nothing where there is nothing, and
+ * nothing where the server can't say (the page's own list has its own words). */
+export function EspnChanges({ serverUrl, token, fetch }: Asking): JSX.Element | null {
+  const [leagues, setLeagues] = useState<readonly EspnLeagueChanges[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadEspnChanges({ serverUrl, token, fetch }).then((read) => {
+      if (live && read.kind === "ok") setLeagues(read.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serverUrl, token, fetch]);
+  if (leagues.length === 0) return null;
+  return (
+    <section class="ots-card osc-card" aria-labelledby="osc-espn-title">
+      <h2 id="osc-espn-title">Changed on ESPN</h2>
+      <ul class="osc-mine">
+        {leagues.map((league) => (
+          <li key={league.leagueId}>
+            <strong>{league.name ?? "Your ESPN league"}</strong>
+            {league.changes.map((change) => (
+              <div key={`${change.week}-${change.home.name}`}>
+                <p>{espnWords(change)}</p>
+                {change.players.map((player) => (
+                  <p key={`${player.name}-${player.before}`} class="osc-stat">
+                    {espnPlayerLine(player)}
+                  </p>
+                ))}
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

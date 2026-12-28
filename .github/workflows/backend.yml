@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/settle_added.py"
+      - ".github/scripts/test_settle_added.py"
       - ".github/scripts/try_faults.py"
       - ".github/scripts/test_try_faults.py"
       - "backend/**"
@@ -21,6 +23,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/settle_added.py"
+      - ".github/scripts/test_settle_added.py"
       - ".github/scripts/try_faults.py"
       - ".github/scripts/test_try_faults.py"
       - "backend/**"
@@ -48,10 +52,11 @@ defaults:
     working-directory: backend
 
 jobs:
-  # The tests in four parts side by side (tests/heavy_first.py), each on its own runner:
+  # The tests in six parts side by side (tests/heavy_first.py), each on its own runner:
   # two halves still ended last in 65 of 66 main runs, up to 542 of their 600 s (12-23).
   # By 26 December one part of four reached 600 s too: the list was measured again and
-  # the test step has 15 minutes, the job 19.
+  # the test step has 15 minutes, the job 19. By 28 December four parts took up to 613 s
+  # (#2349): six, and each imports only its own test files (tests/conftest.py).
   # The first part also formats, lints and type-checks. Coverage is judged on all parts
   # together, in the "coverage" job. The deploy waits for the whole run, so for every part.
   check:
@@ -63,7 +68,7 @@ jobs:
       matrix:
         # The number of parts is this list: the job name, OTC_TEST_SHARD and the coverage
         # check all read it (strategy.job-total), so they cannot drift apart.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -82,6 +87,11 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_merge_together.py
+      - name: The settle-added-lines script's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_settle_added.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .

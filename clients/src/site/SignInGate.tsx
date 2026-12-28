@@ -8,6 +8,7 @@ import { useEffect } from "preact/hooks";
 import { accountWords } from "../dashboard/front/account-words";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { GatePicture } from "./GatePicture";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
@@ -67,6 +68,7 @@ const WORDS = {
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  survivor: ["Survivor pool", "Sign in to plan your pool", "Every club's chance, week by week."],
   leaders: ["Best of the week", "Sign in to see the week's best", "The best team and the leaders."],
   schedule: ["Schedule", "Sign in to see the schedule", "Every club's opponents and byes."],
   teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
@@ -76,7 +78,7 @@ const WORDS = {
     "Sign in to see corrections",
     "What changed after your games were over.",
   ],
-  career: ["Your career", "Sign in to see your career", "Every league and season, on one page."],
+  career: ["Your career", "Sign in to see your career", "Your leagues, season by season."],
   standings: ["Standings", "Sign in to see the standings", "The NFL's eight divisions."],
   rewind: [
     "Past draft",
@@ -86,8 +88,23 @@ const WORDS = {
   picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
   "nfl-playoffs": ["Playoffs", "Sign in to see the playoff bracket", ""],
   "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
+  "season-values": [
+    "Steals and busts",
+    "Sign in to see the steals and busts",
+    "Who gave more or less than his usual pick.",
+  ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  "next-season": [
+    "Draft picks",
+    "Sign in to see next season's picks",
+    "Where players go in next season's drafts so far.",
+  ],
+  injuries: [
+    "Practice report",
+    "Sign in to see the practice report",
+    "Who practiced on which day.",
+  ],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
     "How long out",
@@ -105,6 +122,16 @@ const WORDS = {
     "Well-known plans, tested against the advice.",
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
+  offenses: [
+    "How offenses play",
+    "Sign in to see how each team plays",
+    "Pace, pass share and who gets the ball.",
+  ],
+  "near-the-goal": [
+    "Chances near the goal line",
+    "Sign in to see who gets the ball there",
+    "Carries and targets inside the 20.",
+  ],
   trending: [
     "Trending",
     "Sign in to see who is trending",
@@ -120,17 +147,18 @@ const WORDS = {
 export type GatedPage = keyof typeof WORDS;
 
 /** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
- * and the weather, touchdown, club change and picks pages, so none for them. */
-export const headerOf = (
-  page: GatedPage,
-): Exclude<GatedPage, "start" | "outlook" | "touchdowns" | "moves" | "picks"> | null =>
-  page === "start" ||
-  page === "outlook" ||
-  page === "touchdowns" ||
-  page === "moves" ||
-  page === "picks"
-    ? null
-    : page;
+ * and the weather, injury, touchdown, club change and picks pages, so none for them. */
+type Unlisted = "start" | "outlook" | "injuries" | "touchdowns" | "moves" | "picks";
+const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
+  "start",
+  "outlook",
+  "injuries",
+  "touchdowns",
+  "moves",
+  "picks",
+]);
+export const headerOf = (page: GatedPage): Exclude<GatedPage, Unlisted> | null =>
+  UNLISTED.has(page) ? null : (page as Exclude<GatedPage, Unlisted>);
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
@@ -211,6 +239,7 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          <GatePicture page={props.page} ended={ended} />
         </section>
       )}
       {props.children}

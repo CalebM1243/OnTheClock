@@ -12,7 +12,9 @@ import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
+import { openedPage } from "../site/lately-pages";
 import { HelpButton } from "../site/help-button";
+import { SeeAlsoSlot } from "../site/see-also-slot";
 import { addressOf } from "../site/page-address";
 import { FOOTER, MENU } from "../site/page-menu-rows";
 import { wasSignedIn } from "../site/signed-in-note";
@@ -63,6 +65,8 @@ export const SITE_ACCOUNT: SiteLink = {
   href: "/app/account/",
   label: "Account",
 };
+/** The page that lists all of them, linked after the sections. */
+export const SITE_ALL = { href: "/app/all/", label: "Everything" };
 /** The report page: the footer's last link goes to it with `?from=` the page it is on. */
 export const PROBLEM_HREF = "/app/problem/";
 
@@ -101,6 +105,8 @@ const TURNED = "(min-width: 480px) and (max-height: 450px) and (pointer: coarse)
 const SAFE = "env(safe-area-inset-bottom, 0px)";
 
 /** CSS for the menu; each page adds it to its own styles. */
+// The bar's links are placed from the top, not centred: a page can be painted with a link's
+// icon before its label has been read, and a centred icon then jumps up as the label comes.
 export const SITE_NAV_CSS = `
 .ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: var(--ot-text-sm); max-width: 100%; }
 .ot-sitenav-list { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -151,7 +157,7 @@ export const SITE_NAV_CSS = `
   .ot-sitefoot-fold:not([data-open]) :is(.ot-sitefoot-mark, a[data-folds]) { display: none; }
   .ot-sitefoot-fold[data-open] .ot-sitefoot-more { grid-column: 1 / -1; }
   .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
-  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
+  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: calc((37px - 1.2em) / 2); gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
   .ot-bar a[aria-current="page"] { color: var(--ot-text); font-weight: 700; border-top-color: var(--ot-accent-mark); }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
@@ -172,7 +178,7 @@ export const SITE_NAV_CSS = `
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) { .ot-bar { background: var(--ot-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media ${TURNED} {
   .ot-bar { height: calc(48px + ${SAFE}); }
-  .ot-bar a { flex-direction: row; gap: 6px; }
+  .ot-bar a { flex-direction: row; justify-content: center; gap: 6px; padding-top: 0; }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(48px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(56px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(48px + ${SAFE}); }
@@ -192,6 +198,8 @@ export const SITE_NAV_CSS = `
  * jump away when the answer comes. */
 .ots-frame:has(.ots-loading .ots-skel) > .ot-sitefoot { visibility: hidden; }
 .ot-sitefoot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--ot-muted, #9aa6b2); text-decoration: none; }
+/* Body size where it fits (not on the narrowest phone with large text). */
+@media (min-width: 360px) { .ot-sitefoot a[href="/app/all/"] { font-size: var(--ot-text-base); color: var(--ot-text-2); } }
 /* A phone: all four in one row, or two by two where they do not fit; never one left over. */
 @media (max-width: 520px) { .ot-sitefoot { gap: 2px 0; justify-content: space-between; } .ot-sitefoot a { padding: 0 var(--ot-space-1, 4px); } }
 @media (max-width: 374px) { .ot-sitefoot { display: grid; grid-template-columns: 1fr 1fr; } .ot-sitefoot a { justify-content: center; } }
@@ -306,6 +314,7 @@ export function SiteFooter({
         aria-label="More Handcuff pages"
       >
         {lead ? <p class="ot-sitefoot-lead">{lead}</p> : null}
+        <SeeAlsoSlot />
         <div class="ot-theme-foot">
           <ThemeSwitch idPrefix="foot" />
         </div>
@@ -347,6 +356,10 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
   const section = sectionOf(current);
   const news = useNews();
   useEffect(() => watchJumpKeys(), []);
+  useEffect(() => {
+    // The League page reports its own tabs.
+    if (current !== null && current !== "league") openedPage(location.pathname);
+  }, []);
   return (
     <nav class="ot-sitenav" aria-label="Handcuff pages">
       <div class="ot-sitenav-list">
@@ -355,6 +368,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
             {item.label}
           </a>
         ))}
+        <a href={SITE_ALL.href}>{SITE_ALL.label}</a>
         <a
           href={SITE_ACCOUNT.href}
           class="ot-sitenav-account"

@@ -79,7 +79,10 @@ RULES: dict[str, tuple[str, str | None]] = {
         # The search description test reads the listing, the calculator's test the cases.
         + re.escape("backend/src/ontheclock/api/search.py")
         + "|"
-        + re.escape("backend/tests/fixtures/guillotine_cases.json"),
+        + re.escape("backend/tests/fixtures/guillotine_cases.json")
+        + "|"
+        # The steady page's test holds its words to the server's examples.
+        + re.escape("backend/tests/fixtures/steady-examples.json"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (

@@ -1,5 +1,6 @@
 /** Sign-out: this phone's alerts first (at most 2 s), then the session, then the device. */
 import { EXTENSION_NOTE } from "../src/site/signed-in-note";
+import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -150,6 +151,8 @@ describe("signing out", () => {
 
 /** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
 const HARMLESS: readonly string[] = [
+  // Addresses of pages opened lately on this device, for Everything's row.
+  "ontheclock.opened.v1",
   // Sleeper's public list of players, for hosting a draft (#2236).
   "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.
@@ -216,6 +219,7 @@ describe("every ontheclock.* browser key", () => {
       ...SAVED_LEAGUE_KEYS,
       FRONT_PEEK_KEY,
       DRAFT_ORDER_KEY,
+      LATELY_PAGES_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
       EXTENSION_NOTE,

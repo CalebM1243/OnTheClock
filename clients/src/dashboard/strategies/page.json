@@ -12,10 +12,15 @@
     "words": "zero rb hero",
     "where": "How it did"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Which way of drafting has done well?"
+  },
   "listed": {
     "order": 80,
     "when": "stats_public",
     "reads": ["/api/v1/strategies"]
   },
+  "sharePicture": "share-strategies.png",
   "description": "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results."
 }

@@ -1,5 +1,11 @@
 /** What a correction says in words (#2220). */
-import type { CorrectedPlayer, MatchupChange } from "../core/api.gen";
+import type {
+  CorrectedPlayer,
+  EspnChange,
+  EspnPlayerChange,
+  EspnSide,
+  MatchupChange,
+} from "../core/api.gen";
 
 export const NONE_YET = "None so far. They usually come by Thursday.";
 export const NO_COPY =
@@ -79,3 +85,42 @@ export function matchupWords(change: MatchupChange): string {
   }
   return said.join(" ");
 }
+
+const scoreMoved = (side: EspnSide): boolean => Math.abs(side.after - side.before) >= 0.05;
+
+/** "You still won." or "You had won; now you lost.", from your side of the matchup. */
+function yourOutcome(mine: EspnSide, theirs: EspnSide): string {
+  const was = result(mine.before, theirs.before);
+  const now = result(mine.after, theirs.after);
+  if (was === now) return now === "tied" ? "It is still a tie." : `You still ${now}.`;
+  return `${was === "tied" ? "It was a tie" : `You had ${was}`}; now you ${now}.`;
+}
+
+function theirOutcome(home: EspnSide, away: EspnSide): string {
+  const now = result(home.after, away.after);
+  if (now === "tied") return `${home.name} and ${away.name} are now tied.`;
+  const [winner, loser] = now === "won" ? [home, away] : [away, home];
+  return `${winner.name} now beats ${loser.name}.`;
+}
+
+/** "Week 16: ESPN changed your score from 118.2 to 116.2. You still won." A commissioner
+ * can change a score by hand, so it was changed "on ESPN", never "by the NFL". */
+export function espnWords(change: EspnChange): string {
+  const { home, away } = change;
+  const sides = away === null ? [home] : [home, away];
+  const mine = sides.find((side) => side.mine);
+  const ordered = mine === undefined ? sides : [mine, ...sides.filter((side) => side !== mine)];
+  const said = ordered.filter(scoreMoved).map((side) => {
+    const whose = side.mine ? "your" : `${side.name}’s`;
+    return `ESPN changed ${whose} score from ${points(side.before)} to ${points(side.after)}.`;
+  });
+  if (away !== null) {
+    const other = mine === home ? away : home;
+    if (mine !== undefined) said.push(yourOutcome(mine, other));
+    else if (change.winnerChanged) said.push(theirOutcome(home, away));
+  }
+  return `Week ${change.week}: ${said.join(" ")}`;
+}
+
+export const espnPlayerLine = (player: EspnPlayerChange): string =>
+  `${player.name}: ${plain(player.before)} to ${plain(player.after)}.`;

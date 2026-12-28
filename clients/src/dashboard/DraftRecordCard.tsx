@@ -4,7 +4,8 @@ import type { JSX } from "preact";
 
 import { ordinal } from "../core/ordinal";
 import { RUNS_HIGH } from "../core/runs-high";
-import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
+import { LeftOver } from "../ui/LeftOver";
+import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
 import { PlayerCell, PlayerPic, type PicSource } from "../ui/PlayerPic";
 import type { DraftRecord, RecordPick } from "./draft-record-store";
 
@@ -65,6 +66,17 @@ function Folds(props: { readonly record: DraftRecord; readonly source: PicSource
         </details>
       )}
     </div>
+  );
+}
+
+/** Who nobody took, until the season is over. */
+function StillFree(props: { readonly record: DraftRecord }) {
+  return (
+    <LeftOver
+      rows={props.record.left ?? []}
+      face={(player) => <PlayerPic player={player} source="sleeper" />}
+      name={(player) => <TapName player={player} />}
+    />
   );
 }
 
@@ -145,6 +157,7 @@ function Card(props: {
       >
         {over ? "See the season recap" : espnTeam ? "See your team" : "See your week"}
       </a>
+      {over ? null : <StillFree record={record} />}
       <Folds record={record} source={source} />
     </section>
   );

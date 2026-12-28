@@ -51,11 +51,11 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
 from ontheclock.api.pickup_record import keep_pickups_after
-from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.security import Caller, client_address, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind, RosterSlot
-from ontheclock.domain.models import DomainModel, ExtensionModel
+from ontheclock.domain.models import DomainModel, ExtensionModel, ScoringSettings
 from ontheclock.dynasty.current_chart import current_chart
 from ontheclock.dynasty.trade_value import Chart, TradeFormat
 from ontheclock.features import STAND_IN, feature_on
@@ -99,12 +99,13 @@ from ontheclock.waivers.elimination import (
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import (
     MAX_TEAMS,
+    EspnKeptRules,
     EspnWaiverSnapshot,
     SleeperStatus,
     kickoffs,
     season_ended,
 )
-from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
+from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm, scoring_of_items
 from ontheclock.waivers.espn_inputs import EspnInputs
 from ontheclock.waivers.espn_keepers import Held, MyPlayer, held_of, kept_of
 from ontheclock.waivers.espn_news import (
@@ -129,9 +130,10 @@ from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.rules import IDP_SLOTS
 from ontheclock.waivers.season_end import season_over_text
-from ontheclock.waivers.service import LeagueNotReadyError, WaiverService, opener_near
+from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService, opener_near
 from ontheclock.waivers.sleeper_average import SleeperAverage
 from ontheclock.waivers.spot_pool import SpotPool
+from ontheclock.waivers.stats import SeasonStats
 
 log = logging.getLogger(__name__)
 
@@ -184,6 +186,7 @@ class WaiverPlayer(DomainModel):
 
 
 AddState = Literal["now", "claim", "no", "unknown"]
+LockNote = Literal["", "ir", "drops", "open"]
 
 
 class WaiverMove(DomainModel):
@@ -454,7 +457,7 @@ class WaiverAdvice(DomainModel):
     leagues, where that was tested)."""
     wednesday_forecast: bool = False
     """The weeks after this one are valued with our Wednesday forecast (QB, RB, WR, TE)."""
-    lock_hold: LockHold = ""
+    lock_hold: LockNote = ""
     """ESPN: why there is no move, when locked roster spots are the reason."""
     keeps_players: bool = False
     """The league keeps players from year to year: the moves count this season only, and
@@ -569,7 +572,7 @@ class WaiverAdvice(DomainModel):
             weekly_source=advice.weekly_source,
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
-            lock_hold=advice.lock_hold,
+            lock_hold=lock_note(advice.lock_hold, advice.roster, advice.week),
             keeps_players=isinstance(advice, KeepingAdvice),
             ir_returns=[
                 WaiverIrReturn(
@@ -671,6 +674,14 @@ async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> Wa
         return out
     teams = {p.team for p in (*out.roster, *(m.add for m in out.moves))}
     return out.model_copy(update={"resting": settled_notes(clubs, teams)})
+
+
+def lock_note(hold: LockHold, roster: Sequence[LivePlayer], week: int) -> LockNote:
+    """Why there is no move, as the page says it. Where the locks are why but a player of
+    the team is on a bye (so isn't locked), it says he could still make way (#2571)."""
+    if hold == "drops" and any(p.bye_week == week for p in roster):
+        return "open"
+    return hold
 
 
 def _addable(states: Mapping[str, Add], player_id: str) -> AddState | None:
@@ -860,6 +871,7 @@ async def sleeper_waivers(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         advice = found.advice
+        request.state.roster_id = found.roster_id
         out = await streamed(advice, lines, advice.guillotine)
         out = out.with_claim_runs(await service.claim_runs(league_id, advice, lines))
         out = out.model_copy(
@@ -912,9 +924,11 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     out = await sleeper_waivers(request, league_id, user, service, lines, refresh)
-    keep_pickups_after(
-        request, background, "sleeper", league_id, user.casefold(), out, lines.now(), user
-    )
+    roster = getattr(request.state, "roster_id", None)
+    if roster is not None:  # the pickups are graded by the team's number in the league
+        keep_pickups_after(
+            request, background, "sleeper", league_id, str(roster), out, lines.now(), user
+        )
     return out
 
 
@@ -1651,6 +1665,8 @@ async def espn_waivers_from_snapshot(
     )
     kind = Kind.WAIVERS_PRE if _drafted(snapshot) is False else Kind.WAIVERS
     await keep_copy(request, league_id, kind, raw, read_at)
+    if kind is Kind.WAIVERS and snapshot.scoring_items:
+        await _keep_rules(request, league_id, snapshot, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     out = await streamed(advice, lines, guillotine_view(snapshot))
@@ -1659,6 +1675,65 @@ async def espn_waivers_from_snapshot(
         request, background, "espn", league_id, str(snapshot.team_id), out, lines.now()
     )
     return out
+
+
+async def _keep_rules(
+    request: Request, league_id: str, snapshot: EspnWaiverSnapshot, read_at: datetime
+) -> None:
+    rules = EspnKeptRules(season=snapshot.season, scoring_items=snapshot.scoring_items or [])
+    get_espn_store_of(request.app).put_rules(_caller_key(request), league_id, rules)
+    payload = rules.model_dump_json(by_alias=True).encode()
+    await keep_copy(request, league_id, Kind.RULES, payload, read_at)
+
+
+async def restore_rules(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    rules = EspnKeptRules.model_validate_json(copy.payload)
+    return lambda: get_espn_store_of(app).put_rules(caller, copy.league_id, rules)
+
+
+@dataclass(frozen=True)
+class LookBack:
+    """What a page that looks back reads an ESPN league's season with, once nothing is
+    left ahead of it."""
+
+    season: int
+    scoring: ScoringSettings
+    snapshot: EspnWaiverSnapshot | None
+    """The last read, while it is still kept (a week after the last visit)."""
+
+
+def look_back(request: Request, league_id: str) -> LookBack | None:
+    """From the last read, else from the rules kept beside the finished season's history.
+    ``None``: not drafted, or the rules are not known."""
+    store = get_espn_store_of(request.app)
+    caller = _caller_key(request)
+    kept = store.get(caller, league_id)
+    snapshot = None if kept is None else kept.snapshot
+    if snapshot is not None:
+        if _drafted(snapshot) is False:
+            return None
+        season, items = snapshot.season, snapshot.scoring_items
+    elif (rules := store.rules(caller, league_id)) is not None:
+        season, items = rules.season, rules.scoring_items
+    else:
+        return None
+    scoring = scoring_of_items(items)
+    return None if scoring is None else LookBack(season, scoring, snapshot)
+
+
+async def season_to_date(
+    service: WaiverService, season: int, scoring: ScoringSettings
+) -> tuple[bool, SeasonStats | None]:
+    """``(asked, stats)``: the games of ``season``, while the NFL's calendar is on it (the
+    store the Sleeper pages share holds one season); after the regular season, all of them.
+    ``asked`` is false when there is nothing to read yet, or the season is another."""
+    state = obj(await service.client.get_raw_nfl_state())
+    if str(state.get("season")) != str(season) or state.get("season_type") == "pre":
+        return False, None
+    week = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
+    if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
+        return False, None
+    return True, await service.season_stats(str(season), week, scoring)
 
 
 async def _advised(
@@ -2009,6 +2084,42 @@ async def current_league(
     if kept is None:
         await _plain_if_finished(request, caller, league_id)
     return kept
+
+
+async def last_read_of(request: Request, league_id: str) -> Kept | None:
+    """:func:`current_league` for what outlives a season (the rules, the finished weeks,
+    who was on which team): a league whose last week has passed is given as it was last
+    read, not refused. ``None``: no league."""
+    try:
+        return await current_league(request, league_id, this_week_only=False)
+    except HTTPException as error:
+        kept = get_espn_store_of(request.app).get(_caller_key(request), league_id)
+        final = (
+            None if kept is None or kept.snapshot is None else kept.snapshot.final_scoring_period
+        )
+        if error.status_code != 409 or final is None or error.detail != season_over_text(final):
+            raise
+        return kept
+
+
+WEEK_ONE = "Your season starts with week 1. This page opens then."
+
+
+async def before_week_one(request: Request, league_id: str) -> bool:
+    """For a league with no waivers read: whether that is only because its season hasn't
+    started. The league page was read (the practice copy), and no week's read ran out."""
+    await restore_kinds(request, league_id, Kind.PRACTICE)
+    page = request.app.state.practice_drafts.espn_leagues.get(client_address(request), league_id)
+    if page is None or await read_ran_out(request, league_id, "waivers"):
+        return False
+    if not page.league.draft_detail.drafted:
+        return True
+    try:
+        state = await get_waivers_of(request.app).nfl_week()
+    except (AdapterError, ValueError) as exc:
+        log.warning("the NFL week could not be read (%s)", type(exc).__name__)
+        return False
+    return state is None or int(state[0]) < page.season
 
 
 async def _plain_if_finished(request: Request, caller: str, league_id: str) -> None:
