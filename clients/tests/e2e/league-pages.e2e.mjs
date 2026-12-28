@@ -745,7 +745,10 @@ function screens() {
                 const shut = page.locator('.otw-open[aria-expanded="false"]');
                 while ((await shut.count()) > 0) await shut.first().click();
                 const games = await page.locator(".otw-open").count();
-                await page.locator(".otw-past").nth(games - 1).waitFor();
+                await page
+                    .locator(".otw-past")
+                    .nth(games - 1)
+                    .waitFor();
                 for (const bench of await page.locator(".otw-past summary").all())
                     await bench.click();
                 if (asked.length > 0) throw new Error(`opening lineups asked for ${asked[0]}`);
