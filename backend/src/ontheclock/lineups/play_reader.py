@@ -92,7 +92,7 @@ def sleeper_ids(rows: Iterable[Mapping[str, str]]) -> dict[str, str]:
     found: dict[str, str] = {}
     for row in rows:
         gsis, sleeper = row.get("gsis_id"), (row.get("sleeper_id") or "").removesuffix(".0")
-        if gsis and sleeper.isdigit():
+        if gsis and sleeper.isdecimal():
             found[gsis] = sleeper
     return found
 
