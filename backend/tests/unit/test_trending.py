@@ -18,7 +18,8 @@ from ontheclock.waivers.trending_page import (
     teammate_away,
 )
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_espn_sleeper_word import ROUTE, _player as _espn_player, _raw
+from tests.unit.test_espn_sleeper_word import ROUTE, _raw
+from tests.unit.test_espn_sleeper_word import _player as _espn_player
 from tests.unit.test_trades_api import LEAGUE, _api, league
 
 __all__ = ["league"]  # the Sleeper fixture, used by name
