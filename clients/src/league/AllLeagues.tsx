@@ -11,8 +11,11 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { keptEspnLeague } from "../site/espn-names";
+import { chooseLinked } from "./deep-link";
+import { browserTabHistory } from "./tab-history";
 
 import type { LineupOut } from "../core/api.gen";
+import { PlayerOpener, Tap } from "../player/Tap";
 import { Icon } from "../site/Icon";
 import { PageTitle } from "../site/PageTitle";
 import { Problem } from "../site/Problem";
@@ -359,14 +362,18 @@ function Match(props: { readonly work: Work }): JSX.Element | null {
 }
 
 /** A team over the limit: that comes before any lineup change. */
-function DropFirst(props: { readonly over: OverRosterOut; readonly more: number }): JSX.Element {
-  const { over, more } = props;
+function DropFirst(props: {
+  readonly over: OverRosterOut;
+  readonly more: number;
+  readonly Face: typeof Tap | typeof Pic;
+}): JSX.Element {
+  const { over, more, Face } = props;
   const [player] = over.drop;
   const rest = over.drop.length - 1;
   const named = player && `Drop ${player.name}${rest > 0 ? ` and ${rest} more` : ""}`;
   return (
     <div class="ola-job">
-      {player !== undefined && <Pic player={player} />}
+      {player !== undefined && <Face player={player} />}
       <span class="ola-words">
         <strong>{over.pickupsOnly ? "Drop a player to add one" : "Drop a player first"}</strong>
         <span class="ola-detail ola-who">{named ?? tooMany(over.count)}</span>
@@ -381,12 +388,16 @@ function DropFirst(props: { readonly over: OverRosterOut; readonly more: number 
 }
 
 /** The first thing to do, as its own page words it, and how many more there are. */
-function FirstJob(props: { readonly job: Job; readonly more: number }): JSX.Element {
-  const { job, more } = props;
+function FirstJob(props: {
+  readonly job: Job;
+  readonly more: number;
+  readonly Face: typeof Tap | typeof Pic;
+}): JSX.Element {
+  const { job, more, Face } = props;
   const { first, second } = job;
   return (
     <div class="ola-job">
-      {first.player !== null && <Pic player={first.player} />}
+      {first.player !== null && <Face player={first.player} />}
       <span class="ola-words">
         <span class="op-name-line">
           <strong>{first.text}</strong>{" "}
@@ -469,8 +480,9 @@ function WeekPart(props: {
   readonly week: Exclude<LeagueWeek, { kind: "needs-key" }>;
   readonly now: number;
   readonly onAgain: () => void;
+  readonly Face: typeof Tap | typeof Pic;
 }): JSX.Element {
-  const { week, onAgain } = props;
+  const { week, onAgain, Face } = props;
   if (week.kind === "over") return <Quiet>The season is over.</Quiet>;
   if (week.kind === "busy") return <Quiet>Checking this league again in a minute.</Quiet>;
   if (week.kind === "quiet" && needsYahoo(week.message)) return <Reconnect text={week.message} />;
@@ -487,9 +499,9 @@ function WeekPart(props: {
       <Match work={work} />
       {listed === 0 && allMarked(work) && <Quiet>{allMarkedText(work.done.length)}</Quiet>}
       {work.over ? (
-        <DropFirst over={work.over} more={listed} />
+        <DropFirst over={work.over} more={listed} Face={Face} />
       ) : (
-        first !== undefined && listed > 0 && <FirstJob job={first} more={more} />
+        first !== undefined && listed > 0 && <FirstJob job={first} more={more} Face={Face} />
       )}
       {missing !== null && <Again onAgain={onAgain}>{`Your ${missing} didn't load.`}</Again>}
     </>
@@ -573,6 +585,10 @@ function behind(lineup: LineupOut | null): string {
   return at === "" ? "older scores" : `scores from ${at}`;
 }
 
+/** What draws a job's player: there is no player view to ask for on Yahoo. */
+const faceOn = (platform: MyLeague["platform"]): typeof Tap | typeof Pic =>
+  platform === "yahoo" ? Pic : Tap;
+
 function LeagueCard(props: {
   readonly league: MyLeague;
   readonly reading: Reading;
@@ -580,6 +596,7 @@ function LeagueCard(props: {
   readonly byHand: boolean;
   readonly now: number;
   readonly onOpen: () => void;
+  readonly onTap: () => void;
   /** How tall the card was on the last visit, while its week is on the way; else `null`. */
   readonly tall: number | null;
 }): JSX.Element {
@@ -596,6 +613,8 @@ function LeagueCard(props: {
       data-league={leagueKey(league)}
       data-held={props.tall !== null || undefined}
       style={heldAt(props.tall)}
+      // Before the picture's own handler: his view asks about this card's league.
+      onClickCapture={props.onTap}
     >
       <div class="ola-head">
         <h2>
@@ -619,7 +638,12 @@ function LeagueCard(props: {
         {league.undrafted ? (
           <Quiet>{draftText(league, now)}</Quiet>
         ) : week?.kind === "needs-key" ? null : week !== null ? (
-          <WeekPart week={week} now={now} onAgain={() => reading.read(league)} />
+          <WeekPart
+            week={week}
+            now={now}
+            onAgain={() => reading.read(league)}
+            Face={faceOn(league.platform)}
+          />
         ) : props.byHand ? (
           <button type="button" class="ot-btn ola-check" onClick={() => reading.read(league)}>
             Check this league
@@ -721,6 +745,45 @@ export function useMyLeagues(
   return { mine, again: () => setRound((n) => n + 1) };
 }
 
+/** A store that says this league is the chosen one, for the view of a player on its card.
+ * Nothing is saved: the person's own choice stays. */
+function storeFor(league: MyLeague): TextStore {
+  const kept = new Map<string, string>();
+  const store: TextStore = {
+    getItem: (key) => kept.get(key) ?? null,
+    setItem: (key, value) => void kept.set(key, value),
+  };
+  const { platform, leagueId, username } = league;
+  chooseLinked(store, { tab: "week", platform, leagueId, username });
+  return store;
+}
+
+/** The cards, with a picture on any of them opening that player as his league has him. */
+function CardList(props: {
+  readonly page: AllLeaguesProps;
+  readonly list: ReturnType<typeof useOrder>["list"];
+  readonly shown: readonly MyLeague[];
+  readonly card: (league: MyLeague, onTap: () => void) => JSX.Element;
+}): JSX.Element {
+  const { fetch, serverUrl, token, storage } = props.page;
+  const [tapped, setTapped] = useState<MyLeague | null>(null);
+  const [history] = useState(() => browserTabHistory(window));
+  return (
+    <PlayerOpener
+      platform={tapped?.platform ?? "sleeper"}
+      storage={tapped === null ? storage : storeFor(tapped)}
+      fetch={fetch}
+      serverUrl={serverUrl}
+      token={token}
+      tabHistory={history}
+    >
+      <ul class="ola-list" ref={props.list}>
+        {props.shown.map((league) => props.card(league, () => setTapped(league)))}
+      </ul>
+    </PlayerOpener>
+  );
+}
+
 function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Element {
   const { mine } = props;
   const read = useWeeks(props, mine.leagues);
@@ -743,8 +806,9 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   // Shapes stand in the card until its week is in: only then is its old height held.
   const waits = (league: MyLeague): boolean =>
     reading.weekOf(league) === null && first.includes(league) && !league.undrafted;
-  const card = (league: MyLeague): JSX.Element => (
+  const card = (league: MyLeague, onTap: () => void): JSX.Element => (
     <LeagueCard
+      onTap={onTap}
       key={leagueKey(league)}
       league={league}
       reading={reading}
@@ -778,11 +842,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {PLAYERS_LABEL}
         </button>
       )}
-      {shown.length > 0 && (
-        <ul class="ola-list" ref={list}>
-          {shown.map(card)}
-        </ul>
-      )}
+      {shown.length > 0 && <CardList page={props} list={list} shown={shown} card={card} />}
       <Finished
         {...props}
         ended={mine.leagues.filter(over)}

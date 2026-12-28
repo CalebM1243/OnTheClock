@@ -345,6 +345,13 @@ function siteLink(place: SheetProps, loaded: Ready): string | null {
   return platformLink(place.platform, loaded.leagueId);
 }
 
+/** The buttons under him. Where no tab can be opened, only the way to the site is left:
+ * the others would do nothing. */
+function shownWays(all: JSX.Element[], tabs: boolean): JSX.Element | null {
+  const buttons = tabs ? all : all.filter((button) => button.key === "site");
+  return buttons.length === 0 ? null : <div class="otv-actions">{buttons}</div>;
+}
+
 /** One or two ways on: to the page of ours that decides, or to the site where a free
  * player is added. */
 function Actions(props: {
@@ -396,7 +403,7 @@ function Actions(props: {
       </button>
     ),
   ].filter((button) => button !== false && button !== null);
-  return buttons.length === 0 ? null : <div class="otv-actions">{buttons}</div>;
+  return shownWays(buttons, place.onOpenTab !== undefined);
 }
 
 /** Whether he would help, for a free player: its script comes only when it is needed. */

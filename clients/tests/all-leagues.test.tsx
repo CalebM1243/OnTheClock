@@ -246,6 +246,18 @@ describe("the page of all leagues", () => {
     expect(first).toContain("Sit Two Sitter");
   });
 
+  it("opens a player from a card as that card's league has him, choosing nothing", async () => {
+    const at = server({ [id(1)]: change("One", SUNDAY), [id(2)]: change("Two", FRIDAY) });
+    const store = visit(at);
+    await waitFor(() => expect(sum()).toBe("Both leagues need something"));
+    fireEvent.click(screen.getByRole("button", { name: "Two Starter, player details" }));
+    await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(at.urls.some((url) => url.includes(`/leagues/${id(2)}/players/`))).toBe(true),
+    );
+    expect(loadChoice(store)?.leagueId).toBe(id(80));
+  });
+
   it("shows the others when one league fails, and reads that one again", async () => {
     let up = false;
     const broken: League = {
