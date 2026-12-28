@@ -3,12 +3,12 @@
  * starters and my opponent's in each. Under More. The scores have no league in them; the
  * players are those of the lineup answers This week already reads.
  */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
@@ -164,7 +164,12 @@ function Game(props: {
       {here.bench.length > 0 && (
         <p class="otl-nfl-bench">
           On your bench:{" "}
-          {here.bench.map((player) => shortName(player.name, player.position)).join(", ")}
+          {here.bench.map((player, i) => (
+            <Fragment key={player.playerId}>
+              {i > 0 && ", "}
+              <TapName player={player}>{shortName(player.name, player.position)}</TapName>
+            </Fragment>
+          ))}
         </p>
       )}
       {props.onOpen !== undefined && game.state !== "postponed" && game.state !== "canceled" && (
@@ -192,7 +197,7 @@ export function NflWeek(props: {
   readonly onOpen?: (home: string) => void;
 }): JSX.Element {
   const { games, sides } = props;
-  if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
+  if (games.week === null) return <p class="ots-status">No regular-season games right now.</p>;
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
       <h2 id="otl-nfl-title" data-page-heading>

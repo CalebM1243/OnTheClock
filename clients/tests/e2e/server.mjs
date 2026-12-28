@@ -161,6 +161,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ players: [] }));
             return;
         }
+        if (path === "/api/v1/nfl/byes") {
+            // Read as a draft opens (api/nfl_byes.py): none are known here.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ season: null, byes: {} }));
+            return;
+        }
         if (path === "/api/v1/rewind") {
             // The seasons ready to replay (api/rewind.py): one, so the menu keeps its link.
             response.writeHead(200, { "content-type": "application/json" });

@@ -141,9 +141,15 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
     move(() => toTabTop(frame));
   };
   const { tab: view, both: shown } = splitBoth(page);
+  const [team, pickTeam] = useState<string | null>(null);
   const both = {
     shown,
-    open: () => open(bothOver(view)),
+    team,
+    pick: pickTeam,
+    open: (other?: string) => {
+      pickTeam(other ?? null);
+      open(bothOver(view));
+    },
     close: () => open(view),
     gone: () => show(view),
   };
