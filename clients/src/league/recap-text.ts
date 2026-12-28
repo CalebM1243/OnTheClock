@@ -48,8 +48,6 @@ export interface DraftPickResult {
   readonly round: number;
   /** Season points above (positive) or below (negative) the slot's expectation. */
   readonly surplus: number;
-  /** Points he added to that team's lineup over the season. */
-  readonly value?: number;
 }
 
 export interface RecapInput {

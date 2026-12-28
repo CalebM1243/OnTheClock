@@ -102,7 +102,8 @@ function bestWeek(mine: Mine): StoryCard | null {
   };
 }
 
-const myPicks = ({ input, you }: Mine) => (input.draft ?? []).filter((d) => d.teamNo === you);
+const myPicks = ({ input, you }: Pick<Mine, "input" | "you">) =>
+  (input.draft ?? []).filter((d) => d.teamNo === you);
 
 function bestPickOf(mine: Mine) {
   const pick = [...myPicks(mine)].sort((a, b) => b.surplus - a.surplus)[0];
@@ -145,23 +146,47 @@ function bestPickup({ input, you }: Mine): StoryCard | null {
   };
 }
 
-/** The drafted player who added the most to your lineup; not said twice when he is also
- * your best pick. */
-function biggest(mine: Mine): StoryCard | null {
-  const top = [...myPicks(mine)].sort((a, b) => (b.value ?? 0) - (a.value ?? 0))[0];
-  if (top?.value === undefined || top.value <= 0 || top.player === bestPickOf(mine)?.player) {
-    return null;
+/** The weeks before the team's last one that its lineups weren't read for. */
+export function missingWeeks(weeks: readonly { readonly week: number }[]): readonly number[] {
+  const had = new Set(weeks.map((w) => w.week));
+  const last = Math.max(0, ...had);
+  return Array.from({ length: last }, (_, i) => i + 1).filter((week) => !had.has(week));
+}
+
+/** More weeks missing than this, and nobody can be called your best. */
+const MOST_MISSING = 2;
+
+/** How he came to be on your team, when the draft or a move says. */
+function howYouGotHim({ input, you }: Mine, name: string): Line | null {
+  const move = (input.transactions?.moves ?? []).find((m) =>
+    m.sides.some((s) => s.team === you && s.gets.includes(name)),
+  );
+  if (move !== undefined) {
+    const how = move.kind === "trade" ? "Came in a trade" : "Picked up";
+    return { text: `${how} in week ${move.week}.` };
   }
+  const pick = myPicks({ input, you }).find((d) => d.player === name);
+  return pick === undefined ? null : { text: `Drafted in round ${pick.round}.` };
+}
+
+/** Who scored the most while in your starting lineup. */
+function bestMan(mine: Mine): StoryCard | null {
+  const row = regretOf(mine);
+  const man = row?.bestMan;
+  const missing = missingWeeks(row?.weeks ?? []);
+  if (man === undefined || missing.length > MOST_MISSING) return null;
+  const got = howYouGotHim(mine, man.name);
+  const starts = plural(man.starts, "start");
   return {
-    id: "carried",
-    title: "Your biggest player",
-    big: top.player,
+    id: "best-man",
+    title: "Your best player",
+    big: man.name,
     lines: [
-      {
-        text: `Added ${top.value.toFixed(1)} points to your lineup, the most of anyone you drafted.`,
-      },
+      { text: `${man.points.toFixed(1)} points in ${starts} for you, in the regular season.` },
+      ...(got === null ? [] : [got]),
+      ...(missing.length === 0 ? [] : [{ text: `Not counted: week ${missing.join(" and ")}.` }]),
     ],
-    short: `Biggest player: ${top.player}`,
+    short: `Best player: ${man.name}`,
   };
 }
 
@@ -258,7 +283,7 @@ const MAKERS = [
   bestWeek,
   bestPick,
   bestPickup,
-  biggest,
+  bestMan,
   closeGames,
   luck,
   bench,
@@ -266,7 +291,7 @@ const MAKERS = [
 ];
 
 /** The last card's lines, in the order worth keeping when there are more than five. */
-const SUMMED = ["finish", "best-week", "best-pick", "pickup", "bench", "close", "carried", "luck"];
+const SUMMED = ["finish", "best-week", "best-pick", "pickup", "bench", "close", "best-man", "luck"];
 
 function endCard(mine: Mine, cards: readonly StoryCard[]): StoryCard {
   const lines = SUMMED.flatMap((id) => cards.filter((c) => c.id === id))

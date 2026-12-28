@@ -23,7 +23,15 @@ from fastapi import FastAPI
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.alerts_push import status_news
-from ontheclock.api import advice_record, board, followed, pickup_record, trades, waivers
+from ontheclock.api import (
+    advice_record,
+    board,
+    followed,
+    picks,
+    pickup_record,
+    trades,
+    waivers,
+)
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
@@ -55,6 +63,22 @@ def _saved_league(app: FastAPI, account_id: int, names: Names) -> Any:
     store = app.state.accounts
     choice = None if store is None else SavedLeagues(store).get(account_id)
     return None if choice is None else choice.model_dump(by_alias=True, mode="json")
+
+
+def _career(app: FastAPI, account_id: int, names: Names) -> Any:
+    held = app.state.career.get(account_id)
+    if held is None:
+        return None
+    return {
+        "sleeperName": held.get("username"),
+        "leagues": [
+            {
+                **{k: v for k, v in one.items() if k not in ("leagueId", "kind", "taken")},
+                "youDrafted": [p["name"] for p in one.get("taken", [])],
+            }
+            for one in held.get("leagues", {}).values()
+        ],
+    }
 
 
 def _draft_reading(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -107,6 +131,13 @@ def _followed(app: FastAPI, account_id: int, names: Names) -> Any:
     return [
         {"league": number, "players": [asdict(one) for one in players]}
         for number, players in enumerate(leagues, start=1)
+    ]
+
+
+def _game_picks(app: FastAPI, account_id: int, names: Names) -> Any:
+    return [
+        {"season": season, "week": week, "picks": dict(kept.sides), "sure": kept.sure}
+        for season, week, kept in picks.get_picks_of(app).everything(caller_key(account_id))
     ]
 
 
@@ -278,10 +309,12 @@ def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
 
 EXPORTS: Mapping[str, Export] = {
     "saved-league": _saved_league,
+    "career": _career,
     "draft-reading": _draft_reading,
     "board-notes": _board_notes,
     "followed-players": _followed,
     "shared-recaps": _shared_recaps,
+    "game-picks": _game_picks,
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "trade-offers": _trade_offers,
@@ -348,6 +381,7 @@ TABLES: Mapping[str, str] = {
     "imports": "league-imports",
     "weeks": "advice-record",
     "recaps": "shared-recaps",
+    "picks": "game-picks",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
