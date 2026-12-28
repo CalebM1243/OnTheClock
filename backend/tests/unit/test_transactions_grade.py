@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.transactions.grade import (
     Move,
@@ -430,3 +432,64 @@ def test_a_replacement_player_competes_at_his_season_level_and_is_paid_that_week
     # starts beside one replacement player, who is paid week 2's level, 10.
     assert lineup_points(d, 2, frozenset({"star"})) == 1.0 + 10.0
     assert lineup_points(d, 1, frozenset({"star"})) == 13.0 + 2.0
+
+
+def _named(rosters: dict[int, dict[int, list[str]]], pts: dict[str, float]) -> SeasonData:
+    teams = {w: {t: frozenset(p) for t, p in r.items()} for w, r in rosters.items()}
+    names = {p for week in teams.values() for roster in week.values() for p in roster} | set(pts)
+    positions = dict.fromkeys(names, Position.RB)
+    points = {w: dict(pts) for w in rosters}
+    return SeasonData((RosterSlot.RB,), positions, teams, points, {w: {} for w in rosters}, teams)
+
+
+def _swap(a_gets: list[str], b_gets: list[str], week: int = 1, picks: int = 0) -> Move:
+    a, b = frozenset(a_gets), frozenset(b_gets)
+    return Move(MoveKind.TRADE, week, (Side(1, a, b), Side(2, b, a)), picks=picks)
+
+
+def _added(week: int, gets: list[str], gives: list[str]) -> Move:
+    return Move(MoveKind.FREE_AGENT, week, (Side(1, frozenset(gets), frozenset(gives)),))
+
+
+def test_a_star_given_for_draft_picks_before_week_1_counts_against_the_giver() -> None:
+    season = _named({w: {1: ["own"], 2: ["star"]} for w in (1, 2)}, {"own": 8.0, "star": 20.0})
+    gave, got = grade_move(season, _swap([], ["star"], picks=2)).sides
+    assert got.gain == 40.0
+    assert (gave.gain, gave.weeks) == (-24.0, 2)
+
+
+def test_a_player_given_away_counts_though_the_players_got_were_cut_before_a_game() -> None:
+    season = _named(
+        {1: {1: ["star", "own"], 2: ["extra"]}, 2: {1: ["own"], 2: ["star"]}},
+        {"own": 8.0, "star": 20.0, "extra": 3.0},
+    )
+    gave, _ = grade_move(season, _swap(["extra"], ["star"])).sides
+    assert gave.gain == -12.0
+
+
+def test_an_add_cut_before_a_game_does_not_take_a_later_adds_points() -> None:
+    rosters = {w: {1: ["old"]} for w in (1, 2, 3)} | {w: {1: ["def"]} for w in (4, 5)}
+    season = _named(rosters, {"old": 3.0, "def": 10.0})
+    report = grade_season(season, [_added(2, ["def"], []), _added(4, ["def"], ["old"])])
+    first, second = (g.sides[0].gain for g in report.grades)
+    assert (first, second) == (0.0, 14.0)
+
+
+def test_a_reversed_trade_grades_nothing() -> None:
+    season = _named({w: {1: ["own"], 2: ["star"]} for w in (1, 2, 3)}, {"own": 8.0, "star": 20.0})
+    sides = grade_move(season, _swap(["star"], ["own"], week=2)).sides
+    assert [(s.gain, s.first_week) for s in sides] == [(0.0, None), (0.0, None)]
+
+
+@pytest.mark.parametrize("filed", [2, 3, 4])
+def test_a_move_filed_a_week_early_or_late_is_found(filed: int) -> None:
+    rosters = {1: {1: ["own"]}, 2: {1: ["own"]}} | {w: {1: ["star"]} for w in (3, 4, 5)}
+    season = _named(rosters, {"own": 8.0, "star": 20.0})
+    side = grade_move(season, _added(filed, ["star"], ["own"])).sides[0]
+    assert side.first_week == 3
+
+
+def test_a_move_just_before_a_week_missing_from_the_data_is_found() -> None:
+    rosters = {1: {1: ["own"]}, 2: {1: ["own"]}, 5: {1: ["star"]}}
+    season = _named(rosters, {"own": 8.0, "star": 20.0})
+    assert grade_move(season, _added(3, ["star"], ["own"])).sides[0].first_week == 5

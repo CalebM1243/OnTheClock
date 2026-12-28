@@ -35,7 +35,7 @@ the data (a live season is graded to date).
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -202,25 +202,33 @@ def _grade_side(
 
 def effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
     """The first week the move shows in the team's roster, found from the real
-    rosters (platforms file a move under different weeks than its first game)."""
-    weeks = data.weeks
-    for index, week in enumerate(weeks):
-        if week < move.week - 1:
-            continue
-        now = data.rosters[week].get(side.team)
-        if now is None:
-            continue
-        before = data.rosters[weeks[index - 1]].get(side.team) if index else None
-        if side.gets:
-            if any(p in now and (before is None or p not in before) for p in side.gets):
-                return week
-        elif (
-            side.gives
-            and before is not None
-            and any(p in before and p not in now for p in side.gives)
-        ):
+    rosters: a player received is newly on it, or, when none ever is (cut before a
+    game, or only picks came), a player given is gone. Platforms file a move a week off
+    at most, so nothing later than the first week read after that is looked at."""
+    gone = None
+    for week, before, now in _weeks_around(data, move.week, side.team):
+        if any(p in now and (before is None or p not in before) for p in side.gets):
             return week
-    return None
+        if gone is None and any(
+            p not in now and (before is None or p in before) for p in side.gives
+        ):
+            gone = week
+    return gone
+
+
+def _weeks_around(
+    data: SeasonData, filed: int, team: int
+) -> Iterator[tuple[int, frozenset[str] | None, frozenset[str]]]:
+    """``(week, the roster the week read before it, the roster)`` from the week before
+    ``filed`` to the first week read that is at least one week after it."""
+    before = None
+    for week in data.weeks:
+        now = data.rosters[week].get(team)
+        if week >= filed - 1 and now is not None:
+            yield week, before, now
+        if week >= filed + 1:
+            return
+        before = now
 
 
 def best_lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
