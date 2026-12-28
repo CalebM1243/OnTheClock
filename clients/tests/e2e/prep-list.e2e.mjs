@@ -136,27 +136,14 @@ async function phone(browser, base) {
             lists.length === 1,
             `phone: the first visit asks for the list once (${lists.length})`,
         );
-        // The second visit: asked for before the page's code, and not again by the page. That
-        // code is held back until the request is seen, so only core/early.ts can have sent
-        // it. (Looking for rows after the request lost a race: the answer here is instant.)
+        // The second visit: asked for once.
         lists.length = 0;
-        const code = /\/assets\/board-[\w-]+\.js$/;
-        let release;
-        const held = new Promise((resolve) => (release = resolve));
-        let heldBack = 0;
-        await page.route(code, async (route) => {
-            heldBack += 1;
-            await held;
-            await route.continue();
-        });
-        const early = page.waitForRequest("**/api/v1/board?**");
-        await page.reload({ waitUntil: "commit" });
-        const request = await early;
-        release();
-        check(true, "phone: a second visit asks for the list before the page's own code runs");
+        const again = page.waitForRequest("**/api/v1/board?**");
+        await page.reload();
+        const request = await again;
         check(
             request.headers().authorization === `Bearer ${"k".repeat(24)}`,
-            "phone: the early request carries the key",
+            "phone: the second visit's request carries the key",
         );
         await page.locator(".otb-row").first().waitFor();
         await page.waitForFunction(
@@ -167,7 +154,25 @@ async function phone(browser, base) {
             lists.length === 1,
             `phone: the second visit asks for the list once (${lists.length})`,
         );
-        check(heldBack === 1, `phone: the page's code was held back (${heldBack})`);
+
+        // And asked for without the page's own code, by core/early.ts: here that code is
+        // empty, so nothing else can have sent the request. (Holding the code back instead
+        // held the early script too in WebKit; looking for rows after the request lost a
+        // race with an instant answer.)
+        let emptied = 0;
+        await page.route(/\/assets\/board-[\w-]+\.js$/, (route) => {
+            emptied += 1;
+            return route.fulfill({ contentType: "text/javascript", body: "" });
+        });
+        const early = page.waitForRequest("**/api/v1/board?**");
+        await page.reload({ waitUntil: "commit" });
+        await early;
+        check(true, "phone: a later visit asks for the list without the page's own code");
+        await page.waitForLoadState();
+        check(
+            emptied === 1 && (await rowsIn(page)) === 0,
+            `phone: and the page's code was left out (${emptied})`,
+        );
     } finally {
         await context.close();
     }

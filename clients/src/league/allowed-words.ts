@@ -18,6 +18,8 @@ export const UNREAD = "This season's games couldn't be read.";
 export const placeWords = (place: number): string =>
   place === 1 ? "Most" : `${ordinal(place)} most`;
 
+export const aGame = (row: DefenseOut): string => `${row.perGame.toFixed(1)} a game`;
+export const lastFour = (row: DefenseOut): string => `Last four ${row.recent.toFixed(1)}`;
 export const figures = (row: DefenseOut): string =>
   `${row.perGame.toFixed(1)} a game · last four ${row.recent.toFixed(1)}`;
 

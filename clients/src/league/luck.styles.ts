@@ -1,4 +1,4 @@
-import { BARS_CSS } from "./DivergingBars";
+import { BARS_CSS } from "./bars.styles";
 /** The Luck tab's styles. */
 export const LUCK_CSS = `${BARS_CSS}
 

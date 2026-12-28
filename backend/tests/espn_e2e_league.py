@@ -615,11 +615,125 @@ def history_snapshot(season: Season) -> dict[str, Any]:
     }
 
 
+BRACKETS = {
+    # name: (league number, regular matchups, playoff teams, weeks in each round, weeks played)
+    "playoffs": ("24681358", 14, 6, (1, 1, 1), 15),
+    "two-week-playoffs": ("24681359", 13, 4, (2, 2), 14),
+}
+"""Leagues in their playoffs, for the bracket on the Playoff odds page: one of one-week
+rounds with its first round over, and one of two-week rounds half way through a round."""
+
+
+def bracket_snapshot(
+    season: Season, regular: int, field: int, round_weeks: tuple[int, ...], finished: int
+) -> dict[str, Any]:
+    """The history of a league whose playoffs have started. Six teams: seeds 3 to 6 and 4
+    to 5 play while 1 and 2 rest; four teams: 1 to 4 and 2 to 3."""
+    games = []
+    for week in range(1, regular + 1):
+        for home, away in season.games[week]:
+            scores = season.score(home, week), season.score(away, week)
+            games.append(
+                {"week": week, "home": home, "away": away}
+                | dict(zip(("homeScore", "awayScore"), scores, strict=True))
+            )
+    wins = dict.fromkeys(TEAM_IDS, 0)
+    points = dict.fromkeys(TEAM_IDS, 0.0)
+    for week in range(1, regular + 1):
+        for home, away in season.games[week]:
+            ours, theirs = season.score(home, week), season.score(away, week)
+            points[home] += ours
+            points[away] += theirs
+            wins[home if ours > theirs else away] += 1
+    seeds = sorted(TEAM_IDS, key=lambda t: (-wins[t], -points[t]))[:field]
+    pairs = [(seeds[2], seeds[5]), (seeds[3], seeds[4])] if field == 6 else []
+    pairs = pairs or [(seeds[0], seeds[3]), (seeds[1], seeds[2])]
+    bracket = []
+    matchup = regular + 1
+    week = regular + 1
+    for round_, length in enumerate(round_weeks):
+        span = range(week, week + length)
+        if week > finished:
+            break
+        winners = []
+        for home, away in pairs:
+            totals = [
+                round(sum(season.score(t, w) for w in span if w <= finished), 2)
+                for t in (home, away)
+            ]
+            over = span[-1] <= finished
+            winner = "UNDECIDED" if not over else "HOME" if totals[0] > totals[1] else "AWAY"
+            winners.append(home if totals[0] > totals[1] else away)
+            bracket.append({"week": matchup, "home": home, "away": away, "winner": winner})
+            games.append(
+                {"week": matchup, "home": home, "away": away}
+                | {"homeScore": totals[0], "awayScore": totals[1]}
+            )
+        if span[-1] > finished:
+            break
+        if field == 6 and round_ == 0:
+            pairs = [(seeds[0], winners[1]), (seeds[1], winners[0])]
+        else:
+            pairs = [(winners[0], winners[1])]
+        matchup, week = matchup + 1, week + length
+    snapshot = history_snapshot(season) | {
+        "weeks": [
+            {"week": w, "teams": [team_week(season, t, w) for t in TEAM_IDS]}
+            for w in range(1, finished + 1)
+        ],
+        "games": games,
+        "pairings": [],
+        "bracket": bracket,
+        "playoffRoundWeeks": list(round_weeks),
+        "regularWeeks": regular,
+        "playoffTeams": field,
+    }
+    if max(round_weeks) > 1:
+        lengths = (1,) * regular + round_weeks
+        starts = [sum(lengths[:i]) + 1 for i in range(len(lengths))]
+        snapshot["matchupWeeks"] = {
+            str(i + 1): list(range(first, first + n))
+            for i, (first, n) in enumerate(zip(starts, lengths, strict=True))
+        }
+    return snapshot
+
+
+def brackets(api: TestClient, season: Season) -> dict[str, Any]:
+    """The playoff odds of each league in BRACKETS, under its name."""
+    out: dict[str, Any] = {}
+    for name, (league, regular, field, round_weeks, finished) in BRACKETS.items():
+        snapshot = bracket_snapshot(season, regular, field, round_weeks, finished)
+        sent = api.post(f"/api/v1/espn/leagues/{league}/transactions", json=snapshot)
+        assert sent.status_code == 200, f"{name}: {sent.text}"
+        response = api.get(f"/api/v1/espn/leagues/{league}/playoff-odds", params={"team": MINE})
+        assert response.status_code == 200, f"{name}: {response.text}"
+        out[name] = response.json()
+    return out
+
+
+def last_season() -> list[dict[str, Any]]:
+    """Every regular-season game of the year before, with scores of its own."""
+    return [
+        {"week": week, "home": home, "away": away}
+        | {"homeScore": score("home", week, home), "awayScore": score("away", week, away)}
+        for week, games in schedule().items()
+        for home, away in games
+    ]
+
+
+def score(side: str, week: int, team: int) -> float:
+    return round(80 + rng("last", side, week, team).random() * 80, 2)
+
+
 def rivalries_snapshot(season: Season) -> dict[str, Any]:
     return {
         "teams": TEAM_IDS,
         "myTeam": MINE,
-        "seasons": [{"season": SEASON, "games": season.results}],
+        # A season before this one, or League history has nothing to show.
+        "seasons": [
+            {"season": SEASON - 1, "games": last_season()},
+            {"season": SEASON, "games": season.results},
+        ],
         "leftOut": 0,
     }
 
@@ -648,8 +762,20 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "strengths",
         "rivalries",
         "transactions",
+        "history",
     ):
         keep(out, api, name)
+    # "All players": as it opens, and what the check chooses after that.
+    for over, page, extra in (
+        ("4", 1, {}),
+        ("4", 2, {}),
+        ("season", 1, {}),
+        ("season", 1, {"position": "DEF"}),
+        ("season", 1, {"position": "DEF", "who": "free"}),
+    ):
+        keep(out, api, "players", **extra, over=over, sort="points", page=page)
+    # The top row of "All players" is opened too, whoever has him.
+    top_listed = out["players?over=4&sort=points&page=1"]["players"][0]["playerId"]
     for name in ("draft-report", "trade-league"):
         keep(out, api, name)
     ideas = api.post(f"/api/v1/espn/leagues/{LEAGUE}/trade-ideas", json={"team": str(MINE)})
@@ -670,7 +796,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         adds |= {p["player"]["playerId"] for p in listed["players"][:3]}
     for add in sorted(listed_free):
         keep(out, api, "drops", add=add)
-    for pid in sorted({str(p) for p in season.rosters[MINE]} | adds):
+    for pid in sorted({str(p) for p in season.rosters[MINE]} | adds | {top_listed}):
         keep(out, api, f"players/{pid}")
     # A free player's view also asks what he would change.
     for add in sorted(adds):
@@ -721,6 +847,8 @@ def build() -> dict[str, Any]:
                     found = answers(api, season)
                     listed = api.get("/api/v1/espn/leagues").json()
                     practice = api.get("/api/v1/practice/espn-leagues")
+                    # Last: these add leagues of their own to the server's list.
+                    playoffs = brackets(api, season)
     finally:
         espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED = real
     return {
@@ -731,6 +859,7 @@ def build() -> dict[str, Any]:
         "leagues": listed,
         "practiceLeagues": practice.json() if practice.status_code == 200 else [],
         "answers": found,
+        "playoffs": playoffs,
     }
 
 
