@@ -133,6 +133,7 @@ export interface AlertsOut {
   readonly available: boolean;
   readonly devices: number;
   readonly draftReminders: boolean;
+  readonly droppedAt?: number;
   readonly leagues: readonly WatchedOut[];
   readonly leftOut: readonly LeftOutOut[];
   readonly publicKey: string | null;

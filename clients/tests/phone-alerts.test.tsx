@@ -18,6 +18,7 @@ import {
   type AlertsWindow,
   type Device,
   type PushBrowser,
+  droppedWords,
 } from "../src/league/phone-alerts";
 import {
   ALMOST,
@@ -164,6 +165,19 @@ describe("the phone alerts card", () => {
     ]);
     expect(sent[2]?.body).toMatchObject({ on: true, waivers: false });
     expect(sent[0]?.body).toEqual(DEVICE);
+  });
+
+  it("says when a phone was dropped, on the phone that is off and one still on", async () => {
+    const words = droppedWords(1_800_000_000);
+    expect(words).toMatch(/^Alerts to one of your phones stopped on Jan 1\d\. Turn them on/);
+    const off = card(server({ ...ON, droppedAt: 1_800_000_000 }).fetch, browser());
+    await screen.findByText("Turn on alerts");
+    expect(screen.getByText(words)).toBeTruthy();
+    off.unmount();
+    const { fetch } = server({ ...ON, droppedAt: 1_800_000_000, leagues: [LEAGUE] });
+    card(fetch, browser({ current: () => Promise.resolve(DEVICE) }));
+    await screen.findByText("Send a test alert");
+    expect(screen.getByText(words)).toBeTruthy();
   });
 
   it("offers to turn on again when the test finds the phone was dropped", async () => {

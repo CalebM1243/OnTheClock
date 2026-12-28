@@ -157,6 +157,16 @@ export function loadAlerts(
   );
 }
 
+/** For a phone the push service dropped (`droppedAt`, epoch seconds): the person didn't
+ * turn it off, and nothing else tells them its alerts have stopped. */
+export function droppedWords(droppedAt: number): string {
+  const day = new Date(droppedAt * 1000).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  return `Alerts to one of your phones stopped on ${day}. Turn them on again on that phone.`;
+}
+
 /** What `sendAlerts` says when no answer came: the change may or may not have been saved. */
 export const LOST = UNREACHABLE;
 

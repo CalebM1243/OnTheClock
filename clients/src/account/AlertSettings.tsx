@@ -16,6 +16,7 @@ import {
   allBody,
   ARRIVED,
   blockedText,
+  droppedWords,
   FAILED,
   loadAlerts,
   LOST,
@@ -385,6 +386,7 @@ function ThisPhone(props: {
   const { turnOn, turnOff, everywhere } = phoneActions(page, settings, view);
   return (
     <>
+      {status.droppedAt !== undefined && <p role="status">{droppedWords(status.droppedAt)}</p>}
       <PhoneState page={page} settings={settings} view={view} turnOn={turnOn} />
       <p class="ota-alert-actions">
         {device !== null && (

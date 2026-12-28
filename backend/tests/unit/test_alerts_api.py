@@ -174,7 +174,27 @@ def test_a_dropped_subscription_is_forgotten(
     service.status = status
     named = {"endpoint": _endpoint("phone-token")}
     assert api.post(f"{ALERTS}/test", json=named, headers=keys["jake"]).status_code == 404
-    assert api.get(ALERTS, headers=keys["jake"]).json()["devices"] == 0
+    told = api.get(ALERTS, headers=keys["jake"]).json()
+    assert told["devices"] == 0
+    assert told["droppedAt"] > 0
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["sam"]).json()
+    api.post(f"{ALERTS}/devices", json=_device("new-phone"), headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+
+
+def test_a_phone_turned_off_by_the_person_is_not_called_dropped(
+    api: TestClient, keys: dict[str, dict[str, str]], service: Service
+) -> None:
+    api.post(f"{ALERTS}/devices", json=_device("one"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices", json=_device("two"), headers=keys["jake"])
+    api.post(f"{ALERTS}/devices/remove", json={"endpoint": _endpoint("one")}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
+    service.status = 410
+    api.post(f"{ALERTS}/test", json={"endpoint": _endpoint("two")}, headers=keys["jake"])
+    assert api.get(ALERTS, headers=keys["jake"]).json()["droppedAt"] > 0
+    # "Turn off on all devices" is the person's own word: the note goes with it.
+    api.post(f"{ALERTS}/off", json={}, headers=keys["jake"])
+    assert "droppedAt" not in api.get(ALERTS, headers=keys["jake"]).json()
 
 
 def test_a_push_service_that_is_down_keeps_the_phone(
