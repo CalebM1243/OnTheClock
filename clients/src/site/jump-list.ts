@@ -72,6 +72,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   keepers: { icon: "check", words: "keep" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
+  schedule: { icon: "clock", words: "nfl schedule bye byes strength playoff weeks opponents grid" },
   teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
   scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
