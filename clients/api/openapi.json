@@ -13494,6 +13494,18 @@
       "title": "More",
       "type": "boolean"
      },
+     "over": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Over",
+      "x-omitted": true
+     },
      "page": {
       "title": "Page",
       "type": "integer"
@@ -22943,6 +22955,18 @@
       "type": "array",
       "x-omitted": true
      },
+     "over": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Over",
+      "x-omitted": true
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -23027,6 +23051,18 @@
      "rosPoints": {
       "title": "Rospoints",
       "type": "number"
+     },
+     "seasonPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seasonpoints",
+      "x-omitted": true
      },
      "team": {
       "anyOf": [

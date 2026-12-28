@@ -597,7 +597,7 @@ async def yahoo_trade_league(
     request: Request, league_id: LeagueId, own: Season
 ) -> trades.TradeLeagueOut:
     with yahoo_words():
-        return own.named(await trades.sleeper_trade_league(request, league_id, own.trades, ME))
+        return own.named(await trades.open_trade_league(request, league_id, own.trades, ME))
 
 
 @router.post(
