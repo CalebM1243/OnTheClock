@@ -2,14 +2,21 @@
 import type { HindsightOut } from "../core/api.gen";
 import { BAD_ANSWER } from "../core/words";
 import {
+  draftPath,
   problem,
   request,
   REWIND_TIMEOUT_MS,
+  type DraftRef,
   type Failure,
   type RewindFetch,
 } from "../rewind/load";
 
-export type LoadedHindsight = { readonly kind: "ok"; readonly best: HindsightOut } | Failure;
+export type LoadedHindsight =
+  | {
+      readonly kind: "ok";
+      readonly best: HindsightOut & { readonly notes?: readonly string[] };
+    }
+  | Failure;
 
 export function looksLikeHindsight(value: unknown): value is HindsightOut {
   if (typeof value !== "object" || value === null) return false;
@@ -24,13 +31,14 @@ export function loadHindsight(
   fetchFn: RewindFetch,
   baseUrl: string,
   token: string,
-  draftId: string,
+  draft: DraftRef,
   username: string,
   timeoutMs = REWIND_TIMEOUT_MS,
 ): Promise<LoadedHindsight> {
-  const path =
-    `/api/v1/rewind/sleeper/${encodeURIComponent(draftId)}/hindsight` +
-    `?user=${encodeURIComponent(username.trim())}`;
+  const path = draftPath(draft, username, "/hindsight");
+  if (path === null) {
+    return Promise.resolve({ kind: "problem", message: "That isn't a draft id." });
+  }
   return request<LoadedHindsight>(
     fetchFn,
     baseUrl,

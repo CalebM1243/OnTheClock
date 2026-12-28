@@ -77,7 +77,7 @@ import { loadListedEspn, dropListedRead } from "./espn-listed";
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
 import {
-  ALERTS_HOW,
+  alertsHow,
   AlertsFold,
   AlertsSection,
   moveId,
@@ -721,7 +721,7 @@ function AboutWaivers(props: {
           {suggestedAges(advice, now).map(({ add, line }) => (
             <p key={add.playerId}>{withNames(line, [add])}</p>
           ))}
-          <p>{ALERTS_HOW}</p>
+          <p>{alertsHow(props.platform)}</p>
           <StreamSource advice={advice} now={now} />
         </>
       )}

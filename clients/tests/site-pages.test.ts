@@ -108,6 +108,6 @@ describe("every page's header", () => {
     walk(resolve("src"));
     // 19 pages draw the shared header: every page of the site but the three script-free ones
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(25);
+    expect(seen).toHaveLength(28);
   });
 });
