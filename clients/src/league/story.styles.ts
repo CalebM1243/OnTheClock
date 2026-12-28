@@ -1,6 +1,6 @@
 /** The Week recap tab's own styles (the cards and buttons come from the shared ones). */
 
-import { LEAD_CSS } from "./LeadGame";
+import { LEAD_CSS } from "./lead.styles";
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
 import { UPRIGHT } from "../ui/SiteNav";
 

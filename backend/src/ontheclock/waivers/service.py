@@ -117,6 +117,7 @@ from ontheclock.waivers.stand_in import (
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
 from ontheclock.waivers.team_advice import ClaimNews, TeamAdvice
+from ontheclock.waivers.use_totals import StatRow
 from ontheclock.waivers.wednesday import WednesdayStore
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
@@ -1238,6 +1239,11 @@ class WaiverService:
         """One player's stats in each week before ``week``, as :meth:`season_stats` just
         read them; nothing when they are not held."""
         return {} if self._weekly is None else self._weekly.stats_of(season, week, player_id)
+
+    def held_rows(self, season: str, week: int) -> Sequence[Sequence[StatRow]]:
+        """Everyone's rows of each week before ``week``, as :meth:`season_stats` just
+        read them; nothing when they are not held."""
+        return () if self._weekly is None else self._weekly.held_of(season, week)
 
     async def _played(
         self, season: str, week: int, season_rows: _Kept, scoring: ScoringSettings
