@@ -184,6 +184,9 @@ describe("the Week by week page", () => {
     expect(screen.queryByRole("region", { name: /The race/ })).toBeNull();
     expect(screen.getByRole("table")).toBeTruthy();
     cleanup();
+    draw({ ...LUCK, teams: LUCK.teams.map((t) => ({ ...t, wins: t.wins + 1 })) });
+    expect(screen.getByText(/don't add up/)).toBeTruthy();
+    cleanup();
     draw({ ...LUCK, standingsDiffer: true });
     expect(screen.queryByRole("region", { name: /The race/ })).toBeNull();
     expect(screen.getByText(/don't match its weekly scores/)).toBeTruthy();

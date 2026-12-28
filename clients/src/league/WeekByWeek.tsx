@@ -37,6 +37,11 @@ export function WeekByWeek(props: WeekByWeekProps): JSX.Element {
       {race && <Lines made={made} label={props.label} mine={mine} />}
       <Grid {...props} made={made} heading={!race} />
       {luck.standingsDiffer === true && <p class="otl-note">{STANDINGS_NOTE}</p>}
+      {luck.standingsDiffer !== true && made.tables.length === 0 && (
+        <p class="otl-note">
+          These scores don&apos;t add up to your league&apos;s records, so there is no race to play.
+        </p>
+      )}
     </div>
   );
 }
