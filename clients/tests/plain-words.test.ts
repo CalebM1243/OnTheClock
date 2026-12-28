@@ -49,7 +49,8 @@ function sentencesSayingServer(path: string): string[] {
 }
 
 describe("the words people see", () => {
-  it('never speak of a "server"', () => {
+  // Reads every source file, which under coverage on a busy runner passes 10 s.
+  it('never speak of a "server"', { timeout: 30_000 }, () => {
     const said = sources(SRC)
       .map((path) => [relative(SRC, path).replaceAll("\\", "/"), path] as const)
       .filter(([name]) => !NOT_FOR_PEOPLE_USING_IT.has(name))
