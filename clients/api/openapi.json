@@ -9891,6 +9891,33 @@
     "title": "PlayerMatchup",
     "type": "object"
    },
+   "PlayerNamesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "items": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "type": "array"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players"
+    ],
+    "title": "PlayerNamesOut",
+    "type": "object"
+   },
    "PlayerOdds": {
     "additionalProperties": false,
     "properties": {
@@ -22093,6 +22120,30 @@
     "summary": "Nfl Games",
     "tags": [
      "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/players/names": {
+   "get": {
+    "operationId": "player_names_api_v1_nfl_players_names_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayerNamesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "503": {
+      "description": "The player list isn't read yet."
+     }
+    },
+    "summary": "Player Names",
+    "tags": [
+     "players"
     ]
    }
   },

@@ -1767,6 +1767,10 @@ export interface PlayerMatchup {
   readonly started: boolean;
 }
 
+export interface PlayerNamesOut {
+  readonly players: readonly (readonly (string | null)[])[];
+}
+
 export interface PlayerOdds {
   readonly adp: number;
   readonly name: string;
