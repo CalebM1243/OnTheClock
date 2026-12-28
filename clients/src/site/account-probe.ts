@@ -131,6 +131,9 @@ export function probeAccount(
       const store = browserStore();
       ended = !found.signedIn && (wasSignedIn(store) || ranOut(store));
       noteSignedIn(store, found.signedIn);
+      // Read by site search (Jump.tsx).
+      if (found.gradeDraft && typeof document !== "undefined")
+        document.documentElement.dataset.grades = "true";
       for (const tell of drawn) tell(found);
     }
     return found;

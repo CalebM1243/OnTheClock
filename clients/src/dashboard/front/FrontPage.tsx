@@ -365,6 +365,16 @@ function SignIn(props: {
   );
 }
 
+/** Where the server grades pasted drafts (#2108). */
+function GradeLink(): JSX.Element {
+  return (
+    <a class="otf-secondary" href="grade/">
+      Grade a finished draft
+      <small>paste a Sleeper link</small>
+    </a>
+  );
+}
+
 export function FrontPage(props: {
   /** What the server said about sign-in (null: not yet, or it can't say). */
   readonly account: AccountProbe | null;
@@ -426,12 +436,7 @@ export function FrontPage(props: {
           {tryDraft ? "Practice a full draft" : "Try a practice draft"}
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
         </a>
-        {account?.gradeDraft === true ? (
-          <a class="otf-secondary" href="grade/">
-            Grade a finished draft
-            <small>paste a Sleeper link</small>
-          </a>
-        ) : null}
+        {account?.gradeDraft === true ? <GradeLink /> : null}
       </div>
       <Covers />
       {props.phone ? (

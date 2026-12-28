@@ -7,7 +7,6 @@
 import { render, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { useAccountProbe } from "./account-probe";
 import { Icon } from "./Icon";
 import { listed, type Place } from "./jump-list";
 import { setChoice } from "./theme";
@@ -116,7 +115,9 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
-  const found = listed(typed, useAccountProbe()?.gradeDraft === true);
+  // Set once the server has said it grades pasted drafts (account-probe.ts). A mark on the
+  // page, so search doesn't carry the probe's code.
+  const found = listed(typed, document.documentElement.dataset.grades === "true");
   const close = (): void => leave(box.current, props.onGone);
   const go = (place: Place | undefined): void => {
     if (place === undefined) return;

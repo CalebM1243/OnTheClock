@@ -165,8 +165,10 @@ export function GradeApp(props: { readonly get: GradeFetch }): JSX.Element {
     event.preventDefault();
     if (busy || pasted.trim() === "") return;
     const found = asked(pasted);
-    if (found.kind === "espn") return setPhase({ kind: "espn" });
-    if (found.kind === "no") return setPhase({ kind: "refused", message: NOT_A_LINK });
+    if (found.kind === "espn" || found.kind === "no") {
+      setPhase(found.kind === "espn" ? { kind: "espn" } : { kind: "refused", message: NOT_A_LINK });
+      return;
+    }
     setPhase({ kind: "grading" });
     void gradeDraft(props.get, found.id, found.kind).then((result) =>
       setPhase(

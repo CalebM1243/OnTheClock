@@ -64,12 +64,14 @@ describe("what was pasted", () => {
     expect(asked(text)).toEqual({ kind, id });
   });
 
-  it.each(["hello", "https://evil.example/draft/nfl/1", "sleeper.com/draft/nfl/abc", "sleeper.com"])(
-    "refuses %s",
-    (text) => {
-      expect(asked(text)).toEqual({ kind: "no" });
-    },
-  );
+  it.each([
+    "hello",
+    "https://evil.example/draft/nfl/1",
+    "sleeper.com/draft/nfl/abc",
+    "sleeper.com",
+  ])("refuses %s", (text) => {
+    expect(asked(text)).toEqual({ kind: "no" });
+  });
 
   it("knows an ESPN address", () => {
     expect(asked("https://fantasy.espn.com/football/draft?leagueId=1")).toEqual({ kind: "espn" });
@@ -101,7 +103,9 @@ describe("the grade page", () => {
   });
 
   it("shows the server's own words for a refusal", async () => {
-    render(<GradeApp get={server(() => json(409, { detail: "That draft isn't finished yet." }))} />);
+    render(
+      <GradeApp get={server(() => json(409, { detail: "That draft isn't finished yet." }))} />,
+    );
     paste("123");
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe("That draft isn't finished yet."),
