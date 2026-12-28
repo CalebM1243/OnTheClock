@@ -181,7 +181,10 @@ describe("the Board's Chart", () => {
     fireEvent.click(within(kinds).getByRole("button", { name: "Chart" }));
     await screen.findByText(/Dots show projected points/);
     expect(names()).toEqual(listed);
-    expect(screen.getByText("Biggest drop: after Made Up2, 20 points.")).toBeTruthy();
+    const drop = document.querySelector<HTMLElement>(".otb-chart-drop");
+    expect(drop?.textContent).toBe("Biggest drop: after Made Up2, 20 points.");
+    // His name in the sentence opens him, like every player's name.
+    expect(within(drop as HTMLElement).getByRole("button", { name: /Made Up2/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save as a picture" })).toBeTruthy();
   });
 

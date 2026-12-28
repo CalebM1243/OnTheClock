@@ -11,7 +11,7 @@ import type { BoardOut, BoardPlayer } from "../core/api.gen";
 import { listTag } from "../core/my-list";
 import { bareId } from "../core/player-id";
 import { shortName } from "../core/short-name";
-import { Tap } from "../player/Tap";
+import { Tap, withNames } from "../player/Tap";
 import type { TierData } from "../share/tier-card";
 import { Icon } from "../site/Icon";
 import { StarShape } from "../ui/tags";
@@ -144,7 +144,7 @@ export function TierChart(props: TierChartProps): JSX.Element {
   return (
     <div class="otb-chart">
       {!props.searching && chart.drop !== null && (
-        <p class="otb-chart-drop">{dropWords(chart.drop)}</p>
+        <p class="otb-chart-drop">{withNames(dropWords(chart.drop), [chart.drop.after])}</p>
       )}
       <p class="otb-count">{chartWords(chart.by, auction)}</p>
       {chart.tiers.map((tier) => (
