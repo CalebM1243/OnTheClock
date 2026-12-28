@@ -4,7 +4,7 @@
  * standard scoring or in the chosen league's. Nothing here is advice.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { SeasonLeaders, SeasonRow } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -74,18 +74,26 @@ export function SeasonsApp(props: SeasonsAppProps): JSX.Element {
   );
 }
 
+interface Held {
+  readonly path: string;
+  readonly read: Read;
+  /** What was asked for, so a list is never headed by the next question's words. */
+  readonly choices: Choices;
+}
+
 /** What was last read for an address; a new address reads again. */
 function useRead(
   props: SeasonsAppProps & { readonly token: string },
   path: string,
-): { readonly read: Read | null; readonly stale: boolean; readonly again: () => void } {
+  choices: Choices,
+): { readonly held: Held | null; readonly stale: boolean; readonly again: () => void } {
   const { fetch, serverUrl, token } = props;
-  const [held, setHeld] = useState<{ readonly path: string; readonly read: Read } | null>(null);
+  const [held, setHeld] = useState<Held | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     void loadSeasons(fetch, serverUrl, token, path).then((read) => {
-      if (live) setHeld({ path, read });
+      if (live) setHeld({ path, read, choices });
     });
     return () => {
       live = false;
@@ -95,7 +103,7 @@ function useRead(
     setHeld(null);
     setAttempt(attempt + 1);
   };
-  return { read: held?.read ?? null, stale: held?.path !== path, again };
+  return { held, stale: held?.path !== path, again };
 }
 
 function Seasons(
@@ -111,7 +119,8 @@ function Seasons(
     player: null,
   });
   const change = (next: Partial<Choices>): void => setChoices({ ...choices, ...next });
-  const { read, stale, again } = useRead(props, seasonsPath(choices, league));
+  const { held, stale, again } = useRead(props, seasonsPath(choices, league), choices);
+  const read = held?.read ?? null;
   if (read?.kind === "needs-key") {
     return <Locked wrongKey={read.wrongKey} onLock={props.onLock} />;
   }
@@ -128,8 +137,8 @@ function Seasons(
           </button>
         </section>
       )}
-      {answer !== null && (
-        <Result answer={answer} choices={choices} busy={stale} onChange={change} />
+      {answer !== null && held !== null && (
+        <Result answer={answer} choices={held.choices} busy={stale} onChange={change} />
       )}
     </>
   );
@@ -271,6 +280,18 @@ function note(answer: SeasonLeaders, choices: Choices): string {
   return parts.join(" ");
 }
 
+/** The heading takes focus when the list under it is swapped for a player's seasons and
+ * back: the button that was pressed has gone with the old list. */
+function useFocusOnSwap(view: string): { current: HTMLHeadingElement | null } {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shown = useRef(view);
+  useEffect(() => {
+    if ((shown.current === "player") !== (view === "player")) heading.current?.focus();
+    shown.current = view;
+  }, [view]);
+  return heading;
+}
+
 function Result(props: {
   readonly answer: SeasonLeaders;
   readonly choices: Choices;
@@ -278,6 +299,7 @@ function Result(props: {
   readonly onChange: (next: Partial<Choices>) => void;
 }): JSX.Element {
   const { answer, choices, busy, onChange } = props;
+  const heading = useFocusOnSwap(choices.view);
   return (
     <section class="ots-card" aria-busy={busy}>
       {choices.view === "player" && (
@@ -289,7 +311,9 @@ function Result(props: {
           Back to the list
         </button>
       )}
-      <h2>{title(answer, choices)}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {title(answer, choices)}
+      </h2>
       <p class="otse-note">{note(answer, choices)}</p>
       {answer.closed !== null ? (
         <p>{answer.closed}</p>

@@ -8,6 +8,7 @@
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after five minutes.
+import { SEASONS } from "./screens.mjs";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -1137,6 +1138,23 @@ async function main(colorScheme) {
             screen(`dashboard /dynasty/ with a trade ${name}`, url, device, null, prepare, act);
             const moved = [moversShown.prepare, moversShown.act];
             screen(`dashboard /dynasty/ movers ${name}`, url, device, null, ...moved);
+        }
+        // The best seasons since 1999, with a list on it.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...PHONE, viewport: { width: 320, height: 640 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/seasons/`;
+            const prepare = (page) =>
+                page.route("**/season-leaders?**", (route) =>
+                    route.fulfill({
+                        contentType: "application/json",
+                        body: JSON.stringify(SEASONS),
+                    }),
+                );
+            const act = (page) => page.getByRole("button", { name: "Alpha Back" }).waitFor();
+            screen(`dashboard /seasons/ ${name}`, url, device, null, prepare, act);
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [

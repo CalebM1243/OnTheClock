@@ -17,6 +17,7 @@ const PAGES = [
     "/stats/",
     "/strategies/",
     "/rewind/",
+    "/seasons/",
     "/dynasty/",
     "/account/",
     "/guide/",
