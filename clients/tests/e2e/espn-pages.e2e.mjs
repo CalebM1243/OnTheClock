@@ -50,7 +50,7 @@ const PAGES = {
     keepers: { shows: /Sunday Made-Up League starts fresh every year/ },
     practice: { shows: NAMED },
     scouting: { shows: /We haven't read this league's past drafts yet/ },
-    career: { general: "it reads Sleeper leagues only, and says so" },
+    career: { general: "it shows Sleeper leagues and ESPN seasons" },
     "draft-order": { general: "the order is set on either site" },
     extension: { general: "it says Sleeper needs no extension" },
     grade: { general: "it grades Sleeper drafts only, and says so" },

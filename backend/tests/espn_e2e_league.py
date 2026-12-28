@@ -893,6 +893,7 @@ BESIDE = (
     "/api/v1/yahoo/account",
     "/api/v1/imports",
     "/api/v1/sleeper/career",
+    "/api/v1/espn/career",
     "/api/v1/corrections?scoring=ppr",
     "/api/v1/grade",
     "/api/v1/time-out?part=hamstring&position=ALL",
