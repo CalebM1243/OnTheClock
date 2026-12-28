@@ -24,7 +24,7 @@ from ontheclock.lineups.play_reader import PlayKeeper, plays_of, sleeper_ids
 from ontheclock.main import create_app
 
 SAMPLE = (Path(__file__).parents[1] / "fixtures" / "nflverse" / "plays_200.csv").read_bytes()
-PACKED = gzip.compress(SAMPLE)
+PACKED = gzip.compress(SAMPLE, mtime=0)
 
 
 def _pieces(data: bytes, size: int = 500) -> list[bytes]:
@@ -74,10 +74,11 @@ def test_ids_from_the_roster_file() -> None:
     "data",
     [
         PACKED[: len(PACKED) // 2],
-        gzip.compress(SAMPLE[: len(SAMPLE) // 2 + 3]),
-        gzip.compress(b"nothing,useful\n1,2\n"),
+        gzip.compress(SAMPLE[: len(SAMPLE) // 2 + 3], mtime=0),
+        gzip.compress(b"nothing,useful\n1,2\n", mtime=0),
         b"not packed",
     ],
+    ids=["cut off", "half the rows", "other columns", "not packed"],
 )
 def test_a_broken_or_half_file_raises(data: bytes) -> None:
     with pytest.raises(Exception):  # noqa: B017, PT011 - any failure keeps the old copy
