@@ -71,6 +71,7 @@ export const DESCRIPTIONS = {
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
     "/hindsight/index.html":
         "The best team you could have drafted from your spot, if you had known.",
+    "/grade/index.html": "Paste a finished Sleeper draft's link and see every team's grade.",
     "/try/index.html":
         "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
     "/roles/index.html":
