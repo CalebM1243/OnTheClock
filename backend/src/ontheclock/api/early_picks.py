@@ -32,7 +32,6 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.dynasty.roster_value import age_at
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import (
-    AdviceBusyError,
     AdviceNotSetUpError,
     AdviceService,
     ProjectionsUnavailableError,
@@ -198,7 +197,7 @@ async def early_picks(
     season = advice.upcoming_season()
     last_season = str(int(season) - 1)
     try:
-        inputs = await advice.season_inputs(season)
+        payload = await advice.own_rows(season)
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:
@@ -207,8 +206,6 @@ async def early_picks(
         raise HTTPException(
             status_code=503, detail=str(exc), headers={"Retry-After": "60"}
         ) from exc
-    except AdviceBusyError as exc:
-        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
     client: SleeperClient = request.app.state.sleeper_client
     last, yours, births = await asyncio.gather(
         _last_season(request).get(client, last_season),
@@ -221,7 +218,7 @@ async def early_picks(
     copy = None if store is None else store.week_ago(season, list_field, today)
 
     def work() -> EarlyPicksOut:
-        rows = inputs.payload.rows
+        rows = payload.rows
         view = early_view(
             rows,
             list_field,
