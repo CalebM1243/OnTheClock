@@ -331,6 +331,7 @@ TABLES: Mapping[str, str] = {
     "list_order": "board-notes",
     "followed": "followed-players",
     "offers": "trade-offers",
+    "picks": "game-picks",
     "devices": "phone-alerts",
     "leagues": "phone-alerts",
     "account_alerts": "phone-alerts",
