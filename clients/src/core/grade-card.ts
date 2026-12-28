@@ -24,7 +24,10 @@ export interface GradeCardData {
 
 /** The report's row for the person's own team, as the report view hands it over. */
 export interface OwnGrade {
-  readonly team: TeamReport;
+  readonly team: Pick<
+    TeamReport,
+    "name" | "grade" | "powerRank" | "playoffs" | "winRate" | "lineup"
+  >;
   readonly teams: number;
   readonly draftId: string;
 }
@@ -41,7 +44,7 @@ const SHORT: Readonly<Record<string, string>> = {
 
 /** One column a lineup spot, the bench last. Too many to read: kickers and defenses go
  * first, then the last starters. */
-function spots(team: TeamReport): GradeSpot[] {
+function spots(team: OwnGrade["team"]): GradeSpot[] {
   let kept = [
     ...team.lineup.filter((one) => one.slot !== "BN"),
     ...team.lineup.filter((one) => one.slot === "BN"),
