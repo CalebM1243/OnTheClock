@@ -12509,6 +12509,44 @@
     "title": "RosterSlot",
     "type": "string"
    },
+   "RosteredOut": {
+    "additionalProperties": false,
+    "properties": {
+     "mine": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Mine",
+      "type": "array"
+     },
+     "ready": {
+      "default": true,
+      "title": "Ready",
+      "type": "boolean"
+     },
+     "taken": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Taken",
+      "type": "array"
+     },
+     "unmatched": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Unmatched",
+      "type": "array"
+     }
+    },
+    "required": [
+     "mine",
+     "taken",
+     "unmatched"
+    ],
+    "title": "RosteredOut",
+    "type": "object"
+   },
    "RuleGroup": {
     "additionalProperties": false,
     "properties": {
@@ -21293,6 +21331,49 @@
     "summary": "Espn Rivalries From Games",
     "tags": [
      "rivalries"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/rostered": {
+   "get": {
+    "operationId": "espn_rostered_api_v1_espn_leagues__league_id__rostered_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RosteredOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rostered",
+    "tags": [
+     "touchdowns"
     ]
    }
   },

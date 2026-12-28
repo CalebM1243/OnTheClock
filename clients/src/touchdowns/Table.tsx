@@ -38,7 +38,7 @@ function Line(props: {
   readonly rosters: Rosters | null;
 }): JSX.Element {
   const { row, side } = props;
-  const mark = markOf(props.rosters, row.playerId);
+  const mark = markOf(props.rosters, row);
   const by = Math.abs(row.difference).toFixed(1);
   const long = props.most > 0 ? (Math.abs(row.difference) / props.most) * 50 : 0;
   return (

@@ -2252,6 +2252,13 @@ export const RosterSlot_VALUES = [
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
 
+export interface RosteredOut {
+  readonly mine: readonly string[];
+  readonly ready: boolean;
+  readonly taken: readonly string[];
+  readonly unmatched: readonly string[];
+}
+
 export interface RuleGroup {
   readonly closed: boolean;
   readonly rows: readonly RuleRow[];

@@ -1,7 +1,9 @@
 """``GET /api/v1/touchdown-luck`` (issue #2208): the players furthest above and below
 their expected touchdowns, from the files the stand-in forecast keeps
 (:mod:`ontheclock.waivers.own_week.touchdowns`). No league in it, so one answer serves
-everybody. Signed in, as the other routes."""
+everybody. ``GET /api/v1/espn/leagues/{league_id}/rostered`` says who in the person's ESPN
+league is taken, by Sleeper id, so the page can mark them: ESPN numbers players its own
+way. Signed in, as the other routes."""
 
 from __future__ import annotations
 
@@ -14,9 +16,15 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.trades import EspnId
+from ontheclock.api.waivers import _caller_key, no_espn_read
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.nflverse.cache import Cache, NflverseError
+from ontheclock.trades.league import TradeLeague
+from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.own_week.touchdowns import Game, Group, Total, read, totals
 
 _LOG = logging.getLogger(__name__)
@@ -138,3 +146,49 @@ async def touchdown_luck(
         raise HTTPException(503, NOT_HERE) from None
     request.app.state.touchdowns = held
     return await asyncio.to_thread(_answer, held, position, recent=weeks == "4")
+
+
+class RosteredOut(DomainModel):
+    ready: bool = True
+    """False while the list of players hasn't been read: nobody can be marked yet."""
+    mine: list[str]
+    """Sleeper ids on the person's own team."""
+    taken: list[str]
+    """Sleeper ids on any team."""
+    unmatched: list[str]
+    """Names on a team that have no Sleeper id here: don't call one of these free."""
+
+
+def rostered(league: TradeLeague, index: SleeperIndex) -> RosteredOut:
+    mine: set[str] = set()
+    taken: set[str] = set()
+    unmatched: set[str] = set()
+    for team in league.teams:
+        for espn_id in (*team.players, *team.reserve):
+            player = league.players.get(espn_id)
+            found = index.by_espn_id(int(espn_id)) if espn_id.isdecimal() else None
+            if found is None and player is not None and player.position is not None:
+                found = index.by_name(player.name, player.position, player.team)
+            if found is None:
+                if player is not None:
+                    unmatched.add(player.name)
+                continue
+            taken.add(found.player_id)
+            if team.mine:
+                mine.add(found.player_id)
+    return RosteredOut(mine=sorted(mine), taken=sorted(taken), unmatched=sorted(unmatched))
+
+
+@router.get(
+    "/espn/leagues/{league_id}/rostered",
+    response_model=RosteredOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_rostered(request: Request, league_id: EspnId) -> RosteredOut:
+    league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
+    if league is None:
+        raise await no_espn_read(request, league_id)
+    index = await request.app.state.advice.players.index()
+    if index is None:
+        return RosteredOut(ready=False, mine=[], taken=[], unmatched=[])
+    return await asyncio.to_thread(rostered, league, index)

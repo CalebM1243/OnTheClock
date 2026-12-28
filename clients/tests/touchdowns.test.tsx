@@ -101,9 +101,7 @@ describe("touchdown luck", () => {
     await screen.findByRole("heading", { name: "Scored fewer" });
     fireEvent.change(screen.getByLabelText("Who"), { target: { value: "qb" } });
     fireEvent.change(screen.getByLabelText("Weeks"), { target: { value: "4" } });
-    await waitFor(() =>
-      expect(from.asked.at(-1)).toBe("/api/v1/touchdown-luck?position=qb&weeks=4"),
-    );
+    await waitFor(() => expect(from.asked).toContain("/api/v1/touchdown-luck?position=qb&weeks=4"));
   });
 
   it("marks yours and the free ones with a Sleeper league chosen", async () => {
@@ -113,7 +111,30 @@ describe("touchdown luck", () => {
       "Yours",
       "Free",
     ]);
-    expect(markOf(null, "1")).toBeNull();
+    expect(markOf(null, line("1", "Ann Back", 1))).toBeNull();
+  });
+
+  it("marks an ESPN league's players, and calls no unmatched one free", async () => {
+    const asked: string[] = [];
+    const fetch: KeepersFetch = (url) => {
+      const path = url.replace(SERVER, "");
+      asked.push(path);
+      const body = path.endsWith("/rostered")
+        ? { ready: true, mine: ["3"], taken: ["3"], unmatched: ["Bo Wide"] }
+        : path.includes("espn")
+          ? [{ leagueId: "77", season: 2026, teamId: 1, readAt: "2026-12-01T00:00:00Z" }]
+          : TABLE;
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+    };
+    const kept = store();
+    kept.setItem("ontheclock.league.platform.v1", "espn");
+    render(<TouchdownsApp serverUrl={SERVER} storage={kept} fetch={fetch} />);
+    await screen.findByText("Yours");
+    expect([...document.querySelectorAll(".ot-td-mark")].map((m) => m.textContent)).toEqual([
+      "Free",
+      "Yours",
+    ]);
+    expect(asked).toContain("/api/v1/espn/leagues/77/rostered");
   });
 
   it("says when nobody has enough chances", async () => {
@@ -124,7 +145,8 @@ describe("touchdown luck", () => {
   it("shows a failure with a way to try again", async () => {
     const down = open(server({ detail: "no" }, 503));
     fireEvent.click(await screen.findByRole("button", { name: /Try again/ }));
-    await waitFor(() => expect(down.asked).toHaveLength(2));
+    const table = () => down.asked.filter((p) => p.includes("touchdown-luck"));
+    await waitFor(() => expect(table()).toHaveLength(2));
   });
 
   it("asks for a key where the server wants one", async () => {
