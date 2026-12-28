@@ -56,8 +56,8 @@ def test_percent_better_counts_only_those_beaten_and_a_quicker_time_is_better() 
     assert better_than(32.0, [], "vertical") is None
 
 
-def _wr(name: str, year: int, forty: float | None, weight: int = 200, **more: int) -> Prospect:
-    return Prospect(year, name, "WR", "State", 73, weight, forty=forty, **more)
+def _wr(name: str, year: int, forty: float | None, weight: int = 200) -> Prospect:
+    return Prospect(year, name, "WR", "State", 73, weight, forty=forty)
 
 
 def test_built_alike_is_three_earlier_players_with_a_record_behind_them() -> None:
