@@ -7,6 +7,7 @@ import { SCRUB_CSS } from "./chart-scrub.styles";
 import { DRAFT_CSS } from "./draft-styles";
 import { HISTORY_CSS } from "./history.styles";
 import { LUCK_CSS } from "./luck.styles";
+import { NFL_GAME_CSS } from "./nfl-game.styles";
 import { NFL_CSS } from "./nfl.styles";
 import { ODDS_CSS } from "./odds.styles";
 import { PLAYERS_CSS } from "./players.styles";
@@ -27,7 +28,7 @@ import type { MoreId } from "./more-meta";
 
 /** Each page's own, by the page (more-meta.ts), in the order they are joined. */
 export const MORE_STYLES = {
-  nfl: NFL_CSS,
+  nfl: `${NFL_CSS}${NFL_GAME_CSS}`,
   allowed: ALLOWED_CSS,
   players: PLAYERS_CSS,
   who: WHO_CSS,

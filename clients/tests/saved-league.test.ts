@@ -87,6 +87,8 @@ describe("saving a key", () => {
  * stays on this device when someone signs out, #1168). The form's own choices kept through a
  * sign-in are in the tab's session storage, gone when it closes. */
 const KEPT = [
+  // Sleeper's public list of players (#2236).
+  "ontheclock.host.players.v1",
   "ontheclock.dashboard.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",

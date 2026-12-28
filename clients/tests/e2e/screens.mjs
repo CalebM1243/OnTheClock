@@ -185,6 +185,7 @@ export const SCREENS = [
     ...NEW_SCREENS.map(newScreen),
     ...[
         "board",
+        "rookies",
         "practice",
         "dynasty",
         "keepers",
@@ -197,6 +198,7 @@ export const SCREENS = [
         "strategies",
         "rewind",
         "draft-order",
+        "season",
         "account",
         "new",
         "guide",

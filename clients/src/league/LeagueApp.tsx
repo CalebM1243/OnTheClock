@@ -14,6 +14,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import { wishFind } from "./find-wish";
+import { wishGame } from "./game-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -508,6 +509,7 @@ function useStartLink(props: LeagueAppProps) {
     const link = parseDeepLink(props.startHash ?? "");
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
+    if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -539,6 +541,7 @@ function useAlertLinks(
       followLink(storage, link);
       show(link.tab);
       changed();
+      if (link.game !== undefined) wishGame(link.game);
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);

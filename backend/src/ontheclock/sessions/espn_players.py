@@ -22,7 +22,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
@@ -81,6 +81,8 @@ class SleeperPlayerList:
         self._conditions: dict[str, Condition] = {}
         self.seen_at: datetime | None = None
         """When the list was last read from Sleeper since the last start."""
+        self.depth_date: date | None = None
+        """The day :meth:`depth` was read."""
         self.reads = 0
         """How many times the list was asked for (for tests and logs)."""
 
@@ -138,6 +140,12 @@ class SleeperPlayerList:
         """No list is held and none is being read."""
         return self._index is None and (self._reading is None or self._reading.done())
 
+    async def todays(self) -> SleeperIndex | None:
+        """The list only if it was read within the last day: not a saved copy, and not
+        one held on to because a newer read failed."""
+        await self.index()
+        return self._index if self._fresh() else None
+
     async def index(self, *, again: bool = False) -> SleeperIndex | None:
         """The list as an index, read if it is missing or a day old. ``None`` if it
         can't be had right now (the last one is kept and used while a new read fails).
@@ -176,6 +184,7 @@ class SleeperPlayerList:
         self._depth = depth_chart(payload)
         self._conditions = condition_chart(payload)
         self.seen_at = datetime.now(UTC)
+        self.depth_date = datetime.now(UTC).date()
         self._saved_copy = False
         if len(index):
             self._saving = asyncio.create_task(

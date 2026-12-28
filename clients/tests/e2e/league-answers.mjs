@@ -32,6 +32,7 @@ import {
     weekStory,
     nflGames,
     allowedByDefense,
+    nflBox,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -107,6 +108,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             return json(route, { ...waiverAdvice(), guillotine: league });
         }
         if (path === "/api/v1/nfl/games") return json(route, nflGames());
+        if (path.startsWith("/api/v1/nfl/games/")) return json(route, nflBox());
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
         if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));

@@ -95,8 +95,10 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    nfl_box,
     nfl_byes,
     nfl_games,
+    nfl_outlook,
     nfl_roles,
     player,
     player_list,
@@ -107,7 +109,9 @@ from ontheclock.api import (
     practice,
     problems,
     rewind,
+    rewind_espn,
     rivalries,
+    rookies,
     scouting,
     share,
     sheet,
@@ -150,6 +154,7 @@ from ontheclock.board.adp_history import ADP_FILE, AdpHistory
 from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.club_changes import CLUBS_FILE, ClubChanges
 from ontheclock.config import Settings, get_settings
 from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
@@ -671,8 +676,10 @@ def create_app(
         transactions.router,
         activity.router,
         league_rules.router,
+        rewind_espn.router,
         rewind.router,
         hindsight.router,
+        rookies.router,
         rivalries.router,
         keepers.router,
         trade_check.router,
@@ -688,6 +695,8 @@ def create_app(
         nfl_byes.router,
         nfl_games.router,
         nfl_roles.router,
+        nfl_box.router,
+        nfl_outlook.router,
         alerts.router,
         board.router,
         channel.router,
@@ -818,6 +827,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     app.state.value_history = ValueHistory(
         None if beside is None else beside.with_name(VALUES_FILE)
     )
+    app.state.club_changes = ClubChanges(None if beside is None else beside.with_name(CLUBS_FILE))
     followed_store = app.state.followed = _open_followed(app, beside, key)
     record_store = app.state.advice_record = _open_record(app, beside, key)
     try:
@@ -832,6 +842,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.adp_history = None
         app.state.early_picks = None
         app.state.value_history = None
+        app.state.club_changes = None
         notes.close()
         offers.close()
 
@@ -2855,6 +2866,7 @@ def _advice_parts(
                 advice,
                 lambda: getattr(app.state, "adp_history", None),
                 dynasty=functools.partial(_keep_dynasty_values, app, projections),
+                clubs=functools.partial(_keep_club_changes, app, advice.players),
                 early=lambda: getattr(app.state, "early_picks", None),
             ).run(),
             name="adp-snapshots",
@@ -2868,6 +2880,16 @@ async def _keep_dynasty_values(app: FastAPI, projections: ProjectionStore, today
     history: ValueHistory | None = getattr(app.state, "value_history", None)
     if history is not None:
         await keep_today(history, projections, today)
+
+
+async def _keep_club_changes(app: FastAPI, players: SleeperPlayerList, today: date) -> None:
+    """The day's club changes, beside the ADP copy (:mod:`ontheclock.club_changes`)."""
+    held: ClubChanges | None = getattr(app.state, "club_changes", None)
+    if held is None or held.looked(today):
+        return
+    index = await players.todays()
+    if index is not None:
+        await asyncio.to_thread(held.look, index.players, today)
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:

@@ -1,0 +1,22 @@
+/** Host a draft: glue between the browser and `HostApp`. `?tv` is the TV's window. */
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { browserStore } from "../site/browser-store";
+import { mountPage } from "../site/Guard";
+import { SITE_NAV_CSS } from "../ui/SiteNav";
+import { HostApp } from "./HostApp";
+import { HOST_CSS } from "./styles";
+
+const host = document.getElementById("app");
+if (host !== null) {
+  const style = document.createElement("style");
+  style.textContent = DASHBOARD_CSS + SITE_NAV_CSS + HOST_CSS;
+  document.head.append(style);
+  mountPage(
+    <HostApp
+      storage={browserStore()}
+      fetch={(url, init) => fetch(url, init)}
+      tv={new URLSearchParams(location.search).has("tv")}
+    />,
+    host,
+  );
+}
