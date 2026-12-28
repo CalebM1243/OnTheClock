@@ -145,12 +145,14 @@ describe("the page", () => {
     expect(name.dataset.player).toBe("3");
   });
 
-  it("says when there are no scores, and when the season is over", async () => {
+  it("says when there are no scores, and when there are no games", async () => {
     render(<NflWeek games={week([game()], { scores: false })} sides={NOBODY} />);
     expect(screen.getByText("Scores aren't available right now.")).toBeTruthy();
     cleanup();
     render(<NflWeek games={week([], { week: null })} sides={NOBODY} />);
-    await waitFor(() => expect(screen.getByText("The regular season is over.")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("No regular-season games right now.")).toBeTruthy(),
+    );
   });
 });
 

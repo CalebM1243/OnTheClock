@@ -33,8 +33,19 @@ import { MAIN_TABS } from "../src/league/tabs";
 import { Skeleton } from "../src/site/Skeleton";
 
 /** Pages without a shape of their own: the script-free ones, the ones the build draws whole
- * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header. */
-const WITHOUT = ["guide", "privacy", "terms", "strategies", "handcuffs", "guillotine", "try"];
+ * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header,
+ * and Sunday on the TV. */
+const WITHOUT = [
+  "guide",
+  "privacy",
+  "terms",
+  "strategies",
+  "handcuffs",
+  "guillotine",
+  "try",
+  "hindsight",
+  "sunday",
+];
 
 describe("the first screens", () => {
   let drawn: Record<string, Drawn> = {};
@@ -109,7 +120,7 @@ describe("the title's small cut of the headline font", () => {
     const missing = Array.from(titles.join("")).filter((letter) => !TITLE_LETTERS.includes(letter));
     expect(missing).toEqual([]);
     expect(
-      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v1.woff2")).size,
+      statSync(resolve("src/dashboard/public/fonts/barlow-condensed-title-v2.woff2")).size,
     ).toBeLessThan(4000);
   });
 });
