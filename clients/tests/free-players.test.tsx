@@ -44,6 +44,8 @@ const row = (name: string, over: Partial<FreePlayerOut> = {}): FreePlayerOut => 
   drop: null,
   toIr: null,
   clearsFloor: null,
+  kickoff: null,
+  state: "unknown",
   ...over,
 });
 
@@ -54,6 +56,7 @@ const answer = (over: Partial<FreePlayersAnswer> = {}): FreePlayersAnswer => ({
   players: [row("Kenny Gainwell")],
   positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
   projectionsAt: null,
+  inPlay: false,
   ...over,
 });
 

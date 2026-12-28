@@ -186,6 +186,7 @@ class WaiverPlayer(DomainModel):
 
 
 AddState = Literal["now", "claim", "no", "unknown"]
+LockNote = Literal["", "ir", "drops", "open"]
 
 
 class WaiverMove(DomainModel):
@@ -456,7 +457,7 @@ class WaiverAdvice(DomainModel):
     leagues, where that was tested)."""
     wednesday_forecast: bool = False
     """The weeks after this one are valued with our Wednesday forecast (QB, RB, WR, TE)."""
-    lock_hold: LockHold = ""
+    lock_hold: LockNote = ""
     """ESPN: why there is no move, when locked roster spots are the reason."""
     keeps_players: bool = False
     """The league keeps players from year to year: the moves count this season only, and
@@ -571,7 +572,7 @@ class WaiverAdvice(DomainModel):
             weekly_source=advice.weekly_source,
             small_moves=advice.small_moves,
             wednesday_forecast=advice.wednesday_forecast,
-            lock_hold=advice.lock_hold,
+            lock_hold=lock_note(advice.lock_hold, advice.roster, advice.week),
             keeps_players=isinstance(advice, KeepingAdvice),
             ir_returns=[
                 WaiverIrReturn(
@@ -673,6 +674,14 @@ async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> Wa
         return out
     teams = {p.team for p in (*out.roster, *(m.add for m in out.moves))}
     return out.model_copy(update={"resting": settled_notes(clubs, teams)})
+
+
+def lock_note(hold: LockHold, roster: Sequence[LivePlayer], week: int) -> LockNote:
+    """Why there is no move, as the page says it. Where the locks are why but a player of
+    the team is on a bye (so isn't locked), it says he could still make way (#2571)."""
+    if hold == "drops" and any(p.bye_week == week for p in roster):
+        return "open"
+    return hold
 
 
 def _addable(states: Mapping[str, Add], player_id: str) -> AddState | None:

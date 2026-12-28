@@ -67,6 +67,9 @@ import { CompareAny } from "./CompareAny";
 import { ComparePanel } from "./ComparePanel";
 import { COUNTS_ITSELF } from "./best-ball";
 import { NO_ONE_THERE, coverMoves, coverTexts, pickupListed } from "./cover";
+import type { Asking } from "./find-player";
+import { hasStillFree } from "./still-free";
+import { StillFree } from "./StillFree";
 import { LineupGains } from "./gain";
 import { counted, livePaceMs, liveWords } from "./live-pace";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
@@ -138,6 +141,8 @@ interface Pickups {
   /** Asks again after a lost check; absent when a second try would only get the same answer. */
   readonly again?: (() => void) | undefined;
   readonly open?: (() => void) | undefined;
+  /** Who is asking, for the line naming who is free and still plays (StillFree.tsx). */
+  readonly asking?: Asking;
 }
 const PickupContext = createContext<Pickups>({ advice: null });
 /** Opens the list of moves to make on the league's site; absent where there is none. */
@@ -374,7 +379,15 @@ export function Lineup(props: LineupProps): JSX.Element {
   const { onOpenTab } = props;
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
-    <Providers of={props} lineup={loaded.lineup} pickups={{ ...pickups, open }}>
+    <Providers
+      of={props}
+      lineup={loaded.lineup}
+      pickups={{
+        ...pickups,
+        open,
+        asking: { fetch, serverUrl, token, platform, leagueId, username },
+      }}
+    >
       <Handing lineup={loaded.lineup} of={props} hand={hand} read={read}>
         <WithBoth
           {...{ serverUrl, fetch, token, platform, leagueId, username, onOpenTab }}
@@ -438,6 +451,18 @@ function pickupOpener(first: boolean | undefined, cover: string, pickups: Pickup
   return first === true && known ? pickups.open : undefined;
 }
 
+/** Who is free and still plays, under a spot the pickups have nobody for. */
+function StillFreeHere(props: {
+  readonly pickups: Pickups;
+  readonly cover: string;
+  readonly slot: string;
+}): JSX.Element | null {
+  const { asking, advice, open } = props.pickups;
+  if (props.cover !== "" || asking === undefined) return null;
+  if (!hasStillFree(advice, asking.platform)) return null;
+  return <StillFree asking={asking} slot={props.slot} onOpen={open} />;
+}
+
 function HoleItem(props: {
   readonly hole: LineupHoleOut;
   readonly goal: Goal;
@@ -495,6 +520,7 @@ function HoleItem(props: {
           See the pickup on Waivers
         </button>
       )}
+      <StillFreeHere pickups={pickups} cover={cover} slot={hole.slot} />
     </li>
   );
 }

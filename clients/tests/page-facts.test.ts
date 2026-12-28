@@ -25,7 +25,14 @@ afterEach(() => {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const PLAIN = { label: "Byes", report: "Byes", menu: null, footer: null, search: null };
+const PLAIN = {
+  label: "Byes",
+  report: "Byes",
+  menu: null,
+  footer: null,
+  search: null,
+  everything: null,
+};
 
 /** A copy of the real pages with one more folder, holding `facts` (none: no page.json). */
 function withPage(facts: object | null): string {

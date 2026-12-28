@@ -12,6 +12,10 @@
     "words": "keep",
     "where": "Prep"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Who should I keep?"
+  },
   "checks": {
     "a11y": false
   },

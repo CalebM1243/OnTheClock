@@ -73,6 +73,16 @@ describe("the rankings page", () => {
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 
+  it("shows a player's picture, and a defense's logo", async () => {
+    const def = player(2, { playerId: "DEN", position: "DEF", team: "DEN" });
+    page(server(rankings({ players: [player(1, { playerId: "101" }), def] })));
+    await screen.findByText("Test Player 1");
+    expect(
+      document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/101.jpg"]'),
+    ).toBeTruthy();
+    expect(document.querySelector('img.op-big-logo[src*="teamlogos/nfl/500/den"]')).toBeTruthy();
+  });
+
   it("asks again for another position, span and scoring", async () => {
     const asked: string[] = [];
     page(server(rankings(), asked));
@@ -167,6 +177,18 @@ describe("four positions side by side", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "All running backs" }));
     await waitFor(() => expect(asked.at(-1)).toContain("position=RB&"));
+  });
+
+  it("shows pictures in every column", async () => {
+    screenOf(true);
+    const players = ["QB", "RB", "WR", "TE"].map((position, i) =>
+      player(1, { playerId: `10${i}`, name: `Best ${position}`, position }),
+    );
+    page(server(rankings({ players })));
+    await screen.findByText("Best QB");
+    for (const [i] of players.entries()) {
+      expect(document.querySelector(`img[src*="players/thumb/10${i}.jpg"]`)).toBeTruthy();
+    }
   });
 
   it("is not there on a narrow screen", async () => {

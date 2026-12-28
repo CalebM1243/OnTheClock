@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { saveChoice, type LeagueFetch } from "../src/league/load";
+import { saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
 import { ClosedFind } from "../src/league/ClosedFind";
 import { wishFind, takeFindWish } from "../src/league/find-wish";
 import { MorePage, loadMorePage } from "../src/league/more-loader";
@@ -91,6 +91,35 @@ describe("a searched player in a finished Sleeper league", () => {
   it("says who nobody is by name", async () => {
     look("Zzyzx");
     expect(await screen.findByText("No player by the name “Zzyzx”.")).toBeTruthy();
+  });
+});
+
+describe("a searched player in a finished ESPN league", () => {
+  it("is asked for by his Sleeper id, for the server to match", async () => {
+    wishFind("Bijan");
+    const fetch = vi.fn(names);
+    const storage = chosen();
+    savePlatform(storage, "espn");
+    storage.setItem("ontheclock.league.espn.v1", "252353");
+    render(
+      <PlayerOpener
+        platform="espn"
+        serverUrl="https://x.test"
+        storage={storage}
+        fetch={fetch}
+        token="k"
+      >
+        <ClosedFind serverUrl="https://x.test" fetch={fetch} token="k" />
+      </PlayerOpener>,
+    );
+    expect(await screen.findByRole("dialog", { name: "Bijan Robinson" })).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([url]) =>
+          url.includes("/espn/leagues/252353/players/1?from=sleeper"),
+        ),
+      ).toBe(true),
+    );
   });
 });
 

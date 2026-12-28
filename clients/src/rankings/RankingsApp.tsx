@@ -18,6 +18,7 @@ import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { wasSignedIn } from "../site/signed-in-note";
 import { useAddedRows } from "../ui/added-rows";
+import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import {
   loadRankings,
@@ -123,25 +124,27 @@ export function RankingsApp(props: RankingsAppProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PlayerOpener platform="sleeper">
-        <PageHeader page="rankings" line={said || undefined} />
-        <div class="ots-page">
-          <Pickers choice={choice} wide={wide} onPick={pick} />
-          {whose && (
-            <div class="otrk-show">
-              <Choices label="Whose players" options={SHOWS} value={show} onPick={setShow} />
-            </div>
-          )}
-          <Body
-            loaded={loaded}
-            choice={choice}
-            whose={whose}
-            show={show}
-            onKey={useKey}
-            onPosition={(position) => pick({ position })}
-            onRetry={() => setAttempt((n) => n + 1)}
-          />
-        </div>
-        <SiteFooter current="/app/rankings/" />
+        <PicturesFrom platform="sleeper">
+          <PageHeader page="rankings" line={said || undefined} />
+          <div class="ots-page">
+            <Pickers choice={choice} wide={wide} onPick={pick} />
+            {whose && (
+              <div class="otrk-show">
+                <Choices label="Whose players" options={SHOWS} value={show} onPick={setShow} />
+              </div>
+            )}
+            <Body
+              loaded={loaded}
+              choice={choice}
+              whose={whose}
+              show={show}
+              onKey={useKey}
+              onPosition={(position) => pick({ position })}
+              onRetry={() => setAttempt((n) => n + 1)}
+            />
+          </div>
+          <SiteFooter current="/app/rankings/" />
+        </PicturesFrom>
       </PlayerOpener>
     </div>
   );

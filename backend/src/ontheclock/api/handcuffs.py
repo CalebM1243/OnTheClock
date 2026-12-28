@@ -14,9 +14,10 @@ from typing import Final
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 
 from ontheclock.adapters.espn.players import SleeperIndex
-from ontheclock.api import stats
+from ontheclock.api import draft_class, stats
 from ontheclock.api.security import limit_client
 from ontheclock.domain.models import DomainModel
+from ontheclock.draft_class import ClassKeeper
 from ontheclock.handcuffs.keeper import Keeper
 from ontheclock.handcuffs.page import filled
 from ontheclock.sessions.espn_players import SleeperPlayerList
@@ -79,11 +80,13 @@ def with_sleeper_ids(found: Handcuffs, index: SleeperIndex | None) -> Handcuffs:
 
 
 def add_public_routes(app: FastAPI, kept_dir: Path | None) -> None:
-    """The routes of the public pages' data: the stats pages' and this one's, with the
-    keeper that reads this one's list."""
+    """The routes of the public pages' data: the stats pages', this one's and the draft
+    class's, with the keepers that read the two lists."""
     stats.add_routes(app)
     app.state.handcuffs = Keeper(kept_dir)
     app.include_router(router)
+    app.state.draft_class = ClassKeeper(kept_dir)
+    app.include_router(draft_class.router)
 
 
 def page_fill(keeper: Keeper) -> dict[str, Callable[[str], str]]:

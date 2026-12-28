@@ -116,6 +116,16 @@ describe("the page", () => {
     expect(screen.getByText("Receiving yards: 101 → 100")).toBeTruthy();
   });
 
+  it("shows the player's picture", async () => {
+    open(answer({}));
+    await screen.findByText("Sunday Club");
+    await waitFor(() =>
+      expect(
+        document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/1.jpg"]'),
+      ).toBeTruthy(),
+    );
+  });
+
   it("asks for another week when picked", async () => {
     const asked = open(answer({}));
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "14" } });

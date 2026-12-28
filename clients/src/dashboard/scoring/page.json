@@ -15,5 +15,9 @@
     "phone": false,
     "a11y": false
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Who gains in my league's scoring?"
+  },
   "description": "See which players your fantasy football league's scoring makes worth more, and which less."
 }
