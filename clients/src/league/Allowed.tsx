@@ -81,12 +81,19 @@ export function AllowedView(props: {
 }): JSX.Element {
   const { found } = props;
   const [chosen, setChosen] = useState("QB");
-  if (found.unread) return <p class="ots-card">{UNREAD}</p>;
-  if (found.early) return <p class="ots-card">{TOO_EARLY}</p>;
+  if (found.unread || found.early) {
+    return (
+      <section class="ots-card">
+        <h2 data-page-heading>What defenses give up</h2>
+        <p>{found.unread ? UNREAD : TOO_EARLY}</p>
+      </section>
+    );
+  }
   const shown = found.positions.find((p) => p.position === chosen) ?? found.positions[0];
   const missing = missingWords(found);
   return (
     <section class="ots-card otl-allowed" aria-label="What defenses give up">
+      <h2 data-page-heading>{POSITION_NAMES[shown?.position ?? "QB"]}: points given up</h2>
       <div class="ot-seg" role="group" aria-label="Position">
         {found.positions.map((p) => (
           <button
@@ -99,7 +106,6 @@ export function AllowedView(props: {
           </button>
         ))}
       </div>
-      <h2>{POSITION_NAMES[shown?.position ?? "QB"]}: points given up</h2>
       <p class="otl-note">
         {restsOn(found.weeks)} {COUNTED}
       </p>
