@@ -57,7 +57,10 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      expect(sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT, p.href).toBe(true);
+      // The best of the week (#2205) is linked from the Week recap and the guide.
+      const fromRecap = p.page === "leaders";
+      const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromRecap;
+      expect(placed, p.href).toBe(true);
     }
   });
 });
@@ -108,7 +111,7 @@ describe("every page's header", () => {
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/).
-    expect(seen).toHaveLength(18);
+    // /app/new/; the 19th is the best of the week).
+    expect(seen).toHaveLength(19);
   });
 });

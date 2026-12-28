@@ -51,6 +51,7 @@ const WORDS = {
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  leaders: ["Best of the week", "Sign in to see the week's best", "The best team and the leaders."],
   rewind: [
     "Past draft",
     "Sign in to replay a draft",

@@ -215,6 +215,9 @@ function StoryView({
             <div class="otw-copy">
               <CopyChat story={story} />
               {keep && <ShareWeek story={story} {...keep} />}
+              <a class="ot-btn" data-wrap="true" href={`/app/leaders/#week-${story.week}`}>
+                The NFL's best of the week
+              </a>
             </div>
           </section>
           {rest.length > 0 && (
