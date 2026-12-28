@@ -272,7 +272,9 @@ def test_a_locked_file_keeps_the_marks_for_later_and_logs_once(
         store.flush(everyone)
         store.signed_up("direct")  # lost, and the caller goes on
         other.execute("ROLLBACK")
-    assert [r.levelname for r in caplog.records] == ["ERROR"]
+    # The store's own lines: another test's background read can still log while this one runs.
+    ours = [r for r in caplog.records if r.name == "ontheclock.usage.store"]
+    assert [r.levelname for r in ours] == ["ERROR"]
     assert store.writes == 0
     store.flush(everyone)
     assert rows(path, "SELECT account_id FROM marks") == [(1,)]

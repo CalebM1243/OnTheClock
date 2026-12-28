@@ -6,7 +6,7 @@
  */
 import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
-import { useCallback, useContext, useRef, useState } from "preact/hooks";
+import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import { openedPlayer } from "../site/lately-opened";
 import type { PeekProps } from "./Peek";
@@ -15,12 +15,25 @@ import type { PlayerPlace as PeekPlace } from "./load";
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
+import { onPlayerWish, takePlayerWish } from "./address";
+import { around, tappable, type Around } from "./list";
+import { loadRemembered } from "../dashboard/remembered";
+import { browserStore } from "../site/browser-store";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
+
+/** A league of the person's; `username` is Sleeper's way of saying whose team. */
+export interface PlayerLeague {
+  readonly platform: "sleeper" | "espn" | "yahoo";
+  readonly leagueId: string;
+  readonly username: string;
+}
 
 /** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
   readonly injury?: string | null;
+  /** His league, where that isn't the one the page has chosen (a list over all leagues). */
+  readonly at?: PlayerLeague | undefined;
   /** A page that already holds his numbers gives them here: the view then shows these and
    * asks the server nothing (the prep pages). */
   readonly facts?: Facts | undefined;
@@ -43,6 +56,8 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
+  /** A page's own part, under the tiles. */
+  readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
   /** The view's facts for one of the players around him. */
@@ -141,6 +156,8 @@ export function Tap(props: {
   readonly alone?: boolean;
   /** The picture the page draws itself (the prep pages say which site it is from). */
   readonly pic?: JSX.Element;
+  /** What the button calls him, where the words drawn on it are not his whole name. */
+  readonly called?: string;
 }): JSX.Element {
   const { player, alone = false } = props;
   const open = useContext(OpenPlayer);
@@ -157,13 +174,14 @@ export function Tap(props: {
   };
   return (
     <button
+      ref={(button) => void (button && tappable.set(button, player))}
       type="button"
       class="ot-tap"
       data-alone={alone}
       data-player={player.playerId}
       aria-haspopup="dialog"
       aria-busy={busy}
-      aria-label={`${player.name}, player details`}
+      aria-label={`${props.called ?? player.name}, player details`}
       onClick={press}
       onPointerEnter={(e) => mouse?.over(player, e)}
       onPointerLeave={mouse?.out}
@@ -276,11 +294,62 @@ function Failed(props: { readonly missing: Missing; readonly onClose: () => void
   );
 }
 
+type Where = Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft">;
+
+/** Where the view asks about him. A page with a league of its own says so (`storage` and
+ * the rest); any other gets the chosen league, or none. In a live draft (`place`) nothing is
+ * asked: the draft's own facts stay and the advice stays in view. */
+function askingFrom(own: Where): Where {
+  if (own.storage !== undefined || own.place !== undefined) return own;
+  // The build draws some pages into their HTML, with no browser to ask.
+  if (typeof location === "undefined") return own;
+  const storage = browserStore();
+  return {
+    ...own,
+    storage,
+    fetch: (url, init) => fetch(url, init),
+    serverUrl: location.origin,
+    token: loadRemembered(storage).token,
+    chosen: true,
+  };
+}
+
 /** What the card needs to ask the server, where the page gave it. */
 function placeFor(place: Partial<PeekPlace> & Pick<PeekPlace, "platform">): PeekPlace | null {
   const { serverUrl, storage, fetch, token, platform } = place;
   if (serverUrl === undefined || storage === undefined || fetch === undefined) return null;
-  return { serverUrl, storage, fetch, token: token ?? "", platform };
+  const chosen = place.chosen === true;
+  return { serverUrl, storage, fetch, token: token ?? "", platform, chosen };
+}
+
+interface Tapped {
+  readonly player: TapPlayer;
+  readonly from: HTMLElement;
+  readonly list: Around;
+}
+
+/** Opens the player an address asked for, on his row where the page shows it. */
+function usePlayerWish(here: boolean, open: Open): void {
+  const latest = useRef(open);
+  latest.current = open;
+  useEffect(() => {
+    if (!here) return;
+    const show = (): void => {
+      const id = takePlayerWish();
+      if (id === null) return;
+      const rows = document.querySelectorAll<HTMLElement>(".ot-tap[data-player]");
+      const row = [...rows].find((button) => button.dataset["player"] === id);
+      const player = (row && tappable.get(row)) ?? {
+        playerId: id,
+        name: "",
+        position: null,
+        team: null,
+      };
+      void latest.current(player, row ?? document.body);
+    };
+    show();
+    return onPlayerWish(show);
+  }, [here]);
 }
 
 export function PlayerOpener(
@@ -290,10 +359,11 @@ export function PlayerOpener(
     readonly noPeek?: boolean;
   },
 ): JSX.Element {
-  const { children, noPeek = false, ...place } = props;
+  const { children, noPeek = false, ...own } = props;
+  const place = askingFrom(own);
   const { shown, mouse } = usePeek(noPeek);
   const [Sheet, setSheet] = useState<FunctionComponent<SheetProps> | null>(null);
-  const [tapped, setTapped] = useState<{ player: TapPlayer; from: HTMLElement } | null>(null);
+  const [tapped, setTapped] = useState<Tapped | null>(null);
   const [missing, setMissing] = useState<Missing | null>(null);
   const [leaving, setLeaving] = useState(false);
   const open: Open = (player, from) => {
@@ -306,11 +376,18 @@ export function PlayerOpener(
         setSheet(() => module.PlayerSheet);
         // A name tapped inside the view shows him there; closing still returns to the page.
         const within = from.closest("dialog.otv") !== null;
-        setTapped((was) => ({ player, from: within && was !== null ? was.from : from }));
+        setTapped((was) => {
+          if (!within || was === null) return { player, from, list: around(from) };
+          // A name tapped inside the view is a man of the same league.
+          const { at } = was.player;
+          return { ...was, player: at === undefined ? player : { at, ...player } };
+        });
       },
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );
   };
+  // A followed or reloaded address of a player, on the League page.
+  usePlayerWish(place.tabHistory !== undefined && place.view !== undefined, open);
   const left = useRef<(() => void) | undefined>(undefined);
   const leave = useCallback<Leave>((then) => {
     left.current = then;

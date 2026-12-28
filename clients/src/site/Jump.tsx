@@ -193,7 +193,9 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
   const { opened, forget } = useOpened();
-  const shown = groups(typed, opened);
+  // Set once the server has said it grades pasted drafts (account-probe.ts). A mark on the
+  // page, so search doesn't carry the probe's code.
+  const shown = groups(typed, opened, document.documentElement.dataset.grades === "true");
   const found = shown.flatMap((group) => group.places);
   const title = shown[0]?.title ?? null;
   const close = (): void => leave(box.current, props.onGone);

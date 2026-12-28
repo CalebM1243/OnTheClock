@@ -43,6 +43,8 @@ class Facts:
     season: Sequence[Row] = ()
     median: bool = False
     best_ball: bool = False
+    position_limits: Mapping[str, int] = field(default_factory=dict)
+    """The most players of a position a team may have (ESPN)."""
 
 
 # ---------------------------------------------------------------------------- words
@@ -66,14 +68,14 @@ def per_yard(rate: float, unit: str) -> str:
     100 yards"."""
     each = 1 / abs(rate)
     sign = -1 if rate < 0 else 1
+    head, past, start = unit.partition(" past ")  # "yards past 30", not "yard past 30s"
+    many = f"{head}s{past}{start}"
     if abs(each - round(each)) < 0.01 and round(each) >= 1:
         n = round(each)
         return (
-            f"{points(sign)} for each {unit}"
-            if n == 1
-            else (f"{points(sign)} for each {n} {unit}s")
+            f"{points(sign)} for each {unit}" if n == 1 else (f"{points(sign)} for each {n} {many}")
         )
-    return f"{points(rate * 100)} for each 100 {unit}s"
+    return f"{points(rate * 100)} for each 100 {many}"
 
 
 SPOTS = (
@@ -94,6 +96,16 @@ SPOTS = (
     ("BN", "Bench"),
     ("IR", "Injured reserve"),
 )
+PLURALS = {
+    "QB": ("quarterback", "quarterbacks"),
+    "RB": ("running back", "running backs"),
+    "WR": ("wide receiver", "wide receivers"),
+    "TE": ("tight end", "tight ends"),
+    "K": ("kicker", "kickers"),
+    "DEF": ("team defense", "team defenses"),
+    "LB": ("linebacker", "linebackers"),
+}
+"""The positions an ESPN limit can name, one and many."""
 DEFENDERS = frozenset({"DL", "LB", "DB", "IDP_FLEX"})
 
 _YARDS = {
@@ -340,6 +352,12 @@ def lineup_group(facts: Facts) -> Group | None:
     rows = [Row(label, str(n)) for key, label in SPOTS if (n := facts.slots.count(key))]
     if facts.taxi:
         rows.append(Row("Taxi squad", str(facts.taxi)))
+    if limits := [
+        f"{cap} {words[cap != 1]}"
+        for key, words in PLURALS.items()
+        if (cap := facts.position_limits.get(key))
+    ]:
+        rows.append(Row("Most on one team", ", ".join(limits)))
     return Group("Lineup", tuple(rows)) if rows else None
 
 

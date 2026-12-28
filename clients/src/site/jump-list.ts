@@ -8,7 +8,8 @@
 import type { IconName } from "./Icon";
 import type { Lately } from "./lately-opened";
 import { MORE } from "../league/more-meta";
-import { ALL_PAGES, PROBLEM_HREF } from "../ui/SiteNav";
+import { addressOf } from "./page-address";
+import { SEARCH } from "./page-search-rows";
 
 export interface Place {
   readonly label: string;
@@ -35,16 +36,33 @@ const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
 
 const LEAGUE_PLACES: readonly Place[] = [
   tab("week", "This week", "swords", "matchup score opponent home"),
-  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap"),
+  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap share picture set on"),
   tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  tab("your-players", "Your players", "users", "every league cheer against exposure"),
+  {
+    label: "Sunday on the TV",
+    where: "League",
+    icon: "swords",
+    href: "/app/sunday/",
+    words: "big screen scoreboard matchups live full",
+  },
+  {
+    label: "Defenses and kickers ahead",
+    where: "League",
+    icon: "plus",
+    href: "/app/streamers/",
+    words: "weekly defense dst kicker weeks pick up",
+  },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
+  more("allowed", "list-ordered", "matchup points allowed defense against position"),
   more("players", "users", "every position free owned points stats"),
-  more("odds", "trending-up", "playoffs chances title championship"),
+  more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
-  more("standings", "trophy", "table record wins losses points for against place"),
-  more("power", "list-ordered", "rank strongest teams"),
+  more("standings", "trophy", "table record wins losses points for against place scores hold"),
+  more("weeks", "clock", "byes bye week open spots future schedule plan"),
+  more("power", "list-ordered", "rank strongest teams position strength weak"),
   more("luck", "clover", "schedule lucky robbed"),
   more("rivalries", "swords", "head to head record against"),
   more("history", "clock", "champions all time record past seasons"),
@@ -52,59 +70,39 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("moves", "arrow-left-right", "transactions graded report card"),
   more("whatif", "undo-2", "without trades"),
   more("regret", "armchair", "bench points left"),
-  more("recap", "award", "awards year"),
+  more("recap", "award", "awards year share season"),
   more("managers", "users", "leaguemates habits"),
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];
 
-const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: string }> = {
-  panel: { icon: "list-ordered", words: "draft live room picks" },
-  board: { icon: "clipboard-list", words: "tiers rankings players prep" },
-  practice: { icon: "timer", words: "mock draft" },
-  keepers: { icon: "check", words: "keep" },
-  scouting: { icon: "users", words: "leaguemates report tendencies" },
-  cheatsheet: { icon: "printer", words: "cheat sheet print" },
-  stats: { icon: "trending-up", words: "results proof accuracy" },
-  strategies: { icon: "trending-up", words: "zero rb hero" },
-  rewind: { icon: "undo-2", words: "replay rewind" },
-  guide: { icon: "book-open", words: "help how to" },
-  dynasty: { icon: "arrow-left-right", words: "trade chart values" },
-  account: { icon: "users", words: "settings sign out alerts profile" },
-};
-
-const SECTION: Record<string, string> = {
-  board: "Prep",
-  practice: "Prep",
-  keepers: "Prep",
-  scouting: "Prep",
-  cheatsheet: "Prep",
-  strategies: "How it did",
-  rewind: "How it did",
-};
-
-const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
-  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
-  where: SECTION[p.page] ?? "Page",
-  icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
-  href: p.href,
-  words: PAGE_EXTRA[p.page]?.words ?? "",
+// The pages beside League, as each describes itself (dashboard/<page>/page.json).
+const PAGE_PLACES: readonly Place[] = SEARCH.map(([folder, label, where, icon, words]) => ({
+  label,
+  where,
+  icon: icon as IconName,
+  href: addressOf(folder),
+  words,
 }));
 
-const OTHER_PLACES: readonly Place[] = [
+/** Parts of a page that people ask for by name. */
+const INSIDE_PLACES: readonly Place[] = [
   {
-    label: "What's new",
-    where: "Page",
+    label: "Dynasty movers",
+    where: "Dynasty",
+    icon: "trending-up",
+    href: "/app/dynasty/#movers",
+    words: "risers fallers rising falling values",
+  },
+  {
+    label: "Your messages",
+    where: "Account",
     icon: "clock",
-    href: "/app/new/",
-    words: "changes updates",
+    href: "/app/account/#alert-messages",
+    words: "alerts again read missed notifications",
   },
-  {
-    label: "Report a problem",
-    where: "Page",
-    icon: "triangle-alert",
-    href: PROBLEM_HREF,
-    words: "bug broken wrong feedback contact",
-  },
+];
+
+const OTHER_PLACES: readonly Place[] = [
   {
     label: "Light colors",
     where: "Do it now",
@@ -122,7 +120,12 @@ const OTHER_PLACES: readonly Place[] = [
 ];
 
 /** Every place, in the order shown before anything is typed. */
-export const PLACES: readonly Place[] = [...LEAGUE_PLACES, ...PAGE_PLACES, ...OTHER_PLACES];
+export const PLACES: readonly Place[] = [
+  ...LEAGUE_PLACES,
+  ...PAGE_PLACES,
+  ...INSIDE_PLACES,
+  ...OTHER_PLACES,
+];
 
 const wordsOf = (text: string): readonly string[] =>
   text
@@ -153,6 +156,15 @@ export function find(typed: string, places: readonly Place[] = PLACES): readonly
   return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.place);
 }
 
+/** Only where the server grades pasted drafts (#2108, the switch grade_draft). */
+export const GRADE_PLACE: Place = {
+  label: "Grade a draft",
+  where: "Page",
+  icon: "award",
+  href: "/app/grade/",
+  words: "sleeper link finished grades",
+};
+
 /** What a person had open last, as places. A page no longer listed here is left out. */
 export function latelyPlaces(
   opened: Lately,
@@ -172,7 +184,12 @@ export function latelyPlaces(
 }
 
 /** What the box lists for what was typed: the places that fit, then the player look-up. */
-export function listed(typed: string, places: readonly Place[] = PLACES): readonly Place[] {
+export function listed(
+  typed: string,
+  grades = false,
+  usual: readonly Place[] = PLACES,
+): readonly Place[] {
+  const places = grades ? [...usual, GRADE_PLACE] : usual;
   const player = playerPlace(typed);
   return player === null ? find(typed, places) : [...find(typed, places), player];
 }
@@ -188,11 +205,15 @@ export interface Group {
 
 /** What the box shows. With nothing typed: the players and pages opened last, then the
  * rest of the usual list. While typing: one list, those opened lately first among equals. */
-export function groups(typed: string, opened: ReturnType<typeof latelyPlaces>): readonly Group[] {
+export function groups(
+  typed: string,
+  opened: ReturnType<typeof latelyPlaces>,
+  grades = false,
+): readonly Group[] {
   if (wordsOf(typed).length === 0) {
     const players = opened.players.slice(0, PLAYERS_SHOWN);
     const pages = opened.pages.slice(0, PAGES_SHOWN);
-    const rest = PLACES.filter((place) => !pages.includes(place));
+    const rest = listed("", grades).filter((place) => !pages.includes(place));
     const lead = [
       { title: "Players you opened", places: players },
       { title: "Pages you opened", places: pages },
@@ -201,7 +222,7 @@ export function groups(typed: string, opened: ReturnType<typeof latelyPlaces>): 
   }
   const first = [...opened.players, ...opened.pages];
   const all = [...first, ...PLACES.filter((place) => !first.includes(place))];
-  return [{ title: null, places: listed(typed, all) }];
+  return [{ title: null, places: listed(typed, grades, all) }];
 }
 
 /** Fewer letters than this name no player. */

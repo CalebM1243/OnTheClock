@@ -5,6 +5,7 @@ import { BAD_ANSWER } from "../core/words";
 import { chosenEspnLeague } from "../league/espn-choice";
 import {
   chosenLeague,
+  loadPlatform,
   ESPN_404,
   failure,
   loadEspnLeagues,
@@ -20,10 +21,20 @@ export interface PlayerPlace {
   readonly fetch: LeagueFetch;
   readonly token: string;
   readonly platform: Platform;
+  /** The page gave no league (its players have Sleeper's ids): ask the one the person has
+   * chosen, else for his season without a league. */
+  readonly chosen?: boolean;
 }
 
 export type LoadedPlayer =
-  | { readonly kind: "ok"; readonly leagueId: string; readonly view: PlayerView }
+  | {
+      readonly kind: "ok";
+      /** `""`: no league's numbers, only his season. */
+      readonly leagueId: string;
+      /** Whose league it is, when the page didn't say. */
+      readonly platform?: Platform;
+      readonly view: PlayerView;
+    }
   /** Not a failure, so nothing to try again: the league has no numbers for him. */
   | { readonly kind: "none"; readonly message: string }
   | { readonly kind: "problem"; readonly message: string };
@@ -42,7 +53,7 @@ export const asking = (platform: Platform, username: string): string =>
   platform === "sleeper" ? `?user=${encodeURIComponent(username)}` : "";
 
 /** The league whose page he was opened from: its id and the way to ask for him. */
-async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string } | string> {
+export async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string } | string> {
   if (place.platform !== "espn") {
     const choice = chosenLeague(place.storage, place.platform);
     if (choice === null) return NOT_HIM;
@@ -62,19 +73,15 @@ async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string 
 const KEPT_MS = 60_000;
 const kept = new Map<string, { readonly at: number; readonly loaded: LoadedPlayer }>();
 
-/** `keep`: the answer is for the small card at the mouse, and opening him right after
- * shows it without asking again. */
-export async function loadPlayer(
+/** One read of the view; `league` goes on a good answer. `keep`: the answer is for the
+ * small card at the mouse, and opening him right after shows it without asking again. */
+async function read(
   place: PlayerPlace,
-  playerId: string,
-  timeoutMs = LOAD_TIMEOUT_MS,
-  keep = false,
+  path: string,
+  league: { readonly leagueId: string; readonly platform?: Platform },
+  timeoutMs: number,
+  keep: boolean,
 ): Promise<LoadedPlayer> {
-  const league = await placeOf(place);
-  if (typeof league === "string") return { kind: "problem", message: league };
-  const path =
-    `/api/v1/${place.platform}/leagues/${encodeURIComponent(league.id)}` +
-    `/players/${encodeURIComponent(playerId)}${league.query}`;
   const asked = `${place.token} ${path}`;
   const before = kept.get(asked);
   if (before !== undefined && Date.now() - before.at < KEPT_MS) return before.loaded;
@@ -88,7 +95,7 @@ export async function loadPlayer(
       if (answer.status !== 200) return failure(answer.status, sent, NOT_HIM);
       const body = await answer.json();
       return looksLikeView(body)
-        ? { kind: "ok", leagueId: league.id, view: body }
+        ? { kind: "ok", ...league, view: body }
         : { kind: "problem", message: BAD_ANSWER };
     },
     timeoutMs,
@@ -97,4 +104,55 @@ export async function loadPlayer(
   if (got.kind === "stale") return { kind: "none", message: got.message };
   if (keep && got.kind === "ok") kept.set(asked, { at: Date.now(), loaded: got });
   return got;
+}
+
+const inLeague = (platform: Platform, leagueId: string, playerId: string): string =>
+  `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}` +
+  `/players/${encodeURIComponent(playerId)}`;
+
+/** For a page with no league of its own: the chosen league's view of him, or else his
+ * season without one (also when that league doesn't have him). */
+async function loadAnywhere(
+  place: PlayerPlace,
+  playerId: string,
+  timeoutMs: number,
+  keep: boolean,
+): Promise<LoadedPlayer> {
+  const platform = loadPlatform(place.storage);
+  const espn = platform === "espn" ? chosenEspnLeague(place.storage) : null;
+  const sleeper = platform === "sleeper" ? chosenLeague(place.storage, platform) : null;
+  const theirs =
+    espn !== null
+      ? await read(
+          place,
+          `${inLeague("espn", espn, playerId)}?from=sleeper`,
+          { leagueId: espn, platform: "espn" },
+          timeoutMs,
+          keep,
+        )
+      : sleeper !== null
+        ? await read(
+            place,
+            inLeague("sleeper", sleeper.leagueId, playerId) + asking("sleeper", sleeper.username),
+            { leagueId: sleeper.leagueId, platform: "sleeper" },
+            timeoutMs,
+            keep,
+          )
+        : null;
+  if (theirs !== null && theirs.kind !== "none") return theirs;
+  const plain = `/api/v1/players/${encodeURIComponent(playerId)}`;
+  return read(place, plain, { leagueId: "" }, timeoutMs, keep);
+}
+
+export async function loadPlayer(
+  place: PlayerPlace,
+  playerId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+  keep = false,
+): Promise<LoadedPlayer> {
+  if (place.chosen === true) return loadAnywhere(place, playerId, timeoutMs, keep);
+  const league = await placeOf(place);
+  if (typeof league === "string") return { kind: "problem", message: league };
+  const path = inLeague(place.platform, league.id, playerId) + league.query;
+  return read(place, path, { leagueId: league.id }, timeoutMs, keep);
 }
