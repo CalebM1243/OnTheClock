@@ -167,3 +167,15 @@ def test_only_a_signed_in_caller_is_told_who_else_is_on_the_chart() -> None:
     assert out.headers["Cache-Control"].startswith("public")
     assert signed.headers["Cache-Control"].startswith("private")
     assert "Cookie" in signed.headers["Vary"]
+
+
+def test_a_visitor_with_no_key_is_never_counted_as_a_wrong_one() -> None:
+    app = create_app(
+        Settings(environment="test", api_token=SecretStr("k" * 40), api_requests_per_minute=1000)
+    )
+    with TestClient(app) as api:
+        app.state.draft_class.classes = DraftClasses((_drafted("New Man", 2026),))
+        for _ in range(30):
+            assert api.get("/api/v1/draft-class").status_code == 200
+        # A gated page still answers 401, not "too many wrong keys".
+        assert api.get("/api/v1/nfl/teams/KC").status_code == 401
