@@ -7,7 +7,7 @@ import { MORE, type MoreId } from "../../src/league/more-meta.ts";
 export type When = "before" | "season" | "over";
 
 /** Why the More list has no row for the page at `when`; `undefined`: it must have one. */
-export type Absent = (when: When) => string | undefined;
+export type Absent = (when: When, espn?: boolean) => string | undefined;
 
 const always: Absent = () => undefined;
 const never =
@@ -33,7 +33,7 @@ export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   rivalries: always,
   history: always,
   records: always,
-  claims: always,
+  claims: (_when, espn) => (espn ? "only Sleeper sends other teams' claims" : undefined),
   story: always,
   allowed: always,
   moves: always,
@@ -82,9 +82,9 @@ export function unlisted(
 }
 
 /** What is wrong with the rows of the More list (`rows`: their names) at `when`. */
-export function rowFaults(rows: readonly string[], when: When): string[] {
+export function rowFaults(rows: readonly string[], when: When, espn = false): string[] {
   return MORE_PAGES.flatMap(({ id, label }) => {
-    const why = UNDER_MORE[id]?.(when);
+    const why = UNDER_MORE[id]?.(when, espn);
     const listed = rows.includes(label);
     if (!listed && why === undefined && !(id in MAY_GO)) return [`More has no row for ${label}`];
     return listed && why !== undefined ? [`More lists ${label}, but pages.ts says: ${why}`] : [];

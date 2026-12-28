@@ -86,7 +86,7 @@ function Lead(props: {
       <h2 id="otcn-title" data-page-heading>
         Week {week}
       </h2>
-      {night.runs.length === 0 && <p>Nobody put in a claim this week.</p>}
+      {night.runs.length === 0 && <p>Nobody put in a claim in week {week}.</p>}
       {top.length > 0 && (
         <dl class="otcn-top">
           {top.map(({ title, claimed, words }) => (
