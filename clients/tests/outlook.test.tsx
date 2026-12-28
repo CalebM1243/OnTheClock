@@ -100,7 +100,9 @@ describe("the page", () => {
 
   it("offers to try again when the read fails", async () => {
     show(week([]), 503);
-    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "We couldn't load game weather" })).toBeTruthy(),
+    );
   });
 
   it("refuses an answer of another shape", async () => {

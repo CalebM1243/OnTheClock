@@ -4,6 +4,7 @@ import { chosenLeague } from "../league/choice";
 import { chosenEspnLeague } from "../league/espn-choice";
 import {
   type Failure,
+  failure,
   type LeagueFetch,
   loadPlatform,
   notReady,
@@ -14,6 +15,7 @@ import type { TextStore } from "../dashboard/remembered";
 import type { Spot } from "./grid";
 
 const LOAD_MS = 30_000;
+const NOT_READ = "Couldn't read the grid. Try again.";
 
 export type Loaded =
   | { readonly kind: "ok"; readonly answer: StreamersAnswer }
@@ -53,14 +55,15 @@ export function loadStreamers(
     serverUrl,
     token,
     path,
-    async (answer) => {
-      if (answer.status === 401) return { kind: "needs-key", wrongKey: token !== "" };
+    async (answer, sent) => {
       const body: unknown = await answer.json().catch(() => null);
-      if (answer.status === 200 && looksRight(body)) return { kind: "ok", answer: body };
-      const detail = (body as { detail?: unknown } | null)?.detail;
-      const said = typeof detail === "string" ? detail : "Couldn't read the grid. Try again.";
+      if (answer.status === 200) {
+        return looksRight(body)
+          ? { kind: "ok", answer: body }
+          : { kind: "problem", message: NOT_READ };
+      }
       if (answer.status === 409) return { kind: "closed", message: notReady(body).message };
-      return { kind: "problem", message: said };
+      return failure(answer.status, sent, NOT_READ);
     },
     LOAD_MS,
   );
