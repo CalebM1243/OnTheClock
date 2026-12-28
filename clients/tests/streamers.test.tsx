@@ -1,0 +1,169 @@
+// Defenses and kickers for the next four weeks (issue #2204).
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { StreamerCell, StreamerRow, StreamersAnswer } from "../src/core/api.gen";
+import { holderWords, matchup, shadesOf, sorted, whyNotFirst, worth } from "../src/streamers/grid";
+import { streamersPath } from "../src/streamers/load";
+import { StreamersApp } from "../src/streamers/StreamersApp";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const cell = (week: number, points: number | null, bye = false): StreamerCell => ({
+  week,
+  points,
+  bye,
+  opponent: bye ? null : "NYJ",
+  home: true,
+});
+
+const row = (team: string, points: readonly (number | null)[], change = {}): StreamerRow => ({
+  team,
+  name: `${team} defense`,
+  opponentTotal: 20,
+  started: false,
+  holder: null,
+  holderName: null,
+  cells: points.map((p, at) => cell(11 + at, p)),
+  ...change,
+});
+
+const ROWS = [row("KC", [9, 4]), row("BUF", [8, 10]), row("NYJ", [null, 7])];
+const ANSWER: StreamersAnswer = {
+  week: 11,
+  weeks: [11, 12],
+  rows: ROWS,
+  scoring: "standard",
+  projectionsRead: true,
+  linesAt: null,
+};
+
+describe("the grid's sums", () => {
+  it("sorts by one week, or by two together, numbers missing last", () => {
+    const teams = (order: number | "two") => sorted(ROWS, order).map((r) => r.team);
+    expect(teams(0)).toEqual(["KC", "BUF", "NYJ"]);
+    expect(teams(1)).toEqual(["BUF", "NYJ", "KC"]);
+    expect(teams("two")).toEqual(["BUF", "KC", "NYJ"]);
+  });
+
+  it("counts a bye as nothing in two weeks together", () => {
+    const bye = { ...row("MIA", []), cells: [cell(11, 6), cell(12, null, true)] };
+    expect(worth(bye, "two")).toBe(6);
+    expect(worth(row("NYJ", [null, 7]), "two")).toBeNull();
+    expect(worth(row("NYJ", [1]), 3)).toBeNull();
+  });
+
+  it("is darker where the points are higher", () => {
+    const shade = shadesOf(ROWS);
+    expect([shade(4), shade(7), shade(10), shade(null)]).toEqual([0, 2, 4, 0]);
+    expect(shadesOf([])(null)).toBe(0);
+  });
+
+  it("words a matchup and a holder", () => {
+    expect(matchup(cell(11, 1))).toBe("vs NYJ");
+    expect(matchup({ ...cell(11, 1), home: false })).toBe("at NYJ");
+    expect(matchup(cell(11, null, true))).toBe("Bye");
+    expect(matchup({ ...cell(11, 1), opponent: null })).toBe("");
+    expect(holderWords(row("KC", []))).toBeNull();
+    expect(holderWords(row("KC", [], { holder: "taken", holderName: "Rivals" }))).toBe("Rivals");
+    expect(holderWords(row("KC", [], { holder: "taken" }))).toBe("Taken");
+    expect(holderWords(row("KC", [], { holder: "yours" }))).toBe("Yours");
+    expect(holderWords(row("KC", [], { holder: "free" }))).toBe("Free");
+  });
+
+  it("says why the first isn't the one to add", () => {
+    const free = row("BUF", [8], { holder: "free" });
+    const first = (change: object) => whyNotFirst([row("KC", [9], change), free]);
+    expect(first({ holder: "taken" })).toBe(
+      "KC defense is first but is taken in your league. The best you can still add is BUF defense.",
+    );
+    expect(first({ holder: "yours" })).toContain("already yours");
+    expect(first({ holder: "free", started: true })).toContain("already played");
+    expect(first({ holder: "free" })).toBeNull();
+    expect(first({})).toBeNull();
+    expect(whyNotFirst([row("KC", [9], { holder: "taken" })])).toBeNull();
+  });
+
+  it("asks for the chosen league, or for the clubs alone", () => {
+    expect(streamersPath(localStorage, "DEF")).toBe("/api/v1/streamers?position=DEF");
+    localStorage.setItem(
+      "ontheclock.league.v1",
+      JSON.stringify({ leagueId: "123456789012345678", username: "someone" }),
+    );
+    expect(streamersPath(localStorage, "K")).toBe(
+      "/api/v1/sleeper/leagues/123456789012345678/streamers?user=someone&position=K",
+    );
+    localStorage.setItem("ontheclock.league.platform.v1", "espn");
+    expect(streamersPath(localStorage, "K")).toBe("/api/v1/streamers?position=K");
+    localStorage.setItem("ontheclock.league.espn.v1", "4242");
+    expect(streamersPath(localStorage, "K")).toBe("/api/v1/espn/leagues/4242/streamers?position=K");
+    localStorage.setItem("ontheclock.league.platform.v1", "yahoo");
+    expect(streamersPath(localStorage, "K")).toBe("/api/v1/streamers?position=K");
+  });
+});
+
+const json = (status: number, body: unknown) => ({ status, json: () => Promise.resolve(body) });
+
+function app(answer: (url: string) => ReturnType<typeof json>) {
+  const fetch = vi.fn((url: string) => Promise.resolve(answer(url)));
+  render(<StreamersApp serverUrl="https://example.test" storage={localStorage} fetch={fetch} />);
+  return fetch;
+}
+
+const names = (): string[] =>
+  screen.getAllByRole("rowheader").map((header) => header.textContent ?? "");
+
+describe("the page", () => {
+  it("is a table of the clubs, and sorts by the week tapped", async () => {
+    app(() => json(200, ANSWER));
+    await screen.findByRole("table");
+    expect(names()).toEqual(["KC defense", "BUF defense", "NYJ defense"]);
+    fireEvent.click(screen.getByRole("button", { name: "Week 12" }));
+    expect(names()[0]).toBe("BUF defense");
+    fireEvent.click(screen.getByRole("button", { name: "Best two weeks together" }));
+    expect(names()).toEqual(["BUF defense", "KC defense", "NYJ defense"]);
+    expect(screen.getByText(/comes from the betting line/)).toBeTruthy();
+  });
+
+  it("asks again for kickers and says swapping them showed no gain", async () => {
+    const fetch = app((url) =>
+      json(200, url.includes("position=K") ? { ...ANSWER, rows: [row("KC", [7, 8])] } : ANSWER),
+    );
+    await screen.findByRole("table");
+    fireEvent.click(screen.getByRole("button", { name: "Kickers" }));
+    await waitFor(() => expect(names()).toEqual(["KC defense"]));
+    expect(screen.getByText(/no gain from swapping kickers/)).toBeTruthy();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the two weeks' button in the last week", async () => {
+    app(() => json(200, { ...ANSWER, weeks: [18], rows: [row("KC", [9])] }));
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Best two weeks together" })).toBeNull();
+  });
+
+  it("says when a projection couldn't be read", async () => {
+    app(() => json(200, { ...ANSWER, projectionsRead: false, scoring: "league" }));
+    await screen.findByText(/couldn't be read just now/);
+    expect(screen.getByText("Projections use your league's scoring.")).toBeTruthy();
+  });
+
+  it("says so outside the season", async () => {
+    app(() => json(200, { ...ANSWER, week: null, rows: [], weeks: [] }));
+    expect(await screen.findByText("No games to show")).toBeTruthy();
+  });
+
+  it("sends a signed-out person to the League page", async () => {
+    app(() => json(401, {}));
+    expect(await screen.findByText("Sign in first")).toBeTruthy();
+  });
+
+  it("shows the server's words for a failure, with another try", async () => {
+    app(() => json(503, { detail: "Sleeper is unavailable" }));
+    expect(await screen.findByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+});

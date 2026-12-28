@@ -38,6 +38,13 @@ const LEAGUE_PLACES: readonly Place[] = [
   tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
+  {
+    label: "Defenses and kickers ahead",
+    where: "League",
+    icon: "plus",
+    href: "/app/streamers/",
+    words: "weekly defense dst kicker weeks pick up",
+  },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("players", "users", "every position free owned points stats"),
   more("odds", "trending-up", "playoffs chances title championship"),

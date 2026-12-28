@@ -1,0 +1,199 @@
+/**
+ * Defenses and kickers for the next four weeks (#2204): every club in one table, the best
+ * this week first, darker where the points are higher, and who has each in your league.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { StreamerRow, StreamersAnswer } from "../core/api.gen";
+import { loadRemembered, type TextStore } from "../dashboard/remembered";
+import type { LeagueFetch } from "../league/load";
+import { Loading } from "../league/Loading";
+import { Empty } from "../site/Empty";
+import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
+import { SiteFooter } from "../ui/SiteNav";
+import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFirst } from "./grid";
+import { type Loaded, loadStreamers, streamersPath } from "./load";
+
+export interface StreamersAppProps {
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  readonly fetch: LeagueFetch;
+}
+
+const SPOTS: readonly (readonly [Spot, string])[] = [
+  ["DEF", "Defenses"],
+  ["K", "Kickers"],
+];
+
+function useGrid(props: StreamersAppProps, spot: Spot, attempt: number): Loaded | null {
+  const { fetch, serverUrl, storage } = props;
+  const [token] = useState(() => loadRemembered(storage).token);
+  const [read, setRead] = useState<{ spot: Spot; loaded: Loaded } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setRead(null);
+    void loadStreamers(fetch, serverUrl, token, streamersPath(storage, spot)).then((loaded) => {
+      if (live) setRead({ spot, loaded });
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, spot, attempt]);
+  // The other position's grid is never shown under this one's name.
+  return read?.spot === spot ? read.loaded : null;
+}
+
+export function StreamersApp(props: StreamersAppProps): JSX.Element {
+  const [spot, setSpot] = useState<Spot>("DEF");
+  const [attempt, setAttempt] = useState(0);
+  const loaded = useGrid(props, spot, attempt);
+  return (
+    <div class="ots-frame">
+      <PageHeader
+        page={null}
+        heading="Defenses and kickers"
+        line="Four weeks at once, so you can pick up one that is good now and next week."
+      />
+      <div class="ots-page">
+        <div class="ot-seg" role="group" aria-label="Position">
+          {SPOTS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={spot === id} onClick={() => setSpot(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {spot === "K" && (
+          <p class="ost-note">Our own test found no gain from swapping kickers each week.</p>
+        )}
+        <Body loaded={loaded} spot={spot} onRetry={() => setAttempt((n) => n + 1)} />
+      </div>
+      <SiteFooter />
+    </div>
+  );
+}
+
+function Body(props: {
+  readonly loaded: Loaded | null;
+  readonly spot: Spot;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { loaded } = props;
+  if (loaded === null) return <Loading shape="card">Reading the next four weeks…</Loading>;
+  if (loaded.kind === "needs-key") {
+    return (
+      <Empty heading="Sign in first" action={{ label: "Open League", href: "../league/" }}>
+        Sign in on the League page.
+      </Empty>
+    );
+  }
+  if (loaded.kind !== "ok") {
+    const message = loaded.kind === "problem" ? loaded.message : "Couldn't read the grid.";
+    return <Problem page what="the grid" message={message} onRetry={props.onRetry} />;
+  }
+  const { answer } = loaded;
+  if (answer.week === null || answer.rows.length === 0) {
+    return (
+      <Empty heading="No games to show" action={{ label: "Open League", href: "../league/" }}>
+        The grid fills once the season's first week is near.
+      </Empty>
+    );
+  }
+  return <Grid answer={answer} spot={props.spot} />;
+}
+
+/** What the numbers are, under the table. */
+function About({ answer, spot }: { readonly answer: StreamersAnswer; readonly spot: Spot }) {
+  return (
+    <>
+      <p class="ost-note">
+        {spot === "DEF" ? "This week comes from the betting line, as on Waivers. " : ""}
+        Later weeks are Sleeper's projections and are rough.
+      </p>
+      <p class="ost-note">
+        {answer.scoring === "league"
+          ? "Projections use your league's scoring."
+          : "Projections use standard scoring."}
+      </p>
+      {!answer.projectionsRead && (
+        <p class="ost-note">Some of Sleeper's projections couldn't be read just now.</p>
+      )}
+    </>
+  );
+}
+
+function Sort(props: {
+  readonly order: Order;
+  readonly two: boolean;
+  readonly onOrder: (order: Order) => void;
+}): JSX.Element | null {
+  if (!props.two) return null;
+  return (
+    <button
+      type="button"
+      class="ot-btn ost-two"
+      aria-pressed={props.order === "two"}
+      onClick={() => props.onOrder(props.order === "two" ? 0 : "two")}
+    >
+      Best two weeks together
+    </button>
+  );
+}
+
+function Grid({ answer, spot }: { readonly answer: StreamersAnswer; readonly spot: Spot }) {
+  const [order, setOrder] = useState<Order>(0);
+  const rows = sorted(answer.rows, order);
+  const shade = shadesOf(answer.rows);
+  const why = spot === "DEF" ? whyNotFirst(answer.rows) : null;
+  return (
+    <>
+      {why !== null && <p class="ost-why">{why}</p>}
+      <Sort order={order} two={answer.weeks.length > 1} onOrder={setOrder} />
+      <div class="ost-scroll" tabIndex={0} role="region" aria-label="Weeks ahead">
+        <table class="ost-grid">
+          <thead>
+            <tr>
+              <th scope="col">{spot === "DEF" ? "Defense" : "Kicker"}</th>
+              {answer.weeks.map((week, at) => (
+                <th key={week} scope="col" aria-sort={order === at ? "descending" : undefined}>
+                  <button type="button" onClick={() => setOrder(at)}>
+                    Week {week}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <Line key={row.team} row={row} shade={shade} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <About answer={answer} spot={spot} />
+    </>
+  );
+}
+
+function Line(props: {
+  readonly row: StreamerRow;
+  readonly shade: (points: number | null) => number;
+}): JSX.Element {
+  const { row, shade } = props;
+  const holder = holderWords(row);
+  return (
+    <tr data-holder={row.holder ?? undefined}>
+      <th scope="row">
+        <span class="ost-name">{row.name}</span>
+        {holder !== null && <span class="ost-holder">{holder}</span>}
+      </th>
+      {row.cells.map((cell) => (
+        <td key={cell.week} data-shade={shade(cell.points)}>
+          <span class="ost-points">{cell.bye ? "Bye" : (cell.points?.toFixed(1) ?? "–")}</span>
+          {!cell.bye && <span class="ost-vs">{matchup(cell)}</span>}
+        </td>
+      ))}
+    </tr>
+  );
+}
