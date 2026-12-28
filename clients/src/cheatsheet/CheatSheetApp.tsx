@@ -1014,6 +1014,8 @@ function planInput(
   const bought = (snapshot.picks ?? [])
     .filter((pick) => mine !== undefined && pick.manager.platformId === mine)
     .map((pick) => ({
+      id: pick.player.platformId,
+      team: pick.player.nflTeam,
       name: pick.player.name,
       position: pick.player.position,
       paid: pick.auctionAmount ?? 0,

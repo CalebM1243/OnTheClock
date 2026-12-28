@@ -40,7 +40,7 @@ function market(roll: () => number, budget: number, count: number): Priced[] {
   return Array.from({ length: count }, (_, i) => {
     const position = POSITIONS[Math.floor(roll() * POSITIONS.length)] as Position;
     const price = Math.max(1, Math.round(roll() ** 3 * budget * 0.4));
-    return { id: `p${i}`, name: `Player ${i}`, position, price, value: price };
+    return { id: `p${i}`, name: `Player ${i}`, position, price, value: price, team: null };
   }).sort((a, b) => b.price - a.price);
 }
 
@@ -93,8 +93,8 @@ describe("a plan", () => {
       "Bench 2",
     ]);
     const players: Priced[] = [
-      { id: "q1", name: "Q1", position: "QB", price: 40, value: 9 },
-      { id: "q2", name: "Q2", position: "QB", price: 30, value: 8 },
+      { id: "q1", name: "Q1", position: "QB", price: 40, value: 9, team: "KC" },
+      { id: "q2", name: "Q2", position: "QB", price: 30, value: 8, team: "KC" },
     ];
     const dollars = startPlan(spots, 200, players, "even") ?? {};
     const named = examples(spots, dollars, players);
@@ -150,7 +150,13 @@ describe("a plan", () => {
 
   it("seats keepers first: their own position, then a flex, then the bench", () => {
     const spots = spotsOf(contextOf({ RB: 1, FLEX: 1, BN: 1 }, 3));
-    const rb = (name: string) => ({ name, position: "RB" as const, paid: 10 });
+    const rb = (name: string) => ({
+      id: name,
+      team: null,
+      name,
+      position: "RB" as const,
+      paid: 10,
+    });
     const { held, open } = seatBought(spots, [rb("a"), rb("b"), rb("c"), rb("d")]);
     expect([...held].map(([id, p]) => `${id}:${p.name}`)).toEqual(["RB1:a", "FLEX1:b", "BN1:c"]);
     expect(open).toEqual([]);
@@ -256,6 +262,14 @@ describe("the card", () => {
     expect(card().textContent).toContain("Your money: $200");
     expect(card().textContent).toContain("RB 1 $45 yours: Kept One");
     expect(within(card()).queryByRole("button", { name: /from RB 1$/ })).toBeNull();
+  });
+
+  it("opens the player behind each name", () => {
+    draw(sheet(true));
+    const names = card().querySelectorAll("[data-player]");
+    expect(names.length).toBeGreaterThan(5);
+    expect(names[0]?.getAttribute("role")).toBe("button");
+    expect(names[0]?.getAttribute("aria-haspopup")).toBe("dialog");
   });
 
   it("reads nothing from a broken save", () => {

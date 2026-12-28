@@ -3,11 +3,12 @@
  * who go for about that, minus and plus, and what is left over. Kept on this phone for each
  * league, and printed with the sheet.
  */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DraftContext } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { PlayerOpener, TapName } from "../player/Tap";
 import {
   bump,
   examples,
@@ -78,7 +79,7 @@ export interface PlanLine {
   readonly dollars: number;
   /** Who goes for about that; for a spot already filled, the player on it. */
   readonly players: readonly Priced[];
-  readonly yours?: string;
+  readonly yours?: Bought;
 }
 
 export interface Plan {
@@ -116,7 +117,7 @@ export function useMoneyPlan(input: PlanInput | null): Plan | null {
       const mine = held.get(spot.id);
       return mine === undefined
         ? { spot, dollars: dollars[spot.id] ?? 1, players: named.get(spot.id) ?? [] }
-        : { spot, dollars: mine.paid, players: [], yours: mine.name };
+        : { spot, dollars: mine.paid, players: [], yours: mine };
     }),
     budget: money + paid + defenders,
     left: money - planned(open, dollars),
@@ -132,7 +133,7 @@ export function useMoneyPlan(input: PlanInput | null): Plan | null {
 
 /** "about $34: Player A, Player B", or who is on a spot already filled. */
 export function whoWords(line: PlanLine): string {
-  if (line.yours !== undefined) return `yours: ${line.yours}`;
+  if (line.yours !== undefined) return `yours: ${line.yours.name}`;
   const first = line.players[0];
   if (first === undefined) return "";
   return `about $${first.price}: ${line.players.map((p) => p.name).join(", ")}`;
@@ -153,12 +154,48 @@ export function planWords(plan: Plan): readonly string[] {
   ];
 }
 
+/** The same words as `whoWords`, with each name opening the player's view. */
+function Who({ line }: { readonly line: PlanLine }): JSX.Element | null {
+  const { yours, players } = line;
+  if (yours !== undefined) {
+    return (
+      <>
+        yours: <TapName player={{ ...yours, playerId: yours.id }} />
+      </>
+    );
+  }
+  const first = players[0];
+  if (first === undefined) return null;
+  return (
+    <>
+      about ${first.price}:{" "}
+      {players.map((p, i) => (
+        <Fragment key={p.id}>
+          {i > 0 && ", "}
+          <TapName
+            player={{
+              playerId: p.id,
+              name: p.name,
+              position: p.position,
+              team: p.team,
+              facts: { tiles: [{ name: "Likely price", value: `$${p.price}` }] },
+            }}
+          />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function Line(props: { readonly line: PlanLine; readonly plan: Plan }): JSX.Element {
   const { line, plan } = props;
   const { id, label } = line.spot;
   return (
     <li>
-      <b>{label}</b> <strong>${line.dollars}</strong> <small>{whoWords(line)}</small>
+      <b>{label}</b> <strong>${line.dollars}</strong>{" "}
+      <small>
+        <Who line={line} />
+      </small>
       {line.yours === undefined && (
         <span class="cs-money-steps cs-noprint">
           <button
@@ -197,36 +234,38 @@ export function MoneyPlan(props: {
 }): JSX.Element {
   const { plan } = props;
   return (
-    <section class="cs-money" id="cs-money" aria-labelledby="cs-money-title">
-      <h3 id="cs-money-title">Your money: ${plan.budget}</h3>
-      <p class="cs-foot">
-        A way to keep count, not advice. The prices are the likely ones{dayOf(props.readAt)}, with
-        the whole league's money to spend. Late in a draft the names can be off.
-      </p>
-      <div class="cs-money-starts cs-noprint" role="group" aria-label="Start the plan from">
-        <span>Start from:</span>
-        {STARTS.map(({ start, name }) => (
-          <button key={start} type="button" onClick={() => plan.begin(start)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <ul>
-        {plan.lines.map((line) => (
-          <Line key={line.spot.id} line={line} plan={plan} />
-        ))}
-        {plan.defenders > 0 && (
-          <li>
-            <b>Defenders</b> <strong>${plan.defenders}</strong> <small>$1 each</small>
-          </li>
-        )}
-      </ul>
-      <p role="status">
-        {leftWords(plan)}
-        {plan.left <= 0 && (
-          <span class="cs-noprint"> To add to a spot, take from another one first.</span>
-        )}
-      </p>
-    </section>
+    <PlayerOpener platform="sleeper">
+      <section class="cs-money" id="cs-money" aria-labelledby="cs-money-title">
+        <h3 id="cs-money-title">Your money: ${plan.budget}</h3>
+        <p class="cs-foot">
+          A way to keep count, not advice. The prices are the likely ones{dayOf(props.readAt)}, with
+          the whole league's money to spend. Late in a draft the names can be off.
+        </p>
+        <div class="cs-money-starts cs-noprint" role="group" aria-label="Start the plan from">
+          <span>Start from:</span>
+          {STARTS.map(({ start, name }) => (
+            <button key={start} type="button" onClick={() => plan.begin(start)}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <ul>
+          {plan.lines.map((line) => (
+            <Line key={line.spot.id} line={line} plan={plan} />
+          ))}
+          {plan.defenders > 0 && (
+            <li>
+              <b>Defenders</b> <strong>${plan.defenders}</strong> <small>$1 each</small>
+            </li>
+          )}
+        </ul>
+        <p role="status">
+          {leftWords(plan)}
+          {plan.left <= 0 && (
+            <span class="cs-noprint"> To add to a spot, take from another one first.</span>
+          )}
+        </p>
+      </section>
+    </PlayerOpener>
   );
 }

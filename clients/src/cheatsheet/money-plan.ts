@@ -17,6 +17,7 @@ export interface Priced {
   readonly id: string;
   readonly name: string;
   readonly position: Position | null;
+  readonly team: string | null;
   readonly price: number;
   readonly value: number;
 }
@@ -77,8 +78,8 @@ export function spotsOf(context: DraftContext): readonly Spot[] {
 /** The sheet's players with a likely price, dearest first. */
 export function pricedOf(rows: readonly Row[]): readonly Priced[] {
   return rows
-    .flatMap(({ id, name, position, price, value }) =>
-      price === null ? [] : [{ id, name, position, price, value }],
+    .flatMap(({ id, name, position, team, price, value }) =>
+      price === null ? [] : [{ id, name, position, team, price, value }],
     )
     .sort((a, b) => b.price - a.price || b.value - a.value);
 }
@@ -270,7 +271,9 @@ export function examples(
 }
 
 export interface Bought {
+  readonly id: string;
   readonly name: string;
+  readonly team: string | null;
   readonly position: Position | null;
   readonly paid: number;
 }
