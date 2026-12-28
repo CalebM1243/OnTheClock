@@ -15,6 +15,7 @@ import { Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
 import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFirst } from "./grid";
 import { type Loaded, loadStreamers, streamersPath } from "./load";
+import { ClubLogo } from "../teams/ClubLogo";
 
 export interface StreamersAppProps {
   /** The page\'s own query. */
@@ -220,6 +221,7 @@ function Line(props: {
   return (
     <tr data-holder={row.holder ?? undefined}>
       <th scope="row">
+        <ClubLogo code={row.team} />
         <span class="ost-name">{row.name}</span>
         {holder !== null && <span class="ost-holder">{holder}</span>}
       </th>
