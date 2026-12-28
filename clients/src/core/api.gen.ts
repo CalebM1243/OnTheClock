@@ -1947,6 +1947,7 @@ export interface PlayerRowOut {
   readonly position: string | null;
   readonly status: "yours" | "free" | "taken";
   readonly team: string | null;
+  readonly use: PlayerUseOut | null;
 }
 
 export interface PlayerSeason {
@@ -1975,6 +1976,25 @@ export interface PlayerUsage {
   readonly snaps?: number;
   readonly targets?: number;
   readonly week: number;
+}
+
+/**
+ * Sums over the weeks asked for (:class:`~ontheclock.waivers.use_totals.Use`). What
+ * the stats don't say is `None`, not 0.
+ */
+export interface PlayerUseOut {
+  readonly carries: number | null;
+  readonly catches: number | null;
+  readonly interceptions: number | null;
+  readonly nearGoal: number | null;
+  readonly passTouchdowns: number | null;
+  readonly passYards: number | null;
+  readonly passes: number | null;
+  readonly snaps: number | null;
+  readonly targets: number | null;
+  readonly touchdowns: number | null;
+  readonly touches: number | null;
+  readonly yards: number | null;
 }
 
 export interface PlayerView {

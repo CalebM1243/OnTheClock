@@ -10,6 +10,7 @@ import {
   files,
   nextPages,
   pageParts,
+  partsNotBuilt,
   withEarlyStart,
   withFilesForKnown,
   withParts,
@@ -224,6 +225,12 @@ describe("the parts a page may open on", () => {
       "assets/pics-1.js",
     ]);
     expect(pageParts(bundle, "/board/index.html")).toEqual({});
+  });
+
+  it("stop the build when a renamed file left one with no script", () => {
+    expect(partsNotBuilt(bundle, "/league/index.html")).toContain("Odds");
+    expect(partsNotBuilt(bundle, "/league/index.html")).not.toContain("Lineup");
+    expect(partsNotBuilt(bundle, "/board/index.html")).toEqual([]);
   });
 
   it("stand on the early script's tag", () => {
