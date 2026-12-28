@@ -261,6 +261,7 @@ def espn_practice_context(
     )
     keepers = _keepers(league, len(read.managers), players) if carry else ()
     if left_out is not None:
+        left_out.keeper_league = read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
         left_out.keepers = not keepers and (
             read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
         )

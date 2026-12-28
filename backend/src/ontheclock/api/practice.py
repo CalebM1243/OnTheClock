@@ -237,6 +237,7 @@ class PracticeKept(DomainModel):
     """A kept player a practice draft of the league would start with."""
 
     team_id: str
+    player_id: str
     name: str
     position: str | None
     nfl_team: str | None = None
@@ -250,6 +251,10 @@ class PracticeTeams(DomainModel):
     """Starting spots for individual defenders (DL, LB, DB, IDP flex); 0: none. A league
     that starts any: the page offers the settings instead, as we don't predict its draft."""
     kept: list[PracticeKept] = Field(default_factory=list)
+    rounds: int = 0
+    """Rounds of a snake draft (0 for an auction)."""
+    keeper_league: bool = False
+    """A keeper league with a snake draft: kept players can be typed in."""
 
 
 class EspnPracticeLeague(DomainModel):
@@ -283,6 +288,8 @@ class EspnPracticeLeague(DomainModel):
     kept_teams: list[PracticeTeam] = Field(default_factory=list)
     """With ``kept``: the teams' names."""
     your_team_id: str | None = None
+    rounds: int = 0
+    keeper_league: bool = False
 
 
 MAX_ESPN_NAME = 60
@@ -292,6 +299,7 @@ def _kept_out(kept: Sequence[tuple[str, PlayerRef, int | None]]) -> list[Practic
     return [
         PracticeKept(
             team_id=team,
+            player_id=player.player_key.removeprefix("sleeper:"),
             name=player.name,
             position=player.position,
             nfl_team=player.nfl_team,
@@ -599,13 +607,15 @@ async def practice_from_try(request: Request, drafts: Drafts) -> PracticeState:
 async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> PracticeTeams:
     """A Sleeper league's teams, to choose which is yours."""
     try:
-        teams, defenders, kept = await drafts.peek_league_lineup(league_id)
+        league = await drafts.peek_league_lineup(league_id)
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
     return PracticeTeams(
-        teams=[PracticeTeam(team_id=i, name=n) for i, n in teams],
-        defenders=defenders,
-        kept=_kept_out(kept),
+        teams=[PracticeTeam(team_id=i, name=n) for i, n in league.teams],
+        defenders=league.defenders,
+        kept=_kept_out(league.kept.players),
+        rounds=league.kept.rounds,
+        keeper_league=league.kept.keeper_league,
     )
 
 
@@ -618,19 +628,21 @@ async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPr
     leagues = drafts.espn_leagues
     out: list[EspnPracticeLeague] = []
     for kept in leagues.leagues(client_address(request)):
-        players = await drafts.espn_kept(kept)
+        setup = await drafts.espn_kept(kept)
         listed = _espn_out(kept, leagues.age(kept))
         out.append(
             listed.model_copy(
                 update={
-                    "kept": _kept_out(players),
+                    "kept": _kept_out(setup.players),
+                    "rounds": setup.rounds,
+                    "keeper_league": setup.keeper_league,
                     "kept_teams": [
                         PracticeTeam(
                             team_id=str(t.id),
                             name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME],
                         )
                         for t in kept.league.teams
-                        if players
+                        if setup.rounds
                     ],
                     "your_team_id": str(kept.team_id),
                 }

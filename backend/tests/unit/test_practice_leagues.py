@@ -274,3 +274,76 @@ def test_espn_keepers_on_the_board_are_carried_until_the_draft(
     )
     # Kept players we can't carry are still said to be left out.
     assert left_out.keepers is not carried
+
+
+def typed_start(api: TestClient, *typed: dict[str, object], **more: object) -> Any:
+    body = {"sleeperLeague": LEAGUE, "team": "4", "kept": list(typed), **more}
+    return api.post(PRACTICE, json=body)
+
+
+def names_left(api: TestClient, draft_id: str) -> set[str]:
+    left = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 300}).json()
+    return {p["playerId"] for p in left["players"]}
+
+
+def test_the_setup_says_how_long_the_draft_is_and_which_league_keeps(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()
+        assert answer["keeperLeague"] is True
+        assert answer["rounds"] > 3
+        assert [k["playerId"] for k in answer["kept"]] == ["4984", "5002"]
+
+
+def test_a_typed_kept_player_is_on_his_team_on_the_pick_he_costs(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = typed_start(api, {"player": "5000", "team": "4", "round": 1})
+        assert answer.status_code == 201, answer.text
+        state = answer.json()
+        assert "5000" not in names_left(api, state["draftId"])
+        assert {"4984", "5000"} == {p["playerId"] for p in state["mine"] if p["kept"]}
+        assert "3 kept players are already on their teams." in " ".join(state["notes"])
+
+
+def test_typing_a_listed_player_with_no_team_leaves_him_in_the_draft(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = typed_start(api, {"player": "4984"})
+        assert answer.status_code == 201, answer.text
+        state = answer.json()
+        assert not any(p["kept"] for p in state["mine"])
+        assert "1 kept player is already on his team." in " ".join(state["notes"])
+
+
+@pytest.mark.parametrize(
+    ("typed", "says"),
+    [
+        ([{"player": "nobody", "team": "4"}], "don't know one of"),
+        ([{"player": "5000", "team": "4"}, {"player": "5000", "team": "1"}], "twice"),
+        ([{"player": "5000", "team": "99"}], "isn't in this league"),
+        ([{"player": "5000", "team": "4", "round": 40}], "no round 40"),
+        (
+            [
+                {"player": "5000", "team": "1", "round": 1},
+                {"player": "5001", "team": "1", "round": 1},
+            ],
+            "No pick is left in round 1",
+        ),
+        ([{"player": str(5000 + i), "team": "1"} for i in range(7)], "At most 6"),
+    ],
+)
+def test_a_wrong_typed_entry_says_which_and_starts_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, typed: list[dict[str, object]], says: str
+) -> None:
+    keeper_league(fake_sleeper)
+    with practice_api(tmp_path) as api:
+        answer = typed_start(api, *typed)
+        assert answer.status_code == 422, answer.text
+        assert says in answer.json()["detail"]

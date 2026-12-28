@@ -34,6 +34,7 @@ from ontheclock.domain.models import (
     ScoringSettings,
     TradedPick,
 )
+from ontheclock.practice.kept import TypedKeeper
 from ontheclock.sessions.sheet import MAX_PER_STARTING_SLOT, MAX_STARTERS, SHEET_SLOTS
 
 MIN_TEAMS = 4
@@ -80,6 +81,8 @@ class PracticeSettings(DomainModel):
     league's team list)."""
     without_kept: bool = False
     """With a league: leave its kept players in the draft."""
+    kept: list[TypedKeeper] = Field(default_factory=list, max_length=120)
+    """With a league's snake draft: kept players typed in, over the league's own."""
     espn_league: str | None = Field(default=None, pattern=r"^\d{1,12}$")
     """An ESPN league the person's extension sent from a league page (see
     :mod:`ontheclock.practice.espn`): its settings and teams replace the ones above."""
@@ -215,6 +218,8 @@ class LeftOut:
     practice, noted while the league is read."""
 
     keepers: bool = False
+    keeper_league: bool = False
+    """The league is a keeper league, whether or not it lists anyone yet."""
     traded_picks: bool = False
     swapped_with: str | None = None
     """The team the person swapped first-round spots with."""
@@ -331,6 +336,7 @@ async def read_sleeper_league(
         trades = map_traded_picks(draft, sent, ids)
     keepers = await _keepers(client, draft.draft_id, read.keepers) if carry else ()
     if left_out is not None:
+        left_out.keeper_league = read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
         left_out.keepers = not carry and (
             read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
         )
