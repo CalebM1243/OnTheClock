@@ -17,4 +17,6 @@ export const ALL_CSS = `
 .ota-line, .ota-note { color: var(--ot-text-2); }
 .ota-new { font-size: var(--ot-text-sm); border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-sm); padding: 0 6px; }
 .ota-group summary h2 { display: inline; margin: 0; }
+/* With no note between them, the first row would sit against the heading. */
+.ota-group summary + .ota-list { margin-top: var(--ot-space-2); }
 `;
