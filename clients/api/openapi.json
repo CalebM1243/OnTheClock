@@ -9509,6 +9509,269 @@
     "title": "PairOut",
     "type": "object"
    },
+   "PickGame": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "title": "Away",
+      "type": "string"
+     },
+     "awayRecord": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayrecord"
+     },
+     "awayScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Awayscore"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "By"
+     },
+     "favorite": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favorite"
+     },
+     "home": {
+      "title": "Home",
+      "type": "string"
+     },
+     "homeRecord": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homerecord"
+     },
+     "homeScore": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Homescore"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "open": {
+      "title": "Open",
+      "type": "boolean"
+     },
+     "pick": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pick"
+     },
+     "state": {
+      "enum": [
+       "before",
+       "on",
+       "over",
+       "postponed",
+       "canceled"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "sure": {
+      "title": "Sure",
+      "type": "boolean"
+     },
+     "winner": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Winner"
+     }
+    },
+    "required": [
+     "id",
+     "away",
+     "home",
+     "kickoff",
+     "state",
+     "open",
+     "favorite",
+     "by",
+     "awayScore",
+     "homeScore",
+     "awayRecord",
+     "homeRecord",
+     "winner",
+     "pick",
+     "sure"
+    ],
+    "title": "PickGame",
+    "type": "object"
+   },
+   "PickIn": {
+    "additionalProperties": false,
+    "properties": {
+     "game": {
+      "pattern": "^[A-Z]{2,3}@[A-Z]{2,3}$",
+      "title": "Game",
+      "type": "string"
+     },
+     "side": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{2,3}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Side"
+     }
+    },
+    "required": [
+     "game",
+     "side"
+    ],
+    "title": "PickIn",
+    "type": "object"
+   },
+   "PicksIn": {
+    "additionalProperties": false,
+    "description": "Changes only: what is not named stays as it is.",
+    "properties": {
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/PickIn"
+      },
+      "maxItems": 32,
+      "title": "Picks",
+      "type": "array"
+     },
+     "setSure": {
+      "default": false,
+      "title": "Setsure",
+      "type": "boolean"
+     },
+     "sure": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{2,3}@[A-Z]{2,3}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sure"
+     }
+    },
+    "title": "PicksIn",
+    "type": "object"
+   },
+   "PicksOut": {
+    "additionalProperties": false,
+    "properties": {
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/PickGame"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "longestRun": {
+      "title": "Longestrun",
+      "type": "integer"
+     },
+     "now": {
+      "format": "date-time",
+      "title": "Now",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "seasonTally": {
+      "$ref": "#/components/schemas/TallyOut"
+     },
+     "thisWeek": {
+      "$ref": "#/components/schemas/TallyOut"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "weeks",
+     "games",
+     "thisWeek",
+     "seasonTally",
+     "longestRun",
+     "now"
+    ],
+    "title": "PicksOut",
+    "type": "object"
+   },
    "Platform": {
     "enum": [
      "sleeper",
@@ -15505,6 +15768,35 @@
      "projectionsAt"
     ],
     "title": "SwapAnswer",
+    "type": "object"
+   },
+   "TallyOut": {
+    "additionalProperties": false,
+    "properties": {
+     "favoriteRight": {
+      "title": "Favoriteright",
+      "type": "integer"
+     },
+     "of": {
+      "title": "Of",
+      "type": "integer"
+     },
+     "points": {
+      "title": "Points",
+      "type": "integer"
+     },
+     "right": {
+      "title": "Right",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "right",
+     "of",
+     "points",
+     "favoriteRight"
+    ],
+    "title": "TallyOut",
     "type": "object"
    },
    "TeamPresence": {
@@ -22127,6 +22419,148 @@
     "summary": "Page Error",
     "tags": [
      "counts"
+    ]
+   }
+  },
+  "/api/v1/picks": {
+   "get": {
+    "description": "The week being played: its games, your picks and your record.",
+    "operationId": "current_picks_api_v1_picks_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Current Picks",
+    "tags": [
+     "picks"
+    ]
+   }
+  },
+  "/api/v1/picks/{season}/{week}": {
+   "get": {
+    "description": "A week's games, your picks and your record.",
+    "operationId": "week_picks_api_v1_picks__season___week__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "season",
+      "required": true,
+      "schema": {
+       "maximum": 2100,
+       "minimum": 2000,
+       "title": "Season",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 22,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Week Picks",
+    "tags": [
+     "picks"
+    ]
+   },
+   "put": {
+    "description": "Change picks of games that haven't started. Nothing is changed when any of them\nhas.",
+    "operationId": "change_picks_api_v1_picks__season___week__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "season",
+      "required": true,
+      "schema": {
+       "maximum": 2100,
+       "minimum": 2000,
+       "title": "Season",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 22,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PicksIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PicksOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Change Picks",
+    "tags": [
+     "picks"
     ]
    }
   },

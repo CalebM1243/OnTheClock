@@ -198,6 +198,34 @@ def parse_pairs(
     return pairs
 
 
+@dataclass(frozen=True)
+class ScheduledGame:
+    week: int
+    """1 to 18, then the playoffs from 19."""
+    away: str
+    home: str
+    kickoff: datetime
+    spread: float | None
+    """Positive when the home team is favoured; the closing line once it is played."""
+    result: float | None
+    """Home points less away points; ``None`` until the file has the score."""
+
+
+def parse_season(rows: Iterable[Mapping[str, str]], season: int) -> list[ScheduledGame]:
+    """Every game of the season that can be placed, playoffs included."""
+    games: list[ScheduledGame] = []
+    for row in rows:
+        if row.get("season") != str(season) or not (row.get("week") or "").isdecimal():
+            continue
+        home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
+        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        if home is None or away is None or kickoff is None:
+            continue
+        spread, result = _number(row.get("spread_line")), _number(row.get("result"))
+        games.append(ScheduledGame(int(row["week"]), away, home, kickoff, spread, result))
+    return games
+
+
 def parse_byes(rows: Iterable[Mapping[str, str]], season: int) -> dict[str, int]:
     """Each team's bye week from the schedule file's rows. Empty unless every team is
     there with exactly one regular-season week off: a cut-off file would pass its
@@ -524,6 +552,14 @@ class GameLines:
             found = await self._sleeper_times(season, week)
             return [(away, home, at) for (away, home), at in (found or {}).items()]
         return await asyncio.to_thread(parse_pairs, kept.rows, season, week)
+
+    async def season_games(self, season: int) -> list[ScheduledGame]:
+        """The season's games with their lines and results; empty when the schedule
+        can't be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        if kept is None:
+            return []
+        return await asyncio.to_thread(parse_season, kept.rows, season)
 
     async def upcoming(self) -> Slate | None:
         """The week with the next game to start (``None``: no schedule, or the season

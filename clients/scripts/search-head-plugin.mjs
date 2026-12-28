@@ -37,6 +37,7 @@ export const DESCRIPTIONS = {
         "Practice your fantasy football draft against computer managers, with your league's settings.",
     "/keepers/index.html":
         "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
+    "/picks/index.html": "Pick the winner of every NFL game each week and see your record.",
     "/scouting/index.html":
         "See how each manager in your fantasy football league has drafted in past seasons.",
     "/cheatsheet/index.html":

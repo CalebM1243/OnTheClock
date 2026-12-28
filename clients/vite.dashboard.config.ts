@@ -78,6 +78,7 @@ export default defineConfig({
         board: resolve(root, "board/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
+        picks: resolve(root, "picks/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
         privacy: resolve(root, "privacy/index.html"),

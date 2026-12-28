@@ -86,6 +86,7 @@ PREVIEWED: Final = tuple(
         "extension",
         "keepers",
         "league",
+        "picks",
         "practice",
         "problem",
         "rewind",

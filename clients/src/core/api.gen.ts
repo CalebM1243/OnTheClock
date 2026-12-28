@@ -1696,6 +1696,49 @@ export interface PairOut {
   readonly winsB: number;
 }
 
+export interface PickGame {
+  readonly away: string;
+  readonly awayRecord: string | null;
+  readonly awayScore: number | null;
+  readonly by: number | null;
+  readonly favorite: string | null;
+  readonly home: string;
+  readonly homeRecord: string | null;
+  readonly homeScore: number | null;
+  readonly id: string;
+  readonly kickoff: string;
+  readonly open: boolean;
+  readonly pick: string | null;
+  readonly state: "before" | "on" | "over" | "postponed" | "canceled";
+  readonly sure: boolean;
+  readonly winner: string | null;
+}
+
+export interface PickIn {
+  readonly game: string;
+  readonly side: string | null;
+}
+
+/**
+ * Changes only: what is not named stays as it is.
+ */
+export interface PicksIn {
+  readonly picks: readonly PickIn[];
+  readonly setSure: boolean;
+  readonly sure: string | null;
+}
+
+export interface PicksOut {
+  readonly games: readonly PickGame[];
+  readonly longestRun: number;
+  readonly now: string;
+  readonly season: number;
+  readonly seasonTally: TallyOut;
+  readonly thisWeek: TallyOut;
+  readonly week: number;
+  readonly weeks: readonly number[];
+}
+
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
@@ -2796,6 +2839,13 @@ export interface SwapAnswer {
   readonly toIr: WaiverPlayer | null;
   readonly week: number;
   readonly weeks: number;
+}
+
+export interface TallyOut {
+  readonly favoriteRight: number;
+  readonly of: number;
+  readonly points: number;
+  readonly right: number;
 }
 
 export interface TeamPresence {

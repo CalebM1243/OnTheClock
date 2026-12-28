@@ -56,6 +56,7 @@ const WORDS = {
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
+  picks: ["Pick the winners", "Sign in to pick the winners", "Your record is kept for you."],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   stats: [
     "How it did",

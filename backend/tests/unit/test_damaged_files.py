@@ -498,6 +498,7 @@ def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() 
                     f"{name}: table {table} has an account column but isn't in damaged._QUERIES"
                 )
     assert seen == {
+        "picks.sqlite3",
         "notes.sqlite3",
         "followed.sqlite3",
         "imports.sqlite3",
