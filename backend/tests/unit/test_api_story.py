@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,6 +16,8 @@ from fastapi.testclient import TestClient
 
 from ontheclock.api import story as story_api
 from ontheclock.main import create_app
+from ontheclock.playoffodds.rounds import BracketGame, BracketRound, BracketSide
+from ontheclock.playoffodds.service import OddsService
 from ontheclock.research.costs import LIST_PRICES
 from ontheclock.research.live import LiveBudget, LiveSettings
 from ontheclock.story.writer import StoryWriter
@@ -422,3 +426,83 @@ def test_a_week_with_a_two_week_matchup_keeps_the_built_in_recap(
         fake = _with_writer(api, tmp_path, 1)
         assert api.get(ROUTE, params={"style": "roast"}, headers=OURS).json()["written"] is None
         assert fake.counts == []
+
+
+def _final() -> Any:
+    """A bracket whose final, in week 2, is teams 1 and 2."""
+    game = BracketGame(BracketSide(1), BracketSide(2), 1)
+    return SimpleNamespace(rounds=(BracketRound("final", (2,), (game,)),))
+
+
+def _final_is_week_two(league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """The made-up league has two teams, too few for playoff odds: its bracket is given."""
+    settings = {"type": 0, "playoff_week_start": 2, "playoff_teams": 2}
+    league.responses[f"/league/{LEAGUE}"]["settings"] = settings
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": 3}
+
+    async def report(self: OddsService, league_id: str, user: str | None) -> Any:
+        return SimpleNamespace(bracket=_final()), None
+
+    monkeypatch.setattr(OddsService, "report", report)
+
+
+def test_the_week_of_a_sleeper_final_leads_with_the_champion(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _final_is_week_two(league, monkeypatch)
+    with _api() as api:
+        story = api.get(ROUTE, params={"week": 2}).json()
+        assert story["games"][0]["titleRace"] == "final"
+        assert story["titleWinner"]["team"] == story["games"][0]["winner"]
+        won = f"{story['titleWinner']['name']} won the title"
+        assert story["recap"]["headline"] == won
+        assert story["recap"]["chat"].split("\n")[1] == won
+        assert f"Fact: {won}" in story["recap"]["ai"]
+        before = api.get(ROUTE, params={"week": 1}).json()
+        assert "titleWinner" not in before
+        assert "titleRace" not in before["games"][0]
+
+
+def test_a_slow_bracket_leaves_the_recap_as_it_was(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _final_is_week_two(league, monkeypatch)
+    monkeypatch.setattr(story_api, "BRACKET_WAIT", 0.0)
+
+    async def never(self: OddsService, league_id: str, user: str | None) -> Any:
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(OddsService, "report", never)
+    with _api() as api:
+        response = api.get(ROUTE, params={"week": 2})
+        assert response.status_code == 200, response.text
+        assert "titleWinner" not in response.json()
+
+
+def test_a_best_ball_league_keeps_its_recap(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _final_is_week_two(league, monkeypatch)
+    league.responses[f"/league/{LEAGUE}"]["settings"]["best_ball"] = 1
+    with _api() as api:
+        assert "titleWinner" not in api.get(ROUTE, params={"week": 2}).json()
+
+
+def test_the_week_of_an_espn_final_leads_with_the_champion(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(story_api, "_espn_bracket", lambda *_: _final())
+    score = {"home": 1, "away": 2, "homeScore": 23.0, "awayScore": 3.0}
+    history = _history() | {
+        "regularWeeks": 1,
+        "playoffTeams": 2,
+        "games": [{"week": 1, **score}, {"week": 2, **score}],
+    }
+    with _api() as api:
+        assert api.post("/api/v1/espn/leagues/555/transactions", json=history).status_code == 200
+        story = api.get("/api/v1/espn/leagues/555/story").json()
+        assert story["titleWinner"]["team"] == 1
+        assert (
+            story["recap"]["chat"].split("\n")[1] == f"{story['titleWinner']['name']} won the title"
+        )

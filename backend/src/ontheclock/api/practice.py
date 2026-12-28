@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.api.channel import LiveChannels
+from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -40,6 +41,7 @@ from ontheclock.api.security import (
     require_token,
     websocket_session,
 )
+from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import MAX_TEAMS, DomainModel, PlayerRef
 from ontheclock.engine import UpcomingPick
@@ -516,15 +518,24 @@ def _refused(exc: Exception) -> HTTPException:
 
 
 @router.post(
-    "", response_model=PracticeState, status_code=201, dependencies=[restored(Kind.PRACTICE)]
+    "",
+    response_model=PracticeState,
+    status_code=201,
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
 )
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
+    styles = None
+    if settings.espn_league is not None:
+        # Only this account's own read of the league's past drafts.
+        store = get_report_store_of(request.app)
+        styles = store.styles(_caller_key(request), settings.espn_league)
     try:
         draft = await drafts.create(
             settings,
+            styles=styles,
             owner=caller if isinstance(caller, Caller) else None,
             client=client_address(request),
         )

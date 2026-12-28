@@ -3,7 +3,13 @@
   "report": "Best possible draft",
   "menu": null,
   "footer": null,
-  "search": null,
+  "search": {
+    "order": 153,
+    "icon": "award",
+    "label": "Your best possible draft",
+    "words": "perfect hindsight",
+    "where": "How it did"
+  },
   "checks": {
     "phone": false,
     "a11y": false

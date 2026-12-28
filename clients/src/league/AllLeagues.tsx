@@ -846,6 +846,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
       <PlayersLater
         {...props}
         leagues={playing}
+        ended={mine.leagues.length > 0 && mine.leagues.every(over)}
         weekOf={read.weekOf}
         read={read.read}
         onBack={() => props.onPlayers?.(false)}
