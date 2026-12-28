@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.sessions import advice as advice_module
 from ontheclock.sessions import findings as findings_module
@@ -81,6 +82,6 @@ def test_the_cheat_sheet_gives_the_bye_too(fake_sleeper: FakeSleeperAPI) -> None
 
 
 def test_a_sheet_without_a_schedule_or_a_club_has_no_bye() -> None:
-    free = Baseline(player_id="p1", name="A", position="RB", nfl_team=None, points=1.0)
+    free = Baseline(player_id="p1", name="A", position=Position.RB, nfl_team=None, points=1.0)
     assert sheet_board([free], {}, {}, ())[0].bye is None
     assert sheet_board([free], {}, {}, (), byes={"KC": 7})[0].bye is None
