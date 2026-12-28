@@ -16,7 +16,7 @@ import { LeagueBar } from "../site/LeagueBar";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
@@ -230,9 +230,10 @@ export function RookiesApp(props: RookiesProps): JSX.Element {
           </p>
         )}
         {loaded !== null && loaded.kind !== "ok" && (
-          <ProblemRow
-            part="Rookies"
-            message={"message" in loaded ? loaded.message : undefined}
+          <Problem
+            page
+            what="the rookies"
+            message={"message" in loaded ? loaded.message : "Try again in a few minutes."}
             onRetry={() => setAttempt((n) => n + 1)}
           />
         )}
