@@ -146,7 +146,8 @@ def test_an_espn_visit_leaves_out_what_only_sleeper_has() -> None:
     assert sunday_live.route_path(2, True, "/api/v1/nfl/games") == "/api/v1/nfl/games"
     assert sunday_live.route_path(2, True, "lineup") == "/api/v1/espn/leagues/2000002/lineup"
     free = sunday_live.route_path(0, False, "free?position=RB")
-    assert free is not None and free.endswith("/free?position=RB&user=sunday0")
+    assert free is not None
+    assert free.endswith("/free?position=RB&user=sunday0")
 
 
 def test_every_page_of_a_visit_has_an_answer_in_both_kinds_of_league(

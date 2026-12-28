@@ -201,17 +201,50 @@ async def test_failures_and_odd_payloads_are_not_kept(clock: list[float]) -> Non
 async def test_the_oldest_weeks_go_first_and_clients_do_not_share(
     clock: list[float], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(weeks, "MAX_KEPT", 2)
     client, other = _Client(), _Client()
-    for week in (1, 2, 3):
+    await _read(client, clock, 1)
+    one = weeks._KEPT[client].bytes
+    monkeypatch.setattr(weeks, "MAX_KEPT_BYTES", one * 2)  # room for two
+    for week in (2, 3):
         await _read(client, clock, week)
     await _read(client, clock, 3)
     await _read(client, clock, 2)
     assert len(client.asked) == 3
     await _read(client, clock, 1)
     assert len(client.asked) == 4
+    assert weeks._KEPT[client].bytes <= one * 2
     await _read(other, clock, 3)
     assert len(other.asked) == 1
+
+
+async def test_many_leagues_seasons_stay_kept(clock: list[float]) -> None:
+    """A Sunday: a season page reads some 30 weeks of a league, and the next page of the
+    same visit must still find them after many other people's."""
+    client = _Client()
+    client.answer = _matchups(1, 2026, True)
+    for league in range(150):
+        for week in range(1, WEEK):
+            await _read(client, clock, week, league_id=str(league))
+    asked = len(client.asked)
+    for week in range(1, WEEK):
+        await _read(client, clock, week, league_id="0")
+    assert len(client.asked) == asked
+
+
+async def test_a_reader_cannot_change_what_the_next_one_gets(clock: list[float]) -> None:
+    client = _Client()
+    client.answer = [{"roster_id": 1, "players": ["a"], "points": 1.5}]
+    await _read(client, clock)
+    (await _read(client, clock))[0]["players"].append("b")
+    assert await _read(client, clock) == [{"roster_id": 1, "players": ["a"], "points": 1.5}]
+
+
+async def test_weeks_that_ran_out_are_dropped_from_memory(clock: list[float]) -> None:
+    client = _Client()
+    await _read(client, clock, kind="transactions")
+    clock[0] = weeks.KEEP_SECONDS + 1
+    await _read(client, clock, 2)
+    assert list(weeks._KEPT[client].weeks) == [f"/league/{LEAGUE}/matchups/2"]
 
 
 # As Sleeper sends it: the commissioner set team 1's score to 0 (an illegal lineup).

@@ -80,8 +80,10 @@ def stand_in_app(monkeypatch: pytest.MonkeyPatch, accounts: int = 1) -> Iterator
         def half_a_minute_passes() -> None:
             later[0] += 31
             ahead = lambda: datetime.now(UTC) + timedelta(seconds=later[0])  # noqa: E731
-            app.state.stat_lines._now = ahead
-            app.state.game_clock._now = ahead
+            for name in ("stat_lines", "game_clock"):
+                # Made on the first page that needs them.
+                if hasattr(app.state, name):
+                    getattr(app.state, name)._now = ahead
 
         with TestClient(app) as api:
             yield api, fake, half_a_minute_passes
