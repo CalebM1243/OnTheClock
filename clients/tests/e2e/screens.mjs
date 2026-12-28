@@ -153,6 +153,7 @@ export const SCREENS = [
         "keepers",
         "cheatsheet",
         "scouting",
+        "career",
         "stats",
         "strategies",
         "rewind",

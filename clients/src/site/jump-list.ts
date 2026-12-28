@@ -61,6 +61,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   board: { icon: "clipboard-list", words: "tiers rankings players prep" },
   practice: { icon: "timer", words: "mock draft" },
   keepers: { icon: "check", words: "keep" },
+  career: { icon: "trending-up", words: "history titles trophies record seasons" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
   stats: { icon: "trending-up", words: "results proof accuracy" },

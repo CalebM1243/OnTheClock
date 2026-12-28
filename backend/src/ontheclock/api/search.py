@@ -81,6 +81,7 @@ PREVIEWED: Final = tuple(
     for name in (
         "account",
         "board",
+        "career",
         "cheatsheet",
         "dynasty",
         "extension",

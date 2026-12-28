@@ -2,56 +2,14 @@
  * The Share buttons on the League pages (issue #1179). Only this file is in the page: the
  * sheet, the cards and the drawing are one extra script, fetched at the first press.
  */
-import type { FunctionComponent, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { JSX } from "preact";
 
 import type { PlayoffOdds, RivalriesOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { rivals, type VersusRow } from "../league/rivalry";
-import { Icon } from "../site/Icon";
+import { ShareButton } from "./OpenButton";
 
-interface Sheet {
-  readonly onClose: () => void;
-}
-
-export function ShareButton<P>(props: {
-  readonly load: () => Promise<FunctionComponent<P & Sheet>>;
-  readonly sheet: P;
-  readonly label?: string;
-}): JSX.Element {
-  const [open, setOpen] = useState<FunctionComponent<P & Sheet> | null>(null);
-  const [failed, setFailed] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
-  // Back to the button once the sheet is gone. Safari gives a tapped button no focus, so the
-  // sheet can't find it by asking what had the focus.
-  useEffect(() => {
-    if (wasOpen.current && open === null) button.current?.focus();
-    wasOpen.current = open !== null;
-  }, [open]);
-  const press = (): void => {
-    setFailed(false);
-    props.load().then(
-      (component) => setOpen(() => component),
-      () => setFailed(true),
-    );
-  };
-  const Open = open;
-  return (
-    <>
-      <button ref={button} type="button" class="ot-btn ots-cardshare-open" onClick={press}>
-        <Icon name="share" />
-        {props.label ?? "Share"}
-      </button>
-      {failed && (
-        <p class="otd-problem" role="alert">
-          The share card didn't load. Try again.
-        </p>
-      )}
-      {Open !== null && <Open {...props.sheet} onClose={() => setOpen(null)} />}
-    </>
-  );
-}
+export { ShareButton };
 
 export function ShareRivalry(props: {
   readonly data: RivalriesOut;
