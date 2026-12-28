@@ -11,9 +11,10 @@ import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
 import { readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
-import { loadSetup, type LeagueSetup } from "./league-setup";
+import { cleanSetup, loadSetup, type LeagueSetup } from "./league-setup";
 import { LEFT_CSS } from "./left-to-do.styles";
 import { isOpen, leagueKey, loadReady, type Item } from "./ready";
+import { keptSetups } from "./setups";
 
 /** For a page that loads this part by itself and has no other use for the reading. */
 export { readDraftReadings } from "./draft-reading";
@@ -120,10 +121,24 @@ function AlsoRow(props: { readonly row: Also }): JSX.Element {
   );
 }
 
-/** The saved setup, with the spot the page just read where none was saved. */
-function setupNow({ storage, spot }: LeftToDoProps): LeagueSetup {
-  const saved = loadSetup(storage);
+/** `league`'s preparation (the one in use, or what was kept for it), with the spot the page
+ * just read where none was saved. */
+function setupNow({ storage, spot, league }: LeftToDoProps): LeagueSetup {
+  const active = loadSetup(storage);
+  const kept =
+    leagueKey(active.source) === league
+      ? undefined
+      : keptSetups(storage).find((one) => leagueKey(cleanSetup(one.setup).source) === league);
+  const saved = kept === undefined ? active : cleanSetup(kept.setup);
   return saved.slot === 0 && spot ? { ...saved, slot: spot } : saved;
+}
+
+/** How many things are left for a league's draft, or null where nothing was read of it. */
+export function leftFor(props: Pick<LeftToDoProps, "storage" | "league">): number | null {
+  const setup = setupNow({ ...props, onBoard: () => undefined });
+  if (leagueKey(setup.source) !== props.league) return null;
+  const ready = readyFor({ setup, ready: loadReady(props.storage), readings: undefined });
+  return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
 }
 
 export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
