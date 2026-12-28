@@ -10,13 +10,13 @@ import type { GatedPage } from "../src/site/SignInGate";
 
 afterEach(cleanup);
 
-/** Pages with nothing to show: they keep the door. */
-const WITHOUT = ["panel", "account"];
+/** Pages with nothing to show, and one whose look isn't settled: they keep the door. */
+const WITHOUT = ["panel", "account", "next-season"];
 
 const gated = (): string[] => {
   const source = readFileSync("src/site/SignInGate.tsx", "utf8");
   const words = source.slice(source.indexOf("const WORDS = {"), source.indexOf("} as const;"));
-  return [...words.matchAll(/^ {2}(\w+):/gm)].map((found) => found[1] ?? "");
+  return [...words.matchAll(/^ {2}"?([\w-]+)"?:/gm)].map((found) => found[1] ?? "");
 };
 
 describe("the sign-in pictures", () => {
