@@ -15,7 +15,6 @@ import { Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
 import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFirst } from "./grid";
 import { type Loaded, loadStreamers, streamersPath } from "./load";
-import { ClubLink } from "../site/ClubLink";
 import { ClubLogo } from "../teams/ClubLogo";
 import { MoreRight } from "../site/MoreRight";
 import { WHY_STREAMERS } from "../site/why-differ";
@@ -232,9 +231,7 @@ function Line(props: {
     <tr data-holder={row.holder ?? undefined}>
       <th scope="row">
         <span class="ost-who">
-          <ClubLink code={row.team}>
-            <ClubLogo code={row.team} />
-          </ClubLink>
+          <ClubLogo code={row.team} />
           <span class="ost-words">
             <span class="ost-name ot-keep">{row.name}</span>
             {holder !== null && (

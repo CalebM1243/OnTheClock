@@ -1,4 +1,3 @@
-import { CLUB_LINK_CSS } from "../site/ClubLink";
 import { CLUB_LOGO_CSS } from "../teams/logo.styles";
 import { NARROW_CSS } from "../site/narrow.styles";
 
@@ -46,5 +45,4 @@ export const STREAMERS_CSS = `${NARROW_CSS}
 .ost-grid td[data-shade="2"] { background: color-mix(in srgb, var(--ot-accent-mark) 16%, transparent); }
 .ost-grid td[data-shade="3"] { background: color-mix(in srgb, var(--ot-accent-mark) 24%, transparent); }
 .ost-grid td[data-shade="4"] { background: color-mix(in srgb, var(--ot-accent-mark) 32%, transparent); }
-${CLUB_LINK_CSS}
 ${CLUB_LOGO_CSS}`;
