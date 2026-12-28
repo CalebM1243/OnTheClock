@@ -320,6 +320,14 @@ describe("the team view", () => {
     expect(within(view).queryByRole("button", { name: "Trade with this team" })).toBeNull();
   });
 
+  it("opens on a recap from an older server, which lacks the newer lists", async () => {
+    const { finishes: _f, nextGames: _n, ...story } = STORY;
+    render(<Page fetch={server({ ...ALL, story })} />);
+    open("Sunday Scaries");
+    const view = await screen.findByRole("dialog", { name: "Sunday Scaries" });
+    await waitFor(() => expect(text(view)).toContain("Al Runner"));
+  });
+
   it("shows a team's name as text only", async () => {
     render(<Page fetch={server({})} />);
     open("Sunday Scaries");

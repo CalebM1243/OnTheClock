@@ -329,7 +329,8 @@ function Ways(props: {
 
 /** The week a guillotine league dropped it, if it has. */
 const outWeek = (story: WeekStory | null, team: number): number | null =>
-  story?.finishes.find((finish) => finish.team === team)?.outWeek ?? null;
+  // An older server's recap has no `finishes`.
+  story?.finishes?.find((finish) => finish.team === team)?.outWeek ?? null;
 
 function Head(props: {
   readonly place: TeamSheetProps;
