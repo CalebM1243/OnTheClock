@@ -27,6 +27,7 @@ from ontheclock.api.waivers import (
     current_league,
     get_waivers,
     league_place,
+    no_espn_read,
 )
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel, ScoringSettings
@@ -170,6 +171,7 @@ async def espn_season_leaders(
     request: Request, league_id: EspnLeagueId, asked: Annotated[Question, Depends()]
 ) -> SeasonLeaders:
     kept = await current_league(request, league_id, this_week_only=False)
-    snapshot = None if kept is None else kept.snapshot
-    scoring = None if snapshot is None else league_scoring_of(snapshot)
+    if kept is None:
+        raise await no_espn_read(request, league_id)
+    scoring = None if kept.snapshot is None else league_scoring_of(kept.snapshot)
     return await _in_turn(request, asked, scoring)
