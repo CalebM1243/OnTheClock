@@ -6,6 +6,7 @@ import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
 import { LiveStandingsPanel, StandingsPanel } from "./Standings";
+import { Lately } from "./Lately";
 import type { TabProps } from "./types";
 import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
@@ -37,6 +38,7 @@ import { LuckPanel } from "./Luck";
 import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
+import { WhatIfPage } from "./WhatIfPage";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
@@ -100,11 +102,27 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   }
   if (props.as === "whatif") {
     const whatif = card.whatif ?? null;
-    if (whatif === null) return <NoWhatIf card={card} platform={platform} />;
-    return <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />;
+    const trades =
+      whatif === null ? (
+        <NoWhatIf card={card} platform={platform} />
+      ) : (
+        <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />
+      );
+    return <WhatIfPage card={card} trades={trades} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
-  return <CardView card={card} />;
+  return <CardView card={card} lately={lately(props, card)} />;
+}
+
+/** The newest moves, where the page has somewhere to remember what was seen. */
+function lately(props: TransactionsProps, card: TransactionCard): JSX.Element | null {
+  const { serverUrl, fetch, token, platform, leagueId, page } = props;
+  if (page === undefined) return null;
+  const from = { serverUrl, fetch, token, platform, leagueId };
+  const key = `${platform}.${leagueId}`;
+  return (
+    <Lately key={key} {...from} names={card.teamNames} storage={page.storage} now={page.now} />
+  );
 }
 
 const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" =>
@@ -120,7 +138,8 @@ function Race(props: {
 }): JSX.Element {
   const { card, platform } = props;
   const label = (team: number): string => teamLabel(card.teamNames, team);
-  if (props.as === "regret") return <RegretPanel regret={card.regret} label={label} />;
+  if (props.as === "regret")
+    return <RegretPanel regret={card.regret} label={label} mine={card.mine} />;
   if (props.as === "luck")
     return <LuckPanel luck={card.luck} label={label} platform={platform} mine={card.mine} />;
   const standings = {
@@ -129,7 +148,6 @@ function Race(props: {
     platform,
     mine: card.mine,
     playoffTeams: card.whatif?.playoffTeams,
-    asking: props.asking,
     regret: card.regret,
   };
   const { asking, page } = props;
@@ -220,7 +238,10 @@ export function points(value: number): string {
   return value > 0 ? `+${rounded}` : rounded;
 }
 
-function CardView(props: { readonly card: TransactionCard }): JSX.Element {
+function CardView(props: {
+  readonly card: TransactionCard;
+  readonly lately: JSX.Element | null;
+}): JSX.Element {
   const { card } = props;
   const names = card.teamNames;
   const trades = card.moves.filter((m) => m.kind === "trade");
@@ -232,14 +253,18 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   const ungraded = card.ungradedTrades ?? 0;
   if (trades.length + pickups.length + ungraded === 0) {
     return (
-      <Empty heading="Nothing to grade yet">
-        This page grades your league's trades and pickups. It opens with the first one.
-      </Empty>
+      <div class="otl-page">
+        {props.lately}
+        <Empty heading="Nothing to grade yet">
+          This page grades your league's trades and pickups. It opens with the first one.
+        </Empty>
+      </div>
     );
   }
   const noTrades = trades.length + ungraded === 0;
   return (
     <div class="otl-page">
+      {props.lately}
       <Highlights card={card} />
       {!noTrades && <TradesSection card={card} trades={trades} />}
       <Pickups moves={best} names={names} />

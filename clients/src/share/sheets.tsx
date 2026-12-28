@@ -15,6 +15,7 @@ import { loadPicked, savePicked } from "../league/PlayoffOdds";
 import { UNFLATTERING, type SeasonResult } from "../league/season-result";
 import { weekResult } from "../league/week-result";
 import { rivals, type VersusRow } from "../league/rivalry";
+import { LEAVE_OUT_KEY } from "./leave-out";
 import { lineupCard, lineupData } from "./lineup-card";
 import { rivalryCard, startOpponent } from "./rivalry-card";
 import { seasonCard, seasonData } from "./season-card";
@@ -25,7 +26,7 @@ import { judged, tradeCard, tradeData } from "./trade-card";
 import { titleCard, titleData, type TitleData } from "./title-card";
 import { weekCard, weekData } from "./week-card";
 
-export const LEAVE_OUT_KEY = "ontheclock.share.leave-out.v1";
+export { LEAVE_OUT_KEY };
 
 function useLeaveOut(storage: TextStore): readonly [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(() => {

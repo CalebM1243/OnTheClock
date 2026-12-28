@@ -18,7 +18,16 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice, otherGames, weekPreview } from "./league-fixture.mjs";
+import {
+    bothLineups,
+    followedPlayers,
+    leagueActivity,
+    lineupAdvice,
+    nflBox,
+    nflGames,
+    otherGames,
+    weekPreview,
+} from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -101,7 +110,22 @@ const ACCOUNT = {
     createdAt: "2026-12-01T10:00:00Z",
     lastSeenAt: "2026-12-14T22:00:00Z",
     sessions: [
-        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+        {
+            id: 7,
+            current: true,
+            lastUsedAt: "2026-12-14T22:00:00Z",
+            kind: "web",
+            createdAt: "2026-12-14T22:00:00Z",
+            expiresAt: "2027-01-13T22:00:00Z",
+        },
+        {
+            id: 9,
+            current: false,
+            lastUsedAt: "2026-12-12T08:00:00Z",
+            kind: "extension",
+            createdAt: "2026-12-10T22:00:00Z",
+            expiresAt: "2027-01-09T22:00:00Z",
+        },
     ],
     kept: [{ what: "ESPN leagues read for waiver advice (gone when we restart)", count: 2 }],
 };
@@ -218,7 +242,11 @@ const leagueShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(WAIVERS),
+                body: JSON.stringify(
+                    new URL(route.request().url()).pathname.endsWith("/followed")
+                        ? followedPlayers()
+                        : WAIVERS,
+                ),
             }),
         ),
     act: async (page) => {
@@ -610,7 +638,9 @@ const tradesShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(TRADES_CARD),
+                body: JSON.stringify(
+                    route.request().url().includes("/activity") ? leagueActivity() : TRADES_CARD,
+                ),
             }),
         );
     },
@@ -740,6 +770,32 @@ const rivalShown = {
         await page.getByRole("button", { name: "Next game" }).click();
         await page.getByRole("button", { name: "Back to your game" }).waitFor();
         await page.getByRole("table", { name: "Starters" }).waitFor();
+    },
+};
+
+/** One NFL game's sheet, with a long name in it, from the game's own address. */
+const nflGameShown = {
+    prepare: async (page) => {
+        await bothShown.prepare(page);
+        await page.route("**/api/v1/nfl/games**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            const one = pathname.startsWith("/api/v1/nfl/games/");
+            return route.fulfill({ json: one ? nflBox() : nflGames() });
+        });
+        await page.addInitScript(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+    },
+    act: async (page) => {
+        await page.locator("dialog.otl-box table").first().waitFor();
+        await page.waitForTimeout(400);
     },
 };
 
@@ -1222,6 +1278,7 @@ async function main(colorScheme) {
             "/league/",
             "/scouting/",
             "/board/",
+            "/rookies/",
             "/dynasty/",
             "/cheatsheet/",
             "/privacy/",
@@ -1367,6 +1424,16 @@ async function main(colorScheme) {
                 rivalShown.prepare,
                 rivalShown.act,
             );
+        }
+        // One NFL game open over the list, from its own address.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...SMALL_PHONE, viewport: { width: 320, height: 568 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/#nfl-games/${lineupAdvice().week}/BUF`;
+            const { prepare, act } = nflGameShown;
+            screen(`dashboard /league/ one NFL game ${name}`, url, device, null, prepare, act);
         }
         // This week's preview.
         for (const [name, device] of [

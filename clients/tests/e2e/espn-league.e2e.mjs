@@ -202,6 +202,14 @@ async function said(page, words) {
 
 /** What a page has beyond its rows. */
 const MORE_ON = {
+    async "Week recap"(page, width) {
+        // Every game's two lineups and benches, from the answer already read (#2044).
+        const shut = page.locator('.otw-open[aria-expanded="false"]');
+        while ((await shut.count()) > 0) await shut.first().click();
+        await page.locator(".otw-past table").first().waitFor();
+        for (const bench of await page.locator(".otw-past summary").all()) await bench.click();
+        return faultsOf(page, width);
+    },
     async "Weeks ahead"(page, width) {
         // A name on the page opens his view.
         const taps = page.locator("#app .ot-tap").filter({ visible: true });
@@ -296,10 +304,30 @@ const MORE_ON = {
         await page.getByText(/when your league was last read on ESPN/).waitFor();
         await page.getByRole("button", { name: "Now", exact: true }).click();
         await page.getByRole("heading", { name: "Standings after 10 weeks" }).waitFor();
-        const rows = page.locator(".otl-stand-row");
-        const lists = page.locator(".otl-stand-players");
-        const [teams, listed] = [await rows.count(), await lists.count()];
-        if (teams !== 12 || listed !== 12) faults.push(`${listed} of ${teams} teams show players`);
+        const { width } = page.viewportSize();
+        const taps = page.locator(".otl-stand .ot-tap");
+        const teams = await taps.count();
+        if (teams !== 12) faults.push(`${teams} teams open, not 12`);
+        const sheet = page.locator("dialog.otm");
+        for (let at = 0; at < teams; at += 1) {
+            await taps.nth(at).click();
+            await sheet.locator(".otl-stand-players li").first().waitFor();
+            await page.waitForLoadState("networkidle");
+            // Team 4 is the person's: the recorded answers hold its players' views.
+            if ((await taps.nth(at).getAttribute("data-team")) === "4") {
+                faults.push(...(await faultsOf(page, width)));
+                if (SHOTS !== null)
+                    await page.screenshot({ path: join(SHOTS, `team-view-${width}.png`) });
+                // A player of theirs opens over the team, and Escape closes one layer.
+                await sheet.locator(".otl-stand-players .ot-tap").first().click();
+                await page.locator("dialog.otv:not(.otm)").waitFor();
+                await page.keyboard.press("Escape");
+                await page.locator("dialog.otv:not(.otm)").waitFor({ state: "hidden" });
+                if (!(await sheet.isVisible())) faults.push("Escape closed both views");
+                await page.goBack();
+            } else await page.keyboard.press("Escape");
+            await sheet.waitFor({ state: "hidden" });
+        }
         return faults;
     },
 };

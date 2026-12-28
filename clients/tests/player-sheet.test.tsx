@@ -656,3 +656,102 @@ describe("once his game has started (issue #1440)", () => {
     expect(weeksOf(during({}))[3]).toMatchObject({ points: null, live: true });
   });
 });
+
+describe("the club's letters (issue #2040)", () => {
+  it("link to that club's depth chart", async () => {
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(link.getAttribute("href")).toBe("/app/teams/#team/DET");
+  });
+
+  it("only close the card on that club's own page", async () => {
+    window.history.replaceState(null, "", "/app/teams/#team/DET");
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(fireEvent.click(link)).toBe(false);
+    window.history.replaceState(null, "", "/app/teams/#team/GB");
+    expect(fireEvent.click(link)).toBe(true);
+    window.history.replaceState(null, "", "/");
+  });
+});
+
+describe("how owned he is", () => {
+  const owned: PlayerView = { ...FREE, owned: 62, started: 41, ownedChange: 12 };
+  const tile = (sheet: HTMLElement, name: string) =>
+    within(sheet).getByText(name, { selector: "dt" }).parentElement!.textContent;
+
+  it("is a tile of its own, with his starts and a change worth naming", async () => {
+    const { sheet } = await open({ fetch: answers(owned) });
+    await within(sheet).findByText("Owned", { selector: "dt" });
+    expect(tile(sheet, "Owned")).toBe("Owned62% Started in 41% Up 12 since last week ");
+  });
+
+  it("is called Sleeper's in an ESPN league", async () => {
+    const league = { leagueId: "123", season: 2026, readAt: "2026-10-01T00:00:00Z" };
+    const fetch = answers([league], owned);
+    const { sheet } = await open({ fetch, platform: "espn", storage: store({}) });
+    await within(sheet).findByText("Owned on Sleeper", { selector: "dt" });
+  });
+
+  it("is left out without a number", async () => {
+    const { sheet } = await open({ fetch: answers(FREE) });
+    await within(sheet).findByText("This season", { selector: "dt" });
+    expect(within(sheet).queryByText(/^Owned/, { selector: "dt" })).toBeNull();
+  });
+});
+
+describe("what a week's points are made of (#2043)", () => {
+  const PARTS = {
+    week: 1,
+    parts: [
+      { what: "6 catches", points: 6 },
+      { what: "263 passing yards", points: 10.52 },
+    ],
+    total: 16.52,
+    differs: false,
+  };
+
+  it("lists the parts under a tapped week of the game log, and takes them away again", async () => {
+    const fetch = answers(VIEW, PARTS);
+    const { sheet } = await open({ fetch });
+    const tap = await within(sheet).findByRole("button", { name: /^21\.4 points in week 1/ });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(tap);
+    const list = await within(sheet).findByRole("status", { name: "Week 1 points" });
+    await waitFor(() => expect(list.textContent).toContain("Total16.52"));
+    expect(list.textContent).toContain("6 catches6.0");
+    expect(list.textContent).not.toContain("differently");
+    expect(fetch.mock.calls[1]![0]).toContain("/players/77/weeks/1/points");
+    fireEvent.click(tap);
+    expect(within(sheet).queryByRole("status", { name: "Week 1 points" })).toBeNull();
+  });
+
+  it("says when the site counts it differently, or it can't be taken apart", async () => {
+    const differs = await open({ fetch: answers(VIEW, { ...PARTS, differs: true }) });
+    fireEvent.click(await within(differs.sheet).findByRole("button", { name: /in week 1/ }));
+    await within(differs.sheet).findByText("The site counts it a little differently.");
+    cleanup();
+    const none = await open({
+      fetch: answers(VIEW, { week: 1, parts: [], total: null, differs: false }),
+    });
+    fireEvent.click(await within(none.sheet).findByRole("button", { name: /in week 1/ }));
+    await within(none.sheet).findByText("His points for that week can’t be taken apart.");
+  });
+
+  it("opens this week's from the tile during his game, as a total so far", async () => {
+    const view: PlayerView = {
+      ...VIEW,
+      matchup: { ...VIEW.matchup!, started: true, scored: 17.4 },
+    };
+    const { sheet } = await open({ fetch: answers(view, { ...PARTS, week: 4, total: 17.4 }) });
+    fireEvent.click(await within(sheet).findByRole("button", { name: /^17\.4 points:/ }));
+    const list = await within(sheet).findByRole("status", { name: "Week 4 points" });
+    await waitFor(() => expect(list.textContent).toContain("So far17.4"));
+  });
+
+  it("offers nothing on the tile before his game", async () => {
+    const { sheet } = await open();
+    await within(sheet).findByText("This week");
+    expect(sheet.querySelector(".otv-tile button")).toBeNull();
+  });
+});
