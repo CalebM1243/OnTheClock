@@ -69,6 +69,21 @@ async function show(page, tab, words) {
 }
 
 try {
+    // Two taps from the front page to the sample week.
+    {
+        // A visitor who has nothing saved.
+        const context = await browser.newContext({
+            viewport: { width: 390, height: 844 },
+            serviceWorkers: "block",
+        });
+        const page = await context.newPage();
+        await page.goto(`${base}/index.html`);
+        await page.getByRole("button", { name: "See a sample league" }).click();
+        await page.getByRole("link", { name: "Walk through this league" }).click();
+        // The stand-in server has no folder pages; the address is what is checked.
+        await page.waitForURL(/\/sample\/$/, { timeout: WAIT });
+        await context.close();
+    }
     for (const [name, viewport] of [
         ["phone", { width: 390, height: 844 }],
         ["laptop", { width: 1366, height: 768 }],

@@ -12,6 +12,7 @@ export const PEEK_BUTTON = "See my league";
 export const PEEK_PROMISE = "No account needed. Your browser asks Sleeper, not us.";
 export const PEEK_SAMPLE = "No Sleeper league? See a sample league";
 export const PEEK_SAMPLE_NOTE = "A sample league with made-up teams.";
+export const WALK_SAMPLE = "Walk through this league";
 export const PEEK_WAITING = "Asking Sleeper for your leagues…";
 export const PEEK_LEAGUE_WAITING = "Reading your league…";
 export const PEEK_NO_TEAM = "You have no team in this league.";
