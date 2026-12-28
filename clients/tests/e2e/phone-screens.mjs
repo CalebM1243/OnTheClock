@@ -306,6 +306,14 @@ export const screensOf = (site, demo, only) =>
             url: `${address(site)}/league/`,
             act: press(["Lineup", "See both lineups"]),
         },
+        {
+            name: "Both lineups of another game",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, { ...made.lineupAdvice(), ...made.otherGames() }],
+            }),
+            act: press(["Lineup", "See both lineups", "Next game"]),
+        },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
         ...MORE.map((name) => ({
             name,
