@@ -8,6 +8,7 @@ import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
 import { useCallback, useContext, useRef, useState } from "preact/hooks";
 
+import { openedPlayer } from "../site/lately-opened";
 import type { PeekProps } from "./Peek";
 import type { PlayerPlace as PeekPlace } from "./load";
 
@@ -296,6 +297,7 @@ export function PlayerOpener(
   const [missing, setMissing] = useState<Missing | null>(null);
   const [leaving, setLeaving] = useState(false);
   const open: Open = (player, from) => {
+    openedPlayer(player);
     mouse.close();
     setMissing(null);
     setLeaving(false);

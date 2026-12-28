@@ -8,7 +8,8 @@ import { render, type JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Icon } from "./Icon";
-import { listed, type Place } from "./jump-list";
+import { groups, latelyPlaces, type Group, type Place } from "./jump-list";
+import { forgetLately, lately, pageHere } from "./lately-opened";
 import { setChoice } from "./theme";
 import { leave } from "../ui/leave";
 
@@ -33,6 +34,11 @@ export const JUMP_CSS = `
 .ot-jump-list li[aria-selected="true"] { background: var(--ot-raised); color: var(--ot-text); box-shadow: inset 3px 0 0 var(--ot-accent-mark); }
 .ot-jump-list li b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ot-jump-list li span { font-size: var(--ot-text-sm); color: var(--ot-muted); white-space: nowrap; }
+.ot-jump-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 20px 0; font-size: var(--ot-text-xs); font-weight: 600; color: var(--ot-muted); }
+.ot-jump-head button { min-height: 32px; padding: 0 10px; border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-pill); background: transparent; color: var(--ot-text); font: inherit; cursor: pointer; }
+.ot-jump-list ul { margin: 0; padding: 0; list-style: none; }
+.ot-jump-list > li { display: block; min-height: 0; padding: 0; cursor: auto; }
+.ot-jump-list p { margin: 0; padding: 8px 12px 4px; font-size: var(--ot-text-xs); font-weight: 600; color: var(--ot-muted); }
 .ot-jump-none { margin: 0; padding: 24px 20px; color: var(--ot-text-2); }
 .ot-jump-foot { display: flex; gap: 16px; margin: 0; padding: 10px 16px; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-xs); color: var(--ot-muted); }
 @media (max-width: 720px) { .ot-jump { margin-top: 12px; max-height: calc(100dvh - 24px); } .ot-jump-foot { display: none; } }
@@ -111,11 +117,85 @@ function Ask(props: {
   );
 }
 
+/** The listbox. Its sections are groups, named for screen readers; the first one's name is
+ * drawn above the list, beside "Clear". */
+function List(props: {
+  readonly shown: readonly Group[];
+  readonly at: number;
+  readonly onMark: (at: number) => void;
+  readonly onTake: (place: Place) => void;
+}): JSX.Element {
+  let next = 0;
+  return (
+    <ul id="ot-jump-list" class="ot-jump-list" role="listbox" aria-label="Places">
+      {props.shown.map((group, g) => (
+        <li key={group.title ?? "all"} role="presentation">
+          {g > 0 && <p aria-hidden="true">{group.title}</p>}
+          <ul role="group" aria-label={group.title ?? "Results"}>
+            {group.places.map((place) => {
+              const index = next++;
+              return (
+                <Row
+                  key={place.label}
+                  place={place}
+                  at={index}
+                  marked={index === props.at}
+                  onMark={() => props.onMark(index)}
+                  onTake={() => props.onTake(place)}
+                />
+              );
+            })}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** What was opened lately, read once as the box opens so nothing moves afterwards. */
+function useOpened() {
+  const [opened, setOpened] = useState(() => latelyPlaces(lately(), pageHere()));
+  const forget = (): void => {
+    forgetLately();
+    setOpened(latelyPlaces(lately(), pageHere()));
+  };
+  return { opened, forget };
+}
+
+/** The first section's name, with the way to forget what is kept. */
+function Heading(props: { readonly title: string; readonly onClear: () => void }): JSX.Element {
+  return (
+    <p class="ot-jump-head">
+      {props.title}
+      <button type="button" onClick={props.onClear} aria-label="Clear what you opened">
+        Clear
+      </button>
+    </p>
+  );
+}
+
+/** How to get about, for a keyboard. */
+function Keys(): JSX.Element {
+  return (
+    <p class="ot-jump-foot" aria-hidden="true">
+      <span>
+        <kbd>↑</kbd> <kbd>↓</kbd> to move
+      </span>
+      <span>
+        <kbd>Enter</kbd> to go
+      </span>
+    </p>
+  );
+}
+
 export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState("");
   const [at, setAt] = useState(0);
-  const found = listed(typed);
+  const { opened, forget } = useOpened();
+  const shown = groups(typed, opened);
+  const found = shown.flatMap((group) => group.places);
+  const title = shown[0]?.title ?? null;
   const close = (): void => leave(box.current, props.onGone);
   const go = (place: Place | undefined): void => {
     if (place === undefined) return;
@@ -128,6 +208,11 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
   useEffect(() => {
     box.current?.querySelector(`#ot-jump-${at}`)?.scrollIntoView?.({ block: "nearest" });
   }, [at]);
+  const clear = (): void => {
+    forget();
+    setAt(0);
+    box.current?.querySelector("input")?.focus();
+  };
   const onKey = (event: KeyboardEvent): void => {
     const next = moved(event.key, at, found.length);
     if (next !== null) {
@@ -161,32 +246,15 @@ export function Jump(props: { readonly onGone: () => void }): JSX.Element {
         }}
         onKey={onKey}
       />
+      {title !== null && <Heading title={title} onClear={clear} />}
       {found.length === 0 ? (
         <p class="ot-jump-none" role="status">
           Nothing by that name. Try a page, like Lineup, or a player's name.
         </p>
       ) : (
-        <ul id="ot-jump-list" class="ot-jump-list" role="listbox" aria-label="Places">
-          {found.map((place, index) => (
-            <Row
-              key={place.label}
-              place={place}
-              at={index}
-              marked={index === at}
-              onMark={() => setAt(index)}
-              onTake={() => go(place)}
-            />
-          ))}
-        </ul>
+        <List shown={shown} at={at} onMark={setAt} onTake={go} />
       )}
-      <p class="ot-jump-foot" aria-hidden="true">
-        <span>
-          <kbd>↑</kbd> <kbd>↓</kbd> to move
-        </span>
-        <span>
-          <kbd>Enter</kbd> to go
-        </span>
-      </p>
+      <Keys />
     </dialog>
   );
 }

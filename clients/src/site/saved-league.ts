@@ -5,6 +5,7 @@
  * when a different key replaces the saved one, so the next person starts clean.
  */
 import { dropKeptSheet } from "./kept-sheet-store";
+import { LATELY_KEY } from "./lately-opened";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -99,7 +100,7 @@ export function clearSavedLeague(
     // Blocked or full storage: the other windows go by the key and the sign-in note.
   }
   const target = store as Clearable;
-  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY]) {
+  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, LATELY_KEY]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

@@ -6,6 +6,7 @@
  * your league. No browser globals here.
  */
 import type { IconName } from "./Icon";
+import type { Lately } from "./lately-opened";
 import { MORE } from "../league/more-meta";
 import { ALL_PAGES, PROBLEM_HREF } from "../ui/SiteNav";
 
@@ -152,6 +153,57 @@ export function find(typed: string, places: readonly Place[] = PLACES): readonly
   return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.place);
 }
 
+/** What a person had open last, as places. A page no longer listed here is left out. */
+export function latelyPlaces(
+  opened: Lately,
+  here: string | null,
+): { readonly players: readonly Place[]; readonly pages: readonly Place[] } {
+  return {
+    players: opened.players.map((one) => ({
+      label: one.name,
+      where: [one.position, one.team].filter(Boolean).join(" · "),
+      icon: "users",
+      href: `${LEAGUE}#player/${encodeURIComponent(one.name)}`,
+    })),
+    pages: opened.pages
+      .filter((href) => href !== here)
+      .flatMap((href) => PLACES.find((place) => place.href === href) ?? []),
+  };
+}
+
+/** What the box lists for what was typed: the places that fit, then the player look-up. */
+export function listed(typed: string, places: readonly Place[] = PLACES): readonly Place[] {
+  const player = playerPlace(typed);
+  return player === null ? find(typed, places) : [...find(typed, places), player];
+}
+
+/** How many of each search begins with. */
+const PLAYERS_SHOWN = 5;
+const PAGES_SHOWN = 3;
+
+export interface Group {
+  readonly title: string | null;
+  readonly places: readonly Place[];
+}
+
+/** What the box shows. With nothing typed: the players and pages opened last, then the
+ * rest of the usual list. While typing: one list, those opened lately first among equals. */
+export function groups(typed: string, opened: ReturnType<typeof latelyPlaces>): readonly Group[] {
+  if (wordsOf(typed).length === 0) {
+    const players = opened.players.slice(0, PLAYERS_SHOWN);
+    const pages = opened.pages.slice(0, PAGES_SHOWN);
+    const rest = PLACES.filter((place) => !pages.includes(place));
+    const lead = [
+      { title: "Players you opened", places: players },
+      { title: "Pages you opened", places: pages },
+    ].filter((group) => group.places.length > 0);
+    return [...lead, { title: lead.length > 0 ? "Everywhere" : null, places: rest }];
+  }
+  const first = [...opened.players, ...opened.pages];
+  const all = [...first, ...PLACES.filter((place) => !first.includes(place))];
+  return [{ title: null, places: listed(typed, all) }];
+}
+
 /** Fewer letters than this name no player. */
 const NAME_LEAST = 2;
 const NAME_MOST = 80;
@@ -166,10 +218,4 @@ export function playerPlace(typed: string): Place | null {
     icon: "search",
     href: `${LEAGUE}#player/${encodeURIComponent(name)}`,
   };
-}
-
-/** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string): readonly Place[] {
-  const player = playerPlace(typed);
-  return player === null ? find(typed) : [...find(typed), player];
 }

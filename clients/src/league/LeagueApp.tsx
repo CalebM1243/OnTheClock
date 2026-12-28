@@ -5,6 +5,7 @@
  */
 import { LeaguePictures } from "./team-pictures";
 import { PlayerOpener } from "../player/Tap";
+import { openedPage } from "../site/lately-opened";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -207,6 +208,7 @@ function useTabTitle(view: string, first: string): void {
     if (typeof document === "undefined") return;
     document.title = pageTitle(tabLabel(view, first), "League");
   }, [view, first]);
+  useEffect(() => openedPage(`/app/league/#${view}`), [view]);
 }
 
 /** The page's title and focus: the frame to put a ref on, and how a page opens from inside

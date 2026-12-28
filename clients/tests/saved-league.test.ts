@@ -1,4 +1,5 @@
 /** The saved league is cleared on sign out and when a different key replaces the saved one. */
+import { LATELY_KEY } from "../src/site/lately-opened";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -131,7 +132,7 @@ describe("every saved key", () => {
       }
     }
     // The front page's found name is forgotten with the league without being one of its keys.
-    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, ...KEPT]);
+    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, LATELY_KEY, ...KEPT]);
     expect([...used].filter((key) => !known.has(key))).toEqual([]);
     expect(SAVED_LEAGUE_KEYS.filter((key) => !used.has(key))).toEqual([]);
   });
