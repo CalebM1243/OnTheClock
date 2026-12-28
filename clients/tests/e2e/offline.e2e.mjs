@@ -21,7 +21,7 @@ import { PHONE, WAIT, check, serve } from "./audit.mjs";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const shots = process.argv[2];
 const LINK = "#lineup/sleeper/1180208371531350016/some_user";
-const RUNS = 7;
+const PAIRS = 11;
 
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after three minutes, giving up");
@@ -81,18 +81,40 @@ const saved = (page) =>
         return all.sort();
     });
 
-/** Median milliseconds from asking for the League page until the app has started. */
-async function openingTime(page, base) {
-    const session = await page.context().newCDPSession(page);
+/** A tab on the League page with the processor slowed four times, ready to be timed. */
+async function slowTab(context, base, { worker }) {
+    const page = await context.newPage();
+    await page.goto(`${base}league/`);
+    if (worker) await controlled(page);
+    const session = await context.newCDPSession(page);
     await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    const times = [];
-    for (let run = 0; run < RUNS; run += 1) {
-        await page.goto(`${base}league/`);
-        await started(page);
-        times.push(await page.evaluate(() => globalThis.performance.now()));
+    return page;
+}
+
+/** Milliseconds from asking for the League page until the app has started. */
+async function openingTime(page, base) {
+    await page.goto(`${base}league/`);
+    await started(page);
+    return page.evaluate(() => globalThis.performance.now());
+}
+
+const median = (numbers) => [...numbers].sort((a, b) => a - b)[(numbers.length - 1) / 2];
+
+/** What the worker adds to opening the League page. The two are opened turn and turn about
+ * and each pair compared: the machine's speed changes while another check runs beside this
+ * one, and timing all of one and then all of the other read that as the worker's cost
+ * (-220 to +400 ms for the same build). */
+async function workerCost(plain, home, base) {
+    const costs = [];
+    const without = [];
+    for (let run = 0; run < PAIRS; run += 1) {
+        const times = new Map();
+        for (const page of run % 2 ? [plain, home] : [home, plain])
+            times.set(page, await openingTime(page, base));
+        costs.push(times.get(home) - times.get(plain));
+        without.push(times.get(plain));
     }
-    await session.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-    return times.sort((a, b) => a - b)[(RUNS - 1) / 2];
+    return { cost: median(costs), without: median(without) };
 }
 
 const executablePath = process.env.OTC_CHROMIUM;
@@ -199,18 +221,18 @@ try {
 
     {
         const plain = await phone(browser, { home: false, serviceWorkers: "block" });
-        const without = await openingTime(await plain.newPage(), base);
-        await plain.close();
         const context = await phone(browser);
-        const page = await context.newPage();
-        await page.goto(`${base}league/`);
-        await controlled(page);
-        const with_ = await openingTime(page, base);
+        const { cost, without } = await workerCost(
+            await slowTab(plain, base, { worker: false }),
+            await slowTab(context, base, { worker: true }),
+            base,
+        );
+        await plain.close();
         await context.close();
         // The aim is 50 ms; a shared CI machine is noisy, so only a clear loss fails.
         check(
-            with_ - without <= 200,
-            `League opens in ${Math.round(with_)} ms with the worker, ${Math.round(without)} without`,
+            cost <= 200,
+            `the worker adds ${Math.round(cost)} ms to opening League (${Math.round(without)} ms without it)`,
         );
     }
     console.log("e2e: offline ok");
