@@ -14,6 +14,8 @@ import { chromium } from "playwright-core";
 
 import { DESKTOP, PHONE, SMALL_PHONE, WAIT, audit, check, serve } from "./audit.mjs";
 
+const NARROW = { ...SMALL_PHONE, viewport: { width: 320, height: 700 } };
+
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after three minutes, giving up");
@@ -90,7 +92,7 @@ const problems = [];
 try {
     for (const [name, device] of [
         ["390 px", PHONE],
-        ["320 px", SMALL_PHONE],
+        ["320 px", NARROW],
         ["laptop", DESKTOP],
     ]) {
         for (const [state, act] of [
