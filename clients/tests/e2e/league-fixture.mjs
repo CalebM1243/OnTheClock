@@ -350,6 +350,29 @@ export function nflGames() {
     };
 }
 
+/** Everyone hurt in the league. Made up. */
+export function whoIsHurt(extremes) {
+    const long = extremes ? "Bartholomew Featherstonehaugh-Vanderbilt" : "Cy Catch";
+    const one = (playerId, name, group, more) => ({
+        ...{ playerId, name, group, position: "WR", team: "BUF", injury: "Questionable" },
+        ...{ bodyPart: "Hamstring", owner: null, starter: false, played: false, bye: false },
+        ...{ kickoff: new Date(Date.now() + 2 * 864e5).toISOString(), handcuff: null },
+        ...more,
+    });
+    const backup = { name: "Dee Deep", status: "free", owner: null };
+    return {
+        ...{ week: WEEKS + 1, opponent: "Gridiron Gang", espnReadAt: null },
+        readAt: new Date(Date.now() - 36e5).toISOString(),
+        players: [
+            one("4034", "Al Arm", "mine", { position: "QB", injury: "Out", starter: true }),
+            one("6794", long, "mine", { position: "RB", handcuff: backup }),
+            one("4046", "Bo Back", "opponent", { owner: "Gridiron Gang", played: true }),
+            one("4984", "Eli Edge", "others", { owner: "Sunday Scaries", injury: "IR" }),
+            one("7564", "Flo Fast", "free", { bodyPart: null, injury: "Sus" }),
+        ],
+    };
+}
+
 /** What every defense has given up, by position. Made up. */
 export function allowedByDefense() {
     const clubs = (

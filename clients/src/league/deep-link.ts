@@ -25,6 +25,7 @@ import { MORE } from "./more-meta";
 const MORE_LINKED = [
   "nfl",
   "allowed",
+  "hurt",
   "players",
   "standings",
   "weeks",
