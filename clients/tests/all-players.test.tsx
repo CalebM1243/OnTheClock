@@ -30,6 +30,7 @@ const row = (name: string, over: Partial<PlayerRowOut> = {}): PlayerRowOut => ({
   perGame: 10.4,
   expected: 9.1,
   bye: 7,
+  use: null,
   ...over,
 });
 
