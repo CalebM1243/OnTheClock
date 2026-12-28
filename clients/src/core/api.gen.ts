@@ -268,6 +268,7 @@ export interface BlockOut {
 
 export interface BoardOut {
   readonly adpDays: number | null;
+  readonly adpSeason: string | null;
   readonly historyDays: number;
   readonly listField: string;
   readonly passTd: number;
