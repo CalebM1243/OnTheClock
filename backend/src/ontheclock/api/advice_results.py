@@ -26,7 +26,7 @@ from ontheclock.api.advice_record import get_record_of
 from ontheclock.api.own_team import kept_under
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
-from ontheclock.api.waivers import EspnLeagueId, Lines, get_waivers
+from ontheclock.api.waivers import EspnLeagueId, Lines, get_waivers, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups.record import KeptWeek, Man
 from ontheclock.lineups.record_grade import Graded, Totals, Verdict, grade, totals
@@ -175,7 +175,11 @@ async def _sleeper_week(
     return "graded", grade(kept.swaps, *found)
 
 
-@router.get("/sleeper/leagues/{league_id}/advice-record", response_model=AdviceRecordOut)
+@router.get(
+    "/sleeper/leagues/{league_id}/advice-record",
+    response_model=AdviceRecordOut,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_advice_record(
     request: Request,
     league_id: SleeperLeagueId,
