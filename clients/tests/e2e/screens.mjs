@@ -155,6 +155,7 @@ export const SCREENS = [
         "scouting",
         "stats",
         "strategies",
+        "team-names",
         "rewind",
         "account",
         "new",

@@ -33,7 +33,7 @@ import { Skeleton } from "../src/site/Skeleton";
 
 /** Pages without a shape of their own: the script-free ones, the ones the build draws whole
  * (scripts/drawn-page-plugin.mjs), and the try-a-draft page, which has its own small header. */
-const WITHOUT = ["guide", "privacy", "terms", "strategies", "handcuffs", "guillotine", "try"];
+const WITHOUT = ["guide", "privacy", "terms", "strategies", "handcuffs", "guillotine", "team-names", "try"];
 
 describe("the first screens", () => {
   let drawn: Record<string, Drawn> = {};

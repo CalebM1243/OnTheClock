@@ -112,6 +112,9 @@ KEPT.push("ontheclock.recap-voice");
 /** Which order the Board page lists players in: a view choice, not a league. */
 KEPT.push("ontheclock.board.order.v1");
 
+/** Starred team names: the person's own list on this device, like a bookmark (#2235). */
+KEPT.push("ontheclock.teamnames.v1");
+
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

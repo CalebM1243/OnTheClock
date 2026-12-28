@@ -74,6 +74,7 @@ export default defineConfig({
         stats: resolve(root, "stats/index.html"),
         strategies: resolve(root, "strategies/index.html"),
         guillotine: resolve(root, "guillotine/index.html"),
+        "team-names": resolve(root, "team-names/index.html"),
         league: resolve(root, "league/index.html"),
         board: resolve(root, "board/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),

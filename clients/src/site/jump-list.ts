@@ -91,6 +91,13 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
 
 const OTHER_PLACES: readonly Place[] = [
   {
+    label: "Team names",
+    where: "Page",
+    icon: "circle",
+    href: "/app/team-names/",
+    words: "funny fantasy name ideas rename",
+  },
+  {
     label: "What's new",
     where: "Page",
     icon: "clock",

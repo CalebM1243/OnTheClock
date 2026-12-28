@@ -70,6 +70,7 @@ PAGES: Final = (
     Page("/app/terms/", "terms/index.html"),
     Page("/app/new/", "new/index.html"),
     Page("/app/guillotine/", "guillotine/index.html"),
+    Page("/app/team-names/", "team-names/index.html"),
     Page("/app/stats/", "stats/index.html", _stats_open, ("/api/v1/stats",)),
     Page("/app/strategies/", "strategies/index.html", _stats_open, ("/api/v1/strategies",)),
     Page("/app/handcuffs/", "handcuffs/index.html", reads=("/api/v1/handcuffs",)),
