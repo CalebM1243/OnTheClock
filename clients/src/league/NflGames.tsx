@@ -193,6 +193,9 @@ function Panel(props: TabProps): JSX.Element {
     <>
       <Freshness read={read} what="newer scores" />
       <NflWeek games={answer.games} sides={sides} />
+      <p class="otl-note">
+        <a href="/app/outlook/">Weather and expected points</a>
+      </p>
     </>
   );
 }

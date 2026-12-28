@@ -68,7 +68,6 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   rewind: { icon: "undo-2", words: "replay rewind" },
   guide: { icon: "book-open", words: "help how to" },
   dynasty: { icon: "arrow-left-right", words: "trade chart values" },
-  outlook: { icon: "clock", words: "weather rain expected points forecast temperature" },
   account: { icon: "users", words: "settings sign out alerts profile" },
 };
 
@@ -91,6 +90,13 @@ const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league
 }));
 
 const OTHER_PLACES: readonly Place[] = [
+  {
+    label: "Game weather",
+    where: "Page",
+    icon: "clock",
+    href: "/app/outlook/",
+    words: "rain expected points forecast temperature",
+  },
   {
     label: "What's new",
     where: "Page",

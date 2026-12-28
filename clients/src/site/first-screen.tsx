@@ -27,7 +27,7 @@ import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
-import { gateTitle, type GatedPage } from "./SignInGate";
+import { gateTitle, menuPage, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
 
 export interface FirstScreen {
@@ -211,9 +211,11 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
     view: (
       <>
         <div class="otc-first-new">
-          <Frame page={page}>
-            <PageHeader page={page} heading={null} />
-            <PageTitle said={saidAbove(page, gateTitle(page))}>{gateTitle(page)}</PageTitle>
+          <Frame page={menuPage(page)}>
+            <PageHeader page={menuPage(page)} heading={null} />
+            <PageTitle said={saidAbove(menuPage(page), gateTitle(page))}>
+              {gateTitle(page)}
+            </PageTitle>
             <Skeleton shape="card" />
           </Frame>
         </div>
@@ -312,7 +314,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/outlook/index.html": gated(
     "outlook",
     plain(
-      "outlook",
+      null,
       "Game weather",
       "Rain, temperature and the points each club is expected to score.",
       "rows",

@@ -166,7 +166,7 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
   return (
     <div class="ots-frame">
       <PageHeader
-        page="outlook"
+        page={null}
         heading="Game weather"
         line="Rain, temperature and the points each club is expected to score."
       />
@@ -181,7 +181,7 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}
-      <SiteFooter />
+      <SiteFooter from="outlook" />
     </div>
   );
 }

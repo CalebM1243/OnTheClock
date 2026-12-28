@@ -6,7 +6,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { accountWords } from "../dashboard/front/account-words";
-import { SiteFooter } from "../ui/SiteNav";
+import { SiteFooter, type SitePage } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
@@ -77,6 +77,9 @@ const WORDS = {
 
 export type GatedPage = keyof typeof WORDS;
 
+/** The page of the menu a gate stands on; the weather page is reached by search, so none. */
+export const menuPage = (page: GatedPage): SitePage | null => (page === "outlook" ? null : page);
+
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
 
@@ -132,8 +135,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={props.page} heading={null} />
-      <PageTitle said={saidAbove(props.page, title)}>{title}</PageTitle>
+      <PageHeader page={menuPage(props.page)} heading={null} />
+      <PageTitle said={saidAbove(menuPage(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}
