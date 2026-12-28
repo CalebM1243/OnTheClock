@@ -37,7 +37,8 @@ import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
 import { Loading } from "../league/Loading";
 import { KeyForm } from "../site/KeyForm";
-import { PlayerCell } from "../ui/PlayerPic";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
+import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface RewindAppProps {
@@ -104,14 +105,16 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
         />
       )}
       {!none && chosen !== null && (
-        <RewindPanel
-          {...props}
-          token={token}
-          user={user}
-          draft={chosen}
-          onKey={useKey}
-          onBack={() => setChosen(null)}
-        />
+        <PlayerOpener platform="sleeper">
+          <RewindPanel
+            {...props}
+            token={token}
+            user={user}
+            draft={chosen}
+            onKey={useKey}
+            onBack={() => setChosen(null)}
+          />
+        </PlayerOpener>
       )}
       <SiteFooter />
     </div>
@@ -543,15 +546,35 @@ function Gap(props: { readonly gap: number | null; readonly listed: boolean }): 
   return <span class="otw-tag otw-edge">Draft-day edge {signed(props.gap)}</span>;
 }
 
+/** His picture, as the line draws it without the button. */
+function Head({ player }: { readonly player: RewindPlayerOut }): JSX.Element {
+  return <PlayerPic player={{ ...player, team: player.nflTeam }} source="sleeper" size="s" />;
+}
+
+/** What the replay holds of him, for his view. */
+function tapped(player: RewindPlayerOut): TapPlayer {
+  const points = player.seasonPoints.toFixed(1);
+  return {
+    ...player,
+    team: player.nflTeam,
+    facts: { tiles: [{ name: "Season", value: points, under: "points" }] },
+  };
+}
+
 function PlayerLine(props: {
   readonly who: string;
   readonly player: RewindPlayerOut;
 }): JSX.Element {
   const { player } = props;
   return (
-    <div class="otw-player">
+    <div class="otw-player ot-taps">
       <span class="otw-who">{props.who}</span>
-      <PlayerCell player={{ ...player, team: player.nflTeam }} source="sleeper" size="s" />
+      <PlayerCell
+        player={{ ...player, team: player.nflTeam }}
+        source="sleeper"
+        size="s"
+        pic={<Tap player={tapped(player)} pic={<Head player={player} />} />}
+      />
       <span class="otw-pts">{player.seasonPoints.toFixed(1)} pts</span>
     </div>
   );

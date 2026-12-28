@@ -12,6 +12,7 @@ import type { SheetRow } from "../core/my-team";
 import { RISE, SETTLE, useMove } from "./motion";
 import { Pos } from "./words";
 import { Pic } from "./pics";
+import type { PicPlayer, PicSize } from "./PlayerPic";
 import { useBackCloses } from "./back-closes";
 
 /** Whether focus is inside `element`, also when it is in a shadow root (the extension's
@@ -29,11 +30,29 @@ export interface TeamPlayers {
   readonly picture: (row: SheetRow & { name: string; playerId: string }) => JSX.Element;
   /** The same for the player up for bids. */
   readonly block?: (block: OnBlockView, name: string) => JSX.Element;
+  /** A picture anywhere else in the panel, `of` the row it stands in (for his numbers). */
+  readonly face?: (player: PicPlayer, size: PicSize, of?: object) => JSX.Element;
   /** The person's turn has started: anything over the advice must go. */
   readonly myTurn: () => void;
 }
 
 export const TeamPlayersContext = createContext<TeamPlayers | null>(null);
+
+// Set by the extension's build, which shows no pictures and opens no player view.
+declare const __OTC_NO_PICTURES__: boolean | undefined;
+
+/** His picture; a way into his details where the website says so. */
+export function Face(props: {
+  readonly player: PicPlayer;
+  readonly size: PicSize;
+  readonly of?: object | undefined;
+}): JSX.Element {
+  // A build constant, so the hook's order never changes.
+  const face =
+    typeof __OTC_NO_PICTURES__ === "undefined" ? useContext(TeamPlayersContext)?.face : undefined;
+  const { player, size } = props;
+  return face ? face(player, size, props.of) : <Pic player={player} size={size} />;
+}
 
 /** What the panel needs to run the sheet: whether it is open, and the ways to change it. */
 export interface TeamSheetControl {

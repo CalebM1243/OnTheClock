@@ -1,12 +1,11 @@
 /** The practice page's board: who is on the clock, the players left, the picks made. */
 import type { ComponentChildren, JSX } from "preact";
 import { roundPick } from "../core/round-pick";
-import { Tap } from "../player/Tap";
+import { Tap, type TapPlayer } from "../player/Tap";
 import { tappedPick } from "../player/draft-players";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { About } from "../site/About";
-import { Pic } from "../ui/pics";
 import { PutUpFirst } from "./Auction";
 import { DraftBoard } from "./DraftBoard";
 import { pickedAt } from "./past-list";
@@ -109,6 +108,18 @@ function usePlayers(
   return [players, problem];
 }
 
+/** A player still free, with the usual pick the row already says. */
+function listed(player: PracticePlayer, teams: number | undefined): TapPlayer {
+  const usual = teams === undefined ? player.adp.toFixed(1) : roundPick(player.adp, teams);
+  return {
+    playerId: player.playerId,
+    name: player.name,
+    position: player.position,
+    team: player.nflTeam,
+    facts: { tiles: [{ name: teams === undefined ? "Avg pick" : "Usual pick", value: usual }] },
+  };
+}
+
 export function PlayerList(props: {
   readonly players: readonly PracticePlayer[];
   readonly canPick: boolean;
@@ -123,14 +134,7 @@ export function PlayerList(props: {
     <ol class="otp-players" aria-label="Players left" tabIndex={props.canPick ? undefined : 0}>
       {props.players.map((player) => (
         <li key={player.playerId}>
-          <Pic
-            player={{
-              playerId: player.playerId,
-              name: player.name,
-              position: player.position,
-              team: player.nflTeam,
-            }}
-          />
+          <Tap alone player={listed(player, props.teams)} />
           <span class="otp-name">
             {player.name}
             <small>
