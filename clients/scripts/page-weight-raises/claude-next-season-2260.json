@@ -1,22 +1,8 @@
 {
-  "account+later": 100,
-  "board+later": 70,
-  "board": 150,
-  "cheatsheet": 50,
-  "dynasty": 100,
-  "guide": 50,
-  "keepers": 50,
-  "new": 110,
-  "next-season+later": 44620,
-  "next-season": 77460,
-  "practice+later": 70,
-  "practice": 50,
-  "privacy": 40,
-  "problem": 60,
-  "roles+later": 50,
-  "scoring+later": 60,
-  "scouting": 100,
-  "stats": 100,
-  "strategies": 100,
-  "terms": 40
+  "account": 110,
+  "next-season+later": 52960,
+  "next-season": 78130,
+  "rankings+later": 60,
+  "schedule": 130,
+  "stats": 110
 }
