@@ -4,7 +4,7 @@ import type { JSX } from "preact";
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { KeepersFetch } from "../keepers/load";
-import { ShareButton } from "../share/ShareButton";
+import { ShareButton } from "../share/SheetButton";
 import type { LeagueSetup } from "../site/league-setup";
 import { leaveTrade } from "../tradecheck/carry";
 import { verdict } from "../tradecheck/load";
