@@ -66,7 +66,7 @@ def count(plays: Iterator[Play], ids: Mapping[str, str]) -> dict[str, Any]:
     weeks: dict[str, dict[str, dict[str, list[Any]]]] = {}
     through = 0
     for play in plays:
-        if play["season_type"] != "REG" or not play["week"].isdigit():
+        if play["season_type"] != "REG" or not play["week"].isdecimal():
             continue
         through = max(through, int(play["week"]))
         yards, chance = _yards(play), _chance(play)
