@@ -29,7 +29,7 @@ const PREVIEW: PreviewOut = {
 };
 
 const answer = (status: number, body: unknown) =>
-  vi.fn(async (_url: string) => ({ status, json: async () => body }));
+  vi.fn((_url: string) => Promise.resolve({ status, json: () => Promise.resolve(body) }));
 
 afterEach(() => {
   cleanup();
@@ -77,7 +77,7 @@ describe("the preview's page", () => {
   });
 
   it("copies the text, and says when copying fails", async () => {
-    const writeText = vi.fn(async () => undefined);
+    const writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     render(<PreviewBody preview={PREVIEW} onOpen={() => undefined} />);
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));

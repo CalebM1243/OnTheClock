@@ -1663,7 +1663,8 @@ export function weekPreview() {
         state: "preview",
         me: "Ferret Legion",
         them: "The Extraordinarily Long Named Crab Syndicate",
-        headline: "Ferret Legion are favored by 6 over The Extraordinarily Long Named Crab Syndicate",
+        headline:
+            "Ferret Legion are favored by 6 over The Extraordinarily Long Named Crab Syndicate",
         sentences: [
             "Ferret Legion have a 66% chance to win.",
             "You have won 3 of your 5 games with them.",

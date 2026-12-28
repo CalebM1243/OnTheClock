@@ -76,16 +76,19 @@ function nameIn(part: string | undefined): string | null {
 /** What a league number looks like where the address carries nothing else. */
 const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
+/** A tab with no league named: the remembered one is used. */
+const bare = (tab: string): DeepLink => ({ tab, platform: null, leagueId: null, username: null });
+
+/** `#player/Name`: Find, on the Waivers tab, with the name typed. */
+function playerLink(name: string | undefined, rest: string | undefined): DeepLink | null {
+  const find = nameIn(name);
+  return find === null || rest !== undefined ? null : { ...bare("waivers"), find };
+}
+
 export function parseDeepLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
-  if (tab === "player") {
-    const find = nameIn(platform);
-    if (find === null || leagueId !== undefined) return null;
-    return { tab: "waivers", platform: null, leagueId: null, username: null, find };
-  }
-  if (tab === "preview" && platform === undefined) {
-    return { tab: "week", platform: null, leagueId: null, username: null, preview: true };
-  }
+  if (tab === "player") return playerLink(platform, leagueId);
+  if (tab === "preview" && platform === undefined) return { ...bare("week"), preview: true };
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
   if (platform === "sleeper") {

@@ -40,7 +40,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match[data-title] .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-ink); }
 .ots-card.otl-match[data-title] .otl-odds-line { min-height: 118px; padding-right: clamp(0px, (100% - 116px - 175 * var(--ot-u)) * 999, 116px); font-weight: 600; }
 .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-big); line-height: .95; text-wrap: balance; }
-.otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-seeboth, .otl-preview-link) { order: 3; }
+.otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-preview-link, .otl-seeboth) { order: 3; }
 .otl-match[data-title][data-won] .otl-mside[data-you] .otl-mside-pts { font-size: var(--ot-text-title); color: inherit; }
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-match p, .otl-match h2 { margin: 0; }

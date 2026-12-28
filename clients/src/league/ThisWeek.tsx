@@ -746,6 +746,11 @@ function MissedAlert(props: { readonly lineup: LineupOut | null; readonly now: n
   );
 }
 
+/** The preview is for a week with an opponent; a survival week has none. */
+function gamePreview(mine: LineupOut, preview: JSX.Element | null | undefined) {
+  return mine.opponent !== null && !mine.survive ? preview : null;
+}
+
 export function ThisWeekView(props: {
   readonly lineup: LoadedLineup | null;
   readonly advice: Loaded | null;
@@ -805,7 +810,7 @@ export function ThisWeekView(props: {
           aside={oldProjections(w.mine.projectionsAt, props.now)}
           site={props.platform}
         >
-          {w.mine.opponent !== null && !w.mine.survive && props.preview}
+          {gamePreview(w.mine, props.preview)}
         </MatchupCard>
       )}
       <MissedAlert lineup={w.mine} now={props.now} />
