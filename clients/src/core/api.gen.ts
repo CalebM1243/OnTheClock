@@ -3612,6 +3612,15 @@ export interface SeasonDraftTeam {
   readonly worst: SeasonDraftPick | null;
 }
 
+export interface SeasonLeaders {
+  readonly closed: string | null;
+  readonly first: number;
+  readonly last: number;
+  readonly rows: readonly SeasonRow[];
+  readonly season: number;
+  readonly withoutBonuses: boolean;
+}
+
 /**
  * A head-to-head share for the advice and for the real manager it replaced, with
  * the 95% interval of the difference (advice minus manager, as a share).
@@ -3636,6 +3645,19 @@ export interface SeasonResult {
   readonly season: string;
   readonly seats: number;
   readonly weeks: number;
+}
+
+export interface SeasonRow {
+  readonly games: number;
+  readonly line: string | null;
+  readonly name: string;
+  readonly perGame: number;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly rank: number | null;
+  readonly team: string | null;
+  readonly year: number;
 }
 
 /**
