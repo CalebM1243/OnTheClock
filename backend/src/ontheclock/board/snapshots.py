@@ -5,7 +5,8 @@ for the season the board shows; if not, it takes one from the projections it alr
 holds for advice (the :class:`~ontheclock.sessions.advice.ProjectionStore` reads
 Sleeper at most every few hours, so this adds no reads of its own beyond that). So the
 movers fill in every day whether or not anyone opens the board. The same hourly look also
-keeps the day's dynasty values (:mod:`ontheclock.dynasty.value_history`). A failed look is
+keeps the day's dynasty values (:mod:`ontheclock.dynasty.value_history`) and who changed
+clubs (:mod:`ontheclock.club_changes`). A failed look is
 logged and tried again next hour; nothing here can stop the server.
 """
 
@@ -41,11 +42,13 @@ class AdpSnapshotLoop:
         interval_seconds: float = INTERVAL_SECONDS,
         first_delay_seconds: float = FIRST_DELAY_SECONDS,
         dynasty: Callable[[date], Awaitable[object]] | None = None,
+        clubs: Callable[[date], Awaitable[object]] | None = None,
     ) -> None:
         self._advice = advice
         self._history = history
         self._today = today
         self._dynasty = dynasty
+        self._clubs = clubs
         self.interval_seconds = interval_seconds
         self.first_delay_seconds = first_delay_seconds
         self.kept = 0
@@ -83,6 +86,13 @@ class AdpSnapshotLoop:
             except Exception:
                 log.warning(
                     "could not keep today's dynasty values; trying again in an hour", exc_info=True
+                )
+            try:
+                if self._clubs is not None:
+                    await self._clubs(self._today())
+            except Exception:
+                log.warning(
+                    "could not look for club changes; trying again in an hour", exc_info=True
                 )
             await asyncio.sleep(self.interval_seconds)
 
