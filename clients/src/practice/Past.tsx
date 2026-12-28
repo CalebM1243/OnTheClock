@@ -4,7 +4,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { gradeTone } from "../core/grade-tone";
-import { Pic } from "../ui/pics";
+import { PlayerOpener, Tap } from "../player/Tap";
 import { Position } from "./Position";
 import { useHeadingAfter, useQuestion } from "./place";
 import { agreedWords, helpedWords, type Choice, type PastDraft } from "./past-list";
@@ -89,16 +89,17 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
         {draft.choices.length === 0 ? null : <p class="otp-note">{agreedWords(draft.choices)}</p>}
         <ol class="otp-past-team">
           {draft.team.map((p) => (
-            <li key={`${p.at} ${p.name}`}>
+            <li key={`${p.at} ${p.name}`} class="ot-taps">
               <span class="otp-no">{p.at}</span>
-              <Pic
+              <Tap
+                size="s"
                 player={{
                   playerId: p.playerId ?? "",
                   name: p.name,
                   position: p.position,
                   team: p.nflTeam,
+                  facts: { tiles: [{ name: "Pick", value: p.at, under: "your team" }] },
                 }}
-                size="s"
               />
               <span class="otp-past-name">
                 {p.name} <Position position={p.position} />
@@ -158,11 +159,13 @@ export function PastDrafts(props: {
   return (
     <section class="otp-past" aria-labelledby="otp-past-title">
       <h2 id="otp-past-title">Your practice drafts</h2>
-      <ol class="otp-past-list" ref={list}>
-        {(all ? past : past.slice(0, FIRST)).map((d) => (
-          <Row draft={d} key={d.draftId} />
-        ))}
-      </ol>
+      <PlayerOpener platform="sleeper">
+        <ol class="otp-past-list" ref={list}>
+          {(all ? past : past.slice(0, FIRST)).map((d) => (
+            <Row draft={d} key={d.draftId} />
+          ))}
+        </ol>
+      </PlayerOpener>
       <Clear count={past.length} onClear={props.onClear}>
         {all || past.length <= FIRST ? null : (
           <button type="button" key="all" onClick={() => setAll(true)}>

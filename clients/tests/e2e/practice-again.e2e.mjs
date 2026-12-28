@@ -188,7 +188,7 @@ async function againOnYourOwn(page, practice, name) {
     const focus = await page.evaluate(() => document.activeElement?.id);
     check(focus === "otp-turn", `${name}: focus is on whose turn it is`);
     if (shots) await page.screenshot({ path: join(shots, `${name}-hidden.png`) });
-    await page.locator(".otp-players button").first().click();
+    await page.locator(".otp-players button:not(.ot-tap)").first().click();
     await page.getByText("On your own, you and the advice agreed on 1 of 1 pick.").waitFor();
     const said = await page.locator(".otp-finish").innerText();
     check(said.includes("your best in 2 drafts"), `${name}: the card compares the two drafts`);
