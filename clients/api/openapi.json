@@ -2015,6 +2015,66 @@
     "title": "ChampionOut",
     "type": "object"
    },
+   "CheckedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "worth": {
+      "title": "Worth",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "worth"
+    ],
+    "title": "CheckedPlayer",
+    "type": "object"
+   },
    "ClaimPlayerOut": {
     "additionalProperties": false,
     "properties": {
@@ -14360,6 +14420,76 @@
     "title": "SpeedRow",
     "type": "object"
    },
+   "SpotsIn": {
+    "additionalProperties": false,
+    "properties": {
+     "bench": {
+      "default": 6,
+      "maximum": 20.0,
+      "minimum": 0.0,
+      "title": "Bench",
+      "type": "integer"
+     },
+     "dst": {
+      "default": 1,
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Dst",
+      "type": "integer"
+     },
+     "flex": {
+      "default": 1,
+      "maximum": 4.0,
+      "minimum": 0.0,
+      "title": "Flex",
+      "type": "integer"
+     },
+     "k": {
+      "default": 1,
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "K",
+      "type": "integer"
+     },
+     "qb": {
+      "default": 1,
+      "maximum": 3.0,
+      "minimum": 0.0,
+      "title": "Qb",
+      "type": "integer"
+     },
+     "rb": {
+      "default": 2,
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "title": "Rb",
+      "type": "integer"
+     },
+     "superflex": {
+      "default": 0,
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Superflex",
+      "type": "integer"
+     },
+     "te": {
+      "default": 1,
+      "maximum": 3.0,
+      "minimum": 0.0,
+      "title": "Te",
+      "type": "integer"
+     },
+     "wr": {
+      "default": 2,
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "title": "Wr",
+      "type": "integer"
+     }
+    },
+    "title": "SpotsIn",
+    "type": "object"
+   },
    "StartOut": {
     "additionalProperties": false,
     "description": "A player whose starts change with the trade.",
@@ -15887,6 +16017,156 @@
      "byesKnown"
     ],
     "title": "TradeAnalysisOut",
+    "type": "object"
+   },
+   "TradeCheckIn": {
+    "additionalProperties": false,
+    "properties": {
+     "get": {
+      "items": {
+       "pattern": "^[A-Za-z0-9]{1,12}$",
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "title": "Get",
+      "type": "array"
+     },
+     "give": {
+      "items": {
+       "pattern": "^[A-Za-z0-9]{1,12}$",
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "title": "Give",
+      "type": "array"
+     },
+     "passTd": {
+      "default": 4,
+      "enum": [
+       4,
+       6
+      ],
+      "title": "Passtd",
+      "type": "integer"
+     },
+     "scoring": {
+      "default": "ppr",
+      "enum": [
+       "ppr",
+       "half",
+       "std"
+      ],
+      "title": "Scoring",
+      "type": "string"
+     },
+     "spots": {
+      "$ref": "#/components/schemas/SpotsIn"
+     },
+     "tePremium": {
+      "default": 0.0,
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Tepremium",
+      "type": "number"
+     },
+     "team": {
+      "items": {
+       "pattern": "^[A-Za-z0-9]{1,12}$",
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Team",
+      "type": "array"
+     },
+     "teams": {
+      "default": 12,
+      "maximum": 20.0,
+      "minimum": 4.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "give",
+     "get"
+    ],
+    "title": "TradeCheckIn",
+    "type": "object"
+   },
+   "TradeCheckOut": {
+    "additionalProperties": false,
+    "properties": {
+     "change": {
+      "title": "Change",
+      "type": "number"
+     },
+     "dropped": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Dropped",
+      "type": "array"
+     },
+     "get": {
+      "items": {
+       "$ref": "#/components/schemas/CheckedPlayer"
+      },
+      "title": "Get",
+      "type": "array"
+     },
+     "give": {
+      "items": {
+       "$ref": "#/components/schemas/CheckedPlayer"
+      },
+      "title": "Give",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeksCounted": {
+      "title": "Weekscounted",
+      "type": "integer"
+     },
+     "withTeam": {
+      "title": "Withteam",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "week",
+     "weeksCounted",
+     "change",
+     "withTeam",
+     "give",
+     "get",
+     "dropped",
+     "projectionsAt",
+     "notes"
+    ],
+    "title": "TradeCheckOut",
     "type": "object"
    },
    "TradeFormat": {
@@ -25734,6 +26014,48 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/trade-check": {
+   "post": {
+    "description": "Whether a trade gains you points, worked out without a league.",
+    "operationId": "trade_check_api_v1_trade_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeCheckIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeCheckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Check",
+    "tags": [
+     "trade-check"
     ]
    }
   },

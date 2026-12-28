@@ -3,6 +3,7 @@
  * number, then how often such trades went that way, then each team's own change. How the
  * numbers are made is folded at the end.
  */
+import { EVEN_POINTS } from "../core/even";
 import type { JSX } from "preact";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
@@ -170,9 +171,6 @@ function leftOut(analysis: TradeAnalysisOut) {
     counted: gets.some((p) => p.unrated !== true),
   };
 }
-
-/** Below this many points the trade is about even for the person. */
-const EVEN_POINTS = 0.5;
 
 function toneFor(value: number): Tone {
   return Math.abs(value) < EVEN_POINTS ? "flat" : value > 0 ? "up" : "down";

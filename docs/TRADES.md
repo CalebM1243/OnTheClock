@@ -716,3 +716,18 @@ Client only: no number changes, and the first trade idea is the same.
   gain. Under 55% it is the coin-flip sentence, as
   before. The cards are headed "You" and the other team's name. With neither side yours,
   the wording is as before, with team names. Every note below the result is kept.
+
+## A trade without a league
+
+`POST /api/v1/trade-check` and the page `/app/trade-check/` check a trade from the names
+alone (`trades/no_league.py`): the league's size, scoring and lineup spots, up to five
+players a side, and if wanted the rest of your team. The numbers are the season's own that
+Trades reads, with the same injury return chances. Nobody says who is a free agent, so the
+league is filled by guess: the players with the most points still to come at each
+position, about as many as a league of that size keeps. Fantasy weeks are 1 to 17.
+
+Without your team each player is worth his points above that free level, week by week, so
+the spot a two-for-one frees counts as a free player. With your team it is the change in
+your best lineup, worked out as the Trades tab does; it equals that tab's answer when the
+free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
+picks are refused. The guess at who is rostered was not tested against real leagues.

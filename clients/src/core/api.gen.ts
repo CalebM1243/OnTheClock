@@ -349,6 +349,15 @@ export interface ChampionOut {
   readonly team: number | null;
 }
 
+export interface CheckedPlayer {
+  readonly injury: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+  readonly worth: number;
+}
+
 export interface ClaimPlayerOut {
   readonly name: string;
   readonly playerId: string;
@@ -2598,6 +2607,18 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+export interface SpotsIn {
+  readonly bench: number;
+  readonly dst: number;
+  readonly flex: number;
+  readonly k: number;
+  readonly qb: number;
+  readonly rb: number;
+  readonly superflex: number;
+  readonly te: number;
+  readonly wr: number;
+}
+
 /**
  * A player whose starts change with the trade.
  */
@@ -2857,6 +2878,29 @@ export interface TradeAnalysisOut {
   readonly sides: readonly TradeSideOut[];
   readonly week: number;
   readonly weeksCounted: number;
+}
+
+export interface TradeCheckIn {
+  readonly get: readonly string[];
+  readonly give: readonly string[];
+  readonly passTd: 4 | 6;
+  readonly scoring: "ppr" | "half" | "std";
+  readonly spots: SpotsIn;
+  readonly tePremium: number;
+  readonly team: readonly string[];
+  readonly teams: number;
+}
+
+export interface TradeCheckOut {
+  readonly change: number;
+  readonly dropped: readonly string[];
+  readonly get: readonly CheckedPlayer[];
+  readonly give: readonly CheckedPlayer[];
+  readonly notes: readonly string[];
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeksCounted: number;
+  readonly withTeam: boolean;
 }
 
 export const TradeFormat_VALUES = ["1qb", "sf"] as const;

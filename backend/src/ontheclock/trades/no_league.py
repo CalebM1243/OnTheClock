@@ -1,0 +1,187 @@
+"""A trade checked without a league (issue #2143, docs/TRADES.md): the players named on
+both sides, the league's size, scoring and lineup spots, and if wanted the rest of the
+asker's team.
+
+Nobody says who is a free agent, so the league is filled by guess: at each position the
+players with the most points still to come are rostered, about as many as a league of
+that size keeps. The rest are free, and they set the replacement level."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.trades.analysis import TradeError, analyze_trade, shown
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.lineup import Lineups
+from ontheclock.trades.points import PlayerPoints
+from ontheclock.waivers.knowledge import Outlook
+from ontheclock.waivers.live import LivePlayer
+
+REGULAR_WEEKS = 14
+PLAYOFF_WEEKS = 3
+"""The common season: fourteen weeks, then playoffs in weeks 15 to 17."""
+YOU, THEM = "1", "2"
+_SKILL = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF)
+
+
+@dataclass(frozen=True)
+class Spots:
+    """Each team's lineup spots and bench."""
+
+    qb: int = 1
+    rb: int = 2
+    wr: int = 2
+    te: int = 1
+    flex: int = 1
+    superflex: int = 0
+    k: int = 1
+    dst: int = 1
+    bench: int = 6
+
+    @property
+    def seats(self) -> tuple[RosterSlot, ...]:
+        counted = (
+            (RosterSlot.QB, self.qb),
+            (RosterSlot.RB, self.rb),
+            (RosterSlot.WR, self.wr),
+            (RosterSlot.TE, self.te),
+            (RosterSlot.FLEX, self.flex),
+            (RosterSlot.SUPER_FLEX, self.superflex),
+            (RosterSlot.K, self.k),
+            (RosterSlot.DEF, self.dst),
+        )
+        return tuple(seat for seat, n in counted for _ in range(n))
+
+    @property
+    def cap(self) -> int:
+        return len(self.seats) + self.bench
+
+
+@dataclass(frozen=True)
+class Asked:
+    teams: int
+    spots: Spots
+    give: tuple[str, ...]
+    get: tuple[str, ...]
+    team: tuple[str, ...] = ()
+    """The asker's other players (not the ones given)."""
+
+
+@dataclass(frozen=True)
+class Read:
+    """What the numbers come from, as Trades reads them for a league."""
+
+    week: int
+    players: Mapping[str, LivePlayer]
+    outlook: Outlook | None
+    projections_at: datetime | None
+
+
+@dataclass(frozen=True)
+class Checked:
+    week: int
+    weeks_counted: int
+    change: float
+    """Points gained over the weeks counted, as the Trades tab shows a change."""
+    with_team: bool
+    worth: Mapping[str, float]
+    """Each traded player's points above a free player at his position, scaled alike."""
+    dropped: tuple[str, ...]
+
+
+def check_trade(asked: Asked, read: Read) -> Checked:
+    """The answer for ``asked``. Raises :class:`TradeError` with words for the page."""
+    _check_names(asked, read.players)
+    league = _league(asked, read)
+    points = PlayerPoints(league)
+    lineups = Lineups(points)
+    weeks = points.window()
+    worth = {p: shown(_above_free(lineups, p, weeks)) for p in (*asked.give, *asked.get)}
+    if not asked.team:
+        change = sum(worth[p] for p in asked.get) - sum(worth[p] for p in asked.give)
+        return Checked(league.week, weeks, change, False, worth, ())
+    mine = analyze_trade(league, YOU, THEM, asked.give, asked.get).sides[0]
+    return Checked(league.week, weeks, shown(mine.value), True, worth, mine.dropped)
+
+
+def _check_names(asked: Asked, players: Mapping[str, LivePlayer]) -> None:
+    if not asked.give or not asked.get:
+        raise TradeError("name at least one player on each side")
+    named = [*asked.give, *asked.get, *asked.team]
+    if len(named) != len(set(named)):
+        raise TradeError("a player is named twice")
+    for player_id in named:
+        known = players.get(player_id)
+        if known is None:
+            raise TradeError("there are no numbers for one of those players")
+        if known.position not in _SKILL:
+            raise TradeError("this check doesn't cover defensive players: see Dynasty")
+
+
+def _league(asked: Asked, read: Read) -> TradeLeague:
+    teams = (
+        TradeTeam(YOU, "You", (*asked.team, *asked.give), mine=True),
+        TradeTeam(THEM, "Them", asked.get),
+    )
+    league = TradeLeague(
+        week=read.week,
+        regular_weeks=REGULAR_WEEKS,
+        playoff_teams=min(6, asked.teams),
+        playoff_weeks=PLAYOFF_WEEKS,
+        seats=asked.spots.seats,
+        roster_cap=asked.spots.cap,
+        players=read.players,
+        teams=teams,
+        free=frozenset(),
+        projections_at=read.projections_at,
+        outlook=read.outlook,
+    )
+    named = {*asked.give, *asked.get, *asked.team}
+    taken = rostered(PlayerPoints(league), asked.teams, asked.spots) | named
+    return replace(league, free=frozenset(read.players) - taken)
+
+
+def rostered(points: PlayerPoints, teams: int, spots: Spots) -> frozenset[str]:
+    """Who a league of ``teams`` teams keeps, by guess: a starter at each quarterback,
+    tight end, kicker and defense spot (half as many again spare for the first two), and
+    every other place split between running backs and receivers."""
+    wanted = _wanted(teams, spots)
+    by_position: dict[Position, list[str]] = defaultdict(list)
+    for player_id, player in points.league.players.items():
+        if player.position in wanted:
+            by_position[player.position].append(player_id)
+    taken: set[str] = set()
+    for position, ids in by_position.items():
+        best = sorted(ids, key=lambda p: (-points.of(p), p))
+        taken.update(best[: wanted[position]])
+    return frozenset(taken)
+
+
+def _wanted(teams: int, spots: Spots) -> dict[Position, int]:
+    spare = teams // 2
+    qbs = teams * (spots.qb + spots.superflex) + spare
+    ends = teams * spots.te + spare
+    kickers, defenses = teams * spots.k, teams * spots.dst
+    backs, receivers = teams * spots.rb, teams * spots.wr
+    left = max(0, teams * spots.cap - qbs - ends - kickers - defenses - backs - receivers)
+    return {
+        Position.QB: qbs,
+        Position.TE: ends,
+        Position.K: kickers,
+        Position.DEF: defenses,
+        Position.RB: backs + left // 2,
+        Position.WR: receivers + left - left // 2,
+    }
+
+
+def _above_free(lineups: Lineups, player_id: str, weeks: int) -> float:
+    """The player's points above the replacement level, week by week; a week below it
+    counts nothing, as he would sit."""
+    position = lineups.league.players[player_id].position
+    wire: Sequence[float] = lineups.wire.get(position, ()) if position else ()
+    weekly = lineups.players.weekly(player_id)[:weeks]
+    return sum(max(0.0, x - (wire[i] if wire else 0.0)) for i, x in enumerate(weekly))
