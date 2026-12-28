@@ -14,6 +14,7 @@ from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.status_news import (
     MAX_KEPT,
     MAX_KEY,
+    Hold,
     Memory,
     Sighting,
     already_said,
@@ -25,9 +26,11 @@ from ontheclock.alerts_push.store import League, Message, PushStore
 from ontheclock.alerts_push.webpush import Delivery
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import Slate
 from tests.unit.test_alerts_loop import SUNDAY, World, at, device, player, slate, week
 
 WED = at("2027-09-29", "10:00")
+NEXT = at("2027-10-10", "13:00")
 
 
 # ---------------------------------------------------------------- what is news
@@ -45,6 +48,8 @@ WED = at("2027-09-29", "10:00")
         ("INJURY_RESERVE", "ir"),
         ("PUP", "pup"),
         ("Sus", "suspended"),
+        ("NA", "away"),
+        ("DNR", "away"),
     ],
 )
 def test_the_statuses_that_matter(injury: str | None, found: str) -> None:
@@ -53,7 +58,7 @@ def test_the_statuses_that_matter(injury: str | None, found: str) -> None:
 
 def _once(was: str, now: str, **memory: object) -> list[str]:
     before = Memory(2027, 0.0, {"a": was}, **memory)  # type: ignore[arg-type]
-    return [s.grade for s in look(before, [Sighting("a", now)], 4, "d1", lambda _: "tell")[1]]
+    return [s.grade for s in look(before, [Sighting("a", now)], 4, "d1", lambda *_: "tell")[1]]
 
 
 def test_a_change_to_a_bad_status_or_back_is_news() -> None:
@@ -65,7 +70,7 @@ def test_a_change_to_a_bad_status_or_back_is_news() -> None:
 
 
 def test_one_not_seen_before_only_sets_the_starting_point() -> None:
-    fresh, news = look(Memory(2027), [Sighting("a", "out")], 4, "d1", lambda _: "tell")
+    fresh, news = look(Memory(2027), [Sighting("a", "out")], 4, "d1", lambda *_: "tell")
     assert (fresh.known, news) == ({"a": "out"}, [])
 
 
@@ -74,16 +79,16 @@ def test_told_once_a_week_and_once_a_day() -> None:
     assert _once("", "out", told=told) == []  # back and out again the same week
     assert _once("out", "", told=told) == []  # back the day it was told: tomorrow
     before = Memory(2027, 0.0, {"a": "out"}, told)
-    kept, news = look(before, [Sighting("a", "")], 4, "d1", lambda _: "tell")
+    kept, news = look(before, [Sighting("a", "")], 4, "d1", lambda *_: "tell")
     assert (kept.known["a"], news) == ("out", [])
-    assert [s.grade for s in look(kept, [Sighting("a", "")], 4, "d2", lambda _: "tell")[1]] == [""]
+    assert [s.grade for s in look(kept, [Sighting("a", "")], 4, "d2", lambda *_: "tell")[1]] == [""]
 
 
 def test_a_held_change_waits_and_an_accepted_one_is_silent() -> None:
     before = Memory(2027, 0.0, {"a": ""})
-    waits = look(before, [Sighting("a", "out")], 4, "d1", lambda _: "wait")
+    waits = look(before, [Sighting("a", "out")], 4, "d1", lambda *_: "wait")
     assert (waits[0].known["a"], waits[1]) == ("", [])
-    takes = look(before, [Sighting("a", "out")], 4, "d1", lambda _: "accept")
+    takes = look(before, [Sighting("a", "out")], 4, "d1", lambda *_: "accept")
     assert (takes[0].known["a"], takes[1]) == ("out", [])
 
 
@@ -352,12 +357,12 @@ def test_what_is_remembered_stays_small() -> None:
         {f"gone {n}|": (3, "out", "2027-09-22") for n in range(50)},
     )
     seen = [Sighting("a|BUF", "out")]
-    fresh, _ = look(old, seen, 4, "2027-09-29", lambda _: "tell")
+    fresh, _ = look(old, seen, 4, "2027-09-29", lambda *_: "tell")
     assert len(fresh.known) == MAX_KEPT
     assert "a|BUF" in fresh.known
     assert fresh.told == {}
     many = [Sighting(f"p{n}|", "") for n in range(MAX_KEPT + 50)]
-    fresh, news = look(fresh, many, 4, "2027-09-29", lambda _: "tell")
+    fresh, news = look(fresh, many, 4, "2027-09-29", lambda *_: "tell")
     assert len(fresh.known) == MAX_KEPT
     assert news == []
 
@@ -369,3 +374,51 @@ def test_a_very_long_name_is_cut(store: PushStore) -> None:
     kept = Memory.from_json(store.status_memory(1))
     assert kept.known
     assert max(map(len, kept.known)) == MAX_KEY
+
+
+def test_a_tag_from_an_earlier_weeks_game_is_carried_without_a_word() -> None:
+    def hold(_: Sighting, carried: bool) -> Hold:
+        return "carry" if carried else "tell"
+
+    last = Memory(2027, 0.0, {"a": "", "b": "out"}, weeks={"a": 3, "b": 3})
+    seen = [Sighting("a", "out"), Sighting("b", "")]
+    fresh, news = look(last, seen, 4, "d1", hold)
+    assert (news, fresh.known) == ([], {"a": "~out", "b": ""})
+    cleared, news = look(fresh, [Sighting("a", "")], 4, "d2", hold)
+    assert (news, cleared.known["a"]) == ([], "")
+    _, news = look(cleared, [Sighting("a", "out")], 4, "d3", hold)
+    assert [s.grade for s in news] == ["out"]
+
+
+@pytest.mark.parametrize("away", ["NA", "DNR"])
+def test_out_for_another_reason_is_not_back(store: PushStore, away: str) -> None:
+    made = world(store)
+    news(made, team("IR"))
+    made.now += timedelta(days=1)
+    made.reads["1"] = read(team(away))
+    check(made)
+    assert [body for body in made.bodies if "back" in body] == []
+    assert len(made.sent) == 1
+
+
+@pytest.mark.parametrize("cleared", [True, False])
+def test_sundays_tag_on_tuesday_is_not_next_sundays(store: PushStore, cleared: bool) -> None:
+    """Saturday he was fine; on Tuesday Sunday's "Out" is still shown."""
+    made = world(store, at("2027-10-02", "10:00"))
+    check(made)
+    made.now = at("2027-10-05", "10:00")
+    made.reads["1"] = read(team("Out"))
+    check(made)  # the schedule still on the week just played
+    made.schedule = Slate(2027, 5, {"BUF": NEXT, "MIA": NEXT})
+    made.now = at("2027-10-06", "10:00")
+    check(made)
+    assert made.sent == []
+    if cleared:
+        made.reads["1"] = read(team())
+    made.now = at("2027-10-08", "14:00")  # within two days of the next kickoff
+    check(made)
+    assert made.bodies == (
+        []
+        if cleared
+        else ["Player A is out for Sunday. Your best fill-in: Player B on your bench."]
+    )

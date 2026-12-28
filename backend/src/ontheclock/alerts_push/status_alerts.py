@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from ontheclock.alerts_push.decide import no_game
 from ontheclock.alerts_push.night import NIGHT_FROM, NIGHT_TO
 from ontheclock.alerts_push.status_news import (
+    FOR_THE_GAME,
     MAX_KEY,
     NO_FILL,
     PLAYING,
@@ -43,6 +44,9 @@ DAYS = frozenset({1, 2, 3, 4, 5})
 """Tuesday to Saturday (Eastern). Sunday and Monday belong to the kickoff alerts."""
 CHECK_SECONDS = 1800.0
 BEFORE_KICKOFF = timedelta(minutes=90)
+FINAL_REPORT = timedelta(hours=48)
+"""A tag carried from his last game is about the next one if it is still there this near to
+kickoff, after the teams' last injury reports."""
 GAME_LASTS = timedelta(hours=4)
 OLD_READ = timedelta(days=3)
 MAX_NAMED = 5
@@ -144,8 +148,8 @@ class StatusAlerts:
         said = await self._recently_said(account, now)
         by_key = {x.sighting.key: x for x in reversed(found)}
 
-        def hold(sighting: Sighting) -> Hold:
-            return self._hold(by_key[sighting.key], slate, now, said)
+        def hold(sighting: Sighting, carried: bool) -> Hold:
+            return self._hold(by_key[sighting.key], slate, now, said, carried)
 
         fresh, news = look(memory, [x.sighting for x in by_key.values()], slate.week, day, hold)
         # A player gone from every team starts again if he comes back.
@@ -187,14 +191,19 @@ class StatusAlerts:
         return [m.body for m in messages if now.timestamp() - m.at <= SAID_SECONDS]
 
     @staticmethod
-    def _hold(found: _Found, slate: Slate, now: datetime, said: list[str]) -> Hold:
+    def _hold(found: _Found, slate: Slate, now: datetime, said: list[str], carried: bool) -> Hold:
         kickoff = slate.kickoffs.get(found.player.team or "")
         if kickoff is None:  # a bye, or no team
-            return "accept"
+            return "carry" if carried else "accept"
         if kickoff - BEFORE_KICKOFF <= now < kickoff:
             return "accept"  # the kickoff alert's
         if kickoff <= now < kickoff + GAME_LASTS:
             return "wait"
+        over = now >= kickoff + GAME_LASTS
+        if over and found.sighting.grade in FOR_THE_GAME:
+            return "carry"  # about the game just played
+        if carried and now < kickoff - FINAL_REPORT:
+            return "carry"
         if already_said(said, found.player.name, found.sighting.grade):
             return "accept"
         return "tell"
