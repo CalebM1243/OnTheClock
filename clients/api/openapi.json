@@ -5120,6 +5120,95 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FirstRoundsOut": {
+    "additionalProperties": false,
+    "description": "Your first rounds, played out many times (:mod:`ontheclock.practice.many`).",
+    "properties": {
+     "done": {
+      "title": "Done",
+      "type": "integer"
+     },
+     "leftOut": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Leftout",
+      "type": "array"
+     },
+     "message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "playedAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playedat"
+     },
+     "rounds": {
+      "title": "Rounds",
+      "type": "integer"
+     },
+     "runs": {
+      "items": {
+       "$ref": "#/components/schemas/FirstRoundsRun"
+      },
+      "title": "Runs",
+      "type": "array"
+     },
+     "state": {
+      "enum": [
+       "working",
+       "done",
+       "failed"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "state",
+     "done",
+     "total",
+     "rounds"
+    ],
+    "title": "FirstRoundsOut",
+    "type": "object"
+   },
+   "FirstRoundsRun": {
+    "additionalProperties": false,
+    "properties": {
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/TookOut"
+      },
+      "title": "Picks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "picks"
+    ],
+    "title": "FirstRoundsRun",
+    "type": "object"
+   },
    "FollowedAnswer": {
     "additionalProperties": false,
     "properties": {
@@ -18244,6 +18333,59 @@
     "title": "TeamStrengthOut",
     "type": "object"
    },
+   "TookOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "playerId",
+     "name",
+     "position",
+     "nflTeam"
+    ],
+    "title": "TookOut",
+    "type": "object"
+   },
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
@@ -25406,6 +25548,28 @@
      }
     },
     "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/first-rounds": {
+   "post": {
+    "description": "Play the first rounds of the settings' draft many times, in the background. Ask\nagain for how far it is: the answer is kept for the day.",
+    "operationId": "first_rounds_api_v1_practice_first_rounds_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FirstRoundsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "First Rounds",
     "tags": [
      "practice"
     ]

@@ -924,6 +924,24 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+/**
+ * Your first rounds, played out many times (:mod:`ontheclock.practice.many`).
+ */
+export interface FirstRoundsOut {
+  readonly done: number;
+  readonly leftOut: readonly string[];
+  readonly message: string | null;
+  readonly playedAt: string | null;
+  readonly rounds: number;
+  readonly runs: readonly FirstRoundsRun[];
+  readonly state: "working" | "done" | "failed";
+  readonly total: number;
+}
+
+export interface FirstRoundsRun {
+  readonly picks: readonly TookOut[];
+}
+
 export interface FollowedAnswer {
   readonly players: readonly FollowedPlayer[];
   readonly projectionsAt: string | null;
@@ -3224,6 +3242,15 @@ export interface TeamState {
 export interface TeamStrengthOut {
   readonly positions: readonly PositionStrengthOut[];
   readonly team: number;
+}
+
+export interface TookOut {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly round: number;
 }
 
 export interface TradeAnalysisOut {

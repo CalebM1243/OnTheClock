@@ -66,6 +66,7 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
+from ontheclock.practice.many import ROUNDS, FirstRounds, FirstRoundsFullError
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
@@ -500,6 +501,66 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
         raise _refused(exc) from exc
     return _state(await draft.view())
+
+
+class TookOut(DomainModel):
+    pick_no: int
+    round: int
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+
+
+class FirstRoundsRun(DomainModel):
+    picks: list[TookOut]
+
+
+class FirstRoundsOut(DomainModel):
+    """Your first rounds, played out many times (:mod:`ontheclock.practice.many`)."""
+
+    state: Literal["working", "done", "failed"]
+    done: int
+    total: int
+    rounds: int
+    played_at: datetime | None = None
+    runs: list[FirstRoundsRun] = Field(default_factory=list)
+    """The person's picks in each run, in order; sent once every run is played."""
+    message: str | None = None
+    left_out: list[str] = Field(default_factory=list)
+    """What the league has that these drafts don't, to show with the numbers."""
+
+
+@router.post(
+    "/first-rounds",
+    response_model=FirstRoundsOut,
+    dependencies=[restored(Kind.PRACTICE)],
+)
+async def first_rounds(request: Request) -> FirstRoundsOut:
+    """Play the first rounds of the settings' draft many times, in the background. Ask
+    again for how far it is: the answer is kept for the day."""
+    settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    try:
+        job = jobs.ask(settings, client_address(request))
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    runs = job.runs if job.state == "done" else []
+    return FirstRoundsOut(
+        state=job.state,
+        done=len(job.runs),
+        total=job.total,
+        rounds=ROUNDS,
+        played_at=job.played,
+        runs=[
+            FirstRoundsRun(picks=[TookOut.model_validate(t, from_attributes=True) for t in run])
+            for run in runs
+        ],
+        message=job.error,
+        left_out=list(job.left_out),
+    )
 
 
 @router.post(

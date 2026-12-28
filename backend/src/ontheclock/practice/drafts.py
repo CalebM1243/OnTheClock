@@ -384,6 +384,18 @@ class HeldDraft:
         raise PracticeError("bids are made only in an auction")
 
 
+@dataclass(frozen=True)
+class Rehearsals:
+    """One room's practice drafts, as many as asked for."""
+
+    context: DraftContext
+    predictor: LivePredictor
+    room_list: Mapping[str, float] | None
+    new: Callable[[np.random.Generator], PracticeDraft]
+    left_out: tuple[str, ...] = ()
+    """What the league has that these drafts don't, in the sentences to show."""
+
+
 class PracticeDraft(HeldDraft):
     """A practice snake draft; the computer seats' picks are made on a worker thread."""
 
@@ -598,6 +610,26 @@ class PracticeDraft(HeldDraft):
         pick = self._place(clock, player)
         self._live = self._predictor.advance(self._live, [pick])
         return pick
+
+    def rehearse(
+        self,
+        rounds: int,
+        choose: Callable[[DraftEngine], str],
+        stopped: Callable[[], bool],
+    ) -> list[DraftPick] | None:
+        """Play the first ``rounds`` rounds on the caller's thread, the person's seat
+        taking whom ``choose`` names (:mod:`ontheclock.practice.many`): the person's picks,
+        or ``None`` if ``stopped`` said so. Nothing goes to the draft's source."""
+        teams = self.context.settings.teams
+        mine: list[DraftPick] = []
+        while (clock := self.engine.on_the_clock()) is not None and clock.pick_no <= rounds * teams:
+            if stopped():
+                return None
+            if clock.manager_id == self.me.platform_id:
+                mine.append(self._apply(clock, self._find(choose(self.engine))))
+            else:
+                self._apply(clock, self._player(self._draw(clock)))
+        return mine
 
     async def _run_cpu(self) -> None:
         """The computer seats pick until it is the person's turn or the board is full.
@@ -1352,6 +1384,18 @@ class PracticeDrafts:
         rng: np.random.Generator,
         left_out: Sequence[str] = (),
     ) -> PracticeDraft:
+        seats = await self._seats(context, me, owner, client, left_out)
+        return seats.new(rng)
+
+    async def _seats(
+        self,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        left_out: Sequence[str] = (),
+    ) -> Rehearsals:
+        """Everything a practice snake draft of ``context`` is made from, read once."""
         notes: list[str] = list(left_out)
         if context.keepers:
             count = len(context.keepers)
@@ -1376,21 +1420,63 @@ class PracticeDrafts:
             priors = priors.without(me.platform_id)
         else:
             priors = {k: v for k, v in priors.items() if k != me.platform_id}
-        return PracticeDraft(
-            draft_id=context.draft_id,
-            context=context,
-            me=me,
-            owner=owner,
-            client=client,
-            predictor=predictor,
-            priors=priors,
-            room_list=room_list,
-            notes=notes,
-            rng=rng,
-            limits=self.limits,
-            monotonic=self._monotonic,
-            extra=await self._extras(context.season),
-        )
+        extra = await self._extras(context.season)
+
+        def new(rng: np.random.Generator) -> PracticeDraft:
+            return PracticeDraft(
+                draft_id=context.draft_id,
+                context=context,
+                me=me,
+                owner=owner,
+                client=client,
+                predictor=predictor,
+                priors=priors,
+                room_list=room_list,
+                notes=notes,
+                rng=rng,
+                limits=self.limits,
+                monotonic=self._monotonic,
+                extra=extra,
+            )
+
+        return Rehearsals(context, predictor, room_list, new, left_out=tuple(left_out))
+
+    async def rehearsals(
+        self, settings: PracticeSettings, client: str, draft_id: str, seed: int
+    ) -> Rehearsals:
+        """A practice snake draft's room, to play over and over without holding a draft
+        (:mod:`ontheclock.practice.many`). ``seed`` draws what a new draft would draw.
+        Raises :class:`PracticeError` for an auction, a dynasty draft, a draft entered by
+        hand or a league with no order and no spot named."""
+        if settings.mode == "byHand":
+            raise PracticeError("Only a practice draft can be played out.")
+        rng = random.Random(seed)  # noqa: S311 - not security
+        left_out = LeftOut()
+        season = self._season()
+        order = _order(settings.slot is None)
+        if settings.sleeper_league is not None:
+            context, me = await self._league_context(
+                settings, draft_id, season, rng, left_out, **order
+            )
+        elif settings.espn_league is not None:
+            context, me = self._espn_context(
+                settings.espn_league,
+                client,
+                draft_id,
+                season,
+                rng,
+                left_out,
+                slot=settings.slot,
+                **order,
+            )
+        elif settings.slot is None:
+            raise PracticeError("Choose your draft spot first.")
+        else:
+            context = context_for(settings, draft_id=draft_id, season=season, slot=settings.slot)
+            me = context.manager(manager_id(settings.slot))
+        if context.settings.draft_type is DraftType.AUCTION or context.dynasty_kind is not None:
+            raise PracticeError("Only a redraft snake draft can be played out.")
+        return await self._seats(context, me, None, client, left_out.notes(auction=False))
 
     async def _extras(self, season: str) -> Sequence[PlayerRef]:
         """Every projected player the advice can name (none if they can't be read now:
