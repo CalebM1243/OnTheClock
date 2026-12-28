@@ -240,6 +240,37 @@ function AllLink(props: { readonly onOpen: (id: string) => void }): JSX.Element 
   );
 }
 
+function Tabs(props: {
+  readonly tabs: readonly (FreePosition | null)[];
+  readonly position: FreePosition | null;
+  readonly onPick: (tab: FreePosition | null) => void;
+}): JSX.Element {
+  return (
+    <div class="otl-free-tabs" role="group" aria-label="Position">
+      {props.tabs.map((tab) => (
+        <button
+          key={tab ?? ALL}
+          type="button"
+          aria-pressed={tab === props.position}
+          onClick={() => props.onPick(tab)}
+        >
+          {tab ?? ALL}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The free players again on Rankings, over every week that is left. */
+function RestLink(props: { readonly position: FreePosition | null }): JSX.Element {
+  const at = props.position === null ? "" : `&position=${props.position}`;
+  return (
+    <p class="otl-free-rest">
+      <a href={`/app/rankings/?show=free&span=rest${at}`}>Rest of the season</a>
+    </p>
+  );
+}
+
 /** Give it the league as its `key`: another league starts again. */
 export function FreePlayers(
   props: Asking & {
@@ -264,21 +295,15 @@ export function FreePlayers(
         {props.onOpenTab && <AllLink onOpen={props.onOpenTab} />}
       </div>
       {props.find}
-      <div class="otl-free-tabs" role="group" aria-label="Position">
-        {tabs.map((tab) => (
-          <button
-            key={tab ?? ALL}
-            type="button"
-            aria-pressed={tab === position}
-            onClick={() => {
-              setOpened(null);
-              setPosition(tab);
-            }}
-          >
-            {tab ?? ALL}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        tabs={tabs}
+        position={position}
+        onPick={(tab) => {
+          setOpened(null);
+          setPosition(tab);
+        }}
+      />
+      {props.platform !== "yahoo" && <RestLink position={position} />}
       <div aria-live="polite" aria-busy={read === null}>
         {read === null && <p class="otl-free-wait">Reading the free players…</p>}
         {read?.kind === "failed" && (

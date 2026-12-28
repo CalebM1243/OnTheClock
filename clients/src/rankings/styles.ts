@@ -6,6 +6,8 @@ export const RANKINGS_CSS = `
 .otrk-pickers { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-bottom: var(--ot-space-3); }
 .otrk-pickers [aria-label="Position"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(44px, 2.6em), 1fr)); gap: var(--ot-space-1); }
 .otrk-pickers [aria-label="Position"] button { padding-inline: 0; min-width: 44px; }
+.otrk-show { margin-bottom: var(--ot-space-3); }
+.otrk-among { margin: 0 0 var(--ot-space-2); color: var(--ot-text-2); }
 .otrk-list { list-style: none; margin: 0; padding: 0; }
 .otrk-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); min-height: 56px; padding: var(--ot-space-1) 0; border-bottom: 1px solid var(--ot-line); }
 .otrk-row[data-gap="true"] { border-bottom: 3px solid var(--ot-field); }

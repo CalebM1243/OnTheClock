@@ -30,6 +30,8 @@ export const FIND_CSS = `
 @media (forced-colors: active) { .otl-free-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-free-lead { margin-block: var(--ot-space-1) var(--ot-space-3); }
+.otl-free-rest { margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-sm); }
+.otl-free-rest a { display: inline-block; min-height: 44px; line-height: 44px; }
 /* A free player: one slim row, his name on the left and his figures on the right. */
 .otl-advice.otl-slim { padding: var(--ot-space-2) 0; }
 .otl-slim-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; }

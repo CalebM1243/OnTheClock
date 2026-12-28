@@ -237,6 +237,15 @@ describe("the card", () => {
     expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("leads to the free players over the rest of the season, the position kept", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer()) });
+    await settled();
+    const link = () => view.getByRole("link", { name: "Rest of the season" });
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest");
+    fireEvent.click(view.tab("RB"));
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest&position=RB");
+  });
+
   it("asks for a position when its button is pressed, once", async () => {
     const backs = answer({ position: "RB", players: [row("Kareem Hunt"), row("Rico Dowdle")] });
     const view = card({
