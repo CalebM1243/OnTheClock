@@ -28,6 +28,7 @@ export const WHATIF_CSS = `
 .otw-trade { display: flex; align-items: center; gap: var(--ot-space-3); width: 100%; min-height: 44px; cursor: pointer; }
 .otl-whatif-trades > .otw-item { display: block; padding: var(--ot-space-3) 0; }
 .otw-item .otl-sides { margin: var(--ot-space-2) 0; }
+.otw-item .otl-refresh { margin-top: var(--ot-space-2); }
 .ots-card .otw-changed, .ots-card ul.otw-changed { list-style: none; margin: var(--ot-space-1) 0 0; padding: 0; }
 .ots-card .otw-flips { margin: var(--ot-space-3) 0 0; padding-left: 1.2em; color: var(--ot-text-2); }
 /* A checkbox drawn as a switch: on means the trade counts. */
