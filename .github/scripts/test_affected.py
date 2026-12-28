@@ -335,6 +335,14 @@ class Script(unittest.TestCase):
             },
         )
 
+    def test_main_runs_the_deploy_scripts_for_what_a_pull_request_does(self) -> None:
+        text = (REPO / ".github" / "workflows" / "deploy-scripts.yml").read_text("utf-8")
+        head = text.split("\npermissions:\n", 1)[0]
+        push, pull = head.split("\n  push:\n", 1)[1].split("\n  pull_request:\n", 1)
+        paths = [re.findall(r'(?m)^      - "([^"]+)"$', part) for part in (push, pull)]
+        self.assertIn("deploy/**", paths[0])
+        self.assertEqual(paths[0], paths[1])
+
     def test_an_unknown_job_fails(self) -> None:
         done = subprocess.run(
             [sys.executable, str(SCRIPT), "nope"],
