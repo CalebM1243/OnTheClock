@@ -39,6 +39,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.drafted.v1",
   "ontheclock.league.sleeper.teams.v1",
   "ontheclock.league.odds-team.v1",
+  "ontheclock.league.picks.v1",
   "ontheclock.league.rivalry-team.v1",
   "ontheclock.league.chance.v1",
   "ontheclock.league.done.v1",

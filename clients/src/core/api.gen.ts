@@ -1860,10 +1860,12 @@ export interface PlayerView {
 
 export interface PlayoffOdds {
   readonly ahead: readonly OddsGameOut[];
+  readonly bestBall?: boolean;
   readonly bracket: BracketOut | null;
   readonly inSeason: boolean;
   readonly medianGame: boolean;
   readonly mine: number | null;
+  readonly ownOrder?: boolean;
   readonly playoffTeams: number;
   readonly readAt: string;
   readonly regularWeeks: number;
