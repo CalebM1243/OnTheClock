@@ -24,6 +24,21 @@ describe("the reader", () => {
     ]);
   });
 
+  it("passes by pick numbers, a leading position, a price and a labelled bye", () => {
+    const read = readRankings(
+      "1.01 Jahmyr Gibbs\nRB1 Bijan Robinson\nWR Ja'Marr Chase\n12. CeeDee Lamb $55\nJosh Allen QB BUF Bye: 7",
+    );
+    expect(read.map((r) => r.name)).toEqual([
+      "Jahmyr Gibbs",
+      "Bijan Robinson",
+      "Ja'Marr Chase",
+      "CeeDee Lamb",
+      "Josh Allen",
+    ]);
+    expect(read.map((r) => r.position)).toEqual([null, "RB", "WR", null, "QB"]);
+    expect(read[4]?.team).toBe("BUF");
+  });
+
   it("takes tabs, semicolons, commas and quoted cells", () => {
     expect(names("1\tJo Li\tRB\n2\tTy Vance\tWR")).toEqual(["Jo Li", "Ty Vance"]);
     expect(names("1;Jo Li;RB;SF")).toEqual(["Jo Li"]);
