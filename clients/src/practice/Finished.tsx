@@ -120,6 +120,38 @@ export function Spent(props: {
   );
 }
 
+/** The end card's heading row: the grade, how it compares and what was taken on advice. */
+function FinishTop({
+  result,
+  past,
+  noReport,
+}: {
+  readonly result: PastDraft | null;
+  readonly past: readonly PastDraft[];
+  readonly noReport: boolean;
+}): JSX.Element {
+  return (
+    <div class="otp-finish-top">
+      {result === null ? null : <GradeTile grade={result.grade} big />}
+      <div>
+        <h2 id="otp-finish-title">Draft complete</h2>
+        <p role="status">
+          {result === null
+            ? noReport
+              ? "There is no grade for this draft."
+              : "Your grade is on its way."
+            : compared(result, past)}
+        </p>
+        {result === null || result.helped === 0 ? null : (
+          <p class="otp-note">{helpedWords(result.helped)}</p>
+        )}
+      </div>
+      {result === null ? null : <Agreed choices={result.choices} />}
+      {result === null ? null : <SinceThen result={result} past={past} />}
+    </div>
+  );
+}
+
 export function Finished(props: {
   readonly api: Client;
   readonly draftId: string;
@@ -145,24 +177,7 @@ export function Finished(props: {
   const grades = result === null ? new Map<number, string>() : gradesBySpot(result.kind, past);
   return (
     <section class="otp-finish" aria-labelledby="otp-finish-title">
-      <div class="otp-finish-top">
-        {result === null ? null : <GradeTile grade={result.grade} big />}
-        <div>
-          <h2 id="otp-finish-title">Draft complete</h2>
-          <p role="status">
-            {result === null
-              ? props.noReport
-                ? "There is no grade for this draft."
-                : "Your grade is on its way."
-              : compared(result, past)}
-          </p>
-          {result === null || result.helped === 0 ? null : (
-            <p class="otp-note">{helpedWords(result.helped)}</p>
-          )}
-        </div>
-        {result === null ? null : <Agreed choices={result.choices} />}
-        {result === null ? null : <SinceThen result={result} past={past} />}
-      </div>
+      <FinishTop result={result} past={past} noReport={props.noReport} />
       {result === null ? null : <PastChart draft={result} past={past} />}
       {props.auction === null ? null : <Spent auction={props.auction} mine={props.mine} />}
       {props.board ? <BoardButton board={props.board} /> : null}
