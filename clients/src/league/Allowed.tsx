@@ -8,16 +8,16 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { AllowedOut, DefenseOut, LineupPlayerOut } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
-import { TapName } from "../player/Tap";
+import { Tap } from "../player/Tap";
 import { Problem } from "../site/Problem";
-import { ClubLogo } from "../teams/ClubLogo";
-import { ClubLink } from "../site/ClubLink";
-import { CLUBS } from "../teams/clubs";
+import { shadeOf } from "./allowed-shade";
 import { ALLOWED_CSS } from "./allowed.styles";
 import { loadAllowed, type LoadedAllowed } from "./allowed-load";
+import { AllowedStarters, Club } from "./AllowedStarters";
 import {
   aGame,
   COUNTED,
+  KEY,
   lastFour,
   missingWords,
   placeWords,
@@ -32,12 +32,10 @@ import { MORE } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { sidesOf } from "./nfl-mine";
-import { PicturesFrom } from "./pics";
+import { Pic, PicturesFrom } from "./pics";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
-
-const clubName = (code: string): string => CLUBS.find((c) => c.code === code)?.name ?? code;
 
 /** This week's starters; nobody while the lineup isn't here: the table stands without. */
 function useStarters(props: TabProps, leagueId: string): readonly LineupPlayerOut[] {
@@ -68,27 +66,12 @@ function useWide(): boolean {
   return wide;
 }
 
-function Club(props: { readonly code: string }): JSX.Element {
-  return (
-    <ClubLink code={props.code}>
-      <span class="otl-allowed-club">
-        <ClubLogo code={props.code} />
-        <span>{clubName(props.code)}</span>
-      </span>
-    </ClubLink>
-  );
-}
-
-function Facing(props: { readonly players: readonly LineupPlayerOut[] }): JSX.Element | null {
-  if (props.players.length === 0) return null;
+/** The starters who meet this defense, as small pictures. */
+function Facing(props: { readonly players: readonly LineupPlayerOut[] }): JSX.Element {
   return (
     <span class="otl-allowed-mine">
-      Your starters here:{" "}
-      {props.players.map((player, i) => (
-        <span key={player.playerId}>
-          {i > 0 ? ", " : ""}
-          <TapName player={player} />
-        </span>
+      {props.players.map((player) => (
+        <Tap key={player.playerId} player={player} pic={<Pic player={player} size="s" />} />
       ))}
     </span>
   );
@@ -105,10 +88,14 @@ function clubsBy(positions: readonly Position[], sorted: Position): string[] {
 function Figure(props: {
   readonly row: DefenseOut | undefined;
   readonly sorted: boolean;
+  readonly count: number;
 }): JSX.Element {
   const { row } = props;
   return (
-    <td data-sorted={props.sorted || undefined}>
+    <td
+      data-sorted={props.sorted || undefined}
+      data-step={row === undefined ? undefined : shadeOf(row.place, props.count)}
+    >
       {row === undefined ? (
         "—"
       ) : (
@@ -129,9 +116,15 @@ function Table(props: {
   const playing = Object.keys(found.opponents).length > 0;
   const rows = found.positions.map((p) => new Map(p.defenses.map((row) => [row.team, row])));
   const positions: string[] = found.positions.map((p) => p.position);
+  const meeting = (code: string): LineupPlayerOut[] =>
+    props.starters.filter(
+      (p) => p.team === found.opponents[code] && positions.includes(p.position ?? ""),
+    );
+  const codes = clubsBy(found.positions, sorted);
+  const mine = codes.some((code) => meeting(code).length > 0);
   return (
     <table>
-      <caption>Points a game, and each defense's place: 1st gives up the most.</caption>
+      <caption>Points a game and each defense's place. {KEY}</caption>
       <thead>
         <tr>
           <th scope="col">Defense</th>
@@ -141,28 +134,31 @@ function Table(props: {
               {p.position}
             </th>
           ))}
+          {mine && <th scope="col">Yours</th>}
         </tr>
       </thead>
       <tbody>
-        {clubsBy(found.positions, sorted).map((code) => {
-          const opponent = found.opponents[code];
-          return (
-            <tr key={code}>
-              <th scope="row">
-                <Club code={code} />
-                <Facing
-                  players={props.starters.filter(
-                    (p) => p.team === opponent && positions.includes(p.position ?? ""),
-                  )}
-                />
-              </th>
-              {playing && <td>{opponent ?? "Bye"}</td>}
-              {found.positions.map((p, i) => (
-                <Figure key={p.position} row={rows[i]?.get(code)} sorted={p === sorted} />
-              ))}
-            </tr>
-          );
-        })}
+        {codes.map((code) => (
+          <tr key={code}>
+            <th scope="row">
+              <Club code={code} />
+            </th>
+            {playing && <td>{found.opponents[code] ?? "Bye"}</td>}
+            {found.positions.map((p, i) => (
+              <Figure
+                key={p.position}
+                row={rows[i]?.get(code)}
+                sorted={p === sorted}
+                count={p.defenses.length}
+              />
+            ))}
+            {mine && (
+              <td>
+                <Facing players={meeting(code)} />
+              </td>
+            )}
+          </tr>
+        ))}
       </tbody>
     </table>
   );
@@ -174,6 +170,7 @@ function Row(props: {
   /** What a club with no opponent says: nothing once no games are left. */
   readonly idle: string;
   readonly facing: readonly LineupPlayerOut[];
+  readonly count: number;
 }): JSX.Element {
   const { row, opponent } = props;
   return (
@@ -186,10 +183,10 @@ function Row(props: {
           {opponent === undefined ? props.idle : ` · Plays ${opponent}`}
         </small>
       </span>
-      <span class="otl-allowed-figure">
+      <Facing players={props.facing} />
+      <span class="otl-allowed-figure" data-step={shadeOf(row.place, props.count)}>
         <b>{aGame(row)}</b> <small>{placeWords(row.place)}</small>
       </span>
-      <Facing players={props.facing} />
     </li>
   );
 }
@@ -217,6 +214,7 @@ export function AllowedView(props: {
       <h2 data-page-heading>
         {table ? "Points given up" : `${POSITION_NAMES[shown?.position ?? "QB"]}: points given up`}
       </h2>
+      <AllowedStarters found={found} starters={props.starters} />
       <div class="ot-seg" role="group" aria-label={table ? "Sort by position" : "Position"}>
         {found.positions.map((p) => (
           <button
@@ -233,6 +231,7 @@ export function AllowedView(props: {
         {restsOn(found.weeks)} {COUNTED}
       </p>
       {missing !== null && <p class="otl-note">{missing}</p>}
+      {!table && <p class="otl-note">{KEY}</p>}
       {table ? (
         <Table found={found} sorted={shown} starters={props.starters} />
       ) : (
@@ -242,6 +241,7 @@ export function AllowedView(props: {
               key={row.team}
               row={row}
               opponent={found.opponents[row.team]}
+              count={shown.defenses.length}
               idle={Object.keys(found.opponents).length > 0 ? " · Bye" : ""}
               facing={props.starters.filter(
                 (p) => p.position === shown.position && p.team === found.opponents[row.team],
