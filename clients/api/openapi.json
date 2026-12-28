@@ -271,6 +271,12 @@
       "title": "Allrecap",
       "type": "boolean"
      },
+     "allStatus": {
+      "default": false,
+      "title": "Allstatus",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "allWaivers": {
       "default": false,
       "title": "Allwaivers",
@@ -5871,7 +5877,8 @@
       "enum": [
        "kickoff",
        "waivers",
-       "recap"
+       "recap",
+       "status"
       ],
       "title": "Kind",
       "type": "string"
@@ -8420,7 +8427,8 @@
        "midweek",
        "draft",
        "deadline",
-       "recap"
+       "recap",
+       "status"
       ],
       "title": "Kind",
       "type": "string"
@@ -8644,6 +8652,35 @@
      "reports"
     ],
     "title": "MyReports",
+    "type": "object"
+   },
+   "NflByesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "byes": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Byes",
+      "type": "object"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     }
+    },
+    "required": [
+     "season",
+     "byes"
+    ],
+    "title": "NflByesOut",
     "type": "object"
    },
    "NflGameOut": {
@@ -10571,6 +10608,12 @@
       "title": "Ahead",
       "type": "array"
      },
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "bracket": {
       "anyOf": [
        {
@@ -10600,6 +10643,12 @@
        }
       ],
       "title": "Mine"
+     },
+     "ownOrder": {
+      "default": false,
+      "title": "Ownorder",
+      "type": "boolean",
+      "x-omitted": true
      },
      "playoffTeams": {
       "title": "Playoffteams",
@@ -17835,6 +17884,12 @@
       "title": "Recap",
       "type": "boolean"
      },
+     "status": {
+      "default": false,
+      "title": "Status",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "waivers": {
       "title": "Waivers",
       "type": "boolean"
@@ -18949,6 +19004,26 @@
      }
     },
     "summary": "Account Data",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/account/data": {
+   "get": {
+    "description": "Everything kept under the caller's account, as a file a person can read\n(:mod:`ontheclock.account_export`).",
+    "operationId": "download_data_api_v1_account_data_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Download Data",
     "tags": [
      "account"
     ]
@@ -20675,6 +20750,23 @@
        "title": "League Id",
        "type": "string"
       }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{1,4}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team"
+      }
      }
     ],
     "responses": {
@@ -22274,6 +22366,27 @@
     ]
    }
   },
+  "/api/v1/nfl/byes": {
+   "get": {
+    "operationId": "nfl_byes_api_v1_nfl_byes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflByesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Byes",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
   "/api/v1/nfl/games": {
    "get": {
     "operationId": "nfl_games_api_v1_nfl_games_get",
@@ -22589,6 +22702,50 @@
      }
     },
     "summary": "Practice State",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/again": {
+   "post": {
+    "description": "Go back to one of the person's picks in a finished snake draft against computer\nteams: a new draft with the same league, the picks before it as they were, and the\nperson on the clock. The finished draft stays.",
+    "operationId": "practice_again_api_v1_practice__draft_id__again_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Again",
     "tags": [
      "practice"
     ]
@@ -24597,6 +24754,23 @@
        "pattern": "^[A-Za-z0-9_]{1,40}$",
        "title": "User",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{1,4}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team"
       }
      }
     ],
@@ -26764,6 +26938,23 @@
        "pattern": "^\\d{10,13}$",
        "title": "League Id",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9]{1,4}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Team"
       }
      }
     ],

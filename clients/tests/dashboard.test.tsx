@@ -484,6 +484,14 @@ describe("the dashboard", () => {
     expect(local.clients).toHaveLength(1);
   });
 
+  /** The byes are read as a draft opens: not what these two are about. */
+  const notByes =
+    (send: FetchLike): FetchLike =>
+    (url, init) =>
+      url.endsWith("/nfl/byes")
+        ? Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) })
+        : send(url, init);
+
   it("sends the person's word on a team with the token, and shows the answer", async () => {
     let answer: (teams: unknown) => void = () => undefined;
     const fetch = vi.fn<FetchLike>(
@@ -492,7 +500,7 @@ describe("the dashboard", () => {
           answer = (body) => resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
         }),
     );
-    const { last } = show({ fetch });
+    const { last } = show({ fetch: notByes(fetch) });
     await follow("123");
     last().feed({ slot: null });
     await screen.findByText("Which team is yours?");
@@ -529,7 +537,7 @@ describe("the dashboard", () => {
             });
         }),
     );
-    const { last } = show({ fetch });
+    const { last } = show({ fetch: notByes(fetch) });
     await follow("123");
     last().feed({ slot: null });
     await screen.findByText("Which team is yours?");

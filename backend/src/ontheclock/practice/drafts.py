@@ -408,6 +408,7 @@ class PracticeDraft(HeldDraft):
             notes=notes, limits=limits, monotonic=monotonic, extra=extra,
         )  # fmt: skip
         self._predictor = predictor
+        self._room_list = room_list
         self._rng = rng
         live = predictor.rebuild(self.engine, priors, room_list)
         public = live.universe
@@ -420,7 +421,8 @@ class PracticeDraft(HeldDraft):
         self._live: LiveState = _with_room_taste(live, limits.room_shift, rng)
         self._turns: list[tuple[int, LiveState]] = []
         """The person's picks so far: the pick number, and the pick model's state just
-        before it (a pick makes a new state, so keeping the old one costs little)."""
+        before it (a pick makes a new state, so keeping the old one costs little). Kept
+        after the last pick too, to go back to one (:meth:`again`)."""
         self._undone = 0
 
     # ------------------------------------------------------------------ drafting
@@ -486,6 +488,48 @@ class PracticeDraft(HeldDraft):
             self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
             self.source.invalidate(from_pick)
             return self._view()
+
+    async def again(
+        self,
+        pick_no: int,
+        *,
+        draft_id: str,
+        owner: object | None,
+        client: str,
+        rng: np.random.Generator,
+    ) -> PracticeDraft:
+        """A new draft that stands where this finished one stood just before the person's
+        pick ``pick_no``: the same picks before it, the same room taste, and the person on
+        the clock. This one stays as it is. The computer seats draw afresh from there."""
+        async with self._lock:
+            if not self.engine.is_complete():
+                raise PracticeError("finish this draft before going back to a pick in it")
+            turn = next((i for i, (at, _) in enumerate(self._turns) if at == pick_no), None)
+            if turn is None:
+                raise PracticeError("that was not one of your picks")
+            self.last_used = self._monotonic()
+            twin = PracticeDraft(
+                draft_id=draft_id,
+                context=self.context.model_copy(update={"draft_id": draft_id}),
+                me=self.me,
+                owner=owner,
+                client=client,
+                predictor=self._predictor,
+                priors={},  # the kept state below carries what the seats started from
+                room_list=self._room_list,
+                notes=self.notes,
+                rng=rng,
+                limits=self._limits,
+                monotonic=self._monotonic,
+                extra=self._extra_given,
+            )
+            for made in self.engine.picks[: pick_no - 1]:
+                pick = made.model_copy(update={"draft_id": draft_id})
+                twin.engine.apply(PickMade(pick=pick))
+                twin.source.add(pick)
+            twin._turns = self._turns[:turn]
+            twin._live = self._turns[turn][1]
+            return twin
 
     def _can_undo(self) -> bool:
         return bool(self._turns) and self._undone < MAX_OWN_UNDOS
@@ -1127,10 +1171,10 @@ class PracticeDrafts:
         )  # fmt: skip
         return draft
 
-    def _check_room(self, client: str, *, by_hand: bool) -> None:
+    def _check_room(self, client: str, *, by_hand: bool, keep: str | None = None) -> None:
         """A client at its own limit gives up its oldest draft for the new one (never a
         by-hand draft for a practice draft), so a full registry still has room for it."""
-        replaces = len(self._victims(client, by_hand=by_hand))
+        replaces = len(self._victims(client, by_hand=by_hand, keep=keep))
         if len(self._drafts) - replaces >= self.limits.max_drafts:
             raise TooManyPracticeDraftsError(
                 "Practice is full right now. Try again in a few minutes."
@@ -1218,11 +1262,34 @@ class PracticeDrafts:
         log.info("practice draft %s went on from %d picks", draft_id, len(picks))
         return draft
 
-    async def _hold(self, draft: HeldDraft, client: str, *, by_hand: bool) -> None:
-        """Keep a new draft (the client's oldest makes room) and run it to the person's
-        turn."""
+    async def again(
+        self, draft: HeldDraft, pick_no: int, *, owner: object | None, client: str
+    ) -> PracticeDraft:
+        """A new draft from just before one of the person's picks in a finished draft
+        against computer teams (see :meth:`PracticeDraft.again`). The draft it came from
+        is never the one that makes room for it."""
+        self._prune()
+        if not isinstance(draft, PracticeDraft):
+            raise PracticeError("only a snake draft against computer teams can be gone back to")
+        self._check_room(client, by_hand=False, keep=draft.draft_id)
+        twin = await draft.again(
+            pick_no,
+            draft_id=PRACTICE_PREFIX + secrets.token_hex(16),
+            owner=owner,
+            client=client,
+            rng=np.random.default_rng(None if self._seed is None else self._seed + 1),
+        )
+        await self._hold(twin, client, by_hand=False, keep=draft.draft_id)
+        log.info("practice draft %s went back to pick %d", twin.draft_id, pick_no)
+        return twin
+
+    async def _hold(
+        self, draft: HeldDraft, client: str, *, by_hand: bool, keep: str | None = None
+    ) -> None:
+        """Keep a new draft (the client's oldest makes room, but never ``keep``) and run it
+        to the person's turn."""
         draft_id = draft.context.draft_id
-        self._replace_oldest(client, by_hand=by_hand)
+        self._replace_oldest(client, by_hand=by_hand, keep=keep)
         self._drafts[draft_id] = draft
         try:
             await draft.start()
@@ -1325,14 +1392,15 @@ class PracticeDrafts:
             extra=await self._extras(context.season),
         )
 
-    def _victims(self, client: str, *, by_hand: bool) -> list[HeldDraft]:
+    def _victims(self, client: str, *, by_hand: bool, keep: str | None = None) -> list[HeldDraft]:
         """The client's drafts that end to make room for a new one: the oldest practice
-        drafts first; a by-hand draft only for another by-hand draft."""
+        drafts first; a by-hand draft only for another by-hand draft. ``keep``: a draft
+        that stays (the one a new draft is being made from)."""
         mine = sorted((d for d in self._drafts.values() if d.client == client), key=_created)
         excess = len(mine) - self.limits.per_client + 1
         if excess <= 0:
             return []
-        order = [d for d in mine if not d.by_hand]
+        order = [d for d in mine if not d.by_hand and d.draft_id != keep]
         order += [d for d in mine if d.by_hand and d.complete]  # finished: nothing to lose
         if by_hand:
             order += [d for d in mine if d.by_hand and not d.complete]
@@ -1343,8 +1411,10 @@ class PracticeDrafts:
             )
         return order[:excess]
 
-    def _replace_oldest(self, client: str, *, by_hand: bool = False) -> None:
-        for victim in self._victims(client, by_hand=by_hand):
+    def _replace_oldest(
+        self, client: str, *, by_hand: bool = False, keep: str | None = None
+    ) -> None:
+        for victim in self._victims(client, by_hand=by_hand, keep=keep):
             self.end(victim.draft_id)
 
     async def _by_hand(

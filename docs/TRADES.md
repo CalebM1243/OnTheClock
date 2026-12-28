@@ -339,6 +339,15 @@ ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections> --part test
 ```
 
+## A trade as a picture (#2046)
+
+"Share this trade", under a checked trade's verdict, draws "Would you make this trade?" with
+what each side gets (`clients/src/share/trade-card.ts`). The sides read "I get" and "They get"
+when one is mine, else "Side A" and "Side B": no team's, manager's or league's name. A rival
+may see it, so our numbers are on it only when "Show what Handcuff says" is switched on (off
+each time the sheet opens): each side's change in points a week. A trade that isn't judged has
+no switch.
+
 ## Trade ideas ("Trades worth offering")
 
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering

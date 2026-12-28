@@ -22,7 +22,15 @@ from typing import Any, TypedDict
 import httpx
 from fastapi import FastAPI, Request
 
-from ontheclock import __version__, outside, outside_ask, unused_accounts, watched, yahoo_wiring
+from ontheclock import (
+    __version__,
+    disk_stores,
+    outside,
+    outside_ask,
+    unused_accounts,
+    watched,
+    yahoo_wiring,
+)
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn import rankers as espn_rankers
@@ -81,6 +89,7 @@ from ontheclock.api import (
     keepers,
     league_rules,
     lineup,
+    nfl_byes,
     nfl_games,
     player,
     player_list,
@@ -215,6 +224,7 @@ from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.practice_days import PracticeDays
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stand_in import StandIn
 from ontheclock.waivers.wednesday import WednesdayStore
@@ -284,14 +294,21 @@ PROBE_DELAY_SECONDS = 20.0
 
 
 @asynccontextmanager
-async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
-    """Read the depth charts for the handcuffs page a little after a start and daily."""
-    task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
+    """Read two of nflverse's public files a little after a start and then on their own
+    clocks: the depth charts for the handcuffs page, and the practice report, whose earlier
+    days are gone at the source (issue #2197)."""
+    app.state.practice_days = PracticeDays(app.state.settings.kept_dir)
+    tasks = [
+        asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
+        asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
+    ]
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @asynccontextmanager
@@ -437,7 +454,7 @@ def create_app(
                     serving(app),
                     _warming(app, settings),
                     _probing(app, settings),
-                    _handcuffs_kept(app),
+                    _public_files_kept(app),
                     _alert_loop(app),
                     pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
@@ -593,6 +610,7 @@ def create_app(
         yahoo_season.router,  # before trades: its {platform} routes match /yahoo too
         trades.router,
         lineup.router,
+        nfl_byes.router,
         nfl_games.router,
         alerts.router,
         board.router,
@@ -1360,6 +1378,7 @@ async def _tidying(
     because Python takes at most 20 blocks inside one another)."""
     async with (
         _pruning_reports(app),
+        disk_stores.keeping(_disk_keeper(app, settings)),
         _forgetting_unused(app, settings),
         _dropping_old(app),
         _closing_story(app),
@@ -1818,6 +1837,9 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             **_signup_health(request.app),
             **_unused_health(request.app),
             **_disk_health(settings),
+            # What each store on the volume holds, counted now and then in the
+            # background (docs/CAPACITY.md, "What is on the volume").
+            **_disk_use(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -1925,6 +1947,31 @@ def _leagues_in_memory(app: FastAPI) -> dict[str, int]:
         "espnLeaguesReleased": restorer.let_go_count,
         "espnReadsRestored": restorer.restored_count,
     }
+
+
+def _disk_keeper(app: FastAPI, settings: Settings) -> disk_stores.DiskKeeper | None:
+    """What counts the volume (``diskUse``); none without an accounts file to find it by."""
+    app.state.disk_keeper = None
+    if settings.accounts_db is None:
+        return None
+    keeper = disk_stores.DiskKeeper(
+        settings.accounts_db.parent,
+        earlier=settings.earlier_assets_dir,
+        kept=settings.kept_dir,
+        limits={
+            "captures": settings.captures_max_mb,
+            "espnNumbers": settings.espn_numbers_total_mb,
+            "leagueCopies": settings.league_copies_limit_mb,
+            "sharedDrafts": settings.imports_total_limit_mb,
+        },
+    )
+    app.state.disk_keeper = keeper
+    return keeper
+
+
+def _disk_use(app: FastAPI) -> dict[str, object]:
+    keeper: disk_stores.DiskKeeper | None = getattr(app.state, "disk_keeper", None)
+    return {} if keeper is None or keeper.shown is None else {"diskUse": keeper.shown}
 
 
 def _disk_health(settings: Settings) -> dict[str, int]:
