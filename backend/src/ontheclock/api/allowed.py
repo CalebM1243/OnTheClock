@@ -18,8 +18,8 @@ from ontheclock.api.swap import SleeperLeagueId
 from ontheclock.api.waivers import (
     EspnLeagueId,
     Lines,
-    current_league,
     get_waivers,
+    last_read_of,
     league_place,
 )
 from ontheclock.domain.models import DomainModel
@@ -153,7 +153,7 @@ async def espn_allowed(
     service: Annotated[WaiverService, Depends(get_waivers)],
     lines: Lines,
 ) -> AllowedOut:
-    kept = await current_league(request, league_id, this_week_only=False)
+    kept = await last_read_of(request, league_id)
     if kept is None:
         raise HTTPException(404, "No league with that number is kept for your account.")
     snapshot = kept.snapshot

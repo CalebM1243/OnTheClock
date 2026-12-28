@@ -792,3 +792,27 @@ describe("his good weeks (#2077)", () => {
     expect(found.map((dot) => dot.at)).toEqual([50, 50, 100]);
   });
 });
+
+describe("links where the view raises a question (#2535)", () => {
+  const HOW_LONG = { name: "How long this usually takes" };
+
+  it("offers how long for an injury to a part of the body, on his position", async () => {
+    const hurt: PlayerView = { ...VIEW, injuryPart: "knee" };
+    const { sheet } = await open({ fetch: answers(hurt) });
+    const link = await within(sheet).findByRole("link", HOW_LONG);
+    expect(link.getAttribute("href")).toBe("/app/how-long-out/?part=knee&position=RB");
+  });
+
+  it("offers nothing when the injury names no part", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(sheet.querySelector(".otv-body[data-came]")).not.toBeNull());
+    expect(within(sheet).queryByRole("link", HOW_LONG)).toBeNull();
+  });
+
+  it("links who is playing more under how he is used, only while the season is on", async () => {
+    const usage = [{ week: 1, snaps: 60 }];
+    const { sheet } = await open({ fetch: answers({ ...VIEW, usage }) });
+    const link = await within(sheet).findByRole("link", { name: "Who is playing more or less" });
+    expect(link.getAttribute("href")).toBe("/app/roles/");
+  });
+});

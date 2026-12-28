@@ -1,4 +1,6 @@
-export const CORRECTIONS_CSS = `
+import { NARROW_CSS } from "../site/narrow.styles";
+
+export const CORRECTIONS_CSS = `${NARROW_CSS}
 .osc-card h2 { margin: 0 0 var(--ot-space-2); }
 .osc-players, .osc-mine { list-style: none; margin: 0; padding: 0; }
 .osc-players li { display: flex; gap: var(--ot-space-3); align-items: center;

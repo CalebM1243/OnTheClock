@@ -10,8 +10,10 @@ import { loadChoice } from "../league/load";
 import { Loading } from "../league/Loading";
 import { loadTradeLeague } from "../league/trade-load";
 import { loadSetupWithLeague } from "../site/league-link";
+import { Tap, TapName, withNames, type PlayerLeague } from "../player/Tap";
 import { Problem } from "../site/Problem";
 import { useSignedOut } from "../site/SignInGate";
+import { PicturesFrom } from "../ui/pics";
 import { loadList, type ListFetch } from "./load";
 import { backupOwner, yourBacks, type Yours } from "./yours";
 
@@ -26,6 +28,8 @@ export interface YoursProps {
 
 export interface MyLeague {
   readonly platform: string;
+  /** Which league it is, so that a player's view has its numbers. */
+  readonly at: PlayerLeague;
   readonly league: TradeLeagueOut;
   /** The list with each back's Sleeper id, which the drawn page leaves out. */
   readonly teams: readonly HandcuffTeam[];
@@ -47,7 +51,11 @@ export function useMyLeague(props: YoursProps): MyState {
   const [{ source }] = useState(() => loadSetupWithLeague(storage));
   const platform = source.kind === "typed" || signedOut ? null : source.kind;
   const leagueId = source.kind === "typed" ? null : source.id;
-  const [state, setState] = useState<MyState>(NONE);
+  // Loading from the very first draw where there is a league to read: a card that is nothing
+  // for one frame takes the room away and gives it back, and the page jumps twice.
+  const [state, setState] = useState<MyState>(() =>
+    platform === null || leagueId === null ? NONE : { kind: "loading" },
+  );
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (platform === null || leagueId === null) {
@@ -64,11 +72,15 @@ export function useMyLeague(props: YoursProps): MyState {
     ]).then(([read, list]) => {
       if (!live) return;
       const retry = () => setAttempt((n) => n + 1);
-      // A finished season, or a key the server no longer takes: no card.
-      if (read.kind === "over" || read.kind === "needs-key") setState(NONE);
+      // A finished season, one not begun, or a key the server no longer takes: no card.
+      const early = read.kind === "problem" && read.waiting === true;
+      if (read.kind === "over" || read.kind === "needs-key" || early) setState(NONE);
       else if (read.kind !== "ok") setState({ kind: "problem", message: read.message, retry });
       else if (list === null) setState(NONE);
-      else setState({ kind: "ok", platform, league: read.league, teams: list.teams });
+      else {
+        const at = { platform, leagueId, username: username ?? "" };
+        setState({ kind: "ok", platform, at, league: read.league, teams: list.teams });
+      }
     });
     return () => {
       live = false;
@@ -91,22 +103,26 @@ export function useBackupWords(mine: MyState): ReadonlyMap<string, string> {
   }, [mine]);
 }
 
-function Row({ row }: { readonly row: Yours }): JSX.Element {
+function Row({ row, at }: { readonly row: Yours; readonly at: PlayerLeague }): JSX.Element {
   const free = row.who === FREE;
+  const other = row.other === null ? null : { ...row.other, at };
   return (
-    <li class="oth-mine">
-      <b>{row.back}</b>
-      {row.note !== null ? (
-        <span>{row.note}</span>
-      ) : (
-        <span>
-          Backup: {row.backup}
-          {row.who === null ? null : <span class="oth-who-has"> · {row.who}</span>}
-        </span>
-      )}
-      {free && row.backup !== null ? (
-        <a href={`/app/league/#player/${encodeURIComponent(row.backup)}`}>See him on Waivers</a>
-      ) : null}
+    <li class="oth-mine ot-taps">
+      <Tap player={{ ...row.man, at }} size="s" />
+      <div class="oth-mine-words">
+        <b>{row.back}</b>
+        {row.note !== null ? (
+          <span>{withNames(row.note, [other])}</span>
+        ) : (
+          <span>
+            Backup: {other === null ? row.backup : <TapName player={other} />}
+            {row.who === null ? null : <span class="oth-who-has"> · {row.who}</span>}
+          </span>
+        )}
+        {free && row.backup !== null ? (
+          <a href={`/app/league/#player/${encodeURIComponent(row.backup)}`}>See him on Waivers</a>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -131,7 +147,13 @@ function YoursCard({ mine }: { readonly mine: MyState }): JSX.Element | null {
     () => (mine.kind === "ok" ? yourBacks(mine.league, mine.platform, mine.teams) : []),
     [mine],
   );
-  if (mine.kind === "loading") return <Loading shape="card">Reading your league…</Loading>;
+  if (mine.kind === "loading") {
+    return (
+      <div class="oth-yours-room">
+        <Loading shape="card">Reading your league…</Loading>
+      </div>
+    );
+  }
   if (mine.kind === "problem") {
     return <Problem what="your running backs" message={mine.message} onRetry={mine.retry} />;
   }
@@ -140,11 +162,13 @@ function YoursCard({ mine }: { readonly mine: MyState }): JSX.Element | null {
   return (
     <section class="ots-card oth-card" aria-labelledby="oth-yours">
       <h2 id="oth-yours">{TITLE}</h2>
-      <ul class="oth-list oth-mine-list">
-        {rows.map((row) => (
-          <Row key={row.back} row={row} />
-        ))}
-      </ul>
+      <PicturesFrom platform={mine.platform}>
+        <ul class="oth-list oth-mine-list">
+          {rows.map((row) => (
+            <Row key={row.back} row={row} at={mine.at} />
+          ))}
+        </ul>
+      </PicturesFrom>
       {mine.platform === "espn" ? <p class="oth-small">{ESPN_AGE}</p> : null}
     </section>
   );
