@@ -355,6 +355,26 @@ that a season read a year later is unchanged: run it on the same week again some
 later before trusting old weeks. The PC job queue runs it as `sleeper leak-check`, with
 paths inside `data`.
 
+## A Sunday of live scores (issue #2171)
+
+So a change to the live pages can be tried on real games after the season. On the days in
+`ONTHECLOCK_LIVE_DAY_DATES` (default `2027-01-03,2027-01-10`, Eastern), from 15 minutes
+before the first kickoff until the last game is over (at most 6 hours after the last
+kickoff), the server reads Sleeper's scores and the week's stats every 6 minutes. Public
+NFL numbers only: no league, roster or matchup.
+
+* One file a day, `/data/captures/live-day/2027-01-03.jsonl.gz`: a gzipped JSON line per
+  read with the scores answer and the stat rows that changed (all of them on the first line
+  after a start, which also says `gap` if the day had already begun). It is not in the
+  manifest, so an older `captures pull` still works; a current one copies it to `live-day/`.
+* A day stops at 15 MB, doesn't start with under 180 MB free and never writes under the
+  captures' floor. It runs on its own loop, so it can't make another capture late.
+* Routes, admin or models token: `GET /api/v1/admin/live-day` and `.../file?path=NAME`.
+* To replay: `tests/live_day.py` (`Replay`). The full file is Sleeper's data and stays out
+  of the repository; `OTC_LIVE_DAY=<folder> uv run pytest tests/unit/test_live_day.py -s`
+  checks that no game went from over back to on and prints each total that went down.
+* After the day, pull the captures and write the file's size into issue #2171.
+
 ## Saving finished weeks: results and projections
 
 ```

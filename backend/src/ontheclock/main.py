@@ -62,6 +62,7 @@ from ontheclock.api import (
     admin_captures,
     admin_copied,
     admin_espn_numbers,
+    admin_live_day,
     admin_models,
     admin_problems,
     admin_usage,
@@ -145,6 +146,7 @@ from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
+from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
@@ -467,6 +469,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
+            live_day.running(_live_day(settings, reader)),
             _standing_in(app, client),
         ):
             hub = DraftHub(
@@ -2315,6 +2318,7 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     ):
         app.include_router(admin_captures.router)
         app.include_router(admin_copied.router)
+        app.include_router(admin_live_day.router)
     if settings.accounts_db is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
@@ -2396,6 +2400,18 @@ def _capture_loop(
     )
     app.state.captures = loop
     return loop
+
+
+def _live_day(settings: Settings, reader: SleeperClient) -> live_day.LiveDay | None:
+    """The kept Sundays of live scores, beside the captures (``live_day_dates``)."""
+    if settings.captures_dir is None:
+        return None
+    return live_day.LiveDay(
+        reader,
+        settings.captures_dir / live_day.FOLDER,
+        live_day.days_from(settings.live_day_dates),
+        min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+    )
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
