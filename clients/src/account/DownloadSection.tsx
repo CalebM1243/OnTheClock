@@ -44,7 +44,7 @@ export function DownloadSection(props: { readonly onDownload: DownloadCall }): J
   return (
     <section class="ots-card" aria-labelledby="ota-download">
       <h2 id="ota-download">Download your data</h2>
-      <p>One file with everything listed above, to keep or read. It holds no passwords or keys.</p>
+      <p>One file of what we keep about you. It holds no passwords or keys.</p>
       {/* One button that changes its job, so the keyboard stays where it was. */}
       <button
         type="button"
