@@ -296,6 +296,7 @@ export interface BoardPlayer {
   readonly points: number;
   readonly position: string | null;
   readonly positionTier: number;
+  readonly rookie?: boolean;
   readonly team: string | null;
   readonly value: number;
   readonly valueRank: number;
@@ -1087,10 +1088,13 @@ export interface GradeRequest {
 
 export interface GradeTeam {
   readonly grade: string;
+  readonly lineup: readonly SlotStrength[];
   readonly name: string;
   readonly place: number;
   readonly players: readonly GradePlayer[];
+  readonly playoffs: number | null;
   readonly points: number;
+  readonly winRate: number;
 }
 
 export interface GroupOut {
