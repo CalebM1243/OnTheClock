@@ -6,6 +6,7 @@ import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { NO_MATCHUPS_START } from "./season-over";
 import { LiveStandingsPanel, StandingsPanel } from "./Standings";
+import { Lately } from "./Lately";
 import type { TabProps } from "./types";
 import type { RosterAsking } from "./TeamRoster";
 import { Stale } from "./Stale";
@@ -104,7 +105,18 @@ export function Transactions(props: TransactionsProps): JSX.Element {
     return <WhatIf whatif={whatif} names={card.teamNames} mine={card.mine} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
-  return <CardView card={card} />;
+  return <CardView card={card} lately={lately(props, card)} />;
+}
+
+/** The newest moves, where the page has somewhere to remember what was seen. */
+function lately(props: TransactionsProps, card: TransactionCard): JSX.Element | null {
+  const { serverUrl, fetch, token, platform, leagueId, page } = props;
+  if (page === undefined) return null;
+  const from = { serverUrl, fetch, token, platform, leagueId };
+  const key = `${platform}.${leagueId}`;
+  return (
+    <Lately key={key} {...from} names={card.teamNames} storage={page.storage} now={page.now} />
+  );
 }
 
 const isRace = (as: TransactionsProps["as"]): as is "luck" | "standings" | "regret" =>
@@ -220,7 +232,10 @@ export function points(value: number): string {
   return value > 0 ? `+${rounded}` : rounded;
 }
 
-function CardView(props: { readonly card: TransactionCard }): JSX.Element {
+function CardView(props: {
+  readonly card: TransactionCard;
+  readonly lately: JSX.Element | null;
+}): JSX.Element {
   const { card } = props;
   const names = card.teamNames;
   const trades = card.moves.filter((m) => m.kind === "trade");
@@ -232,14 +247,18 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   const ungraded = card.ungradedTrades ?? 0;
   if (trades.length + pickups.length + ungraded === 0) {
     return (
-      <Empty heading="Nothing to grade yet">
-        This page grades your league's trades and pickups. It opens with the first one.
-      </Empty>
+      <div class="otl-page">
+        {props.lately}
+        <Empty heading="Nothing to grade yet">
+          This page grades your league's trades and pickups. It opens with the first one.
+        </Empty>
+      </div>
     );
   }
   const noTrades = trades.length + ungraded === 0;
   return (
     <div class="otl-page">
+      {props.lately}
       <Highlights card={card} />
       {!noTrades && <TradesSection card={card} trades={trades} />}
       <Pickups moves={best} names={names} />

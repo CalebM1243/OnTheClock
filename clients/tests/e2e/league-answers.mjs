@@ -12,6 +12,7 @@ import {
     keeperLeague,
     keeperPlan,
     guillotineLeague,
+    leagueActivity,
     lineupAdvice,
     playoffOdds,
     powerRankings,
@@ -90,6 +91,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/scouting"))
                 return json(route, { detail: "Not in this test." }, 503);
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
+            if (path.endsWith("/activity")) return json(route, leagueActivity(extremes));
             if (!guillotine) return json(route, waiverAdvice());
             if (path.endsWith("/format")) return json(route, { guillotine: true });
             const league = guillotineLeague(extremes, guillotine === "out");
