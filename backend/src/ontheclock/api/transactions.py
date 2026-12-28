@@ -49,6 +49,7 @@ from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, espn_moves
+from ontheclock.transactions.all_league import AllLeague, AllPlayer, all_league_of
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -353,6 +354,43 @@ class RegretManOut(CardPlayerOut):
     points: float
     """What he scored in the weeks this team started him."""
     starts: int
+class AllPlayerOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    team: str | None
+    fantasy_team: int
+    points: float
+    weeks: int
+    slot: str | None
+
+    @classmethod
+    def of(cls, player: AllPlayer) -> AllPlayerOut:
+        return cls(**dataclasses.asdict(player))
+
+
+class AllLeagueOut(DomainModel):
+    first: list[AllPlayerOut]
+    second: list[AllPlayerOut]
+    pickup: AllPlayerOut | None
+    benched: AllPlayerOut | None
+    """The most points a team left one player on its bench."""
+    weeks: int
+    over: bool
+
+    @classmethod
+    def of(cls, found: AllLeague) -> AllLeagueOut:
+        def one(player: AllPlayer | None) -> AllPlayerOut | None:
+            return None if player is None else AllPlayerOut.of(player)
+
+        return cls(
+            first=[AllPlayerOut.of(p) for p in found.first],
+            second=[AllPlayerOut.of(p) for p in found.second],
+            pickup=one(found.pickup),
+            benched=one(found.benched),
+            weeks=found.weeks,
+            over=found.over,
+        )
 
 
 class RegretTeamOut(DomainModel):
@@ -487,6 +525,10 @@ class TransactionCard(DomainModel):
     or its schedule is not known."""
     regret: RegretOut | None = None
     """Points each team left on its bench (the "Lineup regret" tab)."""
+    all_league: AllLeagueOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The best starter at every spot this regular season (the "All-league team" page)."""
     mine: int | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
@@ -548,6 +590,7 @@ class TransactionCard(DomainModel):
             whatif=None if card.whatif is None
             else WhatIfOut.of(card.whatif, card.whatif_extras),
             regret=None if card.regret is None else RegretOut.of(card.regret),
+            all_league=None if card.all_league is None else AllLeagueOut.of(card.all_league),
             mine=mine,
         )  # fmt: skip
 
@@ -781,6 +824,7 @@ async def _grade(
         whatif_of, data, counted_trades(moves, data), schedule, names, matchups
     )
     regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups, about)
+    stars = await asyncio.to_thread(all_league_of, data, moves, names, schedule, matchups, about)
     drafted = await asyncio.to_thread(
         grade_draft,
         data,
@@ -823,6 +867,7 @@ async def _grade(
         whatif=whatif,
         luck=luck_of(schedule),
         regret=regret,
+        all_league=stars,
         story=story,
         season=snapshot.season,
     )

@@ -187,6 +187,43 @@ function whatif(extremes, rnd) {
     };
 }
 
+/** The all-league team of the made-up league (issue #2312). */
+function allLeague(extremes) {
+    const names = extremes
+        ? LONG_NAMES
+        : [
+              "Ace Alder",
+              "Bo Birch",
+              "Cal Cedar",
+              "Dex Dunlap",
+              "Eli Ember",
+              "Finn Frost",
+              "Gus Grove",
+              "Hank Hale",
+              "Ike Ivers",
+              "Jett Juniper",
+          ];
+    const slots = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"];
+    const one = (i, slot, points) => ({
+        playerId: String(100 + i),
+        name: names[i % names.length],
+        position: slot === "FLEX" || slot === null ? "WR" : slot,
+        team: "CHI",
+        fantasyTeam: (i % 4) + 1,
+        points: extremes ? points * 10 : points,
+        weeks: 9,
+        slot,
+    });
+    return {
+        first: slots.map((slot, i) => one(i, slot, 240 - i * 9.3)),
+        second: slots.map((slot, i) => one(i + 9, slot, 170 - i * 7.1)),
+        pickup: one(18, null, 98.4),
+        benched: one(19, null, 121.7),
+        weeks: 10,
+        over: false,
+    };
+}
+
 /** The graded moves card with every view's data on it. */
 export function transactionsCard(extremes = false) {
     const rnd = random(7);
@@ -212,6 +249,7 @@ export function transactionsCard(extremes = false) {
         regret: regret(extremes, rnd),
         whatif: whatif(extremes, rnd),
         luck: luck(extremes, rnd),
+        allLeague: allLeague(extremes),
     };
 }
 

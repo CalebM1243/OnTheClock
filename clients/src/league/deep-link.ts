@@ -39,6 +39,7 @@ const MORE_LINKED = [
   "whatif",
   "regret",
   "recap",
+  "stars",
   "managers",
   "draft",
   "compare",

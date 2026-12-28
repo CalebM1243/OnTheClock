@@ -37,6 +37,7 @@ import { markMine, teamLabel, type TeamNames as Names } from "./names";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import { ShowAll } from "./ShowAll";
 import { Profiles } from "./Profiles";
+import { AllLeague } from "./AllLeague";
 import { LuckPanel } from "./Luck";
 import { RecapPanel } from "./RecapPanel";
 import { RegretPanel } from "./Regret";
@@ -62,7 +63,8 @@ export interface TransactionsProps {
   /** What Standings needs to add this week's scores; without it, it shows the card alone. */
   readonly page?: Pick<TabProps, "storage" | "now"> | undefined;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
-  readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck" | "standings";
+  readonly as?:
+    "moves" | "managers" | "recap" | "stars" | "whatif" | "regret" | "luck" | "standings";
 }
 
 /** The report card says it beside lineup regret, which best ball has none of. */
@@ -120,6 +122,7 @@ export function Transactions(props: TransactionsProps): JSX.Element {
     return <WhatIfPage card={card} trades={trades} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
+  if (props.as === "stars") return <AllLeague card={card} />;
   return <CardView card={card} lately={lately(props, card)} />;
 }
 
