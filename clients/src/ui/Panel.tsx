@@ -9,6 +9,7 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
+import { tabKey } from "../core/tab-key";
 import { useLookPast, type Past } from "./FurtherDown";
 import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
@@ -2532,17 +2533,6 @@ function Tabs(props: {
   );
 }
 
-/** Where a key moves the choice in a list of `count` tabs from `at`; null for a key
- * that doesn't move it. */
-export function tabKey(key: string, at: number, count: number): number | null {
-  if (count === 0) return null;
-  if (key === "ArrowRight") return (at + 1) % count;
-  if (key === "ArrowLeft") return (at - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
-
 function Connecting(props: { readonly connection: ConnectionView }): JSX.Element {
   const { detail, label } = props.connection;
   const trying = label === "Reconnecting" ? label : "Connecting";
@@ -2658,3 +2648,5 @@ export function Pill(props: {
     </button>
   );
 }
+
+export { tabKey };
