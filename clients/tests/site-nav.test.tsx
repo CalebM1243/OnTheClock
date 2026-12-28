@@ -45,6 +45,7 @@ describe("SiteNav", () => {
     ALL_PAGES.filter((p) => !["dynasty", "leaders", "teams", "scoring", "rankings"].includes(p.page)).map(
     ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "trending"].includes(p.page)).map(
     ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "corrections"].includes(p.page)).map(
+    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "career"].includes(p.page)).map(
       (p) => p.page,
     ),
   )("from %s marks its own section", (current) => {
@@ -65,6 +66,7 @@ describe("SiteNav", () => {
     expect(sectionOf("scoring")).toBeNull();
     expect(sectionOf("trending")).toBeNull();
     expect(sectionOf("corrections")).toBeNull();
+    expect(sectionOf("career")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 

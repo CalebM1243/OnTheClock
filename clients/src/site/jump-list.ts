@@ -77,6 +77,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   rookies: { icon: "users", words: "rookie class new players" },
   practice: { icon: "timer", words: "mock draft" },
   keepers: { icon: "check", words: "keep" },
+  career: { icon: "trending-up", words: "history titles trophies record seasons" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
   leaders: { icon: "trending-up", words: "best team of the week top scorers leaders points" },

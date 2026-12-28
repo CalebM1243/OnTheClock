@@ -115,6 +115,8 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     yahoo = app.state.yahoo_store = app.state.yahoo_store or YahooStore(None, key)
     yahoo.connect(account, f"{YAHOO_TOKEN}-{who}", datetime.now(UTC).timestamp())
     app.state.espn_waivers.put(mine, "555", 2026, object(), datetime.now(UTC))
+    record = {"leagueId": "1", "season": "2025", "name": f"{who} Club", "wins": 9, "taken": []}
+    app.state.career.save(account, {"username": f"{who}_user", "leagues": {"1": record}})
     return [pair.access, pair.refresh, f"{PUSH_ADDRESS}-{who}", f"{YAHOO_TOKEN}-{who}"]
 
 
@@ -138,6 +140,8 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert answer.headers["content-disposition"].startswith("attachment;")
     body = answer.json()
     assert body["account"]["name"] == "jake"
+    assert "jake Club" in answer.text
+    assert "sam Club" not in answer.text
     assert len(body["kept"]) == len(app.state.account_data.names)
     assert not [p for p in body["kept"] if "missing" in p]
 

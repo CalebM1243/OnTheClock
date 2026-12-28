@@ -75,6 +75,7 @@ const WORDS = {
     "Sign in to see corrections",
     "What changed after your games were over.",
   ],
+  career: ["Your career", "Sign in to see your career", "Every league and season, on one page."],
   rewind: [
     "Past draft",
     "Sign in to replay a draft",

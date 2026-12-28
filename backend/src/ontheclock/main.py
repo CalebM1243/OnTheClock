@@ -79,6 +79,7 @@ from ontheclock.api import (
     alerts,
     auth,
     board,
+    career,
     channel,
     club_changes,
     corrections,
@@ -159,6 +160,7 @@ from ontheclock.board.early_picks import EARLY_FILE, EarlyPicks
 from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.club_changes import CLUBS_FILE, ClubChanges
+from ontheclock.career.store import CareerStore
 from ontheclock.config import Settings, get_settings
 from ontheclock.connector import wiring as connector
 from ontheclock.damaged import (
@@ -687,6 +689,7 @@ def create_app(
         streamers.router,
         trending.router,
         corrections.router,
+        career.router,
         alerts.router,
         board.router,
         channel.router,
@@ -1194,6 +1197,7 @@ def _add_phone_and_connector_holders(app: FastAPI, holders: AccountDataHolders) 
     connector.add_holder(app, holders)
     yahoo_wiring.add_holder(app, holders)
     _add_saved_league_holder(app, holders)
+    _add_career_holder(app, holders)
     _add_draft_readings_holder(app, holders)
 
 
@@ -1215,6 +1219,18 @@ def _add_saved_league_holder(app: FastAPI, holders: AccountDataHolders) -> None:
         "The league you follow, so your other devices know it",
         count=count,
         forget=forget,
+    )
+
+
+def _add_career_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    settings: Settings = app.state.settings
+    directory = None if settings.kept_dir is None else settings.kept_dir / "career"
+    store = app.state.career = CareerStore(directory, _data_key(settings))
+    holders.register(
+        "career",
+        "Your career: your past Sleeper leagues and how you did in them",
+        count=store.count,
+        forget=store.forget,
     )
 
 

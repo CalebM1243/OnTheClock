@@ -40,6 +40,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // /app/trending/: whom everybody adds and drops), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // score corrections (corrections/index.html, at /app/corrections/),
+// your career (career/index.html, at /app/career/),
 // What's new (new/index.html, at /app/new/) and
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account) and
 // Sunday on the TV (sunday/index.html, at /app/sunday/: the league's matchups on a big screen).
@@ -97,6 +98,7 @@ export default defineConfig({
         scouting: resolve(root, "scouting/index.html"),
         scoring: resolve(root, "scoring/index.html"),
         corrections: resolve(root, "corrections/index.html"),
+        career: resolve(root, "career/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
         terms: resolve(root, "terms/index.html"),

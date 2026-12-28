@@ -31,6 +31,7 @@ const PAGES = [
     "/leaders/",
     "/scoring/",
     "/corrections/",
+    "/career/",
     "/account/",
     "/guide/",
     "/privacy/",

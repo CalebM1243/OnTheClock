@@ -73,6 +73,10 @@ describe("the site's addresses", () => {
       const fromRecap = p.page === "corrections";
       const placed =
         sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromRecap || fromBoard;
+      // Your career (#2224) is reached from League history: Prep's row is full.
+      const fromHistory = p.page === "career";
+      const placed =
+        sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromHistory || fromBoard;
       expect(placed, p.href).toBe(true);
     }
   });

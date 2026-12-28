@@ -64,6 +64,8 @@ export const DESCRIPTIONS = {
         "The best fantasy football team of the week, and the top scorers at each position.",
     "/corrections/index.html":
         "See which fantasy football scores changed after the week was over, and whether yours did.",
+    "/career/index.html":
+        "Every fantasy football season you have played on Sleeper, on one page: titles, record and favorites.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
     "/season/index.html": "Your fantasy football season as a few cards, to swipe through and send.",
