@@ -55,6 +55,7 @@ import { loadSetupWithLeague } from "../site/league-link";
 import { PlayerOpener } from "../player/Tap";
 import { PickSource } from "./AveragePickLine";
 import { SiteFooter } from "../ui/SiteNav";
+import { HOST_DRAFT } from "../site/links-to";
 
 export interface BoardAppProps {
   readonly serverUrl: string;
@@ -258,6 +259,7 @@ function BoardLinks(): JSX.Element {
       <a class="ot-btn" data-wrap="true" href="/app/draft-order/">
         Draw the draft order
       </a>
+      <a href={HOST_DRAFT}>Run the draft here</a>
     </>
   );
 }

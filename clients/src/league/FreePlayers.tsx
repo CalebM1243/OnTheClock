@@ -7,6 +7,7 @@
  * height is settled once its answers are in, and again for each position asked for. The
  * look-up field (FindPlayer) stands under the title.
  */
+import { defensesAhead } from "../site/links-to";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -240,6 +241,18 @@ function AllLink(props: { readonly onOpen: (id: string) => void }): JSX.Element 
   );
 }
 
+/** Under a defense's or a kicker's list: the weeks after this one, on that position. */
+function AheadLink({ position }: { readonly position: FreePosition | null }): JSX.Element | null {
+  if (position !== "DEF" && position !== "K") return null;
+  return (
+    <p class="otl-note">
+      <a href={defensesAhead(position)}>
+        Which {position === "DEF" ? "defenses" : "kickers"} to use in the weeks ahead
+      </a>
+    </p>
+  );
+}
+
 /** Give it the league as its `key`: another league starts again. */
 export function FreePlayers(
   props: Asking & {
@@ -253,7 +266,6 @@ export function FreePlayers(
   },
 ): JSX.Element {
   const [position, setPosition] = useState<FreePosition | null>(null);
-  // One row is open at a time.
   const [opened, setOpened] = useState<string | null>(null);
   const { read, first, again } = useFree(props, position);
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
@@ -279,6 +291,7 @@ export function FreePlayers(
           </button>
         ))}
       </div>
+      <AheadLink position={position} />
       <div aria-live="polite" aria-busy={read === null}>
         {read === null && <p class="otl-free-wait">Reading the free players…</p>}
         {read?.kind === "failed" && (

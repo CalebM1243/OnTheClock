@@ -17,6 +17,8 @@ import { holderWords, matchup, type Order, shadesOf, sorted, type Spot, whyNotFi
 import { type Loaded, loadStreamers, streamersPath } from "./load";
 
 export interface StreamersAppProps {
+  /** The page\'s own query. */
+  readonly search?: string;
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
@@ -59,8 +61,12 @@ function useSpots(loaded: Loaded | null, spot: Spot, setSpot: (spot: Spot) => vo
   return spots;
 }
 
+/** The position the address names (`?position=K`), defenses otherwise. */
+const askedSpot = (search: string | undefined): Spot =>
+  new URLSearchParams(search).get("position") === "K" ? "K" : "DEF";
+
 export function StreamersApp(props: StreamersAppProps): JSX.Element {
-  const [spot, setSpot] = useState<Spot>("DEF");
+  const [spot, setSpot] = useState<Spot>(() => askedSpot(props.search));
   const [attempt, setAttempt] = useState(0);
   const loaded = useGrid(props, spot, attempt);
   const spots = useSpots(loaded, spot, setSpot);
