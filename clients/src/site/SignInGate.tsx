@@ -8,6 +8,7 @@ import { useEffect } from "preact/hooks";
 import { accountWords } from "../dashboard/front/account-words";
 import { SiteFooter } from "../ui/SiteNav";
 import { askAccountAgain, signInEnded, useProbeState, type Signup } from "./account-probe";
+import { GatePicture } from "./GatePicture";
 import { EndedWords, KeyForm } from "./KeyForm";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
@@ -217,6 +218,7 @@ export function SignInPage(props: {
             <Offer sentence={sentence} signup={probe?.signup} />
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
+          <GatePicture page={props.page} ended={ended} />
         </section>
       )}
       {props.children}

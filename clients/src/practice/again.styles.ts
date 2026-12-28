@@ -27,6 +27,7 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 .otp-spent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otp-spent li[data-pos]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--pos); }
 .otp-spent b { color: var(--ot-text); }
+.otp-spent ul.otp-against { display: grid; gap: 4px; margin-top: var(--ot-space-2); }
 .otp-again { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
 .otp-pick-spot { display: flex; flex-direction: column; gap: 6px; font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
 .otp-pick-spot select { height: 48px; min-width: 150px; box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 12px; font: inherit; font-size: max(16px, 1em); }
