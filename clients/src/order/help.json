@@ -1,0 +1,8 @@
+{
+  "name": "Draft order",
+  "href": "/app/draft-order/",
+  "answers": "Draw your league's draft order in front of everyone.",
+  "read": "Add the teams. A team with more balls is likelier to pick early.",
+  "source": "Only the names and balls you enter.",
+  "limits": "It doesn't set the order on Sleeper or ESPN."
+}

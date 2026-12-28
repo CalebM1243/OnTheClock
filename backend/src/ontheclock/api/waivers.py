@@ -19,7 +19,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+)
 from pydantic import BeforeValidator, Field, ValidationError
 from pydantic.config import JsonDict
 
@@ -41,6 +50,7 @@ from ontheclock.api.claim_results import ClaimResultsOut, claim_results_out
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
+from ontheclock.api.pickup_record import keep_pickups_after
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
@@ -390,6 +400,10 @@ class WaiverAdvice(DomainModel):
     moves: list[WaiverMove]
     """In order: each move assumes the ones before it were made."""
     budget_left: int | None
+    claim_place: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Your place in the claim order, in a league without waiver money."""
     projections_at: datetime | None
     """When this week's projections (and the injury news in them) were read."""
     trending: list[WaiverTrend]
@@ -513,6 +527,7 @@ class WaiverAdvice(DomainModel):
             roster=[_player(p) for p in advice.roster],
             moves=[_move(m, advice.addable) for m in advice.moves],
             budget_left=advice.budget_left,
+            claim_place=advice.claim_place,
             projections_at=advice.projections_at,
             trending=[
                 WaiverTrend(
@@ -830,21 +845,16 @@ def _unrated_roster(out: WaiverAdvice) -> WaiverAdvice:
     return out.model_copy(update={"roster": roster})
 
 
-@router.get(
-    "/sleeper/leagues/{league_id}/waivers",
-    response_model=WaiverAdvice,
-    dependencies=[Depends(league_place)],
-)
-async def league_waivers(
+async def sleeper_waivers(
     request: Request,
-    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
-    user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
-    service: Annotated[WaiverService, Depends(get_waivers)],
-    lines: Lines,
-    refresh: Annotated[
-        bool, Query(description="read this week's news again (if a minute old)")
-    ] = False,
+    league_id: str,
+    user: str,
+    service: WaiverService,
+    lines: GameLines,
+    refresh: bool,
 ) -> WaiverAdvice:
+    """The Waivers answer for a Sleeper-shaped league. Yahoo's is made here too, and nothing
+    of it may be kept."""
     try:
         # Refresh reads Sleeper again rather than from what other people's pages kept.
         with reading_fresh() if refresh else nullcontext():
@@ -885,6 +895,29 @@ async def league_waivers(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    dependencies=[Depends(league_place)],
+)
+async def league_waivers(
+    request: Request,
+    background: BackgroundTasks,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+    refresh: Annotated[
+        bool, Query(description="read this week's news again (if a minute old)")
+    ] = False,
+) -> WaiverAdvice:
+    out = await sleeper_waivers(request, league_id, user, service, lines, refresh)
+    keep_pickups_after(
+        request, background, "sleeper", league_id, user.casefold(), out, lines.now(), user
+    )
+    return out
 
 
 NO_INJURIES = "Injury news isn't available right now. Check your players before kickoff."
@@ -1544,6 +1577,7 @@ EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 )
 async def espn_waivers_from_snapshot(
     request: Request,
+    background: BackgroundTasks,
     league_id: EspnLeagueId,
     store: Annotated[EspnWaiverStore, Depends(get_espn_store)],
     lines: Lines,
@@ -1624,7 +1658,11 @@ async def espn_waivers_from_snapshot(
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     out = await streamed(advice, lines, guillotine_view(snapshot))
-    return out.with_claim_runs(_espn_claim_runs(snapshot, now))
+    out = out.with_claim_runs(_espn_claim_runs(snapshot, now))
+    keep_pickups_after(
+        request, background, "espn", league_id, str(snapshot.team_id), out, lines.now()
+    )
+    return out
 
 
 async def _keep_rules(

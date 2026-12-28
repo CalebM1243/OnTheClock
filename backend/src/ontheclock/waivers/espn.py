@@ -502,9 +502,11 @@ def espn_advice(
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team: :func:`espn_inputs`, advised."""
     inputs = espn_inputs(snapshot, read_at, games, now, news, corrected, byes, sleeper)
-    return with_last_week(
+    advice = with_last_week(
         advise(**inputs), {"week": snapshot.period, "season_end": inputs["season_end"]}
     )
+    mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+    return replace(advice, claim_place=None if snapshot.faab_budget else mine.waiver_rank)
 
 
 def espn_inputs(

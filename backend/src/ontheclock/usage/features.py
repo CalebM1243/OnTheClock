@@ -115,12 +115,14 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/waiver-money", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/free", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/hurt", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/week-leaders", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/allowed", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/streamers", Feature.WAIVERS),
     **_each(Feature.WAIVERS, "GET /streamers"),
@@ -317,6 +319,8 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /strategies",
         "GET /handcuffs",
         "GET /nfl/teams/{team}",
+        "GET /corrections",
+        "GET /corrections/league",
         "GET /nfl/schedule",
         "GET /problems/about",
         "POST /problems",
@@ -334,6 +338,22 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/outlook",
     ),
     **_not("a list of the season's new players: no feature bit of its own", "GET /rookies"),
+    **_not("the week's best players: no league in it", "GET /week-leaders"),
+    **_not(
+        "a list of everybody's adds: no feature bit of its own",
+        "GET /trending",
+        "GET /trending/leagues",
+    ),
+    **_not(
+        "the NFL's own scores: no league in it, and no feature bit of its own", "GET /nfl/games"
+    ),
+    **_not("a look back at past seasons, and no feature bit of its own", "GET /sleeper/career"),
+    **_not(
+        "picking NFL winners: no league in it, and no feature bit of its own",
+        "GET /picks",
+        "GET /picks/{season}/{week}",
+        "PUT /picks/{season}/{week}",
+    ),
 }
 
 NOT_COUNTED_UNDER: Mapping[str, str] = {f"{_API}/admin/": "the operator's tools"}

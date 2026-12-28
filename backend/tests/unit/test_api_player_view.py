@@ -158,6 +158,13 @@ class Season(Lines):
         return WeekLines(games, NOW)
 
 
+def test_the_view_says_who_he_is_for_a_followed_address(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        view = _view(api, "fa")
+    who = view["ahead"]["player"]
+    assert view["who"] == {key: who[key] for key in ("name", "position", "team")}
+
+
 def test_every_week_says_who_he_played_or_will_play(league: FakeSleeperAPI) -> None:
     with _api(Season(SCHEDULE)) as api:
         view = _view(api, "fa")
@@ -609,6 +616,7 @@ def test_a_defender_on_a_roster_opens_with_who_he_is_and_no_numbers(
         api.app.state.sleeper_players = SimpleNamespace(positions=lambda: {"4901": listed})  # type: ignore[attr-defined]
         view = _view(api, "4901")
         assert view["unrated"] == {"position": "LB", "team": "DEN"}
+        assert view["who"] == {"name": "Dee Fender", "position": "LB", "team": "DEN"}
         assert (view["status"], view["owner"]) == ("taken", "The Rivals")
         assert (view["ahead"], view["season"], view["games"]) == (None, None, [])
         assert "unrated" not in _view(api, "fa")
@@ -618,6 +626,7 @@ def test_a_defender_on_a_roster_opens_with_who_he_is_and_no_numbers(
         api.app.state.sleeper_players = SimpleNamespace(positions=lambda: {"4901": listed})  # type: ignore[attr-defined]
         view = _view(api, "4901")
         assert view["unrated"] == {"position": "LB", "team": "DEN"}
+        assert view["who"] == {"name": "Dee Fender", "position": "LB", "team": "DEN"}
         assert (view["status"], view["owner"]) == ("free", None)
 
 
