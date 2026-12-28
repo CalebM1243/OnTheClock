@@ -103,6 +103,13 @@ export interface Gaps {
 
 /** A player the room takes late who is also worth having: with a value of 0 or less he is
  * no bargain however late he goes. */
+/** The average picks are a newer season's than the points (the new list is out, the new
+ * projections aren't), so the two can't be compared. */
+export const listIsNewer = (board: BoardOut): boolean =>
+  board.standsInFor !== null &&
+  typeof board.adpSeason === "string" &&
+  board.adpSeason !== board.season;
+
 export const isBargain = (player: BoardPlayer): boolean =>
   player.label === "sleeper" && player.value > 0;
 
@@ -223,4 +230,12 @@ export function hurtTargetsText(hurt: HurtTargets): string {
   const n = hurt.out.length;
   const names = hurt.out.map((p) => `${p.name}${p.injury ? ` (${p.injury})` : ""}`).join(", ");
   return `${n} of your ${hurt.targets} target${hurt.targets === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} out: ${names}.`;
+}
+
+/** His place by value among those who play his position. */
+export function positionRank(player: BoardPlayer, players: readonly BoardPlayer[]): number {
+  const ahead = players.filter(
+    (p) => p.position === player.position && p.valueRank < player.valueRank,
+  );
+  return ahead.length + 1;
 }

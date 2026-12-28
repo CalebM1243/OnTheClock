@@ -3,12 +3,12 @@
  * starters and my opponent's in each. Under More. The scores have no league in them; the
  * players are those of the lineup answers This week already reads.
  */
-import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { Fragment, type JSX } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
-import { Tap } from "../player/Tap";
+import { Tap, TapName } from "../player/Tap";
 import { ProblemRow } from "../site/Problem";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
@@ -19,16 +19,17 @@ import { MORE } from "./more-meta";
 import { NeedsKey } from "./NeedsKey";
 import { useChosenLeague } from "./Moves";
 import { loadNflGames, type LoadedNfl } from "./nfl-load";
+import { onGameWish, takeGameWish, type GameAsked } from "./game-wish";
+import { NflGameSheet } from "./NflGame";
 import { inGame, NOBODY, sidesOf, type Sides } from "./nfl-mine";
 import { askAgainIn, grouped, stateWords, winnerOf } from "./nfl-words";
-import { NFL_CSS } from "./nfl.styles";
 import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
 
 /** Whose players are where. Nothing while no league is chosen or its answers aren't here:
  * the games stand without them. */
-function useSides(props: TabProps, week: number | null): Sides {
+function useSides(props: TabProps, week: number | null): { sides: Sides; leagueId: string } {
   const chosen = useChosenLeague(props);
   const leagueId = typeof chosen === "string" ? chosen : "";
   const { fetch, serverUrl, token, platform, storage, now } = props;
@@ -44,8 +45,28 @@ function useSides(props: TabProps, week: number | null): Sides {
     pull: false,
   });
   // Another week's players belong to other games.
-  if (lineup === null || lineup.week !== week) return NOBODY;
-  return sidesOf(both.loaded?.kind === "ok" ? both.loaded.both : null, lineup);
+  if (lineup === null || lineup.week !== week) return { sides: NOBODY, leagueId };
+  const matchup = both.loaded?.kind === "ok" ? both.loaded.both : null;
+  return { sides: sidesOf(matchup, lineup), leagueId };
+}
+
+/** The game open over the list: the one an address asked for, else the one tapped. */
+function useOpenGame() {
+  const [open, setOpen] = useState<GameAsked | null>(() => takeGameWish());
+  const from = useRef<HTMLElement | null>(null);
+  useEffect(
+    () =>
+      onGameWish(() => {
+        const asked = takeGameWish();
+        if (asked !== null) setOpen(asked);
+      }),
+    [],
+  );
+  const show = (game: GameAsked): void => {
+    from.current = document.activeElement as HTMLElement | null;
+    setOpen(game);
+  };
+  return { open, from, show, step: (game: GameAsked) => setOpen(game), shut: () => setOpen(null) };
 }
 
 /** The club's logo; its place stays empty where there is none or it doesn't arrive. */
@@ -113,6 +134,7 @@ function Game(props: {
   readonly game: NflGameOut;
   readonly scores: boolean;
   readonly sides: Sides;
+  readonly onOpen?: ((home: string) => void) | undefined;
 }): JSX.Element {
   const { game } = props;
   const here = inGame(props.sides, game.away, game.home);
@@ -140,8 +162,27 @@ function Game(props: {
       {here.bench.length > 0 && (
         <p class="otl-nfl-bench">
           On your bench:{" "}
-          {here.bench.map((player) => shortName(player.name, player.position)).join(", ")}
+          {here.bench.map((player, i) => (
+            <Fragment key={player.playerId}>
+              {i > 0 && ", "}
+              <TapName player={player}>{shortName(player.name, player.position)}</TapName>
+            </Fragment>
+          ))}
         </p>
+      )}
+      {props.onOpen !== undefined && game.state !== "postponed" && game.state !== "canceled" && (
+        <button
+          type="button"
+          class="ot-next otl-nfl-open"
+          onClick={() => props.onOpen?.(game.home)}
+        >
+          {game.state === "before" ? "Who is expected to start" : "Players and points"}
+          <span class="otl-sr">
+            {" "}
+            in {game.away} at {game.home}
+          </span>
+          <span aria-hidden="true"> →</span>
+        </button>
       )}
     </li>
   );
@@ -150,21 +191,43 @@ function Game(props: {
 export function NflWeek(props: {
   readonly games: NflGamesOut;
   readonly sides: Sides;
+  /** A game was chosen, by its home club. */
+  readonly onOpen?: (home: string) => void;
 }): JSX.Element {
   const { games, sides } = props;
-  if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
+  if (games.week === null)
+    return (
+      <p class="ots-status">
+        No regular-season games right now. See the <a href="/app/nfl-playoffs/">playoff bracket</a>{" "}
+        or the <a href="/app/playoff-pool/">playoff pool</a>.
+      </p>
+    );
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
       <h2 id="otl-nfl-title" data-page-heading>
         Week {games.week}
       </h2>
+      <p class="otl-note">
+        <a class="ot-btn" href="/app/picks/">
+          Pick the winners
+        </a>
+      </p>
+      <a class="otl-nfl-standings" href="/app/standings/">
+        NFL standings
+      </a>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
       {grouped(games.games).map((group) => (
         <div key={group.head}>
           <h3 class="otl-group">{group.head}</h3>
           <ul class="otl-nfl-list">
             {group.games.map((game) => (
-              <Game key={game.home} game={game} scores={games.scores} sides={sides} />
+              <Game
+                key={game.home}
+                game={game}
+                scores={games.scores}
+                sides={sides}
+                onOpen={props.onOpen}
+              />
             ))}
           </ul>
         </div>
@@ -182,7 +245,9 @@ function Panel(props: TabProps): JSX.Element {
     pace: (shown) => (shown.kind === "ok" ? askAgainIn(shown.games.games, now()) : null),
   });
   const answer = read.loaded;
-  const sides = useSides(props, answer?.kind === "ok" ? answer.games.week : null);
+  const shownWeek = answer?.kind === "ok" ? answer.games.week : null;
+  const { sides, leagueId } = useSides(props, shownWeek);
+  const game = useOpenGame();
   if (answer === null) return <Loading>Reading this week's games…</Loading>;
   if (answer.kind === "needs-key") return <NeedsKey wrongKey={answer.wrongKey} />;
   if (answer.kind !== "ok") {
@@ -192,14 +257,34 @@ function Panel(props: TabProps): JSX.Element {
   return (
     <>
       <Freshness read={read} what="newer scores" />
-      <NflWeek games={answer.games} sides={sides} />
+      <NflWeek
+        games={answer.games}
+        sides={sides}
+        onOpen={(home) => {
+          if (shownWeek !== null) game.show({ week: shownWeek, home });
+        }}
+      />
+      {game.open !== null && (
+        <NflGameSheet
+          {...props}
+          game={game.open}
+          leagueId={leagueId}
+          // Another week's game has nobody of this week's matchup in it.
+          sides={game.open.week === shownWeek ? sides : NOBODY}
+          from={game.from.current}
+          onStep={(home) => game.step({ week: game.open?.week ?? 1, home })}
+          onClose={game.shut}
+        />
+      )}
+      <p class="otl-note otl-nfl-weather">
+        <a href="/app/outlook/">Weather and expected points</a>
+      </p>
     </>
   );
 }
 
 export const nflTab: LeagueTab = {
   ...MORE.nfl,
-  css: NFL_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />

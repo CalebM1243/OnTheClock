@@ -51,7 +51,10 @@ export function weekData(story: WeekStory, result: WeekResult, leaveOut: boolean
   const score = (n: number): string => (two ? n.toFixed(2) : pts(n));
   return {
     week: story.playoff ? `${weeks}, playoffs` : weeks,
-    headline: result.headline,
+    // The week of the final: the champion is what there is to share (issue #2498).
+    headline: story.titleWinner
+      ? [cleanName(story.titleWinner.name) || `Team ${story.titleWinner.team}`, "won the title"]
+      : result.headline,
     won: result.won,
     mine: { name: named(mine), score: score(ours) },
     theirs: { name: leaveOut ? LEAGUEMATE : named(theirs), score: score(other) },

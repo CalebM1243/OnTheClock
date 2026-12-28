@@ -18,11 +18,14 @@ into the account id and doesn't match the same person in another league.
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+log = logging.getLogger(__name__)
 
 MAX_TEAMS_SENT = 64
 MAX_PICKS_SENT = 64 * 100
@@ -53,6 +56,66 @@ def _text_or_none(value: Any) -> Any:
 def _flag(value: Any) -> Any:
     """``true`` only for JSON ``true``: anything else is no."""
     return value is True
+
+
+def _yes(value: Any) -> Any:
+    """A yes or no of the draft. Empty or odd is no, as when it is left out; 1 and
+    ``"true"`` stay yes, as they always were."""
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "1", "yes", "on")
+    return value == 1
+
+
+def _group(value: Any) -> Any:
+    """A part of the league; empty or odd reads as left out."""
+    return value if isinstance(value, (dict, BaseModel)) else {}
+
+
+def _rows(value: Any) -> Any:
+    """A list; empty or odd reads as left out, and so does an empty entry of it."""
+    return [row for row in value if row is not None] if isinstance(value, list) else []
+
+
+def _rules(value: Any) -> Any:
+    """The scoring rules, saying so when ESPN left one or all of them empty."""
+    rows = _rows(value)
+    if value is None or len(rows) != len(value if isinstance(value, list) else rows):
+        log.warning("ESPN sent a scoring rule with an empty value: scoringItems")
+    return rows
+
+
+def _pick_order(value: Any) -> Any:
+    """A whole order or none: closing the gap of one odd team would move every pick."""
+    if not isinstance(value, list):
+        return []
+    teams = [_int_or_none(team) for team in value]
+    return teams if all(isinstance(team, int) for team in teams) else []
+
+
+def _points(value: Any) -> Any:
+    """An empty rule scores nothing, as one with no points does. Text stays, to be
+    refused: a league whose scoring we can't read is not one we can advise."""
+    if value is None:
+        log.warning("ESPN sent a scoring rule with an empty value: points")
+        return 0.0
+    return value
+
+
+def _overrides(value: Any) -> Any:
+    """Points by lineup slot; an odd entry is dropped and the others stay."""
+    given = value if isinstance(value, dict) else {}
+    check = _number_or_none(-10_000, 10_000)
+    out: dict[str, float] = {}
+    for slot, points in given.items():
+        try:
+            kept = check(float(points) if isinstance(points, str) else points)
+        except ValueError:
+            kept = None
+        if kept is not None:
+            out[str(slot)] = kept
+    if len(out) != len(given) or not isinstance(value, dict):
+        log.warning("ESPN sent a scoring rule with an empty value: pointsOverrides")
+    return out
 
 
 def _count_map(value: Any) -> Any:
@@ -151,6 +214,7 @@ LooseInt = Annotated[int | None, BeforeValidator(_int_or_none)]
 OwnerKey = Annotated[str | None, BeforeValidator(_owner_key_or_none)]
 OwnerFlag = Annotated[bool | None, BeforeValidator(_bool_or_none)]
 Flag = Annotated[bool, BeforeValidator(_flag)]
+Yes = Annotated[bool, BeforeValidator(_yes)]
 RankMap = Annotated[dict[str, int], BeforeValidator(_rank_map)]
 AuctionValues = Annotated[dict[str, float], BeforeValidator(_auction_values)]
 Average = Annotated[float | None, BeforeValidator(_number_or_none(0.01, 5000))]
@@ -166,7 +230,9 @@ class EspnModel(BaseModel):
 class EspnDraftSettings(EspnModel):
     type: Text = None
     """``SNAKE``, ``AUCTION``, ``OFFLINE`` (seen); ``LINEAR`` assumed possible."""
-    pick_order: list[int] = Field(default_factory=list, alias="pickOrder", max_length=64)
+    pick_order: Annotated[list[int], BeforeValidator(_pick_order)] = Field(
+        default_factory=list, alias="pickOrder", max_length=64
+    )
     """Team ids in draft-board order (column 1 first). Empty until the order is set."""
     time_per_selection: LooseInt = Field(default=None, alias="timePerSelection")
     auction_budget: LooseInt = Field(default=None, alias="auctionBudget")
@@ -191,13 +257,15 @@ class EspnRosterSettings(EspnModel):
 
 class EspnScoringItem(EspnModel):
     stat_id: LooseInt = Field(default=None, alias="statId")
-    points: float = 0.0
-    points_overrides: dict[str, float] = Field(default_factory=dict, alias="pointsOverrides")
+    points: Annotated[float, BeforeValidator(_points)] = 0.0
+    points_overrides: Annotated[dict[str, float], BeforeValidator(_overrides)] = Field(
+        default_factory=dict, alias="pointsOverrides"
+    )
     """Points by lineup slot id where they differ (e.g. TE receptions)."""
 
 
 class EspnScoringSettings(EspnModel):
-    scoring_items: list[EspnScoringItem] = Field(
+    scoring_items: Annotated[list[EspnScoringItem], BeforeValidator(_rules)] = Field(
         default_factory=list, alias="scoringItems", max_length=MAX_SCORING_ITEMS
     )
     scoring_enhancement_type: Text = Field(default=None, alias="scoringEnhancementType")
@@ -231,16 +299,16 @@ class EspnScheduleSettings(EspnModel):
 class EspnSettings(EspnModel):
     name: Text = None
     size: LooseInt = None
-    draft_settings: EspnDraftSettings = Field(
+    draft_settings: Annotated[EspnDraftSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnDraftSettings, alias="draftSettings"
     )
-    roster_settings: EspnRosterSettings = Field(
+    roster_settings: Annotated[EspnRosterSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnRosterSettings, alias="rosterSettings"
     )
-    scoring_settings: EspnScoringSettings = Field(
+    scoring_settings: Annotated[EspnScoringSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnScoringSettings, alias="scoringSettings"
     )
-    schedule_settings: EspnScheduleSettings = Field(
+    schedule_settings: Annotated[EspnScheduleSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnScheduleSettings, alias="scheduleSettings"
     )
 
@@ -278,8 +346,8 @@ class EspnDraftPick(EspnModel):
     round_pick_number: LooseInt = Field(default=None, alias="roundPickNumber")
     team_id: LooseInt = Field(default=None, alias="teamId")
     player_id: LooseInt = Field(default=None, alias="playerId")
-    keeper: bool = False
-    reserved_for_keeper: bool = Field(default=False, alias="reservedForKeeper")
+    keeper: Yes = False
+    reserved_for_keeper: Yes = Field(default=False, alias="reservedForKeeper")
     bid_amount: LooseInt = Field(default=None, alias="bidAmount")
     auto_draft_type_id: LooseInt = Field(default=None, alias="autoDraftTypeId")
     """How the pick was made, in a finished draft: 0 by the manager; 1, 2 and 3 by
@@ -288,9 +356,11 @@ class EspnDraftPick(EspnModel):
 
 
 class EspnDraftDetail(EspnModel):
-    drafted: bool = False
-    in_progress: bool = Field(default=False, alias="inProgress")
-    picks: list[EspnDraftPick] = Field(default_factory=list, max_length=MAX_PICKS_SENT)
+    drafted: Yes = False
+    in_progress: Yes = Field(default=False, alias="inProgress")
+    picks: Annotated[list[EspnDraftPick], BeforeValidator(_rows)] = Field(
+        default_factory=list, max_length=MAX_PICKS_SENT
+    )
 
 
 class EspnLeague(EspnModel):
@@ -298,9 +368,11 @@ class EspnLeague(EspnModel):
 
     id: LooseInt = None
     season_id: LooseInt = Field(default=None, alias="seasonId")
-    settings: EspnSettings = Field(default_factory=EspnSettings)
+    settings: Annotated[EspnSettings, BeforeValidator(_group)] = Field(default_factory=EspnSettings)
     teams: list[EspnTeam] = Field(default_factory=list, max_length=MAX_TEAMS_SENT)
-    draft_detail: EspnDraftDetail = Field(default_factory=EspnDraftDetail, alias="draftDetail")
+    draft_detail: Annotated[EspnDraftDetail, BeforeValidator(_group)] = Field(
+        default_factory=EspnDraftDetail, alias="draftDetail"
+    )
 
 
 class EspnPlayer(EspnModel):

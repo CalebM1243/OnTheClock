@@ -41,6 +41,7 @@ function player(n: number): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
   };
 }
 
@@ -54,6 +55,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,

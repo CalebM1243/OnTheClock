@@ -11,7 +11,7 @@ export const BRACKET_CSS = `
 .otl-br-slot { display: flex; flex-direction: column; justify-content: center; min-width: 0; position: relative; }
 .otl-br-game { border: 1px solid var(--ot-line-strong); border-radius: var(--ot-radius-md); background: var(--ot-surface); min-width: 0; }
 .otl-br-game[data-mine] { border-color: var(--ot-accent-mark); box-shadow: 0 0 0 1px var(--ot-accent-mark); }
-.otl-br-you { display: block; padding: var(--ot-space-1) var(--ot-space-3) 0; color: var(--ot-accent-mark); font-size: var(--ot-text-xs); font-weight: 700; }
+.otl-br-you { display: block; padding: var(--ot-space-1) var(--ot-space-3) 0; color: var(--ot-accent-text); font-size: var(--ot-text-xs); font-weight: 700; }
 .otl-br-side { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; padding: var(--ot-space-1) var(--ot-space-3); box-sizing: border-box; min-width: 0; }
 .otl-br-side + .otl-br-side { border-top: 1px solid var(--ot-line); }
 .otl-br-seed { flex: none; min-width: 1.5ch; text-align: right; color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }

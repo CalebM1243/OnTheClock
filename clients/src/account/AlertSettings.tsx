@@ -5,7 +5,7 @@
  *
  * Every change is followed by a read, so the card shows what the server really holds.
  */
-import type { JSX } from "preact";
+import { Fragment, type JSX } from "preact";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { AlertsOut, WatchedOut } from "../core/api.gen";
@@ -31,12 +31,17 @@ import {
   type TestWatch,
 } from "../league/phone-alerts";
 import { useHeadingOnNew } from "../site/AgainButton";
+import { badgeOn, canBadge, switchBadge } from "../site/app-badge";
 import { SLEEPER_USER_KEY } from "../site/league-link";
 import { Messages } from "./Messages";
 
 export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
 export const WAIVERS_LABEL = "Waivers and trade deadline";
-export const RECAP_LABEL = "Week recap";
+export const RECAP_LABEL = "Your final score, and Tuesday's recap";
+export const STATUS_LABEL = "When my player's status changes";
+export const SCORES_LABEL = "Touchdowns";
+export const THEIRS_LABEL = "Also my opponent's";
+export const TENS_LABEL = "Every 10 points a starter of mine passes";
 export const DRAFTS_LABEL = "Before my drafts";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
@@ -50,6 +55,8 @@ export const YAHOO_BY_HAND = "A new Yahoo league is turned on from its Lineup ta
 export const YAHOO_WAIVERS = "Before your trade deadline";
 export const YAHOO_ALSO = "Yahoo leagues get the trade deadline only.";
 export const SLEEPER_NOTE = "To include your Sleeper leagues, open one on the League page first.";
+export const BADGE_LABEL = "Number on the app's icon";
+export const BADGE_NOTE = "How many jobs are waiting for you. For this device only.";
 export const THIS_OFF = "Turn off this device";
 export const ALL_OFF = "Turn off on all devices";
 export const ONE_OFF = "Turn off alerts";
@@ -61,10 +68,21 @@ const NOTES = {
   kickoff: "A starter who is out, or a swap worth a point or more",
   waivers:
     "Before claims run and before your trade deadline. Also says when a player you follow is free",
-  recap: "Tuesday, when last week's recap is ready",
+  recap: "The score once your matchup is decided, and the recap when it's ready",
+  status: "Ruled out, on injured reserve or back, Tuesday to Saturday. Not for Yahoo leagues yet",
+  scores:
+    "A message when your starter scores, while games are on. ESPN leagues go by the starters of your last visit to ESPN. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
 } as const;
-const LABELS = { kickoff: KICKOFF_LABEL, waivers: WAIVERS_LABEL, recap: RECAP_LABEL } as const;
+const LABELS = {
+  kickoff: KICKOFF_LABEL,
+  waivers: WAIVERS_LABEL,
+  recap: RECAP_LABEL,
+  status: STATUS_LABEL,
+  scores: SCORES_LABEL,
+} as const;
+/** Kinds Yahoo's leagues don't have. */
+const NOT_YAHOO: readonly Kind[] = ["status", "scores"];
 type Kind = keyof typeof LABELS;
 /** The League page keeps the Sleeper name under this. */
 const LEAGUE_USER_KEY = "ontheclock.league.sleeperUser";
@@ -327,6 +345,33 @@ function PhoneState(props: {
   );
 }
 
+/** The switch for the number on the app's icon, only where there can be one: on an iPhone
+ * that is the Home Screen app with alerts allowed. */
+function IconNumber(props: {
+  readonly page: AlertSettingsProps;
+  readonly settings: Settings;
+  readonly view: View;
+}): JSX.Element | null {
+  const { storage, browser } = props.page;
+  const [on, setOn] = useState(() => badgeOn(storage));
+  if (!canBadge() || (browser.ios && (!browser.installed || props.view.device === null))) {
+    return null;
+  }
+  return (
+    <Box
+      id="badge"
+      settings={props.settings}
+      label={BADGE_LABEL}
+      note={BADGE_NOTE}
+      checked={on}
+      onChange={(next) => {
+        setOn(next);
+        void switchBadge(storage, next, Date.now());
+      }}
+    />
+  );
+}
+
 /** This phone: on, off and a test, and everything off in one tap. */
 function ThisPhone(props: {
   readonly page: AlertSettingsProps;
@@ -369,6 +414,37 @@ function waiverNote(included: readonly WatchedOut[]): string {
   return yahoo === included.length ? YAHOO_WAIVERS : `${NOTES.waivers}. ${YAHOO_ALSO}`;
 }
 
+/** What the touchdown alerts also say, for the whole account. */
+function ScoreChoices(props: {
+  readonly settings: Settings;
+  readonly status: AlertsOut;
+}): JSX.Element {
+  const { settings, status } = props;
+  const { change, send } = settings;
+  const theirs = status.scoreTheirs ?? false;
+  const tens = status.scoreTens ?? false;
+  const choose = (key: string, on: boolean, body: object): void =>
+    change(() => send("scores", body), { box: { key, on } });
+  return (
+    <div class="ota-score-choices">
+      <Box
+        id="theirs"
+        settings={settings}
+        label={THEIRS_LABEL}
+        checked={theirs}
+        onChange={(next) => choose("theirs", next, { theirs: next, tens })}
+      />
+      <Box
+        id="tens"
+        settings={settings}
+        label={TENS_LABEL}
+        checked={tens}
+        onChange={(next) => choose("tens", next, { theirs, tens: next })}
+      />
+    </div>
+  );
+}
+
 /** One switch for each kind, for every league that isn't left out. */
 function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut }): JSX.Element {
   const { status, settings } = props;
@@ -378,15 +454,22 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
     kickoff: status.allKickoff ?? true,
     waivers: status.allWaivers ?? false,
     recap: status.allRecap ?? false,
+    status: status.allStatus ?? false,
+    scores: status.allScores ?? false,
   };
   const has = (league: WatchedOut, kind: Kind): boolean =>
-    kind === "kickoff" ? league.kickoff : league[kind];
+    (kind === "kickoff" ? league.kickoff : league[kind]) === true;
   return (
     <>
       {(Object.keys(LABELS) as Kind[]).map((kind) => {
-        const on = included.filter((l) => has(l, kind)).length;
-        const some = on > 0 && on < included.length;
-        return (
+        // Yahoo's leagues aren't counted for a kind they don't have.
+        const counted = NOT_YAHOO.includes(kind)
+          ? included.filter((l) => l.platform !== "yahoo")
+          : included;
+        const on = counted.filter((l) => has(l, kind)).length;
+        const some = on > 0 && on < counted.length;
+        const checked = counted.length > 0 ? on > 0 : chosen[kind];
+        const box = (
           <Box
             key={kind}
             id={kind}
@@ -394,16 +477,23 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
             label={LABELS[kind]}
             note={
               some
-                ? `On for ${on} of ${included.length} leagues.`
+                ? `On for ${on} of ${counted.length} leagues.`
                 : kind === "waivers"
                   ? waiverNote(included)
                   : NOTES[kind]
             }
-            checked={included.length > 0 ? on > 0 : chosen[kind]}
+            checked={checked}
             onChange={(next) =>
               change(() => send("kinds", { kind, on: next }), { box: { key: kind, on: next } })
             }
           />
+        );
+        if (kind !== "scores" || !checked) return box;
+        return (
+          <Fragment key={kind}>
+            {box}
+            <ScoreChoices settings={settings} status={status} />
+          </Fragment>
         );
       })}
       <Box
@@ -545,6 +635,7 @@ export function AlertSettings(props: AlertSettingsProps): JSX.Element {
       {view !== "loading" && view !== null && view.status.available && (
         <>
           <ThisPhone page={props} settings={settings} view={view} />
+          <IconNumber page={props} settings={settings} view={view} />
           {(view.device !== null || view.status.devices > 0) && (
             <>
               <h3>What to send</h3>
