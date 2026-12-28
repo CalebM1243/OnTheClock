@@ -156,3 +156,107 @@ export function guideWaivers() {
         trending: [],
     };
 }
+
+/** The weeks left after this one: two, one with a spot nobody can fill. */
+export function guideWeeksAhead() {
+    const seat = ([slot, name], lower) => ({
+        slot,
+        player: waiverPlayer(name),
+        points: Math.round((PEOPLE[name][3] - lower) * 10) / 10,
+    });
+    const week = (number, seats, open) => ({
+        week: number,
+        byes: [],
+        open,
+        lineup: seats,
+        points: Math.round(seats.reduce((sum, s) => sum + s.points, 0) * 10) / 10,
+    });
+    return {
+        week: WEEK,
+        byesKnown: true,
+        out: null,
+        projectionsAt: READ_AT,
+        weeks: [
+            week(
+                16,
+                BEST.map((row) => seat(row, 0.6)),
+                [],
+            ),
+            week(
+                17,
+                BEST.filter(([slot]) => slot !== "TE").map((row) => seat(row, 1.1)),
+                ["TE"],
+            ),
+        ],
+    };
+}
+
+export function guideRules() {
+    const group = (title, rows) => ({
+        title,
+        closed: false,
+        rows: rows.map(([label, value]) => ({ label, value })),
+    });
+    return {
+        bestBall: false,
+        partial: false,
+        readAt: null,
+        different: ["A passing touchdown is worth 6 points."],
+        groups: [
+            group("Lineup", [
+                ["Quarterback", "1"],
+                ["Running back", "2"],
+                ["Wide receiver", "2"],
+                ["Tight end", "1"],
+                ["Flex (RB, WR or TE)", "1"],
+                ["Kicker", "1"],
+                ["Team defense", "1"],
+                ["Bench", "6"],
+            ]),
+            group("Passing", [
+                ["Passing yards", "1 point for each 25 passing yards"],
+                ["Passing touchdown", "6 points"],
+                ["Interception thrown", "-2 points"],
+            ]),
+        ],
+    };
+}
+
+/** Every player of the made-up league, best scorer first. `owner` null: a free agent. */
+export function guidePlayers() {
+    const owners = { "Nate Okafor": null, "Silas Boone": null };
+    const mine = new Set([...BEST.map(([, name]) => name), "Eli Marsh", "Reid Calloway"]);
+    const players = Object.entries(PEOPLE)
+        .map(([name, [position, team, , projected]], i) => {
+            const perGame = projected === 0 ? 11.8 : projected;
+            const status = mine.has(name) ? "yours" : name in owners ? "free" : "taken";
+            return {
+                playerId: name,
+                name,
+                position,
+                team,
+                injury: projected === 0 ? "Out" : null,
+                status,
+                owner: status === "taken" ? "Gridiron Gurus" : null,
+                addable: status === "free" ? "claim" : null,
+                games: 4,
+                perGame: Math.round((perGame - i / 10) * 10) / 10,
+                points: Math.round((perGame - i / 10) * 40) / 10,
+                expected: projected,
+                bye: 5 + (i % 9),
+            };
+        })
+        .sort((a, b) => b.points - a.points);
+    return {
+        week: WEEK,
+        // The page opens on the last four weeks.
+        firstWeek: 11,
+        weeks: 4,
+        page: 0,
+        more: false,
+        hidden: 0,
+        scored: true,
+        total: players.length,
+        players,
+    };
+}

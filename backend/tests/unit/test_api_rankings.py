@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -152,13 +153,23 @@ def test_the_numbers_are_the_lineup_tabs(
     assert [p["rank"] for p in ranked["players"]] == list(range(1, len(order) + 1))
 
 
+def _settled(fake_sleeper: FakeSleeperAPI) -> int:
+    """The requests made, once the weeks still being read have all been asked for: a week
+    with no stats fails the season read while its neighbours are still on their way."""
+    count = -1
+    while count != len(fake_sleeper.router.calls):
+        count = len(fake_sleeper.router.calls)
+        time.sleep(0.2)
+    return count
+
+
 def test_one_read_for_many_visitors_and_one_position_at_a_time(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:
     install(fake_sleeper)
     with _api() as api:
         first = api.get("/api/v1/rankings", params={"position": "FLEX"}).json()
-        asked = len(fake_sleeper.router.calls)
+        asked = _settled(fake_sleeper)
         again = api.get("/api/v1/rankings", params={"position": "QB"}).json()
         assert len(fake_sleeper.router.calls) == asked
     assert (first["week"], first["weeks"], first["closed"]) == (11, 1, None)

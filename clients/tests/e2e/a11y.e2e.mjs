@@ -8,6 +8,7 @@
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after five minutes.
+import { checkedPages } from "../../scripts/pages.mjs";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -18,7 +19,15 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice, nflBox, nflGames, otherGames } from "./league-fixture.mjs";
+import {
+    bothLineups,
+    followedPlayers,
+    leagueActivity,
+    lineupAdvice,
+    nflBox,
+    nflGames,
+    otherGames,
+} from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -101,7 +110,22 @@ const ACCOUNT = {
     createdAt: "2026-12-01T10:00:00Z",
     lastSeenAt: "2026-12-14T22:00:00Z",
     sessions: [
-        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+        {
+            id: 7,
+            current: true,
+            lastUsedAt: "2026-12-14T22:00:00Z",
+            kind: "web",
+            createdAt: "2026-12-14T22:00:00Z",
+            expiresAt: "2027-01-13T22:00:00Z",
+        },
+        {
+            id: 9,
+            current: false,
+            lastUsedAt: "2026-12-12T08:00:00Z",
+            kind: "extension",
+            createdAt: "2026-12-10T22:00:00Z",
+            expiresAt: "2027-01-09T22:00:00Z",
+        },
     ],
     kept: [{ what: "ESPN leagues read for waiver advice (gone when we restart)", count: 2 }],
 };
@@ -218,7 +242,11 @@ const leagueShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(WAIVERS),
+                body: JSON.stringify(
+                    new URL(route.request().url()).pathname.endsWith("/followed")
+                        ? followedPlayers()
+                        : WAIVERS,
+                ),
             }),
         ),
     act: async (page) => {
@@ -688,7 +716,9 @@ const tradesShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(TRADES_CARD),
+                body: JSON.stringify(
+                    route.request().url().includes("/activity") ? leagueActivity() : TRADES_CARD,
+                ),
             }),
         );
     },
@@ -1362,21 +1392,7 @@ async function main(colorScheme) {
             screen(`dashboard front page, key box open ${name}`, home, device, null, null, openKey);
             screen(`dashboard / with a key saved ${name}`, home, device, null, savedKey);
         }
-        for (const path of [
-            "/",
-            "/stats/",
-            "/strategies/",
-            "/league/",
-            "/scouting/",
-            "/board/",
-            "/rookies/",
-            "/dynasty/",
-            "/cheatsheet/",
-            "/privacy/",
-            "/terms/",
-            "/new/",
-            "/guide/",
-        ])
+        for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],

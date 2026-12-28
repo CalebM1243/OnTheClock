@@ -46,10 +46,12 @@ describe("SiteNav", () => {
       (p) =>
         ![
           "dynasty",
-          "leaders",
+          "draft-order",
           "teams",
           "scoring",
           "rankings",
+          "schedule",
+          "leaders",
           "trending",
           "corrections",
           "career",
@@ -66,14 +68,13 @@ describe("SiteNav", () => {
     );
   });
 
-  it("is in no section on Dynasty or the depth charts (footer pages)", () => {
+  it("is in no section on Dynasty, the draft order draw or the depth charts", () => {
     expect(sectionOf("dynasty")).toBeNull();
-    expect(sectionOf("leaders")).toBeNull();
+    expect(sectionOf("draft-order")).toBeNull();
     expect(sectionOf("teams")).toBeNull();
     expect(sectionOf("scoring")).toBeNull();
-    expect(sectionOf("trending")).toBeNull();
-    expect(sectionOf("corrections")).toBeNull();
-    expect(sectionOf("career")).toBeNull();
+    for (const page of ["leaders", "trending", "corrections", "career"] as const)
+      expect(sectionOf(page)).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 

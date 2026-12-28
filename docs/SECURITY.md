@@ -179,6 +179,19 @@ Off, no pack, an old pack and a wrong path are the same 404. What is sent is lis
 by field (`trydraft/pack.py`): names, positions, NFL teams and our own numbers; never
 what is kept for signing in, the seed or which models made it.
 
+## Grading a pasted draft (public routes, #2108)
+
+Two more routes for people with no account, behind the switch `grade_draft` (off by
+default; off, both are a plain 404): `GET /api/v1/grade` (which season can be graded) and
+`POST /api/v1/grade` (a Sleeper draft or league id, digits only). The only address asked is
+Sleeper's. Limits (`api/grade.py`): the normal limit per address, 5 drafts an hour per
+address (in memory, forgotten after an hour), 500 calculations a day, 2 at a time, none
+while many live drafts are followed, and 9 seconds for a whole grade, after which the work is
+stopped. The calculation runs on a worker of its own, so it never queues ahead of a followed
+draft's report. An answer is kept by
+draft id (200 of them). The id is not logged and nothing about the visitor is kept. The
+answer holds team names other people typed: the page shows them as text only.
+
 ## Request bodies (all routes)
 
 Every request body is capped before anything reads it (`api/body_limit.py`): at most

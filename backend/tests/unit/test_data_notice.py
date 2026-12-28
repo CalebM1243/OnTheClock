@@ -25,6 +25,7 @@ DATA_MAP = ROOT / "docs" / "DATA_MAP.md"
 SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "game-picks": ("the winners you pick are kept on the server's disk",),
     "autopick-marks": ("you mark a team in a draft as on autopick", "nobody else's"),
+    "advice-record": ("the server keeps that advice on its disk",),
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
     "draft-reading": (

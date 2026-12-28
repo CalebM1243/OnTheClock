@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { pageInputs } from "../scripts/pages.mjs";
 import { ALL_PAGES, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
 
 /** Every address of the dashboard build as of 2026-12-23, before the menu was regrouped. */
@@ -35,13 +36,11 @@ const TODAYS_ADDRESSES = [
 const folder = (address: string): string => address.replace(/^\/app\//, "");
 
 describe("the site's addresses", () => {
-  const config = readFileSync(resolve("vite.dashboard.config.ts"), "utf8");
+  const inputs = Object.values(pageInputs());
   it.each(TODAYS_ADDRESSES)("%s still has its page and build input", (address) => {
-    const dir = folder(address);
-    const file = resolve("src/dashboard", dir, "index.html");
+    const file = resolve("src/dashboard", folder(address), "index.html");
     expect(existsSync(file), `${file} is missing`).toBe(true);
-    const input = dir === "" ? 'resolve(root, "index.html")' : `resolve(root, "${dir}index.html")`;
-    expect(config, `vite.dashboard.config.ts lost ${address}`).toContain(input);
+    expect(inputs, `the build lost ${address}`).toContain(file);
   });
 
   it("are all in the menu, its rows or the footer, in at most two taps from the menu", () => {
@@ -59,13 +58,19 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      // Prep's row and the footer are full, so these are linked from another page: the best of
-      // the week (#2205) and score corrections (#2220) from the Week recap, what your scoring
-      // changes (#2138) from the Board, Trending (#2199) from Waivers and Your career (#2224)
-      // from League history.
-      const linked = ["leaders", "corrections", "scoring", "trending", "career"].includes(
-        p.page ?? "",
-      );
+      // The draft order draw (#2068), what your scoring changes (#2138) and the NFL schedule
+      // (#2073) have room in neither row: the Board links to them, and so does search. The
+      // best of the week (#2205) and score corrections (#2220) are linked from the Week
+      // recap, Trending (#2199) from Waivers and Your career (#2224) from League history.
+      const linked = [
+        "draft-order",
+        "scoring",
+        "schedule",
+        "leaders",
+        "corrections",
+        "trending",
+        "career",
+      ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
     }
@@ -113,6 +118,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(39);
+    expect(seen).toHaveLength(41);
   });
 });

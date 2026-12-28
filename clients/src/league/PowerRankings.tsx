@@ -6,7 +6,7 @@
 import { ordinal } from "../core/ordinal";
 import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Stale } from "./Stale";
 import type { JSX } from "preact";
@@ -140,7 +140,7 @@ function YourPlace(props: { readonly team: PowerTeamOut; readonly power: Power }
     <div class="otl-yours">
       <p class="otl-yours-place">
         <span class="otl-yours-who">
-          <TeamDisc team={team.team} name={team.name} mine size="s" />
+          <TeamTap team={team.team} name={team.name} mine size="s" alone />
           <span>Your place</span>
         </span>{" "}
         <strong>{ordinal(team.rank)}</strong>{" "}
@@ -291,7 +291,7 @@ function PowerRow(props: {
           <span class="otl-sr">{move.words}</span>
         </span>
       </span>{" "}
-      <TeamDisc team={team.team} name={name} size={big ? "l" : "m"} />
+      <TeamTap team={team.team} name={name} size={big ? "l" : "m"} alone />
       {said ? (
         <strong class="otl-team-name">{name}</strong>
       ) : (

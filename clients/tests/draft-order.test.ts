@@ -20,6 +20,7 @@ const player = (n: number, adp: number | null = n): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 const players = (count: number): BoardPlayer[] =>
   Array.from({ length: count }, (_, i) => player(i + 1));

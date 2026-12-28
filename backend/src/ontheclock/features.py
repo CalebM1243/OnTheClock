@@ -64,6 +64,7 @@ TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
 RECAP_LINK: Final = "recap_link"
+GRADE_DRAFT: Final = "grade_draft"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -130,6 +131,13 @@ FEATURES: Final[dict[str, Feature]] = {
             RECAP_LINK,
             "Send a week recap as a link anyone can read without an account (#2151). It puts "
             "a league's team names on the open web, so only the owner switches it on.",
+            widest="all",
+            default="off",
+            strangers=True,
+        ),
+        Feature(
+            GRADE_DRAFT,
+            "Grade any finished Sleeper draft from its link, without an account (#2108).",
             widest="all",
             default="off",
             strangers=True,

@@ -1,0 +1,22 @@
+{
+  "label": "Rankings",
+  "report": "Rankings",
+  "menu": {
+    "section": null,
+    "order": 124
+  },
+  "footer": {
+    "order": 26
+  },
+  "search": {
+    "order": 124,
+    "icon": "list-ordered",
+    "words": "start this week rest of season best players"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Fantasy football rankings for this week and the rest of the season, in your scoring."
+}

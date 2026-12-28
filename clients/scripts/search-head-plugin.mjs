@@ -10,88 +10,17 @@ import { resolve } from "node:path";
 
 import { runnerImport } from "vite";
 
-/** One sentence or two for each page but the front page, which has its own in its index.html.
- * A link to any page gets sent to a friend, so each one says what it is, and never anything
- * about a person or their league. Under 160 characters: the rest is cut off. */
-export const DESCRIPTIONS = {
-    "/guide/index.html":
-        "How to use Handcuff in a Sleeper or ESPN league: set it up, read the live draft advice, then your lineup, waivers and trades all season.",
-    "/privacy/index.html":
-        "What Handcuff keeps about you and your fantasy football leagues, how long, and how to have it removed.",
-    "/terms/index.html": "The terms of use of Handcuff, a free fantasy football helper.",
-    "/new/index.html":
-        "What changed lately in Handcuff, the free fantasy football helper, in plain words.",
-    "/stats/index.html":
-        "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
-    "/guillotine/index.html":
-        "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
-    "/strategies/index.html":
-        "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
-    "/handcuffs/index.html":
-        "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
-    "/sunday/index.html":
-        "Every matchup of your fantasy football league, live on a TV: scores, players still to play and who is likelier to win.",
-    "/streamers/index.html":
-        "Every fantasy football defense and kicker for the next four weeks in one grid, with who is free in your league.",
-    "/trending/index.html":
-        "The fantasy football players everybody is adding and dropping today, and whether they are free in your leagues.",
-    "/league/index.html":
-        "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
-    "/board/index.html":
-        "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
-    "/rookies/index.html":
-        "This year's NFL rookies for fantasy football: depth chart place, our rank and average draft pick.",
-    "/practice/index.html":
-        "Practice your fantasy football draft against computer managers, with your league's settings.",
-    "/trade-check/index.html":
-        "Check a fantasy football trade: name the players on both sides and see who gets more. No league needed.",
-    "/moves/index.html": "NFL players Sleeper lists at a new club, with what each left behind.",
-    "/touchdowns/index.html":
-        "Which players have scored more or fewer touchdowns than their chances were worth.",
-    "/start/index.html":
-        "Who should you start? This week's expected points for any two to four players, in your scoring.",
-    "/keepers/index.html":
-        "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
-    "/picks/index.html": "Pick the winner of every NFL game each week and see your record.",
-    "/scouting/index.html":
-        "See how each manager in your fantasy football league has drafted in past seasons.",
-    "/teams/index.html":
-        "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
-    "/scoring/index.html":
-        "See which players your fantasy football league's scoring makes worth more, and which less.",
-    "/cheatsheet/index.html":
-        "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
-    "/leaders/index.html":
-        "The best fantasy football team of the week, and the top scorers at each position.",
-    "/corrections/index.html":
-        "See which fantasy football scores changed after the week was over, and whether yours did.",
-    "/career/index.html":
-        "Every fantasy football season you have played on Sleeper, on one page: titles, record and favorites.",
-    "/rewind/index.html":
-        "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
-    "/season/index.html": "Your fantasy football season as a few cards, to swipe through and send.",
-    "/outlook/index.html":
-        "This week's NFL game weather and each club's expected points, on one page.",
-    "/how-long-out/index.html":
-        "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries.",
-    "/rankings/index.html":
-        "Fantasy football rankings for this week and the rest of the season, in your scoring.",
-    "/dynasty/index.html":
-        "Dynasty fantasy football player values, to check a trade before you offer it.",
-    "/host/index.html":
-        "Host a fantasy football draft at home: type the picks in and show the draft board on your TV.",
-    "/extension/index.html":
-        "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
-    "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
-    "/hindsight/index.html":
-        "The best team you could have drafted from your spot, if you had known.",
-    "/recap/index.html": "A week of a fantasy football league, told in plain words.",
-    "/try/index.html":
-        "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
-    "/roles/index.html":
-        "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
-    "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
-};
+import { readPages } from "./pages.mjs";
+
+/** Each page's one or two sentences, from its own file (`page.json`, "description"; the
+ * front page has its words in its index.html). A link to any page gets sent to a friend, so
+ * each says what it is, and never anything about a person or their league. Under 160
+ * characters: the rest is cut off. */
+export const DESCRIPTIONS = Object.fromEntries(
+    readPages()
+        .filter((page) => page.description !== undefined)
+        .map((page) => [`/${page.file}`, page.description]),
+);
 
 const FRONT = "/index.html";
 const PICTURE = [

@@ -36,12 +36,15 @@ notifications.
 | **ESPN untested** | the nightly ESPN mock was skipped seven nights in a row between 1 July and 15 September: no test account is set up | `espn-mock.yml` |
 
 **The sites we depend on.** `/healthz` shows `outside`: for each of Sleeper, Sleeper's
-numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast and
-Google sign-in, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
+numbers and calendar, the NFL schedule file, ESPN's numbers, the rain forecast,
+Google sign-in, the live scores feed and the depth charts, `ok`, `failed` or `not tried yet` (`backend/src/ontheclock/outside.py`). The
 server asks Sleeper itself every three hours, and every ten minutes while something is
 wrong. The alert waits until a site has been failing for its time: Sleeper 1 hour from
 Thursday to Monday in season, else 6; Sleeper's numbers 6 hours; the schedule
-file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once. From
+file, ESPN and rain 48 hours, as a stand-in does their work; Google sign-in at once; live
+scores 1 hour from Thursday to Monday, else 24; depth charts 72 hours. The last two are not
+looked at from February to August. Live scores are read only while someone looks, so an
+unread feed is `not tried yet` and never alarms; an answer with no games is a bad read. From
 February to April an empty projections list is normal and not looked at.
 
 **Dated reminders.** The few things only the owner can do, with their days, are in

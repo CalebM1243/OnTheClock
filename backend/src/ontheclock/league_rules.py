@@ -43,6 +43,8 @@ class Facts:
     season: Sequence[Row] = ()
     median: bool = False
     best_ball: bool = False
+    position_limits: Mapping[str, int] = field(default_factory=dict)
+    """The most players of a position a team may have (ESPN)."""
 
 
 # ---------------------------------------------------------------------------- words
@@ -94,6 +96,16 @@ SPOTS = (
     ("BN", "Bench"),
     ("IR", "Injured reserve"),
 )
+PLURALS = {
+    "QB": ("quarterback", "quarterbacks"),
+    "RB": ("running back", "running backs"),
+    "WR": ("wide receiver", "wide receivers"),
+    "TE": ("tight end", "tight ends"),
+    "K": ("kicker", "kickers"),
+    "DEF": ("team defense", "team defenses"),
+    "LB": ("linebacker", "linebackers"),
+}
+"""The positions an ESPN limit can name, one and many."""
 DEFENDERS = frozenset({"DL", "LB", "DB", "IDP_FLEX"})
 
 _YARDS = {
@@ -340,6 +352,12 @@ def lineup_group(facts: Facts) -> Group | None:
     rows = [Row(label, str(n)) for key, label in SPOTS if (n := facts.slots.count(key))]
     if facts.taxi:
         rows.append(Row("Taxi squad", str(facts.taxi)))
+    if limits := [
+        f"{cap} {words[cap != 1]}"
+        for key, words in PLURALS.items()
+        if (cap := facts.position_limits.get(key))
+    ]:
+        rows.append(Row("Most on one team", ", ".join(limits)))
     return Group("Lineup", tuple(rows)) if rows else None
 
 

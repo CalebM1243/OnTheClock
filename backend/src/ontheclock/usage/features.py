@@ -96,6 +96,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_each(
         Feature.PRACTICE,
         "POST /practice",
+        "POST /practice/first-rounds",
         "POST /practice/from-draft",
         "POST /practice/from-try",
         "GET /practice/leagues/{league_id}",
@@ -117,6 +118,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_both("GET", f"{_LEAGUE}/player", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/free", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/players", Feature.WAIVERS),
+    **_both("GET", f"{_LEAGUE}/hurt", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/drops", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/weeks-ahead", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/week-leaders", Feature.WAIVERS),
@@ -150,6 +152,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     ),
     **_all("GET", f"{_LEAGUE}/scouting", Feature.SCOUTING),
     **_all("GET", f"{_LEAGUE}/transactions", Feature.REPORT_CARDS),
+    **_both("GET", f"{_LEAGUE}/activity", Feature.REPORT_CARDS),
     **_all("GET", f"{_LEAGUE}/draft-report", Feature.DRAFT_REPORT),
     **_all("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
     **_each(Feature.WEEK_RECAP, f"POST /sleeper{_LEAGUE}/recaps", f"POST /espn{_LEAGUE}/recaps"),
@@ -163,6 +166,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
         "PUT /board/notes/order",
         "PUT /board/notes/{player_id}",
         "DELETE /board/notes/{player_id}",
+        "GET /board/players/{player_id}/average-picks",
     ),
     **_each(Feature.CHEAT_SHEET, "POST /sheet", "GET /sleeper/drafts/{draft_id}/sheet"),
     **_each(
@@ -227,6 +231,11 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /recaps/{recap_id}",
     ),
     **_not(
+        "grading a pasted draft without an account: nothing about the visitor is kept (#2108)",
+        "GET /grade",
+        "POST /grade",
+    ),
+    **_not(
         _UPLOAD,
         "POST /sleeper/drafts/{draft_id}/feed",
         "POST /espn/feeds",
@@ -257,6 +266,9 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /espn/leagues/{league_id}/share",
         "GET /sleeper/leagues/{league_id}/players/{player_id}",
         "GET /espn/leagues/{league_id}/players/{player_id}",
+        "GET /nfl/players/names",
+        "GET /sleeper/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
+        "GET /espn/leagues/{league_id}/players/{player_id}/weeks/{week}/points",
         "GET /sleeper/leagues/{league_id}/players/{player_id}/seasons",
         "GET /espn/leagues/{league_id}/players/{player_id}/seasons",
         "GET /players/{player_id}/seasons",
@@ -308,6 +320,7 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
         "GET /nfl/teams/{team}",
         "GET /corrections",
         "GET /corrections/league",
+        "GET /nfl/schedule",
         "GET /problems/about",
         "POST /problems",
         # Reading your own reports is not using a fantasy feature.

@@ -393,6 +393,33 @@ export function signOutOthers(
   );
 }
 
+export const SIGN_OUT_ONE_PATH = "/auth/signout-one";
+
+/** `gone`: that sign-in had already ended. */
+export type OneSignedOut = { readonly kind: "done" } | { readonly kind: "gone" } | Failure;
+
+/** End one other sign-in of this account, by its number. Never throws. */
+export function signOutOne(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  session: number,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<OneSignedOut> {
+  return call<OneSignedOut>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "POST", body: JSON.stringify({ session }) },
+    (status, body, sentKey) => {
+      if (status === 204) return { kind: "done" };
+      return status === 404 ? { kind: "gone" } : failure(status, body, sentKey);
+    },
+    timeoutMs,
+    SIGN_OUT_ONE_PATH,
+  );
+}
+
 export const YAHOO_ACCOUNT_PATH = "/api/v1/yahoo/account";
 
 export type LoadedYahoo = { readonly kind: "ok"; readonly yahoo: YahooAccountOut } | Failure;
