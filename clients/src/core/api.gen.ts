@@ -3312,7 +3312,9 @@ export interface TradeIdeasOut {
 export interface TradeIdeasRequest {
   readonly get: string | null;
   readonly give: string | null;
+  readonly keep: readonly string[];
   readonly team: string;
+  readonly wants: "QB" | "RB" | "WR" | "TE" | null;
 }
 
 export interface TradeLeagueOut {
