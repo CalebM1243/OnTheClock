@@ -15,6 +15,6 @@ export const PRIZES_CSS = `
 .otpz-field input, .otpz-field select { min-height: 44px; min-width: 0; width: 8rem; max-width: 55%; box-sizing: border-box; font-size: var(--ot-text-lg); }
 .otpz-check { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; overflow-wrap: anywhere; }
 .otpz-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin-top: var(--ot-space-4); }
-.otpz-actions .ot-btn { flex: 1 0 auto; }
+.otpz-actions .ot-btn { flex: 1 0 auto; max-width: 100%; white-space: normal; }
 .otpz textarea { width: 100%; box-sizing: border-box; margin-top: var(--ot-space-2); }
 `;
