@@ -47,7 +47,22 @@ const ACCOUNT = {
     createdAt: "2026-12-01T10:00:00Z",
     lastSeenAt: "2026-12-14T22:00:00Z",
     sessions: [
-        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+        {
+            id: 7,
+            current: true,
+            lastUsedAt: "2026-12-14T22:00:00Z",
+            kind: "web",
+            createdAt: "2026-12-14T22:00:00Z",
+            expiresAt: "2027-01-13T22:00:00Z",
+        },
+        {
+            id: 9,
+            current: false,
+            lastUsedAt: "2026-12-12T08:00:00Z",
+            kind: "extension",
+            createdAt: "2026-12-10T22:00:00Z",
+            expiresAt: "2027-01-09T22:00:00Z",
+        },
     ],
     kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
@@ -95,6 +110,33 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** A week recap someone sent as a link, with the longest names a league gives. */
+export const SHARED = {
+    season: 2027,
+    week: 14,
+    playoff: true,
+    leagueName: "The Thursday Night Dynasty League of Extraordinary Managers",
+    headline: "Supercalifragilisticexpialidocious Team edged the Sunday Best by half a point",
+    lead: null,
+    games: [
+        {
+            headline: "Supercalifragilisticexpialidocious Team edged it",
+            text: "It was decided on Monday night, by the last player to take the field.",
+            first: "Supercalifragilisticexpialidocious Team",
+            second: "Sunday Best",
+            firstPoints: 141.5,
+            secondPoints: 141,
+        },
+    ],
+    awards: ["High score: Supercalifragilisticexpialidocious Team, 141.5 points."],
+    table: ["Supercalifragilisticexpialidocious Team", "Sunday Best"].map((name, i) => ({
+        name,
+        rank: i + 1,
+        previousRank: 2 - i,
+        record: { wins: 10 - i, losses: 3 + i, ties: 0 },
+    })),
+};
+
 /** Every club plays the next one, every week but one. */
 const CLUB_CODES = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"];
 const NFL_SCHEDULE = {
@@ -116,6 +158,7 @@ export const noPictures = (page) =>
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
+    await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
@@ -204,6 +247,8 @@ export const SCREENS = [
         "dynasty",
         "keepers",
         "start",
+        "touchdowns",
+        "moves",
         "cheatsheet",
         "scouting",
         "teams",
@@ -221,6 +266,7 @@ export const SCREENS = [
         "terms",
     ].map((page) => ({ name: page, path: `/app/${page}/` })),
     { name: "front page", path: "/app/" },
+    { name: "shared recap", path: "/app/recap/?id=demo" },
     // Either name of a view: PR 1956 shortens the first two.
     ...[/^Bargains( & overpriced)?$/, /^(Movers|Moving up & down)$/, /^My notes$/].map((view) => ({
         name: `board, ${view.source}`,

@@ -20,6 +20,7 @@ import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import { Toolbar } from "./Toolbar";
 import { KindChoice, LazyTierChart, useKind } from "./ChartChoice";
+import { useFilter, type Filtering } from "./use-filter";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
 import type { ListOrder } from "./use-list-order";
@@ -72,6 +73,16 @@ export interface NoteActions {
     notes: readonly { playerId: string; tag: Tag | null; note: string }[],
     onWait?: () => void,
   ) => Promise<{ readonly done: number; readonly failed: string | null }>;
+  /** The last paste of the person's own rankings, so it can be undone while the page is open. */
+  readonly pasted?: Pasted | null;
+  readonly setPasted?: (pasted: Pasted | null) => void;
+}
+
+export interface Pasted {
+  /** How many players it saved. */
+  readonly count: number;
+  /** Takes it back; what to say. */
+  readonly undo: () => Promise<string>;
 }
 
 interface ListProps {
@@ -133,10 +144,15 @@ export function TiersView(
   // One position can be drawn; every position at once can't (issue #2115).
   const charted = position !== "all" && kind === "chart";
   const inOrder = !charted && order === "draft";
-  const [shown, tiers] = useMemo(() => {
-    const found = visible(board.players, position, query);
-    return [found, tiersOf(found, position)] as const;
-  }, [board, position, query]);
+  const filter = useFilter({
+    board,
+    notes: notes.byId,
+    position,
+    query: query.trim(),
+    rookieList: rookies,
+  });
+  const shown = filter.players;
+  const tiers = useMemo(() => tiersOf(shown, position), [shown, position]);
   // Its bar for every player is not drawn again for a note.
   const strip = useMemo(() => <TierStrip tiers={tiers} />, [tiers]);
   const section = useRef<HTMLElement>(null);
@@ -160,6 +176,7 @@ export function TiersView(
         onPosition={choose}
         query={query}
         onQuery={setQuery}
+        after={filter.chip}
       />
       {props.dynasty === true && <OneSeason />}
       {inOrder && spot !== null && <OrderWords spot={spot} />}
@@ -168,12 +185,13 @@ export function TiersView(
         kind={position === "all" ? null : <KindChoice kind={kind} onKind={setKind} />}
         order={offered ? order : null}
         onOrder={chooseOrder}
-        strip={searching || inOrder ? null : strip}
+        strip={searching || filter.on || inOrder ? null : strip}
         inOrder={inOrder}
         tiers={tiers}
         players={shown}
         position={position}
         query={query.trim()}
+        filter={filter}
         board={board}
         notes={notes}
         onSeeNotes={onSeeNotes}
@@ -204,29 +222,31 @@ function Listed(props: {
   readonly players: readonly BoardPlayer[];
   readonly position: PositionFilter;
   readonly query: string;
+  readonly filter: Filtering;
   readonly board: BoardOut;
   readonly notes: NoteActions;
   readonly onSeeNotes?: (() => void) | undefined;
 }): JSX.Element {
-  const { board, notes, position, query, charted, inOrder } = props;
+  const { board, notes, position, query, filter, charted, inOrder } = props;
   const spot = useContext(DraftSpotContext);
-  const searching = query !== "";
+  // Some players are left out, so tiers next to each other aren't compared.
+  const partial = query !== "" || filter.on;
   return (
     <>
       {props.kind}
       {!charted && <ChartRow order={props.order} onOrder={props.onOrder} strip={props.strip} />}
       <HurtTargetsNotice board={board} notes={notes} onSeeNotes={props.onSeeNotes} />
       {!charted && !inOrder && props.tiers.some((t) => t.number === 0) && <InjuredNote />}
-      {props.players.length === 0 && (
-        <NothingListed board={board} query={query} position={position} />
-      )}
+      {filter.line}
+      {props.players.length === 0 &&
+        (filter.nothing ?? <NothingListed board={board} query={query} position={position} />)}
       {charted ? (
         <LazyTierChart
           board={board}
           notes={notes}
           position={position}
           players={props.players}
-          searching={searching}
+          searching={partial}
         />
       ) : (
         <List
@@ -234,10 +254,10 @@ function Listed(props: {
           tiers={props.tiers}
           players={props.players}
           picks={spot?.picks ?? NO_PICKS}
-          list={`${position} ${query}`}
+          list={`${position} ${query}${filter.key}`}
           board={board}
           notes={notes}
-          searching={searching}
+          searching={partial}
         />
       )}
     </>
@@ -730,6 +750,7 @@ export function boardFacts(
       },
       { name: "Projected", value: player.points.toFixed(0), under: "points" },
       ...pickTile(player, board, move, auction),
+      ...(player.bye === null ? [] : [{ name: "Bye", value: `Week ${player.bye}` }]),
     ],
     ...pickHistory(player, board, auction),
     ways: [
@@ -902,6 +923,16 @@ function Cost(props: {
   );
 }
 
+/** His bye on his row; narrow phones leave it to the player view. */
+function Bye({ week }: { readonly week: number }): JSX.Element {
+  return (
+    <span class="otb-bye">
+      <span aria-hidden="true">Bye {week}</span>
+      <span class="ot-sr">bye week {week}</span>
+    </span>
+  );
+}
+
 export function PlayerRow(props: {
   readonly player: BoardPlayer;
   readonly board: BoardOut;
@@ -947,6 +978,7 @@ export function PlayerRow(props: {
             {player.position ?? "?"}
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
+          {player.bye !== null && <Bye week={player.bye} />}
           {player.injury !== null && (
             <StatusTag
               status={player.injury}

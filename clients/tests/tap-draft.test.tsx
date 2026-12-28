@@ -212,6 +212,8 @@ describe("the handcuffs page", () => {
     backup: "Bo Baker",
     starterId: "espn:1",
     backupId: null,
+    starterSleeperId: null,
+    backupSleeperId: null,
   };
 
   it("opens a back whose id the list has, and leaves the other as words", async () => {

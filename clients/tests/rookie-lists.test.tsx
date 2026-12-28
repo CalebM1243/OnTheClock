@@ -112,6 +112,7 @@ const player = (n: number, adp: number | null): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 
 const board = (players: BoardPlayer[]): BoardOut => ({
@@ -188,7 +189,7 @@ describe("the Board before a rookie draft", () => {
     expect(screen.getByRole("button", { name: "Tier 1, 1 player" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Tier 2, 2 players" })).toBeDefined();
     const chips = screen.getByRole("group", { name: "Position" });
-    expect([...chips.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+    expect([...chips.querySelectorAll("button[data-pos]")].map((b) => b.textContent)).toEqual([
       "All",
       "RB",
       "WR",
