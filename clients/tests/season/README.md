@@ -1,8 +1,9 @@
 # A short season
 
-`npm run test:season` plays one made-up league at nine moments of a year as a Sleeper league and
-at five of them as an ESPN league, on a phone, in a real browser against the real server with a
-moved clock. It takes about a minute.
+`npm run test:season` plays one made-up league through a year as a Sleeper league and as an
+ESPN league, on a phone, in a real browser against the real server with a moved clock. At each
+moment it opens the four tabs, every page under More and the pages elsewhere that say what week
+it is, on four phones at once. It takes two to three minutes.
 CI runs it when the League pages or the server code behind them change (`season, short`).
 
 Once, from the repository's root:
@@ -14,9 +15,11 @@ It uses ports 8610 and 8611 (`SEASON_PORT` moves both). Nothing leaves the compu
 server's other requests go to a closed port, and the browser's are blocked.
 
 It fails on a page error, a 4xx or 5xx answer (a 409 is planned), `NaN`, `undefined` or
-`[object` on a page, sideways scroll, a missing tab, or a This week page that doesn't say
-which part of the year it is. A picture and the text of every page are in
-`test-results/season/` (CI keeps them for 7 days when it fails).
+`[object` on a page, sideways scroll, a missing tab or More row, a week the NFL hasn't got,
+words that don't fit the time of year ("this week" after the season, "the season is over"
+before it), or a This week page that doesn't say which part of the year it is. The text of
+every page is in `test-results/season/`, with a picture of each page that was wrong (CI keeps
+them for 7 days when it fails).
 
 | File         | What                                                                       |
 | ------------ | -------------------------------------------------------------------------- |
@@ -26,21 +29,27 @@ which part of the year it is. A picture and the text of every page are in
 | `espn.ts`    | the same league as the extension would send it after reading ESPN          |
 | `server.py`  | the real server with its clock moved by `time-machine`                     |
 | `season.ts`  | the moments and the run                                                    |
+| `pages.ts`   | every page besides the tabs, and when More has no row for it               |
 | `checks.ts`  | what makes a page wrong, and the faults already filed                      |
+
+## Add a page
+
+A page added under More is found by itself (`league/more-meta.ts`) and fails the run until it
+has a line in `pages.ts`. A page elsewhere that says what week it is goes in `ELSEWHERE` there.
 
 ## Add a moment
 
 Add a line to `MOMENTS` in `season.ts`: a name, the Chicago time (later than the one above
-it, as the server's clock only goes forward), the tabs to open and what This week must say.
+it, as the server's clock only goes forward), the tabs to open, what This week must say and,
+outside the season, `when`.
 `follow: true` starts the lineup the page suggests.
 
 ## The ESPN league
 
 It has the same teams, players and scores. At each of its moments the run sends what the
-extension sends (waivers, history, rivalries) to the same routes, then opens This week, Lineup,
-Waivers, Trades and the pages under More, on three phones at once. "ESPN Sunday, games on" is
-read 20 minutes before the pages are opened. Each upload is also checked against the server's
-own model of it (`/_model` in `server.py`): the server ignores fields it doesn't know, so a
+extension sends (waivers, history, rivalries) to the same routes, then opens the same pages.
+"ESPN Sunday, games on" is read 20 minutes before the pages are opened. Each upload is also
+checked against the server's own model of it (`/_model` in `server.py`): the server ignores fields it doesn't know, so a
 renamed one would otherwise only leave something out. After the final, both leagues'
 standings, points and champion must read the same.
 

@@ -35,7 +35,7 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(24);
+    expect(league.length).toBe(25);
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
@@ -172,7 +172,7 @@ describe("the search box", () => {
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
     const rows = view.getAllByRole("option");
-    expect(rows.length).toBeLessThan(7);
+    expect(rows.length).toBeLessThan(8);
     expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 
