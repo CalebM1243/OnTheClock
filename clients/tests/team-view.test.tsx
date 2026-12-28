@@ -429,7 +429,6 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/OffSeason.tsx": "between seasons: no rosters to show",
   "league/TradePicker.tsx": "picks a side of a trade",
   "league/ScoreStrip.tsx": "the whole tile is a button",
-  "league/AroundLeague.tsx": "the whole panel is the button for both lineups",
   "league/ScorePin.tsx": "the whole pinned score is a button",
   "league/LuckLines.tsx": "a picker button that highlights a line",
   "league/Luck.tsx": "the wide table, whose discs a phone hides; the bars above open each team",
