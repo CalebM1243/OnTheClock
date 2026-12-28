@@ -292,6 +292,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/scoring/index.html": gated(
+    "scoring",
+    plain(
+      "scoring",
+      "Your scoring",
+      "Who is worth more or less in your league than usual.",
+      "card",
+      <LeagueLine />,
+    ),
+  ),
   "/stats/index.html": titled(
     "stats",
     "How it did",

@@ -32,7 +32,8 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // (practice/index.html, at /app/practice/: a draft against computer leaguemates) and
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
 // the advice) and the scouting report (scouting/index.html, at /app/scouting/:
-// leaguemates' habits before a draft), the handcuffs page (handcuffs/index.html, at
+// leaguemates' habits before a draft), what your scoring changes (scoring/index.html, at
+// /app/scoring/), the handcuffs page (handcuffs/index.html, at
 // /app/handcuffs/: every team's backup running back), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
@@ -80,6 +81,7 @@ export default defineConfig({
         keepers: resolve(root, "keepers/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
+        scoring: resolve(root, "scoring/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
         terms: resolve(root, "terms/index.html"),

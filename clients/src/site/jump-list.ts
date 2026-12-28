@@ -63,6 +63,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   keepers: { icon: "check", words: "keep" },
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
+  scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
   strategies: { icon: "trending-up", words: "zero rb hero" },
   rewind: { icon: "undo-2", words: "replay rewind" },
