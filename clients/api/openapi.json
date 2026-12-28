@@ -15994,6 +15994,12 @@
       "title": "Games",
       "type": "array"
      },
+     "gamesUnread": {
+      "default": false,
+      "title": "Gamesunread",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "injuryPart": {
       "anyOf": [
        {
