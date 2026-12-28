@@ -268,16 +268,12 @@ class HeldDraft:
         self._pool = pool
 
     def _positioned(self, players: Sequence[PlayerRef]) -> list[PlayerRef]:
-        """``players``, those the pick models' table has no position for (a two-way player
-        Sleeper lists as a defensive back, who is a receiver in fantasy) given the one the
-        projections read for them, when the projections name the same player."""
-        known = {p.platform_id: p.position for p in self._extra_given if p.position is not None}
-        return [
-            p.model_copy(update={"position": known[p.platform_id]})
-            if p.position is None and p.platform_id in known
-            else p
-            for p in players
-        ]
+        """``players`` as the advice has them, where the projections name the same player:
+        its spelling ("James Cook III"), and a position where the pick models' table has
+        none (a two-way player Sleeper lists as a defensive back, who is a receiver in
+        fantasy)."""
+        advised = {p.platform_id: p for p in self._extra_given}
+        return [_as_advised(p, advised.get(p.platform_id)) for p in players]
 
     def _place(self, clock: UpcomingPick, player: PlayerRef) -> DraftPick:
         """Put ``player`` on the board at the pick on the clock (the caller holds the
@@ -960,6 +956,18 @@ def name_matches(needle: str, name: str) -> bool:
     """Whether the search text ``needle`` is part of ``name`` (see :func:`search_form`)."""
     wanted = search_form(needle)
     return wanted != "" and wanted in search_form(name)
+
+
+def _as_advised(player: PlayerRef, advised: PlayerRef | None) -> PlayerRef:
+    """``player`` with the advice's name for him, and its position where he has none."""
+    if advised is None:
+        return player
+    changes: dict[str, object] = {}
+    if advised.name and advised.name != advised.platform_id:
+        changes["name"] = advised.name
+    if player.position is None and advised.position is not None:
+        changes["position"] = advised.position
+    return player.model_copy(update=changes) if changes else player
 
 
 def _player_of(universe: Universe, j: int) -> PlayerRef:
