@@ -1,0 +1,19 @@
+{
+  "label": "Keepers",
+  "report": "Keepers",
+  "menu": {
+    "section": "Prep",
+    "order": 50
+  },
+  "footer": null,
+  "search": {
+    "order": 50,
+    "icon": "check",
+    "words": "keep",
+    "where": "Prep"
+  },
+  "checks": {
+    "a11y": false
+  },
+  "description": "Which players to keep in your fantasy football league, and what each one costs you in the draft."
+}

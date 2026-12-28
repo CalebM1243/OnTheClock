@@ -92,6 +92,7 @@ export default tseslint.config(
       "tests/espn-live/*.mjs",
       "tests/sleeper-live/*.mjs",
       "eslint.config.js",
+      "src/site/page-row-lists.mjs",
       "src/dashboard/public/sw.js",
       "src/dashboard/public/boot-guard.js",
       "src/dashboard/public/offline.js",

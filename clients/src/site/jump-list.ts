@@ -8,7 +8,8 @@
 import type { IconName } from "./Icon";
 import { ALSO, MISSING_PLACES } from "./search-also";
 import { MORE } from "../league/more-meta";
-import { ALL_PAGES, PROBLEM_HREF } from "../ui/SiteNav";
+import { addressOf } from "./page-address";
+import { SEARCH } from "./page-search-rows";
 
 export interface Place {
   readonly label: string;
@@ -74,55 +75,16 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];
 
-const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: string }> = {
-  panel: { icon: "list-ordered", words: "draft live room picks" },
-  board: { icon: "clipboard-list", words: "tiers rankings players prep" },
-  rookies: { icon: "users", words: "rookie class new players" },
-  practice: { icon: "timer", words: "mock draft" },
-  keepers: { icon: "check", words: "keep" },
-  scouting: { icon: "users", words: "leaguemates report tendencies" },
-  cheatsheet: { icon: "printer", words: "cheat sheet print" },
-  "draft-order": { icon: "list-ordered", words: "lottery random picker draw odds commissioner" },
-  schedule: { icon: "clock", words: "nfl schedule bye byes strength playoff weeks opponents grid" },
-  teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
-  scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
-  stats: { icon: "trending-up", words: "results proof accuracy" },
-  strategies: { icon: "trending-up", words: "zero rb hero" },
-  rewind: { icon: "undo-2", words: "replay rewind" },
-  guide: { icon: "book-open", words: "help how to" },
-  dynasty: { icon: "arrow-left-right", words: "trade chart values" },
-  rankings: { icon: "list-ordered", words: "start this week rest of season best players" },
-  account: { icon: "users", words: "settings sign out alerts profile" },
-};
-
-const SECTION: Record<string, string> = {
-  board: "Prep",
-  rookies: "Prep",
-  practice: "Prep",
-  keepers: "Prep",
-  scouting: "Prep",
-  cheatsheet: "Prep",
-  strategies: "How it did",
-  rewind: "How it did",
-};
-
-const TRADE_CHECK: Place = {
-  label: "Trade check",
-  where: "Page",
-  icon: "arrow-left-right",
-  href: "/app/trade-check/",
-  words: "trade calculator analyzer offer deal",
-};
-
-const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
-  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
-  where: SECTION[p.page] ?? "Page",
-  icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
-  href: p.href,
-  words: PAGE_EXTRA[p.page]?.words ?? "",
+// The pages beside League, as each describes itself (dashboard/<page>/page.json).
+const PAGE_PLACES: readonly Place[] = SEARCH.map(([folder, label, where, icon, words]) => ({
+  label,
+  where,
+  icon: icon as IconName,
+  href: addressOf(folder),
+  words,
 }));
 
-/** Parts of a page, and pages kept out of the menu, that people ask for by name. */
+/** Parts of a page that people ask for by name. */
 const INSIDE_PLACES: readonly Place[] = [
   {
     label: "Dynasty movers",
@@ -138,86 +100,9 @@ const INSIDE_PLACES: readonly Place[] = [
     href: "/app/account/#alert-messages",
     words: "alerts again read missed notifications",
   },
-  {
-    label: "Handcuffs",
-    where: "How it did",
-    icon: "users",
-    href: "/app/handcuffs/",
-    words: "backup running back injury",
-  },
-  {
-    label: "Guillotine calculator",
-    where: "Page",
-    icon: "timer",
-    href: "/app/guillotine/",
-    words: "survive chance chopped knockout lowest score",
-  },
 ];
 
 const OTHER_PLACES: readonly Place[] = [
-  {
-    label: "Playing time",
-    where: "Page",
-    icon: "trending-up",
-    href: "/app/roles/",
-    words: "snaps targets carries usage share trends role",
-  },
-  {
-    label: "Who went where",
-    where: "Page",
-    icon: "arrow-left-right",
-    href: "/app/moves/",
-    words: "changed clubs moves signed cut",
-  },
-  {
-    label: "Touchdown luck",
-    where: "Page",
-    icon: "trending-up",
-    href: "/app/touchdowns/",
-    words: "regression expected scored",
-  },
-  {
-    label: "Who should I start?",
-    where: "Page",
-    icon: "list-ordered",
-    href: "/app/start/",
-    words: "compare players",
-  },
-  {
-    label: "Game weather",
-    where: "Page",
-    icon: "clock",
-    href: "/app/outlook/",
-    words: "rain expected points forecast temperature",
-  },
-  {
-    label: "Host a draft",
-    where: "Prep",
-    icon: "users",
-    href: "/app/host/",
-    words: "living room tv board offline type picks party",
-  },
-  {
-    label: "How long out",
-    where: "Page",
-    icon: "clock",
-    href: "/app/how-long-out/",
-    words: "injury hurt injured hamstring knee return weeks",
-  },
-  {
-    label: "What's new",
-    where: "Page",
-    icon: "clock",
-    href: "/app/new/",
-    words: "changes updates",
-  },
-  {
-    label: "Report a problem",
-    where: "Page",
-    icon: "triangle-alert",
-    href: PROBLEM_HREF,
-    words: "bug broken wrong feedback contact",
-  },
   {
     label: "Light colors",
     where: "Do it now",
@@ -239,7 +124,6 @@ export const PLACES: readonly Place[] = [
   ...LEAGUE_PLACES,
   ...PAGE_PLACES,
   ...INSIDE_PLACES,
-  TRADE_CHECK,
   ...OTHER_PLACES,
   ...MISSING_PLACES,
 ];

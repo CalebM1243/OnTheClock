@@ -1,0 +1,13 @@
+{
+  "label": "Shared recap",
+  "report": "Shared recap",
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "A week of a fantasy football league, told in plain words."
+}
