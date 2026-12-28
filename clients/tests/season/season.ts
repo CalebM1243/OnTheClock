@@ -520,7 +520,7 @@ async function outcome(page: Page, league: string): Promise<string[]> {
   await settle(page);
   await openTab(page, "Standings");
   await settle(page);
-  const rows = page.locator(".otl-stand-row");
+  const rows = page.locator(".otl-stand > li");
   await rows.first().waitFor();
   const teams = (await rows.allInnerTexts()).map((row) => row.replace(/\s+/g, " "));
   await openTab(page, "Season recap");

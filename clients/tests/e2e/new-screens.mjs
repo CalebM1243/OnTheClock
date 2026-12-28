@@ -1,0 +1,123 @@
+// The pages that came with 27 December 2026, which the walking checks did not open yet:
+// All players, Your players, the drawn playoff bracket, the dynasty movers, the player view
+// opened from a name, and "Share my season". screens.mjs and phone-screens.mjs both walk
+// these. `before` puts answers in place before the page opens; `act` gets to the screen.
+import * as made from "./league-fixture.mjs";
+
+const json = (route, body) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+
+const answer = (address, body) => (page) =>
+    page.route(address, (route) => json(route, body(new URL(route.request().url()))));
+
+const WAIT = { timeout: 15_000 };
+const button = (page, name) => page.getByRole("button", { name, exact: true }).first();
+
+/** A tab of the League page, behind More or not. */
+async function tab(page, label) {
+    const bar = page.getByRole("group", { name: "Section" });
+    const direct = bar.getByRole("button", { name: label, exact: true });
+    if ((await direct.count()) > 0) return direct.click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
+    await button(page, label).click();
+}
+
+export const NEW_SCREENS = [
+    {
+        name: "All players",
+        path: "/league/",
+        before: answer(/\/leagues\/\d+\/players\?/, (url) =>
+            made.playerList(Number(url.searchParams.get("page") ?? 1)),
+        ),
+        async act(page) {
+            await tab(page, "Waivers");
+            await button(page, "All players").click();
+            await page.locator(".otl-all tbody tr").first().waitFor(WAIT);
+        },
+    },
+    {
+        name: "Your players",
+        path: "/league/",
+        // Two leagues are said to be saved, so the League page opens on the list of them. Said
+        // to this page only: the phone checks share one storage between their screens.
+        async before(page) {
+            await page.route("**/api/v1/sleeper/users/**", (route) =>
+                json(
+                    route,
+                    ["Office League", "Family League"].map((name, i) => ({
+                        leagueId: `118020837153135001${6 + i}`,
+                        name,
+                        teams: 12,
+                        guillotine: false,
+                        status: "in_season",
+                    })),
+                ),
+            );
+            await page.route(/\/api\/v1\/(practice\/)?espn(-|\/)leagues$/, (route) =>
+                json(route, []),
+            );
+            await page.addInitScript(() => {
+                const count = "ontheclock.league.count.v1";
+                const { prototype } = globalThis.Storage;
+                const { getItem, setItem } = prototype;
+                prototype.getItem = function (key) {
+                    return key === count
+                        ? JSON.stringify({ n: 2, at: Date.now() })
+                        : getItem.call(this, key);
+                };
+                prototype.setItem = function (key, value) {
+                    if (key !== count) setItem.call(this, key, value);
+                };
+            });
+        },
+        async act(page) {
+            await button(page, "Your players").click();
+            await page.getByText(/^Counted \d of \d leagues$/).waitFor(WAIT);
+            await page.locator(".olp-row summary").first().click();
+        },
+    },
+    {
+        name: "playoff bracket",
+        path: "/league/",
+        before: answer("**/playoff-odds**", () => made.playoffOddsInPlayoffs()),
+        async act(page) {
+            await tab(page, "Playoff odds");
+            await page.locator(".otl-br-game").first().waitFor(WAIT);
+        },
+    },
+    {
+        name: "dynasty movers",
+        path: "/dynasty/",
+        before: answer("**/api/v1/dynasty/**", (url) =>
+            url.pathname.includes("/history") ? made.valueLine() : made.dynastyMovers(),
+        ),
+        async act(page) {
+            await button(page, "Movers").click();
+            await page
+                .getByRole("button", { name: /^Line for / })
+                .first()
+                .click();
+            await page.locator(".otdy-spark").waitFor(WAIT);
+        },
+    },
+    {
+        name: "player view",
+        path: "/league/",
+        before: answer("**/players/**", () => made.playerView()),
+        async act(page) {
+            await tab(page, "Lineup");
+            await page.locator("button.ot-tap").first().click();
+            await page.getByRole("dialog").getByRole("heading").first().waitFor(WAIT);
+        },
+    },
+    {
+        name: "Share my season",
+        path: "/league/",
+        before: answer("**/transactions**", () => ({ ...made.transactionsCard(), mine: 1 })),
+        async act(page) {
+            await tab(page, "Season recap");
+            await button(page, "Share my season").click();
+            await page.getByRole("dialog").locator("img, canvas").first().waitFor(WAIT);
+        },
+    },
+];

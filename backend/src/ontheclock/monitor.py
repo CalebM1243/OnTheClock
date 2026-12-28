@@ -155,9 +155,11 @@ class _Counting(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         # A record seen on ``uvicorn`` and again at the root (when it is passed up) is
         # one error.
-        if getattr(record, "_otc_counted", False):
+        # Once per handler: another app's count, still listening, must not use it up.
+        counted: set[int] = record.__dict__.setdefault("_otc_counted", set())
+        if id(self) in counted:
             return
-        record._otc_counted = True
+        counted.add(id(self))
         self._monitor.error()
 
 

@@ -36,7 +36,7 @@ from functools import partial
 from typing import Annotated, Literal
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import Field
 
@@ -509,6 +509,42 @@ async def signout_others(request: Request) -> SignedOutElsewhere:
     ended = await asyncio.to_thread(store.end_other_sessions, account.id, token)
     removed = await asyncio.to_thread(_remove_phones, request, account.id)
     return SignedOutElsewhere(sessions_ended=ended, phones_removed=removed)
+
+
+class SignOutOne(DomainModel):
+    session: Annotated[int, Field(ge=1, le=2**53)]
+    """The sign-in's number, from ``GET /api/v1/account``."""
+
+
+def _signed_in_asker(request: Request) -> Account:
+    """The account of the session this request carries, from our own pages only. An access
+    key is not a sign-in. A dependency, so a stranger is refused before the body is read."""
+    if _limited(request):
+        raise HTTPException(status_code=429, detail="Too many requests; wait a minute.")
+    if cookie_session(request) is not None and not same_origin(request):
+        raise HTTPException(status_code=403, detail="not from this site")
+    account = _session_account(request, bearer(request) or cookie_session(request))
+    if account is None:
+        raise HTTPException(status_code=401, detail="sign in first")
+    return account
+
+
+@router.post("/auth/signout-one", status_code=204)
+async def signout_one(
+    body: SignOutOne,
+    request: Request,
+    account: Annotated[Account, Depends(_signed_in_asker)],
+) -> Response:
+    """End one sign-in of the asker's account. A number that isn't there and one that is
+    someone else's get the same 404. Phone alerts are not touched: they belong to phones."""
+    store = _store(request)
+    ended = store is not None and await asyncio.to_thread(
+        store.end_session_numbered, account.id, body.session
+    )
+    if not ended:
+        raise HTTPException(status_code=404, detail="That sign-in has already ended.")
+    _stop_connecting_yahoo(request, account.id)
+    return Response(status_code=204)
 
 
 def _remove_phones(request: Request, account_id: int) -> int:
