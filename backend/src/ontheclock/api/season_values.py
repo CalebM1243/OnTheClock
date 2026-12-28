@@ -16,6 +16,7 @@ from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.report.season_values import Season, season_values, tally_season
+from ontheclock.usage.features import not_counted
 
 _LOG = logging.getLogger(__name__)
 
@@ -120,6 +121,7 @@ def _cache(request: Request) -> SeasonCache:
 @router.get(
     "", response_model=SeasonValuesOut, responses={503: {"description": "Sleeper can't be read."}}
 )
+@not_counted("public player numbers of a season: no league in it, and no feature bit of its own")
 async def get_season_values(
     request: Request,
     scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "ppr",

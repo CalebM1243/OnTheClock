@@ -10,9 +10,11 @@ from typing import Final
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.security import limit_client
 from ontheclock.domain.models import DomainModel
 from ontheclock.draft_class import FIRST_YEAR, TESTS, DraftClasses, Prospect
+from ontheclock.usage.features import ABOUT, not_counted
 
 CACHE: Final = "public, max-age=3600"
 
@@ -102,6 +104,7 @@ def shown(classes: DraftClasses | None, year: int | None) -> DraftClass:
 
 
 @router.get("/draft-class", response_model=DraftClass, dependencies=[Depends(limit_client)])
+@not_counted(ABOUT)
 async def draft_class(
     request: Request,
     response: Response,
@@ -110,3 +113,6 @@ async def draft_class(
     found = shown(request.app.state.draft_class.classes, year)
     response.headers["Cache-Control"] = CACHE if found.players else "no-store"
     return found
+
+
+INCLUDE = placed_by_hand

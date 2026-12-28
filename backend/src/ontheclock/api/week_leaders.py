@@ -33,6 +33,7 @@ from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
+from ontheclock.usage.features import Feature, counts_as, not_counted
 from ontheclock.waivers.espn import roster_positions
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_news import sleeper_id
@@ -333,6 +334,7 @@ async def _answered(
 
 
 @router.get("/week-leaders", response_model=WeekLeadersOut, dependencies=[Depends(league_place)])
+@not_counted("the week's best players: no league in it")
 async def week_leaders(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -400,6 +402,7 @@ async def _sleeper_league(
     response_model=WeekLeadersOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def sleeper_week_leaders(
     request: Request,
     league_id: SleeperLeagueId,
@@ -417,6 +420,7 @@ async def sleeper_week_leaders(
     response_model=WeekLeadersOut,
     dependencies=[restored(Kind.WAIVERS), Depends(league_place)],
 )
+@counts_as(Feature.WAIVERS)
 async def espn_week_leaders(
     request: Request,
     league_id: EspnLeagueId,

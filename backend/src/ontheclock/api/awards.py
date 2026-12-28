@@ -22,6 +22,7 @@ from ontheclock.story.shelf import shelves_of
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -87,6 +88,7 @@ def _answer(card: Card, mine: int | None) -> AwardsOut:
     response_model=AwardsOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_awards(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(transactions.get_service)],
@@ -103,6 +105,7 @@ async def sleeper_awards(
     response_model=AwardsOut,
     dependencies=[restored(Kind.HISTORY, Kind.RIVALRIES, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_awards(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],

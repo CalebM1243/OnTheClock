@@ -37,6 +37,7 @@ from ontheclock.transactions.player_path import PlayerPath, StepKind
 from ontheclock.transactions.report import Card
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -102,6 +103,7 @@ def _sleeper_errors() -> Iterator[None]:
     response_model=PlayerPathOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.REPORT_CARDS)
 async def sleeper_path(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     player_id: PlayerId,
@@ -119,6 +121,7 @@ async def sleeper_path(
     response_model=PlayerPathOut,
     dependencies=[restored(Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.REPORT_CARDS)
 def espn_path(
     request: Request,
     league_id: EspnLeagueId,

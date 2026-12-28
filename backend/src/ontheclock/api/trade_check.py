@@ -32,6 +32,7 @@ from ontheclock.trades.no_league import (
     Spots,
     check_trade,
 )
+from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers.service import WaiverService
 
 router = APIRouter(
@@ -157,6 +158,7 @@ def _out(body: TradeCheckIn, read: Read, found: Checked, notes: list[str]) -> Tr
     response_model=TradeCheckOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.TRADES)
 async def trade_check(request: Request, body: TradeCheckIn) -> TradeCheckOut:
     """Whether a trade gains you points, worked out without a league."""
     read, season = await _read(request, body)

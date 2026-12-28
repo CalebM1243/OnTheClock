@@ -18,6 +18,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.standsout import stands_out
 from ontheclock.api.waivers import Lines, get_waivers
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 
@@ -53,6 +54,7 @@ async def _calendar(service: WaiverService) -> tuple[int | None, int | None, int
 
 
 @router.get("/players/{player_id}", response_model=PlayerView)
+@not_counted(ON_THE_WAY)
 async def plain_player_view(
     request: Request,
     player_id: PlayerId,

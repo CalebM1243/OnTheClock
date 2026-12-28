@@ -31,6 +31,7 @@ from ontheclock.accounts import (
     OtherAccountsFileError,
 )
 from ontheclock.alerts_push.store import PushStore
+from ontheclock.api import placed_by_hand
 from ontheclock.api.security import Gate, bearer, limit_client, request_address
 from ontheclock.domain.models import DomainModel
 from ontheclock.imports import ImportStore
@@ -373,3 +374,6 @@ def delete_imported_league(body: ImportedLeagueQuery, imports: Imports) -> Delet
         raise _closed()
     league = imports.league_of(body.platform, body.league_id)
     return DeletedDrafts(league=league, deleted=imports.delete_league(league))
+
+
+INCLUDE = placed_by_hand

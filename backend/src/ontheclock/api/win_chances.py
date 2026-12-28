@@ -16,6 +16,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.domain.models import DomainModel
 from ontheclock.lineups import win_chances
+from ontheclock.usage.features import not_counted
 
 _LOG = logging.getLogger(__name__)
 _READ_SECONDS = 20.0
@@ -72,6 +73,7 @@ def _answer(season: int, found: win_chances.Grid | None) -> WinChancesOut:
 
 
 @router.get("/win-chances", response_model=WinChancesOut)
+@not_counted("survivor pools: the whole NFL, no league in it, and no feature bit of its own")
 async def win_chances_route(request: Request) -> WinChancesOut:
     try:
         async with asyncio.timeout(_READ_SECONDS):

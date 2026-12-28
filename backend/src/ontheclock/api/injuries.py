@@ -19,6 +19,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.domain.nfl import name_key, team_code
+from ontheclock.usage.features import NFL_NUMBERS, not_counted
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.practice_days import (
     EASTERN,
@@ -173,6 +174,7 @@ async def _build(request: Request, service: WaiverService) -> Injuries:
 
 
 @router.get("/injuries", response_model=Injuries)
+@not_counted(NFL_NUMBERS)
 async def injuries(
     request: Request, service: Annotated[WaiverService, Depends(get_waivers)]
 ) -> Injuries:

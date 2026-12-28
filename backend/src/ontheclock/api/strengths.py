@@ -27,6 +27,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.sleeper import TradeService
 from ontheclock.trades.strengths import strengths
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -80,6 +81,7 @@ async def _answer(request: Request, league: TradeLeague) -> StrengthsOut:
     response_model=StrengthsOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.POWER_RANKINGS)
 async def sleeper_strengths(
     request: Request,
     league_id: SleeperId,
@@ -94,5 +96,6 @@ async def sleeper_strengths(
     response_model=StrengthsOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
+@counts_as(Feature.POWER_RANKINGS)
 async def espn_strengths(request: Request, league_id: EspnId) -> StrengthsOut:
     return await _answer(request, await _kept(request, league_id))

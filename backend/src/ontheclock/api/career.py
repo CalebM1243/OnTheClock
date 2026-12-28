@@ -28,6 +28,7 @@ from ontheclock.career.summary import totals
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.saved_league import USERNAME, SavedLeagues
+from ontheclock.usage.features import PAST_SEASONS, not_counted
 
 router = APIRouter(
     prefix="/api/v1/sleeper",
@@ -125,6 +126,7 @@ async def _read(client: SleeperClient, held: dict[str, Any] | None, name: str) -
 
 
 @router.get("/career", response_model=Career)
+@not_counted(PAST_SEASONS)
 async def career(
     request: Request,
     client: Client,
@@ -201,6 +203,7 @@ def _espn_league_name(app: FastAPI, caller: str, league_id: str) -> str | None:
     response_model=EspnCareer,
     dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
 )
+@not_counted(PAST_SEASONS)
 def espn_career(request: Request) -> EspnCareer:
     """Your seasons in the ESPN leagues whose games are saved for your account. Nothing
     is asked of ESPN, and nobody else's saved copy is read."""
@@ -231,3 +234,6 @@ def espn_career(request: Request) -> EspnCareer:
                 )
             )
     return EspnCareer(leagues=leagues)
+
+
+ROUTERS = (router, espn_router)

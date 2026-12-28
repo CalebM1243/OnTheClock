@@ -34,6 +34,7 @@ from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
 from ontheclock.seasons_past import leaders
+from ontheclock.usage.features import LOOKUP_PAGE, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.service import WaiverService
 
@@ -126,6 +127,7 @@ async def _in_turn(
 
 
 @router.get("/season-leaders", response_model=SeasonLeaders)
+@not_counted(LOOKUP_PAGE)
 async def season_leaders(
     request: Request,
     asked: Annotated[Question, Depends()],
@@ -146,6 +148,7 @@ async def season_leaders(
     response_model=SeasonLeaders,
     dependencies=[Depends(league_place)],
 )
+@not_counted(LOOKUP_PAGE)
 async def sleeper_season_leaders(
     request: Request,
     league_id: SleeperLeagueId,
@@ -167,6 +170,7 @@ async def sleeper_season_leaders(
     response_model=SeasonLeaders,
     dependencies=[restored(Kind.WAIVERS)],
 )
+@not_counted(LOOKUP_PAGE)
 async def espn_season_leaders(
     request: Request, league_id: EspnLeagueId, asked: Annotated[Question, Depends()]
 ) -> SeasonLeaders:

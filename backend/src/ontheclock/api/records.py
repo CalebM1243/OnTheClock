@@ -28,6 +28,7 @@ from ontheclock.league_copies import Kind, restored
 from ontheclock.rivalry.records import Entries, Mark, record_book
 from ontheclock.rivalry.service import LeagueRivalries, RivalryService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.usage.features import Feature, counts_as
 
 router = APIRouter(
     prefix="/api/v1",
@@ -109,6 +110,7 @@ class RecordBookOut(DomainModel):
     response_model=RecordBookOut,
     dependencies=[Depends(league_place)],
 )
+@counts_as(Feature.RIVALRIES)
 async def sleeper_records(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[RivalryService, Depends(get_service)],
@@ -124,6 +126,7 @@ async def sleeper_records(
     response_model=RecordBookOut,
     dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
 )
+@counts_as(Feature.RIVALRIES)
 def espn_records(
     request: Request,
     league_id: EspnLeagueId,
