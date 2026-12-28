@@ -129,9 +129,11 @@ function base(platform: Platform, leagueId: string): string {
   return `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}`;
 }
 
-/** Every team and its players. `username` (Sleeper) marks the person's own team. An ESPN
- * league's teams are given after its season too, unless `trading`: there is nothing left
- * to trade then, and the Trades tab says so. */
+/** Every team and its players. `username` (Sleeper) marks the person's own team.
+ * A finished Sleeper league's rosters are for looking back: only a page that asks
+ * (`lookBack`) gets them; every other one hears that the season is over. An ESPN league's
+ * teams are given after its season too, unless `trading`: there is nothing left to trade
+ * then, and the Trades tab says so. */
 export async function loadTradeLeague(
   fetchFn: LeagueFetch,
   baseUrl: string,
@@ -140,6 +142,7 @@ export async function loadTradeLeague(
   leagueId: string,
   username: string | null,
   timeoutMs = LOAD_TIMEOUT_MS,
+  lookBack = false,
   trading = false,
 ): Promise<LoadedTradeLeague> {
   const user =
@@ -149,9 +152,10 @@ export async function loadTradeLeague(
   const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs);
   if ("kind" in got) return got;
   if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
-  return looksLikeTradeLeague(got.json)
-    ? { kind: "ok", league: got.json }
-    : { kind: "problem", message: UNEXPECTED };
+  if (!looksLikeTradeLeague(got.json)) return { kind: "problem", message: UNEXPECTED };
+  const { over } = got.json;
+  if (over !== undefined && over !== null && !lookBack) return { kind: "over", message: over };
+  return { kind: "ok", league: got.json };
 }
 
 /** What the trade does to both teams. */

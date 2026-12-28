@@ -101,6 +101,26 @@ Sleeper asks for under 1,000 from one address) cuts them from about 12% to 4%, o
 plan. It is a setting on the server, not changed here. A larger paid plan would add memory
 and CPU, neither of which is what refuses pages.
 
+### Libraries the server no longer loads at start (measured 2026-12-28)
+
+Later the same day main peaked at 511 MB in one run of this visit: more features, on top of libraries
+every start loaded and almost nothing used. Claude's SDK (only the paid news checks and week
+recaps call it) is now imported by the code that calls it, and so is `scipy.stats` (fitting
+and back tests). The lineup's one use of `scipy.signal` is now the same sum in `scipy.fft`,
+to the last bit. One run each, side by side, against main as of that evening:
+
+| Server, 200 people | Memory just after startup | Peak memory | Pages refused |
+|---|---|---|---|
+| main of 28 December | 450 MB | 443 MB | 160 of 1,333 |
+| with the libraries left out | 406 MB | **397 MB** | 164 of 1,374 |
+
+"Just after startup" is a test client that runs the app's startup steps, so it is not on the
+same footing as the peak, which is the load test's reading of a real server. Main's peak
+moved from 511 MB to 443 MB between two sittings, so compare only within one row pair.
+
+With the news checks or week recaps switched on, the SDK's memory (some 50 MB) is back.
+`tests/unit/test_start_memory.py` fails if one of the three is loaded at start again.
+
 ### What the #2144 change fixes
 
 1. **A season page read its weeks one after another**, about 2.5 s with nothing else to

@@ -120,15 +120,14 @@ export const EARLY_PAGES: readonly (readonly [label: string, path: string])[] = 
 const NAMED = new Set(["Draft", "League", "This week", "Waivers", "Trades", "Your leagues"]);
 
 /** Filed, not fixed (#2435): after the draft and before ESPN has a week, these pages call
- * the league too old, and Your leagues drops it. A line that stops being true fails the run. */
+ * the league too old, and Your leagues drops it; a page can end on Your leagues for the same
+ * reason, without this league. A line that stops being true fails the run. */
 const TOO_OLD = new Set(["This week", "Waivers", "Trades", "League"]);
 
 function filed(stage: Stage, page: string, text: string): boolean | undefined {
   if (stage !== "drafted") return undefined;
-  // With a Sleeper league too, League and Trades open on Your leagues, without the ESPN one.
-  const dropped =
-    (page === "League" || page === "Trades") && /Your leagues[\s\S]*Add a league/.test(text);
-  if (TOO_OLD.has(page)) return dropped || /too old to use/.test(text);
+  const dropped = text.includes("Your leagues") && !text.includes(NAME);
+  if (TOO_OLD.has(page)) return /too old to use/.test(text) || dropped;
   return page === "Your leagues" ? !text.includes(NAME) : undefined;
 }
 

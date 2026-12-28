@@ -1,8 +1,11 @@
+import { NARROW_CSS } from "../site/narrow.styles";
+
 /** The schedule page's own styles. Shading marks this week and byes, never how hard a game
  * is. */
 import { CLUB_LINK_CSS } from "../site/ClubLink";
 
-export const SCHEDULE_CSS = `${CLUB_LINK_CSS}.ons-year { margin: var(--ot-space-3) 0 var(--ot-space-2); font-size: var(--ot-text-lg); }
+export const SCHEDULE_CSS = `${CLUB_LINK_CSS}${NARROW_CSS}
+.ons-year { margin: var(--ot-space-3) 0 var(--ot-space-2); font-size: var(--ot-text-lg); }
 .ons-choices { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin-bottom: var(--ot-space-3); }
 .ons-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ons-scroll { max-width: 100%; max-height: 75vh; overflow: auto; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }

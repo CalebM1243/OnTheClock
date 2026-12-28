@@ -24,6 +24,7 @@ import { changeMark, holeMark } from "./this-week";
 import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { OnlyPages } from "./limit";
 
 import type {
   AutoSubOut,
@@ -807,7 +808,11 @@ function ChangeRows(props: ToDoProps): JSX.Element {
     <>
       {props.lineup.changes.map((swap) => (
         <li key={swapKey(swap)} class="otl-swap" data-row>
-          <ComparePanel swap={swap} options={{ close: false, time: dayAndTime }}>
+          <ComparePanel
+            swap={swap}
+            site={props.go?.platform}
+            options={{ close: false, time: dayAndTime }}
+          >
             <MoveRow move={lineupMove(swap, goalOf(props.lineup))} />
           </ComparePanel>
           <DoneButton
@@ -1165,7 +1170,7 @@ export function LineupView(props: {
           )}
           {!out && (
             <div class="otl-lineup-low">
-              <Lower lineup={lineup} short={short} compare={compare} />
+              <Lower lineup={lineup} short={short} compare={compare} site={props.platform} />
             </div>
           )}
           <Notes
@@ -1255,6 +1260,7 @@ const hasChoices = (lineup: LineupOut): boolean =>
 function CloseCalls(props: {
   readonly lineup: LineupOut;
   readonly short: boolean;
+  readonly site: string | undefined;
 }): JSX.Element | null {
   const { lineup } = props;
   const { closeCalls } = lineup;
@@ -1278,7 +1284,7 @@ function CloseCalls(props: {
       <ul class="otl-swaps">
         {closeCalls.map((swap) => (
           <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-            <ComparePanel swap={swap} options={{ close: true, time: dayAndTime }}>
+            <ComparePanel swap={swap} site={props.site} options={{ close: true, time: dayAndTime }}>
               <MoveRow move={lineupMove(swap, goal, true)} />
             </ComparePanel>
           </li>
@@ -1295,12 +1301,13 @@ function Lower(props: {
   readonly lineup: LineupOut;
   readonly short: boolean;
   readonly compare: JSX.Element | undefined;
+  readonly site: string | undefined;
 }): JSX.Element {
   const { lineup, short } = props;
   const { survive } = lineup;
   const choices = (
     <>
-      <CloseCalls lineup={lineup} short={short} />
+      <CloseCalls lineup={lineup} short={short} site={props.site} />
       <Risk lineup={lineup} short={short} />
     </>
   );
@@ -1323,6 +1330,7 @@ function Lower(props: {
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   const both = useContext(BothContext);
+  const whole = useContext(OnlyPages) === null;
   // The alerts card is drawn once the lineup is in: before that it would be the only thing on
   // the page, and jump down (#1204). A knocked-out team is offered no alerts about a lineup
   // it no longer has, and a lineup that didn't load is one failure, not two (#1551).
@@ -1357,7 +1365,7 @@ function LineupPanel(props: TabProps): JSX.Element {
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
           {...(push ? { alertsLink: true } : {})}
         />
-        {alertsFit && platform !== "yahoo" && props.onOpenTab && (
+        {whole && alertsFit && platform !== "yahoo" && props.onOpenTab && (
           <p class="otl-weeks-ahead">
             <button
               type="button"
