@@ -18809,6 +18809,26 @@
     ]
    }
   },
+  "/api/v1/account/data": {
+   "get": {
+    "description": "Everything kept under the caller's account, as a file a person can read\n(:mod:`ontheclock.account_export`).",
+    "operationId": "download_data_api_v1_account_data_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Download Data",
+    "tags": [
+     "account"
+    ]
+   }
+  },
   "/api/v1/account/draft-reading": {
    "get": {
     "description": "When this account's browser last read a draft room on each platform.",

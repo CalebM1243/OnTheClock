@@ -18,6 +18,15 @@ Two tests keep it true:
 Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the operator's
 `admin accounts delete`) drops it. **Notice** says where the privacy notice names it.
 
+## Downloading it
+
+`GET /api/v1/account/data` ("Download my data" on the account page) gives the signed-in
+person one JSON file of what their own account keeps: the account, its sign-ins, and a
+part for each holder below (`ontheclock/account_export.py`). Never a key, a token or its
+hash, a session or a push address. League pages copied or worked out from a read are
+listed by league and time, not copied. A holder with no part and no stated reason fails
+`tests/unit/test_account_export.py`. At most 3 an hour; nothing new is kept.
+
 ## On the server's disk (Railway volume `/data`)
 
 When the server starts it also removes anything still kept for an account that has been
