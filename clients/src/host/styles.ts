@@ -3,6 +3,7 @@ export const HOST_CSS = `
 .oth-setup, .oth-run { display: flex; flex-direction: column; gap: var(--ot-space-4); min-width: 0; }
 .oth-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--ot-space-3); border: 0; margin: 0; padding: 0; }
 .oth-row legend { padding: 0; margin-bottom: var(--ot-space-2); font-weight: 600; }
+.oth-row:empty { display: none; }
 .oth-names, .oth-number, .oth-search label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .oth-names textarea { max-width: 420px; }
 .oth-number input { width: 72px; }
