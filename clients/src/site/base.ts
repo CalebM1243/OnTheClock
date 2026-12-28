@@ -49,8 +49,7 @@ ${FRAME_CSS}.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(
 .ots-pages a[aria-current="page"] { color: var(--ot-text); border-bottom-color: var(--ot-accent-mark); }
 /* Windows contrast themes drop fills and colors: the current page keeps the only bar. */
 @media (forced-colors: active) { .ots-pages a { border-bottom-color: Canvas; text-decoration: none; } .ots-pages a[aria-current="page"] { border-bottom: 4px solid Highlight; } }
-@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 5px; font-size: var(--ot-text-sm); } }
-@media (min-width: 360px) and (max-width: 480px) { .ots-pages { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+@media (max-width: 480px) { .ots-pages { gap: 0; } .ots-pages a { padding: 0 6px; font-size: var(--ot-text-sm); } .ots-pages:has(a:nth-child(6)) { justify-content: space-between; } .ots-pages:has(a:nth-child(6)) a { padding: 0 3px; } }
 .ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
 .ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
 
