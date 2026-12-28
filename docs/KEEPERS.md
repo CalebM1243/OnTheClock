@@ -136,7 +136,8 @@ through "Your league"), never deleted.
 `GET /api/v1/keepers/sleeper/{league_id}?user=&roundsEarlier=` (the page's "Read my
 keepers from Sleeper", which also puts the league into "Your league"): the league's format (teams, lineup, scoring, bench, flex,
 tight end premium, kicker, the coming draft's type, reversal round, your slot, budget,
-`max_keepers`) and your roster. Sleeper has no keeper prices of its own, so each
+`max_keepers`) and your roster. While no new draft is set up, the type and budget are
+the last finished draft's, so an auction league stays an auction. Sleeper has no keeper prices of its own, so each
 player's cost follows the most common rule: the round he was drafted in last season
 (the newest finished draft of the league, or of the league it was renewed from, up to
 two seasons back) less `roundsEarlier`, never before round 1; in an auction, last

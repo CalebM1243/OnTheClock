@@ -43,7 +43,12 @@ def _rows(count: int = 400) -> list[dict[str, Any]]:
                 "last_name": f"Up{n}",
                 "team": "KC",
             },
-            "stats": {"pts_std": 330.0 - 0.7 * n, "rec": 20.0, "adp_ppr": float(n + 1), "adp_2qb": float(n + 1)},
+            "stats": {
+                "pts_std": 330.0 - 0.7 * n,
+                "rec": 20.0,
+                "adp_ppr": float(n + 1),
+                "adp_2qb": float(n + 1),
+            },
             "season": "2027",
             "company": "madeup",
         }
@@ -376,3 +381,23 @@ def test_the_candidates_are_those_the_page_offers() -> None:
     assert len(ask.candidates) == 16
     assert all((c.round or 0) <= 4 and c.player_id != "wire" for c in ask.candidates)
     assert ask_of(team, {}, auction=False, rounds=4, most=3) is None
+
+
+def test_before_a_new_draft_is_set_up_an_auction_league_is_still_an_auction(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    league = League(fake_sleeper)
+    league.past = [p | {"metadata": {"amount": "7"}} for p in league.past]
+    league.publish()
+    previous = fake_sleeper.responses[f"/league/{PAST_ID}/drafts"][0]
+    previous |= {"type": "auction", "settings": previous["settings"] | {"budget": 300}}
+    fake_sleeper.responses[f"/league/{LEAGUE_ID}/drafts"] = []
+    with league.api() as api:
+        out = _everyone(api)
+        read = api.get(
+            f"/api/v1/keepers/sleeper/{LEAGUE_ID}", params={"user": "tacotuesday"}
+        ).json()
+    assert (read["league"]["draftType"], read["league"]["budget"]) == ("auction", 300)
+    assert out["draftType"] == "auction"
+    assert _ids(_mine(out))
+    assert _mine(out)["keepers"][0]["price"] == 7
