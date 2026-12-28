@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
-import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { FRONT_PEEK_KEY, DRAFT_ORDER_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import {
   PHONE_WAIT_MS,
   SIGNED_IN_NOTE,
@@ -183,6 +183,9 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whatsnew.v1",
   // Which order the Board page lists players in: a view choice, not a league.
   "ontheclock.board.order.v1",
+  // Fingerprints of the name sets drawn and how often (the draft order draw): no names.
+  "ontheclock.draft-order.counts.v1",
+  "ontheclock.board.kind.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
 ];
@@ -209,6 +212,7 @@ describe("every ontheclock.* browser key", () => {
     const cleared = new Set([
       ...SAVED_LEAGUE_KEYS,
       FRONT_PEEK_KEY,
+      DRAFT_ORDER_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
       ...HARMLESS,

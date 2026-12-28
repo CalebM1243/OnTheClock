@@ -28,8 +28,8 @@ from ontheclock.transactions.grade import (
     MoveKind,
     SeasonData,
     Side,
-    effective_week,
     lineup_points,
+    live_week,
 )
 
 MAX_TRADES_PER_WEEK = 5
@@ -243,7 +243,7 @@ def _active(
             continue
         key = (index, team)
         if key not in first:
-            first[key] = effective_week(data, trade, side)
+            first[key] = live_week(data, trade, side)
         start = first[key]
         if start is not None and start <= week:
             out.append(index)

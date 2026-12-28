@@ -313,6 +313,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/schedule/index.html": gated(
+    "schedule",
+    plain(
+      "schedule",
+      "Schedule",
+      "Every club's opponents, byes and weeks 15 to 17.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/teams/index.html": gated(
     "teams",
     plain(
@@ -348,6 +358,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Replay one of your drafts with Handcuff picking for you.",
       "card",
     ),
+  ),
+  "/draft-order/index.html": plain(
+    "draft-order",
+    "Draft order",
+    "Draw your league's order in front of everyone.",
+    "card",
   ),
   "/outlook/index.html": gated(
     "outlook",

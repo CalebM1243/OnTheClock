@@ -7,17 +7,24 @@ and one at night. The stand-in Sleeper then does what the real one does during g
 * the week's stats (about 300 KB) and every league's matchup points change every 30 s;
 * the scores feed says which quarter each game is in.
 
+With ``--visit`` (issue #2144) a person does not sit on This week: they open it, then two
+or three other pages picked by the weights in :data:`VISIT_PAGES`, stay on the last and
+leave. :mod:`tests.load.sunday_routes` says what each of those routes costs Sleeper.
+
 A third of the accounts play in an ESPN league instead, stored as the extension sends it
 and read :data:`ESPN_READ_AGO` before the run, so the server counts those scores itself.
 """
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
+import random
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -31,6 +38,12 @@ from tests.load.sunday import (
     WEEK,
     SundaySleeper,
     Template,
+    _ask,
+    _paths,
+    _seen,
+    address,
+    league_id,
+    username,
 )
 
 LIVE_SECONDS = 30.0
@@ -48,6 +61,120 @@ ESPN_EVERY = 3
 STATS_ROWS = 1000
 """With the fields below, about 300 KB, as a real week's feed is."""
 _EASTERN = ZoneInfo("America/New_York")
+
+
+@dataclass(frozen=True)
+class Page:
+    """A page a person may open after This week: how often it is picked, the routes it
+    reads when opened (under the league; ``/...`` is a whole path) and those it reads
+    again while it stays open in a live game."""
+
+    weight: int
+    reads: tuple[str, ...]
+    again: tuple[str, ...] = ()
+
+
+THIS_WEEK = ("lineup", "waivers", "pictures")
+"""What This week reads when it opens (``pictures`` is Sleeper's only)."""
+SLEEPER_ONLY = {"pictures"}
+VISIT_PAGES: dict[str, Page] = {
+    # The weights are a judgement, not a measurement: how likely each page is on a Sunday.
+    "standings": Page(5, ("transactions", "lineup"), ("lineup",)),
+    "nflGames": Page(5, ("/api/v1/nfl/games", "lineup", "lineup/matchup"),
+                     ("/api/v1/nfl/games", "lineup")),
+    "freeRows": Page(4, ("free?position=RB",)),
+    "allPlayers": Page(4, ("players?page=1",)),
+    "compare": Page(3, ("lineup/matchup",)),
+    "moves": Page(3, ("transactions",)),
+    "weekRecap": Page(3, ("story",)),
+    "playoffOdds": Page(3, ("playoff-odds",)),
+    "weeksAhead": Page(3, ("weeks-ahead",)),
+    "power": Page(2, ("power", "strengths")),
+    "rivalries": Page(1, ("rivalries",)),
+    "history": Page(1, ("history",)),
+    "leagueRules": Page(1, ("rules",)),
+    "draftReport": Page(1, ("draft-report",)),
+}  # fmt: skip
+"""Guillotine's Who's left and the dynasty roster are not here: the made-up leagues are
+neither."""
+
+
+def pick_pages(rng: random.Random) -> list[str]:
+    """Two or three different pages, by weight."""
+    left = dict(VISIT_PAGES)
+    out = []
+    for _ in range(rng.choice((2, 3))):
+        name = rng.choices(list(left), [p.weight for p in left.values()])[0]
+        out.append(name)
+        del left[name]
+    return out
+
+
+def route_path(n: int, espn: bool, route: str) -> str | None:
+    """The request for ``route`` in account ``n``'s league; ``None`` where ESPN has none."""
+    if route.startswith("/"):
+        return route
+    if espn:
+        if route in SLEEPER_ONLY:
+            return None
+        return f"/api/v1/espn/leagues/{espn_league_id(n)}/{route}"
+    who = f"{'&' if '?' in route else '?'}user={username(n)}"
+    return f"/api/v1/sleeper/leagues/{league_id(n)}/{route}{who}"
+
+
+async def visit_person(
+    http: Any,
+    n: int,
+    key: str,
+    start_in: float,
+    t0: float,
+    out: list[dict[str, Any]],
+    *,
+    stay: float,
+    pace: float = LIVE_SECONDS,
+    espn: bool = False,
+) -> None:
+    """One visit: the league list, This week, two or three other pages, a stay on the
+    last one, gone. One row in ``out`` for each page opened and each read again."""
+    await asyncio.sleep(start_in)
+    headers = {"Authorization": f"Bearer {key}", "X-Real-IP": address(n)}
+    rng = random.Random(1000 + n)  # noqa: S311
+    opened = time.monotonic()
+
+    async def page(step: str, routes: tuple[str, ...]) -> int:
+        asked = [(r, route_path(n, espn, r)) for r in routes]
+        got = await asyncio.gather(
+            *(_ask(http, n, headers, path, step, t0) for _, path in asked if path is not None)
+        )
+        names = [r for r, path in asked if path is not None]
+        for name, (row, body) in zip(names, got, strict=True):
+            if name == "lineup":
+                _seen(row, body)
+        rows = [row for row, _ in got]
+        worst = next((r for r in rows if r["code"] != 200), rows[0])
+        whole = {**worst, "seconds": max(r["seconds"] for r in rows)}
+        for row in rows:
+            whole.update({k: row[k] for k in ("counted", "minutes", "lines") if k in row})
+        if worst["code"] != 200:
+            whole["route"] = names[rows.index(worst)]
+        out.append(whole)
+        return int(worst["code"])
+
+    first, _ = await _ask(http, n, headers, _paths(n, espn)["leagues"], "leagues", t0)
+    out.append(first)
+    if await page("thisWeek", THIS_WEEK) != 200:
+        return
+    pages = pick_pages(rng)
+    # A person reads a page before going on; a short test run doesn't wait as long.
+    reading = min(1.0, stay / 600)
+    for name in pages:
+        await asyncio.sleep(rng.uniform(10, 40) * reading)
+        await page(name, VISIT_PAGES[name].reads)
+    again = VISIT_PAGES[pages[-1]].again
+    while time.monotonic() + pace < opened + stay:
+        await asyncio.sleep(pace)
+        if again:
+            await page("again", again)
 
 
 def plays_espn(n: int) -> bool:
@@ -259,22 +386,31 @@ _SCORING = [
 ]
 
 
-def espn_upload(template: Template) -> dict[str, Any]:
-    """One 12-team ESPN league as the extension sends it, the first team the person's."""
+def _espn_ids(template: Template) -> tuple[dict[str, int], list[str]]:
+    """ESPN's number for each player of the made-up league (rostered and 50 free), and
+    those players in the order they are sent."""
     ids: dict[str, int] = {}
-    players = []
     wanted = [p for roster in template.rosters for p in roster]
     free = [
         p for p, at in template.position.items() if p not in template.taken and at in _POSITION_ID
     ][:50]
     for n, player_id in enumerate([*wanted, *free]):
         info = template.players[player_id]
-        position = template.position[player_id]
-        pro = _PRO_ID.get(info.get("team") or "", 0)
-        if position == "DEF":
-            ids[player_id] = DEFENSE_ID_BASE - pro
+        if template.position[player_id] == "DEF":
+            ids[player_id] = DEFENSE_ID_BASE - _PRO_ID.get(info.get("team") or "", 0)
         else:
             ids[player_id] = int(info.get("espn_id") or 9_000_000 + n)
+    return ids, [*wanted, *free]
+
+
+def espn_upload(template: Template) -> dict[str, Any]:
+    """One 12-team ESPN league as the extension sends it, the first team the person's."""
+    ids, sent = _espn_ids(template)
+    players = []
+    for player_id in sent:
+        info = template.players[player_id]
+        position = template.position[player_id]
+        pro = _PRO_ID.get(info.get("team") or "", 0)
         season = template.season_points[player_id]
         players.append(
             {
@@ -308,3 +444,103 @@ def espn_upload(template: Template) -> dict[str, Any]:
         "teams": teams,
         "players": players,
     }
+
+
+def _results(template: Template) -> list[dict[str, Any]]:
+    """Every finished week's games, scored as the stand-in's matchups are."""
+    games = []
+    for week in range(1, WEEK):
+        pairs: dict[int, list[dict[str, Any]]] = {}
+        for row in template.matchups_json(week):
+            pairs.setdefault(row["matchup_id"], []).append(row)
+        for home, away in pairs.values():
+            games.append(
+                {
+                    "week": week,
+                    "home": home["roster_id"],
+                    "away": away["roster_id"],
+                    "homeScore": home["points"],
+                    "awayScore": away["points"],
+                }
+            )
+    return games
+
+
+def espn_games(template: Template) -> dict[str, Any]:
+    """The league's past games, as the extension sends them for Rivalries."""
+    return {
+        "teams": list(range(1, TEAMS + 1)),
+        "myTeam": 1,
+        "seasons": [{"season": int(SEASON), "games": _results(template)}],
+        "leftOut": 0,
+    }
+
+
+def espn_history(template: Template) -> dict[str, Any]:
+    """The league's season so far, as the extension sends it for Trades and pickups,
+    Playoff odds, the Week recap and the rest: nobody made a move."""
+    ids, sent = _espn_ids(template)
+    weeks = []
+    for week in range(1, WEEK):
+        teams = [
+            {
+                "id": t + 1,
+                "players": [ids[p] for p in roster],
+                "starters": [ids[p] for p in template.starters(t) if p in ids],
+                "points": {str(ids[p]): template.week_points.get((p, week), 0.0) for p in roster},
+            }
+            for t, roster in enumerate(template.rosters)
+        ]
+        weeks.append({"week": week, "teams": teams})
+    picks = []
+    for i in range(15 * TEAMS):
+        round_no, slot = divmod(i, TEAMS)
+        team = slot if round_no % 2 == 0 else TEAMS - 1 - slot
+        picks.append(
+            {
+                "pick": i + 1,
+                "round": round_no + 1,
+                "team": team + 1,
+                "player": ids[template.rosters[team][round_no]],
+            }
+        )
+    players = []
+    for player_id in sent:
+        info = template.players[player_id]
+        players.append(
+            {
+                "id": ids[player_id],
+                "fullName": info.get("full_name")
+                or f"{info.get('first_name', '')} {info.get('last_name', '')}".strip(),
+                "defaultPositionId": _POSITION_ID[template.position[player_id]],
+            }
+        )
+    return {
+        "season": int(SEASON),
+        "lineupSlotCounts": _SLOT_COUNTS,
+        "weeks": weeks,
+        "moves": [],
+        "players": players,
+        "draft": picks,
+        "draftAuction": False,
+        "keeperCount": 0,
+        "games": _results(template),
+        "pairings": [],
+        "playoffReseed": False,
+        "playoffRoundWeeks": [1, 1, 1],
+        "regularWeeks": 14,
+        "playoffTeams": 6,
+        "finalScoringPeriod": 17,
+        "teams": [{"id": t, "name": f"Team {t}"} for t in range(1, TEAMS + 1)],
+        "leagueName": "Sunday Made-Up League",
+        "teamId": 1,
+    }
+
+
+def espn_reads(template: Template, visit: bool) -> list[tuple[str, dict[str, Any]]]:
+    """What the extension has sent of an ESPN league before the run, with the route under
+    the league each goes to. A visit opens pages that need the season and the past games."""
+    reads = [("waivers", espn_upload(template))]
+    if visit:
+        reads += [("transactions", espn_history(template)), ("rivalries", espn_games(template))]
+    return reads
