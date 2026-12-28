@@ -336,6 +336,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       },
     ),
   ),
+  "/offenses/index.html": gated(
+    "offenses",
+    titled(null, "How offenses play", "Fast or slow, pass or run, and who gets the ball.", {
+      shape: "card",
+    }),
+  ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,

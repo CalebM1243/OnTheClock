@@ -174,6 +174,40 @@ const withNearGoal = (page) =>
         route.fulfill({ contentType: "application/json", body: JSON.stringify(NEAR_GOAL) }),
     );
 
+/** How offenses play: two teams, one with no last season. */
+const FIGURES = {
+    games: 15,
+    plays: 63.4,
+    pace: 30.1,
+    passShare: 58.2,
+    overExpected: 2.4,
+    points: 24.6,
+    sacks: 2.3,
+    wrShare: 61,
+    teShare: 22,
+    rbShare: 17,
+    firstBackShare: 55,
+};
+const OFFENSES = {
+    season: 2026,
+    through: 16,
+    lastSeason: 2025,
+    teams: [
+        { team: "ARI", season: FIGURES, recent: FIGURES, lastSeason: FIGURES, sentence: null },
+        {
+            team: "BUF",
+            season: { ...FIGURES, pace: 27.5, passShare: 51 },
+            recent: FIGURES,
+            lastSeason: null,
+            sentence: "Scores the most points a game.",
+        },
+    ],
+};
+const withOffenses = (page) =>
+    page.route("**/api/v1/offenses", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(OFFENSES) }),
+    );
+
 /** The account page with the alerts card's list of messages open: one that no phone took and
  * one past. */
 const MESSAGE = {
@@ -1309,6 +1343,18 @@ async function main(colorScheme) {
             const listed = (page) => page.getByText("Sam Sample").waitFor();
             const at = `dashboard /near-the-goal/ ${name}`;
             screen(at, url, device, null, withNearGoal, listed);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/offenses/`;
+            const chosen = async (page) => {
+                await page.getByRole("button", { name: "BUF" }).click();
+                await page.getByText("Scores the most points a game.").waitFor();
+            };
+            const at = `dashboard /offenses/ ${name}`;
+            screen(at, url, device, null, withOffenses, chosen);
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))

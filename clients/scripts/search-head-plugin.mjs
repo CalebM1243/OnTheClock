@@ -54,6 +54,8 @@ export const DESCRIPTIONS = {
         "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
     "/near-the-goal/index.html":
         "Which players get the carries and targets inside the 20, the 10 and the 5, with each one's share of their team's.",
+    "/offenses/index.html":
+        "How each NFL offense plays: plays a game, pace, pass share, points, and how the ball is split.",
     "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
 };
 

@@ -89,6 +89,7 @@ export default defineConfig({
         handcuffs: resolve(root, "handcuffs/index.html"),
         roles: resolve(root, "roles/index.html"),
         "near-the-goal": resolve(root, "near-the-goal/index.html"),
+        offenses: resolve(root, "offenses/index.html"),
         try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),

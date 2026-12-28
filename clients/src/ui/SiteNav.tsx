@@ -31,6 +31,7 @@ export type SitePage =
   | "rewind"
   | "roles"
   | "near-the-goal"
+  | "offenses"
   | "guide"
   | "account";
 

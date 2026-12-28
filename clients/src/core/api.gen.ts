@@ -800,6 +800,20 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+export interface FiguresOut {
+  readonly firstBackShare: number | null;
+  readonly games: number;
+  readonly overExpected: number | null;
+  readonly pace: number | null;
+  readonly passShare: number;
+  readonly plays: number;
+  readonly points: number;
+  readonly rbShare: number | null;
+  readonly sacks: number;
+  readonly teShare: number | null;
+  readonly wrShare: number | null;
+}
+
 export interface FollowedAnswer {
   readonly players: readonly FollowedPlayer[];
   readonly projectionsAt: string | null;
@@ -1620,6 +1634,21 @@ export interface OddsTeamOut {
   readonly playoffs: readonly number[];
   readonly team: number;
   readonly title: readonly number[];
+}
+
+export interface OffenseOut {
+  readonly lastSeason: FiguresOut | null;
+  readonly recent: FiguresOut;
+  readonly season: FiguresOut;
+  readonly sentence: string | null;
+  readonly team: string;
+}
+
+export interface OffensesOut {
+  readonly lastSeason: number | null;
+  readonly season: number | null;
+  readonly teams: readonly OffenseOut[];
+  readonly through: number | null;
 }
 
 export interface OfferIn {

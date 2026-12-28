@@ -68,6 +68,11 @@ const WORDS = {
     "Well-known plans, tested against the advice.",
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
+  offenses: [
+    "How offenses play",
+    "Sign in to see how each team plays",
+    "Pace, pass share and who gets the ball.",
+  ],
   "near-the-goal": [
     "Chances near the goal line",
     "Sign in to see who gets the ball there",

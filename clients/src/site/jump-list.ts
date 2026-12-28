@@ -105,6 +105,13 @@ const OTHER_PLACES: readonly Place[] = [
     words: "red zone carries targets touchdowns inside 20 10 5",
   },
   {
+    label: "How offenses play",
+    where: "Page",
+    icon: "trending-up",
+    href: "/app/offenses/",
+    words: "pace pass run share points sacks teams",
+  },
+  {
     label: "What's new",
     where: "Page",
     icon: "clock",
