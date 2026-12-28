@@ -104,8 +104,15 @@ describe("who has whom", () => {
       "espn",
       TEAMS,
     );
-    expect(rows).toEqual([
-      { back: "Another Spelling", backup: "SEA Backup", who: "The Others", note: null },
+    expect(rows).toMatchObject([
+      {
+        back: "Another Spelling",
+        backup: "SEA Backup",
+        who: "The Others",
+        note: null,
+        man: { playerId: "101" },
+        other: { playerId: "102", team: "SEA" },
+      },
     ]);
   });
 });
@@ -156,6 +163,35 @@ describe("the card", () => {
     expect(yours.queryByText(ESPN_AGE)).toBeNull();
     expect(container.querySelectorAll(".oth-row .oth-who-has")[0]?.textContent).toContain("Free");
     expect(asked[0]).toContain("/trade-league?user=someone");
+  });
+
+  const opens = (yours: ReturnType<typeof within>, name: string) =>
+    yours.getByRole("button", { name }).getAttribute("data-player");
+
+  it("opens the back and the backup by the Sleeper league's ids", async () => {
+    app(SLEEPER, answer(league([sleeper(1, 1, "SEA")])));
+    const yours = within(await card());
+    expect(opens(yours, "SEA Starter, player details")).toBe("s11");
+    expect(opens(yours, "SEA Backup")).toBe("s12");
+    expect(yours.getByRole("link", { name: "See him on Waivers" })).toBeTruthy();
+  });
+
+  it("opens them by ESPN's numbers, and the starter a backup is behind", async () => {
+    const espn = {
+      ...SIGNED_IN,
+      "ontheclock.league.espn.v1": "4242",
+      "ontheclock.league.platform.v1": "espn",
+    };
+    app(espn, answer(league([player("101", "SEA Starter"), player("202", "DET Backup")])));
+    const yours = within(await card());
+    expect(opens(yours, "SEA Backup")).toBe("102");
+    expect(opens(yours, "DET Starter")).toBe("201");
+  });
+
+  it("leaves a backup the list has no id for as plain text", () => {
+    const unmatched = [{ ...club(1, "SEA"), backupSleeperId: null }];
+    const [row] = yourBacks(league([sleeper(1, 1, "SEA")]), "sleeper", unmatched);
+    expect(row?.other?.playerId).toBe("");
   });
 
   it("says how old an ESPN league is", async () => {

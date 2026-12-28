@@ -143,6 +143,8 @@ export const BOARD_CSS = `
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .otb-filters[data-loose] { position: static; }
 .ot-chips .otb-chip.otb-filterchip { flex: 0 0 auto; padding: 0 var(--ot-space-3); white-space: nowrap; }
+/* A common phone (360 px and up) holds every chip with "Filter" whole, without sliding. */
+@media (max-width: 430px) { .ot-chips .otb-chip { flex-basis: 34px; } .ot-chips .otb-chip.otb-filterchip { padding: 0 var(--ot-space-1); } }
 .ot-chips .otb-chip.otb-filterchip[data-on] { border-color: var(--ot-accent-mark); background: var(--ot-accent-bg); color: var(--ot-text); }
 .otb-kind { margin: var(--ot-space-2) 0 0; }
 .ot-chips.otb-kind .otb-chip { flex: 0 0 auto; min-width: 72px; }

@@ -14,6 +14,7 @@ import { KeyForm } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { wasSignedIn } from "../site/signed-in-note";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadTimeOut, type Choice, type Loaded, type Position } from "./load";
 import { again, headline } from "./words";
@@ -22,6 +23,8 @@ export interface TimeOutAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: LeagueFetch;
+  /** The page's own query: `?part=` and `?position=` from a player's view. */
+  readonly search?: string;
 }
 
 const POSITIONS: readonly (readonly [Position, string, string])[] = [
@@ -32,10 +35,18 @@ const POSITIONS: readonly (readonly [Position, string, string])[] = [
   ["TE", "TE", "tight ends"],
 ];
 
+/** The injury and position the address names; a hamstring at any position otherwise. */
+function askedChoice(search: string | undefined): Choice {
+  const query = new URLSearchParams(search);
+  const part = query.get("part") ?? "";
+  const position = POSITIONS.find(([id]) => id === query.get("position"))?.[0] ?? "ALL";
+  return { part: /^[a-z]+$/.test(part) ? part : "hamstring", position };
+}
+
 export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [choice, setChoice] = useState<Choice>({ part: "hamstring", position: "ALL" });
+  const [choice, setChoice] = useState<Choice>(() => askedChoice(props.search));
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState(0);
   const whose = useWhose(props, token);
@@ -93,7 +104,7 @@ function useWhose(props: TimeOutAppProps, token: string): Whose | null {
   const { serverUrl, storage, fetch } = props;
   const [whose, setWhose] = useState<Whose | null>(null);
   useEffect(() => {
-    if (token === "") return;
+    if (token === "" && !wasSignedIn(storage)) return;
     let live = true;
     void loadWhose(storage, fetch, serverUrl, token).then((found) => {
       if (live) setWhose(() => found);

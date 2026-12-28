@@ -6,6 +6,7 @@ import type { TextStore } from "../dashboard/remembered";
 import { chosenLeague, ESPN_CHOICE_KEY, loadPlatform } from "../league/choice";
 import { loadLineup } from "../league/lineup-load";
 import type { LeagueFetch } from "../league/load";
+import { wasSignedIn } from "../site/signed-in-note";
 
 /** Empty while no league is chosen or its answer isn't here: the games stand without. */
 export function useStarters(
@@ -20,7 +21,7 @@ export function useStarters(
     const platform = loadPlatform(storage);
     const choice = chosenLeague(storage, platform);
     const id = platform === "espn" ? storage.getItem(ESPN_CHOICE_KEY) : choice?.leagueId;
-    if (week === null || token === "" || !id) return undefined;
+    if (week === null || !id || (token === "" && !wasSignedIn(storage))) return undefined;
     let live = true;
     void loadLineup(fetchFn, baseUrl, token, platform, id, choice?.username ?? null).then(
       (answer) => {

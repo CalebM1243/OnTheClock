@@ -16,7 +16,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
-LISTED_FROM = 4
+LISTED_FROM = 1
 
 
 def seconds_per_file(reports: Iterable[Path]) -> dict[str, float]:

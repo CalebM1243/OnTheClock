@@ -174,8 +174,8 @@ describe("the words", () => {
     expect(holder(man({ status: "yours" }))).toBe("Yours");
     expect(holder(man({ status: "free" }))).toBe("Free");
     expect(holder(man({ status: "taken", owner: "The Rivals" }))).toBe("The Rivals");
-    expect(under(man({}))).toBe("QB · BUF vs MIA");
-    expect(under(man({ opponent: null, team: null }))).toBe("QB");
+    expect(under(man({}))).toBe("BUF vs MIA");
+    expect(under(man({ opponent: null, team: null }))).toBe("");
   });
 
   it("compares your best with the week's", () => {
