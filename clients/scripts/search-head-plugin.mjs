@@ -25,6 +25,8 @@ export const DESCRIPTIONS = {
         "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
     "/guillotine/index.html":
         "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
+    "/team-names/index.html":
+        "Fantasy football team names from your own players, any player or a theme. Tap to copy, keep the ones you like. Free.",
     "/strategies/index.html":
         "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
     "/handcuffs/index.html":

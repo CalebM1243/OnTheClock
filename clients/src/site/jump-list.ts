@@ -147,6 +147,13 @@ const INSIDE_PLACES: readonly Place[] = [
 
 const OTHER_PLACES: readonly Place[] = [
   {
+    label: "Team names",
+    where: "Page",
+    icon: "circle",
+    href: "/app/team-names/",
+    words: "funny fantasy name ideas rename",
+  },
+  {
     label: "Playing time",
     where: "Page",
     icon: "trending-up",
