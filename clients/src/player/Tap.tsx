@@ -8,6 +8,9 @@ import type { ComponentChildren, FunctionComponent, JSX } from "preact";
 import { createContext } from "preact";
 import { useCallback, useContext, useRef, useState } from "preact/hooks";
 
+import type { PeekProps } from "./Peek";
+import type { PlayerPlace as PeekPlace } from "./load";
+
 import type { PicPlayer, PicSize } from "../ui/PlayerPic";
 import { Icon } from "../site/Icon";
 import { Pic } from "../ui/pics";
@@ -63,6 +66,72 @@ const OpenPlayer = createContext<Open | null>(null);
 type Leave = (then?: () => void) => void;
 const LeavePlayer = createContext<Leave>(() => undefined);
 
+/** A mouse came to rest on a name, or left it. Nothing for a finger or a pen. */
+interface Mouse {
+  readonly over: (player: TapPlayer, e: PointerEvent) => void;
+  readonly out: () => void;
+}
+const Resting = createContext<Mouse | null>(null);
+
+/** How long the mouse rests before the card shows, and how long it has to reach it. */
+export const REST_MS = 300;
+export const REACH_MS = 150;
+
+interface Rested {
+  readonly Card: FunctionComponent<PeekProps>;
+  readonly player: TapPlayer;
+  readonly from: HTMLElement;
+  readonly x: number;
+}
+
+/** Only where there is a real mouse, not over the full view and not where `off`. */
+function restsHere(e: PointerEvent, from: HTMLElement): boolean {
+  return (
+    e.pointerType === "mouse" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+    from.closest("dialog") === null &&
+    document.querySelector("dialog[open]") === null
+  );
+}
+
+/** The small card under a resting mouse (#2227): when it shows and when it goes. The card
+ * itself is one more script, fetched the first time. */
+function usePeek(off: boolean) {
+  const [shown, setShown] = useState<Rested | null>(null);
+  const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const turn = useRef(0);
+  const [mouse] = useState(() => {
+    const hold = (): void => clearTimeout(wait.current);
+    const close = (): void => {
+      turn.current += 1;
+      hold();
+      setShown(null);
+    };
+    const out = (): void => {
+      turn.current += 1;
+      hold();
+      wait.current = setTimeout(close, REACH_MS);
+    };
+    const over = (player: TapPlayer, e: PointerEvent): void => {
+      const from = e.currentTarget as HTMLElement;
+      const x = e.clientX;
+      if (off || !restsHere(e, from)) return;
+      close();
+      const mine = turn.current;
+      wait.current = setTimeout(() => {
+        import("./Peek").then(
+          ({ Peek }) => {
+            if (turn.current === mine) setShown({ Card: Peek, player, from, x });
+          },
+          () => undefined, // Only an extra: a click still opens him and says what failed.
+        );
+      }, REST_MS);
+    };
+    return { over, out, hold, close };
+  });
+  return { shown, mouse };
+}
+
 /** Closes the open view, if any (the draft: your turn has started), then runs `then`. */
 export function useLeavePlayer(): Leave {
   return useContext(LeavePlayer);
@@ -86,6 +155,7 @@ export function Tap(props: {
   const { player, alone = false } = props;
   const open = useContext(OpenPlayer);
   const [busy, setBusy] = useState(false);
+  const mouse = useContext(Resting);
   const pic = props.pic ?? (
     <Pic player={player} {...(props.size === undefined ? {} : { size: props.size })} />
   );
@@ -105,6 +175,8 @@ export function Tap(props: {
       aria-busy={busy}
       aria-label={`${player.name}, player details`}
       onClick={press}
+      onPointerEnter={(e) => mouse?.over(player, e)}
+      onPointerLeave={mouse?.out}
     >
       {pic}
     </button>
@@ -123,6 +195,7 @@ export function TapName(props: {
   const words = props.children ?? player.name;
   const open = useContext(OpenPlayer);
   const [busy, setBusy] = useState(false);
+  const mouse = useContext(Resting);
   if (open === null || player.playerId === "") return <>{words}</>;
   const press = (from: HTMLElement): void => {
     setBusy(true);
@@ -137,6 +210,8 @@ export function TapName(props: {
       aria-haspopup="dialog"
       aria-busy={busy}
       onClick={(e) => press(e.currentTarget)}
+      onPointerEnter={(e) => mouse?.over(player, e)}
+      onPointerLeave={mouse?.out}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         e.preventDefault(); // Space would scroll the page
@@ -231,18 +306,30 @@ function askingFrom(own: Where): Where {
   };
 }
 
+/** What the card needs to ask the server, where the page gave it. */
+function placeFor(place: Partial<PeekPlace> & Pick<PeekPlace, "platform">): PeekPlace | null {
+  const { serverUrl, storage, fetch, token, platform } = place;
+  if (serverUrl === undefined || storage === undefined || fetch === undefined) return null;
+  const chosen = place.chosen === true;
+  return { serverUrl, storage, fetch, token: token ?? "", platform, chosen };
+}
+
 export function PlayerOpener(
   props: Omit<SheetProps, "player" | "from" | "onClose" | "leaving" | "onLeft"> & {
     readonly children: ComponentChildren;
+    /** No small card at the mouse (the live draft, where every second counts). */
+    readonly noPeek?: boolean;
   },
 ): JSX.Element {
-  const { children, ...own } = props;
+  const { children, noPeek = false, ...own } = props;
   const place = askingFrom(own);
+  const { shown, mouse } = usePeek(noPeek);
   const [Sheet, setSheet] = useState<FunctionComponent<SheetProps> | null>(null);
   const [tapped, setTapped] = useState<{ player: TapPlayer; from: HTMLElement } | null>(null);
   const [missing, setMissing] = useState<Missing | null>(null);
   const [leaving, setLeaving] = useState(false);
   const open: Open = (player, from) => {
+    mouse.close();
     setMissing(null);
     setLeaving(false);
     return import("./PlayerSheet").then(
@@ -268,7 +355,20 @@ export function PlayerOpener(
   return (
     <OpenPlayer.Provider value={open}>
       <LeavePlayer.Provider value={leave}>
-        {children}
+        <Resting.Provider value={mouse}>{children}</Resting.Provider>
+        {shown !== null && (
+          <shown.Card
+            key={shown.player.playerId}
+            player={shown.player}
+            from={shown.from}
+            x={shown.x}
+            place={placeFor(place)}
+            onHold={mouse.hold}
+            onLeave={mouse.out}
+            onClose={mouse.close}
+            onOpen={() => void open(shown.player, shown.from)}
+          />
+        )}
         {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
         {Sheet !== null && tapped !== null && (
           <Sheet

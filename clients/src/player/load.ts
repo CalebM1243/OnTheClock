@@ -69,13 +69,22 @@ async function placeOf(place: PlayerPlace): Promise<{ id: string; query: string 
   return first === undefined ? ESPN_404 : { id: first.leagueId, query: "" };
 }
 
-/** One read of the view; `league` goes on a good answer. */
+/** How long an answer read for the small card waits for the full view. */
+const KEPT_MS = 60_000;
+const kept = new Map<string, { readonly at: number; readonly loaded: LoadedPlayer }>();
+
+/** One read of the view; `league` goes on a good answer. `keep`: the answer is for the
+ * small card at the mouse, and opening him right after shows it without asking again. */
 async function read(
   place: PlayerPlace,
   path: string,
   league: { readonly leagueId: string; readonly platform?: Platform },
   timeoutMs: number,
+  keep: boolean,
 ): Promise<LoadedPlayer> {
+  const asked = `${place.token} ${path}`;
+  const before = kept.get(asked);
+  if (before !== undefined && Date.now() - before.at < KEPT_MS) return before.loaded;
   const got = await request<LoadedPlayer>(
     place.fetch,
     place.serverUrl,
@@ -92,7 +101,9 @@ async function read(
     timeoutMs,
   );
   if (got.kind === "needs-key") return { kind: "problem", message: NO_KEY };
-  return got.kind === "stale" ? { kind: "none", message: got.message } : got;
+  if (got.kind === "stale") return { kind: "none", message: got.message };
+  if (keep && got.kind === "ok") kept.set(asked, { at: Date.now(), loaded: got });
+  return got;
 }
 
 const inLeague = (platform: Platform, leagueId: string, playerId: string): string =>
@@ -105,6 +116,7 @@ async function loadAnywhere(
   place: PlayerPlace,
   playerId: string,
   timeoutMs: number,
+  keep: boolean,
 ): Promise<LoadedPlayer> {
   const platform = loadPlatform(place.storage);
   const espn = platform === "espn" ? chosenEspnLeague(place.storage) : null;
@@ -116,6 +128,7 @@ async function loadAnywhere(
           `${inLeague("espn", espn, playerId)}?from=sleeper`,
           { leagueId: espn, platform: "espn" },
           timeoutMs,
+          keep,
         )
       : sleeper !== null
         ? await read(
@@ -123,21 +136,23 @@ async function loadAnywhere(
             inLeague("sleeper", sleeper.leagueId, playerId) + asking("sleeper", sleeper.username),
             { leagueId: sleeper.leagueId, platform: "sleeper" },
             timeoutMs,
+            keep,
           )
         : null;
   if (theirs !== null && theirs.kind !== "none") return theirs;
   const plain = `/api/v1/players/${encodeURIComponent(playerId)}`;
-  return read(place, plain, { leagueId: "" }, timeoutMs);
+  return read(place, plain, { leagueId: "" }, timeoutMs, keep);
 }
 
 export async function loadPlayer(
   place: PlayerPlace,
   playerId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  keep = false,
 ): Promise<LoadedPlayer> {
-  if (place.chosen === true) return loadAnywhere(place, playerId, timeoutMs);
+  if (place.chosen === true) return loadAnywhere(place, playerId, timeoutMs, keep);
   const league = await placeOf(place);
   if (typeof league === "string") return { kind: "problem", message: league };
   const path = inLeague(place.platform, league.id, playerId) + league.query;
-  return read(place, path, { leagueId: league.id }, timeoutMs);
+  return read(place, path, { leagueId: league.id }, timeoutMs, keep);
 }

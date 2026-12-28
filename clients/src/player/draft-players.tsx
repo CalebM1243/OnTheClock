@@ -137,7 +137,7 @@ export function DraftPlayers(props: {
   const [over] = useState(() => browserTabHistory(window).over ?? null);
   return (
     <OverContext.Provider value={over}>
-      <PlayerOpener platform="sleeper" place={props.place}>
+      <PlayerOpener platform="sleeper" place={props.place} noPeek>
         <LikelyNameContext.Provider value={likelyName}>
           <Team>{props.children}</Team>
         </LikelyNameContext.Provider>
