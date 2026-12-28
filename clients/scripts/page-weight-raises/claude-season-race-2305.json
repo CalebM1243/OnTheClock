@@ -1,6 +1,10 @@
 {
+  ". +open": 50,
+  ".": 50,
+  "board": 40,
   "guide+later": 40,
-  "league+later": 5430,
+  "league+later": 5470,
+  "league": 100,
   "privacy+later": 40,
   "terms+later": 40
 }
