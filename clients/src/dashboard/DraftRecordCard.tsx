@@ -89,6 +89,11 @@ export function DraftRecordCard(props: Parameters<typeof Card>[0]): JSX.Element 
   );
 }
 
+function doneWords(over: boolean, espnTeam: string | undefined): string {
+  if (over) return "This season is over";
+  return espnTeam === undefined ? "Your draft is done" : "Your ESPN draft is done";
+}
+
 function Card(props: {
   readonly record: DraftRecord;
   readonly name: string | null;
@@ -97,11 +102,7 @@ function Card(props: {
   readonly espnTeam?: string | undefined;
 }): JSX.Element {
   const { record, over, espnTeam } = props;
-  const done = over
-    ? "This season is over"
-    : espnTeam === undefined
-      ? "Your draft is done"
-      : "Your ESPN draft is done";
+  const done = doneWords(over, espnTeam);
   const source: PicSource = record.league.startsWith("espn:") ? "espn" : "sleeper";
   const place = `${ordinal(record.place)} of ${record.teams}`;
   return (

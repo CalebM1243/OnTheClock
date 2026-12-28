@@ -448,7 +448,6 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     mine,
     ...leagueOf(state.live?.snapshot.context),
     ...stillFree(report, own, snapshot),
-    inLeague: (state.live?.snapshot.context.leagueId ?? null) !== null,
     gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
     guillotine,
     weeks: report.regularWeeks,
