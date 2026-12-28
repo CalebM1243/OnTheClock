@@ -1,4 +1,6 @@
 {
+  "name": "Guillotine calculator",
+  "href": "/app/guillotine/",
   "answers": "Your chance of getting through a week when the lowest score is out.",
   "read": "At 90%, a team like that goes out about one week in ten.",
   "source": "Your projection, the other teams', and how far real scores have landed from projections.",

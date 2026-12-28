@@ -1,4 +1,6 @@
 {
+  "name": "All players",
+  "href": "/app/league/#players",
   "answers": "Every player, sorted by what he has scored.",
   "read": "A row shows his points and whether he is free or whose he is. Filter by position.",
   "source": "This season's scores and your league's rosters.",

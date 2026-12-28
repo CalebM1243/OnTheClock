@@ -1,4 +1,6 @@
 {
+  "name": "Your leagues",
+  "href": "/app/league/#leagues",
   "answers": "What each of your leagues needs from you this week.",
   "read": "A league's card shows its matchup, projected scores and anything left to do.",
   "source": "Each league as last read. An ESPN league may be older: the card says so.",

@@ -1,4 +1,6 @@
 {
+  "name": "Season recap",
+  "href": "/app/league/#recap",
   "answers": "The season's awards and each team's finish.",
   "read": "Each award names a manager and the number that won it.",
   "source": "The weeks played so far.",

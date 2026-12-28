@@ -1,4 +1,6 @@
 {
+  "name": "Draft vs reality",
+  "href": "/app/league/#draft",
   "answers": "How the draft turned out on the season so far.",
   "read": "A pick's value is what he scored against what that pick usually returns. Above zero is a steal.",
   "source": "Your draft and the weeks played.",

@@ -1,4 +1,6 @@
 {
+  "name": "Scouting",
+  "href": "/app/scouting/",
   "answers": "How each person in your league has drafted.",
   "read": "A row names a manager's habit. With one past draft it is only a hint; with more it is likely, not sure.",
   "source": "Your league's past drafts.",

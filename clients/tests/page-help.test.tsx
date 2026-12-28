@@ -13,7 +13,7 @@ import { ALL_PAGES } from "../src/ui/SiteNav";
 
 afterEach(() => {
   cleanup();
-  document.body.innerHTML = "";
+  document.body.replaceChildren();
 });
 
 const PAGES = [
@@ -34,8 +34,10 @@ describe("page help", () => {
 
   it.each(PAGES)("keeps %s short and whole", async (key) => {
     const help = await loadHelp(key);
-    expect(Object.keys(help ?? {}).sort()).toEqual(HELP_PARTS.map(([part]) => part).sort());
-    const words = Object.values(help ?? {})
+    expect(Object.keys(help ?? {}).sort()).toEqual(
+      ["href", "name", ...HELP_PARTS.map(([part]) => part)].sort(),
+    );
+    const words = HELP_PARTS.map(([part]) => help?.[part])
       .join(" ")
       .split(/\s+/);
     expect(words.length).toBeLessThanOrEqual(90);

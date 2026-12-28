@@ -1,4 +1,6 @@
 {
+  "name": "Playoff odds",
+  "href": "/app/league/#odds",
   "answers": "Each team's chance of the playoffs and the title.",
   "read": "40% means that in 100 ways the rest of the season could go, the team makes it in about 40.",
   "source": "The season played out many times from scores so far and the schedule left.",

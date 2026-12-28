@@ -1,4 +1,6 @@
 {
+  "name": "Board",
+  "href": "/app/board/",
   "answers": "Your own ranking of players, in tiers, for your league's scoring.",
   "read": "Players in one tier are about equal. A value of 40 means about 40 more points this season than the best one left over at his position.",
   "source": "Season projections, and where drafters have been taking each player.",

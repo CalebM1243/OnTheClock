@@ -10,6 +10,9 @@ import { HELP_LABEL } from "./help-button";
 import { leave, SHEET_MOTION } from "../ui/leave";
 
 export interface Help {
+  /** The page's name and address, for the guide's list of all pages. */
+  readonly name: string;
+  readonly href: string;
   readonly answers: string;
   readonly read: string;
   readonly source: string;

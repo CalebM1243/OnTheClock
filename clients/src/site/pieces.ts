@@ -18,6 +18,7 @@ export const PIECES_CSS = `
 .ots-title :is(h1, h2) { margin: 0; font: 700 var(--ot-text-title)/1.1 var(--ot-font-head); color: var(--ot-text); overflow-wrap: anywhere; }
 .ots-title:has(.ot-help) { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--ot-space-2); }
 .ots-title:has(.ot-help) p { flex-basis: 100%; }
+.ots-title:has(.ot-help) h1 { min-width: 0; max-width: calc(100% - 44px - var(--ot-space-2)); }
 .ot-help { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -6px 0; padding: 0; border: 0; background: transparent; color: var(--ot-muted); font: 700 var(--ot-text-base)/1 var(--ot-font-head); cursor: pointer; }
 .ot-help::before { content: ""; position: absolute; width: 24px; height: 24px; border: 1.5px solid currentColor; border-radius: 50%; }
 .ot-help { position: relative; }

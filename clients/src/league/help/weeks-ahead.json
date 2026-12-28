@@ -1,4 +1,6 @@
 {
+  "name": "Weeks ahead",
+  "href": "/app/league/#weeks-ahead",
   "answers": "Which coming weeks leave you short.",
   "read": "A week's row shows your expected points and any spot with nobody to start.",
   "source": "Each player's usual game, with byes and injuries counted.",

@@ -1,4 +1,6 @@
 {
+  "name": "Keepers",
+  "href": "/app/keepers/",
   "answers": "Which players are worth keeping at what they cost.",
   "read": "A keeper's surplus is what he adds over what that pick or money would usually get you: the bigger, the better.",
   "source": "Season projections and the rules you set on this page.",

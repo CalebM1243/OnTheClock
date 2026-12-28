@@ -1,4 +1,6 @@
 {
+  "name": "NFL games",
+  "href": "/app/league/#nfl-games",
   "answers": "The week's NFL games and your players in them.",
   "read": "A game shows its score and channel, who has the ball, and which starters are playing.",
   "source": "Live scores, read while the page is open.",

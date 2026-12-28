@@ -1,4 +1,6 @@
 {
+  "name": "Your dynasty roster",
+  "href": "/app/league/#dynasty-roster",
   "answers": "What your roster is worth for seasons to come.",
   "read": "A player's value is higher the more he should score over the next few seasons.",
   "source": "The same values as the Dynasty page.",

@@ -1,4 +1,6 @@
 {
+  "name": "Account",
+  "href": "/app/account/",
   "answers": "Who you are here, your alerts, your colors and where you are signed in.",
   "read": "Under your devices, each row is one phone or computer that is signed in.",
   "source": "Your sign-in and what you chose on this site.",
