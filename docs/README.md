@@ -85,6 +85,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [PLAYOFF_POOL.md](PLAYOFF_POOL.md) | How the playoff pool page's chances did on past playoffs |
 | [POWER_RANKINGS.md](POWER_RANKINGS.md) | Weekly power rankings |
 | [STORY.md](STORY.md) | The checked facts of one finished week, the base of the weekly recap |
+| [SURVIVOR.md](SURVIVOR.md) | How the survivor pool page's win chances did on past seasons |
 
 Adding a doc: put it in this folder, add a line here in the same pull request, and link
 it from the part of [ARCHITECTURE.md](ARCHITECTURE.md) it belongs to.
