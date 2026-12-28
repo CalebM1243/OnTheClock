@@ -45,7 +45,7 @@ export const POWER_CSS = `${STRENGTHS_CSS}
   .otl-power-row > .otl-power-line { grid-area: 2 / 4; width: 60px; height: 18px; justify-self: end; }
   .otl-power-row > .otl-power-all { grid-area: 2 / 3; justify-self: start; }
   .otl-power-row > .otl-power-all::after { content: " vs all"; color: var(--ot-muted); }
-  .otl-power-row > :is(.otl-place, .ots-team) { grid-row: 1 / 3; }
+  .otl-power-row > :is(.otl-place, [data-team], .ots-team) { grid-row: 1 / 3; }
   .otl-power-row > .otl-power-blurb { grid-area: 3 / 3 / auto / -1; }
   /* 44 px to a finger, 19 to the row: the record stands on the rest of it. */
   .otl-power-open { min-height: 0; margin-bottom: -26px; padding-bottom: 26px; }
