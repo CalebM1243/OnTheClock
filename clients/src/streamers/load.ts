@@ -6,6 +6,7 @@ import {
   type Failure,
   type LeagueFetch,
   loadPlatform,
+  notReady,
   type Platform,
   request,
 } from "../league/load";
@@ -14,7 +15,11 @@ import type { Spot } from "./grid";
 
 const LOAD_MS = 30_000;
 
-export type Loaded = { readonly kind: "ok"; readonly answer: StreamersAnswer } | Failure;
+export type Loaded =
+  | { readonly kind: "ok"; readonly answer: StreamersAnswer }
+  /** Not a failure: the season is over or not begun (the server's own sentence). */
+  | { readonly kind: "closed"; readonly message: string }
+  | Failure;
 
 /** The path for the league this browser last looked at; without one (or with a Yahoo
  * league, which has no rosters here) the clubs on their own. */
@@ -54,6 +59,7 @@ export function loadStreamers(
       if (answer.status === 200 && looksRight(body)) return { kind: "ok", answer: body };
       const detail = (body as { detail?: unknown } | null)?.detail;
       const said = typeof detail === "string" ? detail : "Couldn't read the grid. Try again.";
+      if (answer.status === 409) return { kind: "closed", message: notReady(body).message };
       return { kind: "problem", message: said };
     },
     LOAD_MS,
