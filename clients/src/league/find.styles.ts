@@ -15,6 +15,11 @@ export const FIND_CSS = `
 .ots-frame .otl-find-in { display: block; margin-bottom: var(--ot-space-1); }
 /* "Best free players" (FreePlayers.tsx). The positions scroll sideways where they don't fit. */
 .ots-frame .otl-free { grid-template-columns: minmax(0, 1fr); }
+/* The title, with the way to every player at its end. */
+.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); margin-bottom: var(--ot-space-2); }
+/* The button leans into the card's top padding: the first free player stays on the first screen. */
+.otl-free-head button { margin-top: calc(-1 * var(--ot-space-3)); }
+.otl-free-head h2 { margin: 0; }
 .otl-free-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otl-free-tabs button { flex: 1 0 auto; min-width: 40px; min-height: 44px; padding: 0 var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-free-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }

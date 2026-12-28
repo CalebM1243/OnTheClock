@@ -653,6 +653,14 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
     if (props.leaving === true) close();
   }, [props.leaving]);
   const slide = useSlide(box, () => close());
+  // Another player, chosen by a name inside the view: what was pressed is gone with the old
+  // one, so the focus goes to Close and not to the page under the sheet.
+  const first = useRef(props.player.playerId);
+  useEffect(() => {
+    if (first.current === props.player.playerId) return;
+    first.current = "";
+    box.current?.querySelector<HTMLElement>(".otv-close")?.focus();
+  }, [props.player.playerId]);
   useLayoutEffect(() => {
     if (stepped === null || box.current === null) return;
     box.current.scrollTop = 0;

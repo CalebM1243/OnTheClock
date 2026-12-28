@@ -4,7 +4,7 @@
  * numbers are made is folded at the end.
  */
 import type { JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Tap, withNames } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
 
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
@@ -67,7 +67,12 @@ export function Result(props: {
           <p class="otl-trade-confidence">{confidenceLine(analysis, you)}</p>
         </>
       ) : (
-        <p>{unratedWords(unrated)}</p>
+        <p>
+          {withNames(
+            unratedWords(unrated),
+            analysis.sides.flatMap((side) => side.gets),
+          )}
+        </p>
       )}
       <div class="otl-halves">
         {analysis.sides.map((side) => (
@@ -277,7 +282,9 @@ function SideView(props: {
         <Faces players={side.gets} />
       </div>
       {side.dropped.length > 0 && (
-        <p class="otl-team-sub">Has to drop {names(side.dropped, ", ")} to fit the roster.</p>
+        <p class="otl-team-sub">
+          Has to drop {withNames(names(side.dropped, ", "), side.dropped)} to fit the roster.
+        </p>
       )}
       {without === null && (side.starts.length > 0 || side.weekly.length > 0) && (
         <More label="Lineup changes and each week">

@@ -31,6 +31,9 @@ import {
   hasSeveral,
   LEAGUES_ID,
   LEAGUES_LABEL,
+  isAllLeagues,
+  PLAYERS_ID,
+  PLAYERS_LABEL,
   myUsername,
   rememberCount,
   sawList,
@@ -69,7 +72,7 @@ import { AllLeaguesPage, forgetAllLeagues, loadAllLeagues } from "./more-loader"
 import { MORE_ID, MORE_TITLE_ID, MoreList } from "./MoreList";
 import { YahooLeftOut } from "./YahooLeague";
 import { YahooSource } from "./YahooSource";
-import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
+import { FIRST_TAB, MAIN_TABS, TABS, UNDER, isMoreTab } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { pageTitle } from "../site/name";
@@ -84,7 +87,7 @@ export type { LeagueAppProps } from "./types";
  * leagues. Anything else opens the first tab. */
 function knownTab(id: string | null | undefined): string {
   if (typeof id === "string" && splitBoth(id).both) return id;
-  return id === MORE_ID || id === LEAGUES_ID || TABS.some((tab) => tab.id === id)
+  return id === MORE_ID || isAllLeagues(id) || TABS.some((tab) => tab.id === id)
     ? (id as string)
     : FIRST_TAB.id;
 }
@@ -155,8 +158,26 @@ const YOUR_DRAFT = "Your draft";
  * first tab is called now: "Your draft", "This week" or "Off-season". */
 function tabLabel(view: string, first = FIRST_TAB.label): string {
   if (view === LEAGUES_ID) return LEAGUES_LABEL;
+  if (view === PLAYERS_ID) return PLAYERS_LABEL;
   if (view === FIRST_TAB.id) return first;
   return view === MORE_ID ? "More" : (TABS.find((tab) => tab.id === view) ?? FIRST_TAB).label;
+}
+
+/** "‹ More" over a page under More; "‹ Waivers" over one opened from a tab. */
+function WayBack(props: {
+  readonly view: string;
+  readonly onOpen: (id: string) => void;
+}): JSX.Element | null {
+  const { view, onOpen } = props;
+  if (!isMoreTab(view)) return null;
+  const under = UNDER[view];
+  return (
+    <Back
+      to={under === undefined ? "More" : tabLabel(under)}
+      title={tabLabel(view)}
+      onBack={() => onOpen(under ?? MORE_ID)}
+    />
+  );
 }
 
 function ViewTitle(props: { readonly view: string; readonly first: string }): JSX.Element {
@@ -328,7 +349,7 @@ function OpenPage(
   }
   return (
     <PlayerOpener {...shared} view={view} onOpenTab={onOpen}>
-      {isMoreTab(view) && <Back to="More" title={tabLabel(view)} onBack={() => onOpen(MORE_ID)} />}
+      <WayBack view={view} onOpen={onOpen} />
       <Guard key={view} from={from} what={tabLabel(view)}>
         <OpponentsGate
           {...shared}
@@ -382,7 +403,7 @@ function useSeveral(
     redraw((n) => n + 1);
     return hasSeveral(storage);
   };
-  const onListed = useFirstFound(saw, choosing && view !== LEAGUES_ID, () => openPage(LEAGUES_ID));
+  const onListed = useFirstFound(saw, choosing && !isAllLeagues(view), () => openPage(LEAGUES_ID));
   return { several: hasSeveral(storage), onListed };
 }
 
@@ -547,7 +568,9 @@ function EveryLeague(props: {
   readonly chooser: ChooserProps;
   readonly storage: TextStore;
   /** A Yahoo league is listed: the footer names Yahoo as the source. */
-  readonly onFromYahoo: (leagueId: string | null) => void;
+  readonly setListed: (leagueId: string | null) => void;
+  readonly view: string;
+  readonly openPage: (id: string) => void;
 }): JSX.Element {
   const { chooser, storage } = props;
   const onSleeper = (next: LeagueChoice): void => {
@@ -574,7 +597,9 @@ function EveryLeague(props: {
       now={chooser.now ?? Date.now}
       chooser={{ ...chooser, onSleeper, onEspn, onYahoo }}
       onOpen={openLeague}
-      onFromYahoo={props.onFromYahoo}
+      onFromYahoo={props.setListed}
+      players={props.view === PLAYERS_ID}
+      onPlayers={(open) => props.openPage(open ? PLAYERS_ID : LEAGUES_ID)}
     />
   );
 }
@@ -779,7 +804,7 @@ function LeaguePage(
 
   /** Another league: the open page reads it, and focus follows; all leagues gives way. */
   const picked = (): void => {
-    readAgain(view === LEAGUES_ID ? FIRST_TAB.id : view);
+    readAgain(isAllLeagues(view) ? FIRST_TAB.id : view);
     changed();
     watch.reset(true);
   };
@@ -811,8 +836,8 @@ function LeaguePage(
         <div class="ots-frame" ref={frame} data-view={view}>
           <ReadyLine view={view} name={tabLabel(view, first)} frame={frame} />
           <Top {...props} {...{ token, view, platform, choice, needsLeague, openPage }} />
-          {view === LEAGUES_ID ? (
-            <EveryLeague key={epoch} chooser={chooser} storage={storage} onFromYahoo={setListed} />
+          {isAllLeagues(view) ? (
+            <EveryLeague key={epoch} {...{ chooser, storage, view, openPage, setListed }} />
           ) : needsLeague && watch.gone === null ? (
             <NoLeagueYet waiting={account.waiting} chooser={chooser} />
           ) : (
@@ -828,7 +853,7 @@ function LeaguePage(
               </WithYahoo>
             </TheLeague>
           )}
-          <Foot view={view} yahooId={view === LEAGUES_ID ? listed : yahooId} />
+          <Foot view={view} yahooId={isAllLeagues(view) ? listed : yahooId} />
         </div>
       </LeaguePictures>
     </KeyContext.Provider>

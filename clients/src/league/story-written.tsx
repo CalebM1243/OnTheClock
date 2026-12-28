@@ -140,7 +140,10 @@ export function overlaid(story: WeekStory, written: WrittenOut): WeekStory {
       headline: written.headline ?? story.recap.headline,
       games: story.recap.games.map((built) => {
         const own = games.find((g) => g.game === built.game);
-        return own === undefined ? built : { ...built, headline: own.headline, text: own.text };
+        // Claude's words are free text: no names in them are looked for.
+        return own === undefined
+          ? built
+          : { ...built, headline: own.headline, text: own.text, players: [] };
       }),
       watch: written.watch ?? story.recap.watch,
       chat: written.chat ?? story.recap.chat,

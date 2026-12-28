@@ -11,6 +11,7 @@ import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { Tap } from "../player/Tap";
 import { NO_ROOKIES } from "../core/no-rookies";
 import { tappedDynasty } from "./facts";
+import { Move } from "./Move";
 import { ValueCurve } from "./ValueCurve";
 
 export const SHOWN = 150;
@@ -86,7 +87,10 @@ function PlayerRows(props: {
       <tbody>
         {shown.map((p) => (
           <tr key={p.playerId}>
-            <td class="otdy-rank">{p.place}</td>
+            <td class="otdy-rank">
+              {p.place}
+              <Move player={p} />
+            </td>
             <td>
               {/* Not the row: Safari before 2026 takes no `position` on a table row. */}
               <PlayerCell

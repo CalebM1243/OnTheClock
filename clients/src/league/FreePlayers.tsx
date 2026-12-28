@@ -16,6 +16,7 @@ import { about, asShown, shownPoints } from "./counted";
 import { DropChoices } from "./DropChoices";
 import type { Asking } from "./find-player";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
+import { MORE } from "./more-meta";
 import { howToAdd } from "./move-row";
 import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
@@ -230,6 +231,15 @@ function tabsOf(first: FreeRead | null): readonly FreePosition[] {
   return TABS.filter((tab) => free.has(tab));
 }
 
+/** The way to every player of the league, sorted and filtered (AllPlayers.tsx). */
+function AllLink(props: { readonly onOpen: (id: string) => void }): JSX.Element {
+  return (
+    <button type="button" class="otl-refresh" onClick={() => props.onOpen(MORE.players.id)}>
+      All players
+    </button>
+  );
+}
+
 /** Give it the league as its `key`: another league starts again. */
 export function FreePlayers(
   props: Asking & {
@@ -239,6 +249,7 @@ export function FreePlayers(
     readonly find?: ComponentChildren;
     /** At the card's foot: the tab's fold, where no moves card holds it. */
     readonly foot?: ComponentChildren;
+    readonly onOpenTab?: ((id: string) => void) | undefined;
   },
 ): JSX.Element {
   const [position, setPosition] = useState<FreePosition | null>(null);
@@ -248,7 +259,10 @@ export function FreePlayers(
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
   return (
     <section class="ots-card otl-free" aria-labelledby="otl-free-title">
-      <h2 id="otl-free-title">Best free players</h2>
+      <div class="otl-free-head">
+        <h2 id="otl-free-title">Best free players</h2>
+        {props.onOpenTab && <AllLink onOpen={props.onOpenTab} />}
+      </div>
       {props.find}
       <div class="otl-free-tabs" role="group" aria-label="Position">
         {tabs.map((tab) => (

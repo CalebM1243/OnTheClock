@@ -28,7 +28,7 @@ import {
 import { marking, pickupMark, startsOneDefense, streamMark } from "./this-week";
 import type { TextStore } from "../dashboard/remembered";
 import { cloneElement, createContext, type ComponentChildren, type JSX } from "preact";
-import { Tap } from "../player/Tap";
+import { Tap, TapName, withNames } from "../player/Tap";
 import { FindPlayer } from "./FindPlayer";
 import { DropChoices, DropsLeague } from "./DropChoices";
 import type { Asking } from "./find-player";
@@ -716,8 +716,8 @@ function AboutWaivers(props: {
       {!out && <MovesNote advice={advice} platform={props.platform} />}
       {!out && (
         <>
-          {suggestedAges(advice, now).map((line) => (
-            <p key={line}>{line}</p>
+          {suggestedAges(advice, now).map(({ add, line }) => (
+            <p key={add.playerId}>{withNames(line, [add])}</p>
           ))}
           <p>{ALERTS_HOW}</p>
           <StreamSource advice={advice} now={now} />
@@ -734,10 +734,10 @@ function hasShownNumbers(advice: WaiverAdvice): boolean {
 }
 
 /** How old Sleeper's numbers on each suggested player are: news may have moved since. */
-function suggestedAges(advice: WaiverAdvice, now: number): readonly string[] {
+function suggestedAges(advice: WaiverAdvice, now: number) {
   return advice.moves.flatMap(({ add }) => {
     const age = ageText(add.updatedAt, now);
-    return age === "" ? [] : [`Sleeper's projection for ${add.name}: ${age}.`];
+    return age === "" ? [] : [{ add, line: `Sleeper's projection for ${add.name}: ${age}.` }];
   });
 }
 
@@ -1205,7 +1205,9 @@ function StreamSource(props: { readonly advice: WaiverAdvice; readonly now: numb
       The defense is for this week only, from the betting line, in default scoring (not your
       league's). Betting lines from <a href="https://github.com/nflverse/nflverse-data">nflverse</a>{" "}
       (CC BY 4.0){age === "" ? "" : `, read ${age.replace(" old", " ago")}`}.
-      {streamed(props.advice).map((stream) => ` By the line: ${lineTotals(stream)}.`)}
+      {streamed(props.advice).map((stream) =>
+        withNames(` By the line: ${lineTotals(stream)}.`, [stream.add, stream.current]),
+      )}
     </p>
   );
 }
@@ -1378,18 +1380,24 @@ function IrNotices(props: {
           <p class="otl-ir">
             {back.drop?.playerId === back.player.playerId ? (
               <>
-                <strong>Drop {back.player.name}</strong>.{" "}
+                <strong>
+                  Drop <TapName player={back.player} />
+                </strong>
+                .{" "}
                 {props.addsOff
                   ? "He may not stay in IR, and your roster has no room for him."
                   : "He may not stay in IR, your roster has no room for him, and you can't add anyone while he's there."}
               </>
             ) : (
               <>
-                <strong>Move {back.player.name} out of IR</strong>.{" "}
+                <strong>
+                  Move <TapName player={back.player} /> out of IR
+                </strong>
+                .{" "}
                 {props.addsOff
                   ? "He may not stay there."
                   : "He may not stay there, and you can't add anyone until he's out."}
-                {irRoom(back, props.over)}
+                {withNames(irRoom(back, props.over), [back.toIr, back.drop])}
               </>
             )}
           </p>

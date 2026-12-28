@@ -21,6 +21,7 @@ import { MORE } from "./more-meta";
 /** The tabs an address may name: the four that stay on screen, "Your leagues", and the
  * pages under More that every league has (site search opens those, site/jump-list.ts). */
 const MORE_LINKED = [
+  "players",
   "standings",
   "odds",
   "power",
@@ -41,6 +42,7 @@ const LINKED_TABS: ReadonlySet<string> = new Set([
   "waivers",
   "trade",
   "leagues",
+  "your-players",
   ...MORE_LINKED.map((page) => MORE[page].id),
 ]);
 
