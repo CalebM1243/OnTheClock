@@ -213,7 +213,7 @@ async def sleeper_steady(
     position: Annotated[Position, Query()] = "RB",
 ) -> SteadyListOut:
     """As :func:`steady`, in a Sleeper league's scoring."""
-    context, (_, stats) = await asyncio.gather(
+    context, (_, stats, _) = await asyncio.gather(
         _sleeper(request, league_id, user, service, lines, reads),
         _sleeper_stats(service, league_id),
     )
