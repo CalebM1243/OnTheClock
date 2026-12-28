@@ -14,6 +14,7 @@ import { nameFinder } from "./find-names";
 import { loadNames, rowsFor, type Row as Item } from "./jump-players";
 import { forgetOpened, openedLately } from "./lately";
 import { newPages } from "./new-pages";
+import { forgetPages, pageHere, pagesLately } from "./lately-pages";
 import { setChoice } from "./theme";
 import { leave } from "../ui/leave";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
@@ -109,6 +110,7 @@ function Row(props: {
 /** The players search can find: what was opened lately, and the list of names once read. */
 function usePlayers() {
   const [lately, setLately] = useState(() => openedLately(browserStore()));
+  const [pages, setPages] = useState(() => pagesLately());
   const [find, setFind] = useState<ReturnType<typeof nameFinder> | null>(null);
   useEffect(() => {
     let live = true;
@@ -121,9 +123,11 @@ function usePlayers() {
   }, []);
   const clear = (): void => {
     forgetOpened(browserStore());
+    forgetPages();
     setLately([]);
+    setPages([]);
   };
-  return { lately, find, clear };
+  return { lately, pages, here: pageHere(), find, clear };
 }
 
 /** Said to a screen reader when the number found changes, not at each letter. */

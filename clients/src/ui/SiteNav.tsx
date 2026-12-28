@@ -12,6 +12,7 @@ import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
+import { openedPage } from "../site/lately-pages";
 import { HelpButton } from "../site/help-button";
 import { SeeAlsoSlot } from "../site/see-also-slot";
 import { addressOf } from "../site/page-address";
@@ -353,6 +354,10 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
   const section = sectionOf(current);
   const news = useNews();
   useEffect(() => watchJumpKeys(), []);
+  useEffect(() => {
+    // The League page reports its own tabs.
+    if (current !== null && current !== "league") openedPage(location.pathname);
+  }, []);
   return (
     <nav class="ot-sitenav" aria-label="Handcuff pages">
       <div class="ot-sitenav-list">

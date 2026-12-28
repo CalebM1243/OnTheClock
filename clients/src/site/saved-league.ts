@@ -6,6 +6,7 @@
  */
 import { clearJobs } from "./app-badge-clear";
 import { dropKeptSheet } from "./drop-sheet";
+import { LATELY_PAGES_KEY } from "./lately-pages";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -121,7 +122,8 @@ export function clearSavedLeague(
     // Blocked or full storage: the other windows go by the key and the sign-in note.
   }
   const target = store as Clearable;
-  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, DRAFT_ORDER_KEY]) {
+  const alone = [FRONT_PEEK_KEY, DRAFT_ORDER_KEY, LATELY_PAGES_KEY];
+  for (const key of [...SAVED_LEAGUE_KEYS, ...alone]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

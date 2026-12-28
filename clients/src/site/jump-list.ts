@@ -335,9 +335,16 @@ export const GRADE_PLACE: Place = {
   words: "sleeper link finished grades",
 };
 
-/** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string, grades = false): readonly Place[] {
-  const places = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+/** What the box lists: the places that fit, then the player look-up. Among places that fit
+ * what was typed equally well, those in `first` (opened lately) come first. */
+export function listed(
+  typed: string,
+  grades = false,
+  first: readonly Place[] = [],
+): readonly Place[] {
+  const usual = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+  const places =
+    typed.trim() === "" ? usual : [...first, ...usual.filter((place) => !first.includes(place))];
   const found = find(typed, places);
   const player = playerPlace(typed);
   return player === null ? found : [...found, player];
