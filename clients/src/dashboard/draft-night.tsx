@@ -578,6 +578,8 @@ export interface DraftNight {
   readonly espnCard?: boolean;
   /** A live ESPN draft is shown inside the card, not above it. */
   readonly holdsLive?: boolean;
+  /** A draft to come has a date: its countdown leads, and nothing else is put beside it. */
+  readonly dated?: boolean;
   readonly top: JSX.Element | null;
 }
 
@@ -825,7 +827,8 @@ function yahooPage(
   }
   if (found === null) return null;
   const { stage, top } = found;
-  return { kind: "lobby", platform: "yahoo", stage, top };
+  // Its card says the date itself; one not yet drafted counts as dated.
+  return { kind: "lobby", platform: "yahoo", stage, dated: stage === "before", top };
 }
 
 /** The chosen league's own card: before its draft, or after it (or after its season). */
@@ -925,7 +928,7 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     );
     const top = <Next page={props} league={league} others={others} after={after} look={look} />;
     const espnCard = league.platform === "espn";
-    return { kind: "lobby", platform, stage: "before", espnCard, top };
+    return { kind: "lobby", platform, stage: "before", espnCard, dated: start !== null, top };
   }
   const pending = [waits || unsure ? undefined : null, list, finished].includes(undefined);
   const elsewhere = mayNameAnother(props, list, first);
@@ -938,7 +941,9 @@ export function useDraftNight(props: DraftNightProps): DraftNight {
     renewed(false),
   );
   if (top === null) return noCard(props, platform, readFailure(props, platform, answers), again);
-  return lobbyOf(finished, platform, top);
+  // A league with no draft in the list may still hold its date itself.
+  const dated = chosen?.coming?.start !== undefined || espn?.draftAt !== undefined;
+  return { ...lobbyOf(finished, platform, top), dated: finished ? false : dated };
 }
 
 export const DRAFT_NIGHT_CSS =
