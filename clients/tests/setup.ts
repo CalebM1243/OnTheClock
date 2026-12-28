@@ -63,6 +63,14 @@ options.requestAnimationFrame = (run) => {
   frame = requestAnimationFrame(once);
 };
 
+// A file that sets its time zone keeps it to itself: the next file in the worker would
+// otherwise count its days there.
+const zone = process.env.TZ;
+afterAll(() => {
+  if (zone === undefined) delete process.env.TZ;
+  else process.env.TZ = zone;
+});
+
 beforeEach(() => {
   forgetAccountProbe();
   skipAccountWait();
