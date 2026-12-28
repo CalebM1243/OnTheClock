@@ -1,0 +1,8 @@
+{
+  "name": "Your career",
+  "href": "/app/career/",
+  "answers": "How you have done in every league and season on Sleeper.",
+  "read": "Totals count finished seasons. A few leagues are read at a time, so come back if some are missing.",
+  "source": "Your leagues, standings, playoffs and drafts on Sleeper.",
+  "limits": "ESPN and Yahoo seasons are not counted."
+}

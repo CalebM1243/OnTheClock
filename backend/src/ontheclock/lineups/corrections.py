@@ -129,6 +129,25 @@ def differences(
     return found
 
 
+def points_change(
+    starters: Sequence[object],
+    scoring: Mapping[str, float],
+    changes: Sequence[Mapping[str, Any]],
+) -> float:
+    """How many points the corrections gave or took from these starters under a league's
+    scoring: each stat that moved, times what the league pays for it."""
+    started = {s for s in starters if isinstance(s, str)}
+    total = 0.0
+    for change in changes:
+        if change.get("playerId") in started:
+            before, after = change.get("before", {}), change.get("after", {})
+            total += sum(
+                scoring.get(stat, 0.0) * (after.get(stat, 0.0) - value)
+                for stat, value in before.items()
+            )
+    return round(total, 2)
+
+
 def _write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.name}.tmp")
@@ -171,6 +190,11 @@ class Corrections:
             _LOG.warning("score corrections: the season's file can't be read", exc_info=True)
             return {"weeks": {}}
         return found if isinstance(found.get("weeks"), dict) else {"weeks": {}}
+
+    def latest_season(self) -> int | None:
+        """The newest season with a file."""
+        found = [int(p.stem) for p in self._dir.glob("[0-9]*.json") if p.stem.isdecimal()]
+        return max(found, default=None)
 
     async def tick(self) -> None:
         """One look at the clock: throw old copies away, and copy or compare if due."""
