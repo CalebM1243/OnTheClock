@@ -202,3 +202,22 @@ def test_an_account_holds_only_so_many_links_and_so_much_text() -> None:
     with pytest.raises(shared.SharedLimitError):
         store.put("b", "x")
     assert store.delete_account("a") == shared.MAX_LINKS
+
+
+def test_a_chat_preview_says_the_week_and_shows_our_picture(tmp_path: Path) -> None:
+    built = tmp_path / "built"
+    (built / "recap").mkdir(parents=True)
+    (built / "index.html").write_text("<head></head>")
+    (built / "recap" / "index.html").write_text(
+        '<head><meta property="og:title" content="Week recap · Handcuff">'
+        '<meta property="og:image" content="/app/share.png"></head>',
+        encoding="utf-8",
+    )
+    settings = _settings(tmp_path, dashboard_dir=built)
+    with TestClient(create_app(settings), base_url="https://testserver") as api:
+        page = api.get("/app/recap/", params={"id": "x", "w": "14"})
+        assert 'content="Week 14 recap"' in page.text
+        assert 'content="https://testserver/app/share.png"' in page.text
+        assert page.headers["x-robots-tag"].startswith("noindex")
+        for odd in ("99", '"><script>', ""):
+            assert "Week recap · Handcuff" in api.get("/app/recap/", params={"w": odd}).text

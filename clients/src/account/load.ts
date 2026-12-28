@@ -4,7 +4,7 @@
  * globals here: the page passes its own `fetch`.
  */
 import { readableDetail } from "../site/problem-words";
-import type { KeptOut } from "../core/api.gen";
+import type { KeptOut, SharedLink } from "../core/api.gen";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { isHostAnswer, SERVER_OFF } from "../core/host-answer";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
@@ -213,6 +213,54 @@ export function loadImports(
     },
     timeoutMs,
     IMPORTS_PATH,
+  );
+}
+
+export const RECAPS_PATH = "/api/v1/recaps";
+
+export type LoadedRecapLinks = { readonly kind: "ok"; readonly links: SharedLink[] } | Failure;
+
+/** The week recaps this account made links to. Never throws. */
+export function loadRecapLinks(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedRecapLinks> {
+  return call<LoadedRecapLinks>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      const links = (body as { links?: unknown } | null)?.links;
+      return Array.isArray(links)
+        ? { kind: "ok", links: links as SharedLink[] }
+        : { kind: "problem", message: BAD_ANSWER };
+    },
+    timeoutMs,
+    RECAPS_PATH,
+  );
+}
+
+/** Take one link back. Never throws. */
+export function deleteRecapLink(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  id: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<ImportDeleted> {
+  return call<ImportDeleted>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "DELETE" },
+    (status, body, sentKey) =>
+      status === 204 ? { kind: "deleted" } : failure(status, body, sentKey),
+    timeoutMs,
+    `${RECAPS_PATH}/${encodeURIComponent(id)}`,
   );
 }
 

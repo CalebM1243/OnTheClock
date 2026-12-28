@@ -87,6 +87,7 @@ export default defineConfig({
         extension: resolve(root, "extension/index.html"),
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
+        recap: resolve(root, "recap/index.html"),
         try: resolve(root, "try/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),

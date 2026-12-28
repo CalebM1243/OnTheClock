@@ -48,6 +48,7 @@ export const DESCRIPTIONS = {
     "/extension/index.html":
         "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
     "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
+    "/recap/index.html": "A week of a fantasy football league, told in plain words.",
     "/try/index.html":
         "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
     "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",

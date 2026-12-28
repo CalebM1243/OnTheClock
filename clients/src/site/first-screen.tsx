@@ -22,6 +22,7 @@ import { MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
+import { RECAP_CSS } from "../recap/styles";
 import { SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
@@ -328,4 +329,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/recap/index.html": {
+    ...plain(null, "Week recap", undefined, "card"),
+    css: SITE_CSS + RECAP_CSS,
+  },
 };
