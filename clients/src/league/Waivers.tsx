@@ -67,7 +67,7 @@ import {
   espnLeagueWasKnown,
   EXPIRED_VISIT,
   dropEspnListRead,
-  loadEspnLeagues,
+  loadListedEspn,
   rememberEspnLeagues,
   newsWindowText,
   type Loaded,
@@ -268,7 +268,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLeagues(null);
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const first = result.kind === "ok" ? result.leagues[0] : undefined;

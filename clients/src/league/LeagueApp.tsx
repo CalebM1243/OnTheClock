@@ -46,7 +46,7 @@ import {
   espnLeagueWasKnown,
   chosenLeague,
   YAHOO_CHOICE_KEY,
-  loadEspnLeagues,
+  loadListedEspn,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
@@ -486,7 +486,7 @@ function useNoEspnLeague(props: LeagueAppProps, token: string, platform: Platfor
       return undefined;
     }
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, { quick: true }).then((result) => {
       if (live) setNone(result.kind === "ok" && result.leagues.length === 0);
     });
     return () => {

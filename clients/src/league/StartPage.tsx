@@ -12,7 +12,7 @@ import { PageTitle } from "../site/PageTitle";
 import { useAccountProbe } from "../site/account-probe";
 import { isBetweenSeasons } from "./kickoff";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
-import { hasPlatform, loadEspnLeagues, TYPED_USER_KEY } from "./load";
+import { hasPlatform, loadListedEspn, TYPED_USER_KEY } from "./load";
 import { NoLeagueYet } from "./StartFoot";
 
 const GIVES: readonly { readonly icon: IconName; readonly name: string; readonly text: string }[] =
@@ -76,7 +76,7 @@ function useEspnAlreadyRead(props: ChooserProps, ready: boolean): void {
       !hasPlatform(storage) && (storage.getItem(TYPED_USER_KEY) ?? "") === "";
     if (!ready || !untouched()) return undefined;
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, { quick: true }).then((result) => {
       if (!live || result.kind !== "ok" || result.leagues.length === 0) return;
       if (untouched()) latest.current.onPlatform("espn");
     });

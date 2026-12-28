@@ -252,8 +252,11 @@ function looksLikeUserLeague(value: unknown): value is SleeperUserLeague {
   );
 }
 
+/** A league of the list; `draftAt` (ms) is known only where the two lists were joined. */
+export type ListedEspnLeague = EspnLeagueKept & { readonly draftAt?: number | null };
+
 export type LoadedLeagues =
-  { readonly kind: "ok"; readonly leagues: readonly EspnLeagueKept[] } | Failure;
+  { readonly kind: "ok"; readonly leagues: readonly ListedEspnLeague[] } | Failure;
 
 function isNeedsKey(value: unknown): boolean {
   return (value as { kind?: unknown }).kind === "needs-key";
@@ -362,6 +365,143 @@ export function loadEspnLeagues(
 /** A tap on Try again: ask anew, not the read that is stuck (#1007 with #1008). */
 export function dropEspnListRead(fetchFn: LeagueFetch): void {
   listReads.delete(fetchFn);
+  practiceReads.delete(fetchFn);
+}
+
+const practiceReads = new WeakMap<LeagueFetch, Map<string, Promise<unknown>>>();
+
+/** The practice copies of the leagues (the draft part: name, teams, date), shared while a
+ * read is under way. Anything but a list means nothing is known. Never throws. */
+function loadPracticeList(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<unknown> {
+  let reads = practiceReads.get(fetchFn);
+  if (reads === undefined) {
+    reads = new Map();
+    practiceReads.set(fetchFn, reads);
+  }
+  const key = `${baseUrl}\u0000${token}\u0000${timeoutMs}`;
+  const under = reads.get(key);
+  if (under !== undefined) return under;
+  const read = request<unknown>(
+    fetchFn,
+    baseUrl,
+    token,
+    "/api/v1/practice/espn-leagues",
+    async (answer) => (answer.status === 200 ? answer.json() : []),
+    timeoutMs,
+  );
+  reads.set(key, read);
+  const done = (): void => {
+    if (reads.get(key) === read) reads.delete(key);
+  };
+  void read.then(done, done);
+  return read;
+}
+
+/** A practice copy of a league that has not drafted, as a row of the League page's list. */
+function comingLeague(value: unknown, now: number): ListedEspnLeague | null {
+  const one = (value ?? {}) as Record<string, unknown>;
+  const { leagueId, name, season, teams, draftDate, readAgeSeconds } = one;
+  if (typeof leagueId !== "string" || !/^\d{1,12}$/.test(leagueId)) return null;
+  if (one.drafted !== false || typeof season !== "number") return null;
+  const said = typeof name === "string" ? name.trim() : "";
+  const age = typeof readAgeSeconds === "number" ? readAgeSeconds : 0;
+  return {
+    leagueId,
+    name: said === "" || said === `ESPN league ${leagueId}` ? null : said,
+    season,
+    readAt: new Date(now - age * 1000).toISOString(),
+    teams: typeof teams === "number" ? teams : null,
+    drafted: false,
+    draftAt: typeof draftDate === "number" ? draftDate : null,
+    seasonOver: false,
+    guillotine: false,
+    leagueKind: null,
+    pictures: {},
+    slots: {},
+  };
+}
+
+/** What the practice list says of each league's draft, by league id. */
+function draftsIn(practice: unknown): ReadonlyMap<string, { season: number; at: number | null }> {
+  const drafts = new Map<string, { season: number; at: number | null }>();
+  for (const value of Array.isArray(practice) ? practice : []) {
+    const { leagueId, season, draftDate } = (value ?? {}) as Record<string, unknown>;
+    if (typeof leagueId !== "string") continue;
+    drafts.set(leagueId, {
+      season: typeof season === "number" ? season : 0,
+      at: typeof draftDate === "number" ? draftDate : null,
+    });
+  }
+  return drafts;
+}
+
+/** The two lists as one, by league id. The newer season wins; a league the weekly list has
+ * keeps its row, with the draft date while it has not drafted. */
+export function joinEspnLists(
+  kept: readonly ListedEspnLeague[],
+  practice: unknown,
+  now: number,
+): readonly ListedEspnLeague[] {
+  const coming = new Map<string, ListedEspnLeague>();
+  for (const value of Array.isArray(practice) ? practice : []) {
+    const league = comingLeague(value, now);
+    if (league !== null) coming.set(league.leagueId, league);
+  }
+  const names = namesIn(practice);
+  const drafts = draftsIn(practice);
+  const listed = kept.map((row) => {
+    const next = coming.get(row.leagueId);
+    coming.delete(row.leagueId);
+    if (next !== undefined && next.season > row.season) return next;
+    // The weekly list may have no name for a league (an older extension).
+    const name = row.name || names.get(row.leagueId);
+    const league = name === undefined || name === row.name ? row : { ...row, name };
+    const draft = drafts.get(row.leagueId);
+    const ahead = league.drafted === false && draft !== undefined;
+    return ahead ? { ...league, draftAt: draft.at } : league;
+  });
+  return [...listed, ...coming.values()];
+}
+
+/** Whether the weekly list alone settles which league is shown and how it stands: the one
+ * asked for (else the first) is there, drafted, and its season is on. */
+function settledBy(kept: LoadedLeagues, shown: string | null): boolean {
+  if (kept.kind !== "ok") return false;
+  const league = shown === null ? kept.leagues[0] : kept.leagues.find((l) => l.leagueId === shown);
+  return league !== undefined && league.drafted !== false && !league.seasonOver;
+}
+
+export interface ListedAsk {
+  /** The league on screen: a partial answer without it is a failure. */
+  readonly shown?: string | null;
+  /** Only the shown league matters: the practice list is read only if the weekly one
+   * doesn't settle it, so nothing waits on a second read in season. */
+  readonly quick?: boolean;
+}
+
+/** Every ESPN league the League page knows: the ones with a weekly read, and the ones that
+ * have sent only the draft part (ESPN has no current week before the season, #2376). One
+ * list failing keeps what the other knows. Never throws. */
+export async function loadListedEspn(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  { shown = null, quick = false }: ListedAsk = {},
+): Promise<LoadedLeagues> {
+  const weekly = loadEspnLeagues(fetchFn, baseUrl, token);
+  const beside = quick ? null : loadPracticeList(fetchFn, baseUrl, token);
+  const kept = await weekly;
+  if (kept.kind === "needs-key" || (quick && settledBy(kept, shown))) return kept;
+  const practice = await (beside ?? loadPracticeList(fetchFn, baseUrl, token));
+  const leagues = joinEspnLists(kept.kind === "ok" ? kept.leagues : [], practice, Date.now());
+  if (kept.kind === "ok") return { kind: "ok", leagues };
+  const holds = shown === null || leagues.some((l) => l.leagueId === shown);
+  return leagues.length > 0 && holds ? { kind: "ok", leagues } : kept;
 }
 
 function readEspnLeagues(
@@ -393,14 +533,11 @@ export async function loadEspnNames(
   baseUrl: string,
   token: string,
 ): Promise<ReadonlyMap<string, string>> {
-  const leagues = await request<unknown>(
-    fetchFn,
-    baseUrl,
-    token,
-    "/api/v1/practice/espn-leagues",
-    async (answer) => (answer.status === 200 ? answer.json() : []),
-    LOAD_TIMEOUT_MS,
-  );
+  return namesIn(await loadPracticeList(fetchFn, baseUrl, token));
+}
+
+/** The leagues' own names in an answer of the practice list, by league id. */
+function namesIn(leagues: unknown): ReadonlyMap<string, string> {
   const names = new Map<string, string>();
   for (const league of Array.isArray(leagues) ? leagues : []) {
     const { leagueId, name } = (league ?? {}) as { leagueId?: unknown; name?: unknown };

@@ -7,7 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import {
   ESPN_CHOICE_KEY,
-  loadEspnLeagues,
+  loadListedEspn,
   rememberEspnLeagues,
   type Failure,
   type LeagueFetch,
@@ -60,7 +60,10 @@ export function useEspnChoice(props: {
   useEffect(() => {
     if (platform !== "espn") return undefined;
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const kept = chosenEspnLeague(storage);

@@ -19,7 +19,7 @@ import {
 import {
   ESPN_CHOICE_KEY,
   chosenLeague,
-  loadEspnLeagues,
+  loadListedEspn,
   type LeagueFetch,
   type ServerRead,
 } from "./load";
@@ -107,7 +107,11 @@ async function readKnown(
   const late = new Promise<{ kind: "late" }>((r) =>
     setTimeout(() => r({ kind: "late" }), STATE_TIMEOUT_MS),
   );
-  const result = await Promise.race([loadEspnLeagues(fetch, serverUrl, token), late]);
+  const listed = loadListedEspn(fetch, serverUrl, token, {
+    shown: storage.getItem(ESPN_CHOICE_KEY),
+    quick: true,
+  });
+  const result = await Promise.race([listed, late]);
   const chosen = storage.getItem(ESPN_CHOICE_KEY);
   const shown =
     result.kind === "ok"
