@@ -28,9 +28,10 @@ export const HANDCUFFS_CSS = `
 .oth-list img::before { content: var(--letters); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--logo-plate); color: var(--ot-accent-ink); font-size: var(--ot-text-xs); font-style: normal; }
 .oth-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .oth-list.oth-mine-list { display: flex; flex-direction: column; }
-.oth-mine { display: flex; flex-direction: column; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); overflow-wrap: anywhere; }
+.oth-mine { display: flex; align-items: flex-start; gap: var(--ot-space-3); padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); overflow-wrap: anywhere; }
 .oth-mine:first-child { border-top: 0; }
-.oth-mine > span, .oth-who-has { color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.oth-mine-words { display: flex; flex-direction: column; min-width: 0; }
+.oth-mine-words > span, .oth-who-has { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oth-who-has { font-weight: 600; }
 .oth-mine a { display: inline-flex; align-self: flex-start; align-items: center; min-height: 44px; }
 .oth-fold > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
