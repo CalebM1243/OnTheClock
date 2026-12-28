@@ -30,11 +30,12 @@ try {
     for (const tab of ["This week", "Lineup"]) {
         await openTab(page, tab);
         const card = page.locator("section.otl-match").filter({ visible: true });
-        const [sides, note, link] = await Promise.all([
-            card.locator(".otl-msides").boundingBox(),
-            card.locator("p.otl-note:not(.otl-left)").first().boundingBox(),
-            card.locator(".otl-seeboth").boundingBox(),
-        ]);
+        // Each waits to be seen: a card just opened can be asked before its lines are drawn.
+        const [sides, note, link] = await Promise.all(
+            [".otl-msides", "p.otl-note:not(.otl-left)", ".otl-seeboth"].map((part) =>
+                card.locator(part).filter({ visible: true }).first().boundingBox(),
+            ),
+        );
         check(note.x + note.width <= link.x, `${tab}: the line stands beside the link`);
         check(note.y >= sides.y + sides.height - 1, `${tab}: and under the scores`);
         check(note.y < link.y + link.height, `${tab}: in the link's row, not below it`);
