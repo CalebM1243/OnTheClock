@@ -13,6 +13,7 @@ const PAGES = [
     "/practice/",
     "/keepers/",
     "/start/",
+    "/touchdowns/",
     "/scouting/",
     "/cheatsheet/",
     "/stats/",

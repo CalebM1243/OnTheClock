@@ -23,7 +23,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), "Who should I start?" (start/index.html, at
-// /app/start/), the
+// /app/start/), touchdown luck (touchdowns/index.html, at /app/touchdowns/), the
 // backup cheat sheet (cheatsheet/index.html, at /app/cheatsheet/), the privacy notice
 // (privacy/index.html, at /app/privacy/: plain HTML that reads without script, as anyone
 // may be sent its link) and the user guide (guide/index.html, at /app/guide/, the same; its
@@ -80,6 +80,7 @@ export default defineConfig({
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         start: resolve(root, "start/index.html"),
+        touchdowns: resolve(root, "touchdowns/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
         scouting: resolve(root, "scouting/index.html"),
         privacy: resolve(root, "privacy/index.html"),

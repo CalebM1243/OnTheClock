@@ -15994,6 +15994,100 @@
     "title": "TeamStrengthOut",
     "type": "object"
    },
+   "TouchdownLineOut": {
+    "additionalProperties": false,
+    "properties": {
+     "difference": {
+      "title": "Difference",
+      "type": "number"
+     },
+     "expected": {
+      "title": "Expected",
+      "type": "number"
+     },
+     "expectedPoints": {
+      "title": "Expectedpoints",
+      "type": "number"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "touchdowns": {
+      "title": "Touchdowns",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "games",
+     "touchdowns",
+     "expected",
+     "difference",
+     "points",
+     "expectedPoints"
+    ],
+    "title": "TouchdownLineOut",
+    "type": "object"
+   },
+   "TouchdownLuckOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fewer": {
+      "items": {
+       "$ref": "#/components/schemas/TouchdownLineOut"
+      },
+      "title": "Fewer",
+      "type": "array"
+     },
+     "more": {
+      "items": {
+       "$ref": "#/components/schemas/TouchdownLineOut"
+      },
+      "title": "More",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "throughWeek": {
+      "title": "Throughweek",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "throughWeek",
+     "more",
+     "fewer"
+    ],
+    "title": "TouchdownLuckOut",
+    "type": "object"
+   },
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
@@ -26027,6 +26121,71 @@
     "summary": "Strategies",
     "tags": [
      "stats"
+    ]
+   }
+  },
+  "/api/v1/touchdown-luck": {
+   "get": {
+    "operationId": "touchdown_luck_api_v1_touchdown_luck_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "rb",
+        "wr",
+        "te",
+        "qb",
+        "qbrun"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "weeks",
+      "required": false,
+      "schema": {
+       "default": "season",
+       "enum": [
+        "season",
+        "4"
+       ],
+       "title": "Weeks",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TouchdownLuckOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Touchdown Luck",
+    "tags": [
+     "touchdowns"
     ]
    }
   },

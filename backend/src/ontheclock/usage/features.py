@@ -196,6 +196,10 @@ NOT_COUNTED: Mapping[tuple[str, str], str] = {
     ),
     **_not("a look something up page, with no part of its own in the totals", "GET /start"),
     **_not(
+        "a table to look something up in, with no part of its own in the totals",
+        "GET /touchdown-luck",
+    ),
+    **_not(
         "the try without an account: counted on its own (usage.note_try, #1188)",
         "GET /try",
         "GET /try/{pack}/{path}",

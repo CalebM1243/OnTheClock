@@ -2865,6 +2865,26 @@ export interface TeamStrengthOut {
   readonly team: number;
 }
 
+export interface TouchdownLineOut {
+  readonly difference: number;
+  readonly expected: number;
+  readonly expectedPoints: number;
+  readonly games: number;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly team: string;
+  readonly touchdowns: number;
+}
+
+export interface TouchdownLuckOut {
+  readonly fewer: readonly TouchdownLineOut[];
+  readonly more: readonly TouchdownLineOut[];
+  readonly season: number;
+  readonly throughWeek: number;
+}
+
 export interface TradeAnalysisOut {
   readonly byesKnown: boolean;
   readonly confidence: ConfidenceOut;
