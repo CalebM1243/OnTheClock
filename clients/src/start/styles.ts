@@ -9,7 +9,7 @@ export const START_CSS = `
 .ot-start-why { max-width: 9em; font-size: var(--ot-text-sm); font-weight: 600; text-align: right; }
 .ot-start-remove { grid-column: 3; grid-row: 1; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--ot-radius-md); background: none; color: var(--ot-muted); font-size: var(--ot-text-lg); line-height: 1; cursor: pointer; }
 .ot-start-remove:hover { color: var(--ot-text); background: var(--ot-raised); }
-.ot-start-notes { grid-column: 1 / -1; margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.ot-start-notes { grid-column: 1 / -1; margin: 0; padding-right: 8px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .ot-start-search { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ot-start-search label, .ot-start-scoring label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .ot-start-found { margin: 0; }
