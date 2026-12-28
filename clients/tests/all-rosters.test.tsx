@@ -5,11 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TradeLeagueOut, TradePlayerOut, TradeTeamOut } from "../src/core/api.gen";
 import { choices, columns, hasPoints, winsOf } from "../src/league/all-rosters";
 import { RostersBoard } from "../src/league/AllRosters";
-import { takeTeamWish } from "../src/player/trade-wish";
+import { takeTradeTeam } from "../src/player/trade-wish";
 
 afterEach(() => {
   cleanup();
-  takeTeamWish();
+  takeTradeTeam();
 });
 
 function p(id: string, name: string, position: string, rosPoints: number): TradePlayerOut {
@@ -144,7 +144,7 @@ describe("the All rosters page", () => {
     expect(within(column(/Lambs/)).queryByRole("button", { name: /Trade with/ })).toBeNull();
     fireEvent.click(within(column(/Cubs/)).getByRole("button", { name: "Trade with this team" }));
     expect(open).toHaveBeenCalledWith("trade");
-    expect(takeTeamWish()).toBe("3");
+    expect(takeTradeTeam()).toBe("3");
   });
 
   it("keeps the rosters but no trade button once trades are off or past the deadline", () => {

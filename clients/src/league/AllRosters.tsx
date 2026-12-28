@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TradeLeagueOut, TradePlayerOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
-import { wishTeam } from "../player/trade-wish";
+import { wishTradeTeam } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { choices, columns, hasPoints, type Choice, type Column, type Order } from "./all-rosters";
-import { ALL_ROSTERS_CSS } from "./all-rosters.styles";
 import { usernameFor } from "./load";
 import { Loading } from "./Loading";
 import { MORE } from "./more-meta";
@@ -109,7 +109,7 @@ export function RostersBoard(props: TabProps & { readonly league: TradeLeagueOut
     at?.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
   };
   const trade = (teamId: string): void => {
-    wishTeam(teamId);
+    wishTradeTeam(teamId);
     onOpenTab?.("trade");
   };
   return (
@@ -181,7 +181,7 @@ function Team(props: {
       aria-labelledby={head}
     >
       <header>
-        <TeamDisc team={Number(team.teamId)} name={team.label} mine={team.mine} />
+        <TeamTap team={Number(team.teamId)} name={team.label} mine={team.mine} />
         <h3 id={head} tabIndex={-1}>
           {team.label}
           {team.mine && <span class="otl-ros-you"> (you)</span>}
@@ -239,5 +239,4 @@ function Players(props: {
 export const rostersTab: LeagueTab = {
   ...MORE.rosters,
   panel: (props) => <RostersPanel {...props} />,
-  css: ALL_ROSTERS_CSS,
 };

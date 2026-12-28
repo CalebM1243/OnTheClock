@@ -1,0 +1,1451 @@
+{
+ "lineup": {
+  "around": {
+   "asOf": "2026-11-22T18:50:00Z",
+   "before": false,
+   "games": [
+    {
+     "first": {
+      "chance": 0.232,
+      "left": 9,
+      "name": "Your Team",
+      "points": 41.6,
+      "projected": 144.3,
+      "teamId": "4"
+     },
+     "second": {
+      "chance": 0.768,
+      "left": 9,
+      "name": "Last Stop",
+      "points": 89.98,
+      "projected": 163.2,
+      "teamId": "12"
+     }
+    }
+   ],
+   "idle": [
+    "Made up"
+   ],
+   "ranked": [
+    {
+     "chance": 1,
+     "left": 1,
+     "name": "Made up",
+     "points": 1,
+     "projected": 1,
+     "teamId": "Made up"
+    }
+   ]
+  },
+  "autoSubs": [
+   {
+    "before": "Made up",
+    "starter": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    },
+    "sub": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    }
+   }
+  ],
+  "best": [
+   {
+    "player": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 30.1,
+     "injury": "Q",
+     "kickoff": "2026-12-15T03:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "rain": false,
+     "scored": 1,
+     "team": "KC",
+     "unrated": false
+    },
+    "slot": "QB"
+   }
+  ],
+  "bestBall": false,
+  "changes": [
+   {
+    "moves": [
+     {
+      "player": {
+       "before": 1,
+       "counted": 1,
+       "finished": false,
+       "game": {
+        "against": 1,
+        "asOf": "2026-11-22T19:00:00Z",
+        "opponent": "Made up",
+        "points": 1,
+        "state": "on",
+        "time": "Made up"
+       },
+       "high": 1,
+       "injury": "Q",
+       "kickoff": "2026-11-22T19:00:00Z",
+       "line": "Made up",
+       "locked": false,
+       "low": 1,
+       "name": "Made up",
+       "playerId": "Made up",
+       "position": "RB",
+       "projected": 1,
+       "rain": false,
+       "scored": 1,
+       "team": "ATL",
+       "unrated": false
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": 1,
+    "pointsChange": 1,
+    "sit": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    },
+    "start": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    }
+   }
+  ],
+  "closeCalls": [
+   {
+    "moves": [
+     {
+      "player": {
+       "before": 1,
+       "counted": 1,
+       "finished": false,
+       "game": {
+        "against": 1,
+        "asOf": "2026-11-22T19:00:00Z",
+        "opponent": "Made up",
+        "points": 1,
+        "state": "on",
+        "time": "Made up"
+       },
+       "high": 24.8,
+       "injury": "Q",
+       "kickoff": "2026-12-15T03:00:00Z",
+       "line": "Made up",
+       "locked": false,
+       "low": 5.2,
+       "name": "Player 2",
+       "playerId": "2",
+       "position": "RB",
+       "projected": 14.0,
+       "rain": false,
+       "scored": 1,
+       "team": "KC",
+       "unrated": false
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": -0.0122,
+    "pointsChange": -1.0,
+    "sit": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 7.8,
+     "injury": "Q",
+     "kickoff": "2026-12-15T03:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 0.0,
+     "name": "Player 3",
+     "playerId": "3",
+     "position": "RB",
+     "projected": 3.0,
+     "rain": false,
+     "scored": 1,
+     "team": "KC",
+     "unrated": false
+    },
+    "start": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 5.5,
+     "injury": "Q",
+     "kickoff": "2026-12-15T03:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 0.0,
+     "name": "Player 5",
+     "playerId": "5",
+     "position": "WR",
+     "projected": 2.0,
+     "rain": false,
+     "scored": 1,
+     "team": "KC",
+     "unrated": false
+    }
+   }
+  ],
+  "fine": false,
+  "holes": [
+   {
+    "fix": {
+     "moves": [
+      {
+       "player": {
+        "before": 1,
+        "counted": 1,
+        "finished": false,
+        "game": {
+         "against": 1,
+         "asOf": "2026-11-22T19:00:00Z",
+         "opponent": "Made up",
+         "points": 1,
+         "state": "on",
+         "time": "Made up"
+        },
+        "high": 1,
+        "injury": "Q",
+        "kickoff": "2026-11-22T19:00:00Z",
+        "line": "Made up",
+        "locked": false,
+        "low": 1,
+        "name": "Made up",
+        "playerId": "Made up",
+        "position": "RB",
+        "projected": 1,
+        "rain": false,
+        "scored": 1,
+        "team": "ATL",
+        "unrated": false
+       },
+       "slot": "RB"
+      }
+     ],
+     "oddsChange": 0.359,
+     "pointsChange": 14.0,
+     "sit": {
+      "before": 1,
+      "counted": 1,
+      "finished": false,
+      "game": {
+       "against": 1,
+       "asOf": "2026-11-22T19:00:00Z",
+       "opponent": "Made up",
+       "points": 1,
+       "state": "on",
+       "time": "Made up"
+      },
+      "high": 1,
+      "injury": "Q",
+      "kickoff": "2026-11-22T19:00:00Z",
+      "line": "Made up",
+      "locked": false,
+      "low": 1,
+      "name": "Made up",
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "rain": false,
+      "scored": 1,
+      "team": "ATL",
+      "unrated": false
+     },
+     "start": {
+      "before": 1,
+      "counted": 1,
+      "finished": false,
+      "game": {
+       "against": 1,
+       "asOf": "2026-11-22T19:00:00Z",
+       "opponent": "Made up",
+       "points": 1,
+       "state": "on",
+       "time": "Made up"
+      },
+      "high": 24.8,
+      "injury": "Q",
+      "kickoff": "2026-12-15T03:00:00Z",
+      "line": "Made up",
+      "locked": false,
+      "low": 5.2,
+      "name": "Player 2",
+      "playerId": "2",
+      "position": "RB",
+      "projected": 14.0,
+      "rain": false,
+      "scored": 1,
+      "team": "KC",
+      "unrated": false
+     }
+    },
+    "player": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    },
+    "reason": "empty",
+    "slot": "RB"
+   }
+  ],
+  "knockedOut": null,
+  "live": {
+   "asOf": "2026-11-22T19:00:00Z",
+   "countedSince": "2026-11-22T18:50:00Z",
+   "ended": false,
+   "known": true,
+   "left": 9,
+   "leftNames": [
+    {
+     "name": "Alden Quimby",
+     "position": "RB"
+    }
+   ],
+   "minutesLeft": 1,
+   "opponentLeft": 9,
+   "opponentLeftNames": [
+    {
+     "name": "Fenn Ingram",
+     "position": "QB"
+    }
+   ],
+   "opponentMinutesLeft": 384,
+   "opponentPoints": 89.98,
+   "points": 41.6,
+   "rough": true,
+   "unscored": false
+  },
+  "missedAlertAt": 1,
+  "noOdds": "Made up",
+  "notes": [
+   "Made up"
+  ],
+  "oddsBest": 0.8511,
+  "oddsIfTheyFix": 1,
+  "oddsSet": 0.2384,
+  "opponent": "Team 5",
+  "opponentId": "5",
+  "opponentPoints": 30.0,
+  "overRoster": {
+   "count": 1,
+   "drop": [
+    {
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "team": "ATL"
+    }
+   ],
+   "ir": [
+    {
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "team": "ATL"
+    }
+   ],
+   "pickupsOnly": false,
+   "taxi": [
+    {
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "team": "ATL"
+    }
+   ]
+  },
+  "playoffs": {
+   "lastWeek": false,
+   "round": "Made up",
+   "state": "in"
+  },
+  "pointsBest": 49.0,
+  "pointsSet": 20.0,
+  "projectionsAt": "2026-12-15T00:00:00Z",
+  "rainPending": false,
+  "setSeats": [
+   {
+    "player": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 30.1,
+     "injury": "Q",
+     "kickoff": "2026-12-15T03:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 9.9,
+     "name": "Player 1",
+     "playerId": "1",
+     "position": "QB",
+     "projected": 20.0,
+     "rain": false,
+     "scored": 1,
+     "team": "KC",
+     "unrated": false
+    },
+    "slot": "QB"
+   }
+  ],
+  "startersKnown": true,
+  "survive": {
+   "chanceBest": 1,
+   "chanceIfTheyFix": 1,
+   "chanceSet": 1,
+   "lastWeek": false,
+   "teams": [
+    {
+     "chanceOut": 1,
+     "left": 1,
+     "mine": false,
+     "points": 1,
+     "projected": 1,
+     "team": "ATL",
+     "teamId": "Made up"
+    }
+   ],
+   "teamsLeft": 1
+  },
+  "team": "Team 3",
+  "teamId": "3",
+  "upside": {
+   "kind": "more upside",
+   "swap": {
+    "moves": [
+     {
+      "player": {
+       "before": 1,
+       "counted": 1,
+       "finished": false,
+       "game": {
+        "against": 1,
+        "asOf": "2026-11-22T19:00:00Z",
+        "opponent": "Made up",
+        "points": 1,
+        "state": "on",
+        "time": "Made up"
+       },
+       "high": 1,
+       "injury": "Q",
+       "kickoff": "2026-11-22T19:00:00Z",
+       "line": "Made up",
+       "locked": false,
+       "low": 1,
+       "name": "Made up",
+       "playerId": "Made up",
+       "position": "RB",
+       "projected": 1,
+       "rain": false,
+       "scored": 1,
+       "team": "ATL",
+       "unrated": false
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": 1,
+    "pointsChange": 1,
+    "sit": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    },
+    "start": {
+     "before": 1,
+     "counted": 1,
+     "finished": false,
+     "game": {
+      "against": 1,
+      "asOf": "2026-11-22T19:00:00Z",
+      "opponent": "Made up",
+      "points": 1,
+      "state": "on",
+      "time": "Made up"
+     },
+     "high": 1,
+     "injury": "Q",
+     "kickoff": "2026-11-22T19:00:00Z",
+     "line": "Made up",
+     "locked": false,
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "rain": false,
+     "scored": 1,
+     "team": "ATL",
+     "unrated": false
+    }
+   }
+  },
+  "week": 14,
+  "weeklySource": "sleeper"
+ },
+ "waivers": {
+  "addsOff": null,
+  "alerts": [
+   {
+    "action": "played",
+    "adds": 1,
+    "bestBall": false,
+    "inLineup": true,
+    "inSetLineup": true,
+    "inactivesOut": true,
+    "kind": "injury",
+    "overLimit": 1,
+    "player": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Questionable",
+     "name": "Alden Quimby",
+     "perGame": 13.1,
+     "playerId": "90052",
+     "position": "RB",
+     "projected": 13.1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "CHI",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "pointsAtStake": 0.3,
+    "replacement": {
+     "add": {
+      "averaged": false,
+      "counted": 1,
+      "injury": "Q",
+      "name": "Made up",
+      "perGame": 1,
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "shown": {
+       "counted": 1,
+       "projected": 1
+      },
+      "statusChanged": false,
+      "team": "ATL",
+      "unrated": false,
+      "updatedAt": "2026-11-22T19:00:00Z"
+     },
+     "addable": "now",
+     "after": [
+      {
+       "averaged": false,
+       "counted": 1,
+       "injury": "Q",
+       "name": "Made up",
+       "perGame": 1,
+       "playerId": "Made up",
+       "position": "RB",
+       "projected": 1,
+       "shown": {
+        "counted": 1,
+        "projected": 1
+       },
+       "statusChanged": false,
+       "team": "ATL",
+       "unrated": false,
+       "updatedAt": "2026-11-22T19:00:00Z"
+      }
+     ],
+     "bid": 1,
+     "claimRuns": "2026-11-22T19:00:00Z",
+     "drop": {
+      "averaged": false,
+      "counted": 1,
+      "injury": "Q",
+      "name": "Made up",
+      "perGame": 1,
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "shown": {
+       "counted": 1,
+       "projected": 1
+      },
+      "statusChanged": false,
+      "team": "ATL",
+      "unrated": false,
+      "updatedAt": "2026-11-22T19:00:00Z"
+     },
+     "dropStarts": false,
+     "fills": "Made up",
+     "fromNextWeek": false,
+     "gain": 1,
+     "overLimit": 1,
+     "toIr": {
+      "averaged": false,
+      "counted": 1,
+      "injury": "Q",
+      "name": "Made up",
+      "perGame": 1,
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "shown": {
+       "counted": 1,
+       "projected": 1
+      },
+      "statusChanged": false,
+      "team": "ATL",
+      "unrated": false,
+      "updatedAt": "2026-11-22T19:00:00Z"
+     },
+     "weeks": 1,
+     "weeksLeft": 1
+    },
+    "started": true,
+    "weeks": 4
+   }
+  ],
+  "bestBall": false,
+  "budgetLeft": 91,
+  "claims": {
+   "claims": [
+    {
+     "bid": 1,
+     "dropped": {
+      "name": "Made up",
+      "playerId": "Made up",
+      "position": "RB",
+      "team": "ATL"
+     },
+     "player": {
+      "name": "Made up",
+      "playerId": "Made up",
+      "position": "RB",
+      "team": "ATL"
+     },
+     "winner": "Made up",
+     "winnerBid": 1,
+     "won": false
+    }
+   ],
+   "ranAt": "2026-11-22T19:00:00Z",
+   "until": "Made up"
+  },
+  "guillotine": null,
+  "hasDefenders": false,
+  "injuriesAt": "2026-11-22T18:50:00Z",
+  "irReturns": [
+   {
+    "drop": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "noRoom": false,
+    "player": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "toIr": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    }
+   }
+  ],
+  "keepsPlayers": false,
+  "lastWeek": false,
+  "linesAt": "2026-11-22T19:40:00Z",
+  "lockHold": "",
+  "lookAgain": null,
+  "moves": [
+   {
+    "add": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Merritt Pemberton",
+     "perGame": 34.5,
+     "playerId": "90194",
+     "position": "QB",
+     "projected": 34.5,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "LV",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "addable": "now",
+    "after": [
+     {
+      "averaged": false,
+      "counted": 1,
+      "injury": "Q",
+      "name": "Made up",
+      "perGame": 1,
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "shown": {
+       "counted": 1,
+       "projected": 1
+      },
+      "statusChanged": false,
+      "team": "ATL",
+      "unrated": false,
+      "updatedAt": "2026-11-22T19:00:00Z"
+     }
+    ],
+    "bid": 1,
+    "claimRuns": "2026-11-22T19:00:00Z",
+    "drop": {
+     "averaged": true,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Keir Lockhart",
+     "perGame": 7.9,
+     "playerId": "90062",
+     "position": "TE",
+     "projected": 8.2,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "PHI",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "dropStarts": false,
+    "fills": "Made up",
+    "fromNextWeek": true,
+    "gain": 18.3,
+    "overLimit": 1,
+    "toIr": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "weeks": 4,
+    "weeksLeft": 1
+   }
+  ],
+  "newsWindow": "2026-11-22T19:00:00Z",
+  "notes": [
+   "Made up"
+  ],
+  "overRoster": {
+   "count": 1,
+   "drop": [
+    {
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "team": "ATL"
+    }
+   ],
+   "ir": [
+    {
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "team": "ATL"
+    }
+   ],
+   "pickupsOnly": false,
+   "taxi": [
+    {
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "team": "ATL"
+    }
+   ]
+  },
+  "played": [
+   "-16003"
+  ],
+  "projectionsAt": "2026-11-22T18:50:00Z",
+  "refreshSeconds": null,
+  "resting": [
+   "Made up"
+  ],
+  "roster": [
+   {
+    "averaged": true,
+    "counted": 1,
+    "injury": "Q",
+    "name": "Xander Thorne",
+    "perGame": 25.1,
+    "playerId": "90049",
+    "position": "QB",
+    "projected": 26.5,
+    "shown": {
+     "counted": 1,
+     "projected": 1
+    },
+    "statusChanged": false,
+    "team": "NYJ",
+    "unrated": false,
+    "updatedAt": "2026-11-22T19:00:00Z"
+   }
+  ],
+  "season": 2026,
+  "smallMoves": false,
+  "starters": [
+   "90052"
+  ],
+  "streams": [
+   {
+    "add": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "addPoints": 1,
+    "addable": "now",
+    "bid": 1,
+    "claimRuns": "2026-11-22T19:00:00Z",
+    "current": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "currentPoints": 1,
+    "drop": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "needsDrop": false
+   }
+  ],
+  "trending": [
+   {
+    "addable": "now",
+    "adds": 1,
+    "drop": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "gain": 1,
+    "overLimit": 1,
+    "player": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "toIr": {
+     "averaged": false,
+     "counted": 1,
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "shown": {
+      "counted": 1,
+      "projected": 1
+     },
+     "statusChanged": false,
+     "team": "ATL",
+     "unrated": false,
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "worthClaim": false
+   }
+  ],
+  "trendingAt": "2026-11-22T19:00:00Z",
+  "wednesdayForecast": false,
+  "week": 11,
+  "weeklySource": "sleeper"
+ },
+ "lineupThen": {
+  "best": [
+   {
+    "player": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    },
+    "slot": "RB"
+   }
+  ],
+  "changes": [
+   {
+    "moves": [
+     {
+      "player": {
+       "high": 1,
+       "injury": "Q",
+       "low": 1,
+       "name": "Made up",
+       "playerId": "Made up",
+       "position": "RB",
+       "projected": 1,
+       "team": "ATL"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": 1,
+    "pointsChange": 1,
+    "sit": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    },
+    "start": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    }
+   }
+  ],
+  "closeCalls": [
+   {
+    "moves": [
+     {
+      "player": {
+       "high": 1,
+       "injury": "Q",
+       "low": 1,
+       "name": "Made up",
+       "playerId": "Made up",
+       "position": "RB",
+       "projected": 1,
+       "team": "ATL"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": 1,
+    "pointsChange": 1,
+    "sit": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    },
+    "start": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    }
+   }
+  ],
+  "holes": [
+   {
+    "fix": {
+     "moves": [
+      {
+       "player": {
+        "high": 1,
+        "injury": "Q",
+        "low": 1,
+        "name": "Made up",
+        "playerId": "Made up",
+        "position": "RB",
+        "projected": 1,
+        "team": "ATL"
+       },
+       "slot": "RB"
+      }
+     ],
+     "oddsChange": 1,
+     "pointsChange": 1,
+     "sit": {
+      "high": 1,
+      "injury": "Q",
+      "low": 1,
+      "name": "Made up",
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "team": "ATL"
+     },
+     "start": {
+      "high": 1,
+      "injury": "Q",
+      "low": 1,
+      "name": "Made up",
+      "playerId": "Made up",
+      "position": "RB",
+      "projected": 1,
+      "team": "ATL"
+     }
+    },
+    "player": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    },
+    "reason": "Made up",
+    "slot": "RB"
+   }
+  ],
+  "noOdds": "Made up",
+  "notes": [
+   "Made up"
+  ],
+  "oddsBest": 1,
+  "oddsIfTheyFix": 1,
+  "oddsSet": 1,
+  "opponent": "Made up",
+  "opponentPoints": 1,
+  "pointsBest": 1,
+  "pointsSet": 1,
+  "projectionsAt": "2026-11-22T19:00:00Z",
+  "startersKnown": false,
+  "survive": null,
+  "team": "ATL",
+  "upside": {
+   "kind": "more upside",
+   "swap": {
+    "moves": [
+     {
+      "player": {
+       "high": 1,
+       "injury": "Q",
+       "low": 1,
+       "name": "Made up",
+       "playerId": "Made up",
+       "position": "RB",
+       "projected": 1,
+       "team": "ATL"
+      },
+      "slot": "RB"
+     }
+    ],
+    "oddsChange": 1,
+    "pointsChange": 1,
+    "sit": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    },
+    "start": {
+     "high": 1,
+     "injury": "Q",
+     "low": 1,
+     "name": "Made up",
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL"
+    }
+   }
+  },
+  "week": 11
+ },
+ "waiversThen": {
+  "budgetLeft": 1,
+  "moves": [
+   {
+    "add": {
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL",
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "bid": 1,
+    "drop": {
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL",
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "gain": 1
+   }
+  ],
+  "newsWindow": "2026-11-22T19:00:00Z",
+  "projectionsAt": "2026-11-22T19:00:00Z",
+  "refreshSeconds": 1,
+  "roster": [
+   {
+    "injury": "Q",
+    "name": "Made up",
+    "perGame": 1,
+    "playerId": "Made up",
+    "position": "RB",
+    "projected": 1,
+    "team": "ATL",
+    "updatedAt": "2026-11-22T19:00:00Z"
+   }
+  ],
+  "starters": [
+   "Made up"
+  ],
+  "trending": [
+   {
+    "adds": 1,
+    "drop": {
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL",
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "gain": 1,
+    "player": {
+     "injury": "Q",
+     "name": "Made up",
+     "perGame": 1,
+     "playerId": "Made up",
+     "position": "RB",
+     "projected": 1,
+     "team": "ATL",
+     "updatedAt": "2026-11-22T19:00:00Z"
+    },
+    "worthClaim": false
+   }
+  ],
+  "trendingAt": "2026-11-22T19:00:00Z",
+  "week": 11
+ }
+}

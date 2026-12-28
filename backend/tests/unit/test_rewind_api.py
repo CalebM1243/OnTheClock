@@ -508,10 +508,11 @@ def _season_files(root: Path, season: str, *, book: bool, rows: bool) -> None:
 def test_the_seasons_ready_to_replay_are_listed(tmp_path: Path) -> None:
     assert ready_seasons(None) == []
     assert ready_seasons(tmp_path) == []
-    _season_files(tmp_path, "2025", book=True, rows=False)  # no season rows yet
     _season_files(tmp_path, "2026", book=False, rows=True)  # no draft positions yet
     assert ready_seasons(tmp_path) == []
-    _season_files(tmp_path, "2025", book=True, rows=True)
+    # The pack alone: the season's numbers are read by the first rewind, which the page
+    # only asks for once the season is listed.
+    _season_files(tmp_path, "2025", book=True, rows=False)
     assert ready_seasons(tmp_path) == ["2025"]
     _season_files(tmp_path, "2026", book=True, rows=True)
     assert ready_seasons(tmp_path) == ["2025", "2026"]

@@ -1,5 +1,5 @@
 /**
- * The parts of the League page that load on their own (site/later.tsx): the pages under More
+ * The parts of the League page that load on their own (site/later.tsx): each page under More
  * (more-pages.ts), the page of all leagues and the list "Switch league" opens.
  */
 import type { JSX } from "preact";
@@ -8,44 +8,68 @@ import { part } from "../site/later";
 import { PageTitle } from "../site/PageTitle";
 import { Loading } from "./Loading";
 import type { AllLeaguesProps } from "./AllLeagues";
+import { ClosedTab } from "./ClosedTab";
 import { LEAGUES_LABEL } from "./league-count";
 import type { LeagueSheetProps } from "./LeagueSheet";
 import { MoreHome } from "./more-home";
+import { OffSeasonContext, SEASON_OVER } from "./off-season";
 import type { MoreId } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
-type Pages = Readonly<Record<MoreId, LeagueTab>>;
-
-const more = part<Pages>(
-  "more",
-  () => import("./more-pages").then((module) => module.PAGES),
-  (pages) =>
-    Object.values(pages)
-      .map((page) => page.css ?? "")
-      .join(""),
+/** The list of page scripts and the styles they share: small, and no page's code. */
+const shared = part(
+  "more-shared",
+  () => Promise.all([import("./more-pages"), import("./more-styles")]),
+  ([, styles]) => styles.MORE_CSS,
 );
-export const loadMorePages = more.load;
+
+/** A page's code, once its styles are in too, so it is never drawn without them. */
+const pagePart = (page: MoreId) =>
+  part<LeagueTab>(
+    `more-${page}`,
+    async () => (await shared.load())[0].PAGE_CODE[page](),
+    () => "",
+  );
+const pages = new Map<MoreId, ReturnType<typeof pagePart>>();
+
+function codeOf(page: MoreId): ReturnType<typeof pagePart> {
+  let code = pages.get(page);
+  if (code === undefined) pages.set(page, (code = pagePart(page)));
+  return code;
+}
+
+/** Fetches one page under More. */
+export const loadMorePage = (page: MoreId): Promise<LeagueTab> => codeOf(page).load();
 
 /** Each page as it reads after "We couldn't load ". */
 const WHAT: Record<MoreId, string> = {
   nfl: "NFL games",
+  allowed: "what defenses give up",
+  hurt: "who is hurt",
   players: "the players",
   who: "who's left",
   rules: "the league's rules",
   rosters: "every team's roster",
   roster: "your dynasty roster",
+  compare: "the two teams",
   standings: "the standings",
   weeks: "the weeks ahead",
   odds: "playoff odds",
   power: "power rankings",
   luck: "the luck page",
+  injuries: "the injury luck page",
   rivalries: "rivalries",
   history: "league history",
+  records: "the record book",
+  claims: "the waiver results",
+  built: "how teams were built",
+  awards: "the awards",
   moves: "trades and pickups",
   whatif: "the what if page",
   regret: "lineup regret",
   recap: "the season recap",
   story: "the week recap",
+  stars: "the all-league team",
   managers: "the managers page",
   draft: "draft vs reality",
 };
@@ -53,10 +77,16 @@ const WHAT: Record<MoreId, string> = {
 /** One page under More: a loading line until its code is here, then the page itself. */
 export function MorePage(props: TabProps & { readonly page: MoreId }): JSX.Element {
   const { page, ...shared } = props;
-  const it = more.useIt(WHAT[page]);
+  const it = codeOf(page).useIt(WHAT[page]);
   // Called, not mounted: pages that share a component keep its state between them.
   if (it.here === null) return it.wait;
-  return <MoreHome.Provider value={shared}>{it.here[page].panel(shared)}</MoreHome.Provider>;
+  // A finished season closes a page as it closes Lineup, with the way to Off-season.
+  const closed = (): JSX.Element => <ClosedTab {...shared} tab={page} message={SEASON_OVER} />;
+  return (
+    <MoreHome.Provider value={shared}>
+      <OffSeasonContext.Provider value={closed}>{it.here.panel(shared)}</OffSeasonContext.Provider>
+    </MoreHome.Provider>
+  );
 }
 
 const allLeagues = part(

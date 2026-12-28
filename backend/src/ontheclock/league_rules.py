@@ -8,7 +8,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from ontheclock.adapters.espn.mapping import UNREAD_PREFIX
+from ontheclock.adapters.espn.mapping import SCORING, UNREAD_PREFIX
+from ontheclock.espn_stat_names import NAMES
 
 MAX_DIFFERENT = 4
 
@@ -43,6 +44,8 @@ class Facts:
     season: Sequence[Row] = ()
     median: bool = False
     best_ball: bool = False
+    position_limits: Mapping[str, int] = field(default_factory=dict)
+    """The most players of a position a team may have (ESPN)."""
 
 
 # ---------------------------------------------------------------------------- words
@@ -66,14 +69,14 @@ def per_yard(rate: float, unit: str) -> str:
     100 yards"."""
     each = 1 / abs(rate)
     sign = -1 if rate < 0 else 1
+    head, past, start = unit.partition(" past ")  # "yards past 30", not "yard past 30s"
+    many = f"{head}s{past}{start}"
     if abs(each - round(each)) < 0.01 and round(each) >= 1:
         n = round(each)
         return (
-            f"{points(sign)} for each {unit}"
-            if n == 1
-            else (f"{points(sign)} for each {n} {unit}s")
+            f"{points(sign)} for each {unit}" if n == 1 else (f"{points(sign)} for each {n} {many}")
         )
-    return f"{points(rate * 100)} for each 100 {unit}s"
+    return f"{points(rate * 100)} for each 100 {many}"
 
 
 SPOTS = (
@@ -94,6 +97,16 @@ SPOTS = (
     ("BN", "Bench"),
     ("IR", "Injured reserve"),
 )
+PLURALS = {
+    "QB": ("quarterback", "quarterbacks"),
+    "RB": ("running back", "running backs"),
+    "WR": ("wide receiver", "wide receivers"),
+    "TE": ("tight end", "tight ends"),
+    "K": ("kicker", "kickers"),
+    "DEF": ("team defense", "team defenses"),
+    "LB": ("linebacker", "linebackers"),
+}
+"""The positions an ESPN limit can name, one and many."""
 DEFENDERS = frozenset({"DL", "LB", "DB", "IDP_FLEX"})
 
 _YARDS = {
@@ -310,10 +323,33 @@ def _band_rows(facts: Facts) -> list[Row]:
     return [Row(label, value) for label, value in found if value is not None]
 
 
+_SHARED = frozenset({93, 94, 101, 102, 103, 104, 105, 122, 124, 125, 205, 206})
+"""ESPN rules that share one key: one of them left unread differs from the first, not by
+position."""
+_BAND_STATS = {121: "18 to 21", 125: "46 or more"}
+"""The points-allowed rules the mapping may leave unread although the band row says them."""
+
+
+def _unread_name(stat: int) -> str:
+    name = NAMES.get(stat)
+    if name is None:
+        return f"A rule we can't name (ESPN's number {stat})"
+    # A rule the mapping reads is only left over when a position is paid differently.
+    return f"{name}, for some positions" if stat in SCORING and stat not in _SHARED else name
+
+
 def _other(key: str, value: float) -> Row:
     if key.startswith(UNREAD_PREFIX):
-        return Row(f"ESPN stat {key.removeprefix(UNREAD_PREFIX)}", points(value))
+        return Row(_unread_name(int(key.removeprefix(UNREAD_PREFIX))), points(value))
     return Row(key, points(value))
+
+
+def _said_by_band(key: str, value: float, facts: Facts) -> bool:
+    """Whether "By points allowed" already says this very rule."""
+    if not key.startswith(UNREAD_PREFIX):
+        return False
+    band = _BAND_STATS.get(int(key.removeprefix(UNREAD_PREFIX)))
+    return (band, value) in (facts.points_allowed or ())
 
 
 def scoring_groups(facts: Facts) -> list[Group]:
@@ -328,7 +364,11 @@ def scoring_groups(facts: Facts) -> list[Group]:
             Row(label, points(paid.pop(key))) for key, label in labels.items() if key in paid
         )
     rows["Defense"].extend(_band_rows(facts))
-    rows["Other"].extend(_other(key, value) for key, value in sorted(paid.items()))
+    rows["Other"].extend(
+        _other(key, value)
+        for key, value in sorted(paid.items())
+        if not _said_by_band(key, value, facts)
+    )
     return [
         Group(title, tuple(rows[title]), closed=title == "Defenders")
         for title in GROUP_ORDER
@@ -340,6 +380,12 @@ def lineup_group(facts: Facts) -> Group | None:
     rows = [Row(label, str(n)) for key, label in SPOTS if (n := facts.slots.count(key))]
     if facts.taxi:
         rows.append(Row("Taxi squad", str(facts.taxi)))
+    if limits := [
+        f"{cap} {words[cap != 1]}"
+        for key, words in PLURALS.items()
+        if (cap := facts.position_limits.get(key))
+    ]:
+        rows.append(Row("Most on one team", ", ".join(limits)))
     return Group("Lineup", tuple(rows)) if rows else None
 
 

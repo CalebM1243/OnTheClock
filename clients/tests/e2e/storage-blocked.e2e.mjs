@@ -80,7 +80,10 @@ try {
                 !window.document.body.innerText.includes("Opening Handcuff"),
         );
         check(errors.length === 0, `/app/${name} opens ${errors.join(" | ")}`);
-        const lines = await page.getByText("Your browser blocks saved data").count();
+        const line = page.getByText("Your browser blocks saved data");
+        // The heading can be drawn before the line: give a page that says it time to.
+        if (SAYS.includes(name)) await line.first().waitFor();
+        const lines = await line.count();
         check(lines === (SAYS.includes(name) ? 1 : 0), `/app/${name} says it where it matters`);
         await page.close();
     }

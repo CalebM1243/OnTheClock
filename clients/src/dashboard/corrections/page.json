@@ -1,0 +1,19 @@
+{
+  "label": "Score corrections",
+  "report": "Score corrections",
+  "menu": {
+    "section": null,
+    "order": 128
+  },
+  "footer": null,
+  "search": {
+    "order": 128,
+    "icon": "undo-2",
+    "words": "stat changes points after monday"
+  },
+  "everything": {
+    "group": "This week",
+    "line": "Did a score change after the week was over?"
+  },
+  "description": "See which fantasy football scores changed after the week was over, and whether yours did."
+}

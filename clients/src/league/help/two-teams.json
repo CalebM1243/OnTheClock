@@ -1,0 +1,8 @@
+{
+  "name": "Two teams",
+  "href": "/app/league/#two-teams",
+  "answers": "How two teams of your league compare.",
+  "read": "Pick two teams and read them side by side.",
+  "source": "Your league's rosters, records and scores.",
+  "limits": "It compares the past and the rosters, not who will win."
+}

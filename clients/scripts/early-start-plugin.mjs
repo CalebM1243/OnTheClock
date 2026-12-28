@@ -33,13 +33,40 @@ export function nextPages(bundle) {
     );
 }
 
+/** The pages under More: each tab's script, by its name (src/league/more-pages.ts). */
+const MORE_PARTS = {
+    "nfl-games": "NflGames",
+    defenses: "Allowed",
+    players: "AllPlayers",
+    "whos-left": "WhosLeft",
+    "league-rules": "LeagueRules",
+    "all-rosters": "AllRosters",
+    standings: "StandingsTab",
+    "weeks-ahead": "WeeksAhead",
+    odds: "Odds",
+    power: "PowerRankings",
+    luck: "LuckTab",
+    rivalries: "RivalriesTab",
+    "league-history": "LeagueHistory",
+    "week-recap": "StoryTab",
+    moves: "MovesPanel",
+    whatif: "WhatIfTab",
+    regret: "RegretTab",
+    recap: "MovesPanel",
+    managers: "MovesPanel",
+    draft: "draft-tab",
+    "dynasty-roster": "RosterTab",
+};
+/** What each of them asks for first (src/league/more-loader.tsx). */
+const MORE_SHARED = ["more-pages", "more-styles"];
+
 /** The pages with parts that load on their own (src/site/later.tsx): the script the page runs,
  * and its parts by the name the build gives them. A renamed part is changed here and in
  * src/site/early-start.ts. */
 const PARTS = {
     "/league/index.html": {
         page: "league",
-        parts: ["Lineup", "Waivers", "TradeAnalyzer", "AllLeagues", "more-pages"],
+        parts: ["Lineup", "Waivers", "TradeAnalyzer", "AllLeagues"],
     },
     "/index.html": { page: "boot-app", parts: ["live-part"] },
 };
@@ -48,9 +75,22 @@ const PARTS = {
 export function pageParts(bundle, path) {
     const { page, parts } = PARTS[path] ?? { page: "", parts: [] };
     const own = new Set(files(bundle, page));
-    return Object.fromEntries(
-        parts.map((part) => [part, files(bundle, part).filter((file) => !own.has(file))]),
-    );
+    const unread = (name) => files(bundle, name).filter((file) => !own.has(file));
+    const named = parts.map((part) => [part, unread(part)]);
+    // A page under More: its own script and what all of them share. The rest follows the
+    // script, so this page's HTML doesn't name every file of eighteen pages.
+    for (const [tab, name] of page === "league" ? Object.entries(MORE_PARTS) : []) {
+        const first = [name, ...MORE_SHARED].flatMap((one) => unread(one).slice(0, 1));
+        named.push([tab, first]);
+    }
+    return Object.fromEntries(named);
+}
+
+/** The parts the build made no script for: a file renamed and not here. */
+export function partsNotBuilt(bundle, path) {
+    const { page, parts } = PARTS[path] ?? { page: "", parts: [] };
+    const more = page === "league" ? [...Object.values(MORE_PARTS), ...MORE_SHARED] : [];
+    return [...new Set([...parts, ...more])].filter((name) => files(bundle, name).length === 0);
 }
 
 /** The page's parts, named on the early script: it asks at once for the one the page opens on. */
@@ -109,6 +149,9 @@ export function earlyStartPlugin() {
             order: "post",
             handler: (html, { bundle, path }) => {
                 if (bundle === undefined) return html;
+                const lost = partsNotBuilt(bundle, path);
+                if (lost.length > 0)
+                    throw new Error(`early-start: no script is named ${lost.join(", ")}`);
                 const page = withFilesForKnown(html, path, files(bundle, "boot-app"));
                 const early = withEarlyStart(page, path, files(bundle, "early"));
                 return withParts(early, path, pageParts(bundle, path));

@@ -150,6 +150,14 @@ class EspnSnapshotScoringItem(ExtensionModel):
     """Points by lineup slot id where they differ."""
 
 
+class EspnKeptRules(ExtensionModel):
+    """A league's scoring rules and the season they are of, kept after the rest of a read
+    has gone, so the pages that look back can still score it (issue #2496)."""
+
+    season: Annotated[int, Field(ge=2000, le=2100)]
+    scoring_items: Annotated[list[EspnSnapshotScoringItem], Field(max_length=MAX_SCORING_ITEMS)]
+
+
 class EspnSnapshotPlayer(ExtensionModel):
     id: int
     full_name: Annotated[str, Field(max_length=80)]
@@ -494,9 +502,11 @@ def espn_advice(
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team: :func:`espn_inputs`, advised."""
     inputs = espn_inputs(snapshot, read_at, games, now, news, corrected, byes, sleeper)
-    return with_last_week(
+    advice = with_last_week(
         advise(**inputs), {"week": snapshot.period, "season_end": inputs["season_end"]}
     )
+    mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+    return replace(advice, claim_place=None if snapshot.faab_budget else mine.waiver_rank)
 
 
 def espn_inputs(

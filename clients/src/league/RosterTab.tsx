@@ -9,7 +9,6 @@ import { Loading } from "./Loading";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { MORE } from "./more-meta";
 import { NeedsKey } from "./NeedsKey";
-import { WORTH_CSS } from "./roster.styles";
 import type { LeagueTab, TabProps } from "./types";
 
 function RosterPage(props: TabProps): JSX.Element {
@@ -37,5 +36,4 @@ function RosterPage(props: TabProps): JSX.Element {
 export const rosterTab: LeagueTab = {
   ...MORE.roster,
   panel: (props) => <RosterPage {...props} />,
-  css: WORTH_CSS,
 };

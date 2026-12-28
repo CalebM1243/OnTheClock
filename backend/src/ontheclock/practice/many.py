@@ -1,0 +1,259 @@
+"""Your first six rounds, drafted many times (issue #2379).
+
+The practice draft's own room plays the first rounds over and over: the computer seats draft
+as they do in practice and the person's seat follows the first advice each time. What comes
+back is the person's picks in each run, nothing else. The page counts them.
+
+The server is small and a live draft goes first: one run at a time for everybody, on one
+low-priority thread with a pause after each draft, and none while a live draft is followed
+(a run it was in the middle of is played again, the same, afterwards). Results are kept in
+memory for a day per caller, settings and season; a restart forgets them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import os
+import threading
+from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
+from typing import Literal
+
+import numpy as np
+
+from ontheclock.adapters.errors import AdapterError
+from ontheclock.engine import DraftEngine
+from ontheclock.practice.drafts import PracticeDraft, PracticeDrafts, PracticeError, Rehearsals
+from ontheclock.practice.league import PracticeSettings
+from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
+from ontheclock.sessions.advice import AdviceService, Inputs
+
+log = logging.getLogger(__name__)
+
+ROUNDS = 6
+RUNS = 40
+PAUSE_SECONDS = 0.25
+"""Rest after each draft."""
+QUIET_SECONDS = 5.0
+"""How often a run waiting for a live draft to end looks again."""
+MAX_KEPT = 64
+MAX_WAITING = 12
+"""Jobs not finished yet, the one being played included: one of each person's."""
+
+
+class FirstRoundsFullError(PracticeError):
+    """Too many are waiting to be played."""
+
+
+@dataclass(frozen=True)
+class Took:
+    """One of the person's picks in one run."""
+
+    pick_no: int
+    round: int
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+
+
+State = Literal["working", "done", "failed"]
+
+
+@dataclass
+class Job:
+    settings: PracticeSettings
+    client: str
+    seed: int
+    total: int
+    day: date
+    state: State = "working"
+    runs: list[tuple[Took, ...]] = field(default_factory=list)
+    played: datetime | None = None
+    left_out: tuple[str, ...] = ()
+    error: str | None = None
+
+
+class _LiveDraftError(Exception):
+    """A live draft started: this run is set aside."""
+
+
+class FirstRounds:
+    def __init__(
+        self,
+        drafts: PracticeDrafts,
+        advice: AdviceService,
+        *,
+        busy: Callable[[], bool],
+        runs: int = RUNS,
+        pause: float = PAUSE_SECONDS,
+        quiet: float = QUIET_SECONDS,
+        now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self._drafts = drafts
+        self._advice = advice
+        self._busy = busy
+        self._runs = runs
+        self._pause = pause
+        self._quiet = quiet
+        self._now = now
+        self._sleep = sleep
+        self._jobs: dict[str, Job] = {}
+        self._queue: asyncio.Queue[str] = asyncio.Queue()
+        self._worker: asyncio.Task[None] | None = None
+        self._pool = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="first-rounds", initializer=_lowest_priority
+        )
+        self._stop = threading.Event()
+
+    def ask(self, settings: PracticeSettings, client: str) -> Job:
+        """The job for these settings today, started if there is none."""
+        today = self._now().date()
+        season = self._advice.upcoming_season()
+        key = hashlib.sha256(
+            f"{client}|{season}|{today}|{settings.model_dump_json()}".encode()
+        ).hexdigest()
+        job = self._jobs.get(key)
+        if job is not None:
+            # A failure is told once; the next ask plays it again.
+            if job.state == "failed":
+                del self._jobs[key]
+            return job
+        self._forget_old(today)
+        working = [j for j in self._jobs.values() if j.state == "working"]
+        if any(j.client == client for j in working):
+            raise FirstRoundsFullError(
+                "Your last draft is still being played out. Try again in a few minutes."
+            )
+        if len(working) >= MAX_WAITING:
+            raise FirstRoundsFullError("Others are being played out. Try again in a few minutes.")
+        # The same for everyone with these settings today, so a reload after a restart
+        # shows the same numbers.
+        seed = int.from_bytes(
+            hashlib.sha256(f"{season}|{today}|{settings.model_dump_json()}".encode()).digest()[:8],
+            "big",
+        )
+        job = Job(settings=settings, client=client, seed=seed, total=self._runs, day=today)
+        self._jobs.pop(key, None)
+        self._jobs[key] = job
+        self._queue.put_nowait(key)
+        if self._worker is None or self._worker.done():
+            self._worker = asyncio.create_task(self._work(), name="first-rounds")
+        return job
+
+    def _forget_old(self, today: date) -> None:
+        for key, job in list(self._jobs.items()):
+            if job.state != "working" and (job.day != today or len(self._jobs) >= MAX_KEPT):
+                del self._jobs[key]
+
+    async def close(self) -> None:
+        self._stop.set()
+        if self._worker is not None:
+            self._worker.cancel()
+            await asyncio.gather(self._worker, return_exceptions=True)
+        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._jobs.clear()
+
+    async def _work(self) -> None:
+        while True:
+            job = self._jobs.get(await self._queue.get())
+            if job is None:
+                continue
+            try:
+                await self._play(job)
+            except (PracticeError, AdviceUnavailableError) as exc:
+                job.state, job.error = "failed", str(exc)
+            except PredictionUnavailableError:
+                job.state, job.error = "failed", "Drafts like this one can't be played out yet."
+            except AdapterError:
+                job.state, job.error = "failed", "Sleeper is unavailable. Try again."
+            except Exception:
+                log.exception("first rounds: the job failed")
+                job.state, job.error = "failed", "That didn't work. Try again."
+
+    async def _play(self, job: Job) -> None:
+        digest = hashlib.sha256(f"first-rounds:{job.seed}".encode()).hexdigest()
+        rehearsals = await self._drafts.rehearsals(
+            job.settings, job.client, f"practice-{digest[:32]}", job.seed
+        )
+        job.left_out = rehearsals.left_out
+        inputs = await self._advice.season_inputs(rehearsals.context.season)
+        loop = asyncio.get_running_loop()
+        while len(job.runs) < job.total:
+            while self._busy():
+                await self._sleep(self._quiet)
+            rng = np.random.default_rng([job.seed, len(job.runs)])
+            draft = rehearsals.new(rng)
+            try:
+                took = await loop.run_in_executor(self._pool, self._one, draft, rehearsals, inputs)
+            except _LiveDraftError:
+                continue
+            job.runs.append(took)
+            await self._sleep(self._pause)
+        job.state, job.played = "done", self._now()
+
+    def _one(
+        self, draft: PracticeDraft, rehearsals: Rehearsals, inputs: Inputs
+    ) -> tuple[Took, ...]:
+        """One run, on the worker thread."""
+        store, payload, researched = inputs
+        context = draft.context
+        baselines = store.board(payload, context.scoring).baselines
+        findings = tuple(researched.findings) if researched is not None else ()
+        me = draft.me.platform_id
+
+        def choose(engine: DraftEngine) -> str:
+            seed = hashlib.sha256(f"{context.draft_id}:{me}:{engine.version}".encode()).digest()
+            report = rehearsals.predictor.predict(
+                engine,
+                me,
+                rng=np.random.default_rng(int.from_bytes(seed[:8], "big")),
+                priors={},
+                room_list=rehearsals.room_list,
+            )
+            options = advise_draft(engine, me, baselines, findings, report).advice.options
+            if not options:
+                raise PracticeError("There is no advice for this league's draft yet.")
+            return options[0].player_id.split(":", 1)[-1]
+
+        def stopped() -> bool:
+            return self._stop.is_set() or self._busy()
+
+        mine = draft.rehearse(ROUNDS, choose, stopped)
+        if mine is None:
+            raise _LiveDraftError
+        return tuple(
+            Took(
+                pick_no=pick.pick_no,
+                round=pick.round,
+                player_id=pick.player.platform_id.split(":", 1)[-1],
+                name=pick.player.name,
+                position=None if pick.player.position is None else pick.player.position.value,
+                nfl_team=pick.player.nfl_team,
+            )
+            for pick in mine
+        )
+
+
+def _lowest_priority() -> None:
+    try:
+        os.nice(19)
+    except (AttributeError, OSError):  # pragma: no cover - a system without niceness
+        log.info("first rounds: the thread keeps the usual priority")
+
+
+__all__ = [
+    "MAX_WAITING",
+    "ROUNDS",
+    "RUNS",
+    "FirstRounds",
+    "FirstRoundsFullError",
+    "Job",
+    "Took",
+]

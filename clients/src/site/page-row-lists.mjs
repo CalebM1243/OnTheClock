@@ -1,0 +1,54 @@
+// The pages' facts as the short rows the pages carry (src/site/page-rows.ts): one list each
+// for the menu, site search and the report names, so a page only ships the list it reads.
+// Pure, for the build and for the source alike.
+
+const addressOfFolder = (folder) => (folder === "" ? "/app/" : `/app/${folder}/`);
+
+/** `[folder, label, section]` of the menu's pages, in its order; `""` for one outside the
+ * menu's sections. */
+export const menuRows = (pages) =>
+    pages
+        .filter((p) => p.menu !== null)
+        .sort((a, b) => a.menu.order - b.menu.order)
+        .map((p) => [p.folder, p.label, p.menu.section ?? ""]);
+
+/** `[address, label]` of the footer's links, in its order. Contact is a part of the privacy
+ * page, not a page of its own. */
+export const footerRows = (pages) =>
+    [
+        ...pages
+            .filter((p) => p.footer !== null)
+            .map((p) => [p.footer.order, addressOfFolder(p.folder), p.label]),
+        [45, "/app/privacy/#contact", "Contact"],
+    ]
+        .sort((a, b) => a[0] - b[0])
+        .map(([, href, label]) => [href, label]);
+
+/** `[folder, label, where, icon, words]` of the pages site search lists, in its order. */
+export const searchRows = (pages) =>
+    pages
+        .filter((p) => p.search !== null)
+        .sort((a, b) => a.search.order - b.search.order)
+        .map((p) => [
+            p.folder,
+            p.search.label ?? p.label,
+            p.search.where ?? "Page",
+            p.search.icon,
+            p.search.words,
+        ]);
+
+/** `[folder, label, group, question, icon, date added]` of the pages on Everything. */
+export const everythingRows = (pages) =>
+    pages
+        .filter((p) => p.everything !== null)
+        .map((p) => [
+            p.folder,
+            p.label,
+            p.everything.group,
+            p.everything.line,
+            p.everything.icon ?? p.search?.icon ?? "circle",
+            p.everything.added ?? "",
+        ]);
+
+/** `[folder, name]`: what a problem report calls each page. */
+export const reportRows = (pages) => pages.map((p) => [p.folder, p.report]);

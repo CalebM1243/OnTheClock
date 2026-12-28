@@ -1,0 +1,20 @@
+{
+  "label": "Who went where",
+  "report": "Who went where",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 138,
+    "icon": "arrow-left-right",
+    "words": "changed clubs moves signed cut"
+  },
+  "preview": false,
+  "checks": {
+    "a11y": false
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who changed clubs?"
+  },
+  "description": "NFL players Sleeper lists at a new club, with what each left behind."
+}

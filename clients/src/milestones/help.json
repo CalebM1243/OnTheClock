@@ -1,0 +1,8 @@
+{
+  "name": "Milestones",
+  "href": "/app/milestones/",
+  "answers": "Who is close to a round number or their own best season, and who has a birthday or plays a former club.",
+  "read": "Each line says what they still need and what they have averaged a game so far.",
+  "source": "Public NFL stats from Sleeper, counted since 2009.",
+  "limits": "Totals before 2009 are missing, and it doesn't change our advice."
+}

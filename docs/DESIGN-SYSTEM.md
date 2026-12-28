@@ -304,3 +304,32 @@ A player's name is never a label: it is larger or heavier than the line under it
 below 12. The live draft panel keeps its own sizes, set for a glance. `tests/text-size.test.ts`
 holds the rule for the shared classes, and `tests/e2e/text-size.e2e.mjs` checks that under 45% of
 the characters on This week, Lineup, Waivers and the trade ideas are 13 px or smaller.
+
+## A new page
+
+A page beside League is a folder of `clients/src/dashboard/` with an `index.html` and a
+`page.json`. That file is all the build, the menu, site search, the server and the phone and
+accessibility checks need (`clients/scripts/pages.mjs` checks it). Ten lines:
+
+```json
+{
+  "label": "Bye weeks",
+  "report": "Bye weeks",
+  "menu": { "section": "Prep", "order": 65 },
+  "footer": null,
+  "search": { "order": 65, "icon": "clock", "words": "off week", "where": "Prep" },
+  "everything": { "group": "NFL", "line": "When is my player off?", "added": "2027-03-01" },
+  "description": "Every NFL team's bye week, for planning your fantasy football roster."
+}
+```
+
+- `label`, `report` (its name in a problem report), `menu`, `footer`, `search` and
+  `everything` are always there; `null` means not there. Each `order` is that page's alone.
+- `description` is what a link preview says, under 160 characters.
+- `sharePicture` (`share-<page>.png`) is the page's own picture under a shared link, drawn by
+  `npm run share:images`. Without one the link shows `share.png`.
+- `listed` (`{ "order": 100 }`) lets search engines list it. Leave it out unless that is meant.
+- `checks` (`{ "phone": false }`) leaves it out of a walk. Leave it out: every page is walked.
+
+- `everything` puts it on Everything (/app/all/): its group, the question it answers, and the
+  day it was added (marked New for two weeks). A League tab says these in `site/jump-list.ts`.

@@ -14,14 +14,27 @@ export function takeTradeWish(): NamedPlayer | null {
   return taken;
 }
 
+/** The team to trade with, handed from its team view the same way. */
 let team: string | null = null;
 
-/** The team to trade with, handed from All rosters to the Trades tab the same way. */
-export function wishTeam(teamId: string): void {
+export function wishTradeTeam(teamId: string): void {
   team = teamId;
 }
 
-export function takeTeamWish(): string | null {
+/** The team to set beside your own, handed from its team view to "Two teams". */
+let beside: number | null = null;
+
+export function wishCompareTeam(teamId: number): void {
+  beside = teamId;
+}
+
+export function takeCompareTeam(): number | null {
+  const taken = beside;
+  beside = null;
+  return taken;
+}
+
+export function takeTradeTeam(): string | null {
   const taken = team;
   team = null;
   return taken;
