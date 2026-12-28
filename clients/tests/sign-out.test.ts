@@ -181,6 +181,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whatsnew.v1",
   // Which order the Board page lists players in: a view choice, not a league.
   "ontheclock.board.order.v1",
+  // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
+  "ontheclock.badge.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

@@ -9,7 +9,8 @@
 * ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
   and with them the Sunday waiver alert.
 * ``POST /api/v1/alerts/leagues/leave``: leave a kept league out, or put it back.
-* ``POST /api/v1/alerts/kinds``: one kind of alert (before kickoff, waivers, week recap),
+* ``POST /api/v1/alerts/kinds``: one kind of alert (before kickoff, waivers, week recap,
+  a change of a player's status),
   on or off for every league.
 * ``POST /api/v1/alerts/off``: every alert off, by forgetting all the account's phones.
 * ``POST /api/v1/alerts/drafts``: "Remind me before my drafts", on or off
@@ -32,6 +33,7 @@ from typing import Annotated, Literal, cast, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import caller_key, forget_if_deleted
 from ontheclock.accounts import Account
@@ -62,6 +64,13 @@ OFF = "Phone alerts are not set up on this server."
 TEST_TTL = 300
 
 
+_OMITTED: JsonDict = {"x-omitted": True}
+
+
+def _off(value: bool) -> bool:
+    return not value
+
+
 @dataclass(frozen=True)
 class Alerts:
     """What the server needs for phone alerts, once it has started."""
@@ -83,6 +92,8 @@ class WatchedOut(DomainModel):
     """Found by "Alert me for all my leagues" rather than ticked by hand."""
     recap: bool = False
     """Also alerted on Tuesday when the week's recap is ready."""
+    status: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """Also alerted when a player on the team is ruled out or back (left out when not)."""
     kickoff: bool = True
     """Alerted before kickoff."""
     muted: bool = False
@@ -119,10 +130,11 @@ class AlertsOut(DomainModel):
     """With :attr:`all_waivers` and :attr:`all_recap`: what a league added later starts
     with."""
     all_recap: bool = False
+    all_status: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
 
 
 class KindIn(DomainModel):
-    kind: Literal["kickoff", "waivers", "recap"]
+    kind: Literal["kickoff", "waivers", "recap", "status"]
     on: bool
 
 
@@ -213,7 +225,7 @@ class SentOut(DomainModel):
 
 
 MessageKind = Literal[
-    "kickoff", "saturday", "waivers", "evening", "midweek", "draft", "deadline", "recap"
+    "kickoff", "saturday", "waivers", "evening", "midweek", "draft", "deadline", "recap", "status"
 ]
 
 
@@ -266,6 +278,7 @@ def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
             waivers=x.waivers,
             found=x.auto,
             recap=x.recap,
+            status=x.status and x.platform != "yahoo",  # none for Yahoo's leagues
             kickoff=x.kickoff,
             muted=x.muted,
             name=x.title,
@@ -350,6 +363,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         draft_reminders=setting.drafts,
         all_kickoff=setting.kickoff,
         all_recap=setting.recap,
+        all_status=setting.status,
     )
 
 
@@ -394,6 +408,7 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     alerts, account = _ready(request)
 
     look_drafts = False
+    new = await asyncio.to_thread(_new_to_alerts, alerts, account.id)
 
     def change(now: Setting) -> Setting:
         nonlocal look_drafts
@@ -409,6 +424,7 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
             drafts=drafts,
             drafts_looked=0.0 if look_drafts else now.drafts_looked,
             waivers=body.waivers if body.on else now.waivers,
+            status=now.status or (new and body.on),
             username=body.username or now.username,
             zone=body.time_zone or now.zone,
             looked=0.0,
@@ -438,6 +454,15 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     )
 
 
+def _new_to_alerts(alerts: Alerts, account: int) -> bool:
+    """Nothing chosen, and no league kept without "status changes": it is then part of
+    turning alerts on. Someone who had alerts before it was there switches it on
+    themselves."""
+    if alerts.store.setting(account).chosen:
+        return False
+    return all(league.status for league in alerts.store.leagues(account))
+
+
 def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
     """The league to keep: what the request names, else as it is kept, else as the account
     chose."""
@@ -453,6 +478,7 @@ def _asked(alerts: Alerts, account: int, league: LeagueIn) -> League:
         zone=league.time_zone,
         waivers=was.waivers if league.waivers is None else league.waivers,
         recap=was.recap if league.recap is None else league.recap,
+        status=was.status if kept else _new_to_alerts(alerts, account),
         kickoff=was.kickoff if league.kickoff is None else league.kickoff,
     )
 

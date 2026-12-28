@@ -49,6 +49,8 @@ ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
                 "transactions",
                 "swap",
                 "player",
+                "players",
+                "weeks-ahead",
             )
         ),
         ("POST", rf"{_API}/(?:sleeper|espn)/leagues/{_SEGMENT}/trade-analysis"),
