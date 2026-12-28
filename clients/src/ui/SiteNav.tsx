@@ -37,6 +37,7 @@ export type SitePage =
   | "roles"
   | "scoring"
   | "trending"
+  | "corrections"
   | "guide"
   | "account";
 
@@ -128,6 +129,7 @@ export const ALL_PAGES: readonly SiteLink[] = [
   { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
   { page: "rankings", href: "/app/rankings/", label: "Rankings" },
   { page: "trending", href: "/app/trending/", label: "Trending" },
+  { page: "corrections", href: "/app/corrections/", label: "Score corrections" },
   SITE_ACCOUNT,
 ];
 

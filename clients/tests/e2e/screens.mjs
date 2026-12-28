@@ -242,6 +242,7 @@ export const SCREENS = [
         "leaders",
         "teams",
         "scoring",
+        "corrections",
         "stats",
         "strategies",
         "rewind",

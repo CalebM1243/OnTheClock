@@ -70,6 +70,11 @@ const WORDS = {
   leaders: ["Best of the week", "Sign in to see the week's best", "The best team and the leaders."],
   teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
   scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
+  corrections: [
+    "Score corrections",
+    "Sign in to see corrections",
+    "What changed after your games were over.",
+  ],
   rewind: [
     "Past draft",
     "Sign in to replay a draft",

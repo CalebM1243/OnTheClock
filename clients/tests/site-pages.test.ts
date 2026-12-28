@@ -69,6 +69,10 @@ describe("the site's addresses", () => {
       // Trending (#2199) is linked from Waivers: the footer is at its limit of small text.
       const linked = p.page === "scoring" || p.page === "trending";
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
+      // Score corrections (#2220) is reached from the Week recap: Prep's row is full.
+      const fromRecap = p.page === "corrections";
+      const placed =
+        sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromRecap || fromBoard;
       expect(placed, p.href).toBe(true);
     }
   });

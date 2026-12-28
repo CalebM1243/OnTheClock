@@ -82,6 +82,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   leaders: { icon: "trending-up", words: "best team of the week top scorers leaders points" },
   teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
   scoring: { icon: "trending-up", words: "ppr superflex te premium rankings values my league" },
+  corrections: { icon: "undo-2", words: "stat changes points after monday" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
   strategies: { icon: "trending-up", words: "zero rb hero" },
   rewind: { icon: "undo-2", words: "replay rewind" },

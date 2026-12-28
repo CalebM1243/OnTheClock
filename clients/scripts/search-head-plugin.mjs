@@ -62,6 +62,8 @@ export const DESCRIPTIONS = {
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/leaders/index.html":
         "The best fantasy football team of the week, and the top scorers at each position.",
+    "/corrections/index.html":
+        "See which fantasy football scores changed after the week was over, and whether yours did.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
     "/season/index.html": "Your fantasy football season as a few cards, to swipe through and send.",

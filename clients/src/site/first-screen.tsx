@@ -329,6 +329,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Best of the week",
       "The best team anyone could have started, and the leaders.",
       "rows",
+  "/corrections/index.html": gated(
+    "corrections",
+    plain(
+      "corrections",
+      "Score corrections",
+      "What the NFL changed after a week was over.",
+      "card",
     ),
   ),
   "/teams/index.html": gated(

@@ -30,6 +30,7 @@ const PAGES = [
     "/rewind/",
     "/leaders/",
     "/scoring/",
+    "/corrections/",
     "/account/",
     "/guide/",
     "/privacy/",
