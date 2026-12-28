@@ -35,7 +35,7 @@ ROUTES = f"/api/v1/espn/leagues/{LEAGUE}/"
 DATA_KEY = "k" * 40
 ADMIN = "a" * 40
 UPLOADS = ("waivers", "transactions", "rivalries", "scouting")
-KEPT = len(UPLOADS) + 2  # and the practice league, and the scoring rules beside the week
+KEPT = len(UPLOADS) + 3  # and the practice league, the matchup scores and the scoring rules
 
 
 def _snapshot(name: str) -> Any:
