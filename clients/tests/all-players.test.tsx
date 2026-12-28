@@ -265,3 +265,17 @@ describe("All players, Use", () => {
     expect(screen.queryByRole("button", { name: "Use" })).toBeNull();
   });
 });
+
+describe("All players after the season", () => {
+  it("shows the whole season, with no week ahead and no shorter periods", async () => {
+    page(ok({ over: "This league's season ended after week 17.", firstWeek: 1, weeks: 17 }));
+    await screen.findByRole("table");
+    const season = screen.getByRole("button", { name: "Season" });
+    expect(season.getAttribute("aria-pressed")).toBe("true");
+    for (const gone of ["Last 4 weeks", "Last week", "This week"]) {
+      expect(screen.queryByRole("button", { name: gone })).toBeNull();
+    }
+    expect(screen.queryByRole("columnheader", { name: "Bye" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Free players only" })).toBeTruthy();
+  });
+});
