@@ -596,6 +596,25 @@ function Used(props: { readonly usage: PlayerView["usage"] }): JSX.Element | nul
   return Part === null ? null : <Part usage={props.usage} />;
 }
 
+/** How often he has had a good week, under his game log: its script comes only when he has
+ * played a game. */
+function GoodWeeks(props: {
+  readonly view: PlayerView;
+  readonly position: string | null | undefined;
+}): JSX.Element | null {
+  const [Part, setPart] = useState<(typeof import("./SteadyStrip"))["Steady"] | null>(null);
+  const asked = props.view.games.some((game) => game.points !== null);
+  useEffect(() => {
+    if (!asked) return;
+    // It adds to the view: without it, the rest is all there.
+    import("./SteadyStrip").then(
+      (module) => setPart(() => module.Steady),
+      () => undefined,
+    );
+  }, [asked]);
+  return Part === null ? null : <Part games={props.view.games} position={props.position} />;
+}
+
 /** The server's words for where a number comes from, without what it adds in brackets. */
 function plain(source: string): string {
   return source.replace(/ for this week/, "").replace(/ \(.*\)/, "");
@@ -672,6 +691,10 @@ function Body(props: {
       {weeks.length === 0 && empty && <p class="otv-note">{nothing(view)}</p>}
       <Actions {...props} />
       <GameLog weeks={weeks} parts={parts} />
+      <GoodWeeks
+        view={view}
+        position={view.ahead?.player.position ?? props.place.player.position}
+      />
       <Used usage={view.usage} />
       {!empty && <p class="otv-source">{sourceWords(view)}</p>}
     </div>

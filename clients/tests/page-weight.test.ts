@@ -169,3 +169,20 @@ describe("limits and their raises", () => {
     expect(limits(resolve("scripts")).league).toBeGreaterThan(0);
   });
 });
+
+describe("the check ends by itself (#2480)", () => {
+  it("never calls process.exit, which can hang on Node 24", () => {
+    const source = readFileSync(resolve("scripts/page-weight.mjs"), "utf8");
+    expect(source).not.toMatch(/process\.exit\(\)?[^)]*\);/);
+    expect(source).toContain("process.exitCode =");
+  });
+
+  it("runs without V8's background compilers", () => {
+    const { scripts } = JSON.parse(readFileSync(resolve("package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    for (const name of ["check:weight", "weight:raise"]) {
+      expect(scripts[name], name).toContain("--no-maglev --no-concurrent-sparkplug");
+    }
+  });
+});
