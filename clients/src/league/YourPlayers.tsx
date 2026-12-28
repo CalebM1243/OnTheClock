@@ -233,7 +233,7 @@ function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.E
         rows={bothWays(rows)}
         words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
       />
-      <ul class="olp-list">
+      <ul class="ots-card olp-list">
         {rows.map((row) => (
           <Row key={row.key} row={row} />
         ))}

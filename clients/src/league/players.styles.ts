@@ -6,6 +6,7 @@ export const PLAYERS_CSS = `
 .otl-all-tabs button { flex: 1 0 auto; min-width: 32px; min-height: 44px; padding: 0 var(--ot-space-1); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-all-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 .otl-all-free { display: flex; align-items: center; gap: var(--ot-space-2); min-height: 44px; }
+.otl-all-card > div > .otl-refresh { margin-top: var(--ot-space-3); }
 .otl-all { width: 100%; border-collapse: collapse; }
 .otl-all th, .otl-all td { padding: var(--ot-space-2) 0 var(--ot-space-2) var(--ot-space-2); border-top: 1px solid var(--ot-line); text-align: right; font-variant-numeric: tabular-nums; vertical-align: middle; }
 /* The name takes what the figures leave, and wraps inside it. */
