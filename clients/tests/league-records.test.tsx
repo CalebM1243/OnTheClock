@@ -51,7 +51,7 @@ describe("the record book page", () => {
     render(<RecordsView book={BOOK} platform="sleeper" />);
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual([
-      "Record book",
+      "This season",
       "Biggest win",
       "Most points in a week",
       "Best week of each team",

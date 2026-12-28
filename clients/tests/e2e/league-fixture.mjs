@@ -991,8 +991,8 @@ export function records(extremes = false) {
         week,
         value,
         other: (team % TEAMS) + 1,
-        points: value > 90 ? value : 140.2,
-        otherPoints: value > 90 ? 101.36 : 140.2 - value,
+        points: value > 20 ? value : 140.2,
+        otherPoints: value > 90 ? 101.36 : value > 20 ? value + 58.4 : 140.2 - value,
     });
     const entry = (key, values, brokenThisSeason = false) => ({
         key,

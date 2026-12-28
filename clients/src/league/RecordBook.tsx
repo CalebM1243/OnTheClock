@@ -79,7 +79,7 @@ export function RecordsView(props: {
     <div class="otl-page otlr" data-cols="">
       <section class="ots-card otl-leadcard otlr-wide" aria-labelledby="otlr-title">
         <h2 id="otlr-title" data-page-heading>
-          Record book
+          This season
         </h2>
         <p>{headline(book)}</p>
         <p class="otl-note">{sourceWords(book, platform === "espn")}</p>
