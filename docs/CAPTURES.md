@@ -368,7 +368,8 @@ NFL numbers only: no league, roster or matchup.
   after a start, which also says `gap` if the day had already begun). It is not in the
   manifest, so an older `captures pull` still works; a current one copies it to `live-day/`.
 * A day stops at 15 MB, doesn't start with under 180 MB free and never writes under the
-  captures' floor. It runs on its own loop, so it can't make another capture late.
+  captures' floor. The owner's alert says there is no room from the day before, while there
+  is time to make some. It runs on its own loop, so it can't make another capture late.
 * Routes, admin or models token: `GET /api/v1/admin/live-day` and `.../file?path=NAME`.
 * To replay: `tests/live_day.py` (`Replay`). The full file is Sleeper's data and stays out
   of the repository; `OTC_LIVE_DAY=<folder> uv run pytest tests/unit/test_live_day.py -s`
