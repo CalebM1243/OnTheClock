@@ -189,6 +189,14 @@ async function playerView(page, tap, width, log = true) {
 
 /** What a page has beyond its rows. */
 const MORE_ON = {
+    async "Week recap"(page, width) {
+        // Every game's two lineups and benches, from the answer already read (#2044).
+        const shut = page.locator('.otw-open[aria-expanded="false"]');
+        while ((await shut.count()) > 0) await shut.first().click();
+        await page.locator(".otw-past table").first().waitFor();
+        for (const bench of await page.locator(".otw-past summary").all()) await bench.click();
+        return faultsOf(page, width);
+    },
     async Lineup(page, width) {
         // Between two reads of ESPN the score is our own count, and says so.
         await page
