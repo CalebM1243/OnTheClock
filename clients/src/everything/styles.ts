@@ -23,4 +23,6 @@ export const ALL_CSS = `
 .ota-edit p { margin: 0; }
 .ota-edit p:empty { display: none; }
 .ota-group summary h2 { display: inline; margin: 0; }
+/* With no note between them, the first row would sit against the heading. */
+.ota-group summary + .ota-list { margin-top: var(--ot-space-2); }
 `;
