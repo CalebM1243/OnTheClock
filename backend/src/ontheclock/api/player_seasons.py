@@ -9,7 +9,6 @@ a season to be read. Nothing here is advice.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Literal
@@ -24,8 +23,10 @@ from ontheclock.api.listed import listed_players
 from ontheclock.api.player import PlayerId, _sleeper_key
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import SleeperLeagueId
+from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
     EspnLeagueId,
+    _caller_key,
     current_league,
     get_waivers,
     league_place,
@@ -149,8 +150,15 @@ async def _answer(
     store: PastSeasons = request.app.state.past_seasons
     listed = listed_players(request.app)
     club_now = {key: listed[key].team} if key in listed else {}
-    return await asyncio.to_thread(
-        earlier_seasons, store.held(), player_id, key, scoring, store.current, club_now
+    return await turns_of(request.app).run(
+        _caller_key(request),
+        earlier_seasons,
+        store.held(),
+        player_id,
+        key,
+        scoring,
+        store.current,
+        club_now,
     )
 
 

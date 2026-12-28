@@ -20,6 +20,7 @@ from ontheclock.adapters.sleeper.projections import (
     result_points,
 )
 from ontheclock.api.player_seasons import NOT_READ, earlier_seasons
+from ontheclock.api.turns import Turns
 from ontheclock.config import Settings
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.main import create_app
@@ -281,3 +282,19 @@ def test_without_a_league_the_settings_asked_for_are_used(
         odd = api.get("/api/v1/players/fa/seasons", params={"scoring": "x"})
     assert (half["seasons"][0]["points"], full["seasons"][0]["points"]) == (10.0, 20.0)
     assert odd.status_code == 422
+
+
+def test_the_answer_waits_for_the_callers_turn(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    callers: list[str] = []
+    real = Turns.run
+
+    async def run(self: Turns, caller: str, work: Any, *args: Any) -> Any:
+        callers.append(caller)
+        return await real(self, caller, work, *args)
+
+    monkeypatch.setattr(Turns, "run", run)
+    with _api() as api:
+        assert api.get("/api/v1/players/fa/seasons").status_code == 200
+    assert len(callers) == 1
