@@ -44,5 +44,6 @@ def test_the_list_of_slow_files_is_made_from_the_reports(tmp_path: Path) -> None
     report = tmp_path / "part.xml"
     case = '<testcase file="tests/unit/{}" time="{}"/>'
     cases = case.format("a.py", 3.0) + case.format("a.py", 2.0) + case.format("b.py", 1.0)
+    cases += case.format("c.py", 0.4)  # too quick to be worth a line
     report.write_text(f"<testsuites><testsuite>{cases}</testsuite></testsuites>")
-    assert listing(seconds_per_file([report])) == '    "unit/a.py": 5,'
+    assert listing(seconds_per_file([report])) == '    "unit/a.py": 5,\n    "unit/b.py": 1,'

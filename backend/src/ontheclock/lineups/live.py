@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.signal import fftconvolve
+from scipy.fft import irfft, next_fast_len, rfft
 from scipy.special import gammainc, ndtr
 
 from ontheclock.domain.enums import Position
@@ -213,13 +213,23 @@ class Remaining:
             if against:  # their points count against the margin
                 low, chances = -(low + len(chances) - 1), chances[::-1]
             first += low
-            margin_curve = fftconvolve(margin_curve, chances)
+            margin_curve = _convolve(margin_curve, chances)
         # From the lower edge of the first step, where nothing is below, so that a level
         # game reads the same from both sides.
         edges = (first + np.arange(len(margin_curve) + 1) - 0.5) * STEP
         steps = np.concatenate(([0.0], np.cumsum(margin_curve)))
         below = np.interp(-ahead, edges, steps, left=0.0, right=1.0)
         return float(min(1.0, max(0.0, 1.0 - below)))
+
+
+def _convolve(a: NDArray[np.float64], b: NDArray[np.float64]) -> NDArray[np.float64]:
+    """``scipy.signal.fftconvolve`` of two rows of numbers, to the last bit. Importing
+    ``scipy.signal`` (and ``scipy.stats`` with it) costs some 27 MB of memory."""
+    if len(a) == 1 or len(b) == 1:
+        return a * b
+    n = len(a) + len(b) - 1
+    size = next_fast_len(n, True)
+    return np.asarray(irfft(rfft(a, size) * rfft(b, size), size)[:n], dtype=np.float64)
 
 
 def _varies(left: Spread) -> bool:
