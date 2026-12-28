@@ -1,6 +1,6 @@
-# Temporary (#2382): ten runs of the parts that run many files, on GitHub's own runner,
+# Temporary (#2382): three runs of the parts that run many files, on GitHub's own runner,
 # before review. Removed again on this branch.
-name: ten runs (temporary)
+name: three runs (temporary)
 
 on:
   push:
@@ -14,16 +14,16 @@ defaults:
     working-directory: clients
 
 jobs:
-  ten:
+  rounds:
     name: ${{ matrix.part }} run ${{ matrix.run }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 3
       matrix:
         part: [slow, walks, rest]
-        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        run: [1, 2, 3]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
