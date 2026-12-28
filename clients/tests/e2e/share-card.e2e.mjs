@@ -86,6 +86,8 @@ async function open(settings, tab, extremes, asked) {
 const look = (page) =>
     page.evaluate(() => {
         const sheet = document.querySelector("dialog.ots-cardshare");
+        // Where the sheet comes to rest, not where its slide in had got to.
+        for (const slide of sheet.getAnimations()) slide.finish();
         const image = sheet.querySelector("img");
         const box = (element) => element.getBoundingClientRect();
         const buttons = [...sheet.querySelectorAll("button, select, label")];

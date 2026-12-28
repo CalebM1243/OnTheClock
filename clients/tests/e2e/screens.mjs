@@ -170,6 +170,7 @@ const leagueTab = ([label, heading]) => ({
 export const SCREENS = [
     ...[
         "board",
+        "rookies",
         "practice",
         "dynasty",
         "keepers",
@@ -181,6 +182,7 @@ export const SCREENS = [
         "stats",
         "strategies",
         "rewind",
+        "season",
         "account",
         "new",
         "guide",

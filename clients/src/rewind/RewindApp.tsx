@@ -10,25 +10,23 @@ import { useEffect, useState } from "preact/hooks";
 
 import type {
   DraftRewindOut,
-  RewindDraftOut,
   RewindPickOut,
   RewindPlayerOut,
   RewindTotalsOut,
 } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { draftName, DraftsBody, USER_KEY, UserForm } from "./DraftPicker";
+import { draftName, DraftsBody, USER_KEY, useDrafts, UserForm } from "./DraftPicker";
 import {
   LINEUPS,
-  loadDrafts,
   loadRewind,
   percent,
   place,
   signed,
   validUsername,
-  type LoadedDrafts,
   type LoadedRewind,
   type LoadedSeasons,
   type RewindFetch,
+  type SiteDraft,
 } from "./load";
 import { noSeasons, useSeasons } from "./ready";
 import { Empty } from "../site/Empty";
@@ -52,22 +50,12 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
     const kept = storage.getItem(USER_KEY) ?? "";
     return validUsername(kept) ? kept : "";
   });
-  const [drafts, setDrafts] = useState<LoadedDrafts | null>(null);
-  const [chosen, setChosen] = useState<RewindDraftOut | null>(null);
+  const [chosen, setChosen] = useState<SiteDraft | null>(null);
   const [attempt, setAttempt] = useState(0);
   const seasons = useSeasons(fetch, serverUrl, token);
   const none = noSeasons(seasons);
-  useEffect(() => {
-    if (user === "" || seasons === null || seasons.kind === "needs-key" || none) return undefined;
-    let live = true;
-    setDrafts(null);
-    void loadDrafts(fetch, serverUrl, token, user).then((result) => {
-      if (live) setDrafts(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, user, attempt, none, seasons]);
+  const ready = seasons !== null && seasons.kind !== "needs-key" && !none;
+  const lists = useDrafts(props, token, user, ready, attempt);
   const useKey = (key: string): void => {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
@@ -92,9 +80,10 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
       />
       {seasons === null && <Loading shape="card">Checking which seasons are ready…</Loading>}
       {chosen === null && <Start seasons={seasons} user={user} onChoose={choose} />}
-      {!none && user !== "" && chosen === null && (
+      {ready && chosen === null && (
         <DraftsBody
-          loaded={drafts}
+          lists={lists}
+          user={user}
           onKey={useKey}
           onRetry={() => setAttempt((n) => n + 1)}
           onPick={setChosen}
@@ -172,7 +161,7 @@ function RewindPanel(props: {
   readonly fetch: RewindFetch;
   readonly token: string;
   readonly user: string;
-  readonly draft: RewindDraftOut;
+  readonly draft: SiteDraft;
   readonly onKey: (key: string) => void;
   readonly onBack: () => void;
 }): JSX.Element {
@@ -182,7 +171,7 @@ function RewindPanel(props: {
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadRewind(fetch, serverUrl, token, draft.draftId, user).then((result) => {
+    void loadRewind(fetch, serverUrl, token, draft, user).then((result) => {
       if (live) setLoaded(result);
     });
     return () => {
@@ -211,7 +200,7 @@ function RewindPanel(props: {
         <>
           <RewindView rewind={loaded.rewind} title={draftName(draft)} />
           <p class="otw-best">
-            <a class="ot-btn" href={`/app/hindsight/?draft=${draft.draftId}`}>
+            <a class="ot-btn" href={hindsightLink(draft)}>
               Your best possible draft
             </a>
           </p>
@@ -221,8 +210,15 @@ function RewindPanel(props: {
   );
 }
 
+function hindsightLink(draft: SiteDraft): string {
+  const id = `draft=${draft.draftId}`;
+  return draft.site === "espn"
+    ? `/app/hindsight/?site=espn&${id}&season=${draft.season}`
+    : `/app/hindsight/?${id}`;
+}
+
 export function RewindView(props: {
-  readonly rewind: DraftRewindOut;
+  readonly rewind: DraftRewindOut & { readonly notes?: readonly string[] };
   readonly title: string;
 }): JSX.Element {
   const { rewind } = props;
@@ -250,6 +246,11 @@ export function RewindView(props: {
           </div>
         )}
         {totals !== undefined && <Headline totals={totals} />}
+        {rewind.notes?.map((line) => (
+          <p key={line} class="ots-meaning">
+            {line}
+          </p>
+        ))}
         <div class="otw-both">
           {totals !== undefined && <Numbers totals={totals} />}
           <EdgeStrip rewind={rewind} />
