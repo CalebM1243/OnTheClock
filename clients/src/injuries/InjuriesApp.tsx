@@ -9,9 +9,12 @@ import { useEffect, useState } from "preact/hooks";
 import type { InjuredPlayer, Injuries, InjuryGame } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { ClubLink } from "../site/ClubLink";
 import { PageHeader } from "../site/PageHeader";
 import { ProblemRow } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { PlayerMeta } from "../ui/PlayerMeta";
+import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadInjuries, type LoadedInjuries } from "./load";
 import { useRoster } from "./mine";
@@ -38,7 +41,15 @@ function Man(props: { readonly player: InjuredPlayer; readonly game: InjuryGame 
   return (
     <li class="oti-man">
       <p class="oti-who">
-        <b>{player.name}</b> <small>{`${player.position} · ${player.team}`}</small>
+        {/* nflverse's number is no site's picture id: his letters, with his club's logo. */}
+        <PlayerPic player={{ ...player, playerId: "" }} source="sleeper" />
+        <span class="oti-name">
+          <b>{player.name}</b>
+          <span class="oti-meta">
+            <PlayerMeta player={{ position: player.position }} />
+            <ClubLink code={player.team}>{player.team}</ClubLink>
+          </span>
+        </span>
       </p>
       {player.injury !== "" && <p class="oti-part">{player.injury}</p>}
       <ul class="oti-days" aria-label="Practice">
@@ -71,7 +82,8 @@ function Game(props: { readonly game: InjuryGame; readonly filters: Filters }) {
   return (
     <li class="ots-card" data-clubs={`${game.away} ${game.home}`}>
       <h3>
-        {game.away} at {game.home}
+        <ClubLink code={game.away}>{game.away}</ClubLink> at{" "}
+        <ClubLink code={game.home}>{game.home}</ClubLink>
       </h3>
       <p class="oti-when">{timeWords(game.kickoff)}</p>
       <ul class="oti-men">
