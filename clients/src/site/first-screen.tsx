@@ -22,6 +22,7 @@ import { MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
+import { RECAP_CSS } from "../recap/styles";
 import { SiteBar, type SitePage } from "../ui/SiteNav";
 import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
@@ -288,6 +289,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/moves/index.html": gated(
+    "moves",
+    plain(null, "Who went where", "Since we started looking.", "rows"),
+  ),
+  "/touchdowns/index.html": gated(
+    "touchdowns",
+    plain(null, "Touchdown luck", "Scored against chances.", "rows"),
+  ),
   "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
     "keepers",
@@ -310,6 +319,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Scouting",
       "How the people in your league draft, and who they may take first.",
       "card",
+      <LeagueLine />,
+    ),
+  ),
+  "/schedule/index.html": gated(
+    "schedule",
+    plain(
+      "schedule",
+      "Schedule",
+      "Every club's opponents, byes and weeks 15 to 17.",
+      "rows",
       <LeagueLine />,
     ),
   ),
@@ -349,6 +368,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
     ),
   ),
+  "/draft-order/index.html": plain(
+    "draft-order",
+    "Draft order",
+    "Draw your league's order in front of everyone.",
+    "card",
+  ),
   "/outlook/index.html": gated(
     "outlook",
     plain(
@@ -374,6 +399,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       shape: "card",
     }),
   ),
+  "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),
+  "/how-long-out/index.html": gated("timeout", plain(null, "How long out", undefined, "rows")),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,
@@ -383,4 +410,8 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/recap/index.html": {
+    ...plain(null, "Week recap", undefined, "card"),
+    css: SITE_CSS + RECAP_CSS,
+  },
 };

@@ -40,6 +40,9 @@ export interface SeasonData {
   readonly awards: readonly SeasonAward[];
 }
 
+/** A line under the figure on the page starts a sentence on the card. */
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+
 /** The flattering awards and those the person ticked, three at most. A ticked one is never
  * the one that falls off, and they keep the page's order. */
 function chosen(result: SeasonResult, ticked: ReadonlySet<string>): readonly SeasonAward[] {
@@ -51,7 +54,7 @@ function chosen(result: SeasonResult, ticked: ReadonlySet<string>): readonly Sea
     .map((a) => ({
       title: a.title,
       stat: a.stat,
-      detail: cleanName([a.under && `${a.under}.`, a.detail].filter(Boolean).join(" ")),
+      detail: cleanName([a.under && sentence(a.under), a.detail].filter(Boolean).join(" ")),
     }));
 }
 

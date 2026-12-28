@@ -1,13 +1,3 @@
 {
-  "account+later": 520,
-  "board+later": 1310,
-  "dynasty+later": 1320,
-  "handcuffs+later": 1320,
-  "keepers+later": 1320,
-  "new": 560,
-  "practice+later": 1310,
-  "rewind+later": 1320,
-  "roles+later": 1320,
-  "scoring+later": 1330,
-  "scouting+later": 1320
+  "schedule": 108440
 }

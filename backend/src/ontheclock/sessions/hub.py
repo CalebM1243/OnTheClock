@@ -168,7 +168,8 @@ class DraftSession:
                         # The stream always opens with the context; nothing can be
                         # applied before it.
                         if isinstance(event, ContextLoaded):
-                            self._engine = DraftEngine(event.context)
+                            players = getattr(self._source, "players", ())  # practice only
+                            self._engine = DraftEngine(event.context, player_pool=players)
                         continue
                     self._engine.apply(event)
                     self.notify()

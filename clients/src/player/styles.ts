@@ -19,12 +19,16 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ot-space-2); margin-top: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otv-hurt { padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1.5; }
 .otv-hurt[data-quiet="true"] { background: var(--ot-raised); color: var(--ot-text); }
+/* Padding taken back by the margin: a 44 px tap area that takes no room, so the card can't grow. */
+.otv .otv-club { display: inline-block; box-sizing: content-box; min-width: 18px; padding: 12px 13px; margin: -12px -13px; color: var(--ot-link); text-align: center; text-decoration: underline; }
 .otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
 .otv-tools { align-self: start; display: flex; flex-direction: column; margin: -8px 0 -12px; }
 .otv-tools .otv-close { margin: 0; }
 .otv-compare[aria-pressed="true"] { background: color-mix(in srgb, var(--ot-text) 18%, transparent); }
+.otv-follow[aria-pressed="true"] svg { fill: currentColor; }
+.otv .otv-unsaved { margin: var(--ot-space-2) var(--ot-space-4) 0; }
 .otv-close:hover { background: color-mix(in srgb, var(--ot-text) 14%, transparent); }
 .otv :is(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 /* His numbers came: the waiting shapes fade off them, so nothing is empty in between. */
@@ -34,6 +38,8 @@ export const SHEET_CSS = `${SHEET_MOTION}
 @keyframes otv-off { from { opacity: 1; } }
 .otv-body { display: flex; flex-direction: column; gap: var(--ot-space-5); padding: var(--ot-space-4) var(--ot-space-4) max(var(--ot-space-5), env(safe-area-inset-bottom)); }
 .otv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.8em, 1fr)); gap: var(--ot-space-2); }
+/* Four tiles stand two by two: three in a row would leave one alone under them. */
+.otv-tiles:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .otv-tile { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-tile); box-shadow: inset 0 0 0 1px var(--ot-tile-edge); min-width: 0; }
 .otv-tile dt { color: var(--ot-muted); font-size: var(--ot-text-sm); line-height: 1.25; }
 .otv-tile strong { display: block; margin-top: 2px; font-family: var(--ot-font-head); font-size: var(--ot-text-xl); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -110,6 +116,15 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-log li[data-none="true"] strong { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 400; }
 .otv-log-did { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .otv .otv-note { color: var(--ot-text-2); }
+.otv .otv-tap-points { display: inline-flex; align-items: center; justify-content: end; min-height: 44px; min-width: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.otv .otv-tap-points strong { text-decoration: underline dotted; text-underline-offset: 3px; }
+.otv .otv-tap-points:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv-parts { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otv .otv-parts dl { margin: 0; }
+.otv-parts dl div { display: flex; justify-content: space-between; gap: var(--ot-space-3); padding: 2px 0; }
+.otv .otv-parts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.otv-parts .otv-parts-total { border-top: 1px solid var(--ot-line); color: var(--ot-text); font-weight: 700; }
+.otv .otv-parts p { margin: var(--ot-space-1) 0 0; }
 .otv .otv-source { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-wait i { display: block; height: 94px; border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 .otv-wait-chart i { height: 260px; }
