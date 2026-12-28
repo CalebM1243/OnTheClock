@@ -14,7 +14,10 @@ import {
   deleteImport,
   IMPORTS_PATH,
   loadAccount,
+  loadData,
   loadImports,
+  DATA_FILE,
+  DATA_PATH,
   signOutOthers,
   SIGN_OUT_OTHERS_PATH,
   looksLikeAccountData,
@@ -650,5 +653,66 @@ describe("Sign out everywhere else", () => {
       "/oauth/connections",
     );
     expect(document.body.textContent).toContain("Access keys and connected apps are separate");
+  });
+});
+
+describe("downloading your data", () => {
+  const FILE = { account: { name: "jake" }, kept: [] };
+
+  function downloads(dataAnswer: () => ReturnType<typeof answer>) {
+    const { calls, fetch: rest } = server();
+    const fetch: AccountFetch = (url, init) =>
+      url.endsWith(DATA_PATH) ? Promise.resolve(dataAnswer()) : rest(url, init);
+    return { calls, fetch };
+  }
+
+  async function press(fetch: AccountFetch, name = "Download my data") {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN }));
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+    fireEvent.click(await screen.findByRole("button", { name }));
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, "share");
+    Reflect.deleteProperty(navigator, "canShare");
+  });
+
+  it("saves the answer as one readable file", async () => {
+    const saved: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    await press(downloads(() => answer(200, FILE)).fetch);
+    await screen.findByText(`Saved as ${DATA_FILE}.`);
+    expect(saved).toEqual([DATA_FILE]);
+    const result = await loadData(downloads(() => answer(200, FILE)).fetch, BASE, TOKEN);
+    expect(result.kind === "ok" && JSON.parse(result.text)).toEqual(FILE);
+  });
+
+  it("opens the share sheet on a second tap where there is one", async () => {
+    const share = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    await press(downloads(() => answer(200, FILE)).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Save the file" }));
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Your file is ready.")).toBeTruthy();
+  });
+
+  it.each([
+    [429, {}, "Too many"],
+    [200, { detail: "not a file" }, ""],
+    [401, {}, "no longer signed in"],
+  ])("says when it could not (%i)", async (status, body, words) => {
+    await press(downloads(() => answer(status, body)).fetch);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(words);
+    expect(screen.queryByRole("button", { name: "Save the file" })).toBeNull();
   });
 });

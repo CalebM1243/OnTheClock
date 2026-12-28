@@ -2,20 +2,29 @@ name: deploy scripts
 
 # The deploy and PC scripts' own tests, split out of "backend" (12-16) so that a pull
 # request that changes none of what they test doesn't hold three runners (one of them
-# Windows, about four minutes) while every other pull request waits for one. On main
-# they run for every change that "backend" runs for, and the automatic deploy waits for
-# every check on the commit (deploy.yml), these included.
+# Windows, about four minutes) while every other pull request waits for one. The automatic
+# deploy waits for every check a push to main made (deploy.yml), these included.
 
 on:
+  # The same list as for a pull request (.github/scripts/test_affected.py holds them
+  # equal): a merge that touches none of what these test used to hold two Windows runners
+  # for about 10 minutes each time, and the deploy waits only for the checks a push made.
   push:
     branches: [main]
     paths:
-      - "backend/**"
-      - "clients/**"
       - "deploy/**"
       - ".railway/**"
-      - ".dockerignore"
       - ".github/workflows/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/src/ontheclock/cli.py"
+      - "backend/src/ontheclock/jobs/**"
+      - "clients/package.json"
+      - "clients/package-lock.json"
+      - "clients/scripts/**"
+      - "!clients/scripts/page-weight.json"
+      - "!clients/scripts/page-weight-raises/**"
+      - "clients/*.config.*"
   pull_request:
     # A draft skips the slow jobs: marking it ready runs them.
     types: [opened, synchronize, reopened, ready_for_review]
