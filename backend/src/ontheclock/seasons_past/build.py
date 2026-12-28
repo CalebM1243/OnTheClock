@@ -1,7 +1,7 @@
 """Makes the season files: ``python -m ontheclock.seasons_past.build`` (from ``backend/``).
 
 Downloads nflverse's regular-season totals, keeps the best :data:`KEPT` at each position in
-standard, half and full PPR scoring, and writes ``data/{year}.json``. The same input makes
+standard, half and full PPR scoring, and writes ``years/{year}.json``. The same input makes
 the same bytes."""
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ URL = (
     "https://github.com/nflverse/nflverse-data/releases/download/"
     "stats_player/stats_player_reg_{year}.csv"
 )
-DATA = Path(__file__).parent / "data"
+DATA = Path(__file__).parent / "years"
 
 # Sleeper's key for a stat, and the columns of nflverse's file that add up to it.
 _COLUMNS: Mapping[str, tuple[str, ...]] = {
