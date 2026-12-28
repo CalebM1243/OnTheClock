@@ -31,6 +31,8 @@ export const DESCRIPTIONS = {
         "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
     "/sunday/index.html":
         "Every matchup of your fantasy football league, live on a TV: scores, players still to play and who is likelier to win.",
+    "/streamers/index.html":
+        "Every fantasy football defense and kicker for the next four weeks in one grid, with who is free in your league.",
     "/league/index.html":
         "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
     "/board/index.html":
