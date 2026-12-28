@@ -8,6 +8,7 @@ import type { LuckOut, LuckTeamOut } from "../core/api.gen";
 import { NO_MATCHUPS_START } from "./season-over";
 import { Stale } from "./Stale";
 import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { DivergingBars } from "./DivergingBars";
 import { LuckLines } from "./LuckLines";
 import { More } from "./More";
@@ -114,8 +115,8 @@ function LuckHalf(props: {
 }): JSX.Element {
   const { team, name } = props;
   return (
-    <li class="otl-half-team">
-      <TeamDisc team={team.team} name={name} size="l" />
+    <li class="otl-half-team ot-taps">
+      <TeamTap team={team.team} name={name} size="l" />
       <span class="otl-team-words">
         <span class="otl-kicker">{props.kicker}</span>
         <strong class="otl-team-name">{name}</strong>

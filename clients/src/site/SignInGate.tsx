@@ -49,14 +49,24 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  start: [
+    "Who to start",
+    "Sign in to compare players",
+    "This week's expected points for any two to four players.",
+  ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
+  rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
+  schedule: ["Schedule", "Sign in to see the schedule", "Every club's opponents and byes."],
+  teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
+  scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
   rewind: [
     "Past draft",
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
+  outlook: ["Game weather", "Sign in to see this week's weather", ""],
   stats: [
     "How it did",
     "Sign in to see how it did",
@@ -72,6 +82,7 @@ const WORDS = {
     "Sign in to see the best seasons",
     "Every year since 1999, in your league's scoring.",
   ],
+  roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   account: [
     "Account",
     "Sign in to see your account",
@@ -81,11 +92,15 @@ const WORDS = {
 
 export type GatedPage = keyof typeof WORDS;
 
+/** The page the header marks as open: "Who should I start?" is in no part of the menu, and
+ * the weather and best seasons pages are reached by search, so none for any of them. */
+export const headerOf = (
+  page: GatedPage,
+): Exclude<GatedPage, "start" | "outlook" | "seasons"> | null =>
+  page === "start" || page === "outlook" || page === "seasons" ? null : page;
+
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
-
-/** The page as the header's menu knows it: none for a page that is in no menu section. */
-export const headerPage = (page: GatedPage) => (page === "seasons" ? null : page);
 
 /** A closed door with its handle: ours, drawn in the text color. */
 function Door(): JSX.Element {
@@ -139,8 +154,8 @@ export function SignInPage(props: {
   const trade = ended && props.page === "league" && returnTab(window) === "trade";
   return (
     <div class="ots-frame">
-      <PageHeader page={headerPage(props.page)} heading={null} />
-      <PageTitle said={saidAbove(headerPage(props.page), title)}>{title}</PageTitle>
+      <PageHeader page={headerOf(props.page)} heading={null} />
+      <PageTitle said={saidAbove(headerOf(props.page), title)}>{title}</PageTitle>
       {props.note !== undefined && (
         <p class="ots-status" role="status">
           {props.note}

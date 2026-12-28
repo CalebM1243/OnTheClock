@@ -252,6 +252,7 @@ def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> lis
     found.extend(_restart_alerts(body))
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
+    found.extend(_live_day_alerts(body))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
@@ -280,6 +281,12 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         f"If it is still there tomorrow, {_START}.",
         6,
     ),
+    "sleeperOwned": (
+        "Sleeper ownership list",
+        "Nobody notices much: free players and player views lack the owned percentage.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        48,
+    ),
     "schedule": (
         "NFL schedule file",
         "Nobody notices much yet: Sleeper's kickoff times stand in.",
@@ -306,7 +313,22 @@ _OUTSIDE: dict[str, tuple[str, str, str, int]] = {
         "(docs/DEPLOY.md).",
         0,
     ),
+    "scores": (
+        "Live scores",
+        "The NFL games page and lineups show no live scores.",
+        f"If sleeper.com shows scores and this mail is a day old, Sleeper changed its "
+        f"feed: {_START}.",
+        24,
+    ),
+    "depthCharts": (
+        "Depth charts",
+        "The handcuffs page shows an old list of backups.",
+        f"{HEALS} If it is still there in a week, {_START}.",
+        72,
+    ),
 }
+_SEASON_ONLY = frozenset({"scores", "depthCharts"})
+"""Feeds that are empty or unpublished for good reasons from February to August."""
 _GAME_DAYS = frozenset({0, 3, 4, 5, 6})
 """Monday, and Thursday to Sunday."""
 
@@ -334,8 +356,10 @@ def _outside_alerts(body: dict[str, Any], now: datetime) -> list[str]:
         since, last = _when(entry.get("failingSince")), _when(entry.get("failedAt"))
         if since is None or last is None:
             continue
-        in_season = now.month in (9, 10, 11, 12, 1) and now.weekday() in _GAME_DAYS
-        if key == "sleeper" and in_season:
+        season = now.month in (9, 10, 11, 12, 1)
+        if key in _SEASON_ONLY and not season:
+            continue
+        if key in ("sleeper", "scores") and season and now.weekday() in _GAME_DAYS:
             hours = 1
         if (last - since).total_seconds() >= hours * 3600:
             found.append(trouble(name, notice, do))
@@ -378,6 +402,41 @@ LOW_DISK_MB = 200
 """Free space under which the server alerts: the stores stop saving at 100 MB."""
 
 
+def _sizes(body: dict[str, Any]) -> dict[str, tuple[float, float]]:
+    """``diskUse``: ``(MB held, its limit)`` by store."""
+    use = body.get("diskUse")
+    stores = use.get("stores") if isinstance(use, dict) else None
+    if not isinstance(stores, dict):
+        return {}
+    found: dict[str, tuple[float, float]] = {}
+    for name, entry in stores.items():
+        used = entry.get("usedMb") if isinstance(entry, dict) else None
+        limit = entry.get("limitMb") if isinstance(entry, dict) else None
+        if isinstance(used, (int, float)) and isinstance(limit, (int, float)):
+            found[str(name)] = (used, limit)
+    return found
+
+
+def _largest(sizes: dict[str, tuple[float, float]]) -> str:
+    top = sorted(sizes.items(), key=lambda x: -x[1][0])[:3]
+    said = ", ".join(f"{name} {used:.0f} MB" for name, (used, _) in top)
+    return f" Largest: {said}." if said else ""
+
+
+def _over_limit(body: dict[str, Any]) -> list[str]:
+    """A store a good deal over its limit: by 30%, as most trim by file length and the
+    count is of disk blocks."""
+    return [
+        trouble(
+            f"Store {name} is over its limit",
+            f"It holds {used:.0f} MB, and {limit:.0f} MB was expected at most.",
+            "See docs/CAPACITY.md, 'What is on the volume'.",
+        )
+        for name, (used, limit) in _sizes(body).items()
+        if limit > 0 and used > limit * 1.3
+    ]
+
+
 def _store_alerts(body: dict[str, Any]) -> list[str]:
     """A store holding 80% or more of its total (docs/CAPACITY.md)."""
     found: list[str] = []
@@ -386,10 +445,12 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
         found.append(
             trouble(
                 "Disk nearly full",
-                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB).",
+                f"{free} MB free. Soon nothing new will be saved (saving stops at 100 MB)."
+                + _largest(_sizes(body)),
                 "Make the volume bigger in Railway (docs/CAPACITY.md, 'Saved ESPN data').",
             )
         )
+    found += _over_limit(body)
     use = body.get("storeUse")
     if not isinstance(use, dict):
         return found
@@ -405,6 +466,25 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
                 )
             )
     return found
+
+
+def _live_day_alerts(body: dict[str, Any]) -> list[str]:
+    """A Sunday of live scores (docs/CAPTURES.md) due today or tomorrow has no room."""
+    short = body.get("liveDayShort")
+    if not isinstance(short, dict):
+        return []
+    day, free = short.get("day"), short.get("freeMb")
+    if not isinstance(day, str) or not isinstance(free, int):
+        return []
+    return [
+        trouble(
+            "Sunday scores will not be saved",
+            f"Nobody notices, but the live scores of {day} can't be fetched later, and with "
+            f"{free} MB free they will not be kept (180 MB is needed to start).",
+            "Before the first kickoff, make the volume bigger in Railway (docs/CAPACITY.md) "
+            "or start a Claude thread with this issue's link.",
+        )
+    ]
 
 
 def _signup_alerts(body: dict[str, Any]) -> list[str]:

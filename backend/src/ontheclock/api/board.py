@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
@@ -103,6 +103,18 @@ class BoardOut(DomainModel):
     """Days of ADP history the server holds for the season."""
     replacement: dict[str, float]
     players: list[BoardPlayer]
+
+
+class DayPlace(DomainModel):
+    day: date
+    place: float
+
+
+class AveragePicks(DomainModel):
+    since: date | None
+    """The first day any places are kept for; ``None`` while there is no history."""
+    days: list[DayPlace]
+    """His average pick on the days he was listed, oldest first."""
 
 
 class NoteOut(DomainModel):
@@ -260,6 +272,22 @@ async def board(
         )
 
     return await asyncio.to_thread(work)
+
+
+@router.get("/players/{player_id}/average-picks", response_model=AveragePicks)
+async def average_picks(
+    player_id: PlayerId,
+    history: Annotated[AdpHistory, Depends(get_history)],
+    list_field: Annotated[
+        Literal["adp_ppr", "adp_half_ppr", "adp_std", "adp_2qb"], Query(alias="list")
+    ],
+) -> AveragePicks:
+    """One player's average pick day by day, from the copies already kept."""
+    since, places = history.series(list_field, player_id)
+    return AveragePicks(
+        since=None if since is None else date.fromisoformat(since),
+        days=[DayPlace(day=date.fromisoformat(day), place=place) for day, place in places],
+    )
 
 
 def _out(note) -> NoteOut:  # type: ignore[no-untyped-def]

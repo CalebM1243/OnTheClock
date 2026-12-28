@@ -358,6 +358,19 @@ def _best_sets(scored: Sequence[KeepSet]) -> tuple[KeepSet, tuple[KeepSet, ...]]
     return ranked[0], tuple(ranked[1:4])
 
 
+def _with_kept(
+    gain_of: Mapping[tuple[str, ...], float], kept: Sequence[str]
+) -> tuple[KeepSet, tuple[KeepSet, ...]]:
+    """:func:`_best_sets` among the sets that have every one of ``kept``, who are kept
+    whatever they gain."""
+    if not kept:
+        return _best_sets([KeepSet(players=c, gain=g) for c, g in gain_of.items()])
+    ranked = _rank([KeepSet(players=c, gain=g) for c, g in gain_of.items() if set(kept) <= set(c)])
+    if not ranked:
+        raise KeeperError("the players already kept can't all be kept")
+    return ranked[0], tuple(ranked[1:4])
+
+
 def _marginals(best: KeepSet, gain_of: Mapping[tuple[str, ...], float]) -> dict[str, float]:
     """What the best set loses without each player in it."""
     out: dict[str, float] = {}
@@ -393,10 +406,16 @@ def plan_snake(
     combining: CombineSettings | None = None,
     draft_type: DraftType = DraftType.SNAKE,
     reversal_round: int = 0,
+    picks: Mapping[int, int] | None = None,
+    kept: Sequence[str] = (),
 ) -> KeeperPlan:
     """Which candidates to keep in a snake draft: each one's surplus against the pick
     he costs, and the best set together (see the module docstring). ``places`` is the
-    league format's ADP list by player key. A candidate with no round is left out."""
+    league format's ADP list by player key. A candidate with no round is left out.
+
+    For a team with traded picks, ``picks`` is the overall pick it holds in each round:
+    a candidate whose round it holds none in is left out. ``kept`` are candidates who
+    are kept already: every set has them."""
     _validate(teams, rounds, slot)
     settings = settings or KeeperSettings()
     places = places or {}
@@ -404,25 +423,31 @@ def plan_snake(
     usable, left = _compare(candidates, known)
     costed = [c for c in usable if c.round is not None and c.round <= rounds]
     left += [f"{c.player_id}: no round in 1..{rounds}" for c in usable if c not in costed]
+    if picks is not None:
+        held = [c for c in costed if c.round in picks or c.player_id in kept]
+        left += [f"{c.player_id}: no pick in that round" for c in costed if c not in held]
+        costed = held
     if not costed:
         raise KeeperError("no candidate has a projection and a cost round")
     board = _board(
         baselines, findings, roster, teams, settings, combining, [c.player_id for c in costed]
     )
     pick_of = {
-        c.player_id: pick_number(
+        c.player_id: (picks or {}).get(c.round or 1)
+        or pick_number(
             c.round or 1, teams, slot, draft_type=draft_type, reversal_round=reversal_round
         )
         for c in costed
     }
     worth = {n: _pick_worth(board, places, n, settings) for n in set(pick_of.values())}
     keys = [c.player_id for c in costed]
-    group = {c.player_id: c.round for c in costed}
+    # Two already kept may share a round (the league let them).
+    group = {c.player_id: None if c.player_id in kept else c.round for c in costed}
     gain_of = {
         combo: board.strength(combo) - sum(worth[pick_of[k]] for k in combo)
         for combo in _subsets(keys, group, settings.max_keepers)
     }
-    best, others = _best_sets([KeepSet(players=c, gain=g) for c, g in gain_of.items()])
+    best, others = _with_kept(gain_of, [k for k in kept if k in keys])
     marginal = _marginals(best, gain_of)
     options = [
         _option(c, board, pick_of[c.player_id], worth, places, settings, marginal) for c in costed
@@ -491,6 +516,7 @@ def plan_auction(
     findings: Iterable[Finding] = (),
     settings: KeeperSettings | None = None,
     combining: CombineSettings | None = None,
+    kept: Sequence[str] = (),
 ) -> KeeperPlan:
     """Which candidates to keep in an auction: his price against what the room would
     pay (see the module docstring). ``places`` is the league format's ADP list by
@@ -513,7 +539,7 @@ def plan_auction(
     price = {c.player_id: c.price or 0 for c in costed}
     surplus = {k: market.get(k, MIN_AUCTION_PRICE) - price[k] for k in keys}
     gain_of = _auction_sets(keys, price, surplus, board, roster.size, budget, settings)
-    best, others = _best_sets([KeepSet(players=c, gain=g) for c, g in gain_of.items()])
+    best, others = _with_kept(gain_of, [k for k in kept if k in keys])
     marginal = _marginals(best, gain_of)
     options = [_auction_option(c, board, market, surplus, marginal) for c in costed]
     options.sort(key=lambda o: (-o.surplus, o.player_id))

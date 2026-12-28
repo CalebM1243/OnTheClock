@@ -27,7 +27,7 @@ import { SITE_CSS } from "./base";
 import { Icon } from "./Icon";
 import { PageHeader, saidAbove } from "./PageHeader";
 import { PageTitle } from "./PageTitle";
-import { gateTitle, headerPage, type GatedPage } from "./SignInGate";
+import { gateTitle, headerOf, type GatedPage } from "./SignInGate";
 import { Skeleton } from "./Skeleton";
 
 export interface FirstScreen {
@@ -211,9 +211,9 @@ function gated(page: GatedPage, screen: FirstScreen): FirstScreen {
     view: (
       <>
         <div class="otc-first-new">
-          <Frame page={headerPage(page)}>
-            <PageHeader page={headerPage(page)} heading={null} />
-            <PageTitle said={saidAbove(headerPage(page), gateTitle(page))}>
+          <Frame page={headerOf(page)}>
+            <PageHeader page={headerOf(page)} heading={null} />
+            <PageTitle said={saidAbove(headerOf(page), gateTitle(page))}>
               {gateTitle(page)}
             </PageTitle>
             <Skeleton shape="card" />
@@ -267,21 +267,40 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: SITE_CSS + BOARD_CSS,
   }),
+  "/rookies/index.html": gated(
+    "rookies",
+    plain(
+      "rookies",
+      "Rookies",
+      "Where this year's rookies stand, and where they go.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
     shape: "rows",
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,
     }),
     css: DASHBOARD_CSS + PRACTICE_CSS,
   },
+  "/start/index.html": gated("start", plain(null, "Who to start", "No league needed.", "card")),
   "/keepers/index.html": plain(
     "keepers",
     "Keepers",
     "For leagues where you keep players from last season.",
     "both",
+    <LeagueLine />,
+  ),
+  "/trade-check/index.html": plain(
+    null,
+    "Trade check",
+    "No league needed: name the players and see who gets more.",
+    "card",
     <LeagueLine />,
   ),
   "/scouting/index.html": gated(
@@ -297,6 +316,35 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/seasons/index.html": gated(
     "seasons",
     plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
+  ),
+  "/schedule/index.html": gated(
+    "schedule",
+    plain(
+      "schedule",
+      "Schedule",
+      "Every club's opponents, byes and weeks 15 to 17.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
+  "/teams/index.html": gated(
+    "teams",
+    plain(
+      "teams",
+      "Depth charts",
+      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "rows",
+    ),
+  ),
+  "/scoring/index.html": gated(
+    "scoring",
+    plain(
+      "scoring",
+      "Your scoring",
+      "Who is worth more or less in your league than usual.",
+      "card",
+      <LeagueLine />,
+    ),
   ),
   "/stats/index.html": titled(
     "stats",
@@ -315,6 +363,21 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
     ),
   ),
+  "/draft-order/index.html": plain(
+    "draft-order",
+    "Draft order",
+    "Draw your league's order in front of everyone.",
+    "card",
+  ),
+  "/outlook/index.html": gated(
+    "outlook",
+    plain(
+      null,
+      "Game weather",
+      "Rain, temperature and the points each club is expected to score.",
+      "rows",
+    ),
+  ),
   "/dynasty/index.html": gated(
     "dynasty",
     plain(
@@ -324,6 +387,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "rows",
       <ViewRow class="ot-seg" labels={DYNASTY_VIEWS.map(([, label]) => label)} />,
     ),
+  ),
+  "/roles/index.html": gated(
+    "roles",
+    titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
+      shape: "card",
+    }),
   ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),

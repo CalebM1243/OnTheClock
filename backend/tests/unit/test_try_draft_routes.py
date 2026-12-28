@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from ontheclock.config import Settings
-from ontheclock.features import FEATURES, TRY_DRAFT, Feature, Features, Level
+from ontheclock.features import FEATURES, GRADE_DRAFT, TRY_DRAFT, Feature, Features, Level
 from ontheclock.main import create_app
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.recommend.team import Role
@@ -207,8 +207,8 @@ def test_a_feature_not_meant_for_strangers_is_never_on_for_one(level: Level) -> 
     assert features.names_for_strangers() == []
 
 
-def test_only_the_try_draft_is_meant_for_strangers() -> None:
-    assert [n for n, f in FEATURES.items() if f.strangers] == [TRY_DRAFT]
+def test_only_these_features_are_meant_for_strangers() -> None:
+    assert [n for n, f in FEATURES.items() if f.strangers] == [TRY_DRAFT, GRADE_DRAFT]
     assert FEATURES[TRY_DRAFT].default == "off"
 
 

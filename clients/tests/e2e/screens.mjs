@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { answerAll, json, remember } from "./league-answers.mjs";
+import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const TOKEN = "k".repeat(24);
@@ -68,10 +69,44 @@ const DYNASTY = {
     margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
     evenLead: 0.1,
 };
+/** A made-up club. */
+const NFL_TEAM = {
+    team: "KC",
+    positions: ["QB", "RB", "WR", "TE", "K"].map((position) => ({
+        position,
+        players: [1, 2, 3].map((place) => ({
+            playerId: `${position}${place}`,
+            name: `${position} Player ${place}`,
+            place,
+            injury: place === 1 ? "Out" : null,
+            bodyPart: place === 1 ? "Knee" : null,
+            nextUp: place === 2,
+            espnId: null,
+            yahooId: null,
+        })),
+    })),
+    defenseId: "KC",
+    games: [{ week: 16, opponent: "SF", home: false, kickoff: "2099-12-27T18:00:00Z" }],
+    bye: 6,
+    readAt: "2026-12-27T12:00:00Z",
+};
 const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
     "utf8",
 );
+
+/** Every club plays the next one, every week but one. */
+const CLUB_CODES = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"];
+const NFL_SCHEDULE = {
+    season: 2026,
+    week: 16,
+    clubs: CLUB_CODES.map((team, i) => ({
+        team,
+        weeks: Array.from({ length: 18 }, (_, w) =>
+            w === 6 ? null : { opponent: CLUB_CODES[i ^ 1], home: i % 2 === 0, neutral: w === 3 },
+        ),
+    })),
+};
 
 /** The players' and teams' pictures come from two servers: nothing here goes to them. */
 export const noPictures = (page) =>
@@ -108,6 +143,8 @@ export async function answers(page) {
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/season-leaders?**", (route) => json(route, SEASONS));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
+    await page.route("**/api/v1/nfl/teams/**", (route) => json(route, NFL_TEAM));
+    await page.route("**/api/v1/nfl/schedule", (route) => json(route, NFL_SCHEDULE));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
     );
@@ -167,18 +204,39 @@ const leagueTab = ([label, heading]) => ({
     },
 });
 
+/** new-screens.mjs's screens, as this list wants them. */
+const newScreen = ({ name, path, before, act }) => ({
+    name,
+    path: `/app${path}`,
+    async act(page) {
+        await before?.(page);
+        // The answers and the saved league are read as the page opens: open it again.
+        if (path === "/league/") await remember(page);
+        else await page.reload();
+        await act(page);
+    },
+});
+
 export const SCREENS = [
+    ...NEW_SCREENS.map(newScreen),
     ...[
         "board",
+        "rookies",
         "practice",
         "dynasty",
         "keepers",
+        "start",
         "cheatsheet",
         "scouting",
+        "teams",
+        "schedule",
+        "scoring",
         "stats",
         "strategies",
         "rewind",
         "seasons",
+        "draft-order",
+        "season",
         "account",
         "new",
         "guide",
