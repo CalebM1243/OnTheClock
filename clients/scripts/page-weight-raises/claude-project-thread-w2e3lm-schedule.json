@@ -8,5 +8,7 @@
   "privacy": 20,
   "scouting": 80,
   "strategies": 50,
-  "terms": 20
+  "terms": 20,
+  "board+later": 60,
+  "practice+later": 80
 }
