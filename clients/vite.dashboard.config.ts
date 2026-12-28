@@ -81,6 +81,7 @@ export default defineConfig({
         guillotine: resolve(root, "guillotine/index.html"),
         league: resolve(root, "league/index.html"),
         board: resolve(root, "board/index.html"),
+        rookies: resolve(root, "rookies/index.html"),
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         "trade-check": resolve(root, "trade-check/index.html"),

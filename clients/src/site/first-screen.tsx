@@ -271,6 +271,16 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     }),
     css: SITE_CSS + BOARD_CSS,
   }),
+  "/rookies/index.html": gated(
+    "rookies",
+    plain(
+      "rookies",
+      "Rookies",
+      "Where this year's rookies stand, and where they go.",
+      "rows",
+      <LeagueLine />,
+    ),
+  ),
   "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
     shape: "rows",
   }),

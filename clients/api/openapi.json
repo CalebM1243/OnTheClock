@@ -12573,6 +12573,134 @@
     "title": "Role",
     "type": "string"
    },
+   "Rookie": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adp"
+     },
+     "adpChange": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpchange"
+     },
+     "depth": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Depth"
+     },
+     "draftPick": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftpick"
+     },
+     "draftRound": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftround"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "$ref": "#/components/schemas/Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "undrafted": {
+      "default": false,
+      "title": "Undrafted",
+      "type": "boolean"
+     },
+     "valueRank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valuerank"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "Rookie",
+    "type": "object"
+   },
    "RookiePickValue": {
     "additionalProperties": false,
     "properties": {
@@ -12602,6 +12730,76 @@
      "value"
     ],
     "title": "RookiePickValue",
+    "type": "object"
+   },
+   "RookiesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "adpDays": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpdays"
+     },
+     "depthDate": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Depthdate"
+     },
+     "lastSeason": {
+      "title": "Lastseason",
+      "type": "boolean"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/Rookie"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "ppr": {
+      "title": "Ppr",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "unnumbered": {
+      "items": {
+       "$ref": "#/components/schemas/Rookie"
+      },
+      "title": "Unnumbered",
+      "type": "array"
+     }
+    },
+    "required": [
+     "season",
+     "lastSeason",
+     "teams",
+     "ppr",
+     "adpDays",
+     "depthDate",
+     "players",
+     "unnumbered"
+    ],
+    "title": "RookiesOut",
     "type": "object"
    },
    "RosterEntry": {
@@ -23083,6 +23281,69 @@
     "summary": "Rewind Draft",
     "tags": [
      "rewind"
+    ]
+   }
+  },
+  "/api/v1/rookies": {
+   "get": {
+    "operationId": "rookies_api_v1_rookies_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "teams",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 20,
+       "minimum": 4,
+       "title": "Teams",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RookiesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "No list for this season."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rookies",
+    "tags": [
+     "rookies"
     ]
    }
   },

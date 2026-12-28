@@ -55,6 +55,7 @@ const WORDS = {
     "This week's expected points for any two to four players.",
   ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
+  rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
   teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
   scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
