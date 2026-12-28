@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
-from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Annotated, Any, Literal
@@ -39,6 +37,7 @@ from ontheclock.waivers.espn import roster_positions
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_news import sleeper_id
 from ontheclock.waivers.espn_store import Kept
+from ontheclock.waivers.kept_weeks import KeptWeeks
 from ontheclock.waivers.matchup import Game
 from ontheclock.waivers.player_games import opponent_of
 from ontheclock.waivers.service import WaiverService
@@ -155,34 +154,20 @@ class _League:
     league_id: str | None = None
 
 
-class _Rows:
-    """A few weeks' stats rows, shared by everyone who asks."""
-
-    def __init__(self) -> None:
-        self._kept: OrderedDict[tuple[int, int], tuple[float, list[SleeperStatRow]]] = OrderedDict()
-        self._lock = asyncio.Lock()
-
-    async def week(
-        self, service: WaiverService, season: int, week: int, *, live: bool
-    ) -> list[SleeperStatRow]:
-        async with self._lock:
-            keep = _LIVE_SECONDS if live else _DONE_SECONDS
-            found = self._kept.get((season, week))
-            if found is not None and time.monotonic() - found[0] < keep:
-                return found[1]
-            rows = await service.client.get_week_stats(str(season), week, fresh=live)
-            self._kept[(season, week)] = (time.monotonic(), rows)
-            self._kept.move_to_end((season, week))
-            while len(self._kept) > _KEPT_WEEKS:
-                self._kept.popitem(last=False)
-            return rows
-
-
-def _rows_of(request: Request) -> _Rows:
-    rows: _Rows | None = getattr(request.app.state, "week_leader_rows", None)
-    if rows is None:
-        rows = request.app.state.week_leader_rows = _Rows()
-    return rows
+async def _rows(
+    request: Request, service: WaiverService, season: int, week: int, *, live: bool
+) -> list[SleeperStatRow]:
+    """A week's stats rows, shared by everyone who asks."""
+    state = request.app.state
+    kept: KeptWeeks | None = getattr(state, "week_leader_rows", None)
+    if kept is None:
+        kept = state.week_leader_rows = KeptWeeks(_KEPT_WEEKS)
+    return await kept.get(
+        season,
+        week,
+        _LIVE_SECONDS if live else _DONE_SECONDS,
+        lambda: service.client.get_week_stats(str(season), week, fresh=live),
+    )
 
 
 async def _now(service: WaiverService) -> _Now:
@@ -199,7 +184,7 @@ async def _latest(request: Request, service: WaiverService, now: _Now) -> int:
     """The latest week with games."""
     if now.over:
         return now.week
-    rows = await _rows_of(request).week(service, now.season, now.week, live=True)
+    rows = await _rows(request, service, now.season, now.week, live=True)
     played = any(r.stats.get("gp", 0.0) > 0 for r in rows)
     return now.week if played else now.week - 1
 
@@ -326,7 +311,7 @@ async def _answered(
             scorers = await _season_totals(request, service, now, latest, scoring)
         else:
             live = not now.over and week == now.week
-            rows = await _rows_of(request).week(service, now.season, week, live=live)
+            rows = await _rows(request, service, now.season, week, live=live)
             scorers = await asyncio.to_thread(week_scorers, rows, scoring)
     except (AdapterError, ValueError, _UnreadError) as exc:
         _log.warning("week leaders could not be read (%s)", type(exc).__name__)
@@ -347,7 +332,7 @@ async def _answered(
     )
 
 
-@router.get("/week-leaders", response_model=WeekLeadersOut)
+@router.get("/week-leaders", response_model=WeekLeadersOut, dependencies=[Depends(league_place)])
 async def week_leaders(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -430,7 +415,7 @@ async def sleeper_week_leaders(
 @router.get(
     "/espn/leagues/{league_id}/week-leaders",
     response_model=WeekLeadersOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS), Depends(league_place)],
 )
 async def espn_week_leaders(
     request: Request,

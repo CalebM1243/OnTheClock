@@ -133,34 +133,68 @@ def test_a_league_says_what_its_drafts_leave_out(
         assert LEAGUE not in str(got)
 
 
-def test_a_new_day_is_a_new_game_and_a_full_line_is_refused(
+def keys(tmp_path: Path, count: int) -> tuple[Path, list[dict[str, str]]]:
+    """An accounts file with ``count`` people in it, and what each sends to sign in."""
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        made = [store.create(f"person {n}")[1] for n in range(count)]
+    return accounts, [{"Authorization": f"Bearer {key}"} for key in made]
+
+
+def test_one_person_waits_for_their_own_and_a_full_line_is_refused(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    accounts, people = keys(tmp_path, MAX_WAITING + 1)
+    with serving(tmp_path, accounts_db=accounts, api_token=None) as api:
+        held = jobs(api, runs=1)
+        held._busy = lambda: True
+
+        def ask(who: int, slot: int) -> tuple[int, str]:
+            answer = api.post(ROUTE, json={"teams": 8, "slot": slot}, headers=people[who])
+            return answer.status_code, answer.text
+
+        assert ask(0, 1)[0] == 200
+        for slot in range(2, 9):
+            status, said = ask(0, slot)
+            assert status == 429
+            assert "Your last draft" in said
+        # The first is still theirs to ask after, and everyone else has a place.
+        assert ask(0, 1)[0] == 200
+        for who in range(1, MAX_WAITING):
+            assert ask(who, 1)[0] == 200
+        status, said = ask(MAX_WAITING, 1)
+        assert status == 429
+        assert "Others" in said
+
+
+def test_the_next_settings_are_played_once_the_last_are_done(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
     with serving(tmp_path) as api:
+        jobs(api, runs=1)
+        for slot in (1, 2):
+            assert finished(api, {"teams": 8, "slot": slot})["state"] == "done"
+
+
+def test_a_new_day_is_a_new_game(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with serving(tmp_path) as api:
         held = jobs(api, runs=1)
-        held._busy = lambda: True
-        for slot in range(1, MAX_WAITING + 1):
-            assert api.post(ROUTE, json={"teams": 8, "slot": slot}).status_code == 200
-        assert api.post(ROUTE, json={"teams": 10, "slot": 1}).status_code == 429
-        first = api.post(ROUTE, json={"teams": 8, "slot": 1}).json()
-        assert first["state"] == "working"
+        body = {"teams": 8, "slot": 1}
+        assert finished(api, body)["state"] == "done"
         now = held._now
         held._now = lambda: now() + timedelta(days=1)
-        held._jobs.clear()
-        assert api.post(ROUTE, json={"teams": 8, "slot": 1}).status_code == 200
+        assert api.post(ROUTE, json=body).json()["state"] == "working"
+        assert len(held._jobs) == 1
 
 
 def test_another_account_has_its_own(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
-    accounts = tmp_path / "accounts.sqlite3"
-    with AccountStore(accounts) as store:
-        _, first = store.create("first")
-        _, second = store.create("second")
+    accounts, people = keys(tmp_path, 2)
     with serving(tmp_path, accounts_db=accounts, api_token=None) as api:
         held = jobs(api, runs=1)
         held._busy = lambda: True
         body = {"teams": 8, "slot": 3}
-        for token in (first, second):
-            api.post(ROUTE, json=body, headers={"Authorization": f"Bearer {token}"})
+        for headers in people:
+            api.post(ROUTE, json=body, headers=headers)
         assert len(held._jobs) == 2
         assert api.post(ROUTE, json=body).status_code == 401
 

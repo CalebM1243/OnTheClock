@@ -121,6 +121,17 @@ def test_every_league_asked_is_answered_up_to_ten_of_each_site(league: FakeSleep
     assert refused.status_code == 422
 
 
+def test_a_league_named_twice_is_read_once(league: FakeSleeperAPI) -> None:
+    _trending(league)
+    with _api() as api:
+        body = api.get(
+            "/api/v1/trending/leagues", params={"sleeper": [LEAGUE] * 10, "espn": ["7"] * 10}
+        ).json()
+    assert [one["leagueId"] for one in body["leagues"]] == [LEAGUE, "7"]
+    read = [c for c in league.router.calls if c.request.url.path.endswith(f"{LEAGUE}/rosters")]
+    assert len(read) == 1
+
+
 def test_no_list_ever_read_is_a_503(league: FakeSleeperAPI) -> None:
     league.broken[ADD] = 500
     with _api() as api:
