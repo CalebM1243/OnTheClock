@@ -356,14 +356,14 @@ def costs_of(
     return tuple(out)
 
 
-def _newest(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft | None:
+def newest_draft(drafts: Iterable[SleeperDraft], *, complete: bool) -> SleeperDraft | None:
     """The newest finished draft, or (``complete=False``) the newest one not finished
     yet: the coming draft, before or while it runs."""
     chosen = [d for d in drafts if (d.status == COMPLETE) == complete]
     return max(chosen, key=lambda d: (d.season, d.start_time or 0), default=None)
 
 
-def _has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) -> bool:
+def has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) -> bool:
     """Whether the draft the person is waiting for has started. A draft still to come
     (a rookie draft after a finished startup draft) means not yet; with none to come, a
     finished draft means it is over, and no draft at all means it hasn't happened."""
@@ -372,10 +372,10 @@ def _has_drafted(upcoming: SleeperDraft | None, drafts: Sequence[SleeperDraft]) 
     return any(d.status == COMPLETE for d in drafts)
 
 
-async def _last_complete(
+async def last_complete(
     client: SleeperClient, league: SleeperLeague, drafts: Sequence[SleeperDraft]
 ) -> SleeperDraft | None:
-    found = _newest(drafts, complete=True)
+    found = newest_draft(drafts, complete=True)
     previous = league.previous_league_id
     for _ in range(MAX_LEAGUE_HOPS):
         if found is not None or not previous:
@@ -384,7 +384,7 @@ async def _last_complete(
             older = await client.get_league(previous)
         except NotFoundError:
             break
-        found = _newest(await client.get_league_drafts(previous), complete=True)
+        found = newest_draft(await client.get_league_drafts(previous), complete=True)
         previous = older.previous_league_id
     return found
 
@@ -399,9 +399,9 @@ async def read_league(
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     roster = roster_of(await client.get_league_rosters(league_id), user.user_id)
-    upcoming = _newest(drafts, complete=False)
-    fmt = format_of(league, upcoming, user.user_id, drafted=_has_drafted(upcoming, drafts))
-    last = await _last_complete(client, league, drafts)
+    upcoming = newest_draft(drafts, complete=False)
+    fmt = format_of(league, upcoming, user.user_id, drafted=has_drafted(upcoming, drafts))
+    last = await last_complete(client, league, drafts)
     picks = await client.get_draft_picks(last.draft_id) if last is not None else []
     auction = (last.type if last is not None else fmt.draft_type) == "auction"
     players = list(dict.fromkeys(roster.players or ()))

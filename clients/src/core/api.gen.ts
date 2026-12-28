@@ -209,6 +209,14 @@ export interface AvailabilityReport {
   readonly upcomingPicks: readonly UpcomingPickOutlook[];
 }
 
+export interface BackPlayer {
+  readonly name: string;
+  readonly pick: number;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
 export interface BlockOut {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -779,6 +787,17 @@ export interface EspnPracticeLeague {
   readonly yourTeam: string | null;
 }
 
+export interface EveryoneOut {
+  readonly back: readonly BackPlayer[];
+  readonly costSeason: string | null;
+  readonly draftType: "snake" | "linear" | "auction";
+  readonly final: boolean;
+  readonly leagueName: string | null;
+  readonly maxKeepers: number | null;
+  readonly roundsEarlier: number;
+  readonly teams: readonly TeamGuess[];
+}
+
 /**
  * Whether expert ranks are mixed into the projections behind an advice.
  */
@@ -1054,6 +1073,17 @@ export interface KeptOut {
 
 export interface KeptPhoneOut {
   readonly kept: boolean;
+}
+
+export interface KeptPlayer {
+  readonly likely: "likely" | "maybe" | null;
+  readonly name: string | null;
+  readonly named: boolean;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly price: number | null;
+  readonly round: number | null;
+  readonly team: string | null;
 }
 
 export interface KindIn {
@@ -2796,6 +2826,13 @@ export interface SwapAnswer {
   readonly toIr: WaiverPlayer | null;
   readonly week: number;
   readonly weeks: number;
+}
+
+export interface TeamGuess {
+  readonly keepers: readonly KeptPlayer[];
+  readonly mine: boolean;
+  readonly name: string;
+  readonly noCost: number;
 }
 
 export interface TeamPresence {
