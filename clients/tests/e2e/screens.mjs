@@ -73,6 +73,39 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** A made-up week of the NFL's best, with a long name in it. */
+const leader = (id, name, position, points, status) => ({
+    playerId: id,
+    name,
+    position,
+    team: "KC",
+    opponent: "DEN",
+    points,
+    line: "312 yards, 3 touchdowns",
+    status,
+    owner: status === "taken" ? "The Extraordinarily Long Team Name" : null,
+});
+const PASSER = leader("1", "Alexandrina Featherstonehaugh-Montgomery", "QB", 31.4, "taken");
+const RUNNER = leader("2", "Bo Back", "RB", 28.1, "free");
+const LEADERS = {
+    unread: false,
+    season: 2026,
+    week: 16,
+    latest: 16,
+    soFar: false,
+    positions: [
+        { position: "QB", players: [PASSER] },
+        { position: "RB", players: [RUNNER] },
+    ],
+    best: [
+        { slot: "QB", player: PASSER },
+        { slot: "RB", player: RUNNER },
+        { slot: "K", player: null },
+    ],
+    total: 59.5,
+    yours: 41.2,
+};
+
 /** The players' and teams' pictures come from two servers: nothing here goes to them. */
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
@@ -83,6 +116,7 @@ export async function answers(page) {
     await noPictures(page);
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
+    await page.route("**/api/v1/week-leaders?**", (route) => json(route, LEADERS));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
@@ -153,6 +187,7 @@ export const SCREENS = [
         "keepers",
         "cheatsheet",
         "scouting",
+        "leaders",
         "stats",
         "strategies",
         "rewind",

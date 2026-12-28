@@ -29,6 +29,7 @@ export type SitePage =
   | "strategies"
   | "cheatsheet"
   | "rewind"
+  | "leaders"
   | "guide"
   | "account";
 
@@ -108,10 +109,12 @@ export const SITE_FOOTER: readonly { readonly href: string; readonly label: stri
   { href: PROBLEM_HREF, label: "Report a problem" },
 ];
 
-/** Every page of the site that has a SitePage name: the menu's pages, then Dynasty. */
+/** Every page of the site that has a SitePage name: the menu's pages, then those kept out
+ * of it (Dynasty, the best of the week). */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
+  { page: "leaders", href: "/app/leaders/", label: "Best of the week" },
   SITE_ACCOUNT,
 ];
 
