@@ -14,9 +14,14 @@ export default defineConfig({
     hookTimeout: 10_000,
     teardownTimeout: 5_000,
     restoreMocks: true,
+    // On GitHub a passing run lists no file: the log stays short, and a failure is not
+    // buried. What a test writes (a warning from Preact) is still shown.
+    reporters: process.env.CI ? ["dot", "github-actions"] : ["default"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
+      // The table has a row for nearly every file, so on GitHub only the four totals.
+      reporter: [process.env.CI ? "text-summary" : "text", "html", "clover", "json"],
       // Glue that only runs inside a browser extension or the demo page; their
       // logic lives in the files next to them, which are covered.
       exclude: [
