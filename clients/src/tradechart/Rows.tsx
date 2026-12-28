@@ -2,7 +2,8 @@
 import type { JSX } from "preact";
 
 import type { ChartPlayer } from "../core/api.gen";
-import { PlayerCell } from "../ui/PlayerPic";
+import { Tap } from "../player/Tap";
+import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
 import { changeWords, signed } from "./load";
 
 export type Side = "give" | "get";
@@ -34,7 +35,13 @@ function Row(props: RowProps & { readonly player: ChartPlayer }): JSX.Element {
   const on = props.sideOf(player.playerId);
   return (
     <li class="ottb-row" data-mine={player.mine ? "true" : undefined}>
-      <PlayerCell source="sleeper" player={player} class="ottb-who">
+      {/* The picture is the button; its press covers the name beside it too. */}
+      <PlayerCell
+        source="sleeper"
+        player={player}
+        class="ottb-who ot-taps"
+        pic={<Tap player={player} pic={<PlayerPic source="sleeper" player={player} />} />}
+      >
         {player.mine && <span class="ottb-mine">Yours</span>}
       </PlayerCell>
       <span class="ottb-value">
