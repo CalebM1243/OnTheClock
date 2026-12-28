@@ -11361,6 +11361,187 @@
     "title": "ProjectionsUsed",
     "type": "object"
    },
+   "RankedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "home": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Home"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "move": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Move"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "rank": {
+      "title": "Rank",
+      "type": "integer"
+     },
+     "scored": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scored"
+     },
+     "state": {
+      "enum": [
+       "upcoming",
+       "playing",
+       "over"
+      ],
+      "title": "State",
+      "type": "string"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "rank",
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "opponent",
+     "home",
+     "kickoff",
+     "state",
+     "points",
+     "scored",
+     "move"
+    ],
+    "title": "RankedPlayer",
+    "type": "object"
+   },
+   "Rankings": {
+    "additionalProperties": false,
+    "properties": {
+     "closed": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Closed"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/RankedPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeks",
+     "projectionsAt",
+     "closed",
+     "players"
+    ],
+    "title": "Rankings",
+    "type": "object"
+   },
    "ReadPlayer": {
     "additionalProperties": false,
     "description": "One of your players as read from the league, with what he would cost.",
@@ -22706,6 +22887,104 @@
     "summary": "Mine",
     "tags": [
      "problems"
+    ]
+   }
+  },
+  "/api/v1/rankings": {
+   "get": {
+    "description": "Who is expected to score most, in the scoring asked for.",
+    "operationId": "rankings_api_v1_rankings_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "te_premium",
+      "required": false,
+      "schema": {
+       "default": "0",
+       "enum": [
+        "0",
+        "0.5",
+        "1"
+       ],
+       "title": "Te Premium",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "position",
+      "required": false,
+      "schema": {
+       "default": "all",
+       "enum": [
+        "all",
+        "QB",
+        "RB",
+        "WR",
+        "TE",
+        "FLEX",
+        "K",
+        "DEF"
+       ],
+       "title": "Position",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "span",
+      "required": false,
+      "schema": {
+       "default": "week",
+       "enum": [
+        "week",
+        "rest"
+       ],
+       "title": "Span",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Rankings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rankings",
+    "tags": [
+     "waivers"
     ]
    }
   },

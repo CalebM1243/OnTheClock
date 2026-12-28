@@ -2029,6 +2029,30 @@ export interface ProjectionsUsed {
   readonly unread: boolean;
 }
 
+export interface RankedPlayer {
+  readonly home: boolean | null;
+  readonly injury: string | null;
+  readonly kickoff: string | null;
+  readonly move: number | null;
+  readonly name: string;
+  readonly opponent: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly rank: number;
+  readonly scored: number | null;
+  readonly state: "upcoming" | "playing" | "over";
+  readonly team: string | null;
+}
+
+export interface Rankings {
+  readonly closed: string | null;
+  readonly players: readonly RankedPlayer[];
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 /**
  * One of your players as read from the league, with what he would cost.
  */

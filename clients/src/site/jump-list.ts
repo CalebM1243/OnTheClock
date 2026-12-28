@@ -68,6 +68,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   rewind: { icon: "undo-2", words: "replay rewind" },
   guide: { icon: "book-open", words: "help how to" },
   dynasty: { icon: "arrow-left-right", words: "trade chart values" },
+  rankings: { icon: "list-ordered", words: "start this week rest of season best players" },
   account: { icon: "users", words: "settings sign out alerts profile" },
 };
 
