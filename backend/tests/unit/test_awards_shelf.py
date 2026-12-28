@@ -9,7 +9,8 @@ import pytest
 from ontheclock.story.facts import StoryBook, story_of
 from ontheclock.story.shelf import KINDS, shelves_of
 from tests.unit.story_helpers import League, league
-from tests.unit.test_api_story import LEAGUE, _api, _history
+from tests.unit.test_api_transactions import LEAGUE, _api, _history
+from tests.unit.test_api_transactions import league as sleeper_league  # noqa: F401
 
 
 def _book(lg: League, through: int) -> StoryBook:
@@ -53,11 +54,12 @@ def test_a_week_without_a_recap_is_named() -> None:
     assert shelves.missing_weeks == (2,)
 
 
-def test_the_sleeper_route_matches_the_recaps(sleeper_league: object) -> None:
+@pytest.mark.usefixtures("sleeper_league")
+def test_the_sleeper_route_matches_the_recaps() -> None:
     url = f"/api/v1/sleeper/leagues/{LEAGUE}"
     with _api() as api:
         shelves = api.get(f"{url}/awards").json()
-        given = Counter()
+        given: Counter[tuple[int, str, int]] = Counter()
         for week in shelves["finishedWeeks"]:
             for award in api.get(f"{url}/story", params={"week": week}).json()["awards"]:
                 given.update(
