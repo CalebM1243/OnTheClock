@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from ontheclock.api import playoff_odds
 from ontheclock.api.preview import series_of
 from ontheclock.rivalry.compute import Game
 from ontheclock.story import preview as words
@@ -161,3 +163,23 @@ def test_after_kickoff_it_reads_as_it_did_before(league: FakeSleeperAPI) -> None
     assert (before["started"], before["late"]) == (False, False)
     assert (after["started"], after["madeAt"]) == (True, before["madeAt"])
     assert after["sentences"] == before["sentences"]
+
+
+@pytest.mark.parametrize(("regular", "said"), [(9, True), (8, False)])
+def test_the_playoff_chance_only_while_the_regular_season_is_on(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch, regular: int, said: bool
+) -> None:
+    """In a playoff week the places are settled: there is no chance left to tell."""
+
+    class _Odds:
+        async def report(self, league_id: str, user: str) -> tuple[Any, None]:
+            team = SimpleNamespace(team=1, playoffs=[0.99])
+            return SimpleNamespace(teams=[team], regular_weeks=regular), None
+
+    monkeypatch.setattr(playoff_odds, "get_service", lambda request: _Odds())
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(
+        ["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"]
+    )
+    status, body = _read()
+    assert status == 200, body
+    assert ("Mine is at 99% to make the playoffs." in body["sentences"]) is said
