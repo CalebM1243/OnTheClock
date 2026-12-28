@@ -71,20 +71,36 @@ function leader(built: BuiltOut, source: Source, skill: boolean): TeamBuiltOut |
   return best;
 }
 
-/** One sentence worth knowing, without kickers and defenses: their streams make pickups
- * look large. */
-export function finding(built: BuiltOut): string {
-  const sources = ["added", "traded", "drafted"] as const;
+const FROM: Readonly<Record<Source, string>> = {
+  drafted: "your draft",
+  kept: "your keepers",
+  added: "your pickups",
+  traded: "your trades",
+  before: "players already on your team",
+  other: "other moves",
+};
+
+/** "Your pickups gave more than anyone's", or the league's leader when nobody is "you". */
+function leading(built: BuiltOut): string | null {
   const mine = built.teams.find((t) => t.team === built.myTeam);
-  for (const source of sources) {
+  for (const source of ["added", "traded", "drafted"] as const) {
     const top = leader(built, source, true);
     if (top === undefined || (mine !== undefined && top !== mine)) continue;
     const points = Math.round(top.skill.points[source] ?? 0);
-    const whose = mine === undefined ? `${teamName(built, top.team)}'s` : "Your";
+    const whose = mine === undefined ? `${teamName(built, top.team)}'s` : "your";
     return `${whose} ${WHAT[source] ?? ""} gave more than anyone's: ${points} points.`;
   }
+  return null;
+}
+
+/** One sentence worth knowing, without kickers and defenses (their streams make pickups
+ * look large), and saying so: the bar under it may count them. */
+export function finding(built: BuiltOut): string {
+  const start = "Without kickers and defenses, ";
+  const first = leading(built);
+  if (first !== null) return start + first;
+  const mine = built.teams.find((t) => t.team === built.myTeam);
   const [largest] = [...shares(mine?.skill.points ?? {})].sort((a, b) => b.points - a.points);
   if (largest === undefined) return "No starting points are counted yet.";
-  const from = LABEL[largest.source].toLowerCase();
-  return `Your largest share is ${from}: ${largest.percent}% of your points.`;
+  return `${start}${largest.percent}% of your points came from ${FROM[largest.source]}.`;
 }

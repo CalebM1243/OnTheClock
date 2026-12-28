@@ -38,9 +38,11 @@ describe("how teams were built", () => {
 
   it("finds what you lead the league in, leaving out kickers and defenses", () => {
     // With kickers, team 2 picked up the most; without them, you did.
-    expect(finding(LEAGUE)).toBe("Your pickups gave more than anyone's: 200 points.");
+    expect(finding(LEAGUE)).toBe(
+      "Without kickers and defenses, your pickups gave more than anyone's: 200 points.",
+    );
     expect(finding({ ...LEAGUE, myTeam: null })).toBe(
-      "Mud Hens's pickups gave more than anyone's: 200 points.",
+      "Without kickers and defenses, Mud Hens's pickups gave more than anyone's: 200 points.",
     );
   });
 
