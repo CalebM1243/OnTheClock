@@ -55,7 +55,7 @@ const serve =
 
 function show(fetch: LeagueFetch, platform: Platform = "sleeper", storage = store()) {
   return render(
-    <PlayerOpener serverUrl="https://x.test" fetch={fetch as never} token="t">
+    <PlayerOpener serverUrl="https://x.test" fetch={fetch as never} token="t" platform={platform}>
       <Lately
         serverUrl="https://x.test"
         fetch={fetch}
