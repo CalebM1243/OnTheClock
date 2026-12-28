@@ -144,6 +144,29 @@ function NoIdeas(props: {
   );
 }
 
+/** Before there is an answer to show: still looking, a key to give, or what went wrong. */
+function Waiting(props: {
+  readonly loaded: LoadedTradeIdeas | null;
+  readonly onAgain: () => void;
+}): JSX.Element | null {
+  const { loaded, onAgain } = props;
+  if (loaded === null) {
+    return <Loading onAgain={onAgain}>Looking through every team's roster…</Loading>;
+  }
+  if (loaded.kind === "ok") return null;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
+  return (
+    <>
+      <p class="otd-problem" role="alert">
+        {plainProblem(loaded.message).sentence}
+      </p>
+      <button type="button" class="ot-btn" onClick={onAgain}>
+        Look again
+      </button>
+    </>
+  );
+}
+
 /** What the ideas can be narrowed to, and what they are narrowed to now. */
 function useChoices(props: TradeIdeasProps) {
   const { platform, league, teamId, named } = props;
@@ -207,18 +230,7 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
           named={named !== null}
         />
       )}
-      {loaded === null && <Loading onAgain={retry}>Looking through every team's roster…</Loading>}
-      {loaded?.kind === "needs-key" && <NeedsKey wrongKey={loaded.wrongKey} />}
-      {loaded !== null && loaded.kind !== "ok" && loaded.kind !== "needs-key" && (
-        <>
-          <p class="otd-problem" role="alert">
-            {plainProblem(loaded.message).sentence}
-          </p>
-          <button type="button" class="ot-btn" onClick={retry}>
-            Look again
-          </button>
-        </>
-      )}
+      <Waiting loaded={loaded} onAgain={retry} />
       {loaded?.kind === "ok" && (
         <Found
           found={loaded.found}
