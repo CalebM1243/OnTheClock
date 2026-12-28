@@ -3,6 +3,7 @@
  * Read-only: it never proposes or sends a trade.
  */
 import type { JSX } from "preact";
+import { PlayerOpener } from "../player/Tap";
 import { useState } from "preact/hooks";
 
 import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
@@ -96,29 +97,31 @@ export function TradeChartApp(props: TradeChartProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
-      <SignInRanOut />
-      <div class="ots-page">
-        <LeagueBar
-          setup={setup}
-          onChange={setSetup}
-          storage={storage}
-          serverUrl={props.serverUrl}
-          token={token}
-          fetch={props.fetch}
-        />
-        {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
-        {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
-        {loaded?.kind === "problem" && (
-          <p class="otd-problem" role="alert">
-            {loaded.message}
-          </p>
-        )}
-        {loaded?.kind === "ok" && (
-          <Chart {...props} chart={loaded.value} setup={setup} token={token} />
-        )}
-      </div>
-      <SiteFooter from="trade-chart" />
+      <PlayerOpener platform="sleeper">
+        <PageHeader page={null} heading="Trade chart" help="tradechart" line={LINE} />
+        <SignInRanOut />
+        <div class="ots-page">
+          <LeagueBar
+            setup={setup}
+            onChange={setSetup}
+            storage={storage}
+            serverUrl={props.serverUrl}
+            token={token}
+            fetch={props.fetch}
+          />
+          {loaded === null && <Loading shape="rows">Working out the values…</Loading>}
+          {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
+          {loaded?.kind === "problem" && (
+            <p class="otd-problem" role="alert">
+              {loaded.message}
+            </p>
+          )}
+          {loaded?.kind === "ok" && (
+            <Chart {...props} chart={loaded.value} setup={setup} token={token} />
+          )}
+        </div>
+        <SiteFooter from="trade-chart" />
+      </PlayerOpener>
     </div>
   );
 }

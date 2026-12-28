@@ -1,6 +1,7 @@
 /** The two reads of the grade page (backend `api/grade.py`). */
 import type { GradeOpen, GradeOut } from "../core/api.gen";
 import { keyHeaders } from "../core/ask";
+import { errorText, UNREACHABLE } from "../core/words";
 
 export const OFFLINE = "That didn't load. Check your internet and try again.";
 
@@ -20,13 +21,20 @@ export const withKey =
       headers: { "Content-Type": "application/json", ...keyHeaders(location.origin, token) },
     });
 
-/** The season whose drafts can be graded, or null where the page isn't open. */
-export async function openSeason(get: GradeFetch): Promise<string | null> {
+/** Whether drafts can be graded: of which season, not yet, or unknown as it didn't load. */
+export type Season =
+  | { readonly kind: "open"; readonly season: string }
+  | { readonly kind: "closed" }
+  | { readonly kind: "failed"; readonly message: string };
+
+export async function openSeason(get: GradeFetch): Promise<Season> {
   try {
     const answer = await get("/api/v1/grade");
-    return answer.ok ? ((await answer.json()) as GradeOpen).season : null;
+    if (answer.status === 404) return { kind: "closed" };
+    if (!answer.ok) return { kind: "failed", message: errorText(answer.status) };
+    return { kind: "open", season: ((await answer.json()) as GradeOpen).season };
   } catch {
-    return null;
+    return { kind: "failed", message: UNREACHABLE };
   }
 }
 
