@@ -72,8 +72,16 @@ def _group(value: Any) -> Any:
 
 
 def _rows(value: Any) -> Any:
-    """A list; empty or odd reads as left out."""
-    return value if isinstance(value, list) else []
+    """A list; empty or odd reads as left out, and so does an empty entry of it."""
+    return [row for row in value if row is not None] if isinstance(value, list) else []
+
+
+def _rules(value: Any) -> Any:
+    """The scoring rules, saying so when ESPN left one or all of them empty."""
+    rows = _rows(value)
+    if value is None or len(rows) != len(value if isinstance(value, list) else rows):
+        log.warning("ESPN sent a scoring rule with an empty value: scoringItems")
+    return rows
 
 
 def _pick_order(value: Any) -> Any:
@@ -257,7 +265,7 @@ class EspnScoringItem(EspnModel):
 
 
 class EspnScoringSettings(EspnModel):
-    scoring_items: list[EspnScoringItem] = Field(
+    scoring_items: Annotated[list[EspnScoringItem], BeforeValidator(_rules)] = Field(
         default_factory=list, alias="scoringItems", max_length=MAX_SCORING_ITEMS
     )
     scoring_enhancement_type: Text = Field(default=None, alias="scoringEnhancementType")
@@ -291,13 +299,13 @@ class EspnScheduleSettings(EspnModel):
 class EspnSettings(EspnModel):
     name: Text = None
     size: LooseInt = None
-    draft_settings: EspnDraftSettings = Field(
+    draft_settings: Annotated[EspnDraftSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnDraftSettings, alias="draftSettings"
     )
-    roster_settings: EspnRosterSettings = Field(
+    roster_settings: Annotated[EspnRosterSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnRosterSettings, alias="rosterSettings"
     )
-    scoring_settings: EspnScoringSettings = Field(
+    scoring_settings: Annotated[EspnScoringSettings, BeforeValidator(_group)] = Field(
         default_factory=EspnScoringSettings, alias="scoringSettings"
     )
     schedule_settings: Annotated[EspnScheduleSettings, BeforeValidator(_group)] = Field(
@@ -360,7 +368,7 @@ class EspnLeague(EspnModel):
 
     id: LooseInt = None
     season_id: LooseInt = Field(default=None, alias="seasonId")
-    settings: EspnSettings = Field(default_factory=EspnSettings)
+    settings: Annotated[EspnSettings, BeforeValidator(_group)] = Field(default_factory=EspnSettings)
     teams: list[EspnTeam] = Field(default_factory=list, max_length=MAX_TEAMS_SENT)
     draft_detail: Annotated[EspnDraftDetail, BeforeValidator(_group)] = Field(
         default_factory=EspnDraftDetail, alias="draftDetail"

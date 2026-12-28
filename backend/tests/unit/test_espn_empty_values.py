@@ -34,6 +34,8 @@ TABLE: list[Where] = [
     ("draftDetail", "picks", 0, "reservedForKeeper"),
     ("settings", "draftSettings", "pickOrder"),
     ("settings", "scheduleSettings"),
+    ("settings", "scoringSettings"),
+    ("settings", "scoringSettings", "scoringItems"),
     ("settings", "scoringSettings", "scoringItems", 0, "pointsOverrides"),
     ("settings", "scoringSettings", "scoringItems", 0, "pointsOverrides", "6"),
 ]
@@ -177,3 +179,20 @@ def test_the_recorded_league_reads_with_its_values_unchanged() -> None:
         assert [p.keeper for p in season.league.draft_detail.picks] == [
             p.get("keeper", False) for p in picks
         ]
+
+
+@pytest.mark.parametrize("read", [_live, _practice])
+@pytest.mark.parametrize("part", [("settings",), ("settings", "rosterSettings")])
+def test_an_empty_part_with_the_lineup_in_it_is_refused_as_a_missing_one_is(
+    read: Callable[[dict[str, Any]], object], part: Where
+) -> None:
+    for value in (None, MISSING):
+        with pytest.raises(UnexpectedPayloadError):
+            read(_changed(part, value))
+
+
+def test_an_empty_entry_in_a_list_is_left_out() -> None:
+    league = _league()
+    league["draftDetail"]["picks"].append(None)
+    league["settings"]["scoringSettings"]["scoringItems"].append(None)
+    assert _live(league) == _live(_league())
