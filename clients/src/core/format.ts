@@ -119,3 +119,10 @@ export function safeLink(text: string): { readonly href: string; readonly host: 
   if (url.username !== "" || url.password !== "") return null;
   return { href: url.href, host: url.hostname.replace(/^www\./, "") };
 }
+
+/** "J. Gibbs", "A. St. Brown"; a defense (or a single word) keeps its whole name. */
+export function shortName(name: string, position: string | null): string {
+  const [first, ...rest] = name.split(" ");
+  if (position === "DEF" || first === undefined || rest.length === 0) return name;
+  return `${first.charAt(0)}. ${rest.join(" ")}`;
+}

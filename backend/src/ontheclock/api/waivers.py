@@ -19,7 +19,16 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+)
 from pydantic import BeforeValidator, Field, ValidationError
 from pydantic.config import JsonDict
 
@@ -41,7 +50,8 @@ from ontheclock.api.claim_results import ClaimResultsOut, claim_results_out
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.listed import listed_players, with_defenders, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
-from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.pickup_record import keep_pickups_after
+from ontheclock.api.security import Caller, client_address, limit_client, require_token
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind, RosterSlot
@@ -388,6 +398,10 @@ class WaiverAdvice(DomainModel):
     moves: list[WaiverMove]
     """In order: each move assumes the ones before it were made."""
     budget_left: int | None
+    claim_place: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Your place in the claim order, in a league without waiver money."""
     projections_at: datetime | None
     """When this week's projections (and the injury news in them) were read."""
     trending: list[WaiverTrend]
@@ -511,6 +525,7 @@ class WaiverAdvice(DomainModel):
             roster=[_player(p) for p in advice.roster],
             moves=[_move(m, advice.addable) for m in advice.moves],
             budget_left=advice.budget_left,
+            claim_place=advice.claim_place,
             projections_at=advice.projections_at,
             trending=[
                 WaiverTrend(
@@ -828,21 +843,16 @@ def _unrated_roster(out: WaiverAdvice) -> WaiverAdvice:
     return out.model_copy(update={"roster": roster})
 
 
-@router.get(
-    "/sleeper/leagues/{league_id}/waivers",
-    response_model=WaiverAdvice,
-    dependencies=[Depends(league_place)],
-)
-async def league_waivers(
+async def sleeper_waivers(
     request: Request,
-    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
-    user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
-    service: Annotated[WaiverService, Depends(get_waivers)],
-    lines: Lines,
-    refresh: Annotated[
-        bool, Query(description="read this week's news again (if a minute old)")
-    ] = False,
+    league_id: str,
+    user: str,
+    service: WaiverService,
+    lines: GameLines,
+    refresh: bool,
 ) -> WaiverAdvice:
+    """The Waivers answer for a Sleeper-shaped league. Yahoo's is made here too, and nothing
+    of it may be kept."""
     try:
         # Refresh reads Sleeper again rather than from what other people's pages kept.
         with reading_fresh() if refresh else nullcontext():
@@ -850,6 +860,7 @@ async def league_waivers(
                 league_id, user, refresh=refresh, lines=lines, owner=feature_on(request, STAND_IN)
             )
         advice = found.advice
+        request.state.roster_id = found.roster_id
         out = await streamed(advice, lines, advice.guillotine)
         out = out.with_claim_runs(await service.claim_runs(league_id, advice, lines))
         out = out.model_copy(
@@ -883,6 +894,31 @@ async def league_waivers(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    dependencies=[Depends(league_place)],
+)
+async def league_waivers(
+    request: Request,
+    background: BackgroundTasks,
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
+    service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
+    refresh: Annotated[
+        bool, Query(description="read this week's news again (if a minute old)")
+    ] = False,
+) -> WaiverAdvice:
+    out = await sleeper_waivers(request, league_id, user, service, lines, refresh)
+    roster = getattr(request.state, "roster_id", None)
+    if roster is not None:  # the pickups are graded by the team's number in the league
+        keep_pickups_after(
+            request, background, "sleeper", league_id, str(roster), out, lines.now(), user
+        )
+    return out
 
 
 NO_INJURIES = "Injury news isn't available right now. Check your players before kickoff."
@@ -1542,6 +1578,7 @@ EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 )
 async def espn_waivers_from_snapshot(
     request: Request,
+    background: BackgroundTasks,
     league_id: EspnLeagueId,
     store: Annotated[EspnWaiverStore, Depends(get_espn_store)],
     lines: Lines,
@@ -1620,7 +1657,11 @@ async def espn_waivers_from_snapshot(
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     out = await streamed(advice, lines, guillotine_view(snapshot))
-    return out.with_claim_runs(_espn_claim_runs(snapshot, now))
+    out = out.with_claim_runs(_espn_claim_runs(snapshot, now))
+    keep_pickups_after(
+        request, background, "espn", league_id, str(snapshot.team_id), out, lines.now()
+    )
+    return out
 
 
 async def _advised(
@@ -1971,6 +2012,42 @@ async def current_league(
     if kept is None:
         await _plain_if_finished(request, caller, league_id)
     return kept
+
+
+async def last_read_of(request: Request, league_id: str) -> Kept | None:
+    """:func:`current_league` for what outlives a season (the rules, the finished weeks,
+    who was on which team): a league whose last week has passed is given as it was last
+    read, not refused. ``None``: no league."""
+    try:
+        return await current_league(request, league_id, this_week_only=False)
+    except HTTPException as error:
+        kept = get_espn_store_of(request.app).get(_caller_key(request), league_id)
+        final = (
+            None if kept is None or kept.snapshot is None else kept.snapshot.final_scoring_period
+        )
+        if error.status_code != 409 or final is None or error.detail != season_over_text(final):
+            raise
+        return kept
+
+
+WEEK_ONE = "Your season starts with week 1. This page opens then."
+
+
+async def before_week_one(request: Request, league_id: str) -> bool:
+    """For a league with no waivers read: whether that is only because its season hasn't
+    started. The league page was read (the practice copy), and no week's read ran out."""
+    await restore_kinds(request, league_id, Kind.PRACTICE)
+    page = request.app.state.practice_drafts.espn_leagues.get(client_address(request), league_id)
+    if page is None or await read_ran_out(request, league_id, "waivers"):
+        return False
+    if not page.league.draft_detail.drafted:
+        return True
+    try:
+        state = await get_waivers_of(request.app).nfl_week()
+    except (AdapterError, ValueError) as exc:
+        log.warning("the NFL week could not be read (%s)", type(exc).__name__)
+        return False
+    return state is None or int(state[0]) < page.season
 
 
 async def _plain_if_finished(request: Request, caller: str, league_id: str) -> None:

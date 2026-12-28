@@ -42,6 +42,15 @@ week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice.
 whose lineup wasn't sent is shown with its best lineup, and the page says so.
 With no opponent (a bye, a guillotine league) there is nothing to open.
 
+**Just now** (issue #2007). Under the score on This week, while games are on: what changed for
+a starter of yours or of your opponent's, newest three, with "Show all". The server compares
+two reads of the week's stats it already makes (`lineups/moments.py`) and says only what the
+difference proves; the points are the change in the league's own scoring, and lines worth
+under 2 points are left out. A count that goes down takes the old line with it ("Taken
+back"). It starts when someone is looking: the first read, and the first after five quiet
+minutes, is a starting point, and a restart loses the list. It is `moments` on your own
+matchup answer (`api/moments.py`); an ESPN league has it only with our running count.
+
 **Every game of the league** (issue #2005). A tap on a score in "Around the league" opens both
 lineups of that game, and "Previous game" and "Next game" step through them, yours first
 (`both-games.ts`). The same route takes `team`, a team's number: the answer is that team's
@@ -586,6 +595,12 @@ line. **The table is checked every August**, with NOAA's model (below).
 | TAM00 | TB | Raymond James Stadium | Tampa | 1396, 177 |
 | WAS00 | WAS | Northwest Stadium | Landover | 1489, 611 |
 
+**The weather page** (`/app/outlook/`, `GET /api/v1/nfl/outlook`) shows the same forecast
+for every open-air home stadium from 42 hours before kickoff, as soon as a long run that
+reaches it has had two hours to be published, and each club's expected points from the line:
+(total plus or minus the spread) / 2. One answer for everybody, kept ten minutes (one minute
+with a forecast missing). It changes no number.
+
 **The forecast.** NOAA's HRRR model, read straight from NOAA's public files
 (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, no key; free to use, credit asked, and we don't
 imply NOAA's endorsement or show changed data as NOAA's own). Open-Meteo was tried and
@@ -725,3 +740,20 @@ read, the games come from the schedule with no scores. The players in each game 
 this week's matchup answer (your own set starters where there is no matchup). The page asks
 again every 30 seconds only while a game is on. Betting lines in the feed are not read.
 
+
+## Who should I start
+
+`/app/start/` (issue #2137) answers two to four players by name, with no league. The person
+picks how a catch, a passing touchdown and a tight end's catch score; the address holds the
+choice (`?players=a.b&scoring=half&passTd=6&te=0.5`), so it can be sent. It needs a sign-in,
+and the choice survives it.
+
+`GET /api/v1/start` (`backend/src/ontheclock/api/start.py`) takes the numbers from the same
+copies as the Lineup tab (`WaiverService.league_players`), for a league whose table is
+Sleeper's standard scoring with the three choices on top, with the same ESPN average,
+Questionable share and rain rule. A test pins that the two agree. The search for names is the
+keeper page's (`GET /api/v1/keepers/players`).
+
+Under a point between the best two it says "Too close to call". A player on a bye, ruled
+out, whose game has started, with no projection or unknown is said so and put last. Outside
+the regular season it says when it opens and shows no numbers.

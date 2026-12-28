@@ -16,6 +16,7 @@ import {
 import { NextRow } from "./next";
 import { SinceThen, TryDifferently } from "./TryDifferently";
 import { Agreed, GradeTile, PastChart } from "./Past";
+import { againstPlan, type Against } from "./planned";
 import { compared, gradesBySpot, helpedWords, type PastDraft } from "./past-list";
 import { useEndHeading } from "./place";
 import { StartProblem } from "./Setup";
@@ -85,6 +86,8 @@ function Again(props: {
 export function Spent(props: {
   readonly auction: AuctionOut;
   readonly mine: readonly PracticePick[];
+  /** The money plan beside what was paid; null without a plan. */
+  readonly against?: readonly Against[] | null;
 }): JSX.Element {
   const { budget, budgetLeft } = props.auction;
   const byPosition = new Map<string, number>();
@@ -116,6 +119,15 @@ export function Spent(props: {
           </li>
         ) : null}
       </ul>
+      {props.against ? (
+        <ul class="otp-against" aria-label="Against your plan">
+          {props.against.map((line) => (
+            <li key={line.on}>
+              Planned <b>${line.planned}</b> on {line.on}, spent <b>${line.spent}</b>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }
@@ -179,7 +191,13 @@ export function Finished(props: {
     <section class="otp-finish" aria-labelledby="otp-finish-title">
       <FinishTop result={result} past={past} noReport={props.noReport} />
       {result === null ? null : <PastChart draft={result} past={past} />}
-      {props.auction === null ? null : <Spent auction={props.auction} mine={props.mine} />}
+      {props.auction === null ? null : (
+        <Spent
+          auction={props.auction}
+          mine={props.mine}
+          against={againstPlan(props.storage, props.settings, props.auction.budget, props.mine)}
+        />
+      )}
       {props.board ? <BoardButton board={props.board} /> : null}
       {props.settings === null ? null : (
         <Again

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
-import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import { FRONT_PEEK_KEY, DRAFT_ORDER_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import {
   PHONE_WAIT_MS,
   SIGNED_IN_NOTE,
@@ -149,8 +149,12 @@ describe("signing out", () => {
 
 /** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
 const HARMLESS: readonly string[] = [
+  // Sleeper's public list of players, for hosting a draft (#2236).
+  "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.
   "ontheclock.pageErrors.v1",
+  // Team names starred on this device: words from our own list (#2235).
+  "ontheclock.teamnames.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
   "ontheclock.practice.before-sign-in.v1",
   // The colour choice says nothing about who used the browser.
@@ -181,6 +185,9 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whatsnew.v1",
   // Which order the Board page lists players in: a view choice, not a league.
   "ontheclock.board.order.v1",
+  // Fingerprints of the name sets drawn and how often (the draft order draw): no names.
+  "ontheclock.draft-order.counts.v1",
+  "ontheclock.board.kind.v1",
   // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
   "ontheclock.badge.v1",
 ];
@@ -207,6 +214,7 @@ describe("every ontheclock.* browser key", () => {
     const cleared = new Set([
       ...SAVED_LEAGUE_KEYS,
       FRONT_PEEK_KEY,
+      DRAFT_ORDER_KEY,
       REMEMBERED_KEY,
       SIGNED_IN_NOTE,
       ...HARMLESS,

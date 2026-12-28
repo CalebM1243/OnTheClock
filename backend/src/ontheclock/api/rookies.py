@@ -1,0 +1,122 @@
+"""``GET /api/v1/rookies`` (issue #2146): this season's rookies for a one-year league, with
+club, place on the depth chart, NFL draft pick, our rank and the average pick."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, date, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from ontheclock.api.board import get_history
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.board.adp_history import AdpHistory
+from ontheclock.board.build import make_board
+from ontheclock.domain.models import DomainModel
+from ontheclock.dynasty.live import rookie_keys
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.rookies.draft_picks import DraftPicks
+from ontheclock.rookies.page import Rookie, ranked, unnumbered
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    AdviceService,
+    Inputs,
+    ProjectionsUnavailableError,
+)
+
+PPR = {"ppr": 1.0, "half": 0.5, "std": 0.0}
+
+router = APIRouter(
+    prefix="/api/v1/rookies",
+    tags=["rookies"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+class RookiesOut(DomainModel):
+    season: int
+    """The rookies' first season."""
+    last_season: bool
+    """The new list isn't in yet: these are last season's rookies."""
+    teams: int
+    ppr: float
+    adp_days: int | None
+    depth_date: date | None
+    """When the depth charts were read; ``None``: not read, so no places are given."""
+    players: list[Rookie]
+    unnumbered: list[Rookie]
+
+
+def _picks(request: Request) -> DraftPicks:
+    held: DraftPicks | None = getattr(request.app.state, "draft_picks", None)
+    if held is None:
+        held = request.app.state.draft_picks = DraftPicks()
+    return held
+
+
+async def _inputs(advice: AdviceService, season: str) -> Inputs:
+    try:
+        return await advice.season_inputs(season)
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(503, str(exc), headers={"Retry-After": "60"}) from exc
+    except AdviceBusyError as exc:
+        raise HTTPException(503, str(exc), headers={"Retry-After": "2"}) from exc
+
+
+@router.get(
+    "", response_model=RookiesOut, responses={409: {"description": "No list for this season."}}
+)
+async def rookies(
+    request: Request,
+    history: Annotated[AdpHistory, Depends(get_history)],
+    scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "ppr",
+    teams: Annotated[int, Query(ge=4, le=20)] = 12,
+) -> RookiesOut:
+    advice: AdviceService = request.app.state.advice
+    wanted = advice.upcoming_season()
+    inputs = await _inputs(advice, wanted)
+    year = int(wanted)
+    keys = rookie_keys(inputs.payload.rows, year)
+    last = not keys
+    if last:
+        year -= 1
+        keys = rookie_keys(inputs.payload.rows, year)
+    draft = await _picks(request).season(year)
+    players = getattr(request.app.state, "sleeper_players", None)
+    if players is not None:
+        players.index_now()  # starts a read when the list is missing or a day old
+    depth = {} if players is None else players.depth()
+    depth_date = None if players is None else players.depth_date
+
+    def work() -> RookiesOut:
+        board = make_board(
+            inputs,
+            season=wanted,
+            ppr=PPR[scoring],
+            pass_td=4,
+            superflex=False,
+            teams=teams,
+            history=history,
+            today=datetime.now(UTC).date(),
+        )
+        numbered = ranked(board, keys, depth, draft)
+        return RookiesOut(
+            season=year,
+            last_season=last,
+            teams=teams,
+            ppr=PPR[scoring],
+            adp_days=next(iter(board.moves.values())).days if board.moves else None,
+            depth_date=depth_date if depth else None,
+            players=numbered,
+            unnumbered=unnumbered(
+                inputs.payload.rows, keys, {r.player_id for r in board.rows}, depth, draft
+            ),
+        )
+
+    return await asyncio.to_thread(work)

@@ -1,0 +1,15 @@
+{
+  "label": "Your career",
+  "report": "Your career",
+  "menu": {
+    "section": null,
+    "order": 129
+  },
+  "footer": null,
+  "search": {
+    "order": 129,
+    "icon": "trending-up",
+    "words": "history titles trophies record seasons"
+  },
+  "description": "Your fantasy football seasons on Sleeper and ESPN on one page: titles, record and favorites."
+}

@@ -7,6 +7,7 @@
  * height is settled once its answers are in, and again for each position asked for. The
  * look-up field (FindPlayer) stands under the title.
  */
+import { defensesAhead } from "../site/links-to";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -18,6 +19,7 @@ import type { Asking } from "./find-player";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { MORE } from "./more-meta";
 import { howToAdd } from "./move-row";
+import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
 import { nextWeeks } from "./weeks";
@@ -99,6 +101,25 @@ function Figures(props: { readonly points: string; readonly gain: number | null 
   );
 }
 
+/** How owned he is, last on his second line: the first thing to go where space is short. */
+function Owned(props: { readonly share: number }): JSX.Element {
+  return (
+    <span class="otl-owned">
+      <span>{percent(props.share)} owned</span>
+    </span>
+  );
+}
+
+/** The same with how often he is started, for the opened row. ESPN's leagues are told the
+ * numbers are Sleeper's. */
+function ownedSentence(row: FreePlayerOut, espn: boolean): string {
+  if (row.owned === undefined) return "";
+  const where = espn ? " on Sleeper" : "";
+  const started =
+    row.started === undefined ? "" : `, started in ${percent(row.started).toLowerCase()}`;
+  return `Owned${where} in ${percent(row.owned).toLowerCase()}${started}.`;
+}
+
 /** The opened row: the whole sentence, how he is added, and every other drop. */
 function More(props: {
   readonly id: string;
@@ -111,6 +132,7 @@ function More(props: {
   return (
     <div id={props.id} class="otl-slim-more">
       <p>{freeWorth(row, props.weeks)}</p>
+      {row.owned !== undefined && <p>{ownedSentence(row, props.asking.platform === "espn")}</p>}
       {/* Why he can't simply be added: there is no hover on a phone to read the tag. */}
       {(row.addable === "no" || row.addable === "unknown") &&
         props.tags.map((tag) => <p key={tag.short}>{tag.full}</p>)}
@@ -135,7 +157,13 @@ function Row(props: {
   return (
     <li class="otl-advice otl-slim">
       <div class="otl-slim-row">
-        <Half player={row.player} text={row.player.name} note={about(player)} marks={tags} />
+        <Half
+          player={row.player}
+          text={row.player.name}
+          note={about(player)}
+          marks={tags}
+          extra={row.owned !== undefined && <Owned share={row.owned} />}
+        />
         {helps(row) ? (
           <button
             type="button"
@@ -213,6 +241,39 @@ function AllLink(props: { readonly onOpen: (id: string) => void }): JSX.Element 
   );
 }
 
+function PositionTabs(props: {
+  readonly tabs: readonly (FreePosition | null)[];
+  readonly chosen: FreePosition | null;
+  readonly onChoose: (tab: FreePosition | null) => void;
+}): JSX.Element {
+  return (
+    <div class="otl-free-tabs" role="group" aria-label="Position">
+      {props.tabs.map((tab) => (
+        <button
+          key={tab ?? ALL}
+          type="button"
+          aria-pressed={tab === props.chosen}
+          onClick={() => props.onChoose(tab)}
+        >
+          {tab ?? ALL}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Under a defense's or a kicker's list: the weeks after this one, on that position. */
+function AheadLink({ position }: { readonly position: FreePosition | null }): JSX.Element | null {
+  if (position !== "DEF" && position !== "K") return null;
+  return (
+    <p class="otl-note">
+      <a class="ots-asked" href={defensesAhead(position)}>
+        Which {position === "DEF" ? "defenses" : "kickers"} to use in the weeks ahead
+      </a>
+    </p>
+  );
+}
+
 /** Give it the league as its `key`: another league starts again. */
 export function FreePlayers(
   props: Asking & {
@@ -226,7 +287,6 @@ export function FreePlayers(
   },
 ): JSX.Element {
   const [position, setPosition] = useState<FreePosition | null>(null);
-  // One row is open at a time.
   const [opened, setOpened] = useState<string | null>(null);
   const { read, first, again } = useFree(props, position);
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
@@ -237,21 +297,15 @@ export function FreePlayers(
         {props.onOpenTab && <AllLink onOpen={props.onOpenTab} />}
       </div>
       {props.find}
-      <div class="otl-free-tabs" role="group" aria-label="Position">
-        {tabs.map((tab) => (
-          <button
-            key={tab ?? ALL}
-            type="button"
-            aria-pressed={tab === position}
-            onClick={() => {
-              setOpened(null);
-              setPosition(tab);
-            }}
-          >
-            {tab ?? ALL}
-          </button>
-        ))}
-      </div>
+      <PositionTabs
+        tabs={tabs}
+        chosen={position}
+        onChoose={(tab) => {
+          setOpened(null);
+          setPosition(tab);
+        }}
+      />
+      <AheadLink position={position} />
       <div aria-live="polite" aria-busy={read === null}>
         {read === null && <p class="otl-free-wait">Reading the free players…</p>}
         {read?.kind === "failed" && (
@@ -259,7 +313,12 @@ export function FreePlayers(
         )}
         {read?.kind === "ok" && (
           <>
-            <p class="otl-free-lead">{freeLead(read.answer)}</p>
+            <p class="otl-free-lead">
+              {freeLead(read.answer)}
+              {props.platform === "espn" &&
+                read.answer.players.some((row) => row.owned !== undefined) &&
+                " Owned is on Sleeper."}
+            </p>
             {read.answer.players.length > 0 && (
               // One position is a long list: its first rows, then the rest on request.
               <ShowAll

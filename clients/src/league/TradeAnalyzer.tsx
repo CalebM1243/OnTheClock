@@ -5,8 +5,9 @@
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
  * sent on the platform.
  */
+import { TRADE_CHECK } from "../site/links-to";
 import { Icon } from "../site/Icon";
-import { takeTradeWish } from "../player/trade-wish";
+import { takeTradeTeam, takeTradeWish } from "../player/trade-wish";
 import { Problem } from "../site/Problem";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
@@ -17,7 +18,14 @@ import type { JSX } from "preact";
 import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
-import { chosenLeague, weeklySourceText, type LeagueFetch, type Platform } from "./load";
+import type { TextStore } from "../dashboard/remembered";
+import {
+  chosenLeague,
+  weeklySourceText,
+  type LeagueFetch,
+  type Platform,
+  LOAD_TIMEOUT_MS,
+} from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -44,6 +52,8 @@ export interface TradeAnalyzerProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string | null;
+  /** Where the players to keep out of trade ideas are remembered. */
+  readonly storage?: TextStore | undefined;
   /** A dynasty league: the way to the values that look past this season is offered. */
   readonly dynasty?: boolean;
 }
@@ -55,7 +65,18 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadTradeLeague(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
+    const read = loadTradeLeague(
+      fetch,
+      serverUrl,
+      token,
+      platform,
+      leagueId,
+      username,
+      LOAD_TIMEOUT_MS,
+      false,
+      true,
+    );
+    void read.then((r) => {
       if (live) setLoaded(r);
     });
     return () => {
@@ -111,12 +132,19 @@ interface TradeAsked {
   readonly bGives: string[];
 }
 
+/** The team asked for from its team view, else another than the person's. */
+function startTeam(league: TradeLeagueOut, mine: string): string {
+  const asked = takeTradeTeam();
+  const found = league.teams.some((t) => t.teamId === asked && asked !== mine);
+  return found && asked !== null ? asked : otherTeam(league, mine);
+}
+
 /** The two teams and the players each would give; changing any of it clears the
  * shown result (`onChange`). */
 function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
   const mine = league.teams.find((t) => t.mine) ?? league.teams[0];
   const [teamA, setTeamA] = useState(mine?.teamId ?? "");
-  const [teamB, setTeamB] = useState(() => otherTeam(league, mine?.teamId ?? ""));
+  const [teamB, setTeamB] = useState(() => startTeam(league, mine?.teamId ?? ""));
   const [givesA, setGivesA] = useState<ReadonlySet<string>>(new Set());
   const [givesB, setGivesB] = useState<ReadonlySet<string>>(new Set());
   const [filled, setFilled] = useState(0);
@@ -365,6 +393,11 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
         />
       )}
       {view === "check" && (result === null || result === "busy") && <HowValued />}
+      <p class="otl-note">
+        <a class="ots-asked" href={TRADE_CHECK}>
+          Check any trade
+        </a>
+      </p>
     </>
   );
 }
@@ -572,6 +605,8 @@ function Suggestions(
       platform={platform}
       leagueId={leagueId}
       teamId={mine.teamId}
+      league={props.league}
+      storage={props.storage}
       onOpen={onFill}
       offers={props.offers}
       named={props.named}
@@ -661,6 +696,7 @@ function TradePanel(props: TabProps): JSX.Element {
       platform={platform}
       leagueId={leagueId}
       username={username}
+      storage={storage}
       dynasty={dynastyLeague(props)}
     />
   );

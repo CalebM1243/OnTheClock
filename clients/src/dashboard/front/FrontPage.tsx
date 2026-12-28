@@ -15,10 +15,11 @@ import { GOOGLE_CSS } from "../../ui/google-button.styles";
 import { browserStore } from "../../site/browser-store";
 import type { TextStore } from "../remembered";
 import { Clip } from "./Clip";
+import { FreeTools, FREE_TOOLS, FREE_TOOLS_CSS, FREE_TOOLS_TITLE } from "./FreeTools";
 import { Peek, PEEK_FORM_CSS } from "./Peek";
 import { signInWords } from "./sign-in-words";
 
-export { signInWords };
+export { signInWords, FREE_TOOLS, FREE_TOOLS_TITLE };
 
 /** A phone: a touch screen, where an ESPN league needs the extension on a computer first. */
 export function onPhone(): boolean {
@@ -96,11 +97,13 @@ function Icon(props: { readonly name: IconName }): JSX.Element {
 /** The three things shown with a picture of the app's own page (made by scripts/front-images.mjs
  * from the League pages, in the dark look and the light one), under the first screen. */
 export const SHOWS: readonly {
-  readonly id: "week" | "lineup" | "chances";
+  readonly id: "week" | "lineup" | "chances" | "recap" | "game" | "player";
   readonly title: string;
   readonly text: string;
   readonly alt: string;
   readonly height: number;
+  /** The picture's own width where it isn't a card's (a sheet is as wide as the phone). */
+  readonly width?: number;
   readonly number?: { readonly line: string; readonly note: string };
 }[] = [
   {
@@ -121,9 +124,32 @@ export const SHOWS: readonly {
   {
     id: "chances",
     title: "Will you make the playoffs?",
-    text: "Your odds after every week, in Sleeper leagues.",
+    text: "Your odds after every week, in Sleeper and ESPN leagues.",
     alt: "The playoff chances card: your team's chance of making the playoffs after week 14, how it moved since last week, and a bar for the twelve teams.",
     height: 229,
+  },
+  {
+    id: "recap",
+    title: "The week in one card",
+    text: "After the games: your result, what decided it and each team's top player.",
+    alt: "The week recap card: both teams' scores, a line on what decided the game and the top player of each side.",
+    height: 356,
+  },
+  {
+    id: "game",
+    title: "Every NFL game",
+    text: "Scores and channels, with the points your league gives each player.",
+    alt: "One NFL game: the score and clock, then the players of each club with their points in your league's scoring.",
+    height: 370,
+    width: 390,
+  },
+  {
+    id: "player",
+    title: "Any player, one tap away",
+    text: "Tap a name for this week's matchup, the weeks ahead and how the season has gone.",
+    alt: "One player's own view: this week's projection, the weeks ahead, the season rank and a chart of points each week.",
+    height: 450,
+    width: 390,
   },
 ];
 
@@ -137,27 +163,27 @@ export const COVERS: readonly {
   {
     icon: "clock",
     title: "Live drafts",
-    text: "Who to take now, and who will probably still be there at your next pick. Snake and auction drafts, with superflex, tight end premium and unusual scoring. If the connection drops, it reconnects by itself.",
+    text: "Who to take now and who will probably still be there at your next pick, in snake and auction drafts with superflex, tight end premium and unusual scoring. If the connection drops, it reconnects by itself.",
   },
   {
     icon: "board",
     title: "Before the draft",
-    text: "Practice drafts against computer teams, a board of player tiers, a keeper calculator and a cheat sheet to print.",
+    text: "Practice against computer teams, rank players in tiers, work out keepers and keep a cheat sheet on paper or your phone.",
   },
   {
     icon: "swap",
     title: "Waivers and trades",
-    text: "Free agents worth adding and a check on a trade offer. They are suggestions, and you make every move yourself.",
-  },
-  {
-    icon: "blade",
-    title: "Guillotine leagues",
-    text: "Your chance of surviving the week, on Sleeper and ESPN. Bid advice only in ESPN leagues that bid with waiver money (FAAB).",
+    text: "Free agents worth adding and a check on any trade offer, as suggestions only: you make every move yourself.",
   },
   {
     icon: "chart",
     title: "The whole season",
-    text: "Power rankings and rivalries for your league, and playoff odds (Sleeper leagues).",
+    text: "NFL games with your players marked, playoff odds, power rankings, a weekly recap, byes ahead and your league's history.",
+  },
+  {
+    icon: "blade",
+    title: "Guillotine leagues and dynasty",
+    text: "Your chance of surviving the week on Sleeper and ESPN, and trade values and rookies for dynasty. Bid advice only in ESPN leagues that bid with waiver money (FAAB).",
   },
 ];
 
@@ -244,6 +270,7 @@ function Shot(props: {
   readonly id: string;
   readonly alt: string;
   readonly height: number;
+  readonly width?: number | undefined;
 }): JSX.Element {
   return (
     <>
@@ -251,7 +278,7 @@ function Shot(props: {
         class="otf-shot-dark"
         loading="lazy"
         decoding="async"
-        width={366}
+        width={props.width ?? 366}
         height={props.height}
         src={`front-${props.id}-dark.jpg`}
         alt={props.alt}
@@ -260,7 +287,7 @@ function Shot(props: {
         class="otf-shot-light"
         loading="lazy"
         decoding="async"
-        width={366}
+        width={props.width ?? 366}
         height={props.height}
         src={`front-${props.id}-light.jpg`}
         alt={props.alt}
@@ -288,7 +315,7 @@ function Covers(): JSX.Element {
               )}
             </div>
             <div class="otf-show-picture">
-              <Shot id={item.id} alt={item.alt} height={item.height} />
+              <Shot id={item.id} alt={item.alt} height={item.height} width={item.width} />
             </div>
           </li>
         ))}
@@ -365,6 +392,16 @@ function SignIn(props: {
   );
 }
 
+/** Where the server grades pasted drafts (#2108). */
+function GradeLink(): JSX.Element {
+  return (
+    <a class="otf-secondary" href="grade/">
+      Grade a finished draft
+      <small>paste a Sleeper link</small>
+    </a>
+  );
+}
+
 export function FrontPage(props: {
   /** What the server said about sign-in (null: not yet, or it can't say). */
   readonly account: AccountProbe | null;
@@ -409,6 +446,7 @@ export function FrontPage(props: {
         clip="front-draft.mp4"
         alt="The Handcuff panel in a draft: the top pick for your team with its reasons, and the other options with each one's chance of still being there at your next pick."
       />
+      <FreeTools account={account} />
       {account?.frontResults === true ? <Result /> : null}
       <div class="otf-actions">
         {props.phone ? null : (
@@ -426,6 +464,7 @@ export function FrontPage(props: {
           {tryDraft ? "Practice a full draft" : "Try a practice draft"}
           <small>{googleOffered ? "after you sign in" : "with your key"}</small>
         </a>
+        {account?.gradeDraft === true ? <GradeLink /> : null}
       </div>
       <Covers />
       {props.phone ? (
@@ -487,12 +526,12 @@ export function Front(props: {
   );
 }
 
-export const FRONT_CSS = `${BRAND_CSS}
+export const FRONT_CSS = `${BRAND_CSS}${FREE_TOOLS_CSS}
 .otf { width: 100%; max-width: 440px; margin: 0 auto; padding: 20px 22px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; }
 .otf p, .otf ul { margin: 0; }
 .otf-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
 .otf-intro { display: flex; flex-direction: column; gap: 14px; order: 1; }
-.otf-shot { order: 2; } .otf-result { order: 3; } .otf-actions { order: 4; } .otf-covers { order: 5; } .otf-phone { order: 6; } .otf-again { order: 7; } .otf-foot { order: 8; } .otf > .ot-sitefoot { order: 9; }
+.otf-shot { order: 2; } .otf-tools { order: 3; } .otf-result { order: 4; } .otf-actions { order: 5; } .otf-covers { order: 6; } .otf-phone { order: 7; } .otf-again { order: 8; } .otf-foot { order: 9; } .otf > .ot-sitefoot { order: 10; }
 /* Amber light from the top corner, the headline in the app's own type, the 69% the one big figure. */
 body:has(.otf) { background: radial-gradient(90% 520px at 0 0, color-mix(in srgb, var(--ot-accent) 14%, transparent), transparent 70%) no-repeat, var(--ot-bg); }
 .otf-brand { display: flex; }
@@ -567,7 +606,7 @@ ${PEEK_FORM_CSS}.otf-primary, .otf-secondary { display: flex; flex-direction: co
   .otf-intro { max-width: 560px; }
   .otf-actions { flex-direction: row; } .otf-actions > a { flex: 1; }
   .otf-covers ul.otf-shows { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  .otf-show:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 32px; }
+  .otf-show:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 32px; }
   .otf-covers .otf-more { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
   .otf-more li:nth-child(2) { border-top: 0; }
   .otf-more li:last-child { grid-column: 1 / -1; }
@@ -583,7 +622,7 @@ ${PEEK_FORM_CSS}.otf-primary, .otf-secondary { display: flex; flex-direction: co
   .otf-shot { grid-column: 2; grid-row: 2 / span 2; margin-top: 0; align-self: start; }
   .otf-actions { grid-column: 1; grid-row: 3; flex-direction: row; align-self: start; margin-top: -12px; }
   .otf-actions > a { flex: 1; }
-  .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot, .otf > .ot-sitefoot { grid-column: 1 / -1; }
+  .otf-tools, .otf-result, .otf-covers, .otf-phone, .otf-again, .otf-foot, .otf > .ot-sitefoot { grid-column: 1 / -1; }
   .otf-result { padding: 28px 32px 20px; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 72px; row-gap: 12px; align-items: center; }
   .otf-result-lead b { font-size: var(--ot-text-display); }
   .otf-result-playoffs { border-top: 0; padding-top: 0; border-left: 1px solid var(--ot-line); padding-left: 56px; }

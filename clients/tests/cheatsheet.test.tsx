@@ -1392,7 +1392,9 @@ describe("your targets and players to avoid on the sheet", () => {
     expect(screen.getAllByRole("img", { name: "avoid" })).toHaveLength(1);
     expect(screen.getByText(/Key: ★ your target · ✕ player to avoid/)).toBeTruthy();
     // Questionable is not out; the listed IR target is.
-    expect(screen.getByText("Your targets who are out: Hurt Wideout (IR)")).toBeTruthy();
+    expect(document.querySelector(".cs-marks .cs-hurt")?.textContent).toBe(
+      "Your targets who are out: Hurt Wideout (IR)",
+    );
     expect(screen.queryByText(/Maybe Wideout \(Questionable\)\)/)).toBeNull();
   });
 
@@ -1482,7 +1484,9 @@ describe("your targets and players to avoid on the sheet", () => {
         tags={tags(...many.map((p) => tag(p.playerId, "target")))}
       />,
     );
-    expect(screen.getByText(/Out 0 \(IR\).*Out 6 \(IR\)/)).toBeTruthy();
+    expect(document.querySelector(".cs-marks .cs-hurt")?.textContent).toMatch(
+      /Out 0 \(IR\).*Out 6 \(IR\)/,
+    );
   });
 
   it("marks players in the pick windows too", () => {

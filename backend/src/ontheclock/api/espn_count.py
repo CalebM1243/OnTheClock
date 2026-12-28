@@ -4,12 +4,15 @@ week before its lineup answer is worked out, and the stat lines on its rows afte
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from typing import Protocol
 
 from fastapi import FastAPI, Request
 from pydantic import BaseModel
 
+from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.api.security import Caller
 from ontheclock.api.stat_lines import any_scored, stat_lines_of, with_lines
 from ontheclock.api.waivers import get_espn_news, get_espn_store_of
 from ontheclock.features import ESPN_COUNT, STAT_LINES, feature_on
@@ -19,10 +22,13 @@ from ontheclock.lineups.espn_count import (
     Count,
     check,
     counted_week,
+    league_pay,
     paying_rules,
+    row_points,
     running_count,
 )
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.moments import Stats
 from ontheclock.waivers.matchup import WeekLines
 
 _LOG = logging.getLogger(__name__)
@@ -78,6 +84,27 @@ async def counted(
         _LOG.warning("espn count: the running count couldn't be made", exc_info=True)
         return week, None
     return (week, None) if count is None else (counted_week(week, count), count)
+
+
+def espn_scorer(
+    request: Request, week: LineupWeek, ids: Mapping[str, str]
+) -> Callable[[str], Callable[[Stats], float]] | None:
+    """How the caller's ESPN league scores a player's totals, the same way the running
+    count does. ``ids``: ESPN's id by Sleeper's number."""
+    caller = getattr(request.state, "caller", None)
+    key = caller.key if isinstance(caller, Caller) else "local"
+    league_id = request.path_params["league_id"]
+    kept = get_espn_store_of(request.app).get(key, str(league_id))
+    snapshot = None if kept is None else kept.snapshot
+    if snapshot is None or (pay := league_pay(snapshot)) is None:
+        return None
+    defenses = {str(p.id) for p in snapshot.players if defense_team(p.id) is not None}
+
+    def of(sleeper_id: str) -> Callable[[Stats], float]:
+        defense = ids.get(sleeper_id) in defenses
+        return lambda stats: row_points({"stats": dict(stats)}, pay, defense=defense) or 0.0
+
+    return of
 
 
 async def espn_lined[T: BaseModel](

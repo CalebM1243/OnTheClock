@@ -1,0 +1,12 @@
+{
+  "label": "Pick the winners",
+  "report": "Pick the winners",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 143,
+    "icon": "check",
+    "words": "pick em pickem nfl games"
+  },
+  "description": "Pick the winner of every NFL game each week and see your record."
+}

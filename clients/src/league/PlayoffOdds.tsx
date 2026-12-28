@@ -5,8 +5,11 @@
  * team is labelled at the end of its line, and a table gives the same numbers.
  */
 import { Problem } from "../site/Problem";
+import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { Bracket } from "./Bracket";
+import { chatLeague, ChatCopy } from "./ChatCopy";
+import { oddsText } from "./chat-text";
 import { GamesLeft } from "./GamesLeft";
 import { PickWinners, type PickSource } from "./PickWinners";
 import { Places } from "./Places";
@@ -24,6 +27,7 @@ import { teamLabel, teamLabelFor } from "./names";
 import { Figure, TeamRow } from "./TeamRow";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
+  CAVEATS,
   CHART,
   chanceWords,
   chartSummary,
@@ -153,6 +157,11 @@ function OddsView(props: {
         {drawn && <h3 class="otl-bk-title">Chances at the title</h3>}
         <BracketList odds={odds} picked={picked} />
         <ShareChance odds={odds} team={subjectOf(odds, picked)} />
+        <ChatCopy
+          tab="odds"
+          league={chatLeague(storage, source.platform, leagueId)}
+          text={(head) => oddsText(head, odds)}
+        />
       </section>
       <div class="otl-col">
         <GamesLeft odds={odds} team={chosenTeam(odds, picked)} />
@@ -283,13 +292,6 @@ function Parts(props: { readonly parts: ChanceParts }): JSX.Element {
   );
 }
 
-const CAVEATS: Readonly<Record<string, string>> = {
-  "rebuilt from the seeds":
-    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
-  "ESPN brackets are untested":
-    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
-};
-
 /** Who is still in once the playoffs have started, best chance first, and who is out. */
 function BracketList(props: {
   readonly odds: Odds;
@@ -312,10 +314,13 @@ function BracketList(props: {
             <li
               key={t.team}
               class={
-                t.team === odds.mine || t.team === picked ? "otl-bk-row otl-bk-mine" : "otl-bk-row"
+                t.team === odds.mine || t.team === picked
+                  ? "otl-bk-row otl-bk-mine ot-taps"
+                  : "otl-bk-row ot-taps"
               }
             >
               <TeamRow
+                opens
                 team={t.team}
                 name={name(t.team)}
                 mine={t.team === odds.mine}
@@ -603,7 +608,8 @@ function Swings(props: { readonly odds: Odds }): JSX.Element | null {
       <ul class="otl-swings">
         {odds.swings.map((swing: OddsSwingOut) => (
           <li key={`${swing.team}-${swing.week}`}>
-            <TeamDisc
+            <TeamTap
+              alone
               team={swing.team}
               name={teamLabel(odds.teamNames, swing.team)}
               mine={swing.team === odds.mine}
@@ -640,7 +646,16 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
           <tbody>
             {odds.teams.map((team) => (
               <tr key={team.team}>
-                <th scope="row">{teamLabelFor(odds.teamNames, team.team, odds.mine)}</th>
+                <th scope="row">
+                  <TeamTap
+                    team={team.team}
+                    name={teamLabel(odds.teamNames, team.team)}
+                    mine={team.team === odds.mine}
+                    size="s"
+                    alone
+                  />{" "}
+                  {teamLabelFor(odds.teamNames, team.team, odds.mine)}
+                </th>
                 {curveOf(team, metric).map((v, i, all) => (
                   <td key={i} class="num">
                     {percent(v, !odds.inSeason && metric === "playoffs" && i === all.length - 1)}
