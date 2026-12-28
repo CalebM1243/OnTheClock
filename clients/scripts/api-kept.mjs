@@ -59,14 +59,17 @@ const kindOf = (at) => {
 
 const words = (at) => at.enum ?? ("const" in at ? [at.const] : null);
 
-/** The old choice that a new one stands for: of its kind, sharing the most fields. */
+/** The old choice that a new one stands for: of its kind, sharing the most fields, or of
+ * two lists of words, the most words. */
 function twin(option, others) {
     const mine = option.at.properties ?? {};
+    const said = words(option.at) ?? [];
     const likeness = (other) => {
         const theirs = Object.keys(other.at.properties ?? {});
         const shared = theirs.filter((key) => key in mine).length;
         const named = other.ref !== null && other.ref === option.ref;
-        return (named ? 1000 : 0) + shared - (theirs.length - shared) / 1000;
+        const same = (words(other.at) ?? []).filter((word) => said.includes(word)).length;
+        return (named ? 1000 : 0) + shared + same - (theirs.length - shared) / 1000;
     };
     return others
         .filter((other) => kindOf(other.at) === kindOf(option.at))

@@ -89,6 +89,19 @@ describe("what an answer may not do", () => {
   });
 });
 
+describe("a choice of two lists of words", () => {
+  const lists = { anyOf: [list("name", "points"), list("snaps", "targets")] };
+  const sort = (schema: object) => takes(object({}), [{ in: "query", name: "sort", schema }]);
+
+  it("finds nothing against itself, and each word that goes", () => {
+    expect(said(sort(lists), sort(lists))).toEqual([]);
+    const fewer = { anyOf: [list("name", "points"), list("snaps")] };
+    expect(said(sort(lists), sort(fewer))).toEqual([
+      expect.stringContaining('no longer takes "targets"'),
+    ]);
+  });
+});
+
 describe("what an answer may do", () => {
   const was = answers(
     object({ status: list("out", "in"), note: maybe(text), n: { type: "integer" } }),
