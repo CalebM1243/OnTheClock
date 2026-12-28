@@ -98,8 +98,10 @@ export function Recap(props: {
   readonly input: RecapInput;
   /** The person's own team: marked in the cards, never in the text to paste. */
   readonly you?: number | null | undefined;
+  /** A season still being played isn't "the season's awards". */
+  readonly heading?: string | undefined;
 }): JSX.Element {
-  const { input, you } = props;
+  const { input, you, heading = "The season's awards" } = props;
   const awards = buildAwards(input);
   const [said, setSaid] = useState("");
   if (awards.length === 0) {
@@ -125,7 +127,7 @@ export function Recap(props: {
     <section class="otl-page otr-recap" aria-labelledby="otr-title">
       <div class="otl-headline">
         <h2 id="otr-title" data-page-heading>
-          The season's awards
+          {heading}
         </h2>
         <span class="otr-share">
           <span role="status">{said}</span>
