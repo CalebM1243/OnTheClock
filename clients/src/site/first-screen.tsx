@@ -445,6 +445,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     css: SITE_CSS + PROBLEM_CSS,
   },
   "/extension/index.html": plain(null, null, undefined, "card"),
+  "/sample/index.html": plain(null, null, undefined, "card"),
   "/recap/index.html": {
     ...plain(null, "Week recap", undefined, "card"),
     css: SITE_CSS + RECAP_CSS,

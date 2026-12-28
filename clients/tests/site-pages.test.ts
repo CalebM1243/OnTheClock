@@ -70,6 +70,8 @@ describe("the site's addresses", () => {
         "corrections",
         "trending",
         "career",
+        // The sample league (#2533): the League page of someone with no league links to it.
+        "sample",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);

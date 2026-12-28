@@ -6,6 +6,7 @@
 import { LeaguePictures } from "./team-pictures";
 import { wishPlayer } from "../player/address";
 import { PlayerOpener } from "../player/Tap";
+import { OnlyPages } from "./limit";
 import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
@@ -351,6 +352,7 @@ function OpenPage(
 ): JSX.Element {
   const { view, onOpen, onReplace, ...shared } = props;
   const team = useLeaveTeam(onOpen);
+  const only = useContext(OnlyPages);
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
   const from = `league-${view}`;
   if (view === MORE_ID) {
@@ -360,8 +362,8 @@ function OpenPage(
       </Guard>
     );
   }
-  return (
-    <PlayerOpener {...shared} view={view} onOpenTab={team.open}>
+  const page = (
+    <>
       <WayBack view={view} onOpen={onOpen} />
       <TeamOpener {...shared} view={view} onOpenTab={onOpen} leave={team.leave}>
         <Guard key={view} from={from} what={tabLabel(view)}>
@@ -373,6 +375,13 @@ function OpenPage(
           />
         </Guard>
       </TeamOpener>
+    </>
+  );
+  // The sample league's players have no view to open.
+  if (only !== null) return page;
+  return (
+    <PlayerOpener {...shared} view={view} onOpenTab={team.open}>
+      {page}
     </PlayerOpener>
   );
 }

@@ -24,6 +24,7 @@ import { changeMark, holeMark } from "./this-week";
 import type { ComponentChildren, ComponentProps, JSX } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { OnlyPages } from "./limit";
 
 import type {
   AutoSubOut,
@@ -1323,6 +1324,7 @@ function Lower(props: {
 function LineupPanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
   const both = useContext(BothContext);
+  const whole = useContext(OnlyPages) === null;
   // The alerts card is drawn once the lineup is in: before that it would be the only thing on
   // the page, and jump down (#1204). A knocked-out team is offered no alerts about a lineup
   // it no longer has, and a lineup that didn't load is one failure, not two (#1551).
@@ -1357,7 +1359,7 @@ function LineupPanel(props: TabProps): JSX.Element {
           onSettled={(gone, failed) => setAlertsFit(!gone && !failed)}
           {...(push ? { alertsLink: true } : {})}
         />
-        {alertsFit && platform !== "yahoo" && props.onOpenTab && (
+        {whole && alertsFit && platform !== "yahoo" && props.onOpenTab && (
           <p class="otl-weeks-ahead">
             <button
               type="button"
