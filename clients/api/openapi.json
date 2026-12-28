@@ -11033,6 +11033,64 @@
     "title": "PlayoffOdds",
     "type": "object"
    },
+   "PointsFrom": {
+    "additionalProperties": false,
+    "properties": {
+     "differs": {
+      "title": "Differs",
+      "type": "boolean"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/PointsPart"
+      },
+      "title": "Parts",
+      "type": "array"
+     },
+     "total": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "parts",
+     "total",
+     "differs"
+    ],
+    "title": "PointsFrom",
+    "type": "object"
+   },
+   "PointsPart": {
+    "additionalProperties": false,
+    "properties": {
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "what": {
+      "title": "What",
+      "type": "string"
+     }
+    },
+    "required": [
+     "what",
+     "points"
+    ],
+    "title": "PointsPart",
+    "type": "object"
+   },
    "Position": {
     "description": "A player's fantasy position. IDP positions are grouped the way Sleeper groups them.",
     "enum": [
@@ -21338,6 +21396,71 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/players/{player_id}/weeks/{week}/points": {
+   "get": {
+    "description": "As :func:`sleeper_points_from`, by the rules the extension read on ESPN.",
+    "operationId": "espn_points_from_api_v1_espn_leagues__league_id__players__player_id__weeks__week__points_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PointsFrom"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Points From",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/playoff-odds": {
    "get": {
     "operationId": "espn_playoff_odds_api_v1_espn_leagues__league_id__playoff_odds_get",
@@ -25420,6 +25543,71 @@
      }
     },
     "summary": "Sleeper Player View",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/players/{player_id}/weeks/{week}/points": {
+   "get": {
+    "description": "What a player's points in a week are made of, in this league's scoring.",
+    "operationId": "sleeper_points_from_api_v1_sleeper_leagues__league_id__players__player_id__weeks__week__points_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "week",
+      "required": true,
+      "schema": {
+       "maximum": 18,
+       "minimum": 1,
+       "title": "Week",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PointsFrom"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Points From",
     "tags": [
      "waivers"
     ]

@@ -114,6 +114,15 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-log li[data-none="true"] strong { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-sm); font-weight: 400; }
 .otv-log-did { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .otv .otv-note { color: var(--ot-text-2); }
+.otv .otv-tap-points { display: inline-flex; align-items: center; justify-content: end; min-height: 44px; min-width: 44px; margin: -10px 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.otv .otv-tap-points strong { text-decoration: underline dotted; text-underline-offset: 3px; }
+.otv .otv-tap-points:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv-parts { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otv .otv-parts dl { margin: 0; }
+.otv-parts dl div { display: flex; justify-content: space-between; gap: var(--ot-space-3); padding: 2px 0; }
+.otv .otv-parts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.otv-parts .otv-parts-total { border-top: 1px solid var(--ot-line); color: var(--ot-text); font-weight: 700; }
+.otv .otv-parts p { margin: var(--ot-space-1) 0 0; }
 .otv .otv-source { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-wait i { display: block; height: 94px; border-radius: var(--ot-radius-md); background: var(--ot-raised); }
 .otv-wait-chart i { height: 260px; }

@@ -46,7 +46,7 @@ from ontheclock.api.waivers import (
     shown_of,
 )
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
@@ -412,6 +412,12 @@ async def _latest(
 # -------------------------------------------------------------------------- Sleeper
 
 
+def sleeper_scoring(league: Mapping[str, Any]) -> ScoringSettings:
+    """A Sleeper league's scoring, as this view counts its past weeks."""
+    scoring = finite_numbers(league.get("scoring_settings"))
+    return league_scoring(scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring)
+
+
 async def _sleeper_stats(
     service: WaiverService, league_id: str
 ) -> tuple[int | None, SeasonStats | None]:
@@ -433,11 +439,7 @@ async def _sleeper_stats(
         week = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
         if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
             return int(season), None
-        scoring = finite_numbers(league.get("scoring_settings"))
-        table = league_scoring(
-            scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
-        )
-        return int(season), await service.season_stats(season, week, table)
+        return int(season), await service.season_stats(season, week, sleeper_scoring(league))
     except (AdapterError, ValueError) as exc:
         _log.warning("a player's games could not be read (%s)", type(exc).__name__)
         return None, None
