@@ -1,18 +1,20 @@
-/** The three views of the dynasty page (player values first), kept in the address so a
- * link still opens one: `#trade`, `#picks`, or nothing for the values. */
+/** The four views of the dynasty page (player values first), kept in the address so a
+ * link still opens one: `#trade`, `#picks`, `#movers`, or nothing for the values. */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-export type View = "values" | "trade" | "picks";
+export type View = "values" | "movers" | "trade" | "picks";
 
 export const VIEWS: readonly (readonly [View, string])[] = [
   ["values", "Player values"],
+  ["movers", "Movers"],
   ["trade", "Check a trade"],
   ["picks", "Picks"],
 ];
 
 export function viewOfHash(hash: string): View {
-  return hash === "#trade" ? "trade" : hash === "#picks" ? "picks" : "values";
+  const found = VIEWS.find(([id]) => hash === `#${id}`);
+  return found?.[0] ?? "values";
 }
 
 export function useView(): readonly [View, (view: View) => void] {

@@ -665,6 +665,8 @@ export interface DynastyTradeSideOut {
 }
 
 export interface DynastyTradeValues {
+  readonly changeDays?: number;
+  readonly countingSince?: string;
   readonly evenLead: number;
   readonly fittedOn: string;
   readonly format: TradeFormat;
@@ -676,7 +678,26 @@ export interface DynastyTradeValues {
   readonly teams: number;
 }
 
+export interface DynastyValueChange {
+  readonly new?: boolean;
+  readonly places: number | null;
+  readonly value: number | null;
+}
+
+export interface DynastyValueLine {
+  readonly format: TradeFormat;
+  readonly playerId: string;
+  readonly points: readonly DynastyValuePoint[];
+}
+
+export interface DynastyValuePoint {
+  readonly day: string;
+  readonly place: number;
+  readonly value: number;
+}
+
 export interface DynastyValuedPlayer {
+  readonly change?: DynastyValueChange;
   readonly name: string;
   readonly place: number;
   readonly playerId: string;
