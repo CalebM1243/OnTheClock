@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -233,13 +235,45 @@ def test_an_espn_league_reads_with_its_own_points_allowed_bands() -> None:
         "Injured reserve": "1",
     }
     assert words["Defense"]["By points allowed"] == "14 to 17: 1, 46 or more: -5"
-    assert words["Other"] == {"ESPN stat 999": "2 points"}
+    assert words["Other"] == {"A rule we can't name (ESPN's number 999)": "2 points"}
     assert words["Trades"] == {"Trade deadline": "Wed, Nov 25, 2026"}
     assert words["Season"] == {
         "Regular season": "14 matchups",
         "Playoff teams": "6",
         "Playoffs": "Weeks 15 to 17",
     }
+
+
+@pytest.mark.parametrize(
+    ("stat", "value", "expected"),
+    [
+        (125, -5.0, None),
+        (125, -4.0, {"46 or more points allowed": "-4 points"}),
+        (121, 0.5, {"18 to 21 points allowed": "0.5 points"}),
+        (209, 1.0, {"One-point safety": "1 point"}),
+        (53, 1.5, {"Catch, for some positions": "1.5 points"}),
+        (101, 4.0, {"Kickoff return touchdown": "4 points"}),
+        (999, 2.0, {"A rule we can't name (ESPN's number 999)": "2 points"}),
+    ],
+)
+def test_an_unread_espn_rule_is_said_in_words_once(
+    stat: int, value: float, expected: dict[str, str] | None
+) -> None:
+    facts = Facts(scoring={f"espn_stat_{stat}": value}, points_allowed=[("46 or more", -5.0)])
+    assert _words(facts).get("Other") == expected
+
+
+def test_the_recorded_espn_league_shows_no_codes() -> None:
+    found = 0
+    for path in (Path(__file__).parents[1] / "fixtures/espn/league/snapshots").glob("*.json"):
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        if "scoringItems" not in snapshot:
+            continue
+        found += 1
+        other = _words(espn_facts(EspnWaiverSnapshot.model_validate(snapshot), READ)).get("Other")
+        assert not [label for label in other or {} if "ESPN" in label or "points allowed" in label]
+        assert (other or {}).get("One-point safety") == "1 point"
+    assert found
 
 
 def test_an_older_extensions_copy_says_only_what_it_holds() -> None:
@@ -284,3 +318,9 @@ def test_an_espn_league_over_the_route_read_and_not_read() -> None:
     assert body["partial"] is True
     assert body["readAt"] is not None
     assert body["groups"]
+
+
+def test_yards_past_thirty_are_plural_in_the_middle() -> None:
+    assert per_yard(0.1, "yard past 30") == "1 point for each 10 yards past 30"
+    assert per_yard(1.0, "yard past 30") == "1 point for each yard past 30"
+    assert per_yard(0.03, "yard past 30") == "3 points for each 100 yards past 30"

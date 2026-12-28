@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { LineupPlayerOut, NflGameOut, NflGamesOut } from "../core/api.gen";
 import { shortName } from "../core/short-name";
 import { Tap, TapName } from "../player/Tap";
+import { ClubLink } from "../site/ClubLink";
 import { ProblemRow } from "../site/Problem";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
@@ -94,7 +95,9 @@ function Club(props: { readonly game: NflGameOut; readonly side: "away" | "home"
   const winner = winnerOf(game);
   return (
     <div class="otl-nfl-club" data-behind={winner !== null && winner !== team}>
-      <Logo team={team} />
+      <ClubLink code={team}>
+        <Logo team={team} />
+      </ClubLink>
       <span class="otl-nfl-name">
         {team} {record !== null && <small>{record}</small>}{" "}
         {side === "home" && <small>at home</small>}{" "}
@@ -195,12 +198,26 @@ export function NflWeek(props: {
   readonly onOpen?: (home: string) => void;
 }): JSX.Element {
   const { games, sides } = props;
-  if (games.week === null) return <p class="ots-status">No regular-season games right now.</p>;
+  if (games.week === null)
+    return (
+      <p class="ots-status">
+        No regular-season games right now. See the <a href="/app/nfl-playoffs/">playoff bracket</a>{" "}
+        or the <a href="/app/playoff-pool/">playoff pool</a>.
+      </p>
+    );
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
       <h2 id="otl-nfl-title" data-page-heading>
         Week {games.week}
       </h2>
+      <p class="otl-note">
+        <a class="ot-btn" href="/app/picks/">
+          Pick the winners
+        </a>
+      </p>
+      <a class="otl-nfl-standings" href="/app/standings/">
+        NFL standings
+      </a>
       {!games.scores && <p class="otl-note">Scores aren't available right now.</p>}
       {grouped(games.games).map((group) => (
         <div key={group.head}>

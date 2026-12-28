@@ -1,0 +1,21 @@
+{
+  "label": "How long out",
+  "report": "How long out",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 141,
+    "icon": "clock",
+    "words": "injury hurt injured hamstring knee return weeks"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "Players",
+    "line": "How long will a hurt player be out?"
+  },
+  "description": "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries."
+}

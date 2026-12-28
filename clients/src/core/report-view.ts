@@ -14,6 +14,7 @@ import type {
 } from "./api.gen";
 import { RUNS_HIGH } from "./runs-high";
 import { gradeTone, type GradeTone } from "./grade-tone";
+import { leftRows, type LeftRow } from "./left-over";
 import { Position_VALUES } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import { DEFENDER_SLOTS } from "./idp";
@@ -107,6 +108,10 @@ export interface ReportView {
   readonly how: readonly string[];
   /** The power ranking as plain text, for the person to copy and share. */
   readonly shareText: string;
+  /** The best players nobody took; none in a report without the list. */
+  readonly left: readonly LeftRow[];
+  /** The draft's season, which a list of byes must match. */
+  readonly season: string;
 }
 
 const WAITING = "The draft is over. Working out the draft report…";
@@ -397,6 +402,15 @@ export function reportView(state: DraftState, slot: number | null): ReportView |
   return context !== undefined && rookieDraft(context) ? null : gradedView(state, slot);
 }
 
+/** Who nobody took, and the draft's season for their byes. */
+function stillFree(
+  report: DraftReport,
+  own: TeamReport | undefined,
+  snapshot: DraftSnapshot | null,
+): Pick<ReportView, "left" | "season"> {
+  return { left: leftRows(report, own), season: snapshot?.context.season ?? "" };
+}
+
 function gradedView(state: DraftState, slot: number | null): ReportView | null {
   const served = state.draftReport;
   if (served === null) {
@@ -420,6 +434,7 @@ function gradedView(state: DraftState, slot: number | null): ReportView | null {
     message: null,
     rows,
     mine,
+    ...stillFree(report, own, snapshot),
     inLeague: (state.live?.snapshot.context.leagueId ?? null) !== null,
     gradeCard: own === undefined ? null : { team: own, teams, draftId: report.draftId },
     guillotine,
@@ -440,6 +455,8 @@ function empty(status: "waiting" | "none", message: string): ReportView {
     message,
     rows: [],
     mine: null,
+    left: [],
+    season: "",
     guillotine: false,
     weeks: 0,
     inLeague: false,

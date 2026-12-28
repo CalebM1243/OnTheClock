@@ -175,6 +175,7 @@ export async function sendAlerts(
     | "kinds"
     | "all"
     | "drafts"
+    | "scores"
     | "off",
   body: object,
   timeoutMs = LOAD_TIMEOUT_MS,

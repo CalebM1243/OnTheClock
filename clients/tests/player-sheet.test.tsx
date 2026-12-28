@@ -10,6 +10,7 @@ import { PlayerOpener, Tap } from "../src/player/Tap";
 import { takeTradeWish } from "../src/player/trade-wish";
 import { loggedWeeks } from "../src/player/GameLog";
 import { agoWords, latestWords } from "../src/player/latest";
+import { dots } from "../src/player/SteadyStrip";
 import { weeksOf } from "../src/player/WeekBars";
 
 const HIM = { playerId: "77", name: "Ann Runner", position: "RB", team: "DET", injury: null };
@@ -657,6 +658,24 @@ describe("once his game has started (issue #1440)", () => {
   });
 });
 
+describe("the club's letters (issue #2040)", () => {
+  it("link to that club's depth chart", async () => {
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(link.getAttribute("href")).toBe("/app/teams/#team/DET");
+  });
+
+  it("only close the card on that club's own page", async () => {
+    window.history.replaceState(null, "", "/app/teams/#team/DET");
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(fireEvent.click(link)).toBe(false);
+    window.history.replaceState(null, "", "/app/teams/#team/GB");
+    expect(fireEvent.click(link)).toBe(true);
+    window.history.replaceState(null, "", "/");
+  });
+});
+
 describe("how owned he is", () => {
   const owned: PlayerView = { ...FREE, owned: 62, started: 41, ownedChange: 12 };
   const tile = (sheet: HTMLElement, name: string) =>
@@ -735,5 +754,65 @@ describe("what a week's points are made of (#2043)", () => {
     const { sheet } = await open();
     await within(sheet).findByText("This week");
     expect(sheet.querySelector(".otv-tile button")).toBeNull();
+  });
+});
+
+describe("his good weeks (#2077)", () => {
+  const games = [12, 8, 22, 16].map((points, i) => ({ week: i + 1, points, bye: false }));
+
+  it("draws a dot a game under the log and says how often he reached the level", async () => {
+    const { sheet } = await open({ fetch: answers({ ...VIEW, games }) });
+    const title = await within(sheet).findByRole("heading", { name: "Good weeks" });
+    const part = title.closest("section")!;
+    expect(part.querySelectorAll(".otv-steady-dot")).toHaveLength(4);
+    expect(part.textContent).toContain("10 or more in 3 of 4 games.");
+    expect(within(part).getByRole("img").getAttribute("aria-label")).toContain("week 3: 22.0");
+  });
+
+  it("gives no sentence under four games, and nothing before the first", async () => {
+    const few = await open({ fetch: answers({ ...VIEW, games: games.slice(0, 2) }) });
+    const title = await within(few.sheet).findByRole("heading", { name: "Good weeks" });
+    expect(title.closest("section")!.querySelector(".otv-steady-words")).toBeNull();
+    cleanup();
+    const none = await open({ fetch: answers({ ...VIEW, games: [] }) });
+    await within(none.sheet).findByText("This week");
+    expect(within(none.sheet).queryByRole("heading", { name: "Good weeks" })).toBeNull();
+  });
+
+  it("stacks dots that would sit on each other", () => {
+    const found = dots(
+      [
+        { week: 1, points: 10 },
+        { week: 2, points: 10 },
+        { week: 3, points: 20 },
+      ],
+      [0, 20],
+    );
+    expect(found.map((dot) => dot.up)).toEqual([0, 1, 0]);
+    expect(found.map((dot) => dot.at)).toEqual([50, 50, 100]);
+  });
+});
+
+describe("links where the view raises a question (#2535)", () => {
+  const HOW_LONG = { name: "How long this usually takes" };
+
+  it("offers how long for an injury to a part of the body, on his position", async () => {
+    const hurt: PlayerView = { ...VIEW, injuryPart: "knee" };
+    const { sheet } = await open({ fetch: answers(hurt) });
+    const link = await within(sheet).findByRole("link", HOW_LONG);
+    expect(link.getAttribute("href")).toBe("/app/how-long-out/?part=knee&position=RB");
+  });
+
+  it("offers nothing when the injury names no part", async () => {
+    const { sheet } = await open();
+    await waitFor(() => expect(sheet.querySelector(".otv-body[data-came]")).not.toBeNull());
+    expect(within(sheet).queryByRole("link", HOW_LONG)).toBeNull();
+  });
+
+  it("links who is playing more under how he is used, only while the season is on", async () => {
+    const usage = [{ week: 1, snaps: 60 }];
+    const { sheet } = await open({ fetch: answers({ ...VIEW, usage }) });
+    const link = await within(sheet).findByRole("link", { name: "Who is playing more or less" });
+    expect(link.getAttribute("href")).toBe("/app/roles/");
   });
 });

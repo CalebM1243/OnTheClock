@@ -29,7 +29,7 @@ jobs:
   check:
     name: format, lint, type-check, test, build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -52,6 +52,16 @@ jobs:
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: npm ci --no-audit --no-fund
+      # Prettier skips a file whose content it has passed before (main's cache; a pull
+      # request can read no other's). ESLint gets no cache on purpose: its rules read types
+      # across files, so a kept "fine" can be wrong after a change in another file.
+      - name: What Prettier passed in an earlier run
+        if: steps.affected.outputs.run == 'true'
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: clients/node_modules/.cache/prettier
+          key: prettier-${{ hashFiles('clients/package-lock.json', 'clients/.prettierrc.json', 'clients/.prettierignore') }}-${{ github.sha }}
+          restore-keys: prettier-${{ hashFiles('clients/package-lock.json', 'clients/.prettierrc.json', 'clients/.prettierignore') }}-
       - name: Format
         if: steps.affected.outputs.run == 'true'
         run: npm run format:check
@@ -63,8 +73,11 @@ jobs:
         run: npm run typecheck
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        timeout-minutes: 5
-        run: npm run test:coverage
+        # With coverage: 280 s on main on 28 December, then past 8 minutes on a slow runner.
+        timeout-minutes: 12
+        # A draft goes without coverage, in half the time (vitest.config.ts): marking it ready
+        # runs the tests again with it, and so does the push to main.
+        run: ${{ github.event.pull_request.draft == true && 'npm test' || 'npm run test:coverage' }}
       - name: Build
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
@@ -144,7 +157,7 @@ jobs:
       - name: Run them
         if: steps.affected.outputs.run == 'true'
         # 8: "slow" is just under 6 on a good runner and passed it on slower ones (12-28).
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: npm run test:e2e:${{ matrix.part }}
       - name: The panel connects (and this check fails when it can't)
         if: steps.affected.outputs.run == 'true' && matrix.part == 'rest'
@@ -301,6 +314,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # The commit before this one too: it has main's description.
+          fetch-depth: 2
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
         with:
           enable-cache: true
@@ -326,6 +342,13 @@ jobs:
             echo "::error::The backend's response shapes changed. Run the commands in clients/README.md (\"The contract with the backend\") and commit the result."
             exit 1
           fi
+      - name: Nothing that open pages read is dropped
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 1
+        run: |
+          mkdir "$RUNNER_TEMP/was"
+          git -C .. archive HEAD^1 clients/api | tar -x -C "$RUNNER_TEMP/was"
+          node scripts/api-kept.mjs "$RUNNER_TEMP/was/clients/api" api
       - name: What the backend's channel sends today still fits
         timeout-minutes: 3
         run: |

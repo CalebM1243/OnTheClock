@@ -80,7 +80,7 @@ class Hooks:
     link: Callable[[list[League], str], str]
 
 
-def _zone(name: str) -> ZoneInfo:
+def zone_of(name: str) -> ZoneInfo:
     try:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
@@ -88,7 +88,7 @@ def _zone(name: str) -> ZoneInfo:
 
 
 def asleep(now: datetime, zone: str) -> bool:
-    return not NIGHT_TO <= now.astimezone(_zone(zone)).hour < NIGHT_FROM
+    return not NIGHT_TO <= now.astimezone(zone_of(zone)).hour < NIGHT_FROM
 
 
 def _seen(league: League, read: Read, now: datetime) -> list[_Found]:
@@ -144,7 +144,7 @@ class StatusAlerts:
             looked = replace(memory, at=now.timestamp())
             await asyncio.to_thread(self._store.keep_status_memory, account, looked.to_json())
             return
-        day = now.astimezone(_zone(wanted[0].zone)).date().isoformat()
+        day = now.astimezone(zone_of(wanted[0].zone)).date().isoformat()
         said = await self._recently_said(account, now)
         by_key = {x.sighting.key: x for x in reversed(found)}
 
@@ -240,7 +240,7 @@ class StatusAlerts:
                 no_fill.append(found)
             kickoff = slate.kickoffs.get(found.player.team or "")
             day = (
-                kickoff.astimezone(_zone(found.league.zone)).strftime("%A")
+                kickoff.astimezone(zone_of(found.league.zone)).strftime("%A")
                 if kickoff is not None and kickoff > now
                 else ""
             )

@@ -83,12 +83,14 @@ const show = (outlook: OutlookOut, status = 200) =>
 describe("the page", () => {
   it("lists each game, marks the wet one and can order by points", async () => {
     show(week([game()]));
-    await screen.findByText("MIA at BUF");
+    await screen.findByRole("heading", { name: /Miami Dolphins at BUF, Buffalo Bills/ });
     expect(screen.getByText(/Rain, 2\.4 mm/)).toBeTruthy();
+    expect(document.querySelectorAll(".oto-games h3 .ont-logo")).toHaveLength(2);
     expect(document.body.textContent).toContain("Expected points: MIA 20.5, BUF 23.5");
     expect(document.body.textContent).not.toMatch(/odds|bet/i);
     fireEvent.click(screen.getByRole("button", { name: "Most expected points" }));
     expect(screen.getByRole("list", { name: "" }).textContent).toContain("BUF vs MIA23.5");
+    expect(document.querySelectorAll(".oto-clubs .ont-logo")).toHaveLength(2);
   });
 
   it("says when the season is over", async () => {
@@ -98,7 +100,9 @@ describe("the page", () => {
 
   it("offers to try again when the read fails", async () => {
     show(week([]), 503);
-    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "We couldn't load game weather" })).toBeTruthy(),
+    );
   });
 
   it("refuses an answer of another shape", async () => {

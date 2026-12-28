@@ -508,6 +508,15 @@ ALERT_KEYS = {
 }  # a made-up phone's keys (the stand-in push service never opens a message)
 
 
+IMAGE_MEMORY = {
+    "MALLOC_ARENA_MAX": "2",
+    "MALLOC_TRIM_THRESHOLD_": "131072",
+    "MALLOC_MMAP_THRESHOLD_": "131072",
+}
+"""How the image has glibc hand freed memory back (backend/Dockerfile; the test compares
+the two). Without these the server's peak is far above what it is where it runs."""
+
+
 def address(n: int) -> str:
     return f"10.20.{n // 250}.{n % 250 + 1}"
 
@@ -653,23 +662,26 @@ async def run_sunday(args: Any) -> dict[str, Any]:
     from tests.load.sunday_serve import ADMIN_TOKEN
 
     accounts = int(args.sunday)
+    visit = bool(getattr(args, "visit", False))
+    live = args.live or visit
     alerted = accounts // 2
     started = datetime.now(UTC)
-    pace = args.pace or (sunday_live.LIVE_SECONDS if args.live else sunday_live.USUAL_SECONDS)
-    espn = {n for n in range(accounts) if args.live and sunday_live.plays_espn(n)}
-    stand_in = sunday_live.LiveSleeper(accounts, started) if args.live else SundaySleeper(accounts)
+    pace = args.pace or (sunday_live.LIVE_SECONDS if live else sunday_live.USUAL_SECONDS)
+    espn = {n for n in range(accounts) if live and sunday_live.plays_espn(n)}
+    stand_in = sunday_live.LiveSleeper(accounts, started) if live else SundaySleeper(accounts)
     with TemporaryDirectory() as tmp_dir, stand_in as fake, PushService() as push:
         tmp = Path(tmp_dir)
         (tmp / "data").mkdir()
         (tmp / "models").mkdir()
         env = {
+            **IMAGE_MEMORY,
             "ONTHECLOCK_CLIENT_IP_HEADER": "X-Real-IP",
             "ONTHECLOCK_SUNDAY_DATA": str(tmp / "data"),
             "ONTHECLOCK_SUNDAY_PUSH": str(push.port),
             "ONTHECLOCK_ADVICE_WORKERS": str(args.advice_workers),
             "ONTHECLOCK_MAX_ADVISED_DRAFTS": str(args.max_advised),
         }
-        if args.live:
+        if live:
             env["ONTHECLOCK_SUNDAY_LIVE"] = started.isoformat()
         if args.cpus:
             env["OTC_CHAOS_SERVER_CPUS"] = args.cpus
@@ -697,16 +709,19 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                     made.raise_for_status()
                     keys[n] = made.json()["key"]
                 setup_problems: list[str] = []
-                upload = sunday_live.espn_upload(fake.template) if espn else {}
+                reads = sunday_live.espn_reads(fake.template, visit) if espn else []
                 for n in sorted(espn):
                     headers = {"Authorization": f"Bearer {keys[n]}", "X-Real-IP": address(n)}
-                    sent = await http.post(
-                        f"/api/v1/espn/leagues/{sunday_live.espn_league_id(n)}/waivers",
-                        json=upload,
-                        headers=headers,
-                    )
-                    if sent.status_code != 200:
-                        setup_problems.append(f"espn: {sent.status_code} {sent.text[:100]}")
+                    for what, upload in reads:
+                        sent = await http.post(
+                            f"/api/v1/espn/leagues/{sunday_live.espn_league_id(n)}/{what}",
+                            json=upload,
+                            headers=headers,
+                        )
+                        if sent.status_code != 200:
+                            setup_problems.append(
+                                f"espn {what}: {sent.status_code} {sent.text[:100]}"
+                            )
                 for n in range(alerted):
                     headers = {"Authorization": f"Bearer {keys[n]}", "X-Real-IP": address(n)}
                     device = {"endpoint": f"http://127.0.0.1:{push.port}/{n}", "keys": ALERT_KEYS}
@@ -733,9 +748,11 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                 cpu_before, t0 = usage.cpu_seconds(), time.monotonic()
                 rng = random.Random(5)  # noqa: S311
                 results: list[dict[str, Any]] = []
+                people = sunday_live.visit_person if visit else _person
+                extra: dict[str, Any] = {} if visit else {"this_week": live}
                 await asyncio.gather(
                     *(
-                        _person(
+                        people(
                             http,
                             n,
                             keys[n],
@@ -745,7 +762,7 @@ async def run_sunday(args: Any) -> dict[str, Any]:
                             stay=args.stay,
                             pace=pace,
                             espn=n in espn,
-                            this_week=args.live,
+                            **extra,
                         )
                         for n in range(accounts)
                     )
@@ -767,7 +784,9 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             server.stop(signal.SIGKILL)
             if args.server_log is not None:
                 shutil.copyfile(tmp / "server.log", args.server_log)
-            lines = [ln for ln in server.tail().splitlines() if " ERROR " in ln]
+            lines = [
+                ln for ln in server.tail().splitlines() if " ERROR " in ln or "nfl games:" in ln
+            ]
             if lines:
                 print("server errors (last):", *lines[-5:], sep="\n  ", file=sys.stderr)
         arrivals = sorted(t for times in push.arrivals.values() for t in times)
@@ -777,7 +796,8 @@ async def run_sunday(args: Any) -> dict[str, Any]:
         lineups = [r for r in pages if r["code"] == 200 and r["account"] in espn]
         return {
             "sunday": accounts,
-            "live": args.live,
+            "live": live,
+            "visit": visit,
             "staySeconds": args.stay,
             "paceSeconds": pace if args.stay else None,
             "espnAccounts": len(espn),
@@ -790,13 +810,20 @@ async def run_sunday(args: Any) -> dict[str, Any]:
             "refused": len(refused),
             "refusedShare": round(len(refused) / max(1, len(pages)), 3),
             "accountsWithARefusal": len({r["account"] for r in refused}),
-            "refusalNotes": sorted({f"{r['code']} {r['note'][:80]}" for r in refused})[:5],
+            "refusedBy": dict(Counter(f"{r['code']} {r['step']}" for r in refused).most_common()),
+            "refusalNotes": sorted(
+                {f"{r['code']} {r.get('route', r['step'])} {r['note'][:80]}" for r in refused}
+            )[:5],
             "seconds": {
                 step: _spread(
                     [r["seconds"] for r in pages if r["step"] == step and r["code"] == 200]
                 )
                 for step in (
-                    ("lineup", "thisWeek", "again") if args.live else ("lineup", "waivers", "again")
+                    ("thisWeek", *sunday_live.VISIT_PAGES, "again")
+                    if visit
+                    else ("lineup", "thisWeek", "again")
+                    if live
+                    else ("lineup", "waivers", "again")
                 )
             },
             "answersWith": {

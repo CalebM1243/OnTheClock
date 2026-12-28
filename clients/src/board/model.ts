@@ -103,6 +103,13 @@ export interface Gaps {
 
 /** A player the room takes late who is also worth having: with a value of 0 or less he is
  * no bargain however late he goes. */
+/** The average picks are a newer season's than the points (the new list is out, the new
+ * projections aren't), so the two can't be compared. */
+export const listIsNewer = (board: BoardOut): boolean =>
+  board.standsInFor !== null &&
+  typeof board.adpSeason === "string" &&
+  board.adpSeason !== board.season;
+
 export const isBargain = (player: BoardPlayer): boolean =>
   player.label === "sleeper" && player.value > 0;
 

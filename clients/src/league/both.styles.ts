@@ -14,6 +14,7 @@ export const BOTH_CSS = `
 .otvs-table .op-pic { --d: var(--pic); }
 .ots-card .otvs-table :is(th, td) { padding: 0; vertical-align: middle; }
 .otvs-table :is(th, td):nth-child(2) { width: max(48px, 3 * var(--ot-text-xs)); }
+.otvs-table thead th > :first-child:not(:only-child) { margin-right: var(--ot-space-2); }
 .otvs-table thead th { white-space: normal; overflow-wrap: anywhere; padding-bottom: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; text-align: left; text-transform: none; letter-spacing: 0; }
 .ots-card .otvs-table :is(th, td):last-child { text-align: right; }
 .ots-card .otvs-table tbody tr:last-child > * { border-bottom: 0; }

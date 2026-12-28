@@ -131,6 +131,11 @@ try {
         await page.goto(url, { waitUntil: "networkidle" });
         await audit(page, `${at} set-up`, touch, width);
         await shot(page, `set-up-${width}-${scheme}`);
+        if (width >= 900) {
+            const names = await page.locator(".oth-names").boundingBox();
+            const rules = await page.locator(".oth-setup .oth-row:visible").first().boundingBox();
+            check(rules.x >= names.x + names.width, `${at} set-up: rules stand beside the teams`);
+        }
         await start(page);
         for (const name of NAMES.slice(0, 27)) await take(page, name);
         await page.getByRole("searchbox", { name: "Player" }).fill("cedar");
@@ -141,6 +146,26 @@ try {
         await audit(page, `${at} changing a pick`, touch, width);
         check(errors.length === 0, `${at}: no errors`, errors);
         await context.close();
+    }
+
+    // Straight from the draw: the names are there in the drawn order.
+    for (const width of [320, 1366]) {
+        const at = `${width}px from the draw`;
+        const drawn = await open(width, 800, "dark", { bypassCSP: true });
+        await drawn.context.addInitScript((names) => {
+            const draw = { names, balls: null, at: Date.now(), count: 1, shown: names.length };
+            globalThis.localStorage.setItem(
+                "ontheclock.draft-order.v1",
+                JSON.stringify({ teams: [], drawn: draw }),
+            );
+        }, TEAMS);
+        await drawn.page.goto(url, { waitUntil: "networkidle" });
+        const names = await drawn.page.getByRole("textbox", { name: /Teams/ }).inputValue();
+        check(names === TEAMS.join("\n"), `${at}: the names are in order`, names);
+        await drawn.page.getByText(/^In the order you drew at /).waitFor();
+        await audit(drawn.page, at, drawn.touch, width);
+        await shot(drawn.page, `drawn-${width}`);
+        await drawn.context.close();
     }
 
     // The server's own content policy, two windows, a reload and no connection.

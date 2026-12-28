@@ -1,0 +1,8 @@
+{
+  "name": "What defenses give up",
+  "href": "/app/league/#defenses",
+  "answers": "Which defenses allow the most points to each position.",
+  "read": "A higher number means that position has scored more against that team.",
+  "source": "This season's games in your league's scoring.",
+  "limits": "Early weeks are few, so ranks swing a lot."
+}

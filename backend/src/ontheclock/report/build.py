@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Literal
 
@@ -45,6 +45,7 @@ from ontheclock.recommend.auction import money_shares, price_decay
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset
+from ontheclock.report.left import OMITTED, Depth, LeftPlayer, depth_of, left_over
 from ontheclock.report.simulate import (
     SEASON_WEEKS,
     SimPlayer,
@@ -177,6 +178,10 @@ class TeamReport(DomainModel):
     """``None`` without an ADP list for the league's format."""
     without_projection: tuple[str, ...] = ()
     """Players on the roster with no projection (counted as waiver pickups)."""
+    depth: tuple[Depth, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=dict(OMITTED)
+    )
+    """The roster's season points by position, sent beside :attr:`DraftReport.left`."""
 
 
 class DraftReport(DomainModel):
@@ -202,6 +207,10 @@ class DraftReport(DomainModel):
     """The lowest score is out each week: no games between two teams, no playoffs."""
     teams: tuple[TeamReport, ...]
     """Best first (the power ranking)."""
+    left: tuple[LeftPlayer, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra=dict(OMITTED)
+    )
+    """The best players nobody took, best first (:mod:`.left`)."""
 
 
 def grade_for(win_rate: float) -> str:
@@ -455,13 +464,15 @@ def report_draft(
     adp: Mapping[str, float] | None = None,
     combining: CombineSettings | None = None,
     sim: SimSettings | None = None,
+    check: Callable[[], None] | None = None,
 ) -> DraftReport:
     """The report for the draft the engine holds (see the module description).
 
     ``adp``: each player's place on the platform's list for the league's format, by
     player key (no market view without it). The season is the league's own when the
     context has its :attr:`~DraftContext.season_settings`. Raises :class:`ReportUnavailableError`
-    for a draft that isn't over or has fewer than two teams with players.
+    for a draft that isn't over or has fewer than two teams with players. ``check``:
+    see :func:`~ontheclock.report.simulate.play_seasons`.
     """
     if not engine.is_complete():
         raise ReportUnavailableError("the draft is not over yet")
@@ -504,8 +515,10 @@ def report_draft(
         wire,
         settings,
         fmt=season,
+        check=check,
     )
     names = {key: one.baseline.name for key, one in everyone.items() if one.baseline.name}
+    left = left_over(context, everyone, taken)
     markets = _market(context, [state for state, _slot in board], names, adp or {})
     lineups = _lineups(sims, context.roster, wire)
     win = played.win_rate.mean(axis=0)
@@ -536,6 +549,7 @@ def report_draft(
                 weak_spots=tuple(weak),
                 market=markets[t],
                 without_projection=tuple(unknown[t]),
+                depth=depth_of([(p.position, p.points) for _n, p in sims[t]]) if left else (),
             )
         )
     ranked = sorted(
@@ -563,4 +577,5 @@ def report_draft(
         divisions=len({d for d in fmt.divisions if d is not None}) if fmt is not None else 0,
         guillotine=guillotine,
         teams=teams,
+        left=left,
     )

@@ -54,6 +54,7 @@ from tests.prediction_helpers import (
     make_table,
     nothing_sealed,
     position_of,
+    quick_command_fits,
     small_drafts,
     small_world,
 )
@@ -621,6 +622,12 @@ def test_the_interval_treats_each_manager_as_a_draft_when_drafts_are_not_known(
 # --------------------------------------------------------------- the command line
 
 FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def quick_fits() -> Iterator[None]:
+    with quick_command_fits():
+        yield
 
 
 @pytest.mark.timeout(120)

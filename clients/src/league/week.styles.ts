@@ -10,7 +10,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 @media (min-width: 900px) {
   .otl-weekside { gap: var(--ot-space-4); }
   .otl-weekpage[data-wide="true"] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-4); align-items: start; }
-  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
+  .otl-weekpage[data-wide="true"] > :is(.otl-underfoot, .otl-weeknotice, .otl-missed, .otl-match, .otjn, .otl-lastweek, .otl-claims, .otl-over) { grid-column: 1 / -1; }
 }
 /* Your claims: one row that opens in place. */
 .ots-frame details.otl-claims { padding: 0 var(--ot-space-4); border: 1px solid var(--ot-line); font-size: inherit; }
@@ -18,6 +18,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 .ots-frame details.otl-claims > summary { min-height: 44px; color: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .otl-claims > .otl-over-list { margin-top: var(--ot-space-1); font-size: var(--ot-text-sm); }
 .ots-card.otl-claims .otl-note { margin: 0; }
+.otl-claims-all { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: var(--ot-control); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; }
 .otl-weekpage > .otl-missed { margin: 0; }
 .otl-missed a { display: inline-block; padding: 12px 0; margin: -12px 0; }
 /* The matchup is the page's scoreboard: amber light from your corner, the two scores its one big figure. */
@@ -40,11 +41,12 @@ export const WEEK_CSS = `${MARKED_CSS}
 .otl-match[data-title] .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-ink); }
 .ots-card.otl-match[data-title] .otl-odds-line { min-height: 118px; padding-right: clamp(0px, (100% - 116px - 175 * var(--ot-u)) * 999, 116px); font-weight: 600; }
 .ots-card.otl-match[data-title][data-stage="final"] .otl-odds-line strong { font-size: var(--ot-text-big); line-height: .95; text-wrap: balance; }
-.otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-seeboth) { order: 3; }
+.otl-match[data-title] > .otl-odds-line { order: 1; } .otl-match[data-title] > .otl-msides { order: 2; } .otl-match[data-title] > :is(.otl-note, .otl-preview-link, .otl-seeboth) { order: 3; }
 .otl-match[data-title][data-won] .otl-mside[data-you] .otl-mside-pts { font-size: var(--ot-text-title); color: inherit; }
 .otl-match { display: flex; flex-direction: column; gap: var(--ot-space-3); }
 .otl-match p, .otl-match h2 { margin: 0; }
 .ots-frame .otl-seeboth { align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; margin: calc(-1 * var(--ot-space-2)) -4px calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ots-frame .otl-preview-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otl-seeboth::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-lg); transition: background-color var(--ot-fast); }
 .otl-seeboth:focus-visible { outline: none; }
 .otl-seeboth:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
@@ -76,6 +78,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* The names take what one side is higher than the other, so the two scores share a line. */
 .otl-mside { display: grid; grid-template: minmax(32px, 1fr) auto auto / auto minmax(0, 1fr); gap: var(--ot-space-1) var(--ot-space-2); align-items: center; min-width: 0; flex: 1 1 7.5em; }
 .otl-crest { --ring: var(--ot-line-strong); grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--ring); background: var(--ot-raised); color: var(--ot-text-2); font-family: var(--ot-font-head); font-size: var(--ot-text-sm); font-weight: 700; line-height: 1; }
+.otl-mside > [data-team] { grid-area: 1 / 1; }
 .otl-crest::after { content: attr(data-letters); }
 .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-mark); background: var(--ot-accent-bg); color: var(--ot-accent-text); }
 /* Whole, on two lines where it needs them; only a longer one is cut. */
@@ -86,6 +89,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* A cut name shows its dots in the gap before the disc: at the right edge they would be hidden. */
 .otl-mside:last-child:not(:first-child) .otl-mside-name { padding-right: .5em; margin-right: -.5em; }
 .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2; }
+.otl-mside:last-child:not(:first-child) > [data-team] { grid-area: 1 / 2; }
 .otl-mside:last-child:not(:first-child) .otl-mside-name { grid-area: 1 / 1; }
 .otl-vs { flex: none; align-self: center; }
 @media (max-width: 520px) {
@@ -351,6 +355,7 @@ ${CALM_CSS}
   /* The other lines stand under the scores, beside the link, not across a row of their own
      below it. Their width is left out of the column's, so a long one doesn't squeeze the bar. */
   .ots-card.otl-match > .otl-note:not(.otl-left) { grid-column: 1; width: 0; min-width: 100%; margin: 0; align-self: end; }
+  .ots-frame .otl-match > .otl-preview-link { grid-column: 1; justify-self: start; margin: 0 0 -8px; }
 }
 /* A move in one column: his face, then who, when, and who makes way under one another. */
 .otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }
@@ -369,6 +374,8 @@ ${CALM_CSS}
 .otl-match[data-small="true"] .otl-mside { gap: 0 var(--ot-space-2); }
 .otl-match[data-small="true"] .otl-crest { grid-row: 1 / span 2; width: 40px; height: 40px; }
 .otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2 / span 2; }
+.otl-match[data-small="true"] .otl-mside > [data-team] { grid-row: 1 / span 2; }
+.otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) > [data-team] { grid-area: 1 / 2 / span 2; }
 .otl-match[data-small="true"] .otl-mside-name { font-size: var(--ot-text-sm); }
 .otl-match[data-small="true"] .otl-mside-pts { grid-column: 2; font-size: var(--ot-text-title); line-height: 1; }
 .otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-mside-pts { grid-column: 1; }

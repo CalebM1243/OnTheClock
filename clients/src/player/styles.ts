@@ -19,7 +19,12 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ot-space-2); margin-top: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otv-hurt { padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1.5; }
 .otv-hurt[data-quiet="true"] { background: var(--ot-raised); color: var(--ot-text); }
+/* Padding taken back by the margin: a 44 px tap area that takes no room, so the card can't grow. */
+.otv .otv-club { display: inline-block; box-sizing: content-box; min-width: 18px; padding: 12px 13px; margin: -12px -13px; color: var(--ot-link); text-align: center; text-decoration: underline; }
 .otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.otv .otv-practice { margin-top: 6px; font-size: var(--ot-text-sm); }
+.otv .otv-practice a { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--ot-link); font-weight: 600; }
+.otv .otv-practice small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
 .otv-tools { align-self: start; display: flex; flex-direction: column; margin: -8px 0 -12px; }
@@ -103,10 +108,10 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-near-value { font-variant-numeric: tabular-nums; }
 .otv-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .otv-actions .ot-btn { flex: 1 1 150px; }
-.otv-log { border-top: 1px solid var(--ot-line); }
-.otv-log summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; cursor: pointer; }
+.otv-log, .otv-past-box { border-top: 1px solid var(--ot-line); }
+.otv-log summary, .otv-past-box summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; cursor: pointer; }
 .otv-log summary small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 400; }
-.otv .otv-log summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv .otv-log summary:focus-visible, .otv .otv-past-box summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
 .otv-log ol { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .otv-log li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0 var(--ot-space-2); align-items: baseline; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
 .otv-log-wk { color: var(--ot-text-2); }
@@ -138,4 +143,7 @@ export const SHEET_CSS = `${SHEET_MOTION}
   .otv[data-place]::backdrop { background: transparent; }
 }
 @media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i, .otv-drop i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
+.otv-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-3) var(--ot-space-4) 0; }
+.otv-steps p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otv-step[aria-disabled="true"] { opacity: .45; cursor: default; }
 `;

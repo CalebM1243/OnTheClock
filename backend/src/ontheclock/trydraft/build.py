@@ -107,9 +107,12 @@ class PackBuilder:
         between: Callable[[], Awaitable[None]] = _no_wait,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         sim: SimSettings | None = None,
+        turns: int = TURNS,
     ) -> None:
         """``between``: awaited before every board and ending (the keeper waits there
-        for the server to be quiet, and rests)."""
+        for the server to be quiet, and rests). ``turns``: fewer than the live pack's
+        makes a small one, for tests."""
+        self._turns = turns
         self._predictions = predictions
         self._advice = advice
         self._planner = planner
@@ -132,10 +135,11 @@ class PackBuilder:
         room no longer drafts the same raises :class:`StalePartError`."""
         started = time.monotonic()
         room = await self._room(seed)
-        fits = part is not None and (part.seed, part.models, part.season) == (
+        fits = part is not None and (part.seed, part.models, part.season, part.turns) == (
             seed,
             models,
             room.context.season,
+            self._turns,
         )
         so_far = part if fits and part is not None else None
         boards: dict[str, Board] = dict(so_far.boards) if so_far else {}
@@ -147,6 +151,7 @@ class PackBuilder:
         async def done() -> None:
             await keep(
                 Part(
+                    turns=self._turns,
                     seed=seed,
                     models=models,
                     season=room.context.season,
@@ -161,7 +166,7 @@ class PackBuilder:
         self._stop.clear()
         worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trydraft")
         try:
-            for length in range(TURNS):
+            for length in range(self._turns):
                 for path in paths(length):
                     if path in boards:
                         continue
@@ -169,7 +174,7 @@ class PackBuilder:
                     draft = await self._replay(room, boards, path)
                     boards[path] = await self._on(worker, self._board, room, draft)
                     await done()
-            for path in paths(TURNS):
+            for path in paths(self._turns):
                 if path in endings:
                     continue
                 await self._between()
@@ -188,6 +193,7 @@ class PackBuilder:
             f"{seed}|{sorted(boards.items())!r}|{sorted(endings.items())!r}".encode()
         ).hexdigest()
         return Pack(
+            turns=self._turns,
             id=digest[:16],
             made=self._clock(),
             took_seconds=round(before + time.monotonic() - started, 1),

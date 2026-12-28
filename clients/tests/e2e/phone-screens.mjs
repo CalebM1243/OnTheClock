@@ -1,35 +1,24 @@
 // The screens the phone checks walk: every page of the site and of the League page, and the
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
+import { checkedPages } from "../../scripts/pages.mjs";
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import * as made from "./league-fixture.mjs";
 import { NEW_SCREENS } from "./new-screens.mjs";
+import { SHARED } from "./screens.mjs";
 
 export const PHONES = {
     "320 px": { viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true },
     "390 px": { viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true },
 };
-const PAGES = [
-    "/",
-    "/board/",
-    "/practice/",
-    "/keepers/",
-    "/start/",
-    "/scouting/",
-    "/cheatsheet/",
-    "/stats/",
-    "/strategies/",
-    "/rewind/",
-    "/dynasty/",
-    "/account/",
-    "/guide/",
-    "/privacy/",
-    "/terms/",
-    "/new/",
-];
+const PAGES = checkedPages("phone");
 const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
+    "Waiver results",
+    "How teams were built",
     "What defenses give up",
+    "Who is hurt",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
@@ -38,6 +27,8 @@ const MORE = [
     "League rules",
     "Rivalries",
     "League history",
+    "Record book",
+    "Awards",
     "Trades and pickups",
     "What if",
     "Lineup regret",
@@ -57,6 +48,10 @@ const ANSWERS = {
     "/weeks-ahead": made.weeksAhead,
     "/rivalries": made.rivalries,
     "/history": made.history,
+    "/records": made.records,
+    "/claims": made.claimsNight,
+    "/built": made.built,
+    "/awards": made.awardShelves,
     "/rules": made.leagueRules,
     "/playoff-odds": made.playoffOdds,
     "/trade-league": made.tradeLeague,
@@ -65,6 +60,7 @@ const ANSWERS = {
     "/transactions": made.transactionsCard,
     "/activity": made.leagueActivity,
     "/nfl/games": made.nflGames,
+    "/early-picks": () => EARLY_PICKS,
 };
 
 const json = (route, body, status = 200) =>
@@ -313,6 +309,15 @@ export const screensOf = (site, demo, only) =>
             act: press(["Lineup", "See both lineups"]),
         },
         {
+            name: "Just now",
+            url: `${address(site)}/league/`,
+            before: answered({
+                "/lineup": [200, made.justNow().lineup],
+                "/lineup/matchup": [200, made.justNow().both],
+            }),
+            act: press(["This week", "Show all"]),
+        },
+        {
             name: "Both lineups of another game",
             url: `${address(site)}/league/`,
             before: answered({
@@ -320,7 +325,13 @@ export const screensOf = (site, demo, only) =>
             }),
             act: press(["Lineup", "See both lineups", "Next game"]),
         },
+        {
+            name: "shared recap",
+            url: `${address(site)}/recap/?id=demo`,
+            before: answered({ "/recaps/demo": [200, SHARED] }),
+        },
         { name: "Compare two", url: `${address(site)}/league/`, act: compareTwo },
+        { name: "Two teams", url: `${address(site)}/league/#two-teams` },
         ...MORE.map((name) => ({
             name,
             url: `${address(site)}/league/`,

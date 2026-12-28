@@ -42,6 +42,15 @@ week the Lineup tab already read (`GET .../lineup/matchup`) and gives no advice.
 whose lineup wasn't sent is shown with its best lineup, and the page says so.
 With no opponent (a bye, a guillotine league) there is nothing to open.
 
+**Just now** (issue #2007). Under the score on This week, while games are on: what changed for
+a starter of yours or of your opponent's, newest three, with "Show all". The server compares
+two reads of the week's stats it already makes (`lineups/moments.py`) and says only what the
+difference proves; the points are the change in the league's own scoring, and lines worth
+under 2 points are left out. A count that goes down takes the old line with it ("Taken
+back"). It starts when someone is looking: the first read, and the first after five quiet
+minutes, is a starting point, and a restart loses the list. It is `moments` on your own
+matchup answer (`api/moments.py`); an ESPN league has it only with our running count.
+
 **Every game of the league** (issue #2005). A tap on a score in "Around the league" opens both
 lineups of that game, and "Previous game" and "Next game" step through them, yours first
 (`both-games.ts`). The same route takes `team`, a team's number: the answer is that team's
@@ -97,6 +106,15 @@ On This week such a spot and its pickup are one row (`joinPickups` in `this-week
 pickup's own row in the spot's place, with "Fills your QB spot. Start him after you add him."
 The spot stays a row of its own when the pickup isn't one This week lists, or has to wait for
 another pickup.
+
+**Who is free and still plays (#2571).** When the Waivers advice has no move for such a
+spot and some of the week's games have kicked off while others haven't, the Lineup and
+This week pages name the free player at that position with the most points this week whose
+game is still to come and who can be added now (not on waivers), and link to the Waivers
+list of that position with "Still to play this week" switched on. It names who is free, not
+whom to take: no gain and no suggestion. Best ball and guillotine leagues, and leagues with
+adds off, have no line. Each free player carries his kickoff and state (`ahead`, `started`,
+`bye`, `unknown`) from the schedule, and the list shows points only for a game still to come.
 
 ## Changes too small to act on
 

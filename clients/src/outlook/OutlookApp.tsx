@@ -11,8 +11,10 @@ import { shortName } from "../core/short-name";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { Problem } from "../site/Problem";
+import { ClubLink } from "../site/ClubLink";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { ClubLogo } from "../teams/ClubLogo";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadOutlook, type LoadedOutlook } from "./load";
 import { useStarters } from "./mine";
@@ -55,7 +57,15 @@ function Game(props: {
   return (
     <li class="ots-card">
       <h3>
-        {game.away} at {game.home}
+        <ClubLink code={game.away}>
+          <ClubLogo code={game.away} />
+          {game.away}
+        </ClubLink>{" "}
+        at{" "}
+        <ClubLink code={game.home}>
+          <ClubLogo code={game.home} />
+          {game.home}
+        </ClubLink>
       </h3>
       <p class="oto-when">{kickoffWords(game.kickoff)}</p>
       <p class="oto-place">{place.join(" · ")}</p>
@@ -84,7 +94,11 @@ function ByPoints(props: { readonly games: readonly OutlookGame[] }): JSX.Elemen
       {clubs.map((club) => (
         <li key={club.team}>
           <span>
-            <b>{club.team}</b> <small>{club.against}</small>
+            <ClubLink code={club.team}>
+              <ClubLogo code={club.team} />
+              <b>{club.team}</b>
+            </ClubLink>{" "}
+            <small>{club.against}</small>
           </span>
           <b>{club.points}</b>
         </li>
@@ -168,16 +182,22 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
       <PageHeader
         page={null}
         heading="Game weather"
+        help="outlook"
         line="Rain, temperature and the points each club is expected to score."
       />
-      {loaded === null && <p role="status">Reading this week's games…</p>}
+      {loaded === null && (
+        <p class="oto-wait" role="status">
+          Reading this week's games…
+        </p>
+      )}
       {loaded?.kind === "ok" && (
         <Week outlook={loaded.outlook} mine={mine} now={(props.now ?? Date.now)()} />
       )}
       {loaded !== null && loaded.kind !== "ok" && (
-        <ProblemRow
-          part="Game weather"
-          message={"message" in loaded ? loaded.message : undefined}
+        <Problem
+          page
+          what="game weather"
+          message={"message" in loaded ? loaded.message : "Try again in a few minutes."}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}

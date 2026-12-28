@@ -2,12 +2,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LineupOut, TransactionCard, WeekStory } from "../src/core/api.gen";
+import type { LineupOut, TradeLeagueOut, TransactionCard, WeekStory } from "../src/core/api.gen";
 import type { LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
+import { rosterOrder, TeamRoster } from "../src/league/TeamRoster";
 import { teamMoves, weekGame } from "../src/league/TeamSheet";
 import { TeamOpener, TeamTap, useLeaveTeam } from "../src/league/TeamTap";
-import { takeTradeTeam } from "../src/player/trade-wish";
+import { loadTradeLeague } from "../src/league/trade-load";
+import { takeCompareTeam, takeTradeTeam } from "../src/player/trade-wish";
 
 afterEach(cleanup);
 
@@ -305,6 +307,15 @@ describe("the team view", () => {
     expect(takeTradeTeam()).toBe("2");
   });
 
+  it("offers the two side by side", async () => {
+    const onOpenTab = vi.fn();
+    render(<Page fetch={server(ALL)} onOpenTab={onOpenTab} />);
+    open("Sunday Scaries");
+    fireEvent.click(await screen.findByRole("button", { name: "Compare with mine" }));
+    await waitFor(() => expect(onOpenTab).toHaveBeenCalledWith("two-teams"));
+    expect(takeCompareTeam()).toBe(2);
+  });
+
   it("lets a tab open after Back or a tab change closed the view", async () => {
     const onOpenTab = vi.fn();
     const fetch = server(ALL);
@@ -399,35 +410,35 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/TeamTap.tsx": "the disc inside the button",
   "league/TeamSheet.tsx": "the head of the view itself",
   "league/LeagueChooser.tsx": "a league, not a team",
-  "league/ScoreStrip.tsx": "still to convert: the matchup card",
-  "league/PlayoffOdds.tsx": "still to convert: Playoff odds",
-  "league/WhosLeft.tsx": "still to convert: guillotine",
-  "league/Luck.tsx": "the wide table, whose discs a phone hides; the bars above open each team",
-  "league/LuckLines.tsx": "a picker button that highlights a line",
-  "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/Switcher.tsx": "a league, not a team",
   "league/YahooChooser.tsx": "a league, not a team",
+  "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
+  "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/FinishedLeagues.tsx": "a finished league's row",
+  "league/HowItEnded.tsx": "the champion, above the table whose rows open each team",
   "league/BeforeDraft.tsx": "a draft spot",
   "scouting/ScoutingApp.tsx": "not a League page",
   "league/Profiles.tsx": "Managers: how each drafts, which the view links to",
   "league/Regret.tsx": "Lineup regret: not in the issue's list",
+  "league/ResultBoard.tsx": "the picker's mark inside a traded pick's cell, too small to tap",
+  "league/RegretYours.tsx": "Lineup regret, your own team: not in the issue's list",
+  "league/ScheduleSwap.tsx": "What if, the schedule table: not in the issue's list",
   "league/WhatIf.tsx": "What if: not in the issue's list",
   "league/DraftVsReality.tsx": "Draft vs reality: not in the issue's list",
+  "league/Recap.tsx": "Season recap: not in the issue's list",
   "league/OffSeason.tsx": "between seasons: no rosters to show",
-  "league/KnockedOut.tsx": "still to convert: guillotine",
   "league/TradePicker.tsx": "picks a side of a trade",
-  "league/TradeAnswer.tsx": "still to convert: Trades",
-  "league/Transactions.tsx": "still to convert: Trades and pickups",
-  "league/Lineup.tsx": "still to convert: the matchup card",
-  "league/GameRows.tsx": "still to convert: Rivalries",
-  "league/Rivalries.tsx": "still to convert: Rivalries",
-  "league/LeadGame.tsx": "still to convert: Week recap",
-  "league/Story.tsx": "still to convert: Week recap",
-  "league/Recap.tsx": "still to convert: Season recap",
-  "league/Bracket.tsx": "still to convert: Playoff odds",
-  "league/Lately.tsx": "still to convert: Lately",
-  "league/ScorePin.tsx": "still to convert: the matchup card",
+  "league/ScoreStrip.tsx": "the whole tile is a button",
+  "league/ScorePin.tsx": "the whole pinned score is a button",
+  "league/LuckLines.tsx": "a picker button that highlights a line",
+  "league/Luck.tsx": "the wide table, whose discs a phone hides; the bars above open each team",
+  "league/Transactions.tsx":
+    "the season table, whose discs a phone hides; the leaderboard opens teams",
+  "league/PlayoffOdds.tsx":
+    "picker chips are buttons; your own disc is hidden from a screen reader",
+  "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
+  "league/KnockedOut.tsx": "a team an older server gives no number for",
+  "league/WaiverMoney.tsx": "rows of a sheet over the Waivers tab: no sheet over a sheet",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };
 
@@ -442,5 +453,52 @@ describe("every team's disc", () => {
       .filter(([, source]) => /<TeamDisc\b/.test(source))
       .map(([path]) => path.replace("../src/", ""));
     expect(plain.sort()).toEqual(Object.keys(PLAIN_DISCS).sort());
+  });
+});
+
+describe("a team after the season", () => {
+  const OVER = {
+    ...ROSTERS,
+    weeksCounted: 0,
+    over: "This league's season ended after week 17.",
+    teams: [
+      {
+        ...ROSTERS.teams[0]!,
+        players: [
+          { ...who("6", "Zed Unknown"), injury: null, rosPoints: 0 },
+          { ...who("5", "Al Runner"), injury: null, rosPoints: 0, seasonPoints: 120.4 },
+          { ...who("7", "Bo Better"), injury: null, rosPoints: 0, seasonPoints: 201 },
+        ],
+      },
+    ],
+  } as unknown as TradeLeagueOut;
+
+  it("is ordered by the season's points, with no number where none is known", () => {
+    expect(rosterOrder(OVER.teams[0]!, true).map((p) => p.name)).toEqual([
+      "Bo Better",
+      "Al Runner",
+      "Zed Unknown",
+    ]);
+    render(
+      <TeamRoster
+        team={2}
+        name="Sunday Scaries"
+        rosters={{ loaded: { kind: "ok", league: OVER }, ask: () => undefined }}
+      />,
+    );
+    const [first, , last] = within(screen.getByRole("list")).getAllByRole("listitem");
+    expect(first!.textContent).toContain("201 pts");
+    expect(last!.textContent).not.toContain("pts");
+    expect(screen.getByText(/^Points this season\./)).toBeTruthy();
+  });
+
+  it("is only given to a page that asks to look back", async () => {
+    const answer = vi.fn<LeagueFetch>(() =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve(OVER) }),
+    );
+    const read = (lookBack?: boolean) =>
+      loadTradeLeague(answer, "https://s", "t", "sleeper", "1", null, 1000, lookBack);
+    expect(await read()).toEqual({ kind: "over", message: OVER.over });
+    expect(await read(true)).toMatchObject({ kind: "ok" });
   });
 });

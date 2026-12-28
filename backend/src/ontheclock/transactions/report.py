@@ -6,9 +6,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from ontheclock.luck.compute import LuckTable
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.story.facts import StoryBook
+from ontheclock.transactions.all_league import AllLeague
+from ontheclock.transactions.built import BuiltCard
 from ontheclock.transactions.extras import Extras, move_key
 from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, SeasonData, TeamTotal
+from ontheclock.transactions.player_path import PlayerPath
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
 from ontheclock.transactions.whatif import WhatIf
@@ -96,6 +100,15 @@ class Card:
     """Sleeper: each week of a two-week matchup, with both its weeks."""
     season: int | None = None
     """The NFL season graded."""
+    injuries: InjuryBase | None = None
+    """What injury luck counts from (:mod:`ontheclock.luck.injuries`)."""
+    built: BuiltCard | None = None
+    """Each team's starting points by how the player came (:mod:`.built`)."""
+    paths: Mapping[str, PlayerPath] = field(default_factory=dict)
+    """Each player's way through the league (:mod:`.player_path`), by the number the
+    player view asks with."""
+    all_league: AllLeague | None = None
+    """The best starter at every spot (:mod:`.all_league`), when the schedule is known."""
 
 
 def card_of(
@@ -112,6 +125,8 @@ def card_of(
     story: StoryBook | None = None,
     extras: Extras | None = None,
     season: int | None = None,
+    built: BuiltCard | None = None,
+    all_league: AllLeague | None = None,
 ) -> Card:
     extras = extras or Extras()
     moves = tuple(
@@ -139,6 +154,8 @@ def card_of(
         story=story,
         ungraded_trades=extras.ungraded,
         season=season,
+        built=built,
+        all_league=all_league,
     )
 
 

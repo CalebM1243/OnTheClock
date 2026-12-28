@@ -9,7 +9,9 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
+import { tabKey } from "../core/tab-key";
 import { useLookPast, type Past } from "./FurtherDown";
+import { LimitNote, LimitsContext } from "./LimitNote";
 import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
@@ -49,6 +51,7 @@ import {
   NIGHT_WORDS,
   agoWords,
   pastRow,
+  waitsUnderMore,
   leadPart,
 } from "../core/view";
 import type {
@@ -258,6 +261,8 @@ export function Player(props: {
   readonly tagBelow?: boolean;
   /** The row, for the website's player view. */
   readonly of?: object;
+  /** Already drafted: a league limit is no longer anything to say. */
+  readonly gone?: boolean;
 }) {
   const tag =
     props.playerId === undefined ? null : (
@@ -295,14 +300,27 @@ export function Player(props: {
           ) : null}
           {props.tagBelow === true ? tag : null}
         </span>
+        {props.gone === true ? null : <LimitNote position={props.position} />}
       </span>
     </span>
   );
 }
 
+/** Which rows are up with `shown` asked for: all of them to there, less those that wait
+ * while only the first screenful is. The first screenful stays up after "Show more". */
+function upNow<T>(rows: readonly T[], shown: number, waits: (row: T) => boolean): T[] {
+  const first = new Set(rows.filter((row) => !waits(row)).slice(0, FIRST_ROWS));
+  return rows.filter((row, i) => first.has(row) || (shown > FIRST_ROWS && i < shown));
+}
+
+const noneWaits = (): boolean => false;
+
 /** The rows to show now, and the "Show more" button. Pressing it moves focus to the first row
  * it added (the button may be gone once everything shows, and focus would be lost). */
-function useShown(total: number): [number, JSX.Element | null] {
+function useShown<T>(
+  rows: readonly T[],
+  waits: (row: T) => boolean = noneWaits,
+): [T[], JSX.Element | null] {
   const [shown, setShown] = useState(FIRST_ROWS);
   const added = useRef<{ list: Element | null; from: number } | null>(null);
   useEffect(() => {
@@ -315,20 +333,25 @@ function useShown(total: number): [number, JSX.Element | null] {
     first.tabIndex = -1;
     first.focus();
   }, [shown]);
+  const up = upNow(rows, shown, waits);
   const more =
-    total > shown ? (
+    up.length < rows.length ? (
       <button
         type="button"
         class="otc-btn otc-more"
         onClick={(event) => {
-          added.current = { list: event.currentTarget.previousElementSibling, from: shown };
-          setShown(shown + MORE_ROWS);
+          // Past what is up already, or one press could add nothing.
+          const next = Math.max(shown, up.length) + MORE_ROWS;
+          // Where the first row it adds will stand: held rows return between others.
+          const from = upNow(rows, next, waits).findIndex((row) => !up.includes(row));
+          added.current = { list: event.currentTarget.previousElementSibling, from };
+          setShown(next);
         }}
       >
         Show more
       </button>
     ) : null;
-  return [shown, more];
+  return [up, more];
 }
 
 /** An auction's money, where the snake draft has its seconds. */
@@ -608,8 +631,10 @@ function OptionRows(props: {
   readonly title?: string | undefined;
   /** On the person's turn, where a phone has no room for a second line of headings. */
   readonly turn?: boolean;
+  /** Rows that wait under "Show more" (the finder shows all it finds). */
+  readonly waits?: (row: OptionRow) => boolean;
 }) {
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows, props.waits);
   if (props.rows.length === 0) return null;
   const label = props.label;
   return (
@@ -638,7 +663,7 @@ function OptionRows(props: {
             </span>
           )}
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span class="otc-rank num" role="cell">
               {row.rank}
@@ -672,6 +697,11 @@ function OptionRows(props: {
         ))}
       </div>
       {more}
+      {up.some((row) => row.behind === null) && (
+        <p class="otc-found-note">
+          “–” means the player wasn’t compared closely, so no gap is given.
+        </p>
+      )}
     </>
   );
 }
@@ -765,7 +795,7 @@ function FurtherDown(props: {
 }
 
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows);
   if (props.rows.length === 0) return null;
   return (
     <>
@@ -779,7 +809,7 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
             Bid up to
           </span>
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div
             class="otc-row"
             role="row"
@@ -927,6 +957,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
                 High bid {block.bidLine}
               </span>
             </span>
+            <LimitNote position={block.position} />
           </div>
         </div>
         <div class="otc-block-verdict">
@@ -1109,7 +1140,8 @@ function useWas(
     const read = card.read;
     if (!settled || read === null) return;
     card.read = null;
-    if (read.id === best.playerId || taken.has(read.id)) return;
+    // Nor one still level with this one: the change between them means nothing.
+    if (read.id === best.playerId || taken.has(read.id) || best.level.includes(read.id)) return;
     setWas(read.name);
     timer.current = setTimeout(() => setWas(null), SAID_MS);
   }, [turn, best.playerId, settled]);
@@ -1290,14 +1322,18 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
           {best.dynastyLine === null ? null : (
             <span class="otc-dynasty-line num">{best.dynastyLine}</span>
           )}
+          <LimitNote position={best.position} />
           <NewsBadge news={best.news} />
         </div>
       </div>
-      <div class="otc-lead-band">
-        <div class="otc-best-value">
-          <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
-          <span>{best.dynastyLine === null ? "points added" : "team value"}</span>
-        </div>
+      <div class="otc-lead-band" data-band={best.band?.kind ?? "role"}>
+        {best.band === null ? null : (
+          <div class="otc-best-value">
+            <b class="display num">{best.band.big}</b>
+            <span>{best.band.words}</span>
+            {best.band.small === null ? null : <small>{best.band.small}</small>}
+          </div>
+        )}
         <span class="otc-card-role">{best.role}</span>
       </div>
     </>
@@ -1357,8 +1393,12 @@ function BestCard(props: {
       <div class="otc-best otc-lead" ref={lead}>
         <LeadPick best={best} working={working} />
       </div>
-      {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
-      <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+      {best.tossUp === null || best.band?.kind === "toss" ? null : (
+        <p class="otc-tossup">{best.tossUp}</p>
+      )}
+      {best.reasons.length === 0 && !(mine && best.findings.length > 0) ? null : (
+        <Reasons reasons={best.reasons} more={mine && best.findings.length > 0} />
+      )}
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
       <RowFindings findings={best.findings} named />
     </section>
@@ -1390,6 +1430,7 @@ function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly 
       label={advice.oddsLabel}
       title={plan === null ? undefined : plan.afterLabel}
       turn={mine && plan === null}
+      waits={waitsUnderMore}
     />
   );
 }
@@ -1518,14 +1559,14 @@ function Elsewhere({ odds, rows }: { readonly odds: OddsView; readonly rows: rea
 
 /** Players already taken, and who took them. */
 function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
-  const [shown, more] = useShown(hits.length);
+  const [up, more] = useShown(hits);
   if (hits.length === 0) return null;
   return (
     <>
       <ul class="otc-gonelist" aria-label="Already drafted">
-        {hits.slice(0, shown).map((hit) => (
+        {up.map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} />
+            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} gone />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -1750,7 +1791,7 @@ function OddsTable(props: {
   readonly name?: string;
 }) {
   const { odds } = props;
-  const [shown, more] = useShown(props.rows.length);
+  const [up, more] = useShown(props.rows);
   if (props.rows.length === 0) return null;
   const next = odds.nextLabel === null ? "Next pick" : `At ${odds.nextLabel}`;
   const following = odds.followingLabel === null ? "Pick after" : `At ${odds.followingLabel}`;
@@ -1772,7 +1813,7 @@ function OddsTable(props: {
           {odds.showNext ? <span role="columnheader">{next}</span> : null}
           <span role="columnheader">{following}</span>
         </div>
-        {props.rows.slice(0, shown).map((row) => (
+        {up.map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell" class="otc-starred">
               <Player
@@ -1995,7 +2036,9 @@ export function Panel(props: PanelProps): JSX.Element {
   const ways = useMemo(() => [boardView, setBoardView] as const, [boardView]);
   return (
     <BoardViewContext.Provider value={ways}>
-      <PanelFrame {...props} />
+      <LimitsContext.Provider value={props.view.limits ?? {}}>
+        <PanelFrame {...props} />
+      </LimitsContext.Provider>
     </BoardViewContext.Provider>
   );
 }
@@ -2532,17 +2575,6 @@ function Tabs(props: {
   );
 }
 
-/** Where a key moves the choice in a list of `count` tabs from `at`; null for a key
- * that doesn't move it. */
-export function tabKey(key: string, at: number, count: number): number | null {
-  if (count === 0) return null;
-  if (key === "ArrowRight") return (at + 1) % count;
-  if (key === "ArrowLeft") return (at - 1 + count) % count;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  return null;
-}
-
 function Connecting(props: { readonly connection: ConnectionView }): JSX.Element {
   const { detail, label } = props.connection;
   const trying = label === "Reconnecting" ? label : "Connecting";
@@ -2658,3 +2690,5 @@ export function Pill(props: {
     </button>
   );
 }
+
+export { tabKey };

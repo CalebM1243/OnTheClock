@@ -21,18 +21,27 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import position_of
 from ontheclock.adapters.sleeper.seasons import finished_week, obj, to_league_season
 from ontheclock.adapters.sleeper.team_names import read_team_names, rosters_by_owner
-from ontheclock.adapters.sleeper.weeks import read_week, with_set_scores
+from ontheclock.adapters.sleeper.weeks import in_week_order, read_week, with_set_scores
 from ontheclock.domain.enums import Position
-from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, finite_numbers
+from ontheclock.inseason.seasons import (
+    LeagueKindCode,
+    LeagueSeason,
+    TransactionStatus,
+    finite_numbers,
+)
 from ontheclock.luck.compute import Standing, luck_of
+from ontheclock.luck.injuries import InjuryBase
 from ontheclock.shared_read import SharedReads
 from ontheclock.story.facts import story_of
 from ontheclock.trades.deadline import closes_at
 from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, newest, sleeper_moves
+from ontheclock.transactions.all_league import all_league_of
+from ontheclock.transactions.built import built_of
 from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
+from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.season import (
@@ -91,6 +100,22 @@ def _standings(season: LeagueSeason) -> dict[int, Standing]:
 def _knocked_out(season: LeagueSeason) -> dict[int, int]:
     """In a guillotine league: team -> the week it went out."""
     return {r.roster_id: r.eliminated_week for r in season.rosters if r.eliminated_week}
+
+
+def _sleeper_paths(
+    data: SeasonData, moves: list[Move], season: LeagueSeason
+) -> dict[str, PlayerPath]:
+    bids = {
+        (week.week, team, player): t.bid
+        for week in season.weeks
+        for t in week.transactions
+        if t.status is TransactionStatus.COMPLETE and t.bid is not None
+        for player, team in t.adds.items()
+    }
+    draft = season.draft
+    picks = [] if draft is None else picks_of(draft)
+    auction = draft is not None and draft.type == "auction"
+    return paths_of(data, moves, picks, bids=bids, auction=auction)
 
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
@@ -158,6 +183,20 @@ class TransactionService:
         if seen.upto >= MAX_WEEK:
             return seen.finished
         return newest(await self._running_week(league_id, seen), seen.finished)
+
+    async def all_claims(self, league_id: str, league: Any, state: Any) -> tuple[Activity, ...]:
+        """Every completed move of the season so far, the running week too, for the biggest
+        winning bids (:mod:`ontheclock.waivers.money`). Finished weeks come from what the
+        client keeps."""
+        upto = min(finished_week(league, state, max_week=MAX_WEEK) + 1, MAX_WEEK)
+        weeks: dict[int, Any] = {}
+        for number in range(1, upto + 1):
+            payload = await self._week(league_id, "transactions", number, league, state)
+            if not isinstance(payload, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = payload
+        about = await self._about(str(obj(league).get("season") or ""))
+        return sleeper_moves(weeks, about, bids=True, every=True)
 
     async def _running_week(self, league_id: str, seen: _Seen) -> tuple[Activity, ...]:
         found = self._latest.get(league_id)
@@ -327,6 +366,7 @@ class TransactionService:
         counted = counted_trades(moves_in, data)
         whatif = await asyncio.to_thread(whatif_of, data, counted, schedule, names)
         regret = await asyncio.to_thread(regret_of, data, names, schedule, None, about)
+        stars = await asyncio.to_thread(all_league_of, data, moves_in, names, schedule, None, about)
         story = await asyncio.to_thread(
             story_of,
             data,
@@ -346,6 +386,16 @@ class TransactionService:
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
+        built = await asyncio.to_thread(
+            built_of,
+            data,
+            moves_in,
+            [] if league_season.draft is None else picks_of(league_season.draft),
+            last_week=schedule.regular_weeks,
+            dynasty=league_season.kind is LeagueKindCode.DYNASTY,
+            names=names,
+            about=about,
+        )
         card = card_of(
             report,
             names,
@@ -359,10 +409,16 @@ class TransactionService:
             story=story,
             extras=extras,
             season=int(season),
+            built=built,
+            all_league=stars,
         )
         return replace(
             card,
             trades_closed=trades_closed(league, upto),
+            injuries=InjuryBase(
+                data, tuple(w for w in data.weeks if w <= schedule.regular_weeks), names
+            ),
+            paths=await asyncio.to_thread(_sleeper_paths, data, moves_in, league_season),
             whatif_extras=beside_players(counted, extras.money),
             owners=rosters_by_owner(rosters),
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
@@ -373,9 +429,15 @@ class TransactionService:
     ) -> dict[int, tuple[Any, Any]]:
         """Each finished week's matchups and transactions."""
         weeks: dict[int, tuple[Any, Any]] = {}
-        for number in range(1, upto + 1):
-            matchups = await self._week(league_id, "matchups", number, league, state)
-            moves = await self._week(league_id, "transactions", number, league, state)
+        got = await in_week_order(
+            self._client,
+            (
+                self._week(league_id, kind, number, league, state)
+                for number in range(1, upto + 1)
+                for kind in ("matchups", "transactions")
+            ),
+        )
+        for number, matchups, moves in zip(range(1, upto + 1), got[::2], got[1::2], strict=True):
             if not isinstance(matchups, list) or not isinstance(moves, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (with_set_scores(matchups), moves)

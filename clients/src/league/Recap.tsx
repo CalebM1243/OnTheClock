@@ -134,6 +134,9 @@ export function Recap(props: {
           </button>
           {season !== null && <ShareSeason result={season} />}
           <SeasonCardsLink input={input} you={you} />
+          <a class="ot-btn" href="../record/">
+            Lineup record
+          </a>
         </span>
       </div>
       {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}
@@ -146,6 +149,11 @@ export function Recap(props: {
           ))}
         </ul>
       )}
+      <p>
+        <a class="ot-btn" href="#all-league">
+          The all-league team
+        </a>
+      </p>
       <p class="otl-note">
         Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
         grades on the Trades and pickups page. Bench points and luck count the regular season only.

@@ -15,11 +15,13 @@ use.
 
 from __future__ import annotations
 
+import csv
 import json
 import random
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from typing import Any
 
@@ -32,12 +34,18 @@ from ontheclock.adapters.espn.mapping import PRO_TEAMS
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
 from ontheclock.adapters.espn.schemas import EspnScoringItem
 from ontheclock.adapters.sleeper import whole
+from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.config import Settings
-from ontheclock.domain.enums import Position
+from ontheclock.domain.draft_order import position_of_pick
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.lineups.espn_count import league_pay, row_points
 from ontheclock.lineups.game_clock import GameClock
 from ontheclock.lineups.live import OVER
 from ontheclock.main import create_app
+from ontheclock.nflverse.cache import sha256_of
+from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
+from ontheclock.rewind.data import build_pack
+from ontheclock.rewind.service import InlineRunner, RewindService
 from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import Game, Venue, WeekLines
 from tests.conftest import FakeSleeperAPI
@@ -281,6 +289,18 @@ class Lines:
     async def byes(self, season: int) -> dict[str, int]:
         return {PRO_TEAMS[p]: week for week, pros in BYES.items() for p in pros}
 
+    async def pairs(self, season: int, week: int) -> list[tuple[str, str, datetime]]:
+        """The week's games as ``(away, home, kickoff)``."""
+        return [
+            (
+                PRO_TEAMS[PRO[n + 1]],
+                PRO_TEAMS[PRO[n]],
+                kickoffs()[PRO[n]] + timedelta(weeks=week - WEEK),
+            )
+            for n in range(0, 32, 2)
+            if PRO[n] not in BYES.get(week, ())
+        ]
+
     async def week(self, season: int, week: int) -> WeekLines:
         games = {}
         for pro in PRO:
@@ -339,6 +359,8 @@ def sleeper_row(player: dict[str, Any], week: int) -> dict[str, Any]:
     else:
         stats |= {"rec": float(int(points // 3)), "rec_tgt": 8.0, "rec_yd": round(points * 6)}
     stats["pts_ppr"] = stats["pts_std"] = points
+    if position in (RB, WR, TE):
+        stats |= {"off_snp": snaps(player, week), "tm_off_snp": 64.0}
     key = sleeper_key(player)
     team = PRO_TEAMS[player["pro"]]
     label = "DEF" if position == DST else POSITIONS[position].value
@@ -349,6 +371,13 @@ def sleeper_row(player: dict[str, Any], week: int) -> dict[str, Any]:
         "player": {"position": label, "team": team},
         "updated_at": int(NOW.timestamp() * 1000),
     }
+
+
+def snaps(player: dict[str, Any], week: int) -> float:
+    """About two thirds of his team's plays. Some play much more, or much less, in the
+    last two weeks: "Playing time" lists them."""
+    change = {0: 22.0, 1: -22.0}.get(player["id"] % 9, 0.0) if week >= WEEK - 2 else 0.0
+    return float(40 + player["id"] % 5 + change)
 
 
 def sleeper_key(player: dict[str, Any]) -> str:
@@ -366,15 +395,30 @@ class Index:
                     p["name"],
                     POSITIONS[p["position"]],
                     PRO_TEAMS[p["pro"]],
-                    8,
+                    p["id"],
                 )
                 for p in season.players.values()
                 if p["position"] != DST
             ]
         )
 
+    def index_now(self) -> SleeperIndex:
+        return self.found
+
     async def index(self, *, again: bool = False) -> SleeperIndex:
         return self.found
+
+    def positions(self) -> Any:
+        return self.found.players
+
+    def depth(self) -> dict[str, Any]:
+        return {}
+
+    def conditions(self) -> dict[str, Any]:
+        return {}
+
+    async def close(self) -> None:
+        return None
 
 
 def projections(season: Season) -> list[dict[str, Any]]:
@@ -772,6 +816,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "transactions",
         "activity",
         "history",
+        "awards",
     ):
         keep(out, api, name)
     # "All players": as it opens, and what the check chooses after that.
@@ -838,6 +883,214 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
     return out
 
 
+BESIDE = (
+    f"/api/v1/espn/leagues/{LEAGUE}/scouting",
+    "/api/v1/espn/feeds/mine",
+    "/api/v1/board/notes/order",
+    "/api/v1/handcuffs",
+    "/api/v1/strategies",
+    "/api/v1/problems/about",
+    "/api/v1/access",
+    "/api/v1/yahoo/account",
+    "/api/v1/imports",
+    "/api/v1/sleeper/career",
+    "/api/v1/espn/career",
+    "/api/v1/corrections?scoring=ppr",
+    "/api/v1/grade",
+    "/api/v1/time-out?part=hamstring&position=ALL",
+    "/api/v1/club-changes",
+    "/api/v1/near-goal",
+    "/api/v1/offenses",
+    "/api/v1/trade-chart?scoring=ppr",
+    f"/api/v1/espn/leagues/{LEAGUE}/steady?position=RB",
+    "/api/v1/rankings?scoring=ppr&te_premium=0&position=FLEX&span=week",
+    f"/api/v1/espn/leagues/{LEAGUE}/week-leaders",
+    f"/api/v1/espn/leagues/{LEAGUE}/streamers?position=DEF",
+)
+"""What the pages beside League ask that this server can say (espn-pages.e2e.mjs, #2264)."""
+
+
+def ask_beside(api: TestClient, path: str) -> dict[str, Any]:
+    """The server's answer as it is: the scouting report of a league whose past drafts it
+    never got is a 404 with the reason, and the page is checked on saying it."""
+    response = api.get(path)
+    assert response.status_code < 500, f"{path}: {response.status_code} {response.text}"
+    return {"status": response.status_code, "body": response.json()}
+
+
+# ------------------------------------------- the files the server keeps, and a finished season
+
+
+def table(root: Path, name: str, season: int | None, rows: list[dict[str, Any]]) -> None:
+    """One of nflverse's files as the server keeps it, with its line in the manifest."""
+    file = f"{name}_{season}.csv" if season else f"{name}.csv"
+    path = root / name / file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as out:
+        writer = csv.DictWriter(out, list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    manifest = root / "manifest.json"
+    found = json.loads(manifest.read_text()) if manifest.exists() else {}
+    found[f"{name}/{season}" if season else name] = {
+        "table": name,
+        "season": season,
+        "file": file,
+        "url": "made up",
+        "fetched_at": NOW.isoformat(),
+        "sha256": sha256_of(path),
+        "bytes": path.stat().st_size,
+        "rows": len(rows),
+    }
+    manifest.write_text(json.dumps(found))
+
+
+def touchdown_files(root: Path, season: Season) -> None:
+    """Every back's and catcher's chances and touchdowns, week by week."""
+    ids, rows = [], []
+    for p in season.players.values():
+        if p["position"] not in (RB, WR, TE):
+            continue
+        gsis = f"00-{p['id']}"
+        ids.append(
+            {"gsis_id": gsis, "sleeper_id": sleeper_key(p), "fantasypros_id": "", "pfr_id": ""}
+        )
+        for week in range(1, WEEK):
+            points = scored(p, week)
+            chances = 6 if p["position"] == RB else 8
+            expected = round(chances * 0.06, 2)
+            touchdown = int(rng("td", p["id"], week).random() < (p["id"] % 4) * 0.2)
+            kind, other = ("rush", "rec") if p["position"] == RB else ("rec", "rush")
+            row: dict[str, Any] = {
+                "season": SEASON,
+                "week": week,
+                "player_id": gsis,
+                "full_name": p["name"],
+                "position": POSITIONS[p["position"]].value,
+                "posteam": PRO_TEAMS[p["pro"]],
+                "total_fantasy_points_exp": points,
+            }
+            for k, n in ((kind, chances), (other, 0)):
+                row |= {
+                    f"{k}_attempt": n,
+                    f"{k}_touchdown": touchdown if n else 0,
+                    f"{k}_touchdown_exp": expected if n else 0,
+                    f"{k}_fantasy_points": points if n else 0,
+                    f"{k}_fantasy_points_exp": round(points * 0.9, 2) if n else 0,
+                }
+            rows.append(row)
+    table(root, "player_ids", None, ids)
+    table(root, "ep_weekly", SEASON, rows)
+
+
+def draft_positions(root: Path, season: Season) -> None:
+    """The draft positions of that summer: thirty-two drafts in the order of the
+    projections."""
+    ranked = sorted(season.players.values(), key=lambda p: (-p["mean"], p["id"]))
+    drafts = []
+    for n in range(32):
+        order = list(ranked)
+        order[n % 20], order[n % 20 + 1] = order[n % 20 + 1], order[n % 20]
+        drafts.append(
+            CorpusDraft(
+                platform="sleeper",
+                draft_hash=f"adp{n}",
+                league_hash=f"l{n}",
+                season=str(SEASON),
+                start_week=f"{SEASON}-W35",
+                draft_type=DraftType.SNAKE,
+                league_kind=LeagueKind.REDRAFT,
+                teams=12,
+                rounds=16,
+                roster_slots={RosterSlot.QB: 1, RosterSlot.RB: 2, RosterSlot.WR: 2},
+                scoring_type="ppr",
+                ppr=1.0,
+                position_limits={},
+                auction_budget=None,
+                team_managers={slot: f"h{slot}" for slot in range(1, 13)},
+                picks=tuple(
+                    CorpusPick(
+                        pick_no=k,
+                        round=(k - 1) // 12 + 1,
+                        team=position_of_pick(k, teams=12, draft_type=DraftType.SNAKE).slot,
+                        player_id=sleeper_key(p),
+                        name=p["name"],
+                        position=Position.DEF if p["position"] == DST else POSITIONS[p["position"]],
+                    )
+                    for k, p in enumerate(order[:192], start=1)
+                ),
+            )
+        )
+    build_pack(drafts, str(SEASON), root / str(SEASON) / "pack")
+
+
+def season_rows(season: Season) -> list[dict[str, Any]]:
+    """Sleeper's season projections as a rewind reads them: with draft positions."""
+    ranked = sorted(season.players.values(), key=lambda p: (-p["mean"], p["id"]))
+    rows = []
+    for place, p in enumerate(ranked, start=1):
+        row = sleeper_row(p, WEEK)
+        first, _, last = p["name"].partition(" ")
+        row["player"] |= {"first_name": first, "last_name": last}
+        total = round(p["mean"] * 17, 2)
+        row["stats"] = {"pts_std": total, "pts_ppr": total, "adp_ppr": float(place), "gp": 17.0}
+        rows.append(row)
+    return rows
+
+
+def season_totals(season: Season) -> list[dict[str, Any]]:
+    rows = []
+    for p in season.players.values():
+        row = sleeper_row(p, 1)
+        total = round(sum(scored(p, week) for week in range(1, 18)), 2)
+        row["stats"] = {"pts_std": total, "pts_ppr": total, "gp": 17.0}
+        rows.append(row)
+    return rows
+
+
+def finished_season(api: TestClient, fake: FakeSleeperAPI, season: Season) -> dict[str, Any]:
+    """The same league once its season is over: its draft replayed, and the best team it
+    could have drafted."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        last = int(request.url.path.rsplit("/", 1)[1])
+        if last == SEASON:
+            return httpx.Response(200, json=season_totals(season))
+        return httpx.Response(200, json=[sleeper_row(p, last) for p in season.players.values()])
+
+    # The same patterns as mock_stats's, so these take their place.
+    fake.router.get(url__regex=r".*/stats/nfl/.*").mock(side_effect=answer)
+    fake.router.get(url__regex=r".*/projections/.*").mock(
+        return_value=httpx.Response(200, json=season_rows(season))
+    )
+    fake.responses["/state/nfl"] = {"season": str(SEASON + 1), "season_type": "off", "week": 0}
+    out: dict[str, Any] = {}
+    for path in (
+        "rewind",
+        "rewind/espn/drafts",
+        f"rewind/espn/{LEAGUE}/{SEASON}",
+        f"rewind/espn/{LEAGUE}/{SEASON}/hindsight",
+    ):
+        response = api.get(f"/api/v1/{path}")
+        assert response.status_code == 200, f"{path}: {response.status_code} {response.text}"
+        out[path] = response.json()
+    return out
+
+
+def nfl_pages(api: TestClient) -> dict[str, Any]:
+    """ "Touchdown luck" and "Playing time", and who in the league has each player."""
+    out: dict[str, Any] = {}
+    for path in (
+        "touchdown-luck?position=all&weeks=season",
+        "nfl/roles",
+        f"espn/leagues/{LEAGUE}/rostered",
+    ):
+        response = api.get(f"/api/v1/{path}")
+        assert response.status_code == 200, f"{path}: {response.status_code} {response.text}"
+        out[path] = response.json()
+    return out
+
+
 def build() -> dict[str, Any]:
     season = Season()
     # A made-up week has a few hundred players: the checks for a short answer stand down,
@@ -845,14 +1098,31 @@ def build() -> dict[str, Any]:
     real = espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED
     espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED = 99, 0, 0
     try:
-        with respx.mock(assert_all_called=False) as router:
+        with respx.mock(assert_all_called=False) as router, TemporaryDirectory() as kept:
             fake = FakeSleeperAPI(router)
             mock_stats(fake, season)
-            app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+            own, rewind = Path(kept, "own"), Path(kept, "rewind")
+            touchdown_files(own, season)
+            draft_positions(rewind, season)
+            app = create_app(
+                Settings(
+                    environment="test",
+                    api_requests_per_minute=100_000,
+                    own_week_dir=own,
+                    rewind_dir=rewind,
+                    # No page here asks for a whole-draft plan, and a server that offers
+                    # them compiles the planner as it starts: 15 s of one processor on a
+                    # fresh checkout, which took the test of this file over its limit.
+                    planner_seconds=0,
+                )
+            )
             app.state.game_lines = Lines()
             app.state.game_clock = GameClock(clock_feed, lambda: NOW)
             with TestClient(app) as api:
                 app.state.advice = SimpleNamespace(players=Index(season))
+                app.state.sleeper_players = Index(season)
+                # Its own client: the app's keeps what week it is for a minute of real time.
+                app.state.rewind = RewindService(SleeperClient(), rewind, InlineRunner())
                 with time_machine.travel(READ_AT, tick=False):
                     for name, snapshot in (
                         ("waivers", waivers_snapshot(season)),
@@ -865,8 +1135,12 @@ def build() -> dict[str, Any]:
                     found = answers(api, season)
                     listed = api.get("/api/v1/espn/leagues").json()
                     practice = api.get("/api/v1/practice/espn-leagues")
+                    found_nfl = nfl_pages(api)
+                    beside = {path: ask_beside(api, path) for path in BESIDE}
                     # Last: these add leagues of their own to the server's list.
                     playoffs = brackets(api, season)
+                with time_machine.travel(datetime(2027, 1, 12, 18, tzinfo=UTC), tick=False):
+                    found_nfl |= finished_season(api, fake, season)
     finally:
         espn_whole.MIN_TEAMS, whole.MIN_PROJECTED, whole.MIN_INJURED = real
     return {
@@ -877,7 +1151,9 @@ def build() -> dict[str, Any]:
         "leagues": listed,
         "practiceLeagues": practice.json() if practice.status_code == 200 else [],
         "answers": found,
+        "nfl": found_nfl,
         "playoffs": playoffs,
+        "beside": beside,
     }
 
 

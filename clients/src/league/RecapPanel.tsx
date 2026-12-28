@@ -3,11 +3,13 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
+import { AwardsLine } from "./AwardsLine";
 import { useRecapDraft } from "./DraftVsReality";
 import type { LeagueFetch, Platform } from "./load";
 import { Recap } from "./Recap";
 import { recapInput } from "./recap-input";
 import { useSeasonEnd } from "../season/end";
+import { bestDraft } from "../site/links-to";
 
 export function RecapPanel(props: {
   readonly card: TransactionCard;
@@ -34,14 +36,29 @@ export function RecapPanel(props: {
   return (
     <>
       <Recap input={recapInput(card, draft, finish, over)} you={card.mine ?? finish?.mine?.team} />
+      <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />
       {/* Only once the league has finished, and only where drafts can be read (#2149). */}
-      {platform === "sleeper" && finish !== null && (
-        <p class="otr-best">
-          <a class="ot-btn" href="/app/hindsight/">
-            Your best possible draft
-          </a>
-        </p>
+      {finish !== null && (
+        <BestDraft platform={platform} leagueId={leagueId} season={card.season} />
       )}
     </>
+  );
+}
+
+/** The way to the draft as it could have gone: ESPN's needs the season to name it. */
+function BestDraft(props: {
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly season: number | undefined;
+}): JSX.Element | null {
+  const { platform, leagueId, season } = props;
+  if (platform === "yahoo" || (platform === "espn" && season === undefined)) return null;
+  const espn = platform === "espn" && season !== undefined ? { leagueId, season } : undefined;
+  return (
+    <p class="otr-best">
+      <a class="ot-btn" href={bestDraft(espn)}>
+        Your best possible draft
+      </a>
+    </p>
   );
 }

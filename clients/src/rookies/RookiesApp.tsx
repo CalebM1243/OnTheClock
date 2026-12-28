@@ -16,7 +16,7 @@ import { LeagueBar } from "../site/LeagueBar";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
@@ -63,7 +63,13 @@ function Row(props: {
       <Tap player={asTap(player, days)} pic={<PlayerPic player={player} source="sleeper" />} />
       <div class="otr-main">
         <p class="otr-name">
-          <b>{player.name}</b> <small>{`${player.position} · ${player.team ?? "no club"}`}</small>{" "}
+          <b>{player.name}</b>{" "}
+          <small>
+            <span class="op-pos" data-pos={player.position}>
+              {player.position}
+            </span>{" "}
+            {player.team ?? "no club"}
+          </small>{" "}
           {player.injury !== null && <StatusTag status={player.injury} />}
         </p>
         <p class="otr-where">{whereWords(player)}</p>
@@ -224,9 +230,10 @@ export function RookiesApp(props: RookiesProps): JSX.Element {
           </p>
         )}
         {loaded !== null && loaded.kind !== "ok" && (
-          <ProblemRow
-            part="Rookies"
-            message={"message" in loaded ? loaded.message : undefined}
+          <Problem
+            page
+            what="the rookies"
+            message={"message" in loaded ? loaded.message : "Try again in a few minutes."}
             onRetry={() => setAttempt((n) => n + 1)}
           />
         )}

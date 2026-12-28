@@ -10,6 +10,7 @@ import { outOf } from "./guillotine-week";
 import { Figure } from "./TeamRow";
 import { PicturesFrom } from "./pics";
 import { Half, PlayerRow, Tag } from "./PlayerRow";
+import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
@@ -67,14 +68,13 @@ import {
   loadEspnAdvice,
   espnLeagueWasKnown,
   EXPIRED_VISIT,
-  dropEspnListRead,
-  loadEspnLeagues,
   rememberEspnLeagues,
   newsWindowText,
   type Loaded,
   type LoadedLeagues,
   type ServerRead,
 } from "./load";
+import { loadListedEspn, dropListedRead } from "./espn-listed";
 
 import { About } from "../site/About";
 import { useSlide } from "../ui/motion";
@@ -99,6 +99,7 @@ import { Sure } from "./Sure";
 import { useTwoColumns } from "./two-columns";
 import { nextWeeks } from "./weeks";
 import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
+import { WHY_WAIVERS } from "../site/why-differ";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -161,28 +162,35 @@ function ServerPanel(props: PanelProps & { readonly platform: ServerRead }): JSX
     waiverItemHolds,
   );
   if (choice === null) return <></>;
+  // Yahoo's money is not read: its tag stays words.
+  const money =
+    platform === "sleeper"
+      ? { ...props, platform, leagueId: choice.leagueId, username: choice.username }
+      : null;
   return (
     <HandOver hand={hand} read={read} now={now} platform={platform}>
-      <Body
-        loaded={read.loaded}
-        fresh={read}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        now={now()}
-        onKey={props.onKey}
-        onRetry={retry}
-        onOpenTab={props.onOpenTab}
-        go={{ platform, leagueId: choice.leagueId }}
-        find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
-        free={freeCard(props, platform, choice.leagueId, choice.username)}
-        marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
-        onAgain={read.restart}
-        // So there "new" can't be told either.
-        seen={
-          platform === "yahoo"
-            ? undefined
-            : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
-        }
-      />
+      <MoneySheet place={money}>
+        <Body
+          loaded={read.loaded}
+          fresh={read}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={retry}
+          onOpenTab={props.onOpenTab}
+          go={{ platform, leagueId: choice.leagueId }}
+          find={<FindPlayer key={choice.leagueId} {...props} {...choice} />}
+          free={freeCard(props, platform, choice.leagueId, choice.username)}
+          marks={{ storage, token, platform, leagueId: choice.leagueId, username: choice.username }}
+          onAgain={read.restart}
+          // So there "new" can't be told either.
+          seen={
+            platform === "yahoo"
+              ? undefined
+              : { storage, key: `${platform}:${choice.leagueId}:${choice.username.toLowerCase()}` }
+          }
+        />
+      </MoneySheet>
     </HandOver>
   );
 }
@@ -269,7 +277,10 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLeagues(null);
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const first = result.kind === "ok" ? result.leagues[0] : undefined;
@@ -294,7 +305,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   );
 
   const retryList = (): void => {
-    dropEspnListRead(fetch);
+    dropListedRead(fetch);
     setAttempt((n) => n + 1);
   };
   if (leagues === null)
@@ -305,31 +316,33 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   if (league === null) return <NoEspnLeague onRetry={retryList} storage={storage} token={token} />;
   return (
     <HandOver hand={hand} read={read} now={now} platform="espn">
-      <Body
-        loaded={loaded}
-        fresh={read}
-        news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
-        now={now()}
-        onKey={props.onKey}
-        onRetry={read.refresh}
-        onOpenTab={props.onOpenTab}
-        go={{ platform: "espn", leagueId: league.leagueId }}
-        find={
-          <FindPlayer
-            key={league.leagueId}
-            {...props}
-            platform="espn"
-            leagueId={league.leagueId}
-            username={null}
-          />
-        }
-        free={freeCard(props, "espn", league.leagueId, null)}
-        onAgain={read.restart}
-        seen={{ storage, key: `espn:${league.leagueId}` }}
-        marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
-        sources={espnSources(loaded, league.readAt, now())}
-        visit={league.readAt}
-      />
+      <MoneySheet place={{ ...props, platform: "espn", leagueId: league.leagueId, username: null }}>
+        <Body
+          loaded={loaded}
+          fresh={read}
+          news={<WhatChanged news={news.news} now={now()} onDismiss={news.dismiss} />}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={read.refresh}
+          onOpenTab={props.onOpenTab}
+          go={{ platform: "espn", leagueId: league.leagueId }}
+          find={
+            <FindPlayer
+              key={league.leagueId}
+              {...props}
+              platform="espn"
+              leagueId={league.leagueId}
+              username={null}
+            />
+          }
+          free={freeCard(props, "espn", league.leagueId, null)}
+          onAgain={read.restart}
+          seen={{ storage, key: `espn:${league.leagueId}` }}
+          marks={{ storage, token, platform: "espn", leagueId: league.leagueId, username: null }}
+          sources={espnSources(loaded, league.readAt, now())}
+          visit={league.readAt}
+        />
+      </MoneySheet>
     </HandOver>
   );
 }
@@ -495,12 +508,7 @@ function MoveTags(props: {
   const Box = props.inline === true ? "span" : "p";
   return (
     <Box class="otl-heading-tags">
-      {advice.budgetLeft !== null && (
-        <Tag
-          short={`$${advice.budgetLeft} left to bid`}
-          full={`Waiver money (FAAB) left: $${advice.budgetLeft}.`}
-        />
-      )}
+      <MoneyTag advice={advice} />
       {isOld(advice.projectionsAt, props.now) && (
         <Tag short={ageText(advice.projectionsAt, props.now)} />
       )}
@@ -695,6 +703,7 @@ function AboutWaivers(props: {
       ? "For quarterbacks, running backs, receivers and tight ends, this week's points are Sleeper's and the weeks after come from our Wednesday forecast."
       : "",
     advice.lookAgain && !out ? "Late news often changes this: look again then." : "",
+    hasShownNumbers(advice) || isAveraged(advice) ? WHY_WAIVERS : "",
   ].filter((line) => line !== "");
   return (
     <About
@@ -1298,6 +1307,11 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
           </ol>
         </>
       )}
+      <p>
+        <a class="ot-btn" data-wrap="true" href="/app/trending/">
+          Everybody's adds and drops
+        </a>
+      </p>
     </section>
   );
 }

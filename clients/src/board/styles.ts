@@ -48,6 +48,7 @@ export const BOARD_CSS = `
 .otb-name { font-weight: 700; font-size: var(--ot-text-base); line-height: 1.2; overflow-wrap: anywhere; }
 .otb-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; color: var(--ot-text-2); font-size: var(--ot-text-sm); }
 .otb-team { font-weight: 650; }
+@media (max-width: 420px) { .otb-bye { display: none; } }
 .otb-num { font-variant-numeric: tabular-nums; color: var(--ot-muted); white-space: nowrap; }
 .otb-val { display: flex; flex-direction: column; gap: 6px; text-align: right; }
 .otb-row .op-injury { flex: 0 1 auto; white-space: normal; }
@@ -79,6 +80,8 @@ export const BOARD_CSS = `
 @media (min-width: 760px) and (max-width: 899.98px) { .otb-row { grid-template-columns: 24px auto minmax(0, 1fr) 58px 44px; gap: 0 8px; padding-right: 0; } }
 @media (min-width: 900px) { .otb-rows, .otb-loading .ots-skel { gap: 10px; } .otb-strip-bars { height: 110px; } }
 @media (min-width: 1600px) { .otb-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Bargains and Movers stand in two halves on a wide screen: each half is one column of rows, or a name gets no room. */
+.ots-two .otb-rows { grid-template-columns: minmax(0, 1fr); }
 @media (prefers-reduced-motion: no-preference) {
   .otb-strip-bars i { animation: otb-grow .5s cubic-bezier(.2,.7,.2,1) backwards; }
 }
@@ -139,6 +142,10 @@ export const BOARD_CSS = `
 /* A phone held sideways: the rows need the room more than the filters do. */
 @media (max-height: 480px) { .otb-filters { position: static; } }
 .otb-filters[data-loose] { position: static; }
+.ot-chips .otb-chip.otb-filterchip { flex: 0 0 auto; padding: 0 var(--ot-space-3); white-space: nowrap; }
+/* A common phone (360 px and up) holds every chip with "Filter" whole, without sliding. */
+@media (max-width: 430px) { .ot-chips .otb-chip { flex-basis: 34px; } .ot-chips .otb-chip.otb-filterchip { padding: 0 var(--ot-space-1); } }
+.ot-chips .otb-chip.otb-filterchip[data-on] { border-color: var(--ot-accent-mark); background: var(--ot-accent-bg); color: var(--ot-text); }
 .otb-kind { margin: var(--ot-space-2) 0 0; }
 .ot-chips.otb-kind .otb-chip { flex: 0 0 auto; min-width: 72px; }
 .otb-chart { max-width: 46em; }
