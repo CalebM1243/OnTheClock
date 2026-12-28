@@ -3,7 +3,8 @@ ESPN report cards, :class:`ontheclock.transactions.store.CardStore`): ESPN past 
 reach the server only from the extension, so the dashboard shows what it last sent. A
 restart forgets the report until the extension sends the league again. Only the report
 is kept (team names, habits and each team's first picks of past seasons), with each
-team's starting style for practice drafts (numbers only), never the drafts; deleting an account forgets it."""
+team's starting style for practice drafts (numbers only), never the drafts; deleting an
+account forgets it."""
 
 from __future__ import annotations
 
