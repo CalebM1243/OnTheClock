@@ -49,6 +49,7 @@ from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
 from ontheclock.transactions.activity import UNKNOWN_PLAYER, Activity, espn_moves
+from ontheclock.transactions.all_league import AllLeague, AllPlayer, all_league_of
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -61,6 +62,7 @@ from ontheclock.transactions.espn import (
     espn_matchup_weeks,
     espn_other_positions,
     espn_schedule,
+    espn_sleeper_ids,
     espn_story_schedule,
     espn_teams,
     kept_for_the_winter,
@@ -72,7 +74,9 @@ from ontheclock.transactions.espn import (
     tendency_events,
     without_later_weeks,
 )
-from ontheclock.transactions.grade import SeasonData, grade_season
+from ontheclock.transactions.espn_changes import ChangeStore, Read, next_read, read_of
+from ontheclock.transactions.grade import Move, SeasonData, grade_season
+from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
@@ -353,6 +357,45 @@ class RegretManOut(CardPlayerOut):
     starts: int
 
 
+class AllPlayerOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    team: str | None
+    fantasy_team: int
+    points: float
+    weeks: int
+    slot: str | None
+
+    @classmethod
+    def of(cls, player: AllPlayer) -> AllPlayerOut:
+        return cls(**dataclasses.asdict(player))
+
+
+class AllLeagueOut(DomainModel):
+    first: list[AllPlayerOut]
+    second: list[AllPlayerOut]
+    pickup: AllPlayerOut | None
+    benched: AllPlayerOut | None
+    """The most points a team left one player on its bench."""
+    weeks: int
+    over: bool
+
+    @classmethod
+    def of(cls, found: AllLeague) -> AllLeagueOut:
+        def one(player: AllPlayer | None) -> AllPlayerOut | None:
+            return None if player is None else AllPlayerOut.of(player)
+
+        return cls(
+            first=[AllPlayerOut.of(p) for p in found.first],
+            second=[AllPlayerOut.of(p) for p in found.second],
+            pickup=one(found.pickup),
+            benched=one(found.benched),
+            weeks=found.weeks,
+            over=found.over,
+        )
+
+
 class RegretTeamOut(DomainModel):
     team: int
     regret: float
@@ -485,6 +528,10 @@ class TransactionCard(DomainModel):
     or its schedule is not known."""
     regret: RegretOut | None = None
     """Points each team left on its bench (the "Lineup regret" tab)."""
+    all_league: AllLeagueOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The best starter at every spot this regular season (the "All-league team" page)."""
     mine: int | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
@@ -546,6 +593,7 @@ class TransactionCard(DomainModel):
             whatif=None if card.whatif is None
             else WhatIfOut.of(card.whatif, card.whatif_extras),
             regret=None if card.regret is None else RegretOut.of(card.regret),
+            all_league=None if card.all_league is None else AllLeagueOut.of(card.all_league),
             mine=mine,
         )  # fmt: skip
 
@@ -668,7 +716,7 @@ def _mine(request: Request, league_id: str, card: TransactionCard) -> Transactio
     response_model=TransactionCard,
     # The saved history comes back first (after a restart), so that a shorter read is
     # compared with it. Before the route takes the grading slot, which the restore uses.
-    dependencies=[restored(Kind.HISTORY)],
+    dependencies=[restored(Kind.HISTORY, Kind.SCORES)],
 )
 async def espn_transactions_from_history(
     request: Request,
@@ -708,10 +756,41 @@ async def espn_transactions_from_history(
         # A read with fewer weeks never replaces a fuller one of the same season (#960).
         return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
     _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
+    scores = _keep_scores(request.app, _caller_key(request), league_id, snapshot, read_at)
     kind = Kind.HISTORY_OVER if graded.over else Kind.HISTORY
     await keep_copy(request, league_id, kind, raw, read_at)
+    if scores is not None:
+        payload = scores.model_dump_json().encode()
+        await keep_copy(request, league_id, Kind.SCORES, payload, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
+
+
+def get_change_store_of(app: FastAPI) -> ChangeStore:
+    store: ChangeStore | None = getattr(app.state, "espn_changes", None)
+    if store is None:
+        store = app.state.espn_changes = ChangeStore()
+    return store
+
+
+def _keep_scores(
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    snapshot: EspnHistorySnapshot,
+    read_at: datetime,
+) -> Read | None:
+    """Compare this read's finished weeks with the last one's and keep both (#2270)."""
+    store = get_change_store_of(app)
+    new = next_read(store.get(caller, league_id), read_of(without_later_weeks(snapshot), read_at))
+    if new is not None:
+        store.put(caller, league_id, new)
+    return new
+
+
+async def restore_scores(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    read = Read.model_validate_json(copy.payload)
+    return lambda: get_change_store_of(app).put(caller, copy.league_id, read, age)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -781,6 +860,7 @@ async def _grade(
         whatif_of, data, counted_trades(moves, data), schedule, names, matchups
     )
     regret = await asyncio.to_thread(regret_of, data, names, schedule, matchups, about)
+    stars = await asyncio.to_thread(all_league_of, data, moves, names, schedule, matchups, about)
     drafted = await asyncio.to_thread(
         grade_draft,
         data,
@@ -823,11 +903,15 @@ async def _grade(
         whatif=whatif,
         luck=luck_of(schedule),
         regret=regret,
+        all_league=stars,
         story=story,
         season=snapshot.season,
     )
     if told is not None:  # "how last week ended" adds up both weeks of a long matchup
         card = dataclasses.replace(card, long_matchups=told.long_matchups)
+    card = dataclasses.replace(
+        card, paths=await asyncio.to_thread(_espn_paths, snapshot, data, moves, index)
+    )
     odds, odds_inputs = await asyncio.to_thread(espn_report_and_inputs, snapshot, read_at)
     return _Graded(
         snapshot.season,
@@ -849,6 +933,19 @@ async def _grade(
         espn_last_week=snapshot.final_scoring_period,
         data=data,
     )
+
+
+def _espn_paths(
+    snapshot: EspnHistorySnapshot,
+    data: SeasonData,
+    moves: list[Move],
+    index: SleeperIndex | None,
+) -> dict[str, PlayerPath]:
+    """The players' ways, by Sleeper's numbers, which the player view asks with."""
+    ids = espn_sleeper_ids(snapshot, index)
+    picks = espn_draft_picks(snapshot)
+    paths = paths_of(data, moves, picks, auction=snapshot.draft_auction)
+    return {ids[p]: path for p, path in paths.items() if p in ids}
 
 
 def _shorter_than_kept(app: FastAPI, caller: str, league_id: str, graded: _Graded) -> bool:

@@ -23,7 +23,9 @@ export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   whatif: () => import("./WhatIfTab").then((code) => code.whatifTab),
   regret: () => import("./RegretTab").then((code) => code.regretTab),
   recap: () => import("./MovesPanel").then((code) => code.recapTab),
+  stars: () => import("./AllLeagueTab").then((code) => code.allLeagueTab),
   managers: () => import("./MovesPanel").then((code) => code.managersTab),
   draft: () => import("./draft-tab").then((code) => code.draftTab),
+  compare: () => import("./TwoTeams").then((code) => code.compareTab),
   roster: () => import("./RosterTab").then((code) => code.rosterTab),
 };
