@@ -73,6 +73,30 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** A made-up season of two clubs and a bye. */
+const CHANCES = {
+    season: 2026,
+    status: "open",
+    week: 16,
+    clubs: [
+        ["BUF", "MIA"],
+        ["MIA", "BUF"],
+        ["DET", "GB"],
+        ["GB", "DET"],
+    ].map(([team, other], i) => ({
+        team,
+        weeks: [15, 16, 18].map((week) => ({
+            week,
+            opponent: other,
+            home: i % 2 === 0,
+            neutral: false,
+            chance: i % 2 === 0 ? 0.83 : 0.17,
+            lined: week === 16,
+            won: week < 16 ? i % 2 === 0 : null,
+        })),
+    })),
+};
+
 /** The players' and teams' pictures come from two servers: nothing here goes to them. */
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
@@ -83,6 +107,7 @@ export async function answers(page) {
     await noPictures(page);
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
+    await page.route("**/api/v1/win-chances", (route) => json(route, CHANCES));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
@@ -153,6 +178,7 @@ export const SCREENS = [
         "keepers",
         "cheatsheet",
         "scouting",
+        "survivor",
         "stats",
         "strategies",
         "rewind",

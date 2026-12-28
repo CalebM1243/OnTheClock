@@ -88,6 +88,7 @@ export default defineConfig({
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
         try: resolve(root, "try/index.html"),
+        survivor: resolve(root, "survivor/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),

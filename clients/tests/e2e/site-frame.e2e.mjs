@@ -26,6 +26,7 @@ const PAGES = [
     "/strategies/",
     "/cheatsheet/",
     "/rewind/",
+    "/survivor/",
     "/account/",
     "/guide/",
     "/privacy/",

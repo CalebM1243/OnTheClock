@@ -41,6 +41,8 @@ export const DESCRIPTIONS = {
         "See how each manager in your fantasy football league has drafted in past seasons.",
     "/cheatsheet/index.html":
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
+    "/survivor/index.html":
+        "Plan an NFL survivor pool: each club's chance to win every week, and the clubs you have used.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
     "/dynasty/index.html":
