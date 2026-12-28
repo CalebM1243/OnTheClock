@@ -12,32 +12,15 @@ import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
+import { addressOf } from "../site/page-address";
+import { FOOTER, MENU } from "../site/page-menu-rows";
 import { wasSignedIn } from "../site/signed-in-note";
 import { hasNews } from "../site/whats-new";
 import { ThemeSwitch, ThemeToggle, THEME_SWITCH_CSS } from "./ThemeSwitch";
 import type { ProblemFrom } from "../site/problem-from";
 
-export type SitePage =
-  | "panel"
-  | "practice"
-  | "keepers"
-  | "board"
-  | "rookies"
-  | "league"
-  | "scouting"
-  | "teams"
-  | "schedule"
-  | "standings"
-  | "dynasty"
-  | "stats"
-  | "strategies"
-  | "cheatsheet"
-  | "rewind"
-  | "draft-order"
-  | "roles"
-  | "scoring"
-  | "guide"
-  | "account";
+/** A page's name: its folder under /app/, and "panel" for the front one. */
+export type SitePage = string;
 
 export interface SiteLink {
   readonly page: SitePage;
@@ -54,80 +37,47 @@ export interface SiteSection {
   readonly pages: readonly SiteLink[];
 }
 
+// Each page says its own place in the menu and the footer (dashboard/<page>/page.json).
+const IN_MENU = MENU.map(([folder, label, section]) => ({
+  link: { page: folder || "panel", href: addressOf(folder), label },
+  section,
+}));
+
+/** The menu's sections, in the order of a season's work. */
+const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
+
 /**
  * The menu: five page links, then Account set apart (`SITE_ACCOUNT`). Prep and How it did are groups of separate pages. Each page keeps
  * its own address and its own code; the header draws a group as a row of links.
  */
-export const SITE_PAGES: readonly SiteSection[] = [
-  {
-    href: "/app/league/",
-    label: "League",
-    pages: [{ page: "league", href: "/app/league/", label: "League" }],
-  },
-  {
-    href: "/app/",
-    label: "Draft",
-    pages: [{ page: "panel", href: "/app/", label: "Draft panel" }],
-  },
-  {
-    href: "/app/board/",
-    label: "Prep",
-    pages: [
-      { page: "board", href: "/app/board/", label: "Board" },
-      { page: "rookies", href: "/app/rookies/", label: "Rookies" },
-      { page: "practice", href: "/app/practice/", label: "Practice" },
-      { page: "keepers", href: "/app/keepers/", label: "Keepers" },
-      { page: "scouting", href: "/app/scouting/", label: "Scouting" },
-      { page: "cheatsheet", href: "/app/cheatsheet/", label: "Sheet" },
-    ],
-  },
-  {
-    href: "/app/stats/",
-    label: "How it did",
-    pages: [
-      { page: "stats", href: "/app/stats/", label: "How it did" },
-      { page: "strategies", href: "/app/strategies/", label: "Strategies" },
-      { page: "rewind", href: "/app/rewind/", label: "Your past draft" },
-    ],
-  },
-  {
-    href: "/app/guide/",
-    label: "Guide",
-    pages: [{ page: "guide", href: "/app/guide/", label: "Guide" }],
-  },
-];
+export const SITE_PAGES: readonly SiteSection[] = SECTIONS.map((label) => {
+  const pages = IN_MENU.filter((m) => m.section === label).map((m) => m.link);
+  return { href: pages[0]?.href ?? "/app/", label, pages };
+});
 
 /** The last menu link, set apart from the five page links: who you are and your settings.
  * Not a section: it has no pages of its own to list. */
-export const SITE_ACCOUNT: SiteLink = { page: "account", href: "/app/account/", label: "Account" };
+export const SITE_ACCOUNT: SiteLink = {
+  page: "account",
+  href: "/app/account/",
+  label: "Account",
+};
 /** The report page: the footer's last link goes to it with `?from=` the page it is on. */
 export const PROBLEM_HREF = "/app/problem/";
 
-/** The links every page's footer carries: the pages kept out of the menu. One list here,
- * beside `SITE_PAGES`; the plain-HTML pages (guide, privacy, terms) repeat it and a test
- * compares them. */
-export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = [
-  { href: "/app/guide/", label: "Guide" },
-  { href: "/app/dynasty/", label: "Dynasty trades" },
-  { href: "/app/teams/", label: "NFL teams" },
-  { href: "/app/privacy/", label: "Privacy" },
-  { href: "/app/terms/", label: "Terms" },
-  { href: "/app/privacy/#contact", label: "Contact" },
-  { href: "/app/new/", label: "What's new" },
-  { href: PROBLEM_HREF, label: "Report a problem" },
-];
+/** The links every page's footer carries: the pages kept out of the menu, and Contact. The
+ * plain-HTML pages (guide, privacy, terms) repeat it and a test compares them. */
+export const SITE_FOOTER: readonly { readonly href: string; readonly label: string }[] = FOOTER.map(
+  ([href, label]) => ({ href, label }),
+);
 
-/** Every page of the site that has a SitePage name: the menu's pages, then those kept out
- * of it (Dynasty, the depth charts, the NFL standings). */
+/** Every page of the site that has a SitePage name: the menu's pages, then those outside
+ * its sections (Dynasty, Account). */
 export const ALL_PAGES: readonly SiteLink[] = [
   ...SITE_PAGES.flatMap((section) => section.pages),
-  { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
-  { page: "draft-order", href: "/app/draft-order/", label: "Draft order" },
-  { page: "teams", href: "/app/teams/", label: "NFL teams" },
-  { page: "scoring", href: "/app/scoring/", label: "Your scoring" },
-  { page: "schedule", href: "/app/schedule/", label: "NFL schedule" },
-  { page: "standings", href: "/app/standings/", label: "NFL standings" },
-  SITE_ACCOUNT,
+  ...IN_MENU.filter((m) => m.section === "").map((m) =>
+    m.link.page === SITE_ACCOUNT.page ? SITE_ACCOUNT : m.link,
+  ),
 ];
 
 /** The menu section a page belongs to (none for Dynasty, the account page and the like). */
@@ -300,7 +250,7 @@ export function SiteBar({ page }: { readonly page?: SitePage | null }): JSX.Elem
  * report link names the page with it. Only letters, from the path alone, never the query
  * or the `#` part; the report page turns a name it doesn't know into "other". Written out
  * here (not `fromForPath`) to keep the footer's few bytes on every page to a minimum. */
-const folder = (path: string): string => /^\/app\/([a-z]+)/.exec(path)?.[1] ?? "panel";
+const folder = (path: string): string => /^\/app\/([a-z-]+)/.exec(path)?.[1] ?? "panel";
 
 /** What a signed-in person's phone keeps in sight; the rest is behind "More links". */
 const IN_SIGHT: ReadonlySet<string> = new Set(["/app/guide/", PROBLEM_HREF]);

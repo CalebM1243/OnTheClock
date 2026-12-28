@@ -158,6 +158,15 @@ It is the one place where a client writes into draft state that other people fol
   account feeds is shown to that account only, and what a check costs comes out of its own
   turn for Sleeper calls.
 
+## Shared week recaps (#2151)
+
+`GET /api/v1/recaps/{id}` answers people with no account, behind the switch `recap_link`
+(off by default). It only reads what a signed-in person chose to keep: one finished week's
+built-in recap, written by the server, with no league id and no manager's name. The id is
+128 random bits; a wrong, ended or taken-back one gets the same 404. The answer is
+`noindex` and `no-store`. The only words a browser can put in it are the league's name, at
+most 60 characters. 20 links and 300 KB an account, 60 days, gone with the account.
+
 ## The try-draft (public routes, #1185)
 
 Two routes answer people with no account, behind the switch `try_draft` (off by default):

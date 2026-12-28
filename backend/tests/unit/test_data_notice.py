@@ -56,6 +56,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
         "A report is deleted 30 days after it is done",
     ),
     "saved-league": ("the server keeps the league you follow on the League page",),
+    "shared-recaps": ("A week recap you make a link to", "Anyone with the link can read it"),
     "trade-offers": ("Trade ideas you mark as offered",),
     "week-recaps": ("AI-written week recaps", "a code in place of every team and player name"),
     "yahoo-live-drafts": ("In a Yahoo draft room it sends", "while the draft is followed"),

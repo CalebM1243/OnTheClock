@@ -457,6 +457,25 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ClubChangeOut {
+  readonly after: string | null;
+  readonly before: string | null;
+  readonly carryShare: number | null;
+  readonly day: string;
+  readonly name: string;
+  readonly place: number | null;
+  readonly playerId: string;
+  readonly points: number | null;
+  readonly position: string;
+  readonly targetShare: number | null;
+}
+
+export interface ClubChangesOut {
+  readonly changes: readonly ClubChangeOut[];
+  readonly season: number | null;
+  readonly since: string | null;
+}
+
 export interface ClubSeasonOut {
   readonly team: string;
   readonly weeks: readonly (FixtureOut | null)[];
@@ -1118,6 +1137,12 @@ export interface GradeTeam {
   readonly winRate: number;
 }
 
+export interface Group {
+  readonly again: number | null;
+  readonly back: readonly number[] | null;
+  readonly cases: number;
+}
+
 export interface GroupOut {
   readonly players: readonly SpotOut[];
   readonly position: "QB" | "RB" | "WR" | "TE" | "K";
@@ -1249,6 +1274,15 @@ export interface HurtOut {
   readonly players: readonly HurtPlayerOut[];
   readonly readAt: string | null;
   readonly week: number;
+}
+
+export interface HurtPlayer {
+  readonly injury: string;
+  readonly name: string;
+  readonly part: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string | null;
 }
 
 export interface HurtPlayerOut {
@@ -2121,6 +2155,11 @@ export interface PairOut {
   readonly winsB: number;
 }
 
+export interface Part {
+  readonly label: string;
+  readonly part: string;
+}
+
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
@@ -2512,6 +2551,30 @@ export interface ProjectionsUsed {
   readonly unread: boolean;
 }
 
+export interface RankedPlayer {
+  readonly home: boolean | null;
+  readonly injury: string | null;
+  readonly kickoff: string | null;
+  readonly move: number | null;
+  readonly name: string;
+  readonly opponent: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly rank: number;
+  readonly scored: number | null;
+  readonly state: "upcoming" | "playing" | "over";
+  readonly team: string | null;
+}
+
+export interface Rankings {
+  readonly closed: string | null;
+  readonly players: readonly RankedPlayer[];
+  readonly projectionsAt: string | null;
+  readonly week: number;
+  readonly weeks: number;
+}
+
 /**
  * One of your players as read from the league, with what he would cost.
  */
@@ -2524,6 +2587,11 @@ export interface ReadPlayer {
   readonly price: number | null;
   readonly round: number | null;
   readonly team: string | null;
+}
+
+export interface RecapAsk {
+  readonly leagueName: string | null;
+  readonly week: number;
 }
 
 /**
@@ -2780,6 +2848,13 @@ export const RosterSlot_VALUES = [
 ] as const;
 export type RosterSlot = (typeof RosterSlot_VALUES)[number];
 
+export interface RosteredOut {
+  readonly mine: readonly string[];
+  readonly ready: boolean;
+  readonly taken: readonly string[];
+  readonly unmatched: readonly string[];
+}
+
 export interface RuleGroup {
   readonly closed: boolean;
   readonly rows: readonly RuleRow[];
@@ -2993,9 +3068,59 @@ export interface SessionOut {
   readonly lastUsedAt: string;
 }
 
+export interface SharedGame {
+  readonly first: string;
+  readonly firstPoints: number;
+  readonly headline: string;
+  readonly second: string;
+  readonly secondPoints: number;
+  readonly text: string;
+}
+
 export interface SharedIn {
   readonly card: string;
   readonly how: "share" | "copy" | "save";
+}
+
+export interface SharedLink {
+  readonly expires: string;
+  readonly id: string;
+  readonly leagueName: string | null;
+  readonly made: string;
+  readonly season: number;
+  readonly week: number;
+}
+
+export interface SharedLinks {
+  readonly links: readonly SharedLink[];
+}
+
+/**
+ * All a link shows. Team and player names only: no id of any kind.
+ */
+export interface SharedRecap {
+  readonly awards: readonly string[];
+  readonly games: readonly SharedGame[];
+  readonly headline: string;
+  readonly lead: string | null;
+  readonly leagueName: string | null;
+  readonly playoff: boolean;
+  readonly season: number;
+  readonly table: readonly SharedTeam[];
+  readonly week: number;
+}
+
+export interface SharedRecord {
+  readonly losses: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
+export interface SharedTeam {
+  readonly name: string;
+  readonly previousRank: number | null;
+  readonly rank: number | null;
+  readonly record: SharedRecord | null;
 }
 
 export interface Sheet {
@@ -3343,6 +3468,34 @@ export interface Strategy {
   readonly withOdds: readonly SeasonResult[];
 }
 
+export interface StreamerCell {
+  readonly bye: boolean;
+  readonly home: boolean;
+  readonly opponent: string | null;
+  readonly points: number | null;
+  readonly week: number;
+}
+
+export interface StreamerRow {
+  readonly cells: readonly StreamerCell[];
+  readonly holder: "yours" | "free" | "taken" | null;
+  readonly holderName: string | null;
+  readonly name: string;
+  readonly opponentTotal: number | null;
+  readonly started: boolean;
+  readonly team: string;
+}
+
+export interface StreamersAnswer {
+  readonly linesAt: string | null;
+  readonly projectionsRead: boolean;
+  readonly rows: readonly StreamerRow[];
+  readonly scoring: "league" | "standard";
+  readonly spots: readonly ("DEF" | "K")[];
+  readonly week: number | null;
+  readonly weeks: readonly number[];
+}
+
 export interface StrengthsOut {
   readonly teams: readonly TeamStrengthOut[];
   readonly week: number;
@@ -3434,6 +3587,18 @@ export interface TeamStrengthOut {
   readonly team: number;
 }
 
+export interface TimeOut {
+  readonly everyone: Group;
+  readonly first: number;
+  readonly hurt: readonly HurtPlayer[];
+  readonly last: number;
+  readonly offReserve: Group;
+  readonly onReserve: Group;
+  readonly part: string;
+  readonly parts: readonly Part[];
+  readonly position: "ALL" | "QB" | "RB" | "WR" | "TE";
+}
+
 export interface TookOut {
   readonly name: string;
   readonly nflTeam: string | null;
@@ -3441,6 +3606,26 @@ export interface TookOut {
   readonly playerId: string;
   readonly position: string | null;
   readonly round: number;
+}
+
+export interface TouchdownLineOut {
+  readonly difference: number;
+  readonly expected: number;
+  readonly expectedPoints: number;
+  readonly games: number;
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string;
+  readonly team: string;
+  readonly touchdowns: number;
+}
+
+export interface TouchdownLuckOut {
+  readonly fewer: readonly TouchdownLineOut[];
+  readonly more: readonly TouchdownLineOut[];
+  readonly season: number;
+  readonly throughWeek: number;
 }
 
 export interface TradeAnalysisOut {
