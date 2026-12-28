@@ -436,6 +436,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/Recap.tsx": "still to convert: Season recap",
   "league/Bracket.tsx": "still to convert: Playoff odds",
   "league/ScorePin.tsx": "still to convert: the matchup card",
+  "sunday/Card.tsx": "not a League page",
 };
 
 describe("every team's disc", () => {

@@ -293,6 +293,9 @@ class Settings(BaseSettings):
     captures_max_mb: int = Field(default=300, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
+    live_day_dates: str = "2027-01-03,2027-01-10"
+    """Days (Eastern) whose live scores are kept whole for tests (docs/CAPTURES.md,
+    "A Sunday of live scores"), comma separated; empty: none. Needs ``captures_dir``."""
     captures_min_free_mb: int = Field(default=100, ge=0, le=100_000)
     """Captures are not saved when the disk has less than this left, so they can
     never fill the volume the accounts and models live on."""

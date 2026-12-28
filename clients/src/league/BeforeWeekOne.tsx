@@ -17,6 +17,7 @@ type LookBack = Exclude<
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   compare: "This page will put two teams side by side.",
+  allowed: "This page will show what each defense has given up to each position.",
   standings: "This page will show every team's record and points.",
   odds: "This page will show each team's chances of making the playoffs.",
   power: "This page will rank your league's teams by how they have played.",
