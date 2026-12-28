@@ -63,7 +63,8 @@ describe("every page", () => {
   });
 });
 
-describe("the pictures", () => {
+// Drawing and reading the 512 icon passes 10 s on a slow CI runner (main failed on it, 12-28).
+describe("the pictures", { timeout: 30_000 }, () => {
   // One test a picture: drawing them all takes longer than one test may on a busy machine.
   const icons: [string, () => Buffer][] = [
     ...APP_ICON_SIZES.map((size): [string, () => Buffer] => [
