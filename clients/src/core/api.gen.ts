@@ -58,6 +58,50 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AdviceManOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface AdviceRecordOut {
+  readonly missing: readonly number[];
+  readonly season: number;
+  readonly total: AdviceTotalOut;
+  readonly weeks: readonly AdviceWeekOut[];
+}
+
+export interface AdviceSwapOut {
+  readonly difference: number | null;
+  readonly expected: number;
+  readonly made: boolean;
+  readonly out: boolean;
+  readonly sit: AdviceManOut | null;
+  readonly sitPoints: number | null;
+  readonly start: AdviceManOut;
+  readonly startPoints: number | null;
+  readonly verdict: "right" | "wrong" | "level" | "unknown";
+}
+
+export interface AdviceTotalOut {
+  readonly advised: number;
+  readonly level: number;
+  readonly made: number;
+  readonly outPoints: number;
+  readonly outReplaced: number;
+  readonly points: number;
+  readonly right: number;
+  readonly unknown: number;
+  readonly wrong: number;
+}
+
+export interface AdviceWeekOut {
+  readonly state: "graded" | "waiting" | "unread";
+  readonly swaps: readonly AdviceSwapOut[];
+  readonly week: number;
+}
+
 export interface AheadFact {
   readonly count: number;
   readonly kind: "ahead";
@@ -1119,6 +1163,16 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+export interface FirstPick {
+  readonly name: string;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly position: Position | null;
+  readonly price: number | null;
+  readonly round: number;
+  readonly season: string;
+}
+
 /**
  * Your first rounds, played out many times (:mod:`ontheclock.practice.many`).
  */
@@ -1688,6 +1742,7 @@ export interface LeaguemateReport {
   readonly habits: readonly ShownHabit[];
   readonly managerId: string;
   readonly noPattern: readonly string[];
+  readonly pastFirsts: readonly FirstPick[];
   readonly seasons: number;
   readonly teamName: string;
   readonly teamSlot: number | null;
@@ -2383,6 +2438,32 @@ export interface PicksOut {
   readonly thisWeek: TallyOut;
   readonly week: number;
   readonly weeks: readonly number[];
+}
+
+export interface PickupGradedOut {
+  readonly add: AdviceManOut;
+  readonly by: string | null;
+  readonly drop: AdviceManOut | null;
+  readonly lost: boolean;
+  readonly points: number | null;
+  readonly week: number;
+  readonly weeks: number;
+}
+
+export interface PickupRecordOut {
+  readonly pickups: readonly PickupGradedOut[];
+  readonly scored: boolean;
+  readonly season: number;
+  readonly total: PickupTotalOut;
+}
+
+export interface PickupTotalOut {
+  readonly advised: number;
+  readonly allPoints: number;
+  readonly lost: number;
+  readonly made: number;
+  readonly madePoints: number;
+  readonly scored: number;
 }
 
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
@@ -3757,6 +3838,7 @@ export interface StoryGameOut {
   readonly playoff: boolean;
   readonly second: StorySideOut;
   readonly series: StorySeriesOut | null;
+  readonly titleRace?: "final" | "semifinal" | "quarterfinal" | "round" | "out";
   readonly totalFirst: number | null;
   readonly totalSecond: number | null;
   readonly unsure?: boolean;
@@ -4494,6 +4576,7 @@ export interface WeekStory {
   readonly season: number;
   readonly table: readonly StoryTeamLineOut[];
   readonly teamsLeft: number | null;
+  readonly titleWinner?: StoryChopTeamOut;
   readonly week: number;
   readonly written: WrittenOut | null;
 }

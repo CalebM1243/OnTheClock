@@ -5,7 +5,7 @@ export const TEAMS_CSS = `
 .ont-divisions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: var(--ot-space-3); }
 .ont-division h2, .ont-group h2, .ont-games h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .ont-division ul, .ont-group ol, .ont-group ul, .ont-games ul { list-style: none; margin: 0; padding: 0; }
-.ont-division ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%), 1fr)); gap: var(--ot-space-2); }
+.ont-division ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); gap: var(--ot-space-2); }
 .ont-club { min-width: 0; display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-1); border-radius: var(--ot-radius-md); color: inherit; text-decoration: none; }
 .ont-club:hover { background: var(--ot-bg); }
 .ont-club > span:last-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }

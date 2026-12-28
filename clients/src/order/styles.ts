@@ -1,6 +1,11 @@
 /** The draft order page's own styles. */
 export const ORDER_CSS = `
 .oto-page { width: 100%; max-width: 640px; }
+/* A laptop holds the teams and the way of drawing side by side, with the button in sight. */
+@media (min-width: 900px) {
+  .oto-page.oto-entry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1040px; align-items: start; }
+  .oto-entry > .oto-note { grid-column: 1 / -1; }
+}
 .ots-card.oto-card, .oto-card form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ot-space-3); }
 .oto-card form { align-self: stretch; }
 .ots-page .oto-card h2 { margin: 0; font: 700 var(--ot-text-lg)/1.2 var(--ot-font-head); }
