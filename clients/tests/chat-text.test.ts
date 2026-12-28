@@ -25,6 +25,11 @@ const record = (team: number, wins: number, luck: number): LuckTeamOut => ({
 
 const RECORDS = [record(1, 11, 2.14), record(2, 9, -1.3), record(3, 8, 0.02)];
 
+it("does without a bracket field, as the page does", () => {
+  const odds = { weeks: [1], inSeason: true, teams: [], teamNames: {} } as unknown as PlayoffOdds;
+  expect(oddsText(head, odds).split("\n")[0]).toBe("Sunday League: playoff odds after week 1");
+});
+
 describe("standings", () => {
   it("is a line a team, in the page's order", () => {
     expect(standingsText(head, RECORDS, label, { after: 14 })).toBe(

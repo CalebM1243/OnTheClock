@@ -95,7 +95,7 @@ function seasonLine(name: string, team: OddsTeamOut, settled: boolean): string {
 export function oddsText(head: ChatHead, odds: PlayoffOdds): string {
   const name = (team: number): string => chatName(teamLabel(odds.teamNames, team));
   const bracket = odds.bracket;
-  if (bracket !== null) {
+  if (bracket) {
     const lines = [...bracket.teams]
       .sort((a, b) => b.title - a.title)
       .map((team) => {
