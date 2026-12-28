@@ -199,6 +199,7 @@ export function LeadersApp(props: LeadersAppProps): JSX.Element {
             line="The best team anyone could have started, and the leaders."
           />
           <LeagueBar
+            chip
             setup={setup}
             onChange={setSetup}
             storage={storage}

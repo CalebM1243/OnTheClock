@@ -154,6 +154,7 @@ export function ScheduleApp(props: ScheduleAppProps): JSX.Element {
           line="Every club's opponents, byes and weeks 15 to 17."
         />
         <LeagueBar
+          chip
           setup={setup}
           onChange={setSetup}
           storage={storage}

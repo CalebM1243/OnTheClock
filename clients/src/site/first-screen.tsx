@@ -54,9 +54,9 @@ function Shapes({ shape = "both" }: { readonly shape?: Shape | undefined }): JSX
 type Shape = "card" | "rows" | "both";
 
 /** The place of "Your league" (site/LeagueBar.tsx). */
-function LeagueLine(): JSX.Element {
+function LeagueLine({ chip = false }: { readonly chip?: boolean }): JSX.Element {
   return (
-    <section class="ots-league otc-first-line" aria-hidden="true">
+    <section class={`ots-league ${chip ? "ots-leaguechip " : ""}otc-first-line`} aria-hidden="true">
       <div class="ots-league-line">
         <span class="ots-skel-bar" />
       </div>
@@ -423,7 +423,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Best of the week",
       "The best team anyone could have started, and the leaders.",
       "card",
-      <LeagueLine />,
+      <LeagueLine chip />,
       true,
     ),
   ),
@@ -449,7 +449,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Schedule",
       "Every club's opponents, byes and weeks 15 to 17.",
       "card",
-      <LeagueLine />,
+      <LeagueLine chip />,
       true,
     ),
   ),
@@ -460,7 +460,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Depth charts",
       "Every NFL team: who is hurt, who is next up and who it plays.",
       "rows",
-      undefined,
+      <LeagueLine chip />,
       true,
     ),
   ),
@@ -471,7 +471,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "Your scoring",
       "Who is worth more or less in your league than usual.",
       "card",
-      <LeagueLine />,
+      <LeagueLine chip />,
       true,
     ),
   ),
