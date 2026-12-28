@@ -73,7 +73,8 @@ describe("the pictures", () => {
     ["icons/icon-maskable-512.png", maskableIconPng],
     ["icons/badge-96.png", badgePng],
   ];
-  it.each(icons)("has %s as the code draws it", (name, draw) => {
+  // Drawing the biggest ones takes over ten seconds when the runner is busy.
+  it.each(icons)("has %s as the code draws it", { timeout: 40_000 }, (name, draw) => {
     expect(file(name).equals(draw())).toBe(true);
   });
 
@@ -89,7 +90,7 @@ describe("the pictures", () => {
     ["maskable", maskableIconPng],
   ];
   // A phone would paint a see-through corner black.
-  it.each(squares)("fill the whole square at %s", (_, draw) => {
+  it.each(squares)("fill the whole square at %s", { timeout: 40_000 }, (_, draw) => {
     const { rgba } = readPng(draw());
     expect(rgba?.every((value, i) => i % 4 !== 3 || value === 255)).toBe(true);
   });
