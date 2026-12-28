@@ -47,4 +47,9 @@ export const STANDINGS_CSS = `
   .otl-stand .otl-fig { text-align: left; }
   .otl-stand-pts span { white-space: normal; }
 }
+.ots-frame .otl-ended-champion { display: flex; align-items: center; gap: var(--ot-space-3); }
+.ots-frame .otl-ended dl { display: grid; gap: var(--ot-space-2); margin: var(--ot-space-3) 0 0; }
+.ots-frame .otl-ended dt { font-weight: 600; }
+.ots-frame .otl-ended dd { margin: 0; overflow-wrap: anywhere; }
+.ots-frame .otl-ended-link { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
 `;

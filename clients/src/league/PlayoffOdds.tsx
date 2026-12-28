@@ -26,6 +26,7 @@ import { teamLabel, teamLabelFor } from "./names";
 import { Figure, TeamRow } from "./TeamRow";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
+  CAVEATS,
   CHART,
   chanceWords,
   chartSummary,
@@ -288,13 +289,6 @@ function Parts(props: { readonly parts: ChanceParts }): JSX.Element {
     </>
   );
 }
-
-const CAVEATS: Readonly<Record<string, string>> = {
-  "rebuilt from the seeds":
-    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
-  "ESPN brackets are untested":
-    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
-};
 
 /** Who is still in once the playoffs have started, best chance first, and who is out. */
 function BracketList(props: {

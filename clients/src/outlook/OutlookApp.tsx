@@ -175,7 +175,11 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
         help="outlook"
         line="Rain, temperature and the points each club is expected to score."
       />
-      {loaded === null && <p role="status">Reading this week's games…</p>}
+      {loaded === null && (
+        <p class="oto-wait" role="status">
+          Reading this week's games…
+        </p>
+      )}
       {loaded?.kind === "ok" && (
         <Week outlook={loaded.outlook} mine={mine} now={(props.now ?? Date.now)()} />
       )}

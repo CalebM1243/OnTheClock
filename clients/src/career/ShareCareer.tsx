@@ -2,30 +2,33 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { CareerLeague, CareerTotals } from "../core/api.gen";
+import type { CareerLeague, CareerTotals, EspnCareerLeague } from "../core/api.gen";
 import { careerCard, careerData } from "../share/career-card";
 import { ShareSheet } from "../share/ShareSheet";
 
 export function CareerSheet(props: {
-  readonly totals: CareerTotals;
+  readonly totals: CareerTotals | null;
   readonly leagues: readonly CareerLeague[];
+  readonly espn: readonly EspnCareerLeague[];
   readonly onClose: () => void;
 }): JSX.Element {
   const [names, setNames] = useState(false);
   const card = useMemo(
-    () => careerCard(careerData(props.totals, props.leagues, names)),
-    [props.totals, props.leagues, names],
+    () => careerCard(careerData(props.totals, props.leagues, names, props.espn)),
+    [props.totals, props.leagues, props.espn, names],
   );
   return (
     <ShareSheet card={card} onClose={props.onClose}>
-      <label>
-        Show league names
-        <input
-          type="checkbox"
-          checked={names}
-          onChange={(e) => setNames(e.currentTarget.checked)}
-        />
-      </label>
+      {props.totals !== null && (
+        <label>
+          Show league names
+          <input
+            type="checkbox"
+            checked={names}
+            onChange={(e) => setNames(e.currentTarget.checked)}
+          />
+        </label>
+      )}
     </ShareSheet>
   );
 }

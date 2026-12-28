@@ -111,7 +111,7 @@ function Row(props: {
   readonly free: string | null;
 }): JSX.Element {
   const { player, free } = props;
-  const facts = [player.position, player.team, player.opponent].filter(Boolean).join(" · ");
+  const game = [player.team, player.opponent].filter(Boolean).join(" · ");
   const share = Math.round((100 * player.count) / Math.max(1, props.most));
   return (
     <li class="ott-row ot-taps">
@@ -126,10 +126,17 @@ function Row(props: {
       />
       <span class="ott-words">
         <span class="ott-name">
-          <strong>{player.name}</strong>{" "}
+          <strong class="ot-keep">{player.name}</strong>{" "}
           {player.injury !== null && <StatusTag status={player.injury} />}
         </span>
-        <span class="ott-facts">{facts}</span>
+        <span class="ott-facts">
+          {player.position !== null && (
+            <span class="op-pos" data-pos={player.position}>
+              {player.position}
+            </span>
+          )}{" "}
+          {game}
+        </span>
         {player.fact !== null && <span class="ott-fact">{player.fact}</span>}
         {free !== null && <span class="ott-free">{free}</span>}
       </span>

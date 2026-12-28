@@ -8,6 +8,7 @@ import { teamHref } from "../teams/clubs";
 import type { Mine } from "./mine";
 import { Names } from "./Names";
 import { clubName, fullWords, PLAYOFF_HEADING, PLAYOFF_WEEKS, shortWords } from "./words";
+import { MoreRight } from "../site/MoreRight";
 
 interface GridProps {
   readonly clubs: readonly ClubSeasonOut[];
@@ -54,7 +55,7 @@ function Head(props: {
 
 export function Grid(props: GridProps): JSX.Element {
   return (
-    <div class="ons-scroll" role="region" aria-label={`The ${props.season} grid`} tabIndex={0}>
+    <MoreRight scroll="ons-scroll" label={`The ${props.season} grid`}>
       <table class="ons-grid">
         <Head weeks={props.weeks} now={props.now} />
         <tbody>
@@ -81,6 +82,6 @@ export function Grid(props: GridProps): JSX.Element {
           ))}
         </tbody>
       </table>
-    </div>
+    </MoreRight>
   );
 }
