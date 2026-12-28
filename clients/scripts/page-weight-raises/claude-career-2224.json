@@ -1,7 +1,4 @@
 {
-  ". +boot-app": 50,
-  "keepers+later": 30,
-  "league+later": 280,
-  "rewind+later": 30,
-  "scouting+later": 30
+  ". +boot-app": 60,
+  "board": 40
 }
