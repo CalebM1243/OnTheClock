@@ -30,6 +30,7 @@ const row = (name: string, over: Partial<PlayerRowOut> = {}): PlayerRowOut => ({
   perGame: 10.4,
   expected: 9.1,
   bye: 7,
+  use: null,
   ...over,
 });
 
@@ -159,7 +160,7 @@ describe("All players", () => {
 
   it("says why when the league can't be read, and offers to ask again when it failed", async () => {
     page(() => ({ status: 409, body: { detail: "this league's season is over" } }));
-    await screen.findByText("this league's season is over");
+    await screen.findByText("This season is over. The pages under More still work.");
     cleanup();
     forgetChoices();
     let tries = 0;

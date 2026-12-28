@@ -21,7 +21,6 @@ import { useChosenLeague } from "./Moves";
 import { loadNflGames, type LoadedNfl } from "./nfl-load";
 import { inGame, NOBODY, sidesOf, type Sides } from "./nfl-mine";
 import { askAgainIn, grouped, stateWords, winnerOf } from "./nfl-words";
-import { NFL_CSS } from "./nfl.styles";
 import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
@@ -157,7 +156,7 @@ export function NflWeek(props: {
   readonly sides: Sides;
 }): JSX.Element {
   const { games, sides } = props;
-  if (games.week === null) return <p class="ots-status">The regular season is over.</p>;
+  if (games.week === null) return <p class="ots-status">No regular-season games right now.</p>;
   return (
     <section class="otl-nfl" aria-labelledby="otl-nfl-title">
       <h2 id="otl-nfl-title" data-page-heading>
@@ -204,7 +203,6 @@ function Panel(props: TabProps): JSX.Element {
 
 export const nflTab: LeagueTab = {
   ...MORE.nfl,
-  css: NFL_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />

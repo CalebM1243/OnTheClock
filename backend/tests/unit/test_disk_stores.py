@@ -57,8 +57,10 @@ def test_a_file_that_goes_away_during_the_count_is_skipped(
             going.unlink()
         return entries
 
-    monkeypatch.setattr(os, "scandir", vanishing)
-    assert set(measure(tmp_path)) == {"accounts", "keptSleeper"}  # the folder stays
+    # Undone here: pytest removes tmp_path with os.scandir too, as the test ends (#2349).
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", vanishing)
+        assert set(measure(tmp_path)) == {"accounts", "keptSleeper"}  # the folder stays
 
 
 def test_every_name_is_said_once() -> None:

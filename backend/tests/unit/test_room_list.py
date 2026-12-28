@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import time
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
@@ -635,8 +636,15 @@ def test_a_followed_sleeper_draft_is_predicted_with_the_rooms_list(
     ]
     asked = serve_projections(fake_sleeper, rows)
     with _api(models_dir) as api:
-        answer = api.get(f"{DRAFT}/availability", params={"slot": 3})
-        assert answer.status_code == 200, answer.text
+        # A report waits a second for the list and is then worked out without it, to be
+        # worked out again when the list is in: a busy test machine can be that slow.
+        give_up = time.monotonic() + 20
+        while True:
+            answer = api.get(f"{DRAFT}/availability", params={"slot": 3})
+            assert answer.status_code == 200, answer.text
+            if answer.json()["roomListUsed"] or time.monotonic() > give_up:
+                break
+            time.sleep(0.05)
         assert answer.json()["roomListUsed"] is True
         api.get(f"{DRAFT}/availability", params={"slot": 5})
     assert len(asked) == 1

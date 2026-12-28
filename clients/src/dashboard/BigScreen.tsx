@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import type { DraftState, DraftStore } from "../core/state";
+import { useIdle, useWindowSize } from "../site/tv";
 import { PlayerPic } from "../ui/PlayerPic";
 import { lost, strip, teamName, type Strip } from "./big-screen-words";
 import { BIG_SCREEN_CSS } from "./big-screen.styles";
@@ -49,17 +50,6 @@ function useTime(now: () => number): number {
     return () => clearInterval(timer);
   }, [now]);
   return time;
-}
-
-function useWindowSize(): { readonly width: number; readonly height: number } {
-  const read = () => ({ width: window.innerWidth, height: window.innerHeight });
-  const [size, setSize] = useState(read);
-  useEffect(() => {
-    const changed = () => setSize(read());
-    window.addEventListener("resize", changed);
-    return () => window.removeEventListener("resize", changed);
-  }, []);
-  return size;
 }
 
 const keyOf = (pick: DraftPick): string => `${pick.pickNo} ${pick.player.playerKey}`;
@@ -170,26 +160,6 @@ function useFullScreen(box: { current: HTMLElement | null }, close: () => void):
   }, []);
 }
 
-/** True after three seconds without the pointer or a key: the pointer and Close fade. */
-function useIdle(): boolean {
-  const [idle, setIdle] = useState(false);
-  useEffect(() => {
-    let timer = setTimeout(() => setIdle(true), IDLE_MS);
-    const moved = (): void => {
-      clearTimeout(timer);
-      setIdle(false);
-      timer = setTimeout(() => setIdle(true), IDLE_MS);
-    };
-    const events = ["pointermove", "pointerdown", "keydown"] as const;
-    for (const name of events) window.addEventListener(name, moved);
-    return () => {
-      clearTimeout(timer);
-      for (const name of events) window.removeEventListener(name, moved);
-    };
-  }, []);
-  return idle;
-}
-
 /** Out of full screen, then focus back on what opened the screen: while the screen still
  * holds the display, the browser gives nothing outside it the focus. */
 function leave(opener: HTMLElement | null): void {
@@ -229,7 +199,7 @@ export interface BigScreenProps {
 export function BigScreen(props: BigScreenProps): JSX.Element {
   const state = useStore(props.store);
   const time = useTime(props.now ?? Date.now);
-  const idle = useIdle();
+  const idle = useIdle(IDLE_MS);
   const fill = useRef<HTMLDivElement | null>(null);
   const { dialog, open } = useModal();
   useFullScreen(fill, props.onClose);

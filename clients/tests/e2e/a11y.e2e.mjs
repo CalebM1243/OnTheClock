@@ -116,6 +116,37 @@ const ACCOUNT_STATES = {
     "shared-key": answering(409, { detail: "This key isn't an account." }),
 };
 
+/** The playing time page: one riser, one faller, one with a new team. */
+const ROLE = {
+    playerId: "1",
+    espnId: null,
+    name: "Alexander Example-Longname",
+    position: "WR",
+    team: "SEA",
+    way: "up",
+    weeks: [11, 12],
+    snapsBefore: 38,
+    snapsNow: 71,
+    targetsBefore: 3,
+    targetsNow: 8.5,
+    carriesBefore: 1,
+    carriesNow: 2.5,
+    leftEarly: [10],
+};
+const ROLES = {
+    through: 12,
+    enough: true,
+    startersRest: false,
+    rows: [ROLE, { ...ROLE, playerId: "2", name: "Sam Sample", position: "RB", way: "down" }],
+    newTeam: [
+        { playerId: "3", espnId: null, name: "Cal Moved", position: "TE", team: "NYG", games: 1 },
+    ],
+};
+const withRoles = (page) =>
+    page.route("**/api/v1/nfl/roles", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(ROLES) }),
+    );
+
 /** The account page with the alerts card's list of messages open: one that no phone took and
  * one past. */
 const MESSAGE = {
@@ -748,6 +779,57 @@ const compareShown = {
     },
 };
 
+/** "Who should I start?" answered: a doubt, rain, and one who can't be started. */
+const startRow = (playerId, name, team, projected, more) => ({
+    playerId,
+    name,
+    position: "WR",
+    team,
+    opponent: "BUF",
+    home: true,
+    kickoff: "2026-11-08T18:00:00Z",
+    injury: null,
+    projected,
+    counted: null,
+    rain: null,
+    why: null,
+    ...more,
+});
+const startShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/start?**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    week: 9,
+                    message: null,
+                    asOf: null,
+                    rainPending: false,
+                    players: [
+                        startRow("1", "Player One", "KC", 14.2),
+                        startRow("2", "Player Two With A Longer Name", "SF", 12.4, {
+                            counted: 7.8,
+                            injury: "Questionable",
+                            rain: "Santa Clara",
+                        }),
+                        startRow("3", "Player Three", "DET", null, { why: "bye", opponent: null }),
+                    ],
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Start Player One." }).waitFor();
+    },
+};
+
 /** The scouting page with a (synthetic) 12-team report on it. */
 const scoutingShown = {
     prepare: (page) =>
@@ -1136,6 +1218,16 @@ async function main(colorScheme) {
                 const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
                 screen(`dashboard ${path} ${name}`, url, device, null);
             }
+        // "Who should I start?" with its answer and three rows.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/start/?players=1.2.3`;
+            const { prepare, act } = startShown;
+            screen(`dashboard /start/ answered ${name}`, url, device, null, prepare, act);
+        }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1289,6 +1381,14 @@ async function main(colorScheme) {
                 const { prepare, act } = boardShown(view);
                 screen(`dashboard /board/ ${view} ${name}`, url, device, null, prepare, act);
             }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/roles/`;
+            const listed = (page) => page.getByText("Cal Moved").waitFor();
+            screen(`dashboard /roles/ ${name}`, url, device, null, withRoles, listed);
+        }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
             for (const [name, device] of [
