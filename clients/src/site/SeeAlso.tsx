@@ -10,7 +10,7 @@ import { noteOpened } from "../everything/opened";
 import { browserStore } from "./browser-store";
 
 const CSS = `
-.ot-see { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-3) 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ot-see { grid-column: 1 / -1; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-3) 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ot-see a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); text-decoration: none; }
 .ot-see a:hover { color: var(--ot-text); border-color: var(--ot-line-strong); }
 @media print { .ot-see { display: none; } }

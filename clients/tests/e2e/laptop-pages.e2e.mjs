@@ -69,6 +69,17 @@ try {
         ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),
     );
     check(how.x > teams.x + teams.width, "draft order: how to draw stands beside the teams");
+
+    await page.goto(`${base}/cheatsheet/`);
+    const see = page.locator(".ot-see");
+    await see.waitFor();
+    const [row, label, first, mark] = await Promise.all(
+        [see, see.locator("span"), see.locator("a").first(), page.locator(".ot-sitefoot-mark")].map(
+            (part) => part.boundingBox(),
+        ),
+    );
+    check(mark.y >= row.y + row.height, "See also has a row of its own above the footer's links");
+    check(first.x - (label.x + label.width) >= 6, "a gap stands after 'See also'");
 } finally {
     await browser.close();
     server.close();
