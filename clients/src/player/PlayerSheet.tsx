@@ -32,6 +32,8 @@ import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
 import { type Now, nowOf, satOut, WeekBars, weeksOf } from "./WeekBars";
 import { playerHash } from "./address";
+import { rememberOpened } from "../site/lately";
+import { browserStore } from "../site/browser-store";
 import type { Around } from "./list";
 import { arrowStep, stepAt, Steps } from "./Steps";
 
@@ -868,6 +870,18 @@ function named(player: TapPlayer, loaded: LoadedPlayer | null): TapPlayer {
     : player;
 }
 
+/** Kept for site search's "Opened lately". A page that brings its own numbers is a prep
+ * page, whose ids are Sleeper's. */
+function useOpenedLately(place: SheetProps): SheetProps {
+  const { player, platform } = place;
+  useEffect(() => {
+    const { playerId, name, position, team, facts } = player;
+    const whose = facts === undefined ? platform : "sleeper";
+    rememberOpened(browserStore(), { playerId, name, position, team, platform: whose });
+  }, [player.playerId, player.name, platform]);
+  return place;
+}
+
 /** Where to ask about him: his own league, when the list he stands in spans several. */
 function placeFor(props: SheetProps, player: TapPlayer): SheetProps {
   const { at } = player;
@@ -902,7 +916,7 @@ export function PlayerSheet(props: SheetProps): JSX.Element {
   const { player, stepped, setStepped, box, close } = useShownPlayer(props);
   const [loaded, setLoaded] = useState<LoadedPlayer | null>(null);
   const place = placeFor(props, named(player, loaded));
-  const { platform, storage } = place;
+  const { platform, storage } = useOpenedLately(place);
   useEffect(() => {
     if (props.leaving === true) close(props.onLeft);
   }, [props.leaving]);
