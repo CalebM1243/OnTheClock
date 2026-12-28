@@ -1,4 +1,4 @@
-import { BARS_CSS } from "./bars.styles";
+import { BARS_CSS } from "./DivergingBars";
 /** The Trades and pickups tab's own styles (after the league page's shared ones). */
 export const TRADES_CSS = `${BARS_CSS}
 .otl-tiles { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -40,21 +40,4 @@ export const TRADES_CSS = `${BARS_CSS}
   .otl-side + .otl-side { margin-top: var(--ot-space-4); padding: var(--ot-space-4) 0 0; border-left: 0; border-top: 1px solid var(--ot-line); }
   .otl-table .otl-cell-team .ots-team { display: none; }
 }
-.otl-lately-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin-bottom: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
-.otl-lately-tabs button { flex: 1 0 auto; min-width: 40px; min-height: 44px; padding: 0 var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
-.otl-lately-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
-.otl-lately-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
-@media (forced-colors: active) { .otl-lately-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
-.otl-lately-day { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-sm); color: var(--ot-text-2); }
-.otl-lately-list { list-style: none; margin: 0; padding: 0; }
-.otl-lately-list > li { padding-bottom: var(--ot-space-3); min-width: 0; }
-.otl-lately-list > li + li { padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
-.otl-lately-list > li:last-child { padding-bottom: 0; }
-.otl-lately-list > li:first-child > .otl-lately-day { margin-top: 0; }
-.otl-lately-row { display: flex; align-items: center; gap: var(--ot-space-3); }
-.otl-lately-sides { display: flex; flex: 1; flex-direction: column; gap: var(--ot-space-2); min-width: 0; }
-.otl-lately-side { display: flex; align-items: flex-start; gap: var(--ot-space-3); min-width: 0; }
-.otl-lately .otl-team-sub { line-height: 1.7; overflow-wrap: anywhere; }
-.otl-new { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--ot-accent-mark); vertical-align: middle; }
-@media (forced-colors: active) { .otl-new { background: CanvasText; } }
 `;

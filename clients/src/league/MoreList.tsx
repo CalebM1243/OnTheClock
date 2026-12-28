@@ -5,7 +5,7 @@ import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 
 import { Icon } from "../site/Icon";
-import { loadMorePage } from "./more-loader";
+import { loadMorePages } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
@@ -40,15 +40,10 @@ export function MoreList(
   // Off the season, or before the draft, the first tab is called something else.
   const playing = props.firstTab === undefined || props.firstTab === FIRST_TAB.label;
   const read = useFirstLines(props, play !== null && playing && fromCard);
-  // While the person reads the list: what every page here shares, and the one script behind
-  // Standings and seven more of the pages (MovesPanel), so those open at once. The other
-  // pages' code waits until theirs is opened.
+  // Fetched while the person reads the list; a failure is said when a page is opened.
   useEffect(() => {
-    loadMorePage("standings").catch(() => undefined);
+    loadMorePages().catch(() => undefined);
   }, []);
-  // Fetched as a finger or the keyboard lands on a row, a moment before the tap ends; a
-  // failure is said when the page is opened.
-  const soon = (page: MoreItem["page"]): void => void loadMorePage(page).catch(() => undefined);
   return (
     <section class="ots-card otl-menu" aria-labelledby={MORE_TITLE_ID}>
       {rows.map((group) => (
@@ -64,8 +59,6 @@ export function MoreList(
                     aria-label={tab.label}
                     aria-describedby={`otl-about-${tab.id}`}
                     onClick={() => props.onPick(tab.id)}
-                    onPointerDown={() => soon(page)}
-                    onFocus={() => soon(page)}
                   >
                     <span class="otl-menu-tile">
                       <Icon name={icon} size={22} />

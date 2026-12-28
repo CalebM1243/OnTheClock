@@ -1,8 +1,9 @@
 /** The Standings page under More: records in the order of the race. */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LuckOut, TradeLeagueOut } from "../src/core/api.gen";
+import type { LeagueFetch } from "../src/league/load";
 import { rosterOrder } from "../src/league/TeamRoster";
 import { gamesBehind, StandingsPanel, standingsOrder } from "../src/league/Standings";
 
@@ -152,13 +153,99 @@ const LEAGUE: TradeLeagueOut = {
   ],
 };
 
-describe("a team's players", () => {
+function asking(...replies: readonly { status: number; body: unknown }[]) {
+  let n = 0;
+  const fetch = vi.fn<LeagueFetch>(() => {
+    const reply = replies[Math.min(n++, replies.length - 1)]!;
+    return Promise.resolve({ status: reply.status, json: () => Promise.resolve(reply.body) });
+  });
+  return {
+    fetch,
+    serverUrl: "https://x.test",
+    token: "league-token-0123456789",
+    platform: "sleeper" as const,
+    leagueId: "77",
+    username: "me",
+  };
+}
+
+describe("a team's players, under its row", () => {
   it("orders them best first, those we don't rate last", () => {
     expect(rosterOrder(LEAGUE.teams[0]!).map((p) => p.name)).toEqual([
       "Bo High",
       "Al Low",
       "Cy Kick",
     ]);
+  });
+
+  it("opens under the row that is tapped, asking for the rosters once", async () => {
+    const ask = asking({ status: 200, body: LEAGUE });
+    render(<StandingsPanel luck={LUCK} label={label} asking={ask} />);
+    expect(ask.fetch).not.toHaveBeenCalled();
+    const row = screen.getByRole("button", { name: /Team 3/ });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    const players = await screen.findByRole("list", { name: "Team 3's players" });
+    const rows = within(players)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent.replace(/\s+/g, " ").trim());
+    expect(rows[0]).toContain("Bo High");
+    expect(rows[0]).toContain("Reserve");
+    expect(rows[0]).toContain("140 pts");
+    expect(rows[2]).toContain("Cy Kick");
+    expect(rows[2]).toContain("not rated");
+    expect(screen.getByText(/Points expected over the next 9 weeks/)).toBeTruthy();
+    expect(String(ask.fetch.mock.calls[0]?.[0])).toContain("/leagues/77/trade-league?user=me");
+    // A second team reads the same answer; closing takes the players away.
+    fireEvent.click(screen.getByRole("button", { name: /Team 2/ }));
+    expect(await screen.findByText("No players to show for Team 2.")).toBeTruthy();
+    const asked = ask.fetch.mock.calls.map(([url]) => url);
+    expect(asked.filter((url) => url.includes("/trade-league"))).toHaveLength(1);
+    fireEvent.click(row);
+    expect(screen.queryByRole("list", { name: "Team 3's players" })).toBeNull();
+  });
+
+  // ESPN numbers a league's teams from 1 with gaps: a row must find its team by its number,
+  // never by its place in the list.
+  it("opens each ESPN team's own players where the team numbers have a gap", async () => {
+    const numbers = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13];
+    const luck: LuckOut = {
+      weeks: [1],
+      teams: numbers.map((id, at) => team(id, at % 2, 1 - (at % 2), 100 + at)),
+    };
+    const league: TradeLeagueOut = {
+      ...LEAGUE,
+      teams: numbers.map((id) => ({
+        ...LEAGUE.teams[0]!,
+        teamId: String(id),
+        label: `Team ${id}`,
+        reserve: [],
+        players: [player(String(1000 + id), `Player of ${id}`, 10)],
+      })),
+    };
+    const ask = { ...asking({ status: 200, body: league }), platform: "espn" as const };
+    render(<StandingsPanel luck={luck} label={label} asking={ask} />);
+    for (const id of numbers) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`Team ${id}(?!\\d)`) }));
+      const players = await screen.findByRole("list", { name: `Team ${id}'s players` });
+      expect(within(players).getByRole("listitem").textContent).toContain(`Player of ${id}`);
+    }
+    expect(String(ask.fetch.mock.calls[0]?.[0])).toContain("/api/v1/espn/leagues/77/trade-league");
+  });
+
+  it("offers to try again when the rosters can't be read", async () => {
+    const ask = asking({ status: 500, body: {} }, { status: 200, body: LEAGUE });
+    render(<StandingsPanel luck={LUCK} label={label} asking={ask} />);
+    fireEvent.click(screen.getByRole("button", { name: /Team 3/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Try again/ }));
+    expect(await screen.findByRole("list", { name: "Team 3's players" })).toBeTruthy();
+  });
+
+  it("leaves the rows as they were where there is nothing to ask", () => {
+    render(<StandingsPanel luck={LUCK} label={label} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(document.body.textContent).not.toContain("Tap a team");
   });
 });
 
@@ -250,5 +337,22 @@ describe("if the scores hold", () => {
     render(<StandingsPanel luck={LUCK} label={label} week={given} />);
     expect(screen.queryByRole("group", { name: "Which standings to show" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Standings after 4 weeks" })).toBeTruthy();
+  });
+
+  it("opens a team in either view", () => {
+    const asking = {
+      fetch: vi.fn<LeagueFetch>(() => new Promise(() => undefined)),
+      serverUrl: "",
+      token: "k",
+      platform: "sleeper" as const,
+      leagueId: "1",
+      username: "me",
+    };
+    render(<StandingsPanel luck={LUCK} label={label} asking={asking} week={week()} />);
+    const row = (): HTMLElement => screen.getByRole("button", { name: /Team 3/ });
+    fireEvent.click(row());
+    expect(row().getAttribute("aria-expanded")).toBe("true");
+    tap("Now");
+    expect(row().getAttribute("aria-expanded")).toBe("true");
   });
 });

@@ -279,12 +279,6 @@ describe("the season card's words", () => {
     inside(seasonCard(data));
   });
 
-  it("starts the line under an award with a capital", () => {
-    const data = seasonData(seasonResult(champion, 1)!, new Set());
-    const lucky = data.awards.find((a) => a.title === "Luckiest team");
-    expect(lucky?.detail).toBe("Earned 8.0. More wins than their scores earned.");
-  });
-
   it("leads with the record when there is no finish yet", () => {
     const data = seasonData(seasonResult(seasonInput({ finish: null }), 1)!, new Set());
     expect([data.headline, data.line, data.champion]).toEqual(["11-3", "1523.4 points", false]);

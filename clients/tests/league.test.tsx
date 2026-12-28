@@ -146,9 +146,8 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
-/** The addresses the "Best free players" and "Players you follow" cards read, and an answer
- * with nobody in it. */
-const FREE_READ = /\/(free|followed)(\?|$)/;
+/** The address the "Best free players" card reads, and a league with nobody free. */
+const FREE_READ = /\/free(\?|$)/;
 const NOBODY_FREE = {
   week: 6,
   weeks: 4,

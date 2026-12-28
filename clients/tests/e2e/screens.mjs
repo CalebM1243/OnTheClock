@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { answerAll, json, remember } from "./league-answers.mjs";
-import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const TOKEN = "k".repeat(24);
@@ -168,33 +167,20 @@ const leagueTab = ([label, heading]) => ({
     },
 });
 
-/** new-screens.mjs's screens, as this list wants them. */
-const newScreen = ({ name, path, before, act }) => ({
-    name,
-    path: `/app${path}`,
-    async act(page) {
-        await before?.(page);
-        // The answers and the saved league are read as the page opens: open it again.
-        if (path === "/league/") await remember(page);
-        else await page.reload();
-        await act(page);
-    },
-});
-
 export const SCREENS = [
-    ...NEW_SCREENS.map(newScreen),
     ...[
         "board",
         "practice",
         "dynasty",
         "keepers",
+        "start",
         "cheatsheet",
         "scouting",
         "teams",
+        "scoring",
         "stats",
         "strategies",
         "rewind",
-        "draft-order",
         "account",
         "new",
         "guide",

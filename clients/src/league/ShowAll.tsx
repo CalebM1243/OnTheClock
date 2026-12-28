@@ -13,11 +13,9 @@ export function ShowAll<T>(props: {
   readonly what: string;
   /** How many rows stand there before the button: 8 unless the page says so. */
   readonly first?: number;
-  /** What the first rows are, said on the button that folds the list again. */
-  readonly kept?: "top" | "newest";
   readonly children: (shown: readonly T[]) => JSX.Element;
 }): JSX.Element {
-  const { items, what, first = FIRST, kept = "top", children } = props;
+  const { items, what, first = FIRST, children } = props;
   const [all, setAll] = useState(false);
   const cut = items.length >= first + WORTH_HIDING;
   const shown = all || !cut ? items : items.slice(0, first);
@@ -35,7 +33,7 @@ export function ShowAll<T>(props: {
             setAll(!all);
           }}
         >
-          {all ? `Show the ${kept} ${first} ${what}` : `Show all ${items.length} ${what}`}
+          {all ? `Show the top ${first} ${what}` : `Show all ${items.length} ${what}`}
         </button>
       )}
     </>

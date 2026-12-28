@@ -22,6 +22,7 @@ import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
 import { Figure, TeamRow } from "./TeamRow";
 import type { LeagueTab, TabProps } from "./types";
+import { HISTORY_CSS } from "./history.styles";
 
 function useHistory(props: TabProps, leagueId: string) {
   const { serverUrl, fetch, token, platform, storage } = props;
@@ -224,4 +225,5 @@ function HistoryPanel(props: TabProps): JSX.Element {
 export const historyTab: LeagueTab = {
   ...MORE.history,
   panel: (props) => <HistoryPanel {...props} />,
+  css: HISTORY_CSS,
 };

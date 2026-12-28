@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from pydantic import Field
 from pydantic.config import JsonDict
 
@@ -31,7 +31,6 @@ from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.alerts_push import kept_messages
 from ontheclock.alerts_push.store import PushStore
-from ontheclock.api.advice_record import keep_after
 from ontheclock.api.espn_count import counted, espn_lined
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
@@ -958,18 +957,18 @@ async def _espn_week(request: Request, league_id: str) -> LineupWeek:
     return week
 
 
-async def sleeper_advice(
-    request: Request, league_id: str, user: str, service: LineupService, refresh: bool = False
-) -> tuple[LineupWeek, LineupOut]:
-    """The Lineup answer of a Sleeper-shaped league, with the week it was worked out from
-    (Yahoo's leagues are answered the same way, and nothing of theirs is kept)."""
-    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
-    out = await _answer(request, week, listed_players(request.app))
-    out = await _missed(request, await lined(request, out, week.season, week.week))
-    notes = news_notes(service.waivers, week.season, week.week)
-    if notes:
-        out = out.model_copy(update={"notes": [*notes, *out.notes]})
-    return week, out
+async def espn_counted_points(
+    request: Request, league_id: str, player_id: str, week: int
+) -> float | None:
+    """What the Lineup page counts for him in ``week`` where ESPN was last read before
+    his game ended (:mod:`ontheclock.lineups.espn_count`), for the pages that show one
+    player's points; ``None``: the read's own number stands."""
+    caller = _caller_key(request)
+    held = get_lineup_store_of(request.app).get(caller, league_id)
+    if held is None or held.week != week:
+        return None
+    _, count = await counted(request, held, caller, league_id, get_game_lines(request))
+    return None if count is None else count.points.get(player_id)
 
 
 @router.get(
@@ -982,12 +981,13 @@ async def sleeper_lineup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
-    background: BackgroundTasks,
     refresh: bool = False,
 ) -> LineupOut:
-    week, out = await sleeper_advice(request, league_id, user, service, refresh)
-    keep_after(request, background, "sleeper", league_id, week, out, user)
-    return out
+    week = await _sleeper_week(request, league_id, user, service, fresh=refresh)
+    out = await _answer(request, week, listed_players(request.app))
+    out = await _missed(request, await lined(request, out, week.season, week.week))
+    notes = news_notes(service.waivers, week.season, week.week)
+    return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out
 
 
 @router.get(
@@ -1012,9 +1012,7 @@ async def sleeper_matchup(
     response_model=LineupOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
-async def espn_lineup(
-    request: Request, league_id: EspnId, background: BackgroundTasks
-) -> LineupOut:
+async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     await current_league(request, league_id)  # today's injury news, or 409
     caller = _caller_key(request)
     week = get_lineup_store_of(request.app).get(caller, league_id)
@@ -1030,7 +1028,6 @@ async def espn_lineup(
             update={"live": out.live.model_copy(update={"counted_since": count.since})}
         )
     out = await _missed(request, await espn_lined(request, out, week, count))
-    keep_after(request, background, "espn", league_id, week, out)
     kept = get_espn_store_of(request.app).get(caller, league_id)
     notes = [] if kept is None else espn_notes(request.app, caller, kept)
     return out.model_copy(update={"notes": [*notes, *out.notes]}) if notes else out

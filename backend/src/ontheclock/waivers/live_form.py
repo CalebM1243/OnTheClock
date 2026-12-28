@@ -408,13 +408,6 @@ class WeeklyStatsStore:
                 found[number] = dict(zip(row.keys, row.values, strict=True))
         return found
 
-    def held_of(self, season: str, week: int) -> tuple[tuple[_Row, ...], ...]:
-        """:meth:`held` for ``season``; nothing when another season is held or a week
-        is not."""
-        if season != self._season or any(w not in self._weeks for w in range(1, week)):
-            return ()
-        return self.held(week)
-
     def held(self, week: int) -> tuple[tuple[_Row, ...], ...]:
         """Weeks 1 to ``week - 1`` as kept. A kept week never changes, so this may be
         handed to another thread (:func:`form_stats_of`)."""

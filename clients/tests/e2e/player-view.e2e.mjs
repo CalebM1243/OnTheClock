@@ -48,18 +48,6 @@ const found = () => ({
     projectionsAt: null,
 });
 
-/** What a tapped week's points are made of. */
-const parts = () => ({
-    week: 15,
-    parts: [
-        { what: "7 catches", points: 7 },
-        { what: "104 receiving yards", points: 10.4 },
-        { what: "1 receiving touchdown", points: 6 },
-    ],
-    total: 23.4,
-    differs: true,
-});
-
 async function openLeague(browser, base, settings, colorScheme, free = false, at = "/league/") {
     const context = await browser.newContext({ ...settings, colorScheme });
     const page = await context.newPage();
@@ -67,7 +55,6 @@ async function openLeague(browser, base, settings, colorScheme, free = false, at
     await page.route(/sleepercdn|espncdn/, (route) => route.abort());
     await page.route("**/api/v1/**", (route) => {
         const path = new URL(route.request().url()).pathname;
-        if (path.endsWith("/points")) return json(route, parts());
         if (path.endsWith("/players/4")) return json(route, otherPlayer());
         if (path.includes("/players/")) return json(route, free ? freePlayer().view : playerView());
         if (free && path.endsWith("/swap")) return json(route, freePlayer().swap);
@@ -151,16 +138,6 @@ async function tour(browser, base, device, settings, scheme) {
         if (wide > 1) problems.push(`the game log is ${wide}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `log-${device}-${scheme}.png`) });
-        // A week's points, tapped, say what they are made of, under its row.
-        await sheet.locator(".otv-log .otv-tap-points").first().click();
-        await sheet.locator(".otv-parts dl").waitFor();
-        await sheet.locator(".otv-parts p").scrollIntoViewIfNeeded();
-        await page.waitForTimeout(200);
-        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
-        const spread = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
-        if (spread > 1) problems.push(`the points' parts are ${spread}px wider than the sheet`);
-        if (SHOTS !== null)
-            await page.screenshot({ path: join(SHOTS, `parts-${device}-${scheme}.png`) });
         // How he is used, under the log: all his games, no wider than the sheet.
         const used = sheet.locator(".otv-usage");
         await used.locator("button").evaluate((button) => button.scrollIntoView({ block: "end" }));

@@ -131,15 +131,6 @@ class ReportService:
                 "the draft report is still being worked out; try again in a moment"
             ) from None
 
-    async def grade(self, engine: DraftEngine, inputs: Inputs) -> ServedReport:
-        """The report on a finished draft nobody follows (#2108), worked out on the
-        same worker. Its id is not logged. The caller limits how many it asks for."""
-        if self._closed:
-            raise AdviceBusyError("the server is shutting down")
-        work = self._pool.submit(self._work, engine, inputs, self._sim, quiet=True)
-        self.calculations += 1
-        return await asyncio.wrap_future(work)
-
     def _start(
         self, session: DraftSession, inputs: Inputs, version: int, stamp: tuple[int, int]
     ) -> _Kept:
@@ -160,9 +151,7 @@ class ReportService:
         return kept
 
     @staticmethod
-    def _work(
-        engine: DraftEngine, inputs: Inputs, sim: SimSettings | None, *, quiet: bool = False
-    ) -> ServedReport:
+    def _work(engine: DraftEngine, inputs: Inputs, sim: SimSettings | None) -> ServedReport:
         """On a worker thread: touches only its own engine copy and rows nobody changes."""
         started = time.monotonic()
         store, payload, researched = inputs
@@ -181,7 +170,7 @@ class ReportService:
         )
         log.info(
             "draft report for %s (%d teams): %.2f s",
-            "a pasted draft" if quiet else engine.context.draft_id,
+            engine.context.draft_id,
             len(report.teams),
             time.monotonic() - started,
         )

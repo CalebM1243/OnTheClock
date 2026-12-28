@@ -39,9 +39,6 @@ const PAGES = [
     ["Season recap", /The season's awards/],
     ["Week recap", /Awards/],
     ["League rules", /Different from most leagues|Your league's rules/],
-    ["League history", /For the record/],
-    // Opened from Waivers.
-    ["All players", /Points scored in weeks/],
 ];
 
 /** What no page may show: an unfinished word, or an ESPN number where a name belongs. */
@@ -93,10 +90,6 @@ async function open(browser, base, settings) {
 }
 
 async function openTab(page, label) {
-    if (label === "All players") {
-        await openTab(page, "Waivers");
-        return page.getByRole("button", { name: label, exact: true }).click();
-    }
     const bar = page.getByRole("group", { name: "Section" });
     const direct = bar.getByRole("button", { name: label, exact: true });
     if ((await direct.count()) > 0) return direct.click();
@@ -194,58 +187,8 @@ async function playerView(page, tap, width, log = true) {
     return faults;
 }
 
-/** What is said on an ESPN league of a test or a source that was not ESPN's, folds included. */
-async function said(page, words) {
-    const text = (await page.locator("#app").textContent()).replace(/\s+/g, " ");
-    return text.includes(words) ? [] : [`nowhere says "${words}"`];
-}
-
 /** What a page has beyond its rows. */
 const MORE_ON = {
-    async "Week recap"(page, width) {
-        // Every game's two lineups and benches, from the answer already read (#2044).
-        const shut = page.locator('.otw-open[aria-expanded="false"]');
-        while ((await shut.count()) > 0) await shut.first().click();
-        await page.locator(".otw-past table").first().waitFor();
-        for (const bench of await page.locator(".otw-past summary").all()) await bench.click();
-        return faultsOf(page, width);
-    },
-    async "Weeks ahead"(page, width) {
-        // A name on the page opens his view.
-        const taps = page.locator("#app .ot-tap").filter({ visible: true });
-        return playerView(page, taps.first(), width);
-    },
-    async "Power rankings"(page, width) {
-        // Strength by position: my team, then another.
-        const card = page.getByRole("region", { name: "Strength by position" });
-        await card.getByText(/^Strongest at /).waitFor();
-        await card.getByLabel("Team").selectOption({ index: 1 });
-        for (const position of ["QB", "RB", "WR", "TE", "K", "DEF"])
-            await card.getByText(position, { exact: true }).waitFor();
-        const tested = await said(page, "record did. Not tested on ESPN leagues.");
-        return [...tested, ...(await faultsOf(page, width))];
-    },
-    async "League history"(page) {
-        const said = await page.locator("#app").innerText();
-        return /ESPN doesn't say who won/.test(said) ? [] : ["no word on the missing champions"];
-    },
-    async "All players"(page, width) {
-        const rows = page.locator(".otl-all tbody tr");
-        const faults = await playerView(page, rows.first().locator(".ot-tap"), width, false);
-        await page.getByRole("button", { name: /^Show more/ }).click();
-        await rows.nth(50).waitFor();
-        await page.getByRole("button", { name: "Season", exact: true }).click();
-        await page.getByText(/^Points scored in weeks 1 to /).waitFor();
-        const card = page.getByRole("region", { name: "All players" });
-        await card.getByRole("button", { name: "DEF", exact: true }).click();
-        await card.getByLabel("Free players only").check();
-        await page.waitForLoadState("networkidle");
-        const names = await rows.locator("th strong").allInnerTexts();
-        if (names.length === 0 || !names.every((name) => name.endsWith("D/ST")))
-            faults.push(`free defenses read: ${names.join(", ")}`);
-        faults.push(...(await faultsOf(page, width)));
-        return faults;
-    },
     async Lineup(page, width) {
         // Between two reads of ESPN the score is our own count, and says so.
         await page
@@ -280,7 +223,6 @@ const MORE_ON = {
         await free.locator(".otl-slim-open").first().click();
         await free.getByRole("button", { name: "Drop someone else" }).first().click();
         await page.waitForLoadState("networkidle");
-        faults.push(...(await said(page, "Injury news is the status ESPN gives the player")));
         return faults;
     },
     async Trades(page, width) {
@@ -295,8 +237,7 @@ const MORE_ON = {
             .getByText(/^(Better|Worse|About even) for you$/)
             .first()
             .waitFor();
-        const tested = await said(page, "change a lot. Not tested on ESPN leagues.");
-        return [...tested, ...(await faultsOf(page, width))];
+        return faultsOf(page, width);
     },
     async Standings(page) {
         const faults = [];
@@ -304,30 +245,10 @@ const MORE_ON = {
         await page.getByText(/when your league was last read on ESPN/).waitFor();
         await page.getByRole("button", { name: "Now", exact: true }).click();
         await page.getByRole("heading", { name: "Standings after 10 weeks" }).waitFor();
-        const { width } = page.viewportSize();
-        const taps = page.locator(".otl-stand .ot-tap");
-        const teams = await taps.count();
-        if (teams !== 12) faults.push(`${teams} teams open, not 12`);
-        const sheet = page.locator("dialog.otm");
-        for (let at = 0; at < teams; at += 1) {
-            await taps.nth(at).click();
-            await sheet.locator(".otl-stand-players li").first().waitFor();
-            await page.waitForLoadState("networkidle");
-            // Team 4 is the person's: the recorded answers hold its players' views.
-            if ((await taps.nth(at).getAttribute("data-team")) === "4") {
-                faults.push(...(await faultsOf(page, width)));
-                if (SHOTS !== null)
-                    await page.screenshot({ path: join(SHOTS, `team-view-${width}.png`) });
-                // A player of theirs opens over the team, and Escape closes one layer.
-                await sheet.locator(".otl-stand-players .ot-tap").first().click();
-                await page.locator("dialog.otv:not(.otm)").waitFor();
-                await page.keyboard.press("Escape");
-                await page.locator("dialog.otv:not(.otm)").waitFor({ state: "hidden" });
-                if (!(await sheet.isVisible())) faults.push("Escape closed both views");
-                await page.goBack();
-            } else await page.keyboard.press("Escape");
-            await sheet.waitFor({ state: "hidden" });
-        }
+        const rows = page.locator(".otl-stand-row");
+        const lists = page.locator(".otl-stand-players");
+        const [teams, listed] = [await rows.count(), await lists.count()];
+        if (teams !== 12 || listed !== 12) faults.push(`${listed} of ${teams} teams show players`);
         return faults;
     },
 };
@@ -362,96 +283,17 @@ async function walk(browser, base, device, settings) {
     return problems.map((line) => `${device}: ${line}`);
 }
 
-/** Playoff odds once the playoffs have started: the bracket, with one-week rounds and with
- * two-week ones, every round of it. */
-async function bracketWalk(browser, base, device, settings, name, weeks) {
-    const { context, page, unanswered } = await open(browser, base, settings);
-    const { width } = settings.viewport;
-    const problems = [];
-    try {
-        await page.route("**/playoff-odds*", (route) =>
-            route.fulfill({
-                contentType: "application/json",
-                body: JSON.stringify(league.playoffs[name]),
-            }),
-        );
-        await openTab(page, "Playoff odds");
-        const bracket = page.getByRole("list", { name: "Playoff bracket" });
-        await bracket.waitFor();
-        await page.waitForLoadState("networkidle");
-        problems.push(...(await faultsOf(page, width)));
-        // A phone shows a round at a time, a laptop all of them.
-        const rounds = page.getByRole("group", { name: "Rounds" }).getByRole("button");
-        for (let i = 0; i < (await rounds.count()); i += 1) {
-            await rounds.nth(i).click();
-            problems.push(...(await faultsOf(page, width)));
-        }
-        const said = await bracket.innerText();
-        if (!weeks.every((words) => said.includes(words)))
-            problems.push(`the bracket lacks one of ${weeks.join(", ")}`);
-        if (SHOTS !== null)
-            await page.screenshot({
-                path: join(SHOTS, `espn-${device}-${name}.png`),
-                fullPage: true,
-            });
-    } catch (error) {
-        problems.push(error.message.split("\n").slice(0, 4).join(" "));
-    } finally {
-        await context.close();
-    }
-    problems.push(...unanswered.map((path) => `no answer for ${path}`));
-    return [...new Set(problems)].map((line) => `${device}: ${name}: ${line}`);
-}
-
-/** "Your players", of two ESPN leagues. */
-async function yourPlayers(browser, base, device, settings) {
-    const { context, page, unanswered } = await open(browser, base, settings);
-    const { width } = settings.viewport;
-    const problems = [];
-    try {
-        await page.goto(`${base}/league/#leagues`);
-        await page.getByRole("button", { name: "Your players" }).click();
-        await page.getByText("Counted 2 of 2 leagues").waitFor();
-        await page.getByRole("heading", { name: "Cheer for" }).waitFor();
-        problems.push(...(await openRows(page)), ...(await faultsOf(page, width)));
-        const held = await page.locator(".olp-held").first().innerText();
-        if (!held.includes("2")) problems.push(`the first row says "${held}"`);
-        if (SHOTS !== null)
-            await page.screenshot({
-                path: join(SHOTS, `espn-${device}-Your-players.png`),
-                fullPage: true,
-            });
-    } catch (error) {
-        problems.push(error.message.split("\n").slice(0, 4).join(" "));
-    } finally {
-        await context.close();
-    }
-    problems.push(...unanswered.map((path) => `no answer for ${path}`));
-    return problems.map((line) => `${device}: Your players: ${line}`);
-}
-
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
 const server = await serve(
     join(fileURLToPath(new URL("../..", import.meta.url)), "dist/dashboard"),
 );
 const base = `http://127.0.0.1:${server.address().port}`;
 try {
-    const devices = [
-        ["phone", PHONE],
-        ["laptop", LAPTOP],
-    ];
     const problems = (
-        await Promise.all(
-            devices.flatMap(([device, settings]) => [
-                walk(browser, base, device, settings),
-                yourPlayers(browser, base, device, settings),
-                bracketWalk(browser, base, device, settings, "playoffs", ["Week 15", "Week 17"]),
-                bracketWalk(browser, base, device, settings, "two-week-playoffs", [
-                    "Weeks 14 and 15, after week 1 of 2",
-                    "Weeks 16 and 17",
-                ]),
-            ]),
-        )
+        await Promise.all([
+            walk(browser, base, "phone", PHONE),
+            walk(browser, base, "laptop", LAPTOP),
+        ])
     ).flat();
     check(
         problems.length === 0,

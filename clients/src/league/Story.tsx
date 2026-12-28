@@ -20,7 +20,6 @@ import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
 import { TeamDisc } from "../site/TeamDisc";
 import { movementText } from "./PowerRankings";
-import { PastGameButton } from "./PastGameButton";
 import { gamePts, pts } from "./pts";
 import { GameRows } from "./GameRows";
 import { BestStarters, LeadScore, pictured, type LeadSide } from "./LeadGame";
@@ -121,8 +120,6 @@ function StoryBody(props: {
   return (
     <PicturesFrom platform={props.platform}>
       <StoryView
-        // Another week is another page: its open games are closed and forgotten.
-        key={loaded.story.week}
         story={loaded.story}
         keep={props.keep}
         asked={props.asked}
@@ -313,7 +310,6 @@ function LeadGame(props: { readonly story: WeekStory; readonly text: GameTextOut
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
       <p>{said(text)}</p>
       <BestStarters sides={sides} />
-      {game !== undefined && <PastGameButton game={game} mine={story.mine} />}
     </div>
   );
 }
@@ -338,7 +334,6 @@ function GameBlock(props: { readonly story: WeekStory; readonly text: GameTextOu
       )}
       {game?.half !== null && game?.half !== undefined && <TwoWeeks game={game} />}
       <p>{said(text)}</p>
-      {game !== undefined && <PastGameButton game={game} mine={story.mine} />}
     </div>
   );
 }

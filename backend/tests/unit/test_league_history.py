@@ -138,16 +138,6 @@ class Chain:
         ]
 
 
-def test_a_league_that_names_no_winner_takes_it_from_the_final() -> None:
-    bracket = [{"p": 3, "w": 1}, {"p": 1, "w": 2}]
-    assert champion(2021, {}, ROSTERS, {"b": 6}, bracket) == champion(
-        2021, {"metadata": {"latest_league_winner_roster_id": "2"}}, ROSTERS, {"b": 6}
-    )
-    assert champion(2021, {}, ROSTERS, {}, [{"p": 1, "w": None}]) == Champion(2021, None)
-    said = {"metadata": {"latest_league_winner_roster_id": "1"}}
-    assert champion(2021, said, ROSTERS, {}, bracket) == champion(2021, said, ROSTERS, {})
-
-
 async def test_champions_follow_the_manager_and_a_loop_ends_the_chain() -> None:
     client = Chain()
     found = await read_games(cast(SleeperClient, client), "3")

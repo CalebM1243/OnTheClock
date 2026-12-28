@@ -1168,19 +1168,6 @@ class AdviceService:
                 f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
             )
 
-    def playing_season(self) -> str:
-        """The season being played (or, from March, about to be): the one whose drafts
-        have numbers of their own."""
-        return seasons_with_projections(self._today())[0]
-
-    async def grading_inputs(self, context: DraftContext) -> Inputs:
-        """What a finished draft nobody follows is graded from (#2108): the same as
-        :meth:`inputs`, without the operator's own expert ranks. The caller has checked
-        that the draft is of :meth:`playing_season`."""
-        self._check_ready()
-        check_advisable(context)
-        return await self._inputs_of(context.season)
-
     def upcoming_season(self) -> str:
         """The season whose drafts are being held now (:func:`draft_season`): what a
         draft with no draft of its own is advised for."""

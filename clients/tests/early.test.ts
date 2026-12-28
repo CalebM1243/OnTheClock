@@ -174,7 +174,7 @@ describe("the part of a page a visit opens on", () => {
     expect(league("", "lineup")).toBe("Lineup");
     expect(league("", "trade")).toBe("TradeAnalyzer");
     expect(league("", "leagues")).toBe("AllLeagues");
-    expect(league("", "odds")).toBe("odds");
+    expect(league("", "odds")).toBe("more-pages");
     expect(league("#waivers", "lineup")).toBe("Waivers");
   });
 

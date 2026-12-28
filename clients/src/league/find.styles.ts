@@ -16,12 +16,9 @@ export const FIND_CSS = `
 /* "Best free players" (FreePlayers.tsx). The positions scroll sideways where they don't fit. */
 .ots-frame .otl-free { grid-template-columns: minmax(0, 1fr); }
 /* The title, with the way to every player at its end. */
-.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); margin: calc(-1 * var(--ot-space-1)) 0 var(--ot-space-4); }
-/* A way to another page, so it reads as a link with its arrow. Its tap area is taller than the
-   title's line and hangs out of it evenly, and the title sits a little into the card's top
-   padding: the two stay level and the first free player stays on the first screen. */
-.otl-free-head button { min-height: 40px; margin-block: -8px; padding: 0 0 0 var(--ot-space-2); border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); }
-.otl-free-head button::after { content: ""; box-sizing: border-box; width: 7px; height: 7px; margin: 0 3px 0 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.otl-free-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); margin-bottom: var(--ot-space-2); }
+/* The button leans into the card's top padding: the first free player stays on the first screen. */
+.otl-free-head button { margin-top: calc(-1 * var(--ot-space-3)); }
 .otl-free-head h2 { margin: 0; }
 .otl-free-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
 .otl-free-tabs button { flex: 1 0 auto; min-width: 40px; min-height: 44px; padding: 0 var(--ot-space-2); border: 0; border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
@@ -44,11 +41,6 @@ export const FIND_CSS = `
 .otl-slim-figs { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .otl-slim-pts { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-slim-gain { color: var(--ot-gain); font-size: var(--ot-text-sm); font-weight: 600; }
-/* How owned he is takes only the room left on his second line: where it does not fit whole,
-   it wraps out of sight. */
-.otl-slim .op-meta > .otl-owned { display: flex; flex: 1 1 0; flex-wrap: wrap; min-width: 0; height: 1.3em; overflow: hidden; }
-.otl-owned::before { content: ""; height: 1.3em; }
-.otl-owned > span { white-space: nowrap; }
 .otl-slim-more { padding-top: var(--ot-space-2); }
 .otl-slim-more > p { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 /* A lost read stands as tall as the wait for it did: the page under it doesn't move. */

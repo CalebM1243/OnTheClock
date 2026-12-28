@@ -97,7 +97,6 @@ from ontheclock.alerts_push.words import (
     SEEN_LINE,
     THEN_START,
 )
-from ontheclock.api.advice_record import AlertKeeper
 from ontheclock.api.over_roster import over_roster_out
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
@@ -633,7 +632,6 @@ class AlertLoop:
         midweek_readers: dict[str, WaiverReader] | None = None,
         follows: FollowStore | None = None,
         follow_key: Callable[[int], str] = str,
-        record: AlertKeeper | None = None,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
@@ -647,8 +645,7 @@ class AlertLoop:
         ``yahoo_saturday``: a Yahoo league's read for the Saturday message.
         ``midweek_readers``: the reads for the Thursday to Saturday waiver message.
         ``follows``: the followed players the evening messages speak of (``None``: none),
-        kept under ``follow_key(account)``. ``record``: keeps the lineup advice worked out
-        here (``None``: it isn't kept)."""
+        kept under ``follow_key(account)``."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -664,7 +661,6 @@ class AlertLoop:
         self.midweek_readers = midweek_readers or {}
         self.follows = follows
         self.follow_key = follow_key
-        self.record = record
         self.statuses = StatusAlerts(
             store,
             Hooks(self._read_league, self._worked, self._names, self._send_news, open_link),
@@ -934,20 +930,6 @@ class AlertLoop:
             names[_key(league)] = numbered
         return names
 
-    async def _keep_advice(
-        self, account: int, league: League, week: LineupWeek, advice: Advice, slate: Slate
-    ) -> None:
-        """Keep the swaps of ``advice`` for the person's record (issue #2142). A failure
-        costs that record only, never an alert."""
-        if self.record is None:
-            return
-        try:
-            await asyncio.to_thread(
-                self.record, account, league, week, advice, slate.kickoffs, self.clock()
-            )
-        except Exception as exc:
-            log.warning("phone alerts: lineup advice wasn't kept (%s)", type(exc).__name__)
-
     async def _worked(self, week: LineupWeek, slate: Slate) -> LineupWeek:
         """The week as the Lineup tab works it out: live numbers and the rain rule. Every
         check (kickoff alerts and the Saturday message) goes through here, so they
@@ -996,7 +978,6 @@ class AlertLoop:
             try:
                 week = await self._worked(read.week, slate)
                 advice = await asyncio.to_thread(advise, week)
-                await self._keep_advice(account, league, week, advice, slate)
                 pickups = await self._pickups(account, league, slate) if _stuck(advice) else None
                 lines = saturday_lines(
                     week,
@@ -1451,7 +1432,6 @@ class AlertLoop:
         league = await self._noted(account, league, read.week, slate)
         week = await self._worked(read.week, slate)
         advice = await asyncio.to_thread(advise, week)
-        await self._keep_advice(account, league, week, advice, slate)
         out: list[_Due] = []
         due = due_kickoffs(slate, now)
         pickups: WaiverAdvice | None = None

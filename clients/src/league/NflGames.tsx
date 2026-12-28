@@ -21,6 +21,7 @@ import { useChosenLeague } from "./Moves";
 import { loadNflGames, type LoadedNfl } from "./nfl-load";
 import { inGame, NOBODY, sidesOf, type Sides } from "./nfl-mine";
 import { askAgainIn, grouped, stateWords, winnerOf } from "./nfl-words";
+import { NFL_CSS } from "./nfl.styles";
 import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
@@ -203,6 +204,7 @@ function Panel(props: TabProps): JSX.Element {
 
 export const nflTab: LeagueTab = {
   ...MORE.nfl,
+  css: NFL_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />

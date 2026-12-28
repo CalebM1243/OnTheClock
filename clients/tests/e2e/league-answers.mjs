@@ -8,12 +8,10 @@ import { fileURLToPath } from "node:url";
 import {
     bothLineups,
     draftReport,
-    followedPlayers,
     freePlayers,
     keeperLeague,
     keeperPlan,
     guillotineLeague,
-    leagueActivity,
     lineupAdvice,
     playoffOdds,
     powerRankings,
@@ -31,6 +29,7 @@ import {
     waiverAdvice,
     weekStory,
     nflGames,
+    allowedByDefense,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -78,13 +77,13 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
                     knockedOut: { week: 8 },
                 });
             }
-            if (path.endsWith("/followed")) return json(route, followedPlayers());
             if (path.endsWith("/free"))
                 return json(route, freePlayers(url.searchParams.get("position")));
             if (path.endsWith("/weeks-ahead")) return json(route, weeksAhead(extremes));
             if (path.endsWith("/story")) return json(route, weekStory(extremes));
             if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/history")) return json(route, history(extremes));
@@ -98,7 +97,6 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/scouting"))
                 return json(route, { detail: "Not in this test." }, 503);
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
-            if (path.endsWith("/activity")) return json(route, leagueActivity(extremes));
             if (!guillotine) return json(route, waiverAdvice());
             if (path.endsWith("/format")) return json(route, { guillotine: true });
             const league = guillotineLeague(extremes, guillotine === "out");

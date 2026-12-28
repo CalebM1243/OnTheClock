@@ -457,20 +457,3 @@ def limit_client(request: Request) -> None:
             detail="Too many requests; slow down.",
             headers={"Retry-After": str(max(int(wait + 0.999), 1))},
         )
-
-
-def stranger_may_see(request: Request, name: str) -> bool:
-    """Whether a feature meant for people with no account is on for this request. At
-    level ``all`` no credential is looked at; below it, only a signed-in person the
-    feature is on for."""
-    features: Features = request.app.state.features
-    if features.on_for_stranger(name):
-        return True
-    if features.level(name) == "off":
-        return False
-    gate: Gate = request.app.state.gate
-    sent = bearer(request) or request.cookies.get(SESSION_COOKIE)
-    if not sent and not gate.is_open:
-        return False
-    caller = gate.check(sent, request_address(request))
-    return isinstance(caller, Caller) and features.on_for(caller.account, name)

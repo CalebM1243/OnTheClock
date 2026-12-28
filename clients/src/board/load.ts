@@ -6,7 +6,7 @@
 import type { Slots } from "../cheatsheet/settings";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, TOO_MANY, errorText } from "../core/words";
-import type { AveragePicks, BoardOut, NoteOut } from "../core/api.gen";
+import type { BoardOut, NoteOut } from "../core/api.gen";
 import { TAGS, type Tag } from "./model";
 
 export type BoardFetch = (
@@ -144,25 +144,6 @@ export function loadBoard(
     boardPath(format),
     {},
     (b) => (looksLikeBoard(b) ? b : undefined),
-    timeoutMs,
-  );
-}
-
-export function loadAveragePicks(
-  fetchFn: BoardFetch,
-  baseUrl: string,
-  token: string,
-  playerId: string,
-  list: string,
-  timeoutMs = LOAD_TIMEOUT_MS,
-): Promise<Result<AveragePicks>> {
-  return call(
-    fetchFn,
-    baseUrl,
-    token,
-    `/api/v1/board/players/${encodeURIComponent(playerId)}/average-picks?list=${list}`,
-    {},
-    (b) => (Array.isArray((b as AveragePicks | null)?.days) ? (b as AveragePicks) : undefined),
     timeoutMs,
   );
 }

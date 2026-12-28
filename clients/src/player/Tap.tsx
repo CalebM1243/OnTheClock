@@ -14,18 +14,9 @@ import { Pic } from "../ui/pics";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
 
-/** A league of the person's; `username` is Sleeper's way of saying whose team. */
-export interface PlayerLeague {
-  readonly platform: "sleeper" | "espn" | "yahoo";
-  readonly leagueId: string;
-  readonly username: string;
-}
-
 /** What the row already knows about him: shown at once, before the server answers. */
 export interface TapPlayer extends PicPlayer {
   readonly injury?: string | null;
-  /** His league, where that isn't the one the page has chosen (a list over all leagues). */
-  readonly at?: PlayerLeague | undefined;
   /** A page that already holds his numbers gives them here: the view then shows these and
    * asks the server nothing (the prep pages). */
   readonly facts?: Facts | undefined;
@@ -48,8 +39,6 @@ export interface Facts {
   readonly ways?: readonly Way[];
   /** Said when the page has no number for him yet. */
   readonly note?: string;
-  /** A page's own part, under the tiles. */
-  readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
   /** The view's facts for one of the players around him. */
@@ -82,8 +71,6 @@ export function Tap(props: {
   readonly alone?: boolean;
   /** The picture the page draws itself (the prep pages say which site it is from). */
   readonly pic?: JSX.Element;
-  /** What the button calls him, where the words drawn on it are not his whole name. */
-  readonly called?: string;
 }): JSX.Element {
   const { player, alone = false } = props;
   const open = useContext(OpenPlayer);
@@ -105,7 +92,7 @@ export function Tap(props: {
       data-player={player.playerId}
       aria-haspopup="dialog"
       aria-busy={busy}
-      aria-label={`${props.called ?? player.name}, player details`}
+      aria-label={`${player.name}, player details`}
       onClick={press}
     >
       {pic}
@@ -231,12 +218,7 @@ export function PlayerOpener(
         setSheet(() => module.PlayerSheet);
         // A name tapped inside the view shows him there; closing still returns to the page.
         const within = from.closest("dialog.otv") !== null;
-        setTapped((was) => {
-          if (!within || was === null) return { player, from };
-          // A name tapped inside the view is a man of the same league.
-          const { at } = was.player;
-          return { player: at === undefined ? player : { at, ...player }, from: was.from };
-        });
+        setTapped((was) => ({ player, from: within && was !== null ? was.from : from }));
       },
       async () => setMissing({ name: player.name, why: await whyMissing() }),
     );

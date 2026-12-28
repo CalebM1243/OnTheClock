@@ -27,7 +27,7 @@ from ontheclock.transactions.grade import (
     MoveGrade,
     MoveKind,
     SeasonData,
-    live_week,
+    effective_week,
 )
 from ontheclock.transactions.regret import RegretCard, lineup_regret
 
@@ -134,7 +134,7 @@ def _regret(
     data: SeasonData, grade: MoveGrade, team: int, names: Mapping[str, str]
 ) -> DropRegret | None:
     side = next(s for s in grade.move.sides if s.team == team)
-    first = live_week(data, grade.move, side)
+    first = effective_week(data, grade.move, side)
     best: DropRegret | None = None
     if first is None:
         return None

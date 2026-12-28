@@ -5,6 +5,7 @@ import { usernameFor } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { MORE } from "./more-meta";
 import { Story } from "./Story";
+import { STORY_CSS } from "./story.styles";
 import type { LeagueTab, TabProps } from "./types";
 
 function StoryPanel(props: TabProps): JSX.Element {
@@ -36,4 +37,5 @@ function StoryPanel(props: TabProps): JSX.Element {
 export const storyTab: LeagueTab = {
   ...MORE.story,
   panel: (props) => <StoryPanel {...props} />,
+  css: STORY_CSS,
 };

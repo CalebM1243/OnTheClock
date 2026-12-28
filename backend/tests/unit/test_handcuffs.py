@@ -126,14 +126,6 @@ def test_a_bad_download_keeps_the_last_good_list_and_a_restart_reads_it(tmp_path
     assert keeper(tmp_path).listing == good
 
 
-def test_the_owner_hears_of_a_chart_that_fails_and_of_one_that_comes_back() -> None:
-    kept = keeper(None, OSError("down"), chart_of(), chart_of(teams=27), chart_of())
-    assert kept.status.state == "not tried yet"
-    for state in ("failed", "ok", "failed", "ok"):
-        kept.refresh()
-        assert kept.status.state == state
-
-
 def test_an_older_file_than_the_list_held_is_a_finished_read(tmp_path: Path) -> None:
     kept = keeper(tmp_path, chart_of(), chart_of("2026-01-01"))
     assert kept.refresh()

@@ -64,7 +64,7 @@ export function nextGames(story: WeekStory | null | undefined): Map<number, Next
   const next = new Map<number, NextGame>();
   if (story === null || story === undefined) return next;
   const week = story.week + 1;
-  for (const game of story.nextGames ?? []) {
+  for (const game of story.nextGames) {
     next.set(game.first, { week, opponent: game.second });
     next.set(game.second, { week, opponent: game.first });
   }

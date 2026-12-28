@@ -21,7 +21,6 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.inseason.capture import check_state
 from ontheclock.inseason.store import CaptureError
-from ontheclock.waivers.ownership import parse_shares
 
 log = logging.getLogger(__name__)
 
@@ -61,31 +60,12 @@ async def ask(client: SleeperClient, now: datetime) -> None:
         log.warning("Sleeper's calendar or projections not as expected (%s)", type(exc).__name__)
         outside.bad(outside.NUMBERS)
         return
-    if in_season:
-        await _ask_owned(client, state.season, min(state.week, 18))
     # From February to April, and after the regular season, an empty list is normal.
     if rows is None or _projected(rows):
         outside.good(outside.NUMBERS)
     else:
         log.warning("Sleeper's projections hold too few players")
         outside.bad(outside.NUMBERS)
-
-
-async def _ask_owned(client: SleeperClient, season: str, week: int) -> None:
-    """The ownership list the pages show, in season, when it must be there."""
-    try:
-        shares = parse_shares(await client.get_raw_ownership(season, week))
-    except RequestBudgetExceededError:
-        raise
-    except (NotFoundError, PlatformUnavailableError, UnexpectedPayloadError, ValueError) as exc:
-        log.warning("Sleeper's ownership list not as expected (%s)", type(exc).__name__)
-        outside.bad(outside.OWNED)
-        return
-    if len(shares) >= MIN_PLAYERS:
-        outside.good(outside.OWNED)
-    else:
-        log.warning("Sleeper's ownership list holds too few players")
-        outside.bad(outside.OWNED)
 
 
 async def keep_asking(

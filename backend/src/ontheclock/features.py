@@ -63,7 +63,6 @@ ESPN_COUNT: Final = "espn_count"
 TRY_DRAFT: Final = "try_draft"
 RECAP_AI: Final = "recap_ai"
 YAHOO_LEAGUES: Final = "yahoo_leagues"
-GRADE_DRAFT: Final = "grade_draft"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -125,13 +124,6 @@ FEATURES: Final[dict[str, Feature]] = {
             "Yahoo sign-in. Off until Yahoo has approved the app (#1139).",
             widest="all",
             default="off",
-        ),
-        Feature(
-            GRADE_DRAFT,
-            "Grade any finished Sleeper draft from its link, without an account (#2108).",
-            widest="all",
-            default="off",
-            strangers=True,
         ),
     )
 }

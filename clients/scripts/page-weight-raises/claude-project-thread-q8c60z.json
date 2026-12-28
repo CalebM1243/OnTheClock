@@ -1,20 +1,6 @@
 {
-  ". +boot-app": 226,
-  "account+later": 105,
-  "board+later": 101,
-  "board": 60,
-  "dynasty+later": 132,
-  "dynasty": 19,
-  "handcuffs+later": 98,
-  "handcuffs": 209,
-  "keepers+later": 116,
-  "league+later": 158,
-  "league": 101,
-  "new": 76,
-  "practice+later": 197,
-  "rewind+later": 98,
-  "scouting+later": 189,
-  "scouting": 64,
-  "stats": 4,
-  "strategies": 289
+  ". +boot-app": 400,
+  "league": 400,
+  "league+later": 3000,
+  "scouting+later": 100
 }

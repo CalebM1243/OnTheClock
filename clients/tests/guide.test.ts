@@ -76,8 +76,8 @@ describe("the user guide", () => {
     expect(ids).toEqual(["start", "words"]);
   });
 
-  it("stays short: at most 3,000 words, what is folded away included", () => {
-    expect(text(guide()).trim().split(" ").length).toBeLessThanOrEqual(3000);
+  it("stays short: at most 2,800 words, what is folded away included", () => {
+    expect(text(guide()).trim().split(" ").length).toBeLessThanOrEqual(2800);
   });
 
   it("gives every topic a tile at the top and a way back to the tiles", () => {

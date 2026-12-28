@@ -77,22 +77,20 @@ describe("pageWeights", () => {
     const files = {
       dep: `/*${noise(2000)}*/`,
       shared: `/*${noise(3000)}*/`,
-      deeper: `/*${noise(1500)}*/`,
-      lazy: `const d=()=>import("./deeper.js");/*${noise(5000)}*/`,
+      lazy: `/*${noise(5000)}*/`,
       main: `import"./shared.js";import"./dep.js";const l=()=>import("./lazy.js");/*${noise(1000)}*/`,
       html: `<script type="module" src="../assets/main.js"></script><link rel="modulepreload" href="../assets/shared.js">`,
     };
     writeFileSync(join(dist, "assets", "shared.js"), files.shared);
     writeFileSync(join(dist, "assets", "dep.js"), files.dep);
     writeFileSync(join(dist, "assets", "lazy.js"), files.lazy);
-    writeFileSync(join(dist, "assets", "deeper.js"), files.deeper);
     writeFileSync(join(dist, "assets", "main.js"), files.main);
     writeFileSync(join(dist, "p", "index.html"), files.html);
     const size = (text: string): number => gzipSync(text).length;
     // The page, main.js, shared.js (imported and preloaded: counted once) and dep.js (reached
     // only by a static import); never lazy.js.
-    // lazy.js is weighed by itself, under its own name, with what it loads later in turn.
-    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy) + size(files.deeper));
+    // lazy.js is weighed by itself, under its own name.
+    expect(pageWeights(dist)["p+later"]).toBe(size(files.lazy));
     expect(pageWeights(dist).p).toBe(
       size(files.html) + size(files.main) + size(files.shared) + size(files.dep),
     );

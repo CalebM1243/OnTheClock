@@ -13,16 +13,3 @@ export function takeTradeWish(): NamedPlayer | null {
   wish = null;
   return taken;
 }
-
-/** The team to trade with, handed from its team view the same way. */
-let team: string | null = null;
-
-export function wishTradeTeam(teamId: string): void {
-  team = teamId;
-}
-
-export function takeTradeTeam(): string | null {
-  const taken = team;
-  team = null;
-  return taken;
-}

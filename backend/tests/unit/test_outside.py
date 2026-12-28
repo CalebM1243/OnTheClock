@@ -136,8 +136,6 @@ def sleeper(rows: int = 300, calendar: Any = None) -> tuple[SleeperClient, list[
             if calendar == 404:
                 return httpx.Response(404)
             return httpx.Response(200, json=calendar)
-        if "research" in path:
-            return httpx.Response(200, json={str(n): {"owned": 1.0} for n in range(rows)})
         row = {"player_id": "1", "stats": {"pts_ppr": 3.5}}
         return httpx.Response(200, content=json.dumps([row] * rows))
 
@@ -157,8 +155,7 @@ def test_in_season_the_weeks_projections_are_asked_for_and_must_be_full() -> Non
     assert state(keeper, NUMBERS) == state(keeper) == "ok"
     assert asked[0].endswith("/state/nfl")
     assert asked[1].endswith("/2027/5")
-    assert asked[2].endswith("/research/regular/2027/5")
-    assert len(asked) == 3
+    assert len(asked) == 2
     assert state(ask(10, rows=12)[0], NUMBERS) == "failed"
 
 
@@ -266,13 +263,3 @@ def test_only_googles_no_to_our_client_counts(
     with listening(keeper), pytest.raises(SignInError):
         asyncio.run(signin.google_user("4/code", Flow("verifier", "nonce", 0.0)))
     assert (state(keeper, GOOGLE) == "failed") is told
-
-
-def test_the_scores_and_depth_charts_are_kept_and_shown(tmp_path: Path) -> None:
-    keeper = Outside(tmp_path, Clock())
-    with listening(keeper):
-        ReadStatus(Clock(), source=outside.SCORES).bad()
-        ReadStatus(Clock(), source=outside.DEPTH_CHARTS).bad()
-    again = Outside(tmp_path, Clock())
-    assert state(again, outside.SCORES) == "failed"
-    assert state(again, outside.DEPTH_CHARTS) == "failed"

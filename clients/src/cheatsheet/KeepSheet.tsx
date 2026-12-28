@@ -3,7 +3,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { withTimeout } from "../core/timeout";
+import { withTimeout } from "../league/phone-alerts";
 import { dropKeptSheet, keepSheet, keptSheetMade } from "../site/kept-sheet-store";
 
 /** The parts of the browser that keeping needs; without them there is no button. */

@@ -6,7 +6,6 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
 import { AgainButton } from "../site/AgainButton";
 import { StatusTag } from "../ui/StatusTag";
 import { Back } from "./Back";
@@ -35,7 +34,7 @@ import { loadBoth, type LoadedBoth } from "./both-load";
 import { LEAGUES_LABEL } from "./league-count";
 import { BEFORE_WEEK_ONE, TOO_MANY, type LeagueFetch } from "./load";
 import { Loading } from "./Loading";
-import { PicturesFrom } from "./pics";
+import { Pic, PicturesFrom } from "./pics";
 
 interface Asked {
   readonly answer: LoadedBoth;
@@ -51,7 +50,6 @@ export interface YourPlayersProps {
   readonly serverUrl: string;
   readonly token: string;
   readonly fetch: LeagueFetch;
-  readonly storage: { getItem(key: string): string | null };
   readonly now: () => number;
   /** The leagues with a week to play, in the order listed. */
   readonly leagues: readonly MyLeague[];
@@ -139,38 +137,29 @@ const PARTS = [
   ["against", "plays against you"],
 ] as const;
 
-/** He, with a league of yours that has him, on the site his id is from. */
-function tapped(row: PlayerRow): TapPlayer {
-  const league = [...row.starts, ...row.bench, ...row.against].find(
-    (one) => one.platform === row.platform,
-  );
-  if (league === undefined) return { ...row.player, playerId: "" };
-  const { platform, leagueId, username } = league;
-  return { ...row.player, at: { platform, leagueId, username: username ?? "" } };
-}
-
-/** A row: he opens from its head, and under it the leagues he is in, each a way to that
- * league's lineup. */
+/** A row, opening onto the leagues he is in, each a way to that league's lineup. */
 function Row({ row }: { readonly row: PlayerRow }): JSX.Element {
   const { player } = row;
   const points = pointsText(row);
   return (
     <li class="olp-row">
-      <div class="olp-line ot-taps">
-        <PicturesFrom platform={row.platform}>
-          <Tap player={tapped(row)} />
-        </PicturesFrom>
-        <span class="olp-words">
-          <strong>{player.name}</strong> <span class="olp-club">{player.team}</span>{" "}
-          {player.injury && <StatusTag status={player.injury} beside={player.name} />}
-        </span>
-        {points !== "" && <span class="olp-points">{points}</span>}
-      </div>
       <details>
         <summary>
-          <span class="olp-held">
-            {heldText(row)}
-            {row.against.length > 0 && <b> · Against you in {row.against.length}</b>}
+          <span class="olp-line">
+            <PicturesFrom platform={row.platform}>
+              <Pic player={player} />
+            </PicturesFrom>
+            <span class="olp-words">
+              <span>
+                <strong>{player.name}</strong> <span class="olp-club">{player.team}</span>{" "}
+                {player.injury && <StatusTag status={player.injury} beside={player.name} />}
+              </span>
+              <span class="olp-held">
+                {heldText(row)}
+                {row.against.length > 0 && <b> · Against you in {row.against.length}</b>}
+              </span>
+            </span>
+            {points !== "" && <span class="olp-points">{points}</span>}
           </span>
         </summary>
         <ul>
@@ -200,10 +189,7 @@ function Short(props: {
       <ul>
         {props.rows.map((row) => (
           <li key={row.key}>
-            <strong>
-              <TapName player={tapped(row)} />
-            </strong>{" "}
-            <span>{props.words(row)}</span>
+            <strong>{row.player.name}</strong> <span>{props.words(row)}</span>
           </li>
         ))}
       </ul>
@@ -247,7 +233,7 @@ function List({ rosters }: { readonly rosters: readonly LeagueRoster[] }): JSX.E
         rows={bothWays(rows)}
         words={(row) => `Starts in ${row.starts.length}, against you in ${row.against.length}`}
       />
-      <ul class="ots-card olp-list">
+      <ul class="olp-list">
         {rows.map((row) => (
           <Row key={row.key} row={row} />
         ))}
@@ -269,35 +255,27 @@ export function YourPlayers(props: YourPlayersProps): JSX.Element {
   };
   const counted = `Counted ${rosters.length} of ${props.leagues.length} leagues`;
   return (
-    <PlayerOpener
-      platform="sleeper"
-      serverUrl={props.serverUrl}
-      fetch={props.fetch}
-      token={props.token}
-      storage={props.storage}
-    >
-      <div class="olp">
-        <Back to={LEAGUES_LABEL} onBack={props.onBack} />
-        {busy ? (
-          <p class="ola-quiet" role="status">
-            Too many tries. Checking again in a minute.
+    <div class="olp">
+      <Back to={LEAGUES_LABEL} onBack={props.onBack} />
+      {busy ? (
+        <p class="ola-quiet" role="status">
+          Too many tries. Checking again in a minute.
+        </p>
+      ) : left > 0 ? (
+        <Loading shape="rows">{`Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`}</Loading>
+      ) : (
+        <>
+          <p class="ola-sum" role="status">
+            {counted}
           </p>
-        ) : left > 0 ? (
-          <Loading shape="rows">{`Reading ${leagues.length - left + 1} of ${leagues.length} leagues…`}</Loading>
-        ) : (
-          <>
-            <p class="ola-sum" role="status">
-              {counted}
-            </p>
-            <Gaps
-              lost={leagues.filter((_, i) => states[i]?.kind === "lost")}
-              noBench={rosters.filter((roster) => roster.noBench).map((roster) => roster.league)}
-              onAgain={again}
-            />
-            <List rosters={rosters} />
-          </>
-        )}
-      </div>
-    </PlayerOpener>
+          <Gaps
+            lost={leagues.filter((_, i) => states[i]?.kind === "lost")}
+            noBench={rosters.filter((roster) => roster.noBench).map((roster) => roster.league)}
+            onAgain={again}
+          />
+          <List rosters={rosters} />
+        </>
+      )}
+    </div>
   );
 }

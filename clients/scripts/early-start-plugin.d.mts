@@ -30,6 +30,3 @@ export function withParts(
     path: string,
     parts: Readonly<Record<string, readonly string[]>>,
 ): string;
-
-/** The parts the build made no script for. */
-export function partsNotBuilt(bundle: Bundle, path: string): string[];

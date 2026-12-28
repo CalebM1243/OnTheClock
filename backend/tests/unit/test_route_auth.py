@@ -76,11 +76,6 @@ PUBLIC: dict[tuple[str, str], str] = {
     "account; behind the switch try_draft, off by default (#1185)",
     ("GET", "/api/v1/try/{pack}/{path}"): "one saved board or ending of the try-draft, "
     "behind the same switch (#1185)",
-    ("GET", "/api/v1/grade"): "which season's drafts can be graded; behind the switch "
-    "grade_draft, off by default (#2108)",
-    ("POST", "/api/v1/grade"): "grades a finished Sleeper draft from its id, for people without "
-    "an account: digits only, Sleeper's public address only, limits per address, per day and "
-    "at once (#2108)",
 }
 # Not an API route (the MCP app answers it itself): it must refuse a caller with no token.
 MCP_PATH = "/mcp"

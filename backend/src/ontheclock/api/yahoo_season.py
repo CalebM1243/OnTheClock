@@ -576,8 +576,7 @@ async def yahoo_waivers(
 @router.get("/leagues/{league_id}/lineup", response_model=lineup.LineupOut, dependencies=[place])
 async def yahoo_lineup(request: Request, league_id: LeagueId, own: Season) -> lineup.LineupOut:
     with yahoo_words():
-        _, out = await lineup.sleeper_advice(request, league_id, ME, own.lineups)
-        return own.named(out)
+        return own.named(await lineup.sleeper_lineup(request, league_id, ME, own.lineups))
 
 
 @router.get(

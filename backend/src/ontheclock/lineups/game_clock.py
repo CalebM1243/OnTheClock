@@ -17,8 +17,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
-from ontheclock import outside
-from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.nfl import team_code
 from ontheclock.lineups.nfl_games import NflGame, parse_games
 
@@ -28,8 +26,6 @@ KEEP = timedelta(seconds=30)
 """How long one read of the feed is used, a failed one too."""
 WAIT_SECONDS = 3.0
 """The longest a page waits for the feed."""
-SLOWEST_SECONDS = 30.0
-"""How long a read the page gave up on may still take to count as a good one."""
 MOST_POINTS = 200
 """More than any NFL team has scored; a higher number is a fault in the feed."""
 MOST_WEEKS_KEPT = 4
@@ -157,8 +153,6 @@ class GameClock:
         self._now = now
         self._kept: dict[tuple[int, int], tuple[datetime, _Read]] = {}
         self._lock = asyncio.Lock()
-        self.status = ReadStatus(now, source=outside.SCORES)
-        self._asking: set[asyncio.Task[object]] = set()
 
     async def week(self, season: int, week: int) -> dict[str, Clock]:
         """By team code; empty when the feed can't be read."""
@@ -178,7 +172,7 @@ class GameClock:
             if kept is not None and now - kept[0] < KEEP:
                 return kept[1]
             try:
-                raw = await self._ask(season, week)
+                raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
                 read = _Read(parse_clocks(raw, now), parse_games(raw, _time))
             except Exception:  # an extra line on a page: nothing here may cost the answer
                 _LOG.warning("game clock: the scores feed couldn't be read", exc_info=True)
@@ -187,21 +181,3 @@ class GameClock:
                 self._kept.clear()
             self._kept[(season, week)] = (now, read)
             return read
-
-    async def _ask(self, season: int, week: int) -> object:
-        """The feed's answer within the page's wait. The read itself goes on past it, so
-        that a slow answer is noted as good and only a lost one as bad."""
-        asked = asyncio.ensure_future(asyncio.wait_for(self._feed(season, week), SLOWEST_SECONDS))
-        self._asking.add(asked)
-        asked.add_done_callback(self._note)
-        return await asyncio.wait_for(asyncio.shield(asked), WAIT_SECONDS)
-
-    def _note(self, asked: asyncio.Task[object]) -> None:
-        """Every regular week has games: an answer that names none is a bad one."""
-        self._asking.discard(asked)
-        if asked.cancelled():
-            return
-        if asked.exception() is None and parse_games(asked.result(), _time):
-            self.status.good()
-        else:
-            self.status.bad()

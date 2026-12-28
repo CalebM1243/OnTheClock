@@ -5,7 +5,6 @@ import { useCallback, useContext, useMemo, useRef, useState } from "preact/hooks
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { EmptyState } from "../site/PageTitle";
 import { PlayerPic } from "../ui/PlayerPic";
-import { AveragePickLine } from "./AveragePickLine";
 import { Tap, type Facts } from "../player/Tap";
 import { useGrowing } from "../ui/growing";
 import { StatusTag } from "../ui/StatusTag";
@@ -19,7 +18,6 @@ import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import { Toolbar } from "./Toolbar";
-import { KindChoice, LazyTierChart, useKind } from "./ChartChoice";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
 import type { ListOrder } from "./use-list-order";
@@ -129,10 +127,7 @@ export function TiersView(
   const searching = query.trim() !== "";
   const spot = useContext(DraftSpotContext);
   const { offered, order, choose: chooseOrder } = useOrder(spot, board.players);
-  const [kind, setKind] = useKind();
-  // One position can be drawn; every position at once can't (issue #2115).
-  const charted = position !== "all" && kind === "chart";
-  const inOrder = !charted && order === "draft";
+  const inOrder = order === "draft";
   const [shown, tiers] = useMemo(() => {
     const found = visible(board.players, position, query);
     return [found, tiersOf(found, position)] as const;
@@ -163,20 +158,25 @@ export function TiersView(
       />
       {props.dynasty === true && <OneSeason />}
       {inOrder && spot !== null && <OrderWords spot={spot} />}
-      <Listed
-        charted={charted}
-        kind={position === "all" ? null : <KindChoice kind={kind} onKind={setKind} />}
+      <ChartRow
         order={offered ? order : null}
         onOrder={chooseOrder}
         strip={searching || inOrder ? null : strip}
+      />
+      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
+      {!inOrder && tiers.some((t) => t.number === 0) && <InjuredNote />}
+      {shown.length === 0 && (
+        <NothingListed board={board} query={query.trim()} position={position} />
+      )}
+      <List
         inOrder={inOrder}
         tiers={tiers}
         players={shown}
-        position={position}
-        query={query.trim()}
+        picks={spot?.picks ?? NO_PICKS}
+        list={`${position} ${query}`}
         board={board}
         notes={notes}
-        onSeeNotes={onSeeNotes}
+        searching={searching}
       />
       <Count
         players={shown.length}
@@ -189,60 +189,6 @@ export function TiersView(
 }
 
 const NO_PICKS: readonly Pick[] = [];
-
-/** Everything between the toolbar and the count: the players as a list or, for one position,
- * as a chart, with what stands over either. */
-function Listed(props: {
-  readonly charted: boolean;
-  /** "List" or "Chart", where one position is chosen. */
-  readonly kind: JSX.Element | null;
-  readonly order: Order | null;
-  readonly onOrder: (order: Order) => void;
-  readonly strip: JSX.Element | null;
-  readonly inOrder: boolean;
-  readonly tiers: readonly Tier[];
-  readonly players: readonly BoardPlayer[];
-  readonly position: PositionFilter;
-  readonly query: string;
-  readonly board: BoardOut;
-  readonly notes: NoteActions;
-  readonly onSeeNotes?: (() => void) | undefined;
-}): JSX.Element {
-  const { board, notes, position, query, charted, inOrder } = props;
-  const spot = useContext(DraftSpotContext);
-  const searching = query !== "";
-  return (
-    <>
-      {props.kind}
-      {!charted && <ChartRow order={props.order} onOrder={props.onOrder} strip={props.strip} />}
-      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={props.onSeeNotes} />
-      {!charted && !inOrder && props.tiers.some((t) => t.number === 0) && <InjuredNote />}
-      {props.players.length === 0 && (
-        <NothingListed board={board} query={query} position={position} />
-      )}
-      {charted ? (
-        <LazyTierChart
-          board={board}
-          notes={notes}
-          position={position}
-          players={props.players}
-          searching={searching}
-        />
-      ) : (
-        <List
-          inOrder={inOrder}
-          tiers={props.tiers}
-          players={props.players}
-          picks={spot?.picks ?? NO_PICKS}
-          list={`${position} ${query}`}
-          board={board}
-          notes={notes}
-          searching={searching}
-        />
-      )}
-    </>
-  );
-}
 
 function NothingListed(props: {
   readonly board: BoardOut;
@@ -693,25 +639,6 @@ function pickTile(
   return [{ name: "Avg pick", value: roundPick(player.adp, board.teams), under }];
 }
 
-/** How his average pick has moved, where the list shows one. */
-function pickHistory(
-  player: BoardPlayer,
-  board: BoardOut,
-  auction: Auction | null,
-): Partial<Facts> {
-  if (auction !== null || player.adp === null || player.adp < 1) return {};
-  return {
-    extra: (
-      <AveragePickLine
-        key={player.playerId}
-        playerId={player.playerId}
-        list={board.listField}
-        teams={board.teams}
-      />
-    ),
-  };
-}
-
 export function boardFacts(
   player: BoardPlayer,
   board: BoardOut,
@@ -731,7 +658,6 @@ export function boardFacts(
       { name: "Projected", value: player.points.toFixed(0), under: "points" },
       ...pickTile(player, board, move, auction),
     ],
-    ...pickHistory(player, board, auction),
     ways: [
       { label: "Write a note", run: write },
       ...(compare === null || board.players.length < 2

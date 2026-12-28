@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import time
 from collections.abc import Iterator
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -156,18 +154,6 @@ def test_an_espn_league(api: TestClient) -> None:
     assert body["players"][0]["thisWeek"] == one["weeks"][0]["points"]
     assert api.delete(f"{ESPN}/9").status_code == 204
     assert _ids(_list(api, ESPN, user="")) == ["8"]
-
-
-def test_a_player_on_waivers_says_when_claims_run(api: TestClient) -> None:
-    runs = int((time.time() + 86_400 * 2) * 1000)
-    players = [espn._player(i) for i in espn.NAMES if i != 9]
-    players.append(espn._player(9, status="WAIVERS", waiverProcessDate=runs))
-    espn._send(api, players=players)
-    _follow(api, "9", "10", path=ESPN, user="")
-    claimed, other = _list(api, ESPN, user="")["players"]
-    assert claimed["addable"] == "claim"
-    assert datetime.fromisoformat(claimed["claimRuns"]).timestamp() == pytest.approx(runs / 1000)
-    assert "claimRuns" not in other
 
 
 def test_an_espn_league_never_read_is_not_found(api: TestClient) -> None:

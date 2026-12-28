@@ -334,12 +334,9 @@ function covered() {
         if (e.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false)
             continue;
         if (bars.some((bar) => bar.contains(e))) continue;
-        // An open sheet lies over the whole page, the bars too.
-        const sheet = e.closest("dialog:modal");
         const b = e.getBoundingClientRect();
         if (b.width < 2 || b.height < 2) continue;
         for (const bar of bars) {
-            if (sheet !== null && !sheet.contains(bar)) continue;
             const r = bar.getBoundingClientRect();
             const y = Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top);
             const x = Math.min(b.right, r.right) - Math.max(b.left, r.left);

@@ -10,14 +10,12 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
-from ontheclock.api.waivers import get_game_lines
 from ontheclock.features import EXPERT_MIX, feature_on
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.sessions.advice import (
@@ -69,25 +67,6 @@ RESPONSES: dict[int | str, dict[str, object]] = {
 }
 
 
-BYES_SECONDS = 3.0
-
-
-async def _with_byes(request: Request, sheet: Sheet) -> Sheet:
-    """The sheet with each listed player's bye week, where the schedule can be had soon;
-    otherwise as it is (a bye is never worth keeping the sheet waiting for)."""
-    season = sheet.snapshot.context.season
-    if not sheet.board or not season.isdecimal():
-        return sheet
-    try:
-        byes = await asyncio.wait_for(get_game_lines(request).byes(int(season)), BYES_SECONDS)
-    except TimeoutError:
-        byes = None
-    if byes is None:
-        return sheet
-    board = tuple(p.model_copy(update={"bye": byes.get(p.nfl_team or "")}) for p in sheet.board)
-    return sheet.model_copy(update={"board": board})
-
-
 async def _sheet(
     request: Request,
     advice: Advice,
@@ -98,7 +77,7 @@ async def _sheet(
     rookies: bool = False,
 ) -> Sheet:
     try:
-        sheet = await make_sheet(
+        return await make_sheet(
             advice,
             predictions,
             session,
@@ -107,7 +86,6 @@ async def _sheet(
             owner=feature_on(request, EXPERT_MIX),
             rookies=rookies,
         )
-        return await _with_byes(request, sheet)
     except AdviceNotSetUpError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AdviceUnavailableError as exc:

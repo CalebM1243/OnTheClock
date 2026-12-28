@@ -15,6 +15,7 @@ import { NeedsKey } from "./NeedsKey";
 import { leaguePage, siteName } from "./platform-link";
 import type { LeagueFetch, Platform } from "./load";
 import { loadRules, type LoadedRules } from "./rules-load";
+import { LEAGUE_RULES_CSS } from "./rules.styles";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -158,4 +159,5 @@ function RulesPanel(props: TabProps): JSX.Element {
 export const rulesTab: LeagueTab = {
   ...MORE.rules,
   panel: (props) => <RulesPanel {...props} />,
+  css: LEAGUE_RULES_CSS,
 };

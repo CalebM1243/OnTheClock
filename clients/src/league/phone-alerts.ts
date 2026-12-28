@@ -4,12 +4,9 @@
  * stand in for it.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import { withTimeout } from "../core/timeout";
 import { UNREACHABLE } from "../core/words";
 import type { AlertsOut } from "../core/api.gen";
 import { failure, LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
-
-export { BROWSER_TIMEOUT_MS, withTimeout } from "../core/timeout";
 
 /** A browser's push subscription as the server takes it. */
 export interface Device {
@@ -30,6 +27,17 @@ export interface PushBrowser {
   unsubscribe(): Promise<void>;
   /** Calls `heard` each time the worker says a test alert got here; returns the stop. */
   onTestArrived(heard: () => void): () => void;
+}
+
+export const BROWSER_TIMEOUT_MS = 20_000;
+
+/** Give up on a browser call that never answers. */
+export function withTimeout<T>(work: Promise<T>, ms = BROWSER_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the browser didn't answer")), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 export function keyBytes(publicKey: string): Uint8Array<ArrayBuffer> {
