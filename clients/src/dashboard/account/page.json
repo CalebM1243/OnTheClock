@@ -11,6 +11,7 @@
     "icon": "users",
     "words": "settings sign out alerts profile"
   },
+  "everything": null,
   "checks": {
     "a11y": false
   },

@@ -79,6 +79,9 @@ export function MoreList(
           </ul>
         </div>
       ))}
+      <a class="otl-menu-all" href="/app/all/">
+        Everything in Handcuff
+      </a>
     </section>
   );
 }

@@ -268,6 +268,9 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   "/new/index.html": titled(null, "What's new", "What changed that you might notice.", {
     shape: "rows",
   }),
+  "/all/index.html": titled(null, "Everything", "Every page, by what you want to know.", {
+    shape: "rows",
+  }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {

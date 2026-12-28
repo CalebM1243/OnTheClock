@@ -4,6 +4,11 @@
   "menu": null,
   "footer": null,
   "search": null,
+  "everything": {
+    "group": "For fun",
+    "line": "Will I be the lowest score this week?",
+    "icon": "triangle-alert"
+  },
   "listed": {
     "order": 60
   },

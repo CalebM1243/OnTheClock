@@ -20,41 +20,158 @@ export interface Place {
   readonly act?: "light" | "dark";
   /** Other words for it, never shown. */
   readonly words?: string;
+  /** A League tab's group and question on Everything. */
+  readonly group?: string;
+  readonly line?: string;
 }
 
 const LEAGUE = "/app/league/";
-const tab = (id: string, label: string, icon: IconName, words: string): Place => ({
-  label,
-  where: "League",
-  icon,
-  href: `${LEAGUE}#${id}`,
-  words,
-});
-const more = (page: keyof typeof MORE, icon: IconName, words: string): Place =>
-  tab(MORE[page].id, MORE[page].label, icon, words);
+/** A League tab, with its group and its question on Everything (everything/entries.ts). */
+const tab = (
+  id: string,
+  label: string,
+  icon: IconName,
+  words: string,
+  group: string,
+  line: string,
+): Place => ({ label, where: "League", icon, href: `${LEAGUE}#${id}`, words, group, line });
+const more = (
+  page: keyof typeof MORE,
+  icon: IconName,
+  words: string,
+  group: string,
+  line: string,
+): Place => tab(MORE[page].id, MORE[page].label, icon, words, group, line);
 
-const LEAGUE_PLACES: readonly Place[] = [
-  tab("week", "This week", "swords", "matchup score opponent home"),
-  tab("lineup", "Lineup", "list-ordered", "start sit starters bench swap"),
-  tab("waivers", "Waivers", "plus", "pickups free agents add drop claims wire"),
-  tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
-  tab("leagues", "Your leagues", "users", "all leagues switch other"),
-  more("nfl", "clock", "scores games channel tv kickoff red zone"),
-  more("players", "users", "every position free owned points stats"),
-  more("odds", "trending-up", "playoffs chances title championship"),
-  more("rules", "book-open", "scoring settings points ppr deadline spots"),
-  more("standings", "trophy", "table record wins losses points for against place"),
-  more("power", "list-ordered", "rank strongest teams"),
-  more("luck", "clover", "schedule lucky robbed"),
-  more("rivalries", "swords", "head to head record against"),
-  more("history", "clock", "champions all time record past seasons"),
-  more("story", "book-open", "last week results awards group chat"),
-  more("moves", "arrow-left-right", "transactions graded report card"),
-  more("whatif", "undo-2", "without trades"),
-  more("regret", "armchair", "bench points left"),
-  more("recap", "award", "awards year"),
-  more("managers", "users", "leaguemates habits"),
-  more("draft", "clipboard-list", "grades picks steals busts"),
+export const LEAGUE_PLACES: readonly Place[] = [
+  tab(
+    "week",
+    "This week",
+    "swords",
+    "matchup score opponent home",
+    "This week",
+    "How is my matchup going?",
+  ),
+  tab(
+    "lineup",
+    "Lineup",
+    "list-ordered",
+    "start sit starters bench swap",
+    "This week",
+    "Who should I start?",
+  ),
+  tab(
+    "waivers",
+    "Waivers",
+    "plus",
+    "pickups free agents add drop claims wire",
+    "This week",
+    "Who should I pick up?",
+  ),
+  tab(
+    "trade",
+    "Trades",
+    "arrow-left-right",
+    "offer deal analyzer",
+    "Your league",
+    "Is this trade good for me?",
+  ),
+  tab(
+    "leagues",
+    "Your leagues",
+    "users",
+    "all leagues switch other",
+    "Your league",
+    "What needs doing in all my leagues?",
+  ),
+  more(
+    "nfl",
+    "clock",
+    "scores games channel tv kickoff red zone",
+    "NFL",
+    "Which games are on, and where?",
+  ),
+  more(
+    "players",
+    "users",
+    "every position free owned points stats",
+    "Players",
+    "How has every player scored?",
+  ),
+  more(
+    "odds",
+    "trending-up",
+    "playoffs chances title championship",
+    "Your league",
+    "Will my team make the playoffs?",
+  ),
+  more(
+    "rules",
+    "book-open",
+    "scoring settings points ppr deadline spots",
+    "Your league",
+    "How does my league score?",
+  ),
+  more(
+    "standings",
+    "trophy",
+    "table record wins losses points for against place",
+    "Your league",
+    "Where do we all stand?",
+  ),
+  more("power", "list-ordered", "rank strongest teams", "Your league", "Which team is strongest?"),
+  more("luck", "clover", "schedule lucky robbed", "For fun", "Who has had the luck?"),
+  more(
+    "rivalries",
+    "swords",
+    "head to head record against",
+    "For fun",
+    "How do I do against each team?",
+  ),
+  more(
+    "history",
+    "clock",
+    "champions all time record past seasons",
+    "Your league",
+    "Who has won this league before?",
+  ),
+  more(
+    "story",
+    "book-open",
+    "last week results awards group chat",
+    "This week",
+    "What happened last week?",
+  ),
+  more(
+    "moves",
+    "arrow-left-right",
+    "transactions graded report card",
+    "Your league",
+    "Which adds and trades paid off?",
+  ),
+  more("whatif", "undo-2", "without trades", "For fun", "What if we had never traded?"),
+  more(
+    "regret",
+    "armchair",
+    "bench points left",
+    "For fun",
+    "How many points did I leave on the bench?",
+  ),
+  more("recap", "award", "awards year", "After the season", "Who won what this season?"),
+  more(
+    "managers",
+    "users",
+    "leaguemates habits",
+    "Getting ready to draft",
+    "How does each manager play?",
+  ),
+  more(
+    "draft",
+    "clipboard-list",
+    "grades picks steals busts",
+    "After the season",
+    "Who drafted well?",
+  ),
 ];
 
 // The pages beside League, as each describes itself (dashboard/<page>/page.json).

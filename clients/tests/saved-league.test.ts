@@ -98,6 +98,8 @@ const KEPT = [
   // How many times a person was forgotten here: other windows compare it.
   "ontheclock.forgotten.v1",
 ];
+/** Addresses of the pages opened lately, for Everything (#2223): no league in them. */
+KEPT.push("ontheclock.opened.v1");
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");
 
