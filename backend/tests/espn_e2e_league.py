@@ -647,6 +647,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "weeks-ahead",
         "story",
         "power",
+        "strengths",
         "rivalries",
         "transactions",
     ):

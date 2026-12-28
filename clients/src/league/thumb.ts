@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import { MORE_ID } from "./MoreList";
 import { pullAll } from "./pull-bus";
 import { slideIn, takeEnterFrom } from "./tab-slide";
-import { isMoreTab, MAIN_TABS, TABS } from "./tabs";
+import { isMoreTab, MAIN_TABS, TABS, UNDER } from "./tabs";
 
 type Frame = { readonly current: HTMLElement | null };
 
@@ -22,6 +22,9 @@ export function placeOf(view: string): number {
 /** The page a drag leads to from `view`: the tab beside it, and from a page under More back
  * to the More list. Null where the row ends. */
 export function besideOf(view: string, step: -1 | 1): string | null {
+  // A page opened from a tab goes back to it, and nowhere further.
+  const under = UNDER[view];
+  if (under !== undefined) return step < 0 ? under : null;
   const at = placeOf(view);
   return at < 0 ? null : (ROW[at + step] ?? null);
 }
