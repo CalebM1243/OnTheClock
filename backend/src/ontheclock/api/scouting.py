@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -35,6 +36,7 @@ from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, read_ran_out,
 from ontheclock.scouting.report import Leaguemate, ScoutingReport
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.espn_players import SleeperPlayerList
 
 router = APIRouter(
@@ -140,12 +142,17 @@ async def espn_scouting_from_snapshot(
         for team in sorted(snapshot.teams, key=lambda t: t.id)
     ]
     report = await service.espn(mates, drafts, notes)
+    # The draft to come: this season's until it is held.
+    coming = snapshot.season if snapshot.drafted is False else snapshot.season + 1
+    styles = await service.espn_styles(mates, drafts, str(coming))
     read_at = datetime.now(UTC)
     report = report.model_copy(update={"read_at": read_at, "season": snapshot.season})
     await keep_history(request, "espn", league_id, drafts)
-    store.put(_caller_key(request), league_id, report, keep=keep_for(snapshot.drafted))
+    store.put(
+        _caller_key(request), league_id, report, keep=keep_for(snapshot.drafted), styles=styles
+    )
     # The report, not the upload: that holds past drafts, saved only with consent.
-    kept = report.model_dump_json(by_alias=True).encode()
+    kept = _saved_copy(report, styles)
     kind = Kind.SCOUTING_PRE if snapshot.drafted is False else Kind.SCOUTING
     await keep_copy(request, league_id, kind, kept, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
@@ -174,7 +181,19 @@ async def espn_scouting_kept(
     return report
 
 
+def _saved_copy(report: ScoutingReport, styles: TeamStyles | None) -> bytes:
+    """The report as saved for after a restart, with the teams' starting styles."""
+    out = report.model_dump(mode="json", by_alias=True)
+    if styles is not None:
+        out["styles"] = styles.saved()
+    return json.dumps(out, separators=(",", ":")).encode()
+
+
 async def restore_scouting(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
-    report = ScoutingReport.model_validate_json(copy.payload)
+    saved = json.loads(copy.payload)
+    styles = TeamStyles.read(saved.pop("styles", None)) if isinstance(saved, dict) else None
+    report = ScoutingReport.model_validate(saved)
     keep = UNDRAFTED_SECONDS if copy.kind is Kind.SCOUTING_PRE else WEEK_SECONDS
-    return lambda: get_report_store_of(app).put(caller, copy.league_id, report, age=age, keep=keep)
+    return lambda: get_report_store_of(app).put(
+        caller, copy.league_id, report, age=age, keep=keep, styles=styles
+    )

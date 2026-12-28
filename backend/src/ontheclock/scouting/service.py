@@ -40,6 +40,7 @@ from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.priors import PastDraft, starting_points
 from ontheclock.privacy import ExclusionList
 from ontheclock.scouting.report import Leaguemate, ScoutingReport, build_report
+from ontheclock.scouting.styles import TeamStyles, team_styles
 from ontheclock.sessions.history import HistorySettings
 from ontheclock.sessions.predictions import RoomListSource
 from ontheclock.shared_read import SharedReads
@@ -266,6 +267,31 @@ class ScoutingService:
         return await asyncio.to_thread(
             build_report, "espn", mates, drafts, book, excluded=excluded, notes=notes
         )
+
+    async def espn_styles(
+        self,
+        mates: Sequence[Leaguemate],
+        drafts: Sequence[CorpusDraft],
+        season: str,
+    ) -> TeamStyles | None:
+        """Each ESPN team's starting style for a practice draft of ``season`` (``None``:
+        no past drafts are used here, or they say nothing)."""
+        if self._history is None or self._models is None:
+            return None
+        excluded = await self._excluded(self._history, mates, drafts)
+        if excluded is None:
+            return None
+        models = self._models
+
+        def work() -> TeamStyles | None:
+            model, book, max_rounds = models.loaded()
+            return team_styles(model, book, max_rounds, mates, drafts, excluded, season)
+
+        try:
+            return await asyncio.to_thread(work)
+        except (PredictionUnavailableError, ValueError) as exc:
+            log.warning("scouting: no starting styles (%s)", type(exc).__name__)
+            return None
 
     async def yahoo(
         self, league_id: str, left_out: Callable[[], Collection[str]]
