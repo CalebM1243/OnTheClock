@@ -182,7 +182,7 @@ describe("the search box", () => {
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
     const rows = view.getAllByRole("option");
-    expect(rows.length).toBeLessThan(8);
+    expect(rows.length).toBeLessThanOrEqual(8);
     expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 

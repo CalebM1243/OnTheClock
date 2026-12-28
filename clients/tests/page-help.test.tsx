@@ -26,6 +26,7 @@ const PAGES = [
   "outlook",
   "roles",
   "tradecheck",
+  "tradechart",
   "start",
   "sunday",
   "host",

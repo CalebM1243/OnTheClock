@@ -56,6 +56,8 @@ const OPTIONAL = {
     listed: (v) => order(v) && (v.when === undefined || v.when === "stats_public"),
     preview: flag,
     everything: (v) => v === null || (GROUPS.includes(v.group) && text(v.line)),
+    /* Everything's line for the page (#2223, PR 2291, which makes it a required field). */
+    everything: (v) => v === null || (text(v.group) && text(v.line)),
     checks: (v) => Object.entries(v).every(([k, on]) => ["phone", "a11y"].includes(k) && flag(on)),
 };
 

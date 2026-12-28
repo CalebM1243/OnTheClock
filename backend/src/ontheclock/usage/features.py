@@ -161,7 +161,7 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     **_all("GET", f"{_LEAGUE}/story", Feature.WEEK_RECAP),
     **_each(Feature.WEEK_RECAP, f"POST /sleeper{_LEAGUE}/recaps", f"POST /espn{_LEAGUE}/recaps"),
     **_each(Feature.DRAFT_REPORT, "GET /sleeper/drafts/{draft_id}/report"),
-    **_each(Feature.TRADES, "POST /trade-check"),
+    **_each(Feature.TRADES, "POST /trade-check", "GET /trade-chart"),
     **_each(
         Feature.PREP_BOARD,
         "GET /board",

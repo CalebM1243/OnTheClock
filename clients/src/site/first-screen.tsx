@@ -344,6 +344,12 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "Steady or up and down",
     "How often each player has given a good week so far.",
     "rows",
+  "/trade-chart/index.html": plain(
+    null,
+    "Trade chart",
+    "One number for every player: add up both sides of a trade.",
+    "card",
+    <LeagueLine />,
   ),
   "/scouting/index.html": gated(
     "scouting",

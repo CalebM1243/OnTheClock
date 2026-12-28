@@ -485,6 +485,17 @@ export interface ChampionOut {
   readonly team: number | null;
 }
 
+export interface ChartPlayer {
+  readonly change: number | null;
+  readonly injury: string | null;
+  readonly mine: boolean;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string | null;
+  readonly value: number;
+}
+
 export interface CheckedPlayer {
   readonly injury: string | null;
   readonly name: string;
@@ -4161,6 +4172,14 @@ export interface TradeAnalysisOut {
   readonly confidence: ConfidenceOut;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
+  readonly week: number;
+  readonly weeksCounted: number;
+}
+
+export interface TradeChartOut {
+  readonly late: boolean;
+  readonly players: readonly ChartPlayer[];
+  readonly projectionsAt: string | null;
   readonly week: number;
   readonly weeksCounted: number;
 }
