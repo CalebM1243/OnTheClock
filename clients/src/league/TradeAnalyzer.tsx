@@ -18,7 +18,13 @@ import { useEffect, useState, useRef } from "preact/hooks";
 
 import type { TradeIdeaOut, TradeLeagueOut, TradeTeamOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
-import { chosenLeague, weeklySourceText, type LeagueFetch, type Platform } from "./load";
+import {
+  chosenLeague,
+  weeklySourceText,
+  type LeagueFetch,
+  type Platform,
+  LOAD_TIMEOUT_MS,
+} from "./load";
 import type { Go } from "./GoLink";
 import { espnOldOf } from "./EspnAgain";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -58,7 +64,17 @@ export function TradeAnalyzer(props: TradeAnalyzerProps): JSX.Element {
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadTradeLeague(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
+    const read = loadTradeLeague(
+      fetch,
+      serverUrl,
+      token,
+      platform,
+      leagueId,
+      username,
+      LOAD_TIMEOUT_MS,
+      true,
+    );
+    void read.then((r) => {
       if (live) setLoaded(r);
     });
     return () => {

@@ -44,13 +44,16 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import places_of
 from ontheclock.api.waivers import (
     OMITTED,
+    WEEK_ONE,
     _caller_account,
     _caller_key,
+    before_week_one,
     current_league,
     espn_notes,
     get_espn_store_of,
     get_game_lines,
     get_waivers,
+    last_read_of,
     league_place,
     news_notes,
     no_espn_read,
@@ -1056,12 +1059,18 @@ NO_OFFERS = "Offers are kept for signed-in accounts only."
 EspnId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-async def _kept(request: Request, league_id: str) -> TradeLeague:
+async def _kept(request: Request, league_id: str, *, rosters: bool = False) -> TradeLeague:
     # Today's injury news. A league read in an earlier week is still shown: rosters and
     # values over the weeks left are not last week's moves.
-    await current_league(request, league_id, this_week_only=False)
+    # ``rosters``: who is on which team outlives the season; a trade doesn't.
+    if rosters:
+        await last_read_of(request, league_id)
+    else:
+        await current_league(request, league_id, this_week_only=False)
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
+        if await before_week_one(request, league_id):
+            raise HTTPException(status_code=409, detail=WEEK_ONE)
         raise await no_espn_read(request, league_id)
     return league
 
@@ -1071,8 +1080,12 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
     response_model=TradeLeagueOut,
     dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
-async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    league = await _kept(request, league_id)
+async def espn_trade_league(
+    request: Request, league_id: EspnId, rosters: bool = False
+) -> TradeLeagueOut:
+    """``rosters``: the asker only wants who is on which team, so a finished season's
+    teams are given too."""
+    league = await _kept(request, league_id, rosters=rosters)
     out = await asyncio.to_thread(league_out, league)
     read = get_espn_store_of(request.app).get(_caller_key(request), league_id)
     notes = [] if read is None else espn_notes(request.app, _caller_key(request), read)
