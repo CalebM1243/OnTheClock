@@ -369,6 +369,7 @@ export const SCREENS = [
         "rookies",
         "practice",
         "dynasty",
+        "milestones",
         "keepers",
         "picks",
         "start",

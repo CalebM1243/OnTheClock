@@ -2016,6 +2016,45 @@ export interface MessagesOut {
   readonly messages: readonly MessageOut[];
 }
 
+export interface MilestoneBirthday {
+  readonly age: number;
+  readonly on: string;
+  readonly player: MilestonePlayer;
+}
+
+export interface MilestoneFormer {
+  readonly club: string;
+  readonly player: MilestonePlayer;
+}
+
+export interface MilestoneMark {
+  readonly average: number;
+  readonly gamesLeft: number;
+  readonly have: number;
+  readonly kind: "season" | "pace" | "best" | "career";
+  readonly mark: number;
+  readonly missing: number;
+  readonly player: MilestonePlayer;
+  readonly stat: "rush_yd" | "rec_yd" | "pass_yd" | "td" | "pass_td" | "rec";
+}
+
+export interface MilestonePlayer {
+  readonly injury: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string;
+}
+
+export interface Milestones {
+  readonly birthdays: readonly MilestoneBirthday[];
+  readonly former: readonly MilestoneFormer[];
+  readonly live: boolean;
+  readonly marks: readonly MilestoneMark[];
+  readonly season: number;
+  readonly week: number | null;
+}
+
 export interface MomentOut {
   readonly at: string;
   readonly playerId: string;

@@ -73,6 +73,8 @@ describe("the site's addresses", () => {
         "career",
         "playoff-pool",
         "standings",
+        // Who is near a milestone (#2219) is found by search.
+        "milestones",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
@@ -122,5 +124,6 @@ describe("every page's header", () => {
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
     expect(seen).toHaveLength(45);
+    expect(seen).toHaveLength(44);
   });
 });
