@@ -156,6 +156,7 @@ export const SCREENS = [
         "stats",
         "strategies",
         "rewind",
+        "draft-order",
         "account",
         "new",
         "guide",
