@@ -110,6 +110,7 @@ from ontheclock.api import (
 )
 from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api import player_seasons as player_seasons_api
+from ontheclock.api import season_leaders as season_leaders_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
@@ -585,6 +586,7 @@ def create_app(
         followed.router,
         player.router,
         player_seasons_api.router,
+        season_leaders_api.router,
         player_list.router,
         transactions.router,
         league_rules.router,
