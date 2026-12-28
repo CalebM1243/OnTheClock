@@ -1,12 +1,8 @@
 {
-  ". +boot-app": 320,
-  "dynasty+later": 150,
-  "guide+later": 30,
-  "handcuffs+later": 150,
-  "keepers+later": 160,
-  "league": 3470,
-  "privacy+later": 30,
-  "rewind+later": 150,
-  "scouting+later": 160,
-  "terms+later": 30
+  ". +boot-app": 300,
+  ". +open": 80,
+  ".": 40,
+  "board": 80,
+  "leaders+later": 101130,
+  "league": 2940
 }
