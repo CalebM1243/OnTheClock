@@ -14,6 +14,7 @@ import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import { wishBoard } from "./board-wish";
 import { wishFind } from "./find-wish";
+import { wishGame } from "./game-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -141,9 +142,15 @@ function useOpenTab(props: LeagueAppProps, linkedTab: string | null) {
     move(() => toTabTop(frame));
   };
   const { tab: view, both: shown } = splitBoth(page);
+  const [team, pickTeam] = useState<string | null>(null);
   const both = {
     shown,
-    open: () => open(bothOver(view)),
+    team,
+    pick: pickTeam,
+    open: (other?: string) => {
+      pickTeam(other ?? null);
+      open(bothOver(view));
+    },
     close: () => open(view),
     gone: () => show(view),
   };
@@ -500,6 +507,7 @@ function useStartLink(props: LeagueAppProps) {
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
     if (link?.board === true) wishBoard();
+    if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -532,6 +540,7 @@ function useAlertLinks(
       if (link.board === true) wishBoard();
       show(link.tab);
       changed();
+      if (link.game !== undefined) wishGame(link.game);
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);

@@ -149,6 +149,8 @@ describe("signing out", () => {
 
 /** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
 const HARMLESS: readonly string[] = [
+  // Sleeper's public list of players, for hosting a draft (#2236).
+  "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.
   "ontheclock.pageErrors.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
@@ -181,6 +183,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whatsnew.v1",
   // Which order the Board page lists players in: a view choice, not a league.
   "ontheclock.board.order.v1",
+  // The number on the app's icon: sign-out empties its jobs; the switch is this device's.
+  "ontheclock.badge.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {

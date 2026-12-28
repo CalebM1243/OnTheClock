@@ -463,9 +463,9 @@ describe("entering picks by hand", () => {
     expect(JSON.parse(pickBody)).toEqual({ playerId: "4866", pickNo: 2 });
     // What was typed is back for another try, and the board was loaded again.
     expect(box.value).toBe("sa");
-    expect(base.seen.filter((x) => x.method === "GET" && !x.url.includes("/players")).length).toBe(
-      2,
-    );
+    expect(
+      base.seen.filter((x) => x.method === "GET" && !/\/players|\/nfl\/byes/.test(x.url)).length,
+    ).toBe(2);
   });
 
   it("leaves the box empty when the answer was lost but the reloaded board has the pick", async () => {

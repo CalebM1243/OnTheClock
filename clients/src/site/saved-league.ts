@@ -4,7 +4,8 @@
  * server account. Everything of it is cleared in one place, when the person signs out and
  * when a different key replaces the saved one, so the next person starts clean.
  */
-import { dropKeptSheet } from "./kept-sheet-store";
+import { clearJobs } from "./app-badge-clear";
+import { dropKeptSheet } from "./drop-sheet";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -14,6 +15,8 @@ export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  // A draft hosted here (#2236): the names typed for its teams.
+  "ontheclock.host.v1",
   "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
@@ -39,6 +42,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.drafted.v1",
   "ontheclock.league.sleeper.teams.v1",
   "ontheclock.league.odds-team.v1",
+  "ontheclock.league.picks.v1",
   "ontheclock.league.rivalry-team.v1",
   "ontheclock.league.chance.v1",
   "ontheclock.league.done.v1",
@@ -93,6 +97,7 @@ export function clearSavedLeague(
   if (jar !== null) dropCarry(jar);
   dropTabLeague();
   void dropKeptSheet(); // the cheat sheet kept for no signal is that person's too
+  clearJobs(store); // and the number on the app's icon
   try {
     store.setItem(FORGOTTEN_KEY, String(Number(lastForgotten(store)) + 1));
   } catch {
