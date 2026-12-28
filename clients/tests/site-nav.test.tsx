@@ -62,6 +62,8 @@ describe("SiteNav", () => {
           "playoff-pool",
           "nfl-playoffs",
           "standings",
+          "survivor",
+          "season-values",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
@@ -83,6 +85,7 @@ describe("SiteNav", () => {
     for (const page of ["leaders", "trending", "corrections", "career"] as const)
       expect(sectionOf(page)).toBeNull();
     expect(sectionOf("standings")).toBeNull();
+    expect(sectionOf("survivor")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 

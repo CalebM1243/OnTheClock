@@ -35,7 +35,7 @@ describe("the places search knows", () => {
 
   it("only names League addresses the League page opens", () => {
     const league = PLACES.filter((place) => place.href?.startsWith("/app/league/#"));
-    expect(league.length).toBe(26);
+    expect(league.length).toBe(31);
     for (const place of league) {
       const hash = place.href?.slice("/app/league/".length) ?? "";
       expect(parseDeepLink(hash)?.tab).toBe(hash.slice(1));
@@ -81,7 +81,7 @@ describe("finding a place", () => {
   it("puts a name that starts with the letters first", () => {
     expect(names("li")[0]).toBe("Lineup");
     expect(names("tr")[0]).toBe("Trades");
-    expect(names("wai")).toEqual(["Waivers"]);
+    expect(names("wai")).toEqual(["Waivers", "Waiver results"]);
     expect(names("board")[0]).toBe("Board");
   });
 
@@ -90,7 +90,7 @@ describe("finding a place", () => {
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
     expect(names("mock")).toEqual(["Practice"]);
-    expect(names("start sit")).toEqual(["Lineup"]);
+    expect(names("start sit")).toEqual(["Lineup", "Who should I start?"]);
     expect(names("sign out")).toEqual(["Account"]);
     expect(names("bug")).toEqual(["Report a problem"]);
     expect(names("night")).toEqual(["Dark colors"]);
@@ -106,9 +106,9 @@ describe("finding a place", () => {
     expect(names("guillotine")).toEqual(["Guillotine calculator"]);
   });
 
-  it("needs every typed word to fit, in any case", () => {
+  it("shows the places that fit the most words, in any case", () => {
     expect(names("PLAYOFF odds")).toEqual(["Playoff odds"]);
-    expect(names("playoff zebra")).toEqual([]);
+    expect(names("playoff zebra")[0]).toBe("Playoff odds");
     expect(names("zzz")).toEqual([]);
     expect(names("<script>")).toEqual([]);
   });
@@ -182,7 +182,7 @@ describe("the search box", () => {
     fireEvent.input(field, { target: { value: "tra" } });
     expect(marked()).toBe("Trades");
     const rows = view.getAllByRole("option");
-    expect(rows.length).toBeLessThan(8);
+    expect(rows.length).toBeLessThan(10);
     expect(rows.at(-1)?.textContent).toContain("Look up \u201ctra\u201d");
   });
 

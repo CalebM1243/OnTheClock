@@ -70,6 +70,11 @@ describe("theme-init.js", () => {
     expect(themeInitScript()).toBe(script);
   });
 
+  it("does not take a visitor for a known one because of the pages they opened", () => {
+    const held = { "ontheclock.lately.pages.v1": '["/app/"]' };
+    expect(attributes(held).has("data-known")).toBe(false);
+  });
+
   it("does not take a visitor who only looked at their league for a known one", () => {
     expect(attributes({ [FRONT_PEEK_KEY]: "me_myself" }).has("data-known")).toBe(false);
     expect(asked).toEqual([]);

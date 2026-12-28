@@ -790,7 +790,9 @@ class WaiverService:
         )
         advice = await self._advised(league_id, read)
         news = await self._claim_news(league_id, read, lines)
-        return TeamAdvice(advice, news, await self._over(read, owner=owner, names=True))
+        over = await self._over(read, owner=owner, names=True)
+        roster = read.team.get("roster_id")
+        return TeamAdvice(advice, news, over, roster if type(roster) is int else None)
 
     async def _over(self, read: AdviceInputs, *, owner: bool, names: bool) -> OverRoster | None:
         gone = read.chop is not None and read.team.get("roster_id") in read.chop.gone
@@ -966,7 +968,7 @@ class WaiverService:
         unlisted = with_byes(live_players(season_rows.rows, None, season_rows.rows, table), byes)
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, numbers, table)
-        budget_left = _budget_left(settings, obj(team.get("settings")))
+        budget_left = budget_left_of(settings, obj(team.get("settings")))
         roster = _active(team)
         started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
@@ -1838,7 +1840,8 @@ def _min_bid(settings: Mapping[str, float]) -> int:
     return int(least)
 
 
-def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+def budget_left_of(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+    """A team's FAAB money now; ``None`` in a league without bids."""
     budget = _budget_total(settings)
     if budget is None:
         return None

@@ -56,7 +56,7 @@ export function OrderApp(props: OrderAppProps): JSX.Element {
         heading="Draft order"
         line="Draw your league's order in front of everyone."
       />
-      <div class="ots-page oto-page">
+      <div class={drawn === null ? "ots-page oto-page oto-entry" : "ots-page oto-page"}>
         {drawn === null ? (
           <Entry
             {...props}

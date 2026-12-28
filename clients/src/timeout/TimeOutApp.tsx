@@ -14,6 +14,7 @@ import { KeyForm } from "../site/KeyForm";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { wasSignedIn } from "../site/signed-in-note";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadTimeOut, type Choice, type Loaded, type Position } from "./load";
 import { again, headline } from "./words";
@@ -103,7 +104,7 @@ function useWhose(props: TimeOutAppProps, token: string): Whose | null {
   const { serverUrl, storage, fetch } = props;
   const [whose, setWhose] = useState<Whose | null>(null);
   useEffect(() => {
-    if (token === "") return;
+    if (token === "" && !wasSignedIn(storage)) return;
     let live = true;
     void loadWhose(storage, fetch, serverUrl, token).then((found) => {
       if (live) setWhose(() => found);
@@ -256,7 +257,7 @@ function Found(props: PickerProps): JSX.Element {
     <>
       <Yours {...props} />
       <Pickers {...props} />
-      <div aria-live="polite">
+      <div class="otto-found" aria-live="polite">
         {timeOut.part === choice.part && (
           <>
             <Told title={`${part}: everyone`} group={timeOut.everyone} who={who} />

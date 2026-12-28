@@ -6,6 +6,7 @@
 import { LeaguePictures } from "./team-pictures";
 import { wishPlayer } from "../player/address";
 import { PlayerOpener } from "../player/Tap";
+import { openedPage } from "../site/lately-pages";
 import { OnlyPages } from "./limit";
 import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -221,6 +222,7 @@ function useTabTitle(view: string, first: string): void {
     if (typeof document === "undefined") return;
     document.title = pageTitle(tabLabel(view, first), "League");
   }, [view, first]);
+  useEffect(() => openedPage(`/app/league/#${view}`), [view]);
 }
 
 /** The page's title and focus: the frame to put a ref on, and how a page opens from inside
@@ -331,7 +333,10 @@ function useLeagueName(
     void loadUserLeagues(fetch, serverUrl, token, choice.username).then((result) => {
       if (!live || result.kind !== "ok") return;
       const name = result.leagues.find((l) => l.leagueId === choice.leagueId)?.name;
-      if (name === undefined || name === "") return;
+      // A link just followed may have saved another league, which this effect has not been
+      // told of yet (it is cleaned up only after the next draw).
+      const saved = chosenLeague(storage, platform)?.leagueId;
+      if (name === undefined || name === "" || saved !== choice.leagueId) return;
       const named = { ...choice, name };
       saveChoice(storage, named);
       onNamed(named);

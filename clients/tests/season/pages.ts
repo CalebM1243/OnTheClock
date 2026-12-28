@@ -26,14 +26,20 @@ export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   who: never("only a guillotine league has it; this one is head-to-head"),
   rules: always,
   standings: always,
-  weeks: always,
+  weeks: (when) =>
+    when === "over" ? "no weeks are left once the season is over (issue #2500)" : undefined,
   odds: always,
   power: always,
   luck: always,
+  injuries: always,
   rivalries: always,
   history: always,
   story: always,
   allowed: always,
+  records: always,
+  awards: always,
+  claims: always,
+  built: always,
   hurt: always,
   moves: always,
   whatif: always,
@@ -82,10 +88,14 @@ export function unlisted(
   ];
 }
 
+/** Rows only a Sleeper league has: ESPN sends no other team's claims. */
+export const SLEEPER_ONLY: ReadonlySet<string> = new Set<MoreId>(["claims"]);
+
 /** What is wrong with the rows of the More list (`rows`: their names) at `when`. */
-export function rowFaults(rows: readonly string[], when: When): string[] {
+export function rowFaults(rows: readonly string[], when: When, espn = false): string[] {
   return MORE_PAGES.flatMap(({ id, label }) => {
-    const why = UNDER_MORE[id]?.(when);
+    const why =
+      espn && SLEEPER_ONLY.has(id) ? "only a Sleeper league has it" : UNDER_MORE[id]?.(when);
     const listed = rows.includes(label);
     if (!listed && why === undefined && !(id in MAY_GO)) return [`More has no row for ${label}`];
     return listed && why !== undefined ? [`More lists ${label}, but pages.ts says: ${why}`] : [];

@@ -62,6 +62,8 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("GET", "/admin/usage"): "redirects to sign-in; the page needs an operator session",
     ("GET", "/api/v1/draft-class"): "a year's combine numbers and draft places, from "
     "public nflverse files, for the public draft class page; no account or league in it (#2234)",
+    ("GET", "/api/v1/milestones"): "NFL players' season numbers, birthdays and former "
+    "clubs, from public stats; no account or league in it (#2219)",
     ("GET", "/api/v1/handcuffs"): "each NFL team's first two running backs, from public "
     "depth charts, for the public handcuffs page; no account or league in it (#1378)",
     ("GET", "/admin/problems"): "redirects to sign-in; the page needs an operator session",

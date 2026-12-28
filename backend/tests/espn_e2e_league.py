@@ -816,6 +816,7 @@ def answers(api: TestClient, season: Season) -> dict[str, Any]:
         "transactions",
         "activity",
         "history",
+        "awards",
     ):
         keep(out, api, name)
     # "All players": as it opens, and what the check chooses after that.
@@ -898,6 +899,10 @@ BESIDE = (
     "/api/v1/grade",
     "/api/v1/time-out?part=hamstring&position=ALL",
     "/api/v1/club-changes",
+    "/api/v1/near-goal",
+    "/api/v1/offenses",
+    "/api/v1/trade-chart?scoring=ppr",
+    f"/api/v1/espn/leagues/{LEAGUE}/steady?position=RB",
     "/api/v1/rankings?scoring=ppr&te_premium=0&position=FLEX&span=week",
     f"/api/v1/espn/leagues/{LEAGUE}/week-leaders",
     f"/api/v1/espn/leagues/{LEAGUE}/streamers?position=DEF",
@@ -1105,6 +1110,10 @@ def build() -> dict[str, Any]:
                     api_requests_per_minute=100_000,
                     own_week_dir=own,
                     rewind_dir=rewind,
+                    # No page here asks for a whole-draft plan, and a server that offers
+                    # them compiles the planner as it starts: 15 s of one processor on a
+                    # fresh checkout, which took the test of this file over its limit.
+                    planner_seconds=0,
                 )
             )
             app.state.game_lines = Lines()

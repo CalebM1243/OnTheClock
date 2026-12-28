@@ -125,11 +125,9 @@ describe("toss-ups", () => {
     expect(tie.reasons.join(" ")).not.toContain("ahead of");
     const far = buildView(withGap(5.6, true), 7, NOW).advice.best!;
     expect(far.tossUp).toBeNull();
-    expect(far.reasons.join(" ")).toContain(
-      "About 6 points a season better than Kyren Williams once we play out the rest of the draft.",
-    );
-    const near = buildView(withGap(3.4, true), 7, NOW).advice.best!;
-    expect(near.reasons.join(" ")).toContain("About 3 points a season better");
+    // The band says the lead; no sentence says it again.
+    expect(far.band).toMatchObject({ kind: "lead", big: "6", words: "better than Kyren Williams" });
+    expect(far.reasons.join(" ")).not.toContain("a season better than");
   });
 
   it("between turns, a whole-draft lead inside the line is 'about level', with no number", () => {
@@ -180,7 +178,9 @@ describe("toss-ups", () => {
         onRetry={() => {}}
       />,
     );
-    expect(screen.getByText("Toss-up with Kyren Williams")).toBeTruthy();
+    const value = document.querySelector(".otc-best-value")?.textContent;
+    expect(value).toBe("Toss-upwith Kyren Williams");
+    expect(document.querySelector(".otc-tossup")).toBeNull();
   });
 });
 
@@ -199,7 +199,8 @@ describe("two turns in a row: the advice was for the first one", () => {
     expect(advice.title).toBe(WORKING);
     expect(adviceTitle(true, "3.07", null, true)).toBe("Your pick");
     expect(adviceTitle(true, "3.07", null)).toBe("Best pick now");
-    expect(advice.best?.reasons).toHaveLength(1);
+    // The band already says where he starts.
+    expect(advice.best?.reasons).toEqual([]);
   });
 
   it("is drawn without the amber edge while it is for the board before, amber once it is not", () => {
@@ -258,9 +259,9 @@ describe("your turn with advice for an earlier board", () => {
     expect(view.clock?.mode).toBe("mine");
     expect(view.advice.fresh).toBe(false);
     expect(view.advice.title).toBe(WORKING);
-    expect(view.advice.best?.reasons).toHaveLength(1);
-    expect(view.advice.best?.reasons[0]).toMatch(/slot|bench|backup/);
-    expect(view.advice.best?.reasons.join(" ")).not.toContain("to be there");
+    // Where he starts is in the role, so there is nothing more to say about the slot.
+    expect(view.advice.best?.role).toMatch(/^Starts/);
+    expect(view.advice.best?.reasons).toEqual([]);
     expect(view.advice.best?.tossUp).toBeNull();
   });
 

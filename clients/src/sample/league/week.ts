@@ -347,6 +347,7 @@ export const free = {
   weeks: 8,
   projectionsAt: "2026-11-10T15:30:00Z",
   position: null,
+  inPlay: false,
   positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
   players: [
     {
@@ -370,6 +371,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -392,6 +395,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -414,6 +419,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -436,6 +443,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -458,6 +467,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -480,6 +491,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -502,6 +515,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -524,6 +539,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -546,6 +563,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -568,6 +587,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -590,6 +611,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -612,6 +635,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
     {
       player: {
@@ -634,6 +659,8 @@ export const free = {
       clearsFloor: null,
       drop: null,
       toIr: null,
+      kickoff: null,
+      state: "unknown",
     },
   ],
 } satisfies FreePlayersAnswer;

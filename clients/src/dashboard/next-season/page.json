@@ -1,10 +1,10 @@
 {
   "label": "Next season",
   "report": "Next season",
-  "menu": { "section": null, "order": 134 },
+  "menu": { "section": null, "order": 149 },
   "footer": null,
   "search": {
-    "order": 152,
+    "order": 162,
     "icon": "clipboard-list",
     "words": "early picks rankings average pick rookies"
   },

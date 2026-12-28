@@ -108,6 +108,21 @@ def check_trade(asked: Asked, read: Read) -> Checked:
     return Checked(league.week, weeks, shown(mine.value), True, worth, mine.dropped)
 
 
+def free_worths(teams: int, read: Read, spots: Spots = Spots()) -> tuple[dict[str, float], int]:
+    """Every quarterback's, running back's, receiver's and tight end's points above a free
+    player at his position, as :func:`check_trade` works them out, and the weeks counted."""
+    league = _league(Asked(teams, spots, (), ()), read)
+    points = PlayerPoints(league)
+    lineups = Lineups(points)
+    weeks = points.window()
+    charted = (Position.QB, Position.RB, Position.WR, Position.TE)
+    return {
+        player_id: _above_free(lineups, player_id, weeks)
+        for player_id, player in read.players.items()
+        if player.position in charted
+    }, weeks
+
+
 def _check_names(asked: Asked, players: Mapping[str, LivePlayer]) -> None:
     if not asked.give or not asked.get:
         raise TradeError("name at least one player on each side")

@@ -296,7 +296,27 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     shape: "rows",
   }),
   "/cheatsheet/index.html": titled("cheatsheet", "Cheat sheet", undefined),
+  "/season-values/index.html": titled(
+    "season-values",
+    "Steals and busts",
+    "Who gave more or less than his usual pick.",
+    { shape: "rows" },
+  ),
   "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
+  "/milestones/index.html": titled(
+    null,
+    "Milestones",
+    "Who is close to a round number, or to passing their own best season.",
+    { shape: "rows" },
+  ),
+  "/record/index.html": titled(
+    null,
+    "Lineup record",
+    "Every swap we advised, and how it came out.",
+    {
+      shape: "rows",
+    },
+  ),
   "/practice/index.html": {
     ...titled("practice", "Practice", "Draft against teams that pick the way real people do.", {
       body: <PracticeForm />,
@@ -335,6 +355,19 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "card",
     <LeagueLine />,
   ),
+  "/steady/index.html": plain(
+    null,
+    "Steady or up and down",
+    "How often each player has given a good week so far.",
+    "rows",
+  ),
+  "/trade-chart/index.html": plain(
+    null,
+    "Trade chart",
+    "One number for every player: add up both sides of a trade.",
+    "card",
+    <LeagueLine />,
+  ),
   "/scouting/index.html": gated(
     "scouting",
     plain(
@@ -344,6 +377,14 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       "card",
       <LeagueLine />,
     ),
+  ),
+  "/survivor/index.html": gated(
+    "survivor",
+    plain("survivor", "Survivor pool", "Use each club once: where the good weeks are.", "rows"),
+  ),
+  "/seasons/index.html": gated(
+    "seasons",
+    plain(null, "Best seasons", "The best fantasy seasons of every year since 1999.", "rows"),
   ),
   "/leaders/index.html": gated(
     "leaders",
@@ -476,6 +517,21 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     titled(null, "Playing time", "Who played more, or less, in his last two games than before.", {
       shape: "card",
       back: true,
+    }),
+  ),
+  "/near-the-goal/index.html": gated(
+    "near-the-goal",
+    titled(
+      null,
+      "Chances near the goal line",
+      "Carries and targets inside the 20, the 10 and the 5.",
+      { shape: "card" },
+    ),
+  ),
+  "/offenses/index.html": gated(
+    "offenses",
+    titled(null, "How offenses play", "Fast or slow, pass or run, and who gets the ball.", {
+      shape: "card",
     }),
   ),
   "/rankings/index.html": gated("rankings", plain(null, "Rankings", undefined, "rows")),

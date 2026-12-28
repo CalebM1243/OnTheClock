@@ -2683,6 +2683,7 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 | `/app/rewind/` | A past draft replayed against the advice, scored on the real season | `rewind/`, `api/rewind.py` | [REWIND.md](REWIND.md) |
 | `/app/dynasty/` | The dynasty trade value chart and trade checker | `dynasty/`, `api/dynasty.py` | [DYNASTY_TRADES.md](DYNASTY_TRADES.md) |
 | `/app/cheatsheet/` | A printable backup cheat sheet for any league | `api/sheet.py` | |
+| `/app/milestones/` | Who is close to a round number or their best season, birthdays, former clubs. Public; past seasons ship in `lineups/career.json`, written after each season by `lineups/career_build.py` | `lineups/milestones.py`, `api/milestones.py` | |
 | `/app/strategies/`, `/app/stats/` | Draft strategies tested on real drafts; the measured numbers as charts | `showcase/` | [STRATEGIES.md](STRATEGIES.md), [SCOREBOARD.md](SCOREBOARD.md) |
 | `/app/account/`, `/app/privacy/`, `/app/terms/`, `/app/guide/` | Delete-my-data, the policy pages, the user guide | `api/account.py`, `account_data.py` | [SECURITY.md](SECURITY.md), [STORE_LISTING.md](STORE_LISTING.md) |
 | `/app/league/` | The League page, for a Sleeper league or an ESPN league the extension read | `clients/src/league/` (one file per tab, listed in `tabs.ts`) | below |

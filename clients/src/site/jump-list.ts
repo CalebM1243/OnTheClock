@@ -1,11 +1,12 @@
 /**
  * Everywhere site search can take you (site/Jump.tsx): every page, every League tab and page
- * under More, and the few things done from anywhere. Typing narrows the list: each word typed
- * must start a word of a place's name or of the other words people use for it ("standings"
- * finds Power rankings). Two letters or more also offer to look that name up as a player in
+ * under More, and the few things done from anywhere. Typing narrows the list: each word typed,
+ * small ones aside, starts a word of a place's name or of the other words people use for it
+ * ("standings" finds Power rankings). Where no place fits them all, those that fit most. Two letters or more also offer to look that name up as a player in
  * your league. No browser globals here.
  */
 import type { IconName } from "./Icon";
+import { ALSO } from "./search-also";
 import { MORE } from "../league/more-meta";
 import { addressOf } from "./page-address";
 import { WHY_DIFFER } from "./why-differ";
@@ -170,6 +171,13 @@ export const LEAGUE_PLACES: readonly Place[] = [
   ),
   more("luck", "clover", "schedule lucky robbed", "For fun", "Who has had the luck?"),
   more(
+    "injuries",
+    "triangle-alert",
+    "injury hurt unlucky lost points",
+    "Your league",
+    "Who have injuries hurt most?",
+  ),
+  more(
     "rivalries",
     "swords",
     "head to head record against",
@@ -183,6 +191,28 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "Your league",
     "Who has won this league before?",
   ),
+  more(
+    "records",
+    "award",
+    "highest score biggest win closest game most points",
+    "Your league",
+    "What are our records?",
+  ),
+  more(
+    "claims",
+    "arrow-left-right",
+    "claims bids faab who got",
+    "Your league",
+    "Who won the claims?",
+  ),
+  more(
+    "built",
+    "users",
+    "drafted picked up share of points",
+    "Your league",
+    "How was each team built?",
+  ),
+  more("awards", "trophy", "badges trophies weekly shelf", "Your league", "Who has which awards?"),
   more(
     "story",
     "book-open",
@@ -294,27 +324,87 @@ const wordsOf = (text: string): readonly string[] =>
     .split(/[^a-z0-9]+/)
     .filter((word) => word !== "");
 
-/** How well one typed word fits a place: 3 starts a word of its name, 2 is inside its name,
- * 1 starts one of its other words, 0 not at all. */
-function fit(typed: string, place: Place): number {
-  if (wordsOf(place.label).some((word) => word.startsWith(typed))) return 3;
-  if (place.label.toLowerCase().includes(typed)) return 2;
-  if (wordsOf(`${place.words ?? ""} ${place.where}`).some((word) => word.startsWith(typed)))
-    return 1;
-  return 0;
+/** Words that need not fit, unless nothing else was typed. */
+const SMALL: ReadonlySet<string> = new Set([
+  "a",
+  "do",
+  "how",
+  "i",
+  "is",
+  "my",
+  "of",
+  "the",
+  "to",
+  "what",
+  "who",
+]);
+
+/** The one of a word typed as many: "injuries" is "injury". */
+const one = (word: string): string | null => {
+  if (word.length < 4 || !word.endsWith("s")) return null;
+  return word.endsWith("ies") ? `${word.slice(0, -3)}y` : word.slice(0, -1);
+};
+
+interface Read {
+  readonly phrases: readonly string[];
+  readonly words: readonly string[];
 }
 
-/** The places that fit what was typed, best first; all of them for nothing typed. Every
- * typed word has to fit. Equal fits keep the list's order. */
+function readOf(place: Place): Read {
+  const phrases = (ALSO[place.href ?? place.label] ?? "").split(",");
+  const words = wordsOf(`${place.words ?? ""} ${place.where} ${phrases.join(" ")}`);
+  return { phrases: [place.label, ...phrases].map((p) => wordsOf(p).join(" ")), words };
+}
+
+/** How well one typed word fits a place: 3 starts a word of its name, 2 is inside its name,
+ * 1 starts one of its other words, 0 not at all. */
+function fit(typed: string, place: Place, words: readonly string[]): number {
+  const name = wordsOf(place.label);
+  if (name.some((word) => word.startsWith(typed))) return 3;
+  if (place.label.toLowerCase().includes(typed)) return 2;
+  if (words.some((word) => word.startsWith(typed))) return 1;
+  const single = one(typed);
+  return single !== null && [...name, ...words].includes(single) ? 1 : 0;
+}
+
+/** A phrase of the place typed whole comes before any fit of single words. */
+const WHOLE = 100;
+
+interface Scored {
+  readonly place: Place;
+  readonly fitted: number;
+  readonly score: number;
+  readonly at: number;
+}
+
+function score(asked: readonly string[], typed: string, place: Place, at: number): Scored {
+  const { phrases, words } = readOf(place);
+  const fits = asked.map((word) => fit(word, place, words));
+  // A word that only begins one, and is very short, is not enough to show a place by itself.
+  const counted = asked.filter((word, n) => fits[n] !== 0 && word.length >= 3).length;
+  const whole = phrases.includes(typed) ? WHOLE : 0;
+  const fitted = fits.filter((n) => n > 0).length;
+  return {
+    place,
+    at,
+    fitted: fitted === asked.length || counted > 0 ? fitted : 0,
+    score: fits.reduce((a, b) => a + b, whole),
+  };
+}
+
+/** The places that fit what was typed, best first; all of them for nothing typed. Places that
+ * fit every word typed, or else the most of them. Equal fits keep the list's order. */
 export function find(typed: string, places: readonly Place[] = PLACES): readonly Place[] {
-  const asked = wordsOf(typed);
-  if (asked.length === 0) return places;
-  const scored: { readonly place: Place; readonly score: number; readonly at: number }[] = [];
-  places.forEach((place, at) => {
-    const fits = asked.map((word) => fit(word, place));
-    if (fits.every((n) => n > 0)) scored.push({ place, score: fits.reduce((a, b) => a + b), at });
-  });
-  return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.place);
+  const all = wordsOf(typed);
+  if (all.length === 0) return places;
+  const big = all.filter((word) => !SMALL.has(word));
+  const asked = big.length > 0 ? big : all;
+  const scored = places.map((place, at) => score(asked, all.join(" "), place, at));
+  const most = Math.max(0, ...scored.map((s) => s.fitted));
+  return scored
+    .filter((s) => most > 0 && s.fitted === most)
+    .sort((a, b) => b.score - a.score || a.at - b.at)
+    .map((s) => s.place);
 }
 
 /** Fewer letters than this name no player. */
@@ -342,9 +432,16 @@ export const GRADE_PLACE: Place = {
   words: "sleeper link finished grades",
 };
 
-/** What the box lists: the places that fit, then the player look-up. */
-export function listed(typed: string, grades = false): readonly Place[] {
-  const places = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+/** What the box lists: the places that fit, then the player look-up. Among places that fit
+ * what was typed equally well, those in `first` (opened lately) come first. */
+export function listed(
+  typed: string,
+  grades = false,
+  first: readonly Place[] = [],
+): readonly Place[] {
+  const usual = grades ? [...PLACES, GRADE_PLACE] : PLACES;
+  const places =
+    typed.trim() === "" ? usual : [...first, ...usual.filter((place) => !first.includes(place))];
   const found = find(typed, places);
   const player = playerPlace(typed);
   return player === null ? found : [...found, player];

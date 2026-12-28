@@ -44,6 +44,8 @@ const row = (name: string, over: Partial<FreePlayerOut> = {}): FreePlayerOut => 
   drop: null,
   toIr: null,
   clearsFloor: null,
+  kickoff: null,
+  state: "unknown",
   ...over,
 });
 
@@ -54,6 +56,7 @@ const answer = (over: Partial<FreePlayersAnswer> = {}): FreePlayersAnswer => ({
   players: [row("Kenny Gainwell")],
   positions: ["QB", "RB", "WR", "TE", "K", "DEF"],
   projectionsAt: null,
+  inPlay: false,
   ...over,
 });
 
@@ -235,6 +238,15 @@ describe("the card", () => {
     expect(view.rows()[0]).toContain("9.4");
     expect(view.rows()[0]).toContain("points this week");
     expect(view.tab("All").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("leads to the free players over the rest of the season, the position kept", async () => {
+    const view = card({ "/free?user=Me_1": reply(200, answer()) });
+    await settled();
+    const link = () => view.getByRole("link", { name: "Rest of the season" });
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest");
+    fireEvent.click(view.tab("RB"));
+    expect(link().getAttribute("href")).toBe("/app/rankings/?show=free&span=rest&position=RB");
   });
 
   it("asks for a position when its button is pressed, once", async () => {

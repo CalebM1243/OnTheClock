@@ -16,8 +16,8 @@
     "a11y": false
   },
   "everything": {
-    "group": "Players",
-    "line": "Whom to take in a playoff pool?"
+    "group": "NFL",
+    "line": "Who will score most in the playoffs?"
   },
   "description": "Who will score most over the whole NFL playoffs, for your playoff pool."
 }

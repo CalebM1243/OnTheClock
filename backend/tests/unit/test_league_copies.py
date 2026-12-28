@@ -35,7 +35,7 @@ ROUTES = f"/api/v1/espn/leagues/{LEAGUE}/"
 DATA_KEY = "k" * 40
 ADMIN = "a" * 40
 UPLOADS = ("waivers", "transactions", "rivalries", "scouting")
-KEPT = len(UPLOADS) + 2  # and the practice league, and the history's matchup scores
+KEPT = len(UPLOADS) + 3  # and the practice league, the matchup scores and the scoring rules
 
 
 def _snapshot(name: str) -> Any:
@@ -162,6 +162,9 @@ def test_another_account_sees_nothing_before_or_after(
             for path, (status, body) in _answers(api, sam).items():
                 if "{" not in path and path.endswith(("/leagues", "/espn-leagues")):
                     assert (status, body) == (200, []), path
+                elif path.endswith("-record"):
+                    # An empty record, not "no such league": it holds only the asker's rows.
+                    assert (status, body.get("weeks", body.get("pickups"))) == (200, []), path
                 else:
                     assert status == 404, (path, body)
 
@@ -283,7 +286,7 @@ def test_a_full_disk_only_loses_the_copy(
         said = api.post(ROUTES + "waivers", json=_snapshot("waivers"), headers=jake)
         assert said.status_code == 200
         assert api.get(ROUTES + "waivers", headers=jake).status_code == 200
-    assert len(_no_ids(caplog.records)) == 1
+    assert len(_no_ids(caplog.records)) == 2  # the week, and its scoring rules
 
 
 def test_an_upload_this_code_cant_read_is_dropped(

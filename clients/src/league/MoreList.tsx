@@ -9,6 +9,7 @@ import { OnlyPages } from "./limit";
 import { loadMorePage } from "./more-loader";
 import { dynastyLeague, knownNoMoves, usePlay } from "./kind";
 import { ONE_SEASON, splitLine, useFirstLines, useLinesNow } from "./more-facts";
+import { OFF_SEASON } from "./off-season";
 import { FIRST_TAB, moreRows, type MoreGroup } from "./tabs";
 import type { TabProps } from "./types";
 
@@ -18,14 +19,14 @@ export const MORE_ID = "more";
 /** The id of the page title while More is open: the list is named by it. */
 export const MORE_TITLE_ID = "otl-more-title";
 
-/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. */
-const shownOn = (
-  platform: TabProps["platform"],
-  items: readonly MoreItem[],
-): readonly MoreItem[] =>
-  platform === "yahoo"
-    ? items.filter((item) => !["weeks", "rules", "hurt"].includes(item.page))
-    : items;
+/** Yahoo is switched off and has no weeks ahead or rules to read, so no rows. Only Sleeper
+ * sends other teams' claims. */
+const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
+  items.filter(
+    (item) =>
+      (platform !== "yahoo" || !["weeks", "rules", "built", "hurt"].includes(item.page)) &&
+      (platform === "sleeper" || item.page !== "claims"),
+  );
 
 /** The rows of a page that has only some of them; a heading left with none goes. */
 function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | null) {
@@ -67,6 +68,8 @@ export function MoreList(
           <ul>
             {shownOn(props.platform, group.items)
               .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
+              // Nothing is left to come once the season is known to be over (issue #2500).
+              .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON)
               .map(({ tab, page, about, icon }) => (
                 <li key={tab.id}>
                   <button
