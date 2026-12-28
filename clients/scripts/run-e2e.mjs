@@ -9,8 +9,9 @@
 // the others; a file that outlasts the limit is killed together with the browser it started
 // and counts as failed. Each file's output is printed in one piece when it ends.
 //
-// Two at a time, not more: these checks are timing-sensitive and a slow runner has made them
-// fail before. The process-group kill is for Linux (CI); on Windows only the file's own
+// Four at a time: most of a check is a browser waiting, and a runner has four processors.
+// The few that time what the browser does (CAREFUL) run afterwards, two at a time. Every
+// file's time is printed at the end, slowest first. The process-group kill is for Linux (CI); on Windows only the file's own
 // process is killed, and a browser it started can outlive it. The 4-minute limit is also the
 // longest file's limit (league-pages ran about 3 minutes on CI): move it if that file grows.
 import { spawn } from "node:child_process";
@@ -77,7 +78,13 @@ const LONGER_LIMITS_MS = {
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 5.5 * 60 * 1000,
 };
-const AT_ONCE = 2;
+const AT_ONCE = 4;
+/** Files measured to need fewer neighbours, each with why. They run after the others. */
+export const CAREFUL = {
+    "smooth.e2e.mjs": "asks how fast a tap is answered on a slowed phone",
+    "odds-scrub.e2e.mjs": "drags a finger over a chart and reads each step as it is drawn",
+};
+const CAREFUL_AT_ONCE = 2;
 
 /** The check files of `part` (names, in the order they run), from the file names in `names`. */
 export function filesOf(part, names) {
@@ -142,9 +149,25 @@ function runOne(command, args, file, limitMs, cwd, env) {
     });
 }
 
+/** `queue` through `run`, at most `atOnce` at a time. */
+async function drain(queue, atOnce, run) {
+    const left = [...queue];
+    const worker = async () => {
+        for (let file = left.shift(); file !== undefined; file = left.shift()) await run(file);
+    };
+    await Promise.all(Array.from({ length: Math.min(atOnce, left.length) }, worker));
+}
+
+/** Every file's time, slowest first: what the next move between parts is decided from. */
+function timeTable(times) {
+    const rows = [...times].sort((a, b) => b.seconds - a.seconds);
+    return rows.map((r) => `  ${r.seconds.toFixed(1).padStart(6)} s  ${r.file}`).join("\n");
+}
+
 /**
- * Run `files` (each a path under `dir`) with `node`, `atOnce` at a time. Returns the list of
- * failed file names. `log` gets each file's report as it ends.
+ * Run `files` (each a path under `dir`) with `node`, `atOnce` at a time, then those in
+ * `careful` with at most two. Returns the list of failed file names. `log` gets each
+ * file's report as it ends, and all the times at the end.
  */
 export async function runFiles(
     files,
@@ -155,6 +178,7 @@ export async function runFiles(
         env = process.env,
         log = console.log,
         command = process.execPath,
+        careful = CAREFUL,
     } = {},
 ) {
     if (files.length === 0) {
@@ -162,27 +186,26 @@ export async function runFiles(
         return { failed: ["(no files found)"], seconds: 0 };
     }
     const started = Date.now();
-    const queue = [...files];
     const failed = [];
-    const worker = async () => {
-        for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-            const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
-            const result = await runOne(
-                command,
-                [resolve(dir, file)],
-                file,
-                limit,
-                dirname(dir),
-                env,
-            );
-            const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
-            log(
-                `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
-            );
-            if (!result.ok) failed.push(file);
-        }
+    const times = [];
+    const run = async (file) => {
+        const limit = limitMs ?? LONGER_LIMITS_MS[file] ?? SIZE_LIMIT_MS;
+        const result = await runOne(command, [resolve(dir, file)], file, limit, dirname(dir), env);
+        const verdict = result.ok ? "ok" : result.timedOut ? "TIMED OUT" : "FAILED";
+        log(
+            `\n===== ${file}: ${verdict} in ${result.seconds.toFixed(1)} s =====\n${result.output.trimEnd()}`,
+        );
+        times.push({ file, seconds: result.seconds });
+        if (!result.ok) failed.push(file);
     };
-    await Promise.all(Array.from({ length: Math.min(atOnce, files.length) }, worker));
+    const alone = files.filter((file) => Object.hasOwn(careful, file));
+    await drain(
+        files.filter((file) => !alone.includes(file)),
+        atOnce,
+        run,
+    );
+    await drain(alone, Math.min(atOnce, CAREFUL_AT_ONCE), run);
+    log(`\nSeconds per file, slowest first:\n${timeTable(times)}`);
     return { failed: failed.sort(), seconds: (Date.now() - started) / 1000 };
 }
 
