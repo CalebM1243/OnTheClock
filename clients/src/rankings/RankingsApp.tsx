@@ -28,6 +28,7 @@ import {
 } from "./load";
 import { loadWhose, type Whose } from "./whose";
 import { PlayerMeta } from "../ui/PlayerMeta";
+import { WHY_RANKINGS } from "../site/why-differ";
 
 export interface RankingsAppProps {
   readonly serverUrl: string;
@@ -217,7 +218,12 @@ function Body(props: {
     return <p class="ots-card">Nobody at this position has points expected.</p>;
   }
   const key = `${props.choice.position} ${props.choice.span} ${props.choice.scoring}`;
-  return <List key={key} rankings={rankings} whose={props.whose} />;
+  return (
+    <>
+      <List key={key} rankings={rankings} whose={props.whose} />
+      <p class="ots-meaning">{WHY_RANKINGS}</p>
+    </>
+  );
 }
 
 function List(props: { readonly rankings: Rankings; readonly whose: Whose | null }): JSX.Element {

@@ -32,7 +32,9 @@ export function HandcuffsApp(props: {
       live = false;
     };
   }, [fetch, serverUrl, drawn]);
-  const Mine = useReader(props.storage);
+  // Whether this browser will get "Your running backs": the page keeps its room until then.
+  const expects = loadRemembered(props.storage).token !== "" || wasSignedIn(props.storage);
+  const Mine = useReader(props.storage, expects);
   const [read, setRead] = useState<Read | null>(null);
   return (
     <>
@@ -40,6 +42,7 @@ export function HandcuffsApp(props: {
       <HandcuffsPage
         list={list}
         missing={missing}
+        room={expects}
         {...(read === null ? {} : { words: read.words, yours: read.card })}
       />
     </>
@@ -48,10 +51,10 @@ export function HandcuffsApp(props: {
 
 /** The code for "Your running backs", fetched only for someone with a key or signed in
  * before: the public page stays as light as it was. */
-function useReader(storage: TextStore): typeof Reader | null {
+function useReader(storage: TextStore, expects: boolean): typeof Reader | null {
   const [found, setFound] = useState<{ Reader: typeof Reader } | null>(null);
   useEffect(() => {
-    if (loadRemembered(storage).token === "" && !wasSignedIn(storage)) return undefined;
+    if (!expects) return undefined;
     let live = true;
     void import("./YoursCard").then(
       (code) => {
@@ -62,6 +65,6 @@ function useReader(storage: TextStore): typeof Reader | null {
     return () => {
       live = false;
     };
-  }, [storage]);
+  }, [storage, expects]);
   return found?.Reader ?? null;
 }
