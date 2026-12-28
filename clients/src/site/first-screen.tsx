@@ -300,6 +300,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
   ),
   // Not the strategies, handcuffs and guillotine pages: the build draws those whole
   // (scripts/drawn-page-plugin.mjs).
+  "/sunday-plan/index.html": gated(
+    "league",
+    plain("league", "Your Sunday", "Which game to turn on, over all your leagues.", "rows"),
+  ),
   "/rewind/index.html": gated(
     "rewind",
     plain(

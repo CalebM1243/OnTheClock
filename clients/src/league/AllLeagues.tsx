@@ -778,6 +778,11 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {PLAYERS_LABEL}
         </button>
       )}
+      {playing.length > 0 && refused === undefined && (
+        <a class="ot-btn ola-players" href="/app/sunday-plan/">
+          Your Sunday, hour by hour
+        </a>
+      )}
       {shown.length > 0 && (
         <ul class="ola-list" ref={list}>
           {shown.map(card)}

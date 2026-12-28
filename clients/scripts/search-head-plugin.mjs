@@ -41,6 +41,8 @@ export const DESCRIPTIONS = {
         "See how each manager in your fantasy football league has drafted in past seasons.",
     "/cheatsheet/index.html":
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
+    "/sunday-plan/index.html":
+        "Which NFL game to watch this week, hour by hour, with your starters and your opponents' in all your fantasy leagues.",
     "/rewind/index.html":
         "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
     "/dynasty/index.html":
