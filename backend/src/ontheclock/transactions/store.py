@@ -9,6 +9,7 @@ from datetime import datetime
 
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.league_memory import LeagueMemory
+from ontheclock.rewind.espn import EspnDraft
 from ontheclock.transactions.draft import DraftCard
 from ontheclock.transactions.report import Card
 
@@ -29,6 +30,8 @@ class KeptCard:
     """How long it lives: longer for a season that is over (issue #813)."""
     last_week: int = 0
     """The newest week in the history it came from (0: not known)."""
+    picks: EspnDraft | None = None
+    """The draft itself, for rewinding it (#2263)."""
 
 
 class CardStore(LeagueMemory[KeptCard]):
@@ -46,14 +49,28 @@ class CardStore(LeagueMemory[KeptCard]):
         age: float = 0.0,
         keep: float = KEEP_SECONDS,
         last_week: int = 0,
+        picks: EspnDraft | None = None,
     ) -> None:
         self._keep(
             caller,
             league_id,
             KeptCard(
-                league_id, season, card, read_at, self._monotonic() - age, draft, keep, last_week
+                league_id,
+                season,
+                card,
+                read_at,
+                self._monotonic() - age,
+                draft,
+                keep,
+                last_week,
+                picks,
             ),
         )
 
     def get(self, caller: str, league_id: str) -> KeptCard | None:
         return self._entry(caller, league_id)
+
+    def leagues(self, caller: str) -> list[KeptCard]:
+        """The caller's kept leagues."""
+        self._expire(caller)
+        return list(self._by_caller.get(caller, {}).values())

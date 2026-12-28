@@ -45,6 +45,7 @@ const WITHOUT = [
   "try",
   "hindsight",
   "sunday",
+  "host",
 ];
 
 describe("the first screens", () => {
