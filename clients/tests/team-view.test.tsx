@@ -424,9 +424,6 @@ const PLAIN_DISCS: Record<string, string> = {
     "picker chips are buttons; your own disc is hidden from a screen reader",
   "league/Bracket.tsx": "the bracket's games are hidden from a screen reader",
   "league/KnockedOut.tsx": "a team an older server gives no number for",
-  "league/LeadGame.tsx": "still to convert: Week recap",
-  "league/Story.tsx": "still to convert: Week recap",
-  "league/Lately.tsx": "still to convert: Lately",
   "sunday/Card.tsx": "still to convert: Sunday on the TV",
 };
 
