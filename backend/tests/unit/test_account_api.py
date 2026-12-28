@@ -134,6 +134,7 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["email"] is None
     assert body["sessions"] == []
     assert body["kept"] == [
+        {"what": "Lineup advice kept for your teams", "count": 0},
         {
             "what": "Which teams you marked as on autopick in drafts (gone when we restart)",
             "count": 0,
@@ -163,7 +164,6 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN leagues read for waiver advice", "count": 2},
         {"what": "Players you follow in your leagues", "count": 0},
-        {"what": "Lineup advice kept for your teams", "count": 0},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
         {
             "what": "Phone alerts: your phones, your leagues and the last two weeks of "
