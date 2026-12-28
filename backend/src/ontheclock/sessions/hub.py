@@ -397,6 +397,11 @@ class DraftHub:
             return kept >= limits.retry_seconds
         return kept >= limits.ended_ttl_seconds or idle >= limits.idle_seconds
 
+    @property
+    def any_drafting(self) -> bool:
+        """True while some followed draft is under way."""
+        return any(session.drafting_now for session in self._sessions.values())
+
     async def _drop(self, session: DraftSession) -> None:
         del self._sessions[session.draft_id]
         await session.stop()
