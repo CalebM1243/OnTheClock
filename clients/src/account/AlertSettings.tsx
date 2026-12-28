@@ -102,6 +102,8 @@ interface View {
   readonly status: AlertsOut;
   /** This phone's subscription, when the server keeps it. */
   readonly device: Device | null;
+  /** This phone holds a subscription the server says it doesn't keep. */
+  readonly renew?: boolean;
   /** This phone has a subscription but the server wouldn't say whether it keeps it. */
   readonly unsure: boolean;
 }
@@ -124,7 +126,7 @@ async function read(props: AlertSettingsProps): Promise<View | null> {
   // Turned off elsewhere, or another account's by now: say "on" only if the server keeps it.
   const kept = await phoneKept(fetch, serverUrl, token, device);
   if (typeof kept !== "boolean") return { ...none, unsure: true };
-  return kept ? { ...none, device } : none;
+  return kept ? { ...none, device } : { ...none, renew: true };
 }
 
 /** What the card shows and what its controls do. */
@@ -269,7 +271,7 @@ function phoneActions(page: AlertSettingsProps, settings: Settings, view: View) 
     change(
       async () => {
         // First: a browser only asks for permission while the tap is being handled.
-        const made = await browser.subscribe(publicKey);
+        const made = await browser.subscribe(publicKey, view.renew);
         if (made === null) return browser.blocked() ? blockedText() : FAILED;
         const problem = await send("devices", made);
         if (problem !== null) return problem;

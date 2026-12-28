@@ -25,8 +25,12 @@ export interface PushBrowser {
   blocked(): boolean;
   /** This phone's subscription under `publicKey`, or `null`. */
   current(publicKey: string): Promise<Device | null>;
-  /** Ask for permission (call straight from a tap) and subscribe; `null`: refused. */
-  subscribe(publicKey: string): Promise<Device | null>;
+  /**
+   * Ask for permission (call straight from a tap) and subscribe; `null`: refused. A
+   * subscription already held is kept, as other leagues' alerts go to it, unless `renew`:
+   * the server doesn't keep it, and a push service may have dropped it.
+   */
+  subscribe(publicKey: string, renew?: boolean): Promise<Device | null>;
   unsubscribe(): Promise<void>;
   /** Calls `heard` each time the worker says a test alert got here; returns the stop. */
   onTestArrived(heard: () => void): () => void;
@@ -91,7 +95,7 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
           s !== null && sameKey(s.options.applicationServerKey, publicKey) ? device(s) : null,
         ),
       ),
-    async subscribe(publicKey) {
+    async subscribe(publicKey, renew = false) {
       if (workers === undefined || notification === undefined) return null;
       // Before anything else: Safari only asks while the tap is being handled.
       if ((await notification.requestPermission()) !== "granted") return null;
@@ -100,7 +104,7 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
           await workers.register("../sw.js", { scope: "../" });
           const registration = await workers.ready;
           const old = await registration.pushManager.getSubscription();
-          if (old !== null && !sameKey(old.options.applicationServerKey, publicKey)) {
+          if (old !== null && (renew || !sameKey(old.options.applicationServerKey, publicKey))) {
             await old.unsubscribe();
           }
           return device(

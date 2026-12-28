@@ -71,7 +71,7 @@ type State =
   | { readonly kind: "unavailable"; readonly reason: string }
   | { readonly kind: "install" }
   | { readonly kind: "unsupported" }
-  | { readonly kind: "off"; readonly publicKey: string }
+  | { readonly kind: "off"; readonly publicKey: string; readonly renew?: boolean }
   | {
       readonly kind: "on";
       readonly device: Device;
@@ -115,7 +115,7 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   // Turned off elsewhere, or another account's by now: say "on" only if the server keeps it.
   const kept = await phoneKept(fetch, serverUrl, token, device);
   if (typeof kept !== "boolean") return { kind: "unsure", reason: kept.why };
-  if (!kept) return { kind: "off", publicKey };
+  if (!kept) return { kind: "off", publicKey, renew: true };
   return onState(props, device, answer.status);
 }
 
@@ -271,9 +271,9 @@ function phoneSteps(
   watching: { current: TestWatch | null },
 ) {
   const { browser } = props;
-  const turnOn = (publicKey: string): void =>
+  const turnOn = (publicKey: string, renew?: boolean): void =>
     act(async () => {
-      const device = await browser.subscribe(publicKey);
+      const device = await browser.subscribe(publicKey, renew);
       if (device === null) {
         setNote(browser.blocked() ? blockedText() : FAILED);
         return;
@@ -303,7 +303,13 @@ function phoneSteps(
       watching.current = watch;
       const problem = await send("test", { endpoint: device.endpoint });
       setNote(problem ?? TEST_SENT);
-      if (problem !== null) return void watch.stop();
+      if (problem !== null) {
+        watch.stop();
+        // The server may have dropped this phone: then offer to turn it on again.
+        const found = await find(props);
+        if (found.kind === "off") setState(found);
+        return;
+      }
       // Not waited for by `act`: the buttons stay usable meanwhile.
       void watch.arrived().then((got) => setNote(got ? ARRIVED : NOT_ARRIVED));
     });
@@ -465,7 +471,7 @@ function Switch(props: {
           type="button"
           class="ot-btn"
           {...hold(busy)}
-          onClick={() => !busy && turnOn(state.publicKey)}
+          onClick={() => !busy && turnOn(state.publicKey, state.renew)}
         >
           Turn on alerts
         </button>
