@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
@@ -24,7 +26,10 @@ from ontheclock.waivers.service import opener_near
 _LOG = logging.getLogger(__name__)
 
 LAST_WEEK = 18
+_now = time.monotonic
 _STATE_SECONDS = 3.0
+_STATE_KEPT_SECONDS = 3600.0
+"""How old the last read of the NFL week may be and still stand in for a failed one."""
 
 router = APIRouter(
     prefix="/api/v1/nfl",
@@ -57,15 +62,27 @@ class NflGamesOut(DomainModel):
     as_of: datetime | None
 
 
-async def current_week(request: Request) -> tuple[int, int | None]:
-    """The season and its regular week being played; ``None`` outside the season."""
+async def _nfl_state(request: Request) -> tuple[int, Mapping[str, Any]]:
+    """The season and Sleeper's NFL state. When it can't be read, or waits too long for
+    its turn on a busy server, the last read stands in; with none to hand, a 503."""
+    app = request.app
     try:
-        client = request.app.state.sleeper_client
+        client = app.state.sleeper_client
         state = obj(await asyncio.wait_for(client.get_raw_nfl_state(), _STATE_SECONDS))
         season = int(str(state.get("season")))
     except Exception as error:  # the feed is someone else's: any failure is the same here
         _LOG.warning("nfl games: the current week couldn't be read: %s", type(error).__name__)
-        raise HTTPException(503, "Couldn't read this week's games. Try again.") from None
+        kept = getattr(app.state, "nfl_state", None)
+        if kept is None or _now() - kept[0] > _STATE_KEPT_SECONDS:
+            raise HTTPException(503, "Couldn't read this week's games. Try again.") from None
+        return kept[1], kept[2]
+    app.state.nfl_state = (_now(), season, state)
+    return season, state
+
+
+async def current_week(request: Request) -> tuple[int, int | None]:
+    """The season and its regular week being played; ``None`` outside the season."""
+    season, state = await _nfl_state(request)
     week, kind = state.get("week"), state.get("season_type")
     if kind == "pre" and opener_near(state, datetime.now(UTC)):
         return season, 1
@@ -102,6 +119,7 @@ async def week_games(request: Request, season: int, week: int) -> NflGamesOut:
     if read is None:
         games = await _scheduled(request, season, week)
         if not games:
+            _LOG.warning("nfl games: week %d has neither scores nor a schedule", week)
             raise HTTPException(503, "Couldn't read this week's games. Try again.")
         return NflGamesOut(week=week, games=games, scores=False, as_of=None)
     at, found = read

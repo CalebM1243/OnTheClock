@@ -56,6 +56,11 @@ const ALLOWED: readonly { file: RegExp; text: RegExp; why: string }[] = [
     why: "said once, for the people who search for it",
   },
   {
+    file: /^site\/search-also\.ts$/,
+    text: /,/,
+    why: "never shown: the words people type into search",
+  },
+  {
     file: /^dashboard\/guide\//,
     text: /"round kept minus ADP"/,
     why: "the name of the rule the keeper numbers were tested against",
