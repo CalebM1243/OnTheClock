@@ -66,6 +66,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   scouting: { icon: "users", words: "leaguemates report tendencies" },
   cheatsheet: { icon: "printer", words: "cheat sheet print" },
   "draft-order": { icon: "list-ordered", words: "lottery random picker draw odds commissioner" },
+  teams: { icon: "users", words: "nfl depth chart injury hurt backup next up bye" },
   stats: { icon: "trending-up", words: "results proof accuracy" },
   strategies: { icon: "trending-up", words: "zero rb hero" },
   rewind: { icon: "undo-2", words: "replay rewind" },

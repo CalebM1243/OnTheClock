@@ -71,9 +71,10 @@ import { allMarkedText, canMark, shownOf, whoseMarks } from "./marked";
 import { yahooAsk } from "./yahoo-ask";
 import { forgetYahooDates, useYahooDates } from "./yahoo-dates";
 import type { TextStore } from "../dashboard/remembered";
+import { part } from "../site/later";
+import type { YourPlayersProps } from "./YourPlayers";
 import { keepDrafts } from "./draft-note";
 import { LEAGUES_LABEL, myUsername, PLAYERS_LABEL, rememberCount } from "./league-count";
-import { forgetBoth, YourPlayers } from "./YourPlayers";
 
 export { ALL_LEAGUES_CSS } from "./all-leagues.styles";
 export { loadMyLeagues } from "./all-leagues";
@@ -83,6 +84,18 @@ export { keepDrafts } from "./draft-note";
 interface Kept {
   readonly week: LeagueWeek;
   readonly at: number;
+}
+
+/** "Your players" comes when it is opened: most visits to the list never ask. */
+const yours = part(
+  "your-players",
+  () => import("./YourPlayers"),
+  () => "", // its styles are the list's
+);
+
+function PlayersLater(props: YourPlayersProps): JSX.Element {
+  const it = yours.useIt("your players");
+  return it.here === null ? it.wait : <it.here.YourPlayers {...props} />;
 }
 
 /** What was read, kept while the site is open so Back shows it at once. */
@@ -95,7 +108,7 @@ export function forgetWeeks(): void {
   keptLists.clear();
   forgetFinishes();
   forgetYahooDates();
-  forgetBoth();
+  yours.ifLoaded()?.forgetBoth();
 }
 
 interface Reading {
@@ -824,7 +837,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
   );
   if (props.players) {
     return (
-      <YourPlayers
+      <PlayersLater
         {...props}
         leagues={playing}
         weekOf={read.weekOf}

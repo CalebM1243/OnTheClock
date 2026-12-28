@@ -2322,6 +2322,36 @@
     "title": "ClockOut",
     "type": "object"
    },
+   "ComingGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "kickoff": {
+      "format": "date-time",
+      "title": "Kickoff",
+      "type": "string"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "opponent",
+     "home",
+     "kickoff"
+    ],
+    "title": "ComingGameOut",
+    "type": "object"
+   },
    "ConfidenceOut": {
     "additionalProperties": false,
     "description": "How often real trades like this one (gap, weeks left, players moved) went the way\nthe number says.",
@@ -5228,6 +5258,35 @@
      "players"
     ],
     "title": "GradeTeam",
+    "type": "object"
+   },
+   "GroupOut": {
+    "additionalProperties": false,
+    "properties": {
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/SpotOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "position": {
+      "enum": [
+       "QB",
+       "RB",
+       "WR",
+       "TE",
+       "K"
+      ],
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "players"
+    ],
+    "title": "GroupOut",
     "type": "object"
    },
    "Guillotine": {
@@ -9358,6 +9417,73 @@
     "title": "NflGamesOut",
     "type": "object"
    },
+   "NflTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bye": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bye"
+     },
+     "defenseId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Defenseid"
+     },
+     "games": {
+      "items": {
+       "$ref": "#/components/schemas/ComingGameOut"
+      },
+      "title": "Games",
+      "type": "array"
+     },
+     "positions": {
+      "items": {
+       "$ref": "#/components/schemas/GroupOut"
+      },
+      "title": "Positions",
+      "type": "array"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "positions",
+     "defenseId",
+     "games",
+     "bye",
+     "readAt"
+    ],
+    "title": "NflTeamOut",
+    "type": "object"
+   },
    "NoteIn": {
     "additionalProperties": false,
     "properties": {
@@ -10776,6 +10902,16 @@
        }
       ],
       "title": "Team"
+     },
+     "use": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlayerUseOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -10937,6 +11073,160 @@
      "week"
     ],
     "title": "PlayerUsage",
+    "type": "object"
+   },
+   "PlayerUseOut": {
+    "additionalProperties": false,
+    "description": "Sums over the weeks asked for (:class:`~ontheclock.waivers.use_totals.Use`). What\nthe stats don't say is ``None``, not 0.",
+    "properties": {
+     "carries": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Carries"
+     },
+     "catches": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Catches"
+     },
+     "interceptions": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Interceptions"
+     },
+     "nearGoal": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Neargoal"
+     },
+     "passTouchdowns": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passtouchdowns"
+     },
+     "passYards": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passyards"
+     },
+     "passes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passes"
+     },
+     "snaps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Snaps"
+     },
+     "targets": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Targets"
+     },
+     "touchdowns": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Touchdowns"
+     },
+     "touches": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Touches"
+     },
+     "yards": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yards"
+     }
+    },
+    "required": [
+     "snaps",
+     "touches",
+     "targets",
+     "carries",
+     "nearGoal",
+     "catches",
+     "yards",
+     "touchdowns",
+     "passes",
+     "passYards",
+     "passTouchdowns",
+     "interceptions"
+    ],
+    "title": "PlayerUseOut",
     "type": "object"
    },
    "PlayerView": {
@@ -15091,6 +15381,83 @@
      "slowestOwnOdds"
     ],
     "title": "SpeedRow",
+    "type": "object"
+   },
+   "SpotOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bodyPart": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bodypart"
+     },
+     "espnId": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Espnid"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nextUp": {
+      "title": "Nextup",
+      "type": "boolean"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "yahooId": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yahooid"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "place",
+     "injury",
+     "bodyPart",
+     "nextUp",
+     "espnId",
+     "yahooId"
+    ],
+    "title": "SpotOut",
     "type": "object"
    },
    "StartOut": {
@@ -21552,15 +21919,36 @@
       "name": "sort",
       "required": false,
       "schema": {
-       "default": "points",
-       "enum": [
-        "points",
-        "per_game",
-        "ahead",
-        "name"
+       "anyOf": [
+        {
+         "enum": [
+          "points",
+          "per_game",
+          "ahead",
+          "name"
+         ],
+         "type": "string"
+        },
+        {
+         "enum": [
+          "snaps",
+          "touches",
+          "targets",
+          "carries",
+          "near_goal",
+          "catches",
+          "yards",
+          "touchdowns",
+          "passes",
+          "pass_yards",
+          "pass_touchdowns",
+          "interceptions"
+         ],
+         "type": "string"
+        }
        ],
-       "title": "Sort",
-       "type": "string"
+       "default": "points",
+       "title": "Sort"
       }
      },
      {
@@ -21573,6 +21961,20 @@
        "minimum": 1,
        "title": "Page",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "show",
+      "required": false,
+      "schema": {
+       "default": "points",
+       "enum": [
+        "points",
+        "use"
+       ],
+       "title": "Show",
+       "type": "string"
       }
      }
     ],
@@ -23145,6 +23547,50 @@
     "summary": "Player Names",
     "tags": [
      "players"
+    ]
+   }
+  },
+  "/api/v1/nfl/teams/{team}": {
+   "get": {
+    "operationId": "get_nfl_team_api_v1_nfl_teams__team__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "team",
+      "required": true,
+      "schema": {
+       "maxLength": 4,
+       "minLength": 2,
+       "title": "Team",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflTeamOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Nfl Team",
+    "tags": [
+     "nfl"
     ]
    }
   },
@@ -25748,15 +26194,36 @@
       "name": "sort",
       "required": false,
       "schema": {
-       "default": "points",
-       "enum": [
-        "points",
-        "per_game",
-        "ahead",
-        "name"
+       "anyOf": [
+        {
+         "enum": [
+          "points",
+          "per_game",
+          "ahead",
+          "name"
+         ],
+         "type": "string"
+        },
+        {
+         "enum": [
+          "snaps",
+          "touches",
+          "targets",
+          "carries",
+          "near_goal",
+          "catches",
+          "yards",
+          "touchdowns",
+          "passes",
+          "pass_yards",
+          "pass_touchdowns",
+          "interceptions"
+         ],
+         "type": "string"
+        }
        ],
-       "title": "Sort",
-       "type": "string"
+       "default": "points",
+       "title": "Sort"
       }
      },
      {
@@ -25769,6 +26236,20 @@
        "minimum": 1,
        "title": "Page",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "show",
+      "required": false,
+      "schema": {
+       "default": "points",
+       "enum": [
+        "points",
+        "use"
+       ],
+       "title": "Show",
+       "type": "string"
       }
      }
     ],

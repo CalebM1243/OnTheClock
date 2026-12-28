@@ -409,6 +409,13 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ComingGameOut {
+  readonly home: boolean;
+  readonly kickoff: string;
+  readonly opponent: string;
+  readonly week: number;
+}
+
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
@@ -937,6 +944,11 @@ export interface GradeTeam {
   readonly place: number;
   readonly players: readonly GradePlayer[];
   readonly points: number;
+}
+
+export interface GroupOut {
+  readonly players: readonly SpotOut[];
+  readonly position: "QB" | "RB" | "WR" | "TE" | "K";
 }
 
 /**
@@ -1661,6 +1673,15 @@ export interface NflGamesOut {
   readonly week: number | null;
 }
 
+export interface NflTeamOut {
+  readonly bye: number | null;
+  readonly defenseId: string | null;
+  readonly games: readonly ComingGameOut[];
+  readonly positions: readonly GroupOut[];
+  readonly readAt: string | null;
+  readonly team: string;
+}
+
 export interface NoteIn {
   readonly note: string;
   readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;
@@ -1917,6 +1938,7 @@ export interface PlayerRowOut {
   readonly position: string | null;
   readonly status: "yours" | "free" | "taken";
   readonly team: string | null;
+  readonly use: PlayerUseOut | null;
 }
 
 export interface PlayerSeason {
@@ -1945,6 +1967,25 @@ export interface PlayerUsage {
   readonly snaps?: number;
   readonly targets?: number;
   readonly week: number;
+}
+
+/**
+ * Sums over the weeks asked for (:class:`~ontheclock.waivers.use_totals.Use`). What
+ * the stats don't say is `None`, not 0.
+ */
+export interface PlayerUseOut {
+  readonly carries: number | null;
+  readonly catches: number | null;
+  readonly interceptions: number | null;
+  readonly nearGoal: number | null;
+  readonly passTouchdowns: number | null;
+  readonly passYards: number | null;
+  readonly passes: number | null;
+  readonly snaps: number | null;
+  readonly targets: number | null;
+  readonly touchdowns: number | null;
+  readonly touches: number | null;
+  readonly yards: number | null;
 }
 
 export interface PlayerView {
@@ -2720,6 +2761,17 @@ export interface SpeedRow {
   readonly slowest: number;
   readonly slowestOwnOdds: number;
   readonly turns: number;
+}
+
+export interface SpotOut {
+  readonly bodyPart: string | null;
+  readonly espnId: number | null;
+  readonly injury: string | null;
+  readonly name: string;
+  readonly nextUp: boolean;
+  readonly place: number;
+  readonly playerId: string;
+  readonly yahooId: number | null;
 }
 
 /**

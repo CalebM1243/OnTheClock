@@ -46,6 +46,7 @@ from ontheclock.api.waivers import (
     shown_of,
 )
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.features import STAND_IN, feature_on
 from ontheclock.inseason.seasons import finite_numbers
@@ -300,10 +301,15 @@ async def _view(
     season: int | None,
     lines: Any,
     scored: Scored,
+    *,
+    defender: bool = False,
 ) -> PlayerView:
+    """``defender``: the site's player list knows him as one, so he has a view (who he is,
+    no numbers) even when no team has him."""
     known = None if context is None else context.players.get(player_id)
     unrated = context is not None and known is None and not past.games and past.team is None
-    if unrated and context is not None and player_id not in context.mine | context.owners.keys():
+    rostered = context is not None and player_id in context.mine | context.owners.keys()
+    if unrated and not rostered and not defender:
         raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
     status: Literal["yours", "free", "taken"] | None = None
     owner = None
@@ -411,6 +417,8 @@ async def _latest(
 
 # -------------------------------------------------------------------------- Sleeper
 
+DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
+
 
 def sleeper_scoring(league: Mapping[str, Any]) -> ScoringSettings:
     """A Sleeper league's scoring, as this view counts its past weeks."""
@@ -477,7 +485,8 @@ async def sleeper_player_view(
         return await _sleeper_scored(service, league_id, week, player_id), None
 
     listed = listed_players(request.app).get(player_id)
-    view = await _view(player_id, context, closed, past, season, lines, scored)
+    defender = listed is not None and listed.position in DEFENDERS
+    view = await _view(player_id, context, closed, past, season, lines, scored, defender=defender)
     if (
         context is not None
         and player_id not in context.players

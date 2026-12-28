@@ -41,6 +41,8 @@ export const DESCRIPTIONS = {
         "See how each manager in your fantasy football league has drafted in past seasons.",
     "/draft-order/index.html":
         "Draw your fantasy football draft order in front of the league, with equal or weighted odds. Free, no account.",
+    "/teams/index.html":
+        "Every NFL team's depth chart, who is hurt, who is next up and the games ahead.",
     "/cheatsheet/index.html":
         "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
     "/rewind/index.html":

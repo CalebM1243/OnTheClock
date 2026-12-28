@@ -24,7 +24,6 @@ import {
   type ListSort,
   type Over,
 } from "./players-load";
-import { PLAYERS_CSS } from "./players.styles";
 import { MORE } from "./more-meta";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -356,5 +355,4 @@ function PlayersPage(props: TabProps): JSX.Element {
 export const playersTab: LeagueTab = {
   ...MORE.players,
   panel: (props) => <PlayersPage {...props} />,
-  css: PLAYERS_CSS,
 };

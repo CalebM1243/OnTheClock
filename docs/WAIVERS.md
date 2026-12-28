@@ -2035,8 +2035,13 @@ code gave before the split.
   league, fifty a page, for "All players" (`api/player_list.py`, issue #2008). `who` is `all`,
   `free`, `taken` or `mine`; `over` is `season`, `4` or `1` (the weeks behind us); `sort` is
   `points`, `per_game`, `ahead` (this week, as the Waivers page shows it) or `name`. The points
-  are added up as the player view adds them. It gives no advice. One league is worked out once
-  and kept a minute. ESPN players with no sure match are left out and counted (`hidden`).
+  are added up as the player view adds them. With `show=use` each row also carries `use`
+  (issue #2080): snap share (his snaps over his team's in the games he played), touches,
+  targets, carries, touches inside the 20, catches, yards, touchdowns and, for quarterbacks,
+  passes, passing yards and touchdowns and interceptions, each a sum over the weeks asked for
+  (`waivers/use_totals.py`, read as the player view reads them). `sort` takes each of those
+  names too. A number the stats don't have is null, never 0, and sorts last. It gives no
+  advice. One league is worked out once and kept a minute. ESPN players with no sure match are left out and counted (`hidden`).
 - `GET .../leagues/{id}/free?user=&position=` (Sleeper) and `.../free?position=` (ESPN): the
   league's free players to browse, for the "Best free players" card on the Waivers tab
   (`waivers/free_list.py`). With `position` (QB, RB, WR, TE, K or DEF) the 25 free players
