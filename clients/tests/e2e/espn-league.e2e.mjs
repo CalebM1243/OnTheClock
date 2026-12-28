@@ -1,4 +1,5 @@
-// Every League page of an ESPN league (issue #1927), on a phone and a laptop: each opens,
+// Every League page of an ESPN league (issue #1927), and the pages outside League that
+// answer for it, on a phone and a laptop: each opens,
 // shows no error and nothing unfinished ("undefined", "Team undefined", a bare player
 // number), every row that opens does open with something in it, the server is asked nothing
 // the made-up league has no answer for, and nothing is wider than the screen.
@@ -70,7 +71,8 @@ async function open(browser, base, settings) {
             url.pathname === "/api/v1/alerts"
                 ? { available: false }
                 : league.answer(url.pathname + url.search);
-        const status = body !== null ? 200 : url.pathname.includes("/leagues/") ? 404 : 503;
+        const asks = /\/leagues\/|\/rewind|\/nfl\/roles|\/touchdown-luck/.test(url.pathname);
+        const status = body !== null ? 200 : asks ? 404 : 503;
         if (status === 404) unanswered.push(url.pathname + url.search);
         return route.fulfill({
             status,
@@ -403,6 +405,51 @@ async function bracketWalk(browser, base, device, settings, name, weeks) {
     return [...new Set(problems)].map((line) => `${device}: ${name}: ${line}`);
 }
 
+/** The pages outside League that answer for the chosen ESPN league (and its finished
+ * season): the address, what to press first, and words that are on it once drawn. */
+const OUTSIDE = [
+    ["Touchdown luck", "/touchdowns/", null, /Scored more than his chances/],
+    // His league's teams are named beside each player.
+    ["Playing time", "/roles/", null, /Night Shift/],
+    ["Your past draft", "/rewind/", /Sunday Made-Up League/, /a week following the advice/],
+    [
+        "Best possible draft",
+        `/hindsight/?site=espn&draft=${league.leagueId}&season=2026`,
+        null,
+        /You could have had/,
+    ],
+];
+
+async function outsideWalk(browser, base, device, settings) {
+    const { context, page, unanswered } = await open(browser, base, settings);
+    const { width } = settings.viewport;
+    const problems = [];
+    try {
+        for (const [label, path, press, shown] of OUTSIDE) {
+            try {
+                await page.goto(`${base}${path}`);
+                if (press !== null) await page.getByRole("button", { name: press }).first().click();
+                await page.getByText(shown).filter({ visible: true }).first().waitFor();
+                await page.waitForLoadState("networkidle");
+                const faults = await faultsOf(page, width);
+                faults.push(...(await openRows(page)), ...(await faultsOf(page, width)));
+                if (SHOTS !== null)
+                    await page.screenshot({
+                        path: join(SHOTS, `espn-${device}-${label.replaceAll(" ", "-")}.png`),
+                        fullPage: true,
+                    });
+                problems.push(...new Set(faults.map((fault) => `${label}: ${fault}`)));
+            } catch (error) {
+                problems.push(`${label}: ${error.message.split("\n").slice(0, 4).join(" ")}`);
+            }
+        }
+    } finally {
+        await context.close();
+    }
+    problems.push(...unanswered.map((path) => `no answer for ${path}`));
+    return problems.map((line) => `${device}: ${line}`);
+}
+
 /** "Your players", of two ESPN leagues. */
 async function yourPlayers(browser, base, device, settings) {
     const { context, page, unanswered } = await open(browser, base, settings);
@@ -445,6 +492,7 @@ try {
             devices.flatMap(([device, settings]) => [
                 walk(browser, base, device, settings),
                 yourPlayers(browser, base, device, settings),
+                outsideWalk(browser, base, device, settings),
                 bracketWalk(browser, base, device, settings, "playoffs", ["Week 15", "Week 17"]),
                 bracketWalk(browser, base, device, settings, "two-week-playoffs", [
                     "Weeks 14 and 15, after week 1 of 2",
@@ -455,7 +503,7 @@ try {
     ).flat();
     check(
         problems.length === 0,
-        `every League page of an ESPN league opens whole${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
+        `every page of an ESPN league opens whole${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,
     );
 } finally {
     await browser.close();

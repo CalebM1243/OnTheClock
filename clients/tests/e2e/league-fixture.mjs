@@ -1838,13 +1838,16 @@ function madeByTheServer() {
  * origin; `null` is a question this league has no answer for, which the check counts as a
  * fault. */
 export function espnLeague() {
-    const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
+    const { answers, nfl, leagues, practiceLeagues, ...league } = madeByTheServer();
     // A second league beside it, with the same answers: "Your players" needs two.
     const second = { ...leagues[0], leagueId: `${league.leagueId}2`, name: "Second League" };
     const ids = [league.leagueId, second.leagueId];
     const answer = (path) => {
         if (path === "/api/v1/espn/leagues") return [...leagues, second];
         if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
+        // Pages with no league in their address: touchdown luck, playing time, past drafts.
+        const whole = nfl[decodeURIComponent(path.slice("/api/v1/".length))];
+        if (whole !== undefined) return whole;
         const under = ids
             .map((id) => `/api/v1/espn/leagues/${id}/`)
             .find((start) => path.startsWith(start));
