@@ -1,0 +1,13 @@
+{
+  "label": "Survivor pool",
+  "report": "Survivor pool",
+  "menu": { "section": null, "order": 146 },
+  "footer": null,
+  "search": {
+    "order": 147,
+    "icon": "trending-up",
+    "words": "survivor pool eliminator knockout pick win chance plan"
+  },
+  "checks": { "phone": false, "a11y": false },
+  "description": "Plan an NFL survivor pool: each club's chance to win every week, and the clubs you have used."
+}

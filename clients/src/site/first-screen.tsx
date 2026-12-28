@@ -349,6 +349,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <LeagueLine />,
     ),
   ),
+  "/survivor/index.html": gated(
+    "survivor",
+    plain("survivor", "Survivor pool", "Use each club once: where the good weeks are.", "rows"),
+  ),
   "/leaders/index.html": gated(
     "leaders",
     plain(

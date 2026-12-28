@@ -543,6 +543,11 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ClubChancesOut {
+  readonly team: string;
+  readonly weeks: readonly WinCellOut[];
+}
+
 export interface ClubChangeOut {
   readonly after: string | null;
   readonly before: string | null;
@@ -4591,6 +4596,23 @@ export interface WhoToStartOut {
   readonly players: readonly StartPlayer[];
   readonly rainPending: boolean;
   readonly week: number | null;
+}
+
+export interface WinCellOut {
+  readonly chance: number;
+  readonly home: boolean;
+  readonly lined: boolean;
+  readonly neutral: boolean;
+  readonly opponent: string;
+  readonly week: number;
+  readonly won: boolean | null;
+}
+
+export interface WinChancesOut {
+  readonly clubs: readonly ClubChancesOut[];
+  readonly season: number;
+  readonly status: "waiting" | "open" | "over";
+  readonly week: number;
 }
 
 export interface WrittenGameOut {

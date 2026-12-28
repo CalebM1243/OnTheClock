@@ -75,6 +75,8 @@ describe("the site's addresses", () => {
         "standings",
         // Who is near a milestone (#2219) is found by search.
         "milestones",
+        // The survivor pool (#2238): the guide and search.
+        "survivor",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);

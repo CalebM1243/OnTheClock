@@ -154,6 +154,7 @@ from ontheclock.api import (
     web,
     week_leaders,
     weeks_ahead,
+    win_chances,
     yahoo,
     yahoo_season,
 )
@@ -752,6 +753,7 @@ def create_app(
         corrections.router,
         career.router,
         preview.router,
+        win_chances.router,
         alerts.router,
         board.router,
         channel.router,

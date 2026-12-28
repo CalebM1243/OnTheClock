@@ -3143,6 +3143,28 @@
     "title": "ClockOut",
     "type": "object"
    },
+   "ClubChancesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/WinCellOut"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "team",
+     "weeks"
+    ],
+    "title": "ClubChancesOut",
+    "type": "object"
+   },
    "ClubChangeOut": {
     "additionalProperties": false,
     "properties": {
@@ -26209,6 +26231,94 @@
     "title": "WhoToStartOut",
     "type": "object"
    },
+   "WinCellOut": {
+    "additionalProperties": false,
+    "properties": {
+     "chance": {
+      "title": "Chance",
+      "type": "number"
+     },
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "lined": {
+      "title": "Lined",
+      "type": "boolean"
+     },
+     "neutral": {
+      "title": "Neutral",
+      "type": "boolean"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "won": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Won"
+     }
+    },
+    "required": [
+     "week",
+     "opponent",
+     "home",
+     "neutral",
+     "chance",
+     "lined",
+     "won"
+    ],
+    "title": "WinCellOut",
+    "type": "object"
+   },
+   "WinChancesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/ClubChancesOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "waiting",
+       "open",
+       "over"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "status",
+     "week",
+     "clubs"
+    ],
+    "title": "WinChancesOut",
+    "type": "object"
+   },
    "WrittenGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -37666,6 +37776,27 @@
     "summary": "Week Leaders",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/win-chances": {
+   "get": {
+    "operationId": "win_chances_route_api_v1_win_chances_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WinChancesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Win Chances Route",
+    "tags": [
+     "nfl"
     ]
    }
   },

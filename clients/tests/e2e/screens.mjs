@@ -110,6 +110,30 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** A made-up season of two clubs and a bye. */
+const CHANCES = {
+    season: 2026,
+    status: "open",
+    week: 16,
+    clubs: [
+        ["BUF", "MIA"],
+        ["MIA", "BUF"],
+        ["DET", "GB"],
+        ["GB", "DET"],
+    ].map(([team, other], i) => ({
+        team,
+        weeks: [15, 16, 18].map((week) => ({
+            week,
+            opponent: other,
+            home: i % 2 === 0,
+            neutral: false,
+            chance: i % 2 === 0 ? 0.83 : 0.17,
+            lined: week === 16,
+            won: week < 16 ? i % 2 === 0 : null,
+        })),
+    })),
+};
+
 /** A made-up table: every club, part way through a season. */
 const DIVISION_CLUBS = [
     "BUF MIA NE NYJ",
@@ -238,6 +262,7 @@ export async function answers(page) {
     await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
+    await page.route("**/api/v1/win-chances", (route) => json(route, CHANCES));
     await page.route("**/api/v1/week-leaders?**", (route) => json(route, LEADERS));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
@@ -377,6 +402,7 @@ export const SCREENS = [
         "moves",
         "cheatsheet",
         "scouting",
+        "survivor",
         "leaders",
         "teams",
         "schedule",
