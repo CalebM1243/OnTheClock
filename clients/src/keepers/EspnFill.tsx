@@ -22,7 +22,7 @@ export interface EspnAsk {
 }
 
 /** The ESPN league the page is about; `null` for any other. */
-function espnId(storage: Store, setup: LeagueSetup): string | null {
+export function espnId(storage: Store, setup: LeagueSetup): string | null {
   try {
     const source = setup.source.kind === "typed" ? leagueOnLeaguePage(storage) : setup.source;
     return source.kind === "espn" ? source.id : null;

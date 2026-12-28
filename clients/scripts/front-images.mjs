@@ -18,7 +18,7 @@ import { chromium } from "playwright-core";
 
 import { PHONE, serve } from "../tests/e2e/audit.mjs";
 import { answerAll, json, remember } from "../tests/e2e/league-answers.mjs";
-import { lineupAdvice } from "../tests/e2e/league-fixture.mjs";
+import { lineupAdvice, weekStory } from "../tests/e2e/league-fixture.mjs";
 import { standInServer } from "../tests/e2e/server.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -74,9 +74,127 @@ const LINEUP_NAMES = [
     ["Nate Kessler", "K", "BAL"],
 ];
 const SHOW_WIDTH = 390;
+const FIRSTS = [
+    "Jordan",
+    "Marcus",
+    "Devon",
+    "Eli",
+    "Tyree",
+    "Cole",
+    "Amari",
+    "Nate",
+    "Omar",
+    "Luis",
+];
+const LASTS = [
+    "Reyes",
+    "Tolliver",
+    "Calloway",
+    "Branson",
+    "Haskins",
+    "Whitaker",
+    "Boyd",
+    "Kessler",
+    "Okafor",
+    "Lindqvist",
+    "Marsh",
+    "Ibarra",
+    "Vance",
+];
+/** An invented name for the test league's "Player 12": the same one every time. */
+const invented = (n) => `${FIRSTS[n % FIRSTS.length]} ${LASTS[(n * 7) % LASTS.length]}`;
+const renamed = (body) =>
+    JSON.parse(JSON.stringify(body).replace(/Player (\d+)/g, (_, n) => invented(Number(n))));
 
-/** The three pictures under the front page's first screen: the week card, the best lineup
- * and the playoff chances, drawn by the League pages themselves on the test league, in the dark
+/** One made-up player's own view: a few weeks, a matchup and what lies ahead. */
+function playerView() {
+    const [name, position, team] = LINEUP_NAMES[1];
+    const him = { playerId: name, name, position, team, injury: null };
+    const weeks = [18.4, 9.2, 22.7, null, 14.1, 16.8, 11.5, 24.3, 13.0];
+    return {
+        playerId: name,
+        status: "yours",
+        owner: "My Team",
+        closed: null,
+        opponents: {},
+        restPoints: 71.2,
+        restWeeks: 5,
+        bodyPart: null,
+        byeWeek: 4,
+        matchup: {
+            ...{ opponent: "SEA", home: true, kickoff: "2026-12-20T21:25:00Z" },
+            ...{ started: false, over: false, scored: null, scoredAt: null },
+        },
+        games: weeks.map((points, i) => ({ week: i + 1, points, bye: i === 3 })),
+        season: { games: 8, points: 130, perGame: 16.3, rank: 7, ranked: 80 },
+        ahead: {
+            week: 10,
+            player: {
+                ...him,
+                ...{ projected: 15.4, perGame: 14.8, counted: null, averaged: false },
+                ...{ statusChanged: false, updatedAt: null },
+            },
+            status: "yours",
+            inReserve: false,
+            owner: "My Team",
+            addable: null,
+            weeks: [
+                { week: 10, points: 15.4 },
+                { week: 11, points: 14.2 },
+                { week: 12, points: 13.9 },
+            ],
+            thisWeekSource: "Sleeper's projection for this week",
+            laterWeeksSource: "Sleeper's season projection per game (from Sleeper alone)",
+            notes: [],
+            projectionsAt: null,
+        },
+    };
+}
+
+/** A shot of the top of `what`, cut at `height`: enough to see what it is. */
+async function top(page, what, file, height) {
+    const box = await what.boundingBox();
+    await page.screenshot({
+        path: join(out, file),
+        type: "jpeg",
+        quality: 84,
+        clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, height) },
+    });
+    console.log(file, Math.round(box.width), Math.round(Math.min(box.height, height)));
+}
+
+/** The week recap, one NFL game and one player's own view. */
+async function moreShots(page, base, scheme) {
+    await page.route(/\/story(\?|$)/, (route) => json(route, renamed(weekStory())));
+    await page.route(/\/leagues\/[^/]+\/players\/[^/?]+/, (route) => json(route, playerView()));
+    const more = () =>
+        page
+            .getByRole("group", { name: "Section" })
+            .getByRole("button", { name: "More", exact: true })
+            .click();
+    await page.goto(`${base}/league/#week-recap`);
+    await page.locator(".otl-game").first().waitFor();
+    await page.waitForTimeout(600);
+    await top(page, page.locator(".otl-page").first(), `front-recap-${scheme}.jpg`, 356);
+    await more();
+    await page.getByRole("button", { name: "NFL games", exact: true }).click();
+    await page.locator(".otl-nfl-open").first().click();
+    await page.locator(".otl-box-score").waitFor();
+    await page.waitForTimeout(600);
+    await top(page, page.getByRole("dialog"), `front-game-${scheme}.jpg`, 370);
+    await page.goto(`${base}/league/#lineup`);
+    await page.locator(".otl-best tbody tr").first().waitFor();
+    await page
+        .getByRole("button", { name: `${LINEUP_NAMES[1][0]}, player details` })
+        .first()
+        .click();
+    await page.getByRole("dialog").waitFor();
+    await page.waitForTimeout(900);
+    await top(page, page.getByRole("dialog"), `front-player-${scheme}.jpg`, 450);
+}
+
+/** The six pictures under the front page's first screen: the week card, the best lineup, the
+ * playoff chances, the week recap, one NFL game and one player, drawn by the League pages themselves on the test league, in the dark
  * look and the light one (front-week-dark.jpg and so on). */
 async function leaguePictures(browser) {
     const server = await serve(join(root, "dist", "dashboard"));
@@ -166,9 +284,12 @@ async function leaguePictures(browser) {
                 type: "jpeg",
                 quality: 84,
             });
+            await moreShots(page, base, scheme);
             await page.close();
         }
-        console.log("wrote front-week, front-lineup and front-chances, dark and light");
+        console.log(
+            "wrote front-week, -lineup, -chances, -recap, -game and -player, dark and light",
+        );
     } finally {
         server.close();
     }

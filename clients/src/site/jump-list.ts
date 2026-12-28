@@ -57,6 +57,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("allowed", "list-ordered", "matchup points allowed defense against position"),
+  more("hurt", "users", "injury injured out questionable ir"),
   more("players", "users", "every position free owned points stats"),
   more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),

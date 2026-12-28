@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -13,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.client import DEFAULT_WEEKLY_PROJECTIONS_URL
+from ontheclock.api import rankings as rankings_api
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
@@ -175,6 +178,35 @@ def test_one_read_for_many_visitors_and_one_position_at_a_time(
     assert (first["week"], first["weeks"], first["closed"]) == (11, 1, None)
     assert {p["position"] for p in first["players"]} == {"RB", "WR"}
     assert [p["name"] for p in again["players"]] == ["Quinn Alpha", "Quinn Bench"]
+
+
+async def test_a_kept_scoring_does_not_wait_while_others_are_worked_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[str] = []
+    slow = asyncio.Event()
+
+    async def make(request: Any, service: Any, scoring: str, premium: float, span: str) -> Any:
+        made.append(f"{scoring} {span}")
+        if scoring != "ppr":
+            await slow.wait()
+        return SimpleNamespace(at=time.monotonic(), scoring=scoring)
+
+    monkeypatch.setattr(rankings_api, "_made", make)
+    service: Any = None
+    request: Any = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace()))
+
+    async def ask(scoring: Any, span: Any = "week") -> Any:
+        return await asyncio.wait_for(rankings_api._kept(request, service, scoring, 0.0, span), 5)
+
+    await ask("ppr")
+    others = [asyncio.create_task(ask(s)) for s in ("std", "std", "half")]
+    await asyncio.sleep(0)
+    assert (await asyncio.wait_for(ask("ppr"), 0.5)).scoring == "ppr"
+    assert (await asyncio.wait_for(ask("ppr", "rest"), 0.5)).scoring == "ppr"
+    slow.set()
+    assert [k.scoring for k in await asyncio.gather(*others)] == ["std", "std", "half"]
+    assert sorted(made) == ["half week", "ppr rest", "ppr week", "std week"]
 
 
 def test_a_tight_end_premium_counts(fake_sleeper: FakeSleeperAPI) -> None:
