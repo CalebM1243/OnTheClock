@@ -135,6 +135,9 @@ class StatusAlerts:
             return
         found, whole = await self._read(account, slate, wanted, reads, now)
         if not found:
+            # The look is still counted, or nothing to report on is read on every pass.
+            looked = replace(memory, at=now.timestamp())
+            await asyncio.to_thread(self._store.keep_status_memory, account, looked.to_json())
             return
         day = now.astimezone(zone_of(wanted[0].zone)).date().isoformat()
         said = await self._recently_said(account, now)
