@@ -111,6 +111,9 @@ KEPT.push("ontheclock.add-to-phone.v1");
 KEPT.push("ontheclock.recap-voice");
 /** Which order the Board page lists players in: a view choice, not a league. */
 KEPT.push("ontheclock.board.order.v1");
+/** How often each set of names was drawn (fingerprints only): signing out doesn't reset it.
+ * The teams themselves are forgotten with the league, without being one of its keys. */
+KEPT.push("ontheclock.draft-order.counts.v1", "ontheclock.draft-order.v1");
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

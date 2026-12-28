@@ -36,6 +36,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // /app/handcuffs/: every team's backup running back), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
+// the draft order draw (draft-order/index.html, at /app/draft-order/: no account needed),
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
@@ -88,6 +89,7 @@ export default defineConfig({
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
         try: resolve(root, "try/index.html"),
+        "draft-order": resolve(root, "draft-order/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
