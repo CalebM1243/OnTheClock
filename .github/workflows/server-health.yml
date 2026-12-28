@@ -2,9 +2,10 @@ name: server health
 
 # Tells the owner when the live server is in trouble: no answer, a bad status, models
 # missing, or the server's own alerts (errors logged, slow advice; backend
-# ontheclock/monitor.py). It opens ONE GitHub issue labelled "server-alert" (GitHub
-# emails it, and its phone app notifies), comments only when what is wrong changes,
-# and closes it once all is well (deploy/server_alert.py, docs/MONITORING.md).
+# ontheclock/monitor.py). It opens ONE GitHub issue labelled "server-alert" and closes
+# it once all is well. The owner is assigned (GitHub emails that) only when any alert
+# issue is still open after 3 hours, or at once if the site is down
+# (deploy/server_alert.py, docs/MONITORING.md).
 #
 # Every 15 minutes, all year: drafts happen in mock season too. Reads only /healthz
 # (with the status token, secret OTC_STATUS_TOKEN, when the server has one). Free: the repository is public, so Actions minutes cost nothing.
