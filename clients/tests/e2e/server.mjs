@@ -173,6 +173,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify(["2025"]));
             return;
         }
+        if (path === "/api/v1/espn/leagues" || path === "/api/v1/practice/espn-leagues") {
+            // The Draft page asks for both (#2377): this account has no ESPN league.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end("[]");
+            return;
+        }
         const showcase =
             path === "/api/v1/stats"
                 ? options.stats
