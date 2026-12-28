@@ -25,12 +25,11 @@ export const OWN_PARTS = {
     espn: ["espn-league.e2e.mjs"],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
+        // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
+        "focus-sweep.e2e.mjs",
         "boot-guard.e2e.mjs",
         "offline.e2e.mjs",
         "keepers-fill.e2e.mjs",
-        "large-text.e2e.mjs",
-        "google-signin.e2e.mjs",
-        "crowding.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "live-board.e2e.mjs",
         "by-hand-carry.e2e.mjs",
@@ -38,8 +37,10 @@ export const OWN_PARTS = {
     ],
     // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
     walks: [
-        "focus-sweep.e2e.mjs",
         "every-screen.e2e.mjs",
+        "large-text.e2e.mjs",
+        "google-signin.e2e.mjs",
+        "crowding.e2e.mjs",
         "player-view.e2e.mjs",
         "try.e2e.mjs",
         "my-list.e2e.mjs",
