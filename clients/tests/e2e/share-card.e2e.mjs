@@ -86,6 +86,8 @@ async function open(settings, tab, extremes, asked) {
 const look = (page) =>
     page.evaluate(() => {
         const sheet = document.querySelector("dialog.ots-cardshare");
+        // It slides up as it opens: measure where it ends, not on the way.
+        for (const slide of sheet.getAnimations()) slide.finish();
         const image = sheet.querySelector("img");
         const box = (element) => element.getBoundingClientRect();
         const buttons = [...sheet.querySelectorAll("button, select, label")];
