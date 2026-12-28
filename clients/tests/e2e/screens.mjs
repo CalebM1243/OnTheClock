@@ -158,6 +158,7 @@ export const SCREENS = [
         "rewind",
         "account",
         "new",
+        "next-season",
         "guide",
         "privacy",
         "terms",

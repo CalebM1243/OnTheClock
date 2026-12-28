@@ -1,6 +1,7 @@
 // The screens the phone checks walk: every page of the site and of the League page, and the
 // live draft's panel, with made-up answers. Used by crowding.e2e.mjs and large-text.e2e.mjs.
 // Nothing reaches the internet: every request the pages make is answered here.
+import { EARLY_PICKS } from "./early-fixture.mjs";
 import * as made from "./league-fixture.mjs";
 
 export const PHONES = {
@@ -18,6 +19,7 @@ const PAGES = [
     "/strategies/",
     "/rewind/",
     "/dynasty/",
+    "/next-season/",
     "/account/",
     "/guide/",
     "/privacy/",
@@ -61,6 +63,7 @@ const ANSWERS = {
     "/draft-report": made.draftReport,
     "/transactions": made.transactionsCard,
     "/nfl/games": made.nflGames,
+    "/early-picks": () => EARLY_PICKS,
 };
 
 const json = (route, body, status = 200) =>

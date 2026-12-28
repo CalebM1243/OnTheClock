@@ -319,6 +319,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
       <ViewRow class="ot-seg" labels={DYNASTY_VIEWS.map(([, label]) => label)} />,
     ),
   ),
+  "/next-season/index.html": gated(
+    "next-season",
+    plain(
+      "next-season",
+      "Draft picks",
+      "From early drafts on Sleeper. It will move a lot.",
+      "rows",
+    ),
+  ),
   "/account/index.html": gated("account", {
     ...titled("account", "Account", undefined, { shape: "card" }),
     css: SITE_CSS + ACCOUNT_CSS,

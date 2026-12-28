@@ -21,6 +21,7 @@ const TODAYS_ADDRESSES = [
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",
+  "/app/next-season/",
   "/app/practice/",
   "/app/privacy/",
   "/app/rewind/",
@@ -91,7 +92,7 @@ describe("every page's header", () => {
         if (statSync(path).isDirectory()) walk(path);
         else if (/\.tsx$/.test(name) && name !== "first-screen.tsx") {
           const text = readFileSync(path, "utf8");
-          for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z]+)"|(null))\}?/g)) {
+          for (const m of text.matchAll(/<PageHeader\s+page=\{?(?:"([a-z-]+)"|(null))\}?/g)) {
             const page = m[1] ?? "null";
             seen.push(`${path}: ${page}`);
             expect(page === "null" || known.has(page), `${path} uses PageHeader page=${page}`).toBe(
@@ -108,7 +109,7 @@ describe("every page's header", () => {
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/).
-    expect(seen).toHaveLength(18);
+    // /app/new/; the 19th is next season's early picks, /app/next-season/).
+    expect(seen).toHaveLength(19);
   });
 });

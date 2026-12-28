@@ -19,7 +19,7 @@ import { searchHeadPlugin } from "./scripts/search-head-plugin.mjs";
 import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Seventeen pages: the draft panel (index.html, at /app/), the
+// serve from its own origin. Eighteen pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), the
@@ -36,7 +36,8 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // /app/handcuffs/: every team's backup running back), the problem report form
 // (problem/index.html, at /app/problem/: "Report a problem", linked from every footer),
 // What's new (new/index.html, at /app/new/) and
-// the try-a-draft page (try/index.html, at /app/try/: four picks without an account).
+// the try-a-draft page (try/index.html, at /app/try/: four picks without an account) and
+// next season's early picks (next-season/index.html, at /app/next-season/).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -88,6 +89,7 @@ export default defineConfig({
         practice: resolve(root, "practice/index.html"),
         handcuffs: resolve(root, "handcuffs/index.html"),
         try: resolve(root, "try/index.html"),
+        nextSeason: resolve(root, "next-season/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
