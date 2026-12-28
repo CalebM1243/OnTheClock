@@ -19,6 +19,8 @@ export const PLAYERS_CSS = `
 .otl-all thead [aria-sort] { color: var(--ot-text); }
 .otl-all thead [aria-sort] button::after { content: " ↓"; }
 .otl-all thead [aria-sort="ascending"] button::after { content: " ↑"; }
+/* Four to seven figures: a little closer together. */
+.otl-all-use th, .otl-all-use td { padding-left: var(--ot-space-1); }
 .otl-all-who { display: flex; align-items: center; gap: var(--ot-space-3); min-width: 0; }
 .otl-all-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .otl-all .otl-all-wide { display: none; }
