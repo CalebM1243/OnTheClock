@@ -8,6 +8,7 @@
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after five minutes.
+import { checkedPages } from "../../scripts/pages.mjs";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -18,7 +19,18 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
-import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
+import {
+    bothLineups,
+    followedPlayers,
+    justNow,
+    leagueActivity,
+    lineupAdvice,
+    nflBox,
+    nflGames,
+    otherGames,
+    weekPreview,
+} from "./league-fixture.mjs";
+import { answers, noPictures } from "./screens.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -101,7 +113,22 @@ const ACCOUNT = {
     createdAt: "2026-12-01T10:00:00Z",
     lastSeenAt: "2026-12-14T22:00:00Z",
     sessions: [
-        { kind: "web", createdAt: "2026-12-14T22:00:00Z", expiresAt: "2027-01-13T22:00:00Z" },
+        {
+            id: 7,
+            current: true,
+            lastUsedAt: "2026-12-14T22:00:00Z",
+            kind: "web",
+            createdAt: "2026-12-14T22:00:00Z",
+            expiresAt: "2027-01-13T22:00:00Z",
+        },
+        {
+            id: 9,
+            current: false,
+            lastUsedAt: "2026-12-12T08:00:00Z",
+            kind: "extension",
+            createdAt: "2026-12-10T22:00:00Z",
+            expiresAt: "2027-01-09T22:00:00Z",
+        },
     ],
     kept: [{ what: "ESPN leagues read for waiver advice (gone when we restart)", count: 2 }],
 };
@@ -114,6 +141,37 @@ const ACCOUNT_STATES = {
     "signed-in": answering(200, ACCOUNT),
     "shared-key": answering(409, { detail: "This key isn't an account." }),
 };
+
+/** The playing time page: one riser, one faller, one with a new team. */
+const ROLE = {
+    playerId: "1",
+    espnId: null,
+    name: "Alexander Example-Longname",
+    position: "WR",
+    team: "SEA",
+    way: "up",
+    weeks: [11, 12],
+    snapsBefore: 38,
+    snapsNow: 71,
+    targetsBefore: 3,
+    targetsNow: 8.5,
+    carriesBefore: 1,
+    carriesNow: 2.5,
+    leftEarly: [10],
+};
+const ROLES = {
+    through: 12,
+    enough: true,
+    startersRest: false,
+    rows: [ROLE, { ...ROLE, playerId: "2", name: "Sam Sample", position: "RB", way: "down" }],
+    newTeam: [
+        { playerId: "3", espnId: null, name: "Cal Moved", position: "TE", team: "NYG", games: 1 },
+    ],
+};
+const withRoles = (page) =>
+    page.route("**/api/v1/nfl/roles", (route) =>
+        route.fulfill({ contentType: "application/json", body: JSON.stringify(ROLES) }),
+    );
 
 /** The account page with the alerts card's list of messages open: one that no phone took and
  * one past. */
@@ -187,7 +245,11 @@ const leagueShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(WAIVERS),
+                body: JSON.stringify(
+                    new URL(route.request().url()).pathname.endsWith("/followed")
+                        ? followedPlayers()
+                        : WAIVERS,
+                ),
             }),
         ),
     act: async (page) => {
@@ -576,6 +638,84 @@ const dynastyShown = {
     },
 };
 
+/** The rankings page with made players: one game over, one playing, a gap, a move up. */
+const rankingsShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/rankings**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    week: 4,
+                    weeks: 1,
+                    projectionsAt: null,
+                    closed: null,
+                    players: Array.from({ length: 60 }, (_, i) => ({
+                        rank: i + 1,
+                        playerId: `p${i}`,
+                        name: i === 0 ? "Bartholomew Featherstonehaugh" : `Player Number ${i}`,
+                        position: ["RB", "WR", "TE"][i % 3],
+                        team: "KC",
+                        injury: i === 2 ? "Questionable" : null,
+                        opponent: "DEN",
+                        home: i % 2 === 0,
+                        kickoff: "2026-10-04T17:00:00Z",
+                        state: i === 1 ? "over" : i === 3 ? "playing" : "upcoming",
+                        points: i < 5 ? 25 - i : 18 - i / 5,
+                        scored: i === 1 || i === 3 ? 12.4 : null,
+                        move: i % 4 === 0 ? 2 : i % 4 === 1 ? -3 : null,
+                    })),
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.getByText("Bartholomew Featherstonehaugh").waitFor();
+        const wide = await page.evaluate(
+            () => document.documentElement.scrollWidth - globalThis.innerWidth,
+        );
+        if (wide > 0) throw new Error(`the rankings page scrolls sideways by ${wide} px`);
+    },
+};
+
+/** How long he is out, with a made curve, a group too small to draw and a hurt player. */
+const timeOutShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/time-out**", (route) => {
+            const group = { cases: 412, back: [0.3, 0.55, 0.7, 0.8, 0.86, 0.9], again: 0.3 };
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    first: 2013,
+                    last: 2025,
+                    parts: [{ part: "hamstring", label: "Hamstring" }],
+                    part: "hamstring",
+                    position: "ALL",
+                    everyone: group,
+                    offReserve: group,
+                    onReserve: { cases: 9, back: null, again: null },
+                    hurt: [
+                        {
+                            playerId: "p1",
+                            name: "Bartholomew Featherstonehaugh",
+                            position: "RB",
+                            team: "KC",
+                            injury: "Questionable",
+                            part: "hamstring",
+                        },
+                    ],
+                }),
+            });
+        }),
+    act: async (page) => {
+        await page.getByRole("heading", { name: "Hamstring: everyone" }).waitFor();
+        const wide = await page.evaluate(
+            () => document.documentElement.scrollWidth - globalThis.innerWidth,
+        );
+        if (wide > 0) throw new Error(`the page scrolls sideways by ${wide} px`);
+    },
+};
+
 /** The dynasty page's movers, one row opened to the player's line. */
 const moversShown = {
     prepare: (page) =>
@@ -622,7 +762,9 @@ const tradesShown = {
             route.fulfill({
                 status: 200,
                 contentType: "application/json",
-                body: JSON.stringify(TRADES_CARD),
+                body: JSON.stringify(
+                    route.request().url().includes("/activity") ? leagueActivity() : TRADES_CARD,
+                ),
             }),
         );
     },
@@ -739,6 +881,77 @@ const bothShown = {
     },
 };
 
+/** The same, stepped on to another game of the league (#2005). */
+const rivalShown = {
+    prepare: async (page) => {
+        await bothShown.prepare(page);
+        await page.route("**/api/v1/sleeper/leagues/*/lineup?*", (route) =>
+            route.fulfill({ json: { ...lineupAdvice(), ...otherGames() } }),
+        );
+    },
+    act: async (page) => {
+        await bothShown.act(page);
+        await page.getByRole("button", { name: "Next game" }).click();
+        await page.getByRole("button", { name: "Back to your game" }).waitFor();
+        await page.getByRole("table", { name: "Starters" }).waitFor();
+    },
+};
+
+/** This week while a game is on, with "Just now" under the score (#2007). */
+const justNowShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            const { lineup, both } = justNow();
+            if (pathname.endsWith("/lineup/matchup")) return route.fulfill({ json: both });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineup });
+            return route.fulfill({ status: 503, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "This week", exact: true }).click();
+        await page.getByRole("button", { name: "Show all" }).click();
+        // As in "compare two": the card's link is pressed anywhere on its card.
+        await page.locator(".otl-seeboth").evaluate((e) => e.remove());
+    },
+};
+
+/** One NFL game's sheet, with a long name in it, from the game's own address. */
+const nflGameShown = {
+    prepare: async (page) => {
+        await bothShown.prepare(page);
+        await page.route("**/api/v1/nfl/games**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            const one = pathname.startsWith("/api/v1/nfl/games/");
+            return route.fulfill({ json: one ? nflBox() : nflGames() });
+        });
+        await page.addInitScript(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+    },
+    act: async (page) => {
+        await page.locator("dialog.otl-box table").first().waitFor();
+        await page.waitForTimeout(400);
+    },
+};
+
 /** "Compare two of your players" under the best lineup, with two chosen (#1605). */
 const compareShown = {
     prepare: bothShown.prepare,
@@ -759,6 +972,164 @@ const compareShown = {
             for (const other of document.querySelectorAll("details")) other.open = true;
         });
         await page.waitForTimeout(600);
+    },
+};
+
+/** "Who should I start?" answered: a doubt, rain, and one who can't be started. */
+const startRow = (playerId, name, team, projected, more) => ({
+    playerId,
+    name,
+    position: "WR",
+    team,
+    opponent: "BUF",
+    home: true,
+    kickoff: "2026-11-08T18:00:00Z",
+    injury: null,
+    projected,
+    counted: null,
+    rain: null,
+    why: null,
+    ...more,
+});
+const luckLine = (playerId, name, position, team, touchdowns, expected) => ({
+    playerId,
+    name,
+    position,
+    team,
+    games: 11,
+    touchdowns,
+    expected,
+    difference: touchdowns - expected,
+    points: 182.4,
+    expectedPoints: 164.1,
+});
+const move = (playerId, name, before, after) => ({
+    playerId,
+    name,
+    position: "WR",
+    before,
+    after,
+    day: "2027-03-14",
+    points: 182.4,
+    place: 12,
+    targetShare: 0.31,
+    carryShare: 0,
+});
+const movesShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/club-changes", (route) =>
+            route.fulfill({
+                json: {
+                    since: "2027-03-20",
+                    season: 2026,
+                    changes: [
+                        move("1", "Alexander Longname-Fieldingham", "NYJ", "KC"),
+                        move("2", "Bo Wide", "SF", null),
+                    ],
+                },
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "March 14, 2027" }).waitFor();
+    },
+};
+const luckShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/touchdown-luck?**", (route) =>
+            route.fulfill({
+                json: {
+                    season: 2026,
+                    throughWeek: 15,
+                    more: [
+                        luckLine("1", "Alexander Longname-Fieldingham", "RB", "KC", 14, 8.3),
+                        luckLine("2", "Bo Wide", "WR", "PHI", 9, 6.8),
+                    ],
+                    fewer: [luckLine("3", "Cy Tight", "TE", "SF", 2, 5.4)],
+                },
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Scored fewer" }).waitFor();
+    },
+};
+const startShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/start?**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify({
+                    week: 9,
+                    message: null,
+                    asOf: null,
+                    rainPending: false,
+                    players: [
+                        startRow("1", "Player One", "KC", 14.2),
+                        startRow("2", "Player Two With A Longer Name", "SF", 12.4, {
+                            counted: 7.8,
+                            injury: "Questionable",
+                            rain: "Santa Clara",
+                        }),
+                        startRow("3", "Player Three", "DET", null, { why: "bye", opponent: null }),
+                    ],
+                }),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Start Player One." }).waitFor();
+    },
+};
+
+/** This week's preview, opened from the matchup card. */
+const previewShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) => {
+            const { pathname } = new URL(route.request().url());
+            if (pathname.endsWith("/preview")) return route.fulfill({ json: weekPreview() });
+            if (pathname.endsWith("/lineup")) return route.fulfill({ json: lineupAdvice() });
+            return route.fulfill({ status: 503, json: {} });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Read the preview" }).click();
+        // The matchup card's other link is pressed anywhere on its card (a ::after), which the
+        // size check can't see; the card is behind the preview here.
+        await page.locator(".otl-seeboth").evaluate((e) => e.remove());
+        await page.getByRole("table", { name: "Expected points by position" }).waitFor();
+        await page
+            .locator("dialog.otl-pre")
+            .evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
     },
 };
 
@@ -965,7 +1336,14 @@ async function audit(browser, url, device, selector, prepare = null, act = null)
                         `${scope ?? "body"} :is(button, a, select, summary, input)`,
                     ),
                 ]
-                    .map((element) => [element, element.getBoundingClientRect()])
+                    // A checkbox inside its label is hit anywhere on the label (audit.mjs
+                    // counts it the same way).
+                    .map((element) => {
+                        const hit = element.matches("input[type=checkbox]")
+                            ? (element.closest("label") ?? element)
+                            : element;
+                        return [element, hit.getBoundingClientRect()];
+                    })
                     .filter(([, box]) => box.width > 0)
                     .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
                     .map(
@@ -1121,20 +1499,30 @@ async function main(colorScheme) {
             screen(`dashboard front page, key box open ${name}`, home, device, null, null, openKey);
             screen(`dashboard / with a key saved ${name}`, home, device, null, savedKey);
         }
-        for (const path of [
-            "/",
-            "/stats/",
-            "/strategies/",
-            "/league/",
-            "/scouting/",
-            "/board/",
-            "/dynasty/",
-            "/cheatsheet/",
-            "/privacy/",
-            "/terms/",
-            "/new/",
-            "/guide/",
-        ])
+        // The NFL standings with a table of every club.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/standings/`;
+            const answered = async (page) => {
+                await answers(page);
+                await noPictures(page);
+            };
+            const drawn = async (page) => {
+                await page.getByRole("table", { name: "AFC East" }).waitFor();
+            };
+            screen(
+                `dashboard /standings/ with a table ${name}`,
+                url,
+                device,
+                null,
+                answered,
+                drawn,
+            );
+        }
+        for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
@@ -1142,6 +1530,36 @@ async function main(colorScheme) {
                 const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
                 screen(`dashboard ${path} ${name}`, url, device, null);
             }
+        // "Who should I start?" with its answer and three rows.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/start/?players=1.2.3`;
+            const { prepare, act } = startShown;
+            screen(`dashboard /start/ answered ${name}`, url, device, null, prepare, act);
+        }
+        // Who went where, with a day of moves.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/moves/`;
+            const { prepare, act } = movesShown;
+            screen(`dashboard /moves/ answered ${name}`, url, device, null, prepare, act);
+        }
+        // Touchdown luck with both of its lists.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/touchdowns/`;
+            const { prepare, act } = luckShown;
+            screen(`dashboard /touchdowns/ answered ${name}`, url, device, null, prepare, act);
+        }
         // A made cheat sheet, its own colors on the page's.
         for (const [name, device] of [
             ["desktop", DESKTOP],
@@ -1188,6 +1606,39 @@ async function main(colorScheme) {
             screen(`dashboard /dynasty/ with a trade ${name}`, url, device, null, prepare, act);
             const moved = [moversShown.prepare, moversShown.act];
             screen(`dashboard /dynasty/ movers ${name}`, url, device, null, ...moved);
+        }
+        // The rankings page with its list, down to the narrowest phone.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...PHONE, viewport: { width: 320, height: 640 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/rankings/`;
+            const { prepare, act } = rankingsShown;
+            const signedIn = async (page) => {
+                await savedKey(page);
+                await prepare(page);
+            };
+            screen(`dashboard /rankings/ ${name}`, url, device, null, signedIn, act);
+        }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...PHONE, viewport: { width: 320, height: 640 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/how-long-out/`;
+            const signedIn = async (page) => {
+                await savedKey(page);
+                await timeOutShown.prepare(page);
+            };
+            screen(
+                `dashboard /how-long-out/ ${name}`,
+                url,
+                device,
+                null,
+                signedIn,
+                timeOutShown.act,
+            );
         }
         // The draft rewind of one draft: summary, picks strip and the pick list.
         for (const [name, device] of [
@@ -1263,6 +1714,41 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = bothShown;
             screen(`dashboard /league/ both lineups ${name}`, url, device, null, prepare, act);
+            screen(
+                `dashboard /league/ another game ${name}`,
+                url,
+                device,
+                null,
+                rivalShown.prepare,
+                rivalShown.act,
+            );
+            screen(
+                `dashboard /league/ just now ${name}`,
+                url,
+                device,
+                null,
+                justNowShown.prepare,
+                justNowShown.act,
+            );
+        }
+        // One NFL game open over the list, from its own address.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["320px", { ...SMALL_PHONE, viewport: { width: 320, height: 568 } }],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/#nfl-games/${lineupAdvice().week}/BUF`;
+            const { prepare, act } = nflGameShown;
+            screen(`dashboard /league/ one NFL game ${name}`, url, device, null, prepare, act);
+        }
+        // This week's preview.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = previewShown;
+            screen(`dashboard /league/ week preview ${name}`, url, device, null, prepare, act);
         }
         // Two of your own players compared.
         for (const [name, device] of [
@@ -1285,6 +1771,14 @@ async function main(colorScheme) {
                 const { prepare, act } = boardShown(view);
                 screen(`dashboard /board/ ${view} ${name}`, url, device, null, prepare, act);
             }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/roles/`;
+            const listed = (page) => page.getByText("Cal Moved").waitFor();
+            screen(`dashboard /roles/ ${name}`, url, device, null, withRoles, listed);
+        }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
             for (const [name, device] of [

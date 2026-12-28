@@ -1,0 +1,12 @@
+{
+  "label": "Steady or up and down",
+  "report": "Steady or up and down",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 152,
+    "icon": "trending-up",
+    "words": "consistent consistency boom bust floor"
+  },
+  "description": "How often each NFL player has given a good fantasy week so far this season."
+}

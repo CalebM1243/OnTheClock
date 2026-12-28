@@ -1,0 +1,19 @@
+{
+  "label": "Practice",
+  "report": "Practice",
+  "menu": {
+    "section": "Prep",
+    "order": 40
+  },
+  "footer": null,
+  "search": {
+    "order": 40,
+    "icon": "timer",
+    "words": "mock draft",
+    "where": "Prep"
+  },
+  "checks": {
+    "a11y": false
+  },
+  "description": "Practice your fantasy football draft against computer managers, with your league's settings."
+}

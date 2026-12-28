@@ -18,6 +18,7 @@ import type { Asking } from "./find-player";
 import { keptFree, loadFreeKept, type FreePosition, type FreeRead } from "./free-load";
 import { MORE } from "./more-meta";
 import { howToAdd } from "./move-row";
+import { percent } from "./owned";
 import { Half, type RowTag } from "./PlayerRow";
 import { ShowAll } from "./ShowAll";
 import { nextWeeks } from "./weeks";
@@ -99,6 +100,25 @@ function Figures(props: { readonly points: string; readonly gain: number | null 
   );
 }
 
+/** How owned he is, last on his second line: the first thing to go where space is short. */
+function Owned(props: { readonly share: number }): JSX.Element {
+  return (
+    <span class="otl-owned">
+      <span>{percent(props.share)} owned</span>
+    </span>
+  );
+}
+
+/** The same with how often he is started, for the opened row. ESPN's leagues are told the
+ * numbers are Sleeper's. */
+function ownedSentence(row: FreePlayerOut, espn: boolean): string {
+  if (row.owned === undefined) return "";
+  const where = espn ? " on Sleeper" : "";
+  const started =
+    row.started === undefined ? "" : `, started in ${percent(row.started).toLowerCase()}`;
+  return `Owned${where} in ${percent(row.owned).toLowerCase()}${started}.`;
+}
+
 /** The opened row: the whole sentence, how he is added, and every other drop. */
 function More(props: {
   readonly id: string;
@@ -111,6 +131,7 @@ function More(props: {
   return (
     <div id={props.id} class="otl-slim-more">
       <p>{freeWorth(row, props.weeks)}</p>
+      {row.owned !== undefined && <p>{ownedSentence(row, props.asking.platform === "espn")}</p>}
       {/* Why he can't simply be added: there is no hover on a phone to read the tag. */}
       {(row.addable === "no" || row.addable === "unknown") &&
         props.tags.map((tag) => <p key={tag.short}>{tag.full}</p>)}
@@ -135,7 +156,13 @@ function Row(props: {
   return (
     <li class="otl-advice otl-slim">
       <div class="otl-slim-row">
-        <Half player={row.player} text={row.player.name} note={about(player)} marks={tags} />
+        <Half
+          player={row.player}
+          text={row.player.name}
+          note={about(player)}
+          marks={tags}
+          extra={row.owned !== undefined && <Owned share={row.owned} />}
+        />
         {helps(row) ? (
           <button
             type="button"
@@ -259,7 +286,12 @@ export function FreePlayers(
         )}
         {read?.kind === "ok" && (
           <>
-            <p class="otl-free-lead">{freeLead(read.answer)}</p>
+            <p class="otl-free-lead">
+              {freeLead(read.answer)}
+              {props.platform === "espn" &&
+                read.answer.players.some((row) => row.owned !== undefined) &&
+                " Owned is on Sleeper."}
+            </p>
             {read.answer.players.length > 0 && (
               // One position is a long list: its first rows, then the rest on request.
               <ShowAll

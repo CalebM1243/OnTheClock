@@ -28,10 +28,13 @@ from ontheclock.domain.models import (
     DomainModel,
     DraftContext,
     DraftSettings,
+    Keeper,
     Manager,
     RosterRequirements,
     ScoringSettings,
+    TradedPick,
 )
+from ontheclock.practice.kept import TypedKeeper
 from ontheclock.sessions.sheet import MAX_PER_STARTING_SLOT, MAX_STARTERS, SHEET_SLOTS
 
 MIN_TEAMS = 4
@@ -76,6 +79,10 @@ class PracticeSettings(DomainModel):
     team: str | None = Field(default=None, max_length=40)
     """With ``sleeper_league``: which team is the person's (a roster id from the
     league's team list)."""
+    without_kept: bool = False
+    """With a league: leave its kept players in the draft."""
+    kept: list[TypedKeeper] = Field(default_factory=list, max_length=120)
+    """With a league's snake draft: kept players typed in, over the league's own."""
     espn_league: str | None = Field(default=None, pattern=r"^\d{1,12}$")
     """An ESPN league the person's extension sent from a league page (see
     :mod:`ontheclock.practice.espn`): its settings and teams replace the ones above."""
@@ -211,6 +218,8 @@ class LeftOut:
     practice, noted while the league is read."""
 
     keepers: bool = False
+    keeper_league: bool = False
+    """The league is a keeper league, whether or not it lists anyone yet."""
     traded_picks: bool = False
     swapped_with: str | None = None
     """The team the person swapped first-round spots with."""
@@ -257,6 +266,23 @@ ORDER_NOT_SET = (
 )
 
 
+async def _keepers(
+    client: SleeperClient, draft_id: str, listed: tuple[Keeper, ...]
+) -> tuple[Keeper, ...]:
+    """The kept players Sleeper has for a draft still to be held: each team's list, with
+    the round from the pick the draft's board already holds for him (and any the board
+    holds that no list names)."""
+    held = {
+        pick.player_id: (str(pick.roster_id), pick.round)
+        for pick in await client.get_draft_picks(draft_id)
+        if pick.is_keeper and pick.player_id and pick.roster_id is not None
+    }
+    out: dict[str, Keeper] = {k.player_platform_id: k for k in listed}
+    for player_id, (team, round_no) in held.items():
+        out[player_id] = Keeper(manager_id=team, player_platform_id=player_id, round=round_no)
+    return tuple(out.values())
+
+
 async def read_sleeper_league(
     client: SleeperClient,
     league_id: str,
@@ -266,6 +292,7 @@ async def read_sleeper_league(
     rng: random.Random,
     need_order: bool = False,
     left_out: LeftOut | None = None,
+    carry: bool = False,
 ) -> DraftContext:
     """A Sleeper league's draft settings and leaguemates, as a draft still to be held.
 
@@ -275,8 +302,9 @@ async def read_sleeper_league(
     players up in). Raises :class:`LeagueNotUsableError` for a league that is not a
     redraft snake or auction, and the client's own errors when
     Sleeper can't be read. ``need_order``: a league whose order isn't set is refused, not
-    given a random one (a draft entered by hand needs the real order). ``left_out``
-    is told whether the league has keepers or traded picks."""
+    given a random one (a draft entered by hand needs the real order). ``carry``: a snake
+    draft still to be held keeps the league's kept players and traded picks. ``left_out``
+    is told which of the two the league has and are not used."""
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     if not drafts:
@@ -298,13 +326,21 @@ async def read_sleeper_league(
         ) from exc
     if read.league_kind is LeagueKind.DYNASTY:
         raise LeagueNotUsableError("You can't practice a dynasty draft yet.", DYNASTY_CODE)
+    # A finished draft's keepers and trades were for that draft, not the one to come.
+    ahead = draft.status != "complete"
+    carry = carry and ahead and draft.type != "auction"
+    trades: tuple[TradedPick, ...] = ()
+    if ahead and (left_out is not None or carry):
+        ids = {m.platform_id for m in read.managers}
+        sent = await client.get_traded_picks(draft.draft_id)
+        trades = map_traded_picks(draft, sent, ids)
+    keepers = await _keepers(client, draft.draft_id, read.keepers) if carry else ()
     if left_out is not None:
-        left_out.keepers = read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
-        # A finished draft's trades were for that draft, not the one to come.
-        if draft.status != "complete":
-            trades = await client.get_traded_picks(draft.draft_id)
-            ids = {m.platform_id for m in read.managers}
-            left_out.traded_picks = bool(map_traded_picks(draft, trades, ids))
+        left_out.keeper_league = read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
+        left_out.keepers = not carry and (
+            read.league_kind is LeagueKind.KEEPER or bool(read.keepers)
+        )
+        left_out.traded_picks = bool(trades) and not carry
     managers = [m for m in read.managers if m.platform_id]
     if len(managers) < MIN_TEAMS or len(managers) != read.settings.teams:
         raise LeagueNotUsableError("this league's teams can't be read")
@@ -329,8 +365,8 @@ async def read_sleeper_league(
             "league_kind": LeagueKind.GUILLOTINE
             if read.league_kind is LeagueKind.GUILLOTINE
             else LeagueKind.REDRAFT,
-            "keepers": (),
-            "traded_picks": (),
+            "keepers": keepers,
+            "traded_picks": trades if carry else (),
             "start_time": None,
             "slot_to_manager_id": slot_map,
             "managers": tuple(

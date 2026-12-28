@@ -1,0 +1,17 @@
+{
+  "label": "Sheet",
+  "report": "Sheet",
+  "menu": {
+    "section": "Prep",
+    "order": 70
+  },
+  "footer": null,
+  "search": {
+    "order": 70,
+    "icon": "printer",
+    "words": "cheat sheet print",
+    "label": "Cheat sheet",
+    "where": "Prep"
+  },
+  "description": "A fantasy football draft cheat sheet for your league's scoring, ready to print."
+}

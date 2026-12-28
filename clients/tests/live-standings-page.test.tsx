@@ -35,6 +35,10 @@ const side = (id: number, points: number) => ({
 });
 const LINEUP = {
   week: 5,
+  team: "Team 2",
+  opponent: null,
+  opponentPoints: null,
+  pointsSet: 0,
   holes: [],
   changes: [],
   closeCalls: [],

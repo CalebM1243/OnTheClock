@@ -10,49 +10,17 @@ import { resolve } from "node:path";
 
 import { runnerImport } from "vite";
 
-/** One sentence or two for each page but the front page, which has its own in its index.html.
- * A link to any page gets sent to a friend, so each one says what it is, and never anything
- * about a person or their league. Under 160 characters: the rest is cut off. */
-export const DESCRIPTIONS = {
-    "/guide/index.html":
-        "How to use Handcuff in a Sleeper or ESPN league: set it up, read the live draft advice, then your lineup, waivers and trades all season.",
-    "/privacy/index.html":
-        "What Handcuff keeps about you and your fantasy football leagues, how long, and how to have it removed.",
-    "/terms/index.html": "The terms of use of Handcuff, a free fantasy football helper.",
-    "/new/index.html":
-        "What changed lately in Handcuff, the free fantasy football helper, in plain words.",
-    "/stats/index.html":
-        "How Handcuff's fantasy football advice did in replays of real Sleeper drafts, with the range for every number and how we tested it.",
-    "/guillotine/index.html":
-        "Free guillotine league survival calculator: type a few projections and see your chance of scoring lowest this week. Also Chopped and Knockout.",
-    "/strategies/index.html":
-        "Zero RB, Hero RB, late quarterback, handcuffs and more: fantasy football draft strategies tested on real Sleeper drafts and real results.",
-    "/handcuffs/index.html":
-        "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily.",
-    "/league/index.html":
-        "Your fantasy football week in one place: lineup, waivers, trades and matchup, for Sleeper and ESPN leagues.",
-    "/board/index.html":
-        "Rank players into your own fantasy football tiers for your league's scoring, ready for draft night.",
-    "/practice/index.html":
-        "Practice your fantasy football draft against computer managers, with your league's settings.",
-    "/keepers/index.html":
-        "Which players to keep in your fantasy football league, and what each one costs you in the draft.",
-    "/scouting/index.html":
-        "See how each manager in your fantasy football league has drafted in past seasons.",
-    "/cheatsheet/index.html":
-        "A fantasy football draft cheat sheet for your league's scoring, ready to print.",
-    "/rewind/index.html":
-        "Replay your past fantasy football draft and see how it would have gone with Handcuff's advice.",
-    "/dynasty/index.html":
-        "Dynasty fantasy football player values, to check a trade before you offer it.",
-    "/steady/index.html": "How often each NFL player has given a good fantasy week so far this season.",
-    "/extension/index.html":
-        "Get the Handcuff Chrome extension: live draft advice beside your Sleeper or ESPN draft.",
-    "/account/index.html": "Your Handcuff account: what is kept about you, and how to delete it.",
-    "/try/index.html":
-        "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
-    "/problem/index.html": "Tell us what went wrong in Handcuff, a free fantasy football helper.",
-};
+import { readPages } from "./pages.mjs";
+
+/** Each page's one or two sentences, from its own file (`page.json`, "description"; the
+ * front page has its words in its index.html). A link to any page gets sent to a friend, so
+ * each says what it is, and never anything about a person or their league. Under 160
+ * characters: the rest is cut off. */
+export const DESCRIPTIONS = Object.fromEntries(
+    readPages()
+        .filter((page) => page.description !== undefined)
+        .map((page) => [`/${page.file}`, page.description]),
+);
 
 const FRONT = "/index.html";
 const PICTURE = [

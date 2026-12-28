@@ -9,7 +9,8 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from functools import cache
+from dataclasses import replace
+from functools import cache, partial
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ import pytest
 
 from ontheclock.domain.draft_order import position_of_pick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+from ontheclock.prediction import cli as prediction_cli
 from ontheclock.prediction import history_check as history_check_module
 from ontheclock.prediction import pipeline as pipeline_module
 from ontheclock.prediction.adp import AdpEntry, AdpTable
@@ -41,11 +43,15 @@ FAST_PIPELINE = PipelineConfig(
     em_max_iter=3,
     baseline_picks=80,
     eval=EvalConfig(sim_runs=60),
+    # Scoring held-out drafts was two thirds of a run. A test that counts the scored drafts
+    # asks for :data:`EVERY_DRAFT`.
+    max_eval_drafts=6,
     # One style per manager for the whole draft: the tests of switching autopick fit
     # their own drafts, where managers do walk away.
     switching=False,
 )
 
+EVERY_DRAFT = PipelineConfig().max_eval_drafts
 POSITION_CYCLE = (Position.RB, Position.WR, Position.QB, Position.TE, Position.K, Position.DEF)
 
 
@@ -115,6 +121,21 @@ def make_draft(
     )
 
 
+@contextmanager
+def quick_command_fits() -> Iterator[None]:
+    """Inside, ``predict train`` fits its baseline on as few picks as :data:`FAST_PIPELINE`
+    does (these settings have no flag, and at their full size they were a third of a run)."""
+    quick = partial(
+        PipelineConfig,
+        baseline_picks=FAST_PIPELINE.baseline_picks,
+        baseline_sim_drafts=4,
+        choice_set=FAST_PIPELINE.choice_set,
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(prediction_cli, "PipelineConfig", quick)
+        yield
+
+
 @cache
 def small_world() -> SyntheticWorld:
     return make_world(managers=80, seed=3)
@@ -174,7 +195,9 @@ def fast_pipeline() -> PipelineResult:
     and the tests that share the models were written around all of them. What the seal
     does to a run has tests of its own (test_prediction_pipeline.py)."""
     with nothing_sealed():
-        return run_pipeline(lambda: small_drafts(), FAST_PIPELINE)
+        return run_pipeline(
+            lambda: small_drafts(), replace(FAST_PIPELINE, max_eval_drafts=EVERY_DRAFT)
+        )
 
 
 # ---------------------------------------------------- hand-made tables and models

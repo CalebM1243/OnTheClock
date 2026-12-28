@@ -134,14 +134,16 @@ export function pageWeights(dist) {
                 out[`${page} +${name}`] = out[page] + weigh([target], new Set(seen), []);
             }
         } else if (later.length > 0) {
-            // What the page fetches only when asked has a budget of its own.
-            out[`${page}+later`] = weigh(later, seen, []);
+            // What the page fetches only when asked has a budget of its own: all of it,
+            // what those parts fetch in turn too (each page under More).
+            out[`${page}+later`] = weigh(later, seen, null);
         }
     }
     return out;
 }
 
-/** The gzip size of these files and all they need at once, skipping what `seen` holds. */
+/** The gzip size of these files and all they need at once, skipping what `seen` holds. What
+ * they load later is listed in `later`; with `null` there, it is weighed with them. */
 function weigh(files, seen, later) {
     const queue = [...files];
     let bytes = 0;
@@ -159,7 +161,10 @@ function weigh(files, seen, later) {
               ? staticImports(text)
               : [];
         for (const ref of refs) queue.push(resolve(dirname(current), ref));
-        if (js) for (const ref of laterImports(text)) later.push(resolve(dirname(current), ref));
+        if (js) {
+            const into = later ?? queue;
+            for (const ref of laterImports(text)) into.push(resolve(dirname(current), ref));
+        }
     }
     return bytes;
 }
@@ -249,7 +254,9 @@ function check() {
         console.log(
             "Added on purpose? `npm run weight:raise` writes the raise (don't edit the json).",
         );
-    process.exit(bad === 0 ? 0 : 1);
+    // Not process.exit(): on Node 24 it can wait forever for V8's background compilers, and
+    // CI killed checks that had passed (#2480). package.json also turns those compilers off.
+    process.exitCode = bad === 0 ? 0 : 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
