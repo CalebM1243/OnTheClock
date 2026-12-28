@@ -64,6 +64,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: "2027",
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -362,6 +363,7 @@ describe("BoardApp", () => {
       ...BOARD,
       season: "2026",
       standsInFor: "2027",
+      adpSeason: "2026", // the new season's list couldn't be read either
       players: [player(1), player(5, { name: "Hurt Star", injury: "IR" })],
     };
     const { fetch } = server(injured);
@@ -375,6 +377,21 @@ describe("BoardApp", () => {
     expect(screen.getByText("IR, 2026")).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
     expect(screen.queryByText("Injured, not tiered")).toBeNull();
+  });
+
+  it("says when the average picks are newer than the points, and shows no bargains", async () => {
+    const winter: BoardOut = { ...BOARD, season: "2026", standsInFor: "2027", adpSeason: "2027" };
+    const { fetch } = server(winter);
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("Overall tiers");
+    expect(
+      screen.getByText(
+        "Average picks are from early 2027 drafts. Points are 2026's until the new ones are out.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
+    expect(screen.getByText("Bargains show once the 2027 projections are out.")).toBeTruthy();
+    expect(screen.queryByText("Overpriced")).toBeNull();
   });
 
   it("remembers the format and asks again when it changes", async () => {

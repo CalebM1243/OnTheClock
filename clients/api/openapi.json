@@ -1455,6 +1455,17 @@
       ],
       "title": "Adpdays"
      },
+     "adpSeason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpseason"
+     },
      "historyDays": {
       "title": "Historydays",
       "type": "integer"

@@ -47,6 +47,7 @@ const board = (players: readonly BoardPlayer[]): BoardOut => ({
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
