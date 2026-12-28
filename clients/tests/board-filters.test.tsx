@@ -39,6 +39,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     positionTier: 1,
     adp: n,
     adpGap: 0,
+    bye: null,
     label: null,
     adpChange: null,
     injury: null,
