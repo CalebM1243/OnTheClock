@@ -25,6 +25,7 @@ const player = (n: number, tier: number, value = 200 - n): BoardPlayer => ({
   label: null,
   adpChange: null,
   injury: null,
+  bye: null,
 });
 const tier = (number: number, size: number): Tier => ({
   number,
