@@ -46,7 +46,7 @@ router = APIRouter(
 )
 
 
-class HurtPlayerOut(DomainModel):
+class InjuredPlayerOut(DomainModel):
     player_id: str
     name: str
     position: str | None
@@ -62,8 +62,8 @@ class InjuryTeamOut(DomainModel):
     points: float
     place: int
     """1 lost the most; teams level share the place."""
-    players: list[HurtPlayerOut]
-    too_few: list[HurtPlayerOut]
+    players: list[InjuredPlayerOut]
+    too_few: list[InjuredPlayerOut]
     """Out hurt with fewer than three games played: in no sum."""
     by_week: dict[int, float]
 
@@ -98,7 +98,7 @@ def get_health_store(app: FastAPI) -> HealthStore:
 def _team(found: TeamInjuries, place: int, card: Card, clubs: dict[str, str]) -> InjuryTeamOut:
     out = [
         [
-            HurtPlayerOut(
+            InjuredPlayerOut(
                 player_id=p.player,
                 name=p.name,
                 position=p.position,

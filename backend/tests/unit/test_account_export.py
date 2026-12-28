@@ -6,7 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +20,11 @@ from ontheclock.account_data import caller_key
 from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.store import League, Message
 from ontheclock.alerts_push.webpush import Subscription
-from ontheclock.api import board, followed, trades
+from ontheclock.api import advice_record, board, followed, trades
 from ontheclock.config import Settings
 from ontheclock.connector.store import ConnectorStore
 from ontheclock.followed import Followed
+from ontheclock.lineups.record import KeptWeek
 from ontheclock.main import create_app
 from ontheclock.problems.store import NewReport
 from ontheclock.saved_league import LeagueChoice, SavedLeagues
@@ -92,6 +93,11 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
     notes = board.get_notes_of(app)
     notes.put(mine, "4046", "target", f"{who}'s note")
     notes.set_order(mine, ["4046"])
+    advice_record.get_record_of(app).update(
+        mine, "sleeper", "123", 2026, 9,
+        lambda _: KeptWeek("2", (f"{who}-starter",), seen=datetime(2026, 11, 1, tzinfo=UTC)),
+        date(2026, 11, 1),
+    )  # fmt: skip
     followed.get_followed_of(app).add(
         mine, "sleeper", "123", Followed("4046", f"{who} Passer", "QB", "KC")
     )
@@ -145,6 +151,7 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert data["board-notes"]["notes"][0]["note"] == "jake's note"
     assert data["board-notes"]["myList"][0]["playerId"] == "4046"
     assert data["followed-players"][0]["players"][0]["name"] == "jake Passer"
+    assert data["advice-record"][0]["starters"] == ["jake-starter"]
     assert data["trade-offers"][0]["otherTeam"] == "jake rivals"
     assert data["trade-offers"][0]["youGive"] == ["Given Man"]
     assert data["phone-alerts"]["phones"] == 1

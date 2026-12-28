@@ -5,11 +5,11 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { HurtPlayerOut, InjuryLuckOut, InjuryTeamOut } from "../core/api.gen";
+import type { InjuredPlayerOut, InjuryLuckOut, InjuryTeamOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { Tap, TapName } from "../player/Tap";
 import { Problem } from "../site/Problem";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { loadInjuries, type LoadedInjuries } from "./injury-load";
 import { aboutPoints, placeWords, weeksWords } from "./injury-words";
@@ -113,7 +113,7 @@ function Lead(props: {
   );
 }
 
-function Players(props: { readonly players: readonly HurtPlayerOut[] }): JSX.Element | null {
+function Players(props: { readonly players: readonly InjuredPlayerOut[] }): JSX.Element | null {
   if (props.players.length === 0) return null;
   return (
     <ul class="otl-rows otij-players">
@@ -133,7 +133,7 @@ function Players(props: { readonly players: readonly HurtPlayerOut[] }): JSX.Ele
   );
 }
 
-function TooFew(props: { readonly players: readonly HurtPlayerOut[] }): JSX.Element | null {
+function TooFew(props: { readonly players: readonly InjuredPlayerOut[] }): JSX.Element | null {
   if (props.players.length === 0) return null;
   return (
     <p class="otij-few">
@@ -198,7 +198,7 @@ function Unluckiest(props: { readonly luck: InjuryLuckOut; readonly label: Label
     <section class="ots-card otij" aria-labelledby="otij-worst">
       <h2 id="otij-worst">The unluckiest week</h2>
       <p class="otij-worst">
-        <TeamDisc team={worst.team} name={name} size="l" />
+        <TeamTap team={worst.team} name={name} size="l" alone />
         <span>{`${name} lost ${aboutPoints(worst.points)} to injuries in week ${worst.week}.`}</span>
       </p>
     </section>

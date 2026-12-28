@@ -500,6 +500,7 @@ def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() 
     assert seen == {
         "notes.sqlite3",
         "followed.sqlite3",
+        "advice_record.sqlite3",
         "imports.sqlite3",
         "phone_alerts.sqlite3",
         "espn_leagues.sqlite3",

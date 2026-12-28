@@ -58,9 +58,9 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      // What your scoring changes (#2138) and the NFL schedule (#2073) are linked from the
-      // Board: Prep's row is full.
-      const fromBoard = p.page === "scoring" || p.page === "schedule";
+      // The draft order draw (#2068), what your scoring changes (#2138) and the NFL schedule
+      // (#2073) have room in neither row: the Board links to them, and so does search.
+      const fromBoard = ["draft-order", "scoring", "schedule"].includes(p.page);
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || fromBoard;
       expect(placed, p.href).toBe(true);
     }
