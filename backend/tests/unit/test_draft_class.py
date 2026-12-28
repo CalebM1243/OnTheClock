@@ -41,6 +41,23 @@ def test_the_files_are_joined_and_a_man_who_did_not_attend_has_no_numbers() -> N
     assert (skipped.forty, skipped.height, skipped.pick, skipped.college) == (None, None, 3, "Tech")
 
 
+def test_a_measured_man_without_an_id_is_still_one_man() -> None:
+    found = joined(
+        [
+            combine("Chris Brazzell II", 2026, forty="4.37"),
+            combine("Sam Twin", 2026),
+            combine("Sam Twin", 2026, forty="4.5"),
+        ],
+        [pick("Chris Brazzell", 2026, "BrazCh01", pick="83"), pick("Sam Twin", 2026, "TwinSa00")],
+    )
+    brazzell = [p for p in found if "Brazzell" in p.name]
+    assert [(p.pick, p.forty, p.pfr_id) for p in brazzell] == [(83, 4.37, "BrazCh01")]
+    # Two measured men of one name: neither is guessed to be the one picked.
+    twins = [p for p in found if p.name == "Sam Twin"]
+    assert len(twins) == 3
+    assert [p.height for p in twins if p.pick is not None] == [None]
+
+
 def test_inches_and_a_height_nobody_wrote_down() -> None:
     assert inches("6-4") == 76
     assert inches("") is None
