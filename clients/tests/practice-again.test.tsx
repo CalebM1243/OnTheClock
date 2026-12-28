@@ -36,6 +36,7 @@ const pick = (round: number, name: string): RecentPickOut => ({
   round,
   team: "You",
   isYou: true,
+  kept: false,
   name,
   position: "WR",
   price: null,

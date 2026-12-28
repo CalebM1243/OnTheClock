@@ -32,7 +32,7 @@ export function TryDifferently(props: {
 }): JSX.Element | null {
   const { api } = props;
   // A kept player's pick was never a turn to choose at.
-  const mine = props.mine.filter((p) => p.kept !== true);
+  const mine = props.mine.filter((p) => !p.kept);
   const [busy, setBusy] = useState<PracticePick | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [handOpen, setHandOpen] = useState(false);
