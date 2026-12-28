@@ -1693,11 +1693,16 @@ function madeByTheServer() {
  * fault. */
 export function espnLeague() {
     const { answers, leagues, practiceLeagues, ...league } = madeByTheServer();
-    const under = `/api/v1/espn/leagues/${league.leagueId}/`;
+    // A second league beside it, with the same answers: "Your players" needs two.
+    const second = { ...leagues[0], leagueId: `${league.leagueId}2`, name: "Second League" };
+    const ids = [league.leagueId, second.leagueId];
     const answer = (path) => {
-        if (path === "/api/v1/espn/leagues") return leagues;
+        if (path === "/api/v1/espn/leagues") return [...leagues, second];
         if (path === "/api/v1/practice/espn-leagues") return practiceLeagues;
-        if (!path.startsWith(under)) return null;
+        const under = ids
+            .map((id) => `/api/v1/espn/leagues/${id}/`)
+            .find((start) => path.startsWith(start));
+        if (under === undefined) return null;
         const asked = decodeURIComponent(path.slice(under.length));
         return answers[asked] ?? answers[asked.split("?")[0]] ?? null;
     };

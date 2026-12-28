@@ -15,7 +15,6 @@ import { NoLeague, useChosenLeague } from "./Moves";
 import { PicturesFrom } from "./pics";
 import { useAnswers } from "./ThisWeek";
 import type { LeagueTab, TabProps } from "./types";
-import { WHO_CSS } from "./who.styles";
 
 interface Team {
   readonly id: number;
@@ -134,7 +133,6 @@ function Panel(props: TabProps): JSX.Element {
 export const whosLeftTab: LeagueTab = {
   id: "whos-left",
   label: "Who's left",
-  css: WHO_CSS,
   panel: (props) => (
     <PicturesFrom platform={props.platform}>
       <Panel {...props} />
