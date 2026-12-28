@@ -5,25 +5,34 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PracticeFetch } from "../src/practice/load";
 import { PracticeApp } from "../src/practice/PracticeApp";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const ID = "1180000000000000001";
 const KEPT = [
-  { teamId: "1", name: "Sam Stone", position: "RB", nflTeam: "BUF", round: 2 },
-  { teamId: "4", name: "Alex Reed", position: "WR", nflTeam: null, round: null },
+  { teamId: "1", playerId: "11", name: "Sam Stone", position: "RB", nflTeam: "BUF", round: 2 },
+  { teamId: "4", playerId: "22", name: "Alex Reed", position: "WR", nflTeam: null, round: null },
 ];
 const answer = (status: number, body: unknown) =>
   Promise.resolve({ status, json: () => Promise.resolve(body) });
 
-function page(kept: unknown) {
+const KEEPER = { keeperLeague: true, rounds: 15 };
+const names = () =>
+  [...document.querySelectorAll(".otp-kept > details > ul li")].map((li) => li.textContent);
+
+function page(kept: unknown, more: object = {}) {
   const starts: Record<string, unknown>[] = [];
   const fetch = vi.fn<PracticeFetch>((url, init) => {
+    if (url.includes("/keepers/players"))
+      return answer(200, [{ playerId: "33", name: "Jordan Lake", position: "QB", team: "KC" }]);
     if (url.includes("/leagues/")) {
       const teams = [
         { teamId: "1", name: "Rival" },
         { teamId: "4", name: "Casey" },
       ];
-      return answer(200, { teams, ...(kept === undefined ? {} : { kept }) });
+      return answer(200, { teams, ...(kept === undefined ? {} : { kept }), ...more });
     }
     if (init.method === "POST")
       starts.push(JSON.parse(init.body ?? "{}") as Record<string, unknown>);
@@ -62,8 +71,11 @@ describe("kept players on the setup", () => {
   it("says how many are in, lists the person's own first, and starts with them", async () => {
     const { starts } = page(KEPT);
     await screen.findByText("Kept players: 2 of your league's are in.");
-    const rows = [...document.querySelectorAll(".otp-kept li")].map((li) => li.textContent);
-    expect(rows).toEqual(["WRAlex ReedYours, no pick", "RBSam StoneRival, round 2"]);
+    const rows = names();
+    expect(rows).toEqual([
+      "WRAlex ReedYours, no pickLeave in",
+      "RBSam StoneRival, round 2Leave in",
+    ]);
     expect(await startWith(starts)).not.toHaveProperty("withoutKept");
   });
 
@@ -87,6 +99,45 @@ describe("kept players on the setup", () => {
       expect(document.querySelector(".otp-kept")).toBeNull();
       cleanup();
     }
+  });
+});
+
+describe("typing kept players in", () => {
+  it("adds one by team, round and name, sends it, and keeps it for next time", async () => {
+    const { starts } = page(KEPT, KEEPER);
+    await screen.findByText("Kept players: 2 of your league's are in.");
+    fireEvent.change(screen.getByLabelText("Round he costs"), { target: { value: "5" } });
+    fireEvent.input(screen.getByLabelText("Player's name"), { target: { value: "Jor" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Jordan Lake/ }));
+    expect(screen.getByText("Kept players: 3 of your league's are in.")).toBeTruthy();
+    expect(await startWith(starts)).toMatchObject({
+      kept: [{ player: "33", team: "4", round: 5 }],
+    });
+    cleanup();
+    page(KEPT, KEEPER);
+    await screen.findByText("Kept players: 3 of your league's are in.");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Jordan Lake" }));
+    expect(screen.getByText("Kept players: 2 of your league's are in.")).toBeTruthy();
+  });
+
+  it("leaves a listed one in the draft, and keeps him again", async () => {
+    const { starts } = page(KEPT, KEEPER);
+    await screen.findByText("Kept players: 2 of your league's are in.");
+    fireEvent.click(screen.getByRole("button", { name: "Leave in Sam Stone" }));
+    expect(screen.getByText("Kept players: 1 of your league's is in.")).toBeTruthy();
+    expect(await startWith(starts)).toMatchObject({
+      kept: [{ player: "11", team: null, round: null }],
+    });
+    await screen.findByRole("button", { name: "Start the practice draft" });
+    fireEvent.click(screen.getByRole("button", { name: "Keep Sam Stone" }));
+    expect(await startWith(starts)).not.toHaveProperty("kept");
+  });
+
+  it("offers typing to a keeper league that lists nobody", async () => {
+    page([], KEEPER);
+    await screen.findByText("Kept players: none are in yet.");
+    expect(screen.getByLabelText("Whose")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Practice without them" })).toBeNull();
   });
 });
 
@@ -131,8 +182,11 @@ describe("kept players of an ESPN league", () => {
       />,
     );
     await screen.findByText("Kept players: 2 of your league's are in.");
-    const rows = [...document.querySelectorAll(".otp-kept li")].map((li) => li.textContent);
-    expect(rows).toEqual(["WRAlex ReedYours, no pick", "RBSam StoneRival, round 2"]);
+    const rows = names();
+    expect(rows).toEqual([
+      "WRAlex ReedYours, no pickLeave in",
+      "RBSam StoneRival, round 2Leave in",
+    ]);
     fireEvent.click(screen.getByRole("checkbox", { name: "Practice without them" }));
     expect(await startWith(starts)).toMatchObject({ espnLeague: "22", withoutKept: true });
   });

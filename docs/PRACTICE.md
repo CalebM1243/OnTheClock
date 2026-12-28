@@ -58,7 +58,10 @@ on the page is the live one, fed by the same `PracticeSource`.
   `practice/Kept.tsx`), and "Practice without them" (`withoutKept`) leaves them in the draft.
   ESPN's kept players are those its league page lists on the draft board as kept
   (`GET /practice/espn-leagues` lists them), matched to Sleeper's players by ESPN id. How ESPN
-  lists them before a real keeper draft is unverified. Not yet: players typed in by hand.
+  lists them before a real keeper draft is unverified. Players can be typed in over the league's list (`kept`: player, team, round; a team of
+  `null` leaves a listed player in the draft), up to 6 a team. A wrong entry (unknown player,
+  twice, no such team or round, no pick left in the round) starts nothing and says which. The
+  typed list stays in this browser for that league and is cleared on sign-out.
 - **What a league practice leaves out**: ESPN keepers its board doesn't list, and in an auction or after the league's
   draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
   roster spot is refused when practice starts (422).
