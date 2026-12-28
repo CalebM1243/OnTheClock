@@ -47,6 +47,7 @@ from ontheclock.powerrank.service import LeagueWeeks
 from ontheclock.story.facts import story_of
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.trades.tendency import Event
+from ontheclock.transactions.built import built_of
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -788,6 +789,16 @@ async def _grade(
             nfl_teams=teams,
         )
     )
+    built = await asyncio.to_thread(
+        built_of,
+        data,
+        moves,
+        espn_draft_picks(snapshot),
+        last_week=schedule.regular_weeks,
+        dynasty=False,
+        names=names,
+        about=about,
+    )
     card = card_of(
         report,
         names,
@@ -800,6 +811,7 @@ async def _grade(
         regret=regret,
         story=story,
         season=snapshot.season,
+        built=built,
     )
     if told is not None:  # "how last week ended" adds up both weeks of a long matchup
         card = dataclasses.replace(card, long_matchups=told.long_matchups)

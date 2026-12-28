@@ -25,6 +25,7 @@ LEAGUE_TABS = (
     "league-history",
     "records",
     "waiver-results",
+    "built",
     "moves",
     "whatif",
     "regret",

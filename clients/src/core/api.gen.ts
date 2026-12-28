@@ -303,6 +303,33 @@ export interface BracketTeamOut {
   readonly winThis: number | null;
 }
 
+export interface BuiltOut {
+  readonly missingWeeks: readonly number[];
+  readonly myTeam: number | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
+  readonly teams: readonly TeamBuiltOut[];
+  readonly weeks: readonly number[];
+}
+
+export interface BuiltPlayerOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface BuiltViewOut {
+  readonly best: Readonly<Partial<Record<string, readonly BuiltPlayerOut[]>>>;
+  readonly byWeek: readonly BuiltWeekOut[];
+  readonly points: Readonly<Partial<Record<string, number>>>;
+}
+
+export interface BuiltWeekOut {
+  readonly points: Readonly<Partial<Record<string, number>>>;
+  readonly week: number;
+}
+
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
   readonly leftOut?: readonly string[];
@@ -2858,6 +2885,12 @@ export interface SwapAnswer {
   readonly toIr: WaiverPlayer | null;
   readonly week: number;
   readonly weeks: number;
+}
+
+export interface TeamBuiltOut {
+  readonly all: BuiltViewOut;
+  readonly skill: BuiltViewOut;
+  readonly team: number;
 }
 
 export interface TeamMoneyOut {
