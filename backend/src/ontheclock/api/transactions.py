@@ -355,6 +355,8 @@ class RegretManOut(CardPlayerOut):
     points: float
     """What he scored in the weeks this team started him."""
     starts: int
+
+
 class AllPlayerOut(DomainModel):
     player_id: str
     name: str

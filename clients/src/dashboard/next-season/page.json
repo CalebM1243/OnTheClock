@@ -1,12 +1,16 @@
 {
   "label": "Next season",
   "report": "Next season",
-  "menu": { "section": null, "order": 127 },
+  "menu": { "section": null, "order": 131 },
   "footer": null,
   "search": {
-    "order": 142,
+    "order": 152,
     "icon": "clipboard-list",
     "words": "early picks rankings average pick rookies"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Who goes first next season?"
   },
   "description": "Who goes first in next season's fantasy drafts so far, beside where each went this season."
 }

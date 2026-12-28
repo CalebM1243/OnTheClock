@@ -410,6 +410,7 @@ const PLAIN_DISCS: Record<string, string> = {
   "league/LeagueChooser.tsx": "a league, not a team",
   "league/Switcher.tsx": "a league, not a team",
   "league/YahooChooser.tsx": "a league, not a team",
+  "league/AllLeague.tsx": "All-league team: a row opens its player; the small disc marks his team",
   "league/AllLeagues.tsx": "your own teams in other leagues: a row opens that league",
   "league/FinishedLeagues.tsx": "a finished league's row",
   "league/BeforeDraft.tsx": "a draft spot",

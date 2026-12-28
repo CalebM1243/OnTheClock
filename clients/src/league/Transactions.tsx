@@ -122,6 +122,12 @@ export function Transactions(props: TransactionsProps): JSX.Element {
     return <WhatIfPage card={card} trades={trades} />;
   }
   if (props.as === "recap") return <RecapPanel {...props} card={card} />;
+  return <LastViews {...props} card={card} />;
+}
+
+/** The all-league team, or the moves themselves. */
+function LastViews(props: TransactionsProps & { readonly card: TransactionCard }): JSX.Element {
+  const { card } = props;
   if (props.as === "stars") return <AllLeague card={card} />;
   return <CardView card={card} lately={lately(props, card)} />;
 }

@@ -38,6 +38,7 @@ export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   whatif: always,
   regret: always,
   recap: always,
+  stars: always,
   managers: always,
   draft: always,
   compare: never("opened from a team's view, not from More"),
