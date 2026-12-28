@@ -11,7 +11,7 @@ import { shortName } from "../core/short-name";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
-import { ProblemRow } from "../site/Problem";
+import { Problem } from "../site/Problem";
 import { ClubLink } from "../site/ClubLink";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { ClubLogo } from "../teams/ClubLogo";
@@ -194,9 +194,10 @@ export function OutlookApp(props: OutlookProps): JSX.Element {
         <Week outlook={loaded.outlook} mine={mine} now={(props.now ?? Date.now)()} />
       )}
       {loaded !== null && loaded.kind !== "ok" && (
-        <ProblemRow
-          part="Game weather"
-          message={"message" in loaded ? loaded.message : undefined}
+        <Problem
+          page
+          what="game weather"
+          message={"message" in loaded ? loaded.message : "Try again in a few minutes."}
           onRetry={() => setAttempt((n) => n + 1)}
         />
       )}

@@ -96,6 +96,7 @@ const PAGES = {
             ),
     },
     injuries: { path: "injuries/", at: ".oti-games" },
+    seasons: { path: "seasons/", at: "main ol, main ul" },
 };
 
 /** The test report names real players at each pick: each gets an invented name. */
