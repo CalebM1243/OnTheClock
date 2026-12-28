@@ -17,6 +17,7 @@ import { PicturesFrom } from "./pics";
 import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
+import { BadgeJobs } from "./badge-jobs";
 import { MatchupCard, stageOf, ScoresNote } from "./MatchupCard";
 import { Icon } from "../site/Icon";
 import type { LastWeek } from "./last-week";
@@ -930,6 +931,13 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
           advice={advice.loaded?.kind === "ok" ? advice.loaded.advice : null}
           now={props.now()}
         >
+          <BadgeJobs
+            {...{ storage, platform, leagueId }}
+            lineup={lineup.loaded}
+            advice={advice.loaded}
+            kept={lineup.kept === true || advice.kept === true}
+            now={props.now}
+          />
           <LineupGains lineup={mine} current={lineup.kept !== true}>
             <ThisWeekView
               lineup={lineup.loaded}

@@ -15,6 +15,7 @@ import {
   freshLast,
   loadLast,
   loadPast,
+  finishedBoard,
   pastOf,
   rememberPast,
   saveLast,
@@ -121,8 +122,11 @@ export function useSession(storage: TextStore, draft: PracticeState, sender: Sen
     if (!complete || byHand || report?.draftId !== draftId) return;
     const own = report.teams.find((team) => team.managerId === draft.managerId);
     if (own === undefined) return;
-    setPast(rememberPast(storage, pastOf(draft, own, loadLast(storage, draftId), Date.now())));
-  }, [report, complete, draftId]);
+    const board = finishedBoard(draft, told.snapshot);
+    const kept = pastOf(draft, own, loadLast(storage, draftId), Date.now(), board);
+    setPast(rememberPast(storage, kept));
+    // The board's last picks can arrive after the report: then it is kept again, with them.
+  }, [report, complete, draftId, told.snapshot?.picks.length]);
   const stop = useCallback(
     (why: string | null) => {
       setMode(null);
