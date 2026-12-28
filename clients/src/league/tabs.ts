@@ -30,6 +30,11 @@ export interface MoreGroup {
 
 export const MORE_GROUPS: readonly MoreGroup[] = [
   {
+    // The NFL's own games, for every kind of league (issue #2035).
+    title: "This week",
+    items: [{ ...more("nfl"), about: "Scores, channels and who's playing.", icon: "clock" }],
+  },
+  {
     title: "The race",
     items: [
       { ...more("standings"), about: "Every team's record and points.", icon: "trophy" },
@@ -104,11 +109,11 @@ export function moreGroups(play: Play | null): readonly MoreGroup[] {
   if (play === "usual") return MORE_GROUPS;
   if (play === "best" || play === "settled") return MORE_GROUPS.map(withoutLineups);
   const guillotine = play === "guillotine";
-  const weeks = MORE_GROUPS[0]?.items.filter((item) => item.page === "weeks") ?? [];
-  return MORE_GROUPS.map((group, i) => ({
+  const weeks = MORE_GROUPS.flatMap((group) => group.items).filter((item) => item.page === "weeks");
+  return MORE_GROUPS.map((group) => ({
     title: group.title,
     items:
-      i === 0
+      group.title === "The race"
         ? guillotine
           ? [WHOS_LEFT, ...weeks, ...group.items.filter((item) => item.page === "rules")]
           : []
