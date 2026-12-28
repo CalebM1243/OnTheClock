@@ -88,7 +88,11 @@ const WORDS = {
   "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
-  injuries: ["Practice report", "Sign in to see the practice report", "Who practiced on which day."],
+  injuries: [
+    "Practice report",
+    "Sign in to see the practice report",
+    "Who practiced on which day.",
+  ],
   rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
   timeout: [
     "How long out",
