@@ -170,3 +170,10 @@ def test_off_season_reads_nothing(tmp_path: Path) -> None:
     world.state = {"season": "2027", "season_type": "off", "week": 0}
     world.look(TUESDAY)
     assert world.asked == []
+
+
+def test_last_season_is_kept_and_the_one_before_it_goes(tmp_path: Path) -> None:
+    for season in (2024, 2025):
+        (tmp_path / f"{season}.json").write_text('{"weeks": {}}')
+    World(tmp_path).look(TUESDAY)
+    assert sorted(p.name for p in tmp_path.glob("[0-9]*.json")) == ["2025.json", "2026.json"]
