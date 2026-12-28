@@ -22,6 +22,7 @@ import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
 import { NotesView } from "./NotesView";
+import { KindStore } from "./ChartChoice";
 import {
   AuctionContext,
   GapsView,
@@ -269,6 +270,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
+      <KindStore.Provider value={props.storage}>
       <PickSource.Provider value={{ fetch, serverUrl, token }}>
         <PlayerOpener platform="sleeper">
           <PageHeader page={"board"} />
@@ -312,6 +314,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
           <SiteFooter />
         </PlayerOpener>
       </PickSource.Provider>
+      </KindStore.Provider>
     </div>
   );
 }

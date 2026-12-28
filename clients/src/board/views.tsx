@@ -18,6 +18,7 @@ import { STAR_TAG } from "../core/my-list";
 import { Star, TagsContext } from "../ui/tags";
 import { TierStrip, tierHeadId } from "./TierStrip";
 import { Toolbar } from "./Toolbar";
+import { KindChoice, LazyTierChart, useKind } from "./ChartChoice";
 import type { Pick } from "../core/pick-order";
 import { orderBlocks } from "./draft-order";
 import type { ListOrder } from "./use-list-order";
@@ -126,7 +127,10 @@ export function TiersView(
   const searching = query.trim() !== "";
   const spot = useContext(DraftSpotContext);
   const { offered, order, choose: chooseOrder } = useOrder(spot, board.players);
-  const inOrder = order === "draft";
+  const [kind, setKind] = useKind();
+  // One position can be drawn; every position at once can't (issue #2115).
+  const charted = position !== "all" && kind === "chart";
+  const inOrder = !charted && order === "draft";
   const [shown, tiers] = useMemo(() => {
     const found = visible(board.players, position, query);
     return [found, tiersOf(found, position)] as const;
@@ -157,25 +161,20 @@ export function TiersView(
       />
       {props.dynasty === true && <OneSeason />}
       {inOrder && spot !== null && <OrderWords spot={spot} />}
-      <ChartRow
+      <Listed
+        charted={charted}
+        kind={position === "all" ? null : <KindChoice kind={kind} onKind={setKind} />}
         order={offered ? order : null}
         onOrder={chooseOrder}
         strip={searching || inOrder ? null : strip}
-      />
-      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={onSeeNotes} />
-      {!inOrder && tiers.some((t) => t.number === 0) && <InjuredNote />}
-      {shown.length === 0 && (
-        <NothingListed board={board} query={query.trim()} position={position} />
-      )}
-      <List
         inOrder={inOrder}
         tiers={tiers}
         players={shown}
-        picks={spot?.picks ?? NO_PICKS}
-        list={`${position} ${query}`}
+        position={position}
+        query={query.trim()}
         board={board}
         notes={notes}
-        searching={searching}
+        onSeeNotes={onSeeNotes}
       />
       <Count
         players={shown.length}
@@ -188,6 +187,60 @@ export function TiersView(
 }
 
 const NO_PICKS: readonly Pick[] = [];
+
+/** Everything between the toolbar and the count: the players as a list or, for one position,
+ * as a chart, with what stands over either. */
+function Listed(props: {
+  readonly charted: boolean;
+  /** "List" or "Chart", where one position is chosen. */
+  readonly kind: JSX.Element | null;
+  readonly order: Order | null;
+  readonly onOrder: (order: Order) => void;
+  readonly strip: JSX.Element | null;
+  readonly inOrder: boolean;
+  readonly tiers: readonly Tier[];
+  readonly players: readonly BoardPlayer[];
+  readonly position: PositionFilter;
+  readonly query: string;
+  readonly board: BoardOut;
+  readonly notes: NoteActions;
+  readonly onSeeNotes?: (() => void) | undefined;
+}): JSX.Element {
+  const { board, notes, position, query, charted, inOrder } = props;
+  const spot = useContext(DraftSpotContext);
+  const searching = query !== "";
+  return (
+    <>
+      {props.kind}
+      {!charted && <ChartRow order={props.order} onOrder={props.onOrder} strip={props.strip} />}
+      <HurtTargetsNotice board={board} notes={notes} onSeeNotes={props.onSeeNotes} />
+      {!charted && !inOrder && props.tiers.some((t) => t.number === 0) && <InjuredNote />}
+      {props.players.length === 0 && (
+        <NothingListed board={board} query={query} position={position} />
+      )}
+      {charted ? (
+        <LazyTierChart
+          board={board}
+          notes={notes}
+          position={position}
+          players={props.players}
+          searching={searching}
+        />
+      ) : (
+        <List
+          inOrder={inOrder}
+          tiers={props.tiers}
+          players={props.players}
+          picks={spot?.picks ?? NO_PICKS}
+          list={`${position} ${query}`}
+          board={board}
+          notes={notes}
+          searching={searching}
+        />
+      )}
+    </>
+  );
+}
 
 function NothingListed(props: {
   readonly board: BoardOut;

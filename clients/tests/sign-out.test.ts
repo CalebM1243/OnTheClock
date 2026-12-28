@@ -183,6 +183,7 @@ const HARMLESS: readonly string[] = [
   "ontheclock.board.order.v1",
   // Fingerprints of the name sets drawn and how often (the draft order draw): no names.
   "ontheclock.draft-order.counts.v1",
+  "ontheclock.board.kind.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
