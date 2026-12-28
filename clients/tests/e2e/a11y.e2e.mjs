@@ -439,6 +439,59 @@ const rewindNone = {
         await page.getByText("No past season is ready to replay yet").waitFor();
     },
 };
+/** The lineup record with a right, a wrong and a replaced-out swap, and long names. */
+const lineupRecord = {
+    prepare: async (page) => {
+        await savedKey(page);
+        await page.addInitScript(() => {
+            const league = { leagueId: "1180000000000000777", username: "someone" };
+            globalThis.localStorage.setItem("ontheclock.league.v1", JSON.stringify(league));
+            globalThis.localStorage.setItem("ontheclock.league.platform.v1", "sleeper");
+        });
+        const man = (playerId, name) => ({ playerId, name, position: "WR", team: "BUF" });
+        const swap = (playerId, out, verdict, made) => ({
+            start: man(playerId, "Amon-Ra St. Brown"),
+            sit: man(`${playerId}s`, "Marquez Valdes-Scantling"),
+            expected: 2.4,
+            out,
+            made,
+            startPoints: 14.2,
+            sitPoints: 6.1,
+            difference: 8.1,
+            verdict,
+        });
+        const record = {
+            season: 2027,
+            missing: [3],
+            total: {
+                advised: 2,
+                right: 1,
+                wrong: 1,
+                level: 0,
+                unknown: 0,
+                made: 1,
+                points: 1.1,
+                outReplaced: 1,
+                outPoints: 14.2,
+            },
+            weeks: [
+                {
+                    week: 4,
+                    state: "graded",
+                    swaps: [
+                        swap("1", false, "right", true),
+                        swap("2", false, "wrong", false),
+                        swap("3", true, "right", true),
+                    ],
+                },
+            ],
+        };
+        await page.route("**/advice-record", (route) => route.fulfill(json(record)));
+    },
+    act: async (page) => {
+        await page.getByText("2 swaps are too few to judge by.").waitFor();
+    },
+};
 /** The strategies page with a row and both folds open. */
 const strategiesOpen = {
     prepare: async (page) => {
@@ -1400,6 +1453,20 @@ async function main(colorScheme) {
                 const url = `http://127.0.0.1:${dashboard.address().port}${path}`;
                 screen(`dashboard ${path} ${name}`, url, device, null);
             }
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/record/`;
+            screen(
+                `dashboard /record/ with a record ${name}`,
+                url,
+                device,
+                null,
+                lineupRecord.prepare,
+                lineupRecord.act,
+            );
+        }
         // "Who should I start?" with its answer and three rows.
         for (const [name, device] of [
             ["desktop", DESKTOP],

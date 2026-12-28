@@ -58,6 +58,50 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AdviceManOut {
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly team: string | null;
+}
+
+export interface AdviceRecordOut {
+  readonly missing: readonly number[];
+  readonly season: number;
+  readonly total: AdviceTotalOut;
+  readonly weeks: readonly AdviceWeekOut[];
+}
+
+export interface AdviceSwapOut {
+  readonly difference: number | null;
+  readonly expected: number;
+  readonly made: boolean;
+  readonly out: boolean;
+  readonly sit: AdviceManOut | null;
+  readonly sitPoints: number | null;
+  readonly start: AdviceManOut;
+  readonly startPoints: number | null;
+  readonly verdict: "right" | "wrong" | "level" | "unknown";
+}
+
+export interface AdviceTotalOut {
+  readonly advised: number;
+  readonly level: number;
+  readonly made: number;
+  readonly outPoints: number;
+  readonly outReplaced: number;
+  readonly points: number;
+  readonly right: number;
+  readonly unknown: number;
+  readonly wrong: number;
+}
+
+export interface AdviceWeekOut {
+  readonly state: "graded" | "waiting" | "unread";
+  readonly swaps: readonly AdviceSwapOut[];
+  readonly week: number;
+}
+
 export interface AheadSeat {
   readonly player: WaiverPlayer;
   readonly points: number;

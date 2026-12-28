@@ -112,6 +112,11 @@ COUNTED: Mapping[tuple[str, str], Feature] = {
     ),
     **_each(Feature.WAIVERS, "GET /time-out"),
     **_all("GET", f"{_LEAGUE}/lineup", Feature.LINEUP),
+    **_each(
+        Feature.LINEUP,
+        f"GET /sleeper{_LEAGUE}/advice-record",
+        f"GET /espn{_LEAGUE}/advice-record",
+    ),
     **_all("GET", f"{_LEAGUE}/lineup/matchup", Feature.LINEUP),
     **_all("GET", f"{_LEAGUE}/waivers", Feature.WAIVERS),
     **_both("GET", f"{_LEAGUE}/swap", Feature.WAIVERS),
