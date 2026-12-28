@@ -158,11 +158,14 @@ def test_the_answer(tmp_path: Path) -> None:
         app.state.sleeper_players = SimpleNamespace(positions=lambda: listed)
         body = api.get("/api/v1/near-goal").json()
         none = api.get("/api/v1/near-goal", params={"position": "WR"}).json()
+        app.state.sleeper_players = SimpleNamespace(positions=dict)
+        early = api.get("/api/v1/near-goal")
     (row,) = body["rows"]
     assert (body["season"], body["through"], row["name"], row["espnId"]) == (2026, 1, "Made Up", 7)
     assert row["inside20"]["carries"] == 3
     assert row["inside20"]["club"] in (13, 10)  # ARI 6+7, LAC 7+3
     assert none["rows"] == []
+    assert early.status_code == 503  # the player list isn't in yet: say try again
 
 
 def test_nothing_counted_yet() -> None:
