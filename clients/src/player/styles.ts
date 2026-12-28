@@ -19,6 +19,8 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv .otv-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ot-space-2); margin-top: 6px; font-weight: 600; font-size: var(--ot-text-sm); color: var(--ot-text); }
 .otv-hurt { padding: 1px 7px; border-radius: var(--ot-radius-sm); background: var(--ot-bad-bg); color: var(--ot-bad); font-size: var(--ot-text-xs); font-weight: 700; line-height: 1.5; }
 .otv-hurt[data-quiet="true"] { background: var(--ot-raised); color: var(--ot-text); }
+.otv .otv-club { display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; color: var(--ot-link); text-decoration: none; }
+.otv .otv-club svg { width: 16px; height: 16px; }
 .otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }

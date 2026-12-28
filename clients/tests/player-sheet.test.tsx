@@ -656,3 +656,21 @@ describe("once his game has started (issue #1440)", () => {
     expect(weeksOf(during({}))[3]).toMatchObject({ points: null, live: true });
   });
 });
+
+describe("the club's letters (issue #2040)", () => {
+  it("link to that club's depth chart", async () => {
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(link.getAttribute("href")).toBe("/app/teams/#team/DET");
+  });
+
+  it("only close the card on that club's own page", async () => {
+    window.history.replaceState(null, "", "/app/teams/#team/DET");
+    const { sheet } = await open();
+    const link = within(sheet).getByRole("link", { name: "DET depth chart" });
+    expect(fireEvent.click(link)).toBe(false);
+    window.history.replaceState(null, "", "/app/teams/#team/GB");
+    expect(fireEvent.click(link)).toBe(true);
+    window.history.replaceState(null, "", "/");
+  });
+});
