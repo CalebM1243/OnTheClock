@@ -190,6 +190,7 @@ def test_a_link_ends_after_sixty_days() -> None:
     now += timedelta(days=1)
     assert store.get(kept.id) is None
     assert store.of_account("a") == []
+    store.close()
 
 
 def test_an_account_holds_only_so_many_links_and_so_much_text() -> None:
@@ -202,3 +203,4 @@ def test_an_account_holds_only_so_many_links_and_so_much_text() -> None:
     with pytest.raises(shared.SharedLimitError):
         store.put("b", "x")
     assert store.delete_account("a") == shared.MAX_LINKS
+    store.close()
