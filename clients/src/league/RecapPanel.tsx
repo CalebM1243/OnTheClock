@@ -34,6 +34,14 @@ export function RecapPanel(props: {
     <>
       <Recap input={recapInput(card, draft, finish)} you={card.mine ?? finish?.mine?.team} />
       <AwardsLine {...{ serverUrl, fetch, token, platform, leagueId, username }} />
+      {/* Only once the league has finished, and only where drafts can be read (#2149). */}
+      {platform === "sleeper" && finish !== null && finish !== undefined && (
+        <p class="otr-best">
+          <a class="ot-btn" href="/app/hindsight/">
+            Your best possible draft
+          </a>
+        </p>
+      )}
     </>
   );
 }

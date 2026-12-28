@@ -70,6 +70,7 @@ from ontheclock.api import (
     admin_captures,
     admin_copied,
     admin_espn_numbers,
+    admin_live_day,
     admin_models,
     admin_problems,
     admin_usage,
@@ -88,12 +89,14 @@ from ontheclock.api import (
     earlier_assets,
     espn,
     followed,
+    hindsight,
     imports,
     keepers,
     league_rules,
     lineup,
     nfl_byes,
     nfl_games,
+    nfl_roles,
     player,
     player_list,
     playoff_odds,
@@ -107,9 +110,11 @@ from ontheclock.api import (
     share,
     sheet,
     sleeper,
+    start,
     story,
     strengths,
     swap,
+    trade_check,
     trades,
     transactions,
     trydraft,
@@ -121,11 +126,13 @@ from ontheclock.api import (
     yahoo,
     yahoo_season,
 )
+from ontheclock.api import allowed as allowed_api
 from ontheclock.api import handcuffs as handcuffs_api
+from ontheclock.api import nfl_team as nfl_team_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
-from ontheclock.api.lineup import hrrr_of
+from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
@@ -158,11 +165,13 @@ from ontheclock.features import EXPERT_MIX, STAND_IN, YAHOO_LEAGUES, Features
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.imports import IMPORTS_FILE, ImportStore
+from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.playoffs import with_espn_playoffs
@@ -307,11 +316,36 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
     ]
     try:
-        yield
+        async with _corrections_kept(app, app.state.settings):
+            yield
     finally:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@asynccontextmanager
+async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Keep what the NFL corrects after a week is over (:mod:`ontheclock.lineups.
+    corrections`), where the server keeps files."""
+    if settings.kept_dir is None:
+        yield
+        return
+
+    async def state() -> object:
+        return await app.state.sleeper_client.get_raw_nfl_state()
+
+    async def stats(season: int, week: int) -> object:
+        return await app.state.sleeper_client.get_raw_week_stats(str(season), week, fresh=True)
+
+    keeper = Corrections(settings.kept_dir / "corrections", state, stats, game_clock_of(app).games)
+    app.state.corrections = keeper
+    task = asyncio.create_task(keeper.run(), name="score-corrections")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @asynccontextmanager
@@ -488,6 +522,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
+            live_day.running(_live_day(app, settings, reader)),
             _standing_in(app, client),
         ):
             hub = DraftHub(
@@ -598,16 +633,21 @@ def create_app(
         weeks_ahead.router,
         followed.router,
         player.router,
+        nfl_team_api.router,
+        allowed_api.router,
         player_list.router,
         transactions.router,
         league_rules.router,
         rewind.router,
+        hindsight.router,
         rivalries.router,
         records.router,
         claims_night.router,
         built.router,
         awards.router,
         keepers.router,
+        trade_check.router,
+        start.router,
         playoff_odds.router,
         powerrank.router,
         strengths.router,
@@ -618,6 +658,7 @@ def create_app(
         lineup.router,
         nfl_byes.router,
         nfl_games.router,
+        nfl_roles.router,
         alerts.router,
         board.router,
         channel.router,
@@ -1846,6 +1887,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # What each store on the volume holds, counted now and then in the
             # background (docs/CAPACITY.md, "What is on the volume").
             **_disk_use(request.app),
+            **_live_day_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -2370,6 +2412,7 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     ):
         app.include_router(admin_captures.router)
         app.include_router(admin_copied.router)
+        app.include_router(admin_live_day.router)
     if settings.accounts_db is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
@@ -2451,6 +2494,35 @@ def _capture_loop(
     )
     app.state.captures = loop
     return loop
+
+
+def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_day.LiveDay | None:
+    """The kept Sundays of live scores, beside the captures (``live_day_dates``)."""
+    if settings.captures_dir is None:
+        return None
+    loop = live_day.LiveDay(
+        reader,
+        settings.captures_dir / live_day.FOLDER,
+        live_day.days_from(settings.live_day_dates),
+        min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+    )
+    app.state.live_day = loop
+    return loop
+
+
+def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
+    """Only when a Sunday of live scores due today or tomorrow has no room."""
+    loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
+    if loop is None:
+        return {}
+    try:
+        short = loop.short_of_room()
+    except OSError as exc:
+        log.warning("live day: room not read (%s)", type(exc).__name__)
+        return {}
+    return (
+        {} if short is None else {"liveDayShort": {"day": short[0].isoformat(), "freeMb": short[1]}}
+    )
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
