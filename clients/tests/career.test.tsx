@@ -229,3 +229,48 @@ describe("ESPN seasons", () => {
     expect(only).toMatchObject({ heading: "My career on ESPN", record: "13-11", titles: null });
   });
 });
+
+describe("ESPN titles", () => {
+  const won = espnLeague({
+    seasons: [
+      {
+        season: "2027",
+        wins: 9,
+        losses: 3,
+        ties: 0,
+        pointsPerGame: 100,
+        games: 12,
+        champion: true,
+      },
+      {
+        season: "2026",
+        wins: 3,
+        losses: 9,
+        ties: 0,
+        pointsPerGame: 90,
+        games: 12,
+        champion: false,
+      },
+    ],
+  });
+
+  it("stand on the shelf, marked as ESPN's and since 2026", async () => {
+    espn = [won];
+    page(NOBODY);
+    expect(await screen.findByRole("heading", { name: "Titles" })).toBeTruthy();
+    expect(screen.getByText("ESPN champions are known since 2026.")).toBeTruthy();
+    expect(screen.getByText(/^2027 · champion, 9-3/)).toBeTruthy();
+  });
+
+  it("are added to Sleeper's", async () => {
+    espn = [won];
+    page(career());
+    expect(await screen.findByText(/2 titles$/)).toBeTruthy();
+  });
+
+  it("go on the card, named only when ticked", () => {
+    expect(careerData(null, [], false, [won]).titles).toEqual([{ season: "2027", name: "ESPN" }]);
+    const both = careerData(totals(), [league()], true, [won]);
+    expect(both.titles?.map((t) => t.name)).toEqual(["Sunday Club", "Friday Club (ESPN)"]);
+  });
+});

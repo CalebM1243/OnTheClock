@@ -5,7 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from ontheclock.api.security import caller_key
 from ontheclock.career.espn import my_seasons
+from ontheclock.playoffodds.champions import Titled
 from ontheclock.rivalry.compute import Game
 from tests.unit.test_league_copies import _snapshot, accounts, server
 
@@ -116,3 +118,20 @@ def test_the_league_s_name_comes_from_another_read_of_it(
 
 def _named_history(name: str) -> dict[str, Any]:
     return {**_snapshot("history"), "leagueName": name}
+
+
+def test_a_title_is_yours_only_where_it_is_known(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        seasons = [_games(year, WON, WON, WON) for year in (2023, 2024, 2025, 2026)]
+        _send(api, jake, "77", *seasons)
+        store = api.app.state.champions  # type: ignore[attr-defined]
+        caller = caller_key(1)  # jake is the first account
+        store.put(caller, "77", Titled(2026, 1, "Mine"))  # not told: the newest season's number
+        store.put(caller, "77", Titled(2025, 1, "Then"))  # not told, and an older season
+        store.put(caller, "77", Titled(2024, 2, "Them", mine=False))
+        store.put(caller, "77", Titled(2023, 2, "Me then", mine=True))
+        (league,) = _career(api, jake)
+    assert [s["champion"] for s in league["seasons"]] == [True, None, False, True]

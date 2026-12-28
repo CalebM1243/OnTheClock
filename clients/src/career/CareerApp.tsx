@@ -17,6 +17,7 @@ import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
+import { espnTitles, type EspnTitle } from "./espn";
 import type { Asking, EspnLoaded } from "./load";
 import { EspnNumbers, Leagues, Numbers, Seasons, Shelf, Taken } from "./Sections";
 import { useCareer, useEspnCareer } from "./use-career";
@@ -125,12 +126,15 @@ function Mine(props: ToldProps): JSX.Element {
   // Sleeper's numbers, when there is a name with leagues under it.
   const totals = career.total === 0 ? null : (career.totals ?? null);
   const any = totals !== null || espn.length > 0;
+  const titles = espnTitles(espn);
   return (
     <>
       {totals !== null && (
         <>
-          <p class="ocr-headline">{headline(totals)}</p>
-          <Numbers totals={totals} />
+          <p class="ocr-headline">
+            {headline({ ...totals, titles: totals.titles + titles.length })}
+          </p>
+          <Numbers totals={totals} espnTitles={titles.length} />
         </>
       )}
       {props.espn.kind !== "ok" && (
@@ -145,7 +149,9 @@ function Mine(props: ToldProps): JSX.Element {
       {any && career.read >= career.total && (
         <Share totals={totals} leagues={leagues} espn={espn} />
       )}
-      {totals !== null && <Past totals={totals} leagues={leagues} />}
+      {totals !== null && <Past totals={totals} leagues={leagues} espn={titles} />}
+      {/* With ESPN alone, a shelf only where there is something on it: "None" isn't known. */}
+      {totals === null && titles.length > 0 && <Shelf leagues={[]} espn={titles} />}
       {any && <Leagues leagues={leagues} totals={totals} espn={espn} older={career.older} />}
     </>
   );
@@ -186,10 +192,11 @@ function Share(props: {
 function Past(props: {
   readonly totals: CareerTotals;
   readonly leagues: NonNullable<Career["leagues"]>;
+  readonly espn: readonly EspnTitle[];
 }): JSX.Element {
   return (
     <>
-      <Shelf leagues={props.leagues} />
+      <Shelf leagues={props.leagues} espn={props.espn} />
       <Seasons totals={props.totals} />
       <Taken players={props.totals.taken} />
     </>
