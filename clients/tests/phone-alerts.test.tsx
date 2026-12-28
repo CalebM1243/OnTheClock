@@ -184,12 +184,15 @@ describe("the phone alerts card", () => {
     const said = "This phone stopped accepting alerts. Turn them on again.";
     const answers: Record<string, [number, unknown]> = { "/test": [404, { detail: said }] };
     const { fetch } = server(ON, answers);
-    card(fetch, browser({ current: () => Promise.resolve(DEVICE) }));
+    const subscribe = vi.fn(() => Promise.resolve(DEVICE));
+    card(fetch, browser({ current: () => Promise.resolve(DEVICE), subscribe }));
     const test = await screen.findByText("Send a test alert");
     answers["/devices/check"] = [200, { kept: false }];
     fireEvent.click(test);
-    await screen.findByText("Turn on alerts");
+    const again = await screen.findByText("Turn on alerts");
     expect(screen.getByText(said)).toBeTruthy();
+    fireEvent.click(again);
+    await waitFor(() => expect(subscribe).toHaveBeenCalledWith(KEY, true));
   });
 
   it("shows the Home Screen steps on an iPhone that hasn't installed the page", async () => {
@@ -486,11 +489,13 @@ describe("the browser", () => {
     expect(await push.current(KEY)).toBeNull();
   });
 
-  it("makes a new address when turned on again, never the one it holds", async () => {
+  it("makes a new address over one the server doesn't keep, and only then", async () => {
     const fake = fakeWindow("x");
     const push = pushBrowser(fake.win);
     fake.hold();
     expect(await push.subscribe(KEY)).toEqual(DEVICE);
+    expect(fake.unsubscribed).not.toHaveBeenCalled();
+    expect(await push.subscribe(KEY, true)).toEqual(DEVICE);
     expect(fake.unsubscribed).toHaveBeenCalledTimes(1);
   });
 
