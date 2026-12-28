@@ -122,6 +122,17 @@ const PAGES = [
         },
     },
     {
+        // The comparison (#2065), from the same player view: three players, then Back.
+        name: "compare",
+        path: "board/",
+        tap: ".otb-row .ot-tap",
+        routes: {
+            "**/api/v1/board?**": json(BOARD),
+            "**/api/v1/board/notes": json([]),
+        },
+        compare: true,
+    },
+    {
         name: "keepers",
         path: "keepers/",
         tap: ".otk-list .ot-tap",
@@ -159,6 +170,30 @@ const PAGES = [
     },
 ];
 
+/** Open the comparison, add a third, check the layout, at large text too, and close it. */
+async function compare(page, { device, settings, scheme, problems }) {
+    await page.getByRole("button", { name: "Compare" }).click();
+    const sheet = page.locator("dialog.otb-cmp");
+    await sheet.getByRole("button", { name: "Add a third" }).click();
+    await sheet.getByRole("searchbox").fill("player");
+    await sheet.locator(".otb-cmp-search li button").first().click();
+    await sheet.locator('[role="columnheader"]').nth(2).waitFor();
+    await page.waitForTimeout(500);
+    problems.push(...(await pageProblems(page, "dialog.otb-cmp", settings)));
+    if (SHOTS !== null)
+        await page.screenshot({ path: join(SHOTS, `compare-${device}-${scheme}.png`) });
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    const wide = await sheet.evaluate((box) => box.scrollWidth - box.clientWidth);
+    if (wide > 1) problems.push(`scrolls sideways by ${wide}px at large text`);
+    if (SHOTS !== null)
+        await page.screenshot({ path: join(SHOTS, `compare-large-${device}-${scheme}.png`) });
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    const back = await page.evaluate(() => globalThis.document.activeElement?.className);
+    if (back !== "ot-tap") problems.push(`focus went to ${back}, not the row`);
+    if (!page.url().endsWith("/app/board/")) problems.push(`Escape left the page: ${page.url()}`);
+}
+
 async function tour(browser, base, spec, device, settings, scheme) {
     const context = await browser.newContext({ ...settings, colorScheme: scheme });
     const page = await context.newPage();
@@ -192,6 +227,10 @@ async function tour(browser, base, spec, device, settings, scheme) {
         await tap.click();
         const sheet = page.locator("dialog.otv");
         await sheet.locator("h2").waitFor();
+        if (spec.compare) {
+            await compare(page, { device, settings, scheme, problems });
+            return problems.map((line) => `${spec.name} ${device} ${scheme}: ${line}`);
+        }
         await page.waitForTimeout(500); // the sheet slides and fades in
         problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         if (SHOTS !== null)
@@ -225,6 +264,8 @@ async function tour(browser, base, spec, device, settings, scheme) {
     return problems.map((line) => `${spec.name} ${device} ${scheme}: ${line}`);
 }
 
+const NARROW = { ...PHONE, viewport: { width: 320, height: 640 } };
+
 async function main() {
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
     const server = await serve(site);
@@ -237,6 +278,8 @@ async function main() {
             for (const [device, settings] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
+                // Three players share 320 px (#2065).
+                ...(spec.compare ? [["narrow", NARROW]] : []),
             ])
                 for (const scheme of ["dark", "light"])
                     problems.push(...(await tour(browser, base, spec, device, settings, scheme)));
