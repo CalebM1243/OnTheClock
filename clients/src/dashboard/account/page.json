@@ -1,0 +1,18 @@
+{
+  "label": "Account",
+  "report": "Account",
+  "menu": {
+    "section": null,
+    "order": 130
+  },
+  "footer": null,
+  "search": {
+    "order": 130,
+    "icon": "users",
+    "words": "settings sign out alerts profile"
+  },
+  "checks": {
+    "a11y": false
+  },
+  "description": "Your Handcuff account: what is kept about you, and how to delete it."
+}

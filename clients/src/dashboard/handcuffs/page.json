@@ -1,0 +1,16 @@
+{
+  "label": "Handcuffs",
+  "report": "Handcuffs",
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "listed": {
+    "order": 90,
+    "reads": ["/api/v1/handcuffs"]
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Should you handcuff your running back? Tested on real drafts, with every NFL team's starter and backup, refreshed daily."
+}

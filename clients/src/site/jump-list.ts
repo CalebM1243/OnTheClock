@@ -7,7 +7,8 @@
  */
 import type { IconName } from "./Icon";
 import { MORE } from "../league/more-meta";
-import { ALL_PAGES, PROBLEM_HREF } from "../ui/SiteNav";
+import { addressOf } from "./page-address";
+import { SEARCH } from "./page-search-rows";
 
 export interface Place {
   readonly label: string;
@@ -56,54 +57,16 @@ const LEAGUE_PLACES: readonly Place[] = [
   more("draft", "clipboard-list", "grades picks steals busts"),
 ];
 
-const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: string }> = {
-  panel: { icon: "list-ordered", words: "draft live room picks" },
-  board: { icon: "clipboard-list", words: "tiers rankings players prep" },
-  practice: { icon: "timer", words: "mock draft" },
-  keepers: { icon: "check", words: "keep" },
-  scouting: { icon: "users", words: "leaguemates report tendencies" },
-  cheatsheet: { icon: "printer", words: "cheat sheet print" },
-  stats: { icon: "trending-up", words: "results proof accuracy" },
-  strategies: { icon: "trending-up", words: "zero rb hero" },
-  rewind: { icon: "undo-2", words: "replay rewind" },
-  guide: { icon: "book-open", words: "help how to" },
-  dynasty: { icon: "arrow-left-right", words: "trade chart values" },
-  account: { icon: "users", words: "settings sign out alerts profile" },
-};
-
-const SECTION: Record<string, string> = {
-  board: "Prep",
-  practice: "Prep",
-  keepers: "Prep",
-  scouting: "Prep",
-  cheatsheet: "Prep",
-  strategies: "How it did",
-  rewind: "How it did",
-};
-
-const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
-  label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
-  where: SECTION[p.page] ?? "Page",
-  icon: PAGE_EXTRA[p.page]?.icon ?? "circle",
-  href: p.href,
-  words: PAGE_EXTRA[p.page]?.words ?? "",
+// The pages beside League, as each describes itself (dashboard/<page>/page.json).
+const PAGE_PLACES: readonly Place[] = SEARCH.map(([folder, label, where, icon, words]) => ({
+  label,
+  where,
+  icon: icon as IconName,
+  href: addressOf(folder),
+  words,
 }));
 
 const OTHER_PLACES: readonly Place[] = [
-  {
-    label: "What's new",
-    where: "Page",
-    icon: "clock",
-    href: "/app/new/",
-    words: "changes updates",
-  },
-  {
-    label: "Report a problem",
-    where: "Page",
-    icon: "triangle-alert",
-    href: PROBLEM_HREF,
-    words: "bug broken wrong feedback contact",
-  },
   {
     label: "Light colors",
     where: "Do it now",

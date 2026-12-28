@@ -77,7 +77,6 @@ import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { pageTitle } from "../site/name";
 import { PageTitle } from "../site/PageTitle";
-import type { ProblemFrom } from "../site/problem-from";
 import { Guard } from "../site/Guard";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -339,7 +338,7 @@ function OpenPage(
 ): JSX.Element {
   const { view, onOpen, onReplace, ...shared } = props;
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
-  const from = `league-${view}` as ProblemFrom;
+  const from = `league-${view}`;
   if (view === MORE_ID) {
     return (
       <Guard key={view} from={from} what={tabLabel(view)}>
@@ -773,7 +772,7 @@ function whatPicksDo(
 function Foot(props: { readonly view: string; readonly yahooId: string | null }): JSX.Element {
   const { view, yahooId } = props;
   const lead = yahooId !== null && <YahooSource leagueId={yahooId} />;
-  return <SiteFooter from={`league-${view}` as ProblemFrom} lead={lead} />;
+  return <SiteFooter from={`league-${view}`} lead={lead} />;
 }
 
 function LeaguePage(
