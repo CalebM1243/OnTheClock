@@ -7,7 +7,7 @@ import { kindIn, type Kind } from "../site/league-kind";
 import { readableDetail } from "../site/problem-words";
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
-import type { DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, DraftSnapshot, Sheet, SheetSettings } from "../core/api.gen";
 
 export type SheetFetch = (
   url: string,
@@ -152,4 +152,19 @@ export async function loadKind(server: Server, leagueId: string): Promise<Kind |
   const path = `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`;
   const answer = await get(server, path, isObject);
   return answer.kind === "ok" ? kindIn(answer.value) : null;
+}
+
+/** The season's board, for the names of listed players the sheet doesn't hold (#2538);
+ * `null` when it can't be read, and the sheet then only counts them. */
+export async function loadListNames(
+  server: Server,
+  season: string,
+): Promise<readonly BoardPlayer[] | null> {
+  const path = `/api/v1/board?season=${encodeURIComponent(season)}`;
+  const answer = await get(
+    server,
+    path,
+    (b): b is BoardOut => isObject(b) && Array.isArray(b.players),
+  );
+  return answer.kind === "ok" ? answer.value.players : null;
 }

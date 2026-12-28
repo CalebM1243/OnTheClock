@@ -147,7 +147,7 @@ async function frontPage(browser, base, scheme) {
         const answer = await route.fetch();
         const body = (await answer.text()).replace(
             "</head>",
-            '<style>li:has(img[src*="front-chances"]) { margin-top: 8000px; }</style></head>',
+            '<style>li:has(img[src*="front-player"]) { margin-top: 8000px; }</style></head>',
         );
         await route.fulfill({ response: answer, body });
     });
@@ -163,7 +163,7 @@ async function frontPage(browser, base, scheme) {
             `${scheme} look: no picture of the ${other} look is fetched (${early})`,
         );
         check(
-            !early.includes(`front-chances-${scheme}.jpg`),
+            !early.includes(`front-player-${scheme}.jpg`),
             `${scheme} look: a picture far down the page waits for a scroll (fetched: ${early})`,
         );
         await toFoot(page);
@@ -171,12 +171,12 @@ async function frontPage(browser, base, scheme) {
             () =>
                 [...globalThis.document.querySelectorAll(".otf-show-picture img")].filter(
                     (img) => img.getBoundingClientRect().width > 0 && img.complete,
-                ).length === 3,
+                ).length === 6,
         );
         const all = [...new Set(asked)];
         check(
-            all.length === 3 && all.every((name) => name.endsWith(`-${scheme}.jpg`)),
-            `${scheme} look: scrolled to the foot, the three ${scheme} pictures are in and no other (${all})`,
+            all.length === 6 && all.every((name) => name.endsWith(`-${scheme}.jpg`)),
+            `${scheme} look: scrolled to the foot, the six ${scheme} pictures are in and no other (${all})`,
         );
     } finally {
         await context.close();
