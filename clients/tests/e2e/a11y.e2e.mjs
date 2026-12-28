@@ -18,6 +18,7 @@ import { chromium } from "playwright-core";
 
 import { AXE_RULES, still, unpin } from "./audit.mjs";
 import { lanes } from "./audit.mjs";
+import { answers, noPictures } from "./screens.mjs";
 import { bothLineups, lineupAdvice } from "./league-fixture.mjs";
 import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
 
@@ -1077,6 +1078,29 @@ async function main(colorScheme) {
             };
             screen(`dashboard front page, key box open ${name}`, home, device, null, null, openKey);
             screen(`dashboard / with a key saved ${name}`, home, device, null, savedKey);
+        }
+        // The NFL standings with a table of every club.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+            ["360px", SMALL_PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/standings/`;
+            const answered = async (page) => {
+                await answers(page);
+                await noPictures(page);
+            };
+            const drawn = async (page) => {
+                await page.getByRole("table", { name: "AFC East" }).waitFor();
+            };
+            screen(
+                `dashboard /standings/ with a table ${name}`,
+                url,
+                device,
+                null,
+                answered,
+                drawn,
+            );
         }
         for (const path of [
             "/",
