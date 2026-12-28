@@ -438,7 +438,7 @@ const rewindNone = {
         await page.getByText("No past season is ready to replay yet").waitFor();
     },
 };
-/** The lineup record with a right, a wrong and a replaced-out swap, and long names. */
+/** The lineup record with a right, a wrong and a replaced-out swap, a pickup, long names. */
 const lineupRecord = {
     prepare: async (page) => {
         await savedKey(page);
@@ -486,6 +486,23 @@ const lineupRecord = {
             ],
         };
         await page.route("**/advice-record", (route) => route.fulfill(json(record)));
+        const pickups = {
+            season: 2027,
+            scored: true,
+            pickups: [
+                {
+                    week: 3,
+                    add: man("4", "Christian Kirkpatrick-Washington"),
+                    drop: man("5", "Marquez Valdes-Scantling"),
+                    points: -12.4,
+                    weeks: 4,
+                    by: "other",
+                    lost: true,
+                },
+            ],
+            total: { advised: 1, made: 0, madePoints: 0, scored: 0, allPoints: 0, lost: 1 },
+        };
+        await page.route("**/pickup-record", (route) => route.fulfill(json(pickups)));
     },
     act: async (page) => {
         await page.getByText("2 swaps are too few to judge by.").waitFor();

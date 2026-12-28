@@ -1,5 +1,10 @@
 /** The record page's words (issue #2142). */
-import type { AdviceSwapOut, AdviceTotalOut } from "../core/api.gen";
+import type {
+  AdviceSwapOut,
+  AdviceTotalOut,
+  PickupGradedOut,
+  PickupTotalOut,
+} from "../core/api.gen";
 
 export const STARTS_EMPTY = "Starts with the next week you use Handcuff.";
 /** Under this many swaps no percentage is given. */
@@ -61,4 +66,49 @@ export const UNREAD =
 export function missingLine(weeks: readonly number[]): string {
   const list = weeks.join(", ");
   return `Nothing kept for ${weeks.length === 1 ? "week" : "weeks"} ${list}.`;
+}
+
+/** Under this many scored pickups no average is given. */
+export const ENOUGH_PICKUPS = 10;
+export const NO_PICKUPS = "Starts with the next pickup Handcuff advises you.";
+export const NO_PICKUP_POINTS = "Points for ESPN pickups aren't scored yet.";
+
+export const pickupHeadline = (total: PickupTotalOut): string =>
+  `${counted(total.advised, "pickup")} advised, you made ${total.made}`;
+
+export function pickupLines(total: PickupTotalOut): readonly string[] {
+  const lines: string[] = [];
+  if (total.made > 0) {
+    lines.push(`Those you made gave your lineup ${points(total.madePoints)} points.`);
+  }
+  if (total.scored > 0) {
+    lines.push(`All ${total.scored} scored would have given ${points(total.allPoints)}.`);
+  }
+  lines.push(
+    total.scored < ENOUGH_PICKUPS
+      ? `${counted(total.scored, "scored pickup")}: too few to judge by.`
+      : `That is ${points(total.allPoints / total.scored)} points a pickup.`,
+  );
+  if (total.lost > 0) lines.push(`Claimed, not won: ${total.lost}. These aren't in the points.`);
+  return lines;
+}
+
+/** "Week 3: add A, drop B." */
+export function pickupLine(row: PickupGradedOut): string {
+  const out = row.drop === null ? "" : `, drop ${row.drop.name}`;
+  return `Week ${row.week}: add ${row.add.name}${out}.`;
+}
+
+export function pickupPoints(row: PickupGradedOut, scored: boolean): string {
+  if (row.points === null) return scored ? "Not played yet" : "Not scored";
+  const sign = row.points > 0 ? "+" : "";
+  return `${sign}${points(row.points)} in ${counted(row.weeks, "week")}`;
+}
+
+export function pickupWho(row: PickupGradedOut): string {
+  if (row.by === "you") return "You did.";
+  if (row.lost) return "Claimed, not won.";
+  if (row.by === "other") return "Someone else got him.";
+  if (row.by === "nobody") return "Nobody picked him up.";
+  return "Not seen on your team.";
 }

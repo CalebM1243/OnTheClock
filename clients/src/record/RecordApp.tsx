@@ -17,6 +17,7 @@ import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadRecord, type LoadedRecord } from "./load";
+import { Pickups } from "./Pickups";
 import {
   STARTS_EMPTY,
   UNREAD,
@@ -165,6 +166,15 @@ export function RecordApp(props: RecordAppProps): JSX.Element {
       {league !== "none" && loaded === null && <Loading shape="rows">Reading your record…</Loading>}
       {league !== "none" && loaded !== null && (
         <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
+      )}
+      {typeof league === "object" && league !== null && loaded?.kind === "ok" && (
+        <Pickups
+          serverUrl={props.serverUrl}
+          fetch={props.fetch}
+          token={token}
+          platform={league.platform}
+          leagueId={league.leagueId}
+        />
       )}
       <SiteFooter from="record" />
     </div>
