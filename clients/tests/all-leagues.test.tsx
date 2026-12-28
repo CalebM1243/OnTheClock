@@ -1042,3 +1042,19 @@ describe("when a second league is connected", () => {
     expect(myUsername(store)).toBe("me");
   });
 });
+
+describe("the number on the app's icon (issue #2041)", () => {
+  afterEach(() => Reflect.deleteProperty(navigator, "setAppBadge"));
+
+  it("adds up the jobs of every league", async () => {
+    const set = vi.fn((_n: number) => Promise.resolve());
+    Object.defineProperty(navigator, "setAppBadge", { value: set, configurable: true });
+    visit(
+      server({
+        [id(1)]: change("One", "2026-12-27T18:00:00Z"),
+        [id(2)]: change("Two", "2026-12-27T18:00:00Z"),
+      }),
+    );
+    await waitFor(() => expect(set).toHaveBeenLastCalledWith(2));
+  });
+});
