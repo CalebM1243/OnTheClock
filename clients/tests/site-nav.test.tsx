@@ -42,8 +42,7 @@ describe("SiteNav", () => {
   });
 
   it.each(
-    ALL_PAGES.filter((p) => !["dynasty", "teams", "scoring", "rankings"].includes(p.page)).map(
-    ALL_PAGES.filter((p) => !["dynasty", "leaders", "teams", "scoring"].includes(p.page)).map(
+    ALL_PAGES.filter((p) => !["dynasty", "leaders", "teams", "scoring", "rankings"].includes(p.page)).map(
       (p) => p.page,
     ),
   )("from %s marks its own section", (current) => {
