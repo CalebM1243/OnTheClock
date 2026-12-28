@@ -21,6 +21,9 @@ class Backfield:
 
     starter: str | None
     backup: str | None
+    starter_id: str | None = None
+    """``espn:<number>``, from the same row as the name, for the player's picture."""
+    backup_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -34,8 +37,14 @@ def _number(text: str | None) -> int | None:
     return int(text) if text is not None and text.strip().isdecimal() else None
 
 
-def _running_back(row: Mapping[str, str]) -> tuple[str, str, int, str, str] | None:
-    """(snapshot, team, rank, player id, name) for a running back's row, else ``None``."""
+def _site_id(row: Mapping[str, str]) -> str:
+    """``espn:<number>``, or ``""`` when the row has none."""
+    number = (row.get("espn_id") or "").strip()
+    return f"espn:{number}" if number.isdecimal() and len(number) <= 12 else ""
+
+
+def _running_back(row: Mapping[str, str]) -> tuple[str, str, int, str, str, str] | None:
+    """(snapshot, team, rank, player id, name, site id) for a running back's row, else ``None``."""
     if "pos_abb" in row:
         if row["pos_abb"] != "RB":
             return None
@@ -52,38 +61,39 @@ def _running_back(row: Mapping[str, str]) -> tuple[str, str, int, str, str] | No
     name = name.strip()[:NAME_LIMIT]
     if rank is None or not team or not name:
         return None
-    return stamp, team, rank, player, name
+    return stamp, team, rank, player, name, _site_id(row)
 
 
-def _backfield(players: list[tuple[int, str, str]]) -> Backfield:
+def _backfield(players: list[tuple[int, str, str, str]]) -> Backfield:
     """The clear first and second: two backs sharing a place is not clear."""
-    best: dict[str, tuple[int, str]] = {}
-    for rank, player, name in players:
+    best: dict[str, tuple[int, str, str]] = {}
+    for rank, player, name, site_id in players:
         if player not in best or rank < best[player][0]:
-            best[player] = (rank, name)
+            best[player] = (rank, name, site_id)
     ranked = sorted(best.values())
     if not ranked or (len(ranked) > 1 and ranked[1][0] == ranked[0][0]):
         return Backfield(None, None)
-    backup = None
+    _, starter, starter_id = ranked[0]
+    backup, backup_id = None, ""
     if len(ranked) > 1 and (len(ranked) == 2 or ranked[2][0] != ranked[1][0]):
-        backup = ranked[1][1]
-    return Backfield(ranked[0][1], backup)
+        _, backup, backup_id = ranked[1]
+    return Backfield(starter, backup, starter_id or None, backup_id or None)
 
 
 def read_chart(rows: Iterable[Mapping[str, str]]) -> Chart:
     """The newest snapshot's backfields."""
     newest = ""
-    found: dict[str, list[tuple[int, str, str]]] = {}
+    found: dict[str, list[tuple[int, str, str, str]]] = {}
     snapshots = False
     for row in rows:
         back = _running_back(row)
         if back is None:
             continue
-        stamp, team, rank, player, name = back
+        stamp, team, rank, player, name, site_id = back
         snapshots = "pos_abb" in row
         if stamp > newest:
             newest, found = stamp, {}
         if stamp == newest:
-            found.setdefault(team, []).append((rank, player, name))
+            found.setdefault(team, []).append((rank, player, name, site_id))
     teams = {team: _backfield(players) for team, players in found.items()}
     return Chart(newest[:10] if snapshots else "", teams)
