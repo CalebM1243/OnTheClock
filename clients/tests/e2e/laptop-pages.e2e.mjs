@@ -64,6 +64,14 @@ try {
     const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
     check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
 
+    await page.goto(`${base}/seasons/`);
+    const [what, scoring] = await Promise.all(
+        [page.getByRole("group", { name: "What to list" }), page.locator(".otse-scoring")].map(
+            (part) => part.boundingBox(),
+        ),
+    );
+    check(scoring.y < what.y + what.height, "best seasons: the choices share a row");
+
     await page.goto(`${base}/draft-order/`);
     const [teams, how] = await Promise.all(
         ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),

@@ -9,6 +9,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadSteady, POSITIONS, type Loaded, type Position, type SteadyFetch } from "./load";
 import { SteadyList } from "./SteadyPage";
@@ -55,14 +56,7 @@ function Body(props: {
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")
-    return (
-      <div class="ots-card" role="alert">
-        <p>{loaded.message}</p>
-        <button type="button" class="ot-btn" onClick={props.onRetry}>
-          Try again
-        </button>
-      </div>
-    );
+    return <Problem page what="these players" message={loaded.message} onRetry={props.onRetry} />;
   return (
     <>
       {!loaded.league && (
