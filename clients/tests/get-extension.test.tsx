@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { pageInputs } from "../scripts/pages.mjs";
 import { extensionFingerprint, extensionSources } from "../scripts/extension-fingerprint.mjs";
 import { installList, installSteps } from "../scripts/install-steps.mjs";
 import { publishExtension } from "../scripts/publish-extension.mjs";
@@ -157,9 +158,7 @@ describe("every 'no ESPN league' text links to the page", () => {
     expect(readFileSync(join(root, "src/dashboard/guide/index.html"), "utf8")).toContain(
       'href="/app/extension/"',
     );
-    expect(readFileSync(join(root, "vite.dashboard.config.ts"), "utf8")).toContain(
-      'resolve(root, "extension/index.html")',
-    );
+    expect(Object.keys(pageInputs())).toContain("extension");
   });
 });
 
