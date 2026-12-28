@@ -1589,8 +1589,10 @@ def _add_yahoo_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
-def _register_score_changes(app: FastAPI, holders: AccountDataHolders) -> None:
-    """ESPN's scores of each league and what it changed since (#2270), kept in memory."""
+def _add_history_stores(app: FastAPI, holders: AccountDataHolders) -> None:
+    """What an ESPN history read leaves in memory: the report cards, and ESPN's scores
+    of each league with what it changed since (#2270)."""
+    app.state.espn_transactions = CardStore()
     app.state.espn_changes = ChangeStore()
 
     def count(account_id: int) -> int:
@@ -1628,8 +1630,7 @@ def _add_account_data(app: FastAPI) -> None:
     _add_trade_data(app, holders)
     _add_lineup_data(app, holders)
 
-    app.state.espn_transactions = CardStore()
-    _register_score_changes(app, holders)
+    _add_history_stores(app, holders)
 
     def card_count(account_id: int) -> int:
         return transactions.get_card_store_of(app).count(caller_key(account_id))
