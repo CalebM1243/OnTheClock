@@ -1,0 +1,18 @@
+{
+  "label": "Report a problem",
+  "report": "Report a problem",
+  "menu": null,
+  "footer": {
+    "order": 60
+  },
+  "search": {
+    "order": 150,
+    "icon": "triangle-alert",
+    "words": "bug broken wrong feedback contact"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "Tell us what went wrong in Handcuff, a free fantasy football helper."
+}

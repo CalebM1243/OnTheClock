@@ -6,19 +6,18 @@ import { cleanup, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DESCRIPTIONS, plainFront, withDescription } from "../scripts/search-head-plugin.mjs";
+import { readPages } from "../scripts/pages.mjs";
 import * as front from "../src/dashboard/front/FrontPage";
 
 afterEach(cleanup);
 
 const SOURCE = resolve(import.meta.dirname, "../src/dashboard");
-const listed = readFileSync(
-  resolve(import.meta.dirname, "../../backend/src/ontheclock/api/search.py"),
-  "utf8",
-);
-
 describe("descriptions", () => {
   it("every page the server may list has one, short enough to be shown whole", () => {
-    const files = [...listed.matchAll(/ Page\([^,]+, "([^"]+)"/g)].map((found) => found[1] ?? "");
+    // The front page has its words in its index.html (backend api/search.py lists these).
+    const files = readPages()
+      .filter((page) => "listed" in page)
+      .map((page) => page.file);
     expect(files.length).toBeGreaterThanOrEqual(7);
     for (const file of files) {
       const built = withDescription(readFileSync(resolve(SOURCE, file), "utf8"), `/${file}`);

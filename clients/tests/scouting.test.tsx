@@ -388,9 +388,9 @@ describe("ESPN leagues", () => {
     const storage = chosen({ kind: "espn", id: ESPN });
     const missing = server(() => ({ status: 404, body: {} }), KEPT.slice(0, 1));
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={missing as LeagueFetch} />);
-    expect((await screen.findByRole("alert")).textContent).toMatch(
-      /We haven't read this league's past drafts yet/,
-    );
+    expect(await screen.findByRole("heading", { name: "No scouting report yet" })).toBeTruthy();
+    expect(screen.getByText(/We haven't read this league's past drafts yet/)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("loads an ESPN report from its own path", async () => {
