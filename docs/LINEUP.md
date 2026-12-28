@@ -714,3 +714,14 @@ neither switch off; left out when Sleeper couldn't say). More drops a row only w
 off and none was made: What if without trades, Trades and pickups without either, and in best ball
 Managers too. Season recap stays and promises only the awards it can give. The tab ids stay, so an
 old link still opens the page.
+
+## NFL games
+
+More, NFL games (`#nfl-games`) lists every NFL game of the week, from
+`GET /api/v1/nfl/games`: scores, kickoff, channel, who has the ball and the red zone. It is
+read by the game clock from Sleeper's scores feed (`lineups/nfl_games.py`), once per 30
+seconds for everyone. That feed isn't in Sleeper's public documentation: when it can't be
+read, the games come from the schedule with no scores. The players in each game are those of
+this week's matchup answer (your own set starters where there is no matchup). The page asks
+again every 30 seconds only while a game is on. Betting lines in the feed are not read.
+

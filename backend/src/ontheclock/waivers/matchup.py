@@ -183,6 +183,21 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
     return games if count >= MIN_GAMES else {}
 
 
+def parse_pairs(
+    rows: Iterable[Mapping[str, str]], season: int, week: int
+) -> list[tuple[str, str, datetime]]:
+    """The week's games as ``(away, home, kickoff)`` from the schedule file's rows."""
+    pairs: list[tuple[str, str, datetime]] = []
+    for row in rows:
+        if row.get("season") != str(season) or row.get("week") != str(week):
+            continue
+        home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
+        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        if home is not None and away is not None and kickoff is not None:
+            pairs.append((away, home, kickoff))
+    return pairs
+
+
 def parse_byes(rows: Iterable[Mapping[str, str]], season: int) -> dict[str, int]:
     """Each team's bye week from the schedule file's rows. Empty unless every team is
     there with exactly one regular-season week off: a cut-off file would pass its
@@ -500,6 +515,15 @@ class GameLines:
         if self._monotonic() - kept.at >= STALE_SECONDS:  # old lines are never used
             games = {t: replace(g, spread=None, total=None) for t, g in games.items()}
         return WeekLines(games, kept.read_at) if games else None
+
+    async def pairs(self, season: int, week: int) -> list[tuple[str, str, datetime]]:
+        """The week's games as ``(away, home, kickoff)``; empty when the schedule can't
+        be had."""
+        kept = await self._fresh(KEEP_SECONDS)
+        if kept is None:
+            found = await self._sleeper_times(season, week)
+            return [(away, home, at) for (away, home), at in (found or {}).items()]
+        return await asyncio.to_thread(parse_pairs, kept.rows, season, week)
 
     async def upcoming(self) -> Slate | None:
         """The week with the next game to start (``None``: no schedule, or the season
