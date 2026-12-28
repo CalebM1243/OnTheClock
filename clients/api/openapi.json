@@ -5092,6 +5092,25 @@
       "title": "Drafted",
       "type": "boolean"
      },
+     "keeperLeague": {
+      "default": false,
+      "title": "Keeperleague",
+      "type": "boolean"
+     },
+     "kept": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeKept"
+      },
+      "title": "Kept",
+      "type": "array"
+     },
+     "keptTeams": {
+      "items": {
+       "$ref": "#/components/schemas/PracticeTeam"
+      },
+      "title": "Keptteams",
+      "type": "array"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -5118,6 +5137,11 @@
      "readAgeSeconds": {
       "default": 0,
       "title": "Readageseconds",
+      "type": "integer"
+     },
+     "rounds": {
+      "default": 0,
+      "title": "Rounds",
       "type": "integer"
      },
      "scoring": {
@@ -5175,6 +5199,17 @@
        }
       ],
       "title": "Yourteam"
+     },
+     "yourTeamId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourteamid"
      }
     },
     "required": [
@@ -13697,6 +13732,10 @@
       ],
       "title": "Nflteam"
      },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
      "position": {
       "anyOf": [
        {
@@ -13726,6 +13765,7 @@
     },
     "required": [
      "teamId",
+     "playerId",
      "name",
      "position"
     ],
@@ -13961,12 +14001,22 @@
       "title": "Defenders",
       "type": "integer"
      },
+     "keeperLeague": {
+      "default": false,
+      "title": "Keeperleague",
+      "type": "boolean"
+     },
      "kept": {
       "items": {
        "$ref": "#/components/schemas/PracticeKept"
       },
       "title": "Kept",
       "type": "array"
+     },
+     "rounds": {
+      "default": 0,
+      "title": "Rounds",
+      "type": "integer"
      },
      "teams": {
       "items": {

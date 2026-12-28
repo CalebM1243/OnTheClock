@@ -8,6 +8,7 @@
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after five minutes.
+import { checkedPages } from "../../scripts/pages.mjs";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -1391,21 +1392,7 @@ async function main(colorScheme) {
             screen(`dashboard front page, key box open ${name}`, home, device, null, null, openKey);
             screen(`dashboard / with a key saved ${name}`, home, device, null, savedKey);
         }
-        for (const path of [
-            "/",
-            "/stats/",
-            "/strategies/",
-            "/league/",
-            "/scouting/",
-            "/board/",
-            "/rookies/",
-            "/dynasty/",
-            "/cheatsheet/",
-            "/privacy/",
-            "/terms/",
-            "/new/",
-            "/guide/",
-        ])
+        for (const path of checkedPages("a11y"))
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],

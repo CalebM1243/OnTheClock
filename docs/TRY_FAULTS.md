@@ -33,3 +33,20 @@ for a person with that line changed, and write the test that would catch it. Som
 have no effect at all (a limit nobody can hit, a number that only tunes a wait): that is
 normal, and no test is owed for them. A test run only through other modules is not found
 by default, so check the list of test files with `--tests` before calling a line untested.
+
+## The pages (TypeScript)
+
+The same for one file under `clients/`, with the same options and the same form of answer:
+
+    cd clients
+    node scripts/try-faults.mjs src/dashboard/next-drafts.ts
+    node scripts/try-faults.mjs FILE --changed
+
+The faults are the ones above (`===`, `!==`, `&&`, `||`, `!`). Types, imports, styles, log
+calls and texts are left alone, and so are `??` and `?.`. A `+` that joins texts is not a sum.
+
+It copies `clients/` to a temporary folder, with links to `node_modules` and to what lies
+beside it. It runs the test files that import the file. When none does, it runs all that
+reach it through other files, which for a file in `src/core/` can be hundreds: give a few
+with `--tests` then. `next-drafts.ts` above takes about 20 seconds on four processors;
+`src/core/round-pick.ts`, reached by 229 test files, took four and a half minutes for 6 faults.
