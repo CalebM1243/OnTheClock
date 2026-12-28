@@ -2462,6 +2462,35 @@
     "title": "ClockOut",
     "type": "object"
    },
+   "ClubSeasonOut": {
+    "additionalProperties": false,
+    "properties": {
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "weeks": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/FixtureOut"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "team",
+     "weeks"
+    ],
+    "title": "ClubSeasonOut",
+    "type": "object"
+   },
    "ComingGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -5107,6 +5136,30 @@
      "taken"
     ],
     "title": "FeedTaken",
+    "type": "object"
+   },
+   "FixtureOut": {
+    "additionalProperties": false,
+    "properties": {
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "neutral": {
+      "title": "Neutral",
+      "type": "boolean"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     }
+    },
+    "required": [
+     "opponent",
+     "home",
+     "neutral"
+    ],
+    "title": "FixtureOut",
     "type": "object"
    },
    "FollowedAnswer": {
@@ -9931,6 +9984,40 @@
      "newTeam"
     ],
     "title": "NflRolesOut",
+    "type": "object"
+   },
+   "NflScheduleOut": {
+    "additionalProperties": false,
+    "properties": {
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/ClubSeasonOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "week": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Week"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "clubs"
+    ],
+    "title": "NflScheduleOut",
     "type": "object"
    },
    "NflTeamOut": {
@@ -25267,6 +25354,27 @@
      }
     },
     "summary": "Nfl Roles",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/schedule": {
+   "get": {
+    "operationId": "nfl_schedule_api_v1_nfl_schedule_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflScheduleOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Schedule",
     "tags": [
      "nfl"
     ]

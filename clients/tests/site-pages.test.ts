@@ -58,9 +58,10 @@ describe("the site's addresses", () => {
   it("has every named page in exactly one section, or the footer", () => {
     for (const p of ALL_PAGES) {
       const inFooter = SITE_FOOTER.some((f) => f.href === p.href);
-      // What your scoring changes (#2138) is linked from the Board: Prep's row is full.
-      // Trending (#2199) is linked from Waivers: the footer is at its limit of small text.
-      const linked = p.page === "scoring" || p.page === "trending";
+      // What your scoring changes (#2138) and the NFL schedule (#2073) are linked from the
+      // Board (Prep's row is full), and Trending (#2199) from Waivers: the footer is at its
+      // limit of small text.
+      const linked = ["scoring", "schedule", "trending"].includes(p.page);
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);
     }
@@ -108,6 +109,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(29);
+    expect(seen).toHaveLength(30);
   });
 });
