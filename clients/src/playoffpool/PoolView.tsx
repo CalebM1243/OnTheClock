@@ -106,33 +106,37 @@ export function PoolView(props: {
     <>
       {pool.champion !== null && <p class="ots-status">{pool.champion} won the Super Bowl.</p>}
       <Clubs pool={pool} />
-      <BestLeft players={pool.players} taken={taken} />
-      <section class="ots-card" aria-labelledby="pp-players">
-        <h2 id="pp-players">Expected points over the rest of the playoffs</h2>
-        <div class="ot-seg pp-seg" role="group" aria-label="Position">
-          {POSITIONS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={p === position}
-              onClick={() => setPosition(p)}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
-        <ul class="pp-list">
-          {listed.map((p) => (
-            <Row
-              key={p.playerId}
-              player={p}
-              taken={taken.has(p.playerId)}
-              onTake={() => take(p.playerId)}
-            />
-          ))}
-        </ul>
-        <p class="ots-meaning">{ASSUMES}</p>
-      </section>
+      {pool.status !== "over" && (
+        <>
+          <BestLeft players={pool.players} taken={taken} />
+          <section class="ots-card" aria-labelledby="pp-players">
+            <h2 id="pp-players">Expected points over the rest of the playoffs</h2>
+            <div class="ot-seg pp-seg" role="group" aria-label="Position">
+              {POSITIONS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={p === position}
+                  onClick={() => setPosition(p)}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <ul class="pp-list">
+              {listed.map((p) => (
+                <Row
+                  key={p.playerId}
+                  player={p}
+                  taken={taken.has(p.playerId)}
+                  onTake={() => take(p.playerId)}
+                />
+              ))}
+            </ul>
+            <p class="ots-meaning">{ASSUMES}</p>
+          </section>
+        </>
+      )}
     </>
   );
 }

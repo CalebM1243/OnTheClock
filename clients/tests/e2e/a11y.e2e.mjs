@@ -1477,6 +1477,21 @@ async function main(colorScheme) {
             screen(`dashboard front page, key box open ${name}`, home, device, null, null, openKey);
             screen(`dashboard / with a key saved ${name}`, home, device, null, savedKey);
         }
+        // A sign-in card with its picture of the page (#2532), in both looks.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ])
+            for (const colorScheme of ["light", "dark"]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}/touchdowns/`;
+                const signedOut = (page) =>
+                    page.route("**/auth/me", (route) =>
+                        route.fulfill({ json: { google: true, signedIn: false, email: null } }),
+                    );
+                const shown = (page) => page.locator(".ots-gate figure").waitFor();
+                const looked = { ...device, colorScheme };
+                screen(`gate ${name} ${colorScheme}`, url, looked, null, signedOut, shown);
+            }
         // The NFL standings with a table of every club.
         for (const [name, device] of [
             ["desktop", DESKTOP],

@@ -1228,13 +1228,14 @@ class WaiverService:
 
     async def played_rows(
         self, season: str, week: int
-    ) -> tuple[list[list[SleeperStatRow]], int] | None:
-        """The rows of weeks 1 to ``week - 1`` and a number that grows when any of them
-        is read again; ``None`` when the server keeps no weekly stats."""
+    ) -> tuple[Callable[[], list[list[SleeperStatRow]]], int] | None:
+        """What gives the rows of weeks 1 to ``week - 1``, and a number that grows when any
+        of them is read again; ``None`` when the server keeps no weekly stats. The rows
+        take a while to unpack: call it on a thread, and only when the number is new."""
         if self._weekly is None:
             return None
-        rows = await asyncio.wait_for(self._weekly.played(season, week), WEEKLY_READ_SECONDS)
-        return rows, self._weekly.generation
+        await asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS)
+        return self._weekly.unpacking(week), self._weekly.generation
 
     def week_stats(self, season: str, week: int, player_id: str) -> dict[int, dict[str, float]]:
         """One player's stats in each week before ``week``, as :meth:`season_stats` just
