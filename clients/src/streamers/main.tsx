@@ -15,6 +15,7 @@ if (host !== null) {
   mountPage(
     <StreamersApp
       serverUrl={location.origin}
+      search={location.search}
       storage={browserStore()}
       fetch={(url, init) => fetch(url, init)}
     />,

@@ -1,13 +1,15 @@
 /** A button that copies a few words. Where the clipboard is blocked they are shown, selected. */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { OnlyPages } from "./limit";
 
 export function CopyText(props: {
   readonly text: string;
   readonly label: string;
   /** What the box of words is, where they have to be copied by hand. */
   readonly name: string;
-}): JSX.Element {
+}): JSX.Element | null {
+  const sample = useContext(OnlyPages) !== null;
   const { text } = props;
   const [kept, setKept] = useState<{ text: string; how: "copied" | "shown" } | null>(null);
   // A page that changes its words (another view, newer scores) has not copied the new ones.
@@ -27,6 +29,8 @@ export function CopyText(props: {
       () => setKept({ text, how: "shown" }),
     );
   };
+  // A made-up league is not passed on.
+  if (sample) return null;
   return (
     <>
       <button type="button" class="ot-btn" onClick={copy}>
