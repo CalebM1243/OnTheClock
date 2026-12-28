@@ -1,5 +1,16 @@
 import preact from "@preact/preset-vite";
-import { defineConfig } from "vitest/config";
+import { defaultExclude, defineConfig } from "vitest/config";
+
+/** These draw pages with Vite's own runner, which fails inside the shared test windows below
+ * (its native part doesn't take another window's regular expressions). */
+const DRAWN_BY_VITE = [
+  "tests/drawn-pages.test.tsx",
+  "tests/first-screen.test.tsx",
+  "tests/strategies-drawn.test.tsx",
+  "tests/try-drawn.test.tsx",
+];
+/** ESLint finds its parser from the file's own address, which fails there too. */
+const RUNS_ESLINT = "tests/function-size.test.ts";
 
 export default defineConfig({
   plugins: [preact()],
@@ -7,7 +18,26 @@ export default defineConfig({
     environment: "happy-dom",
     // A window without the live draft's side columns, which start at 1000 px (ui/Rails.tsx).
     environmentOptions: { happyDOM: { width: 960 } },
-    include: ["tests/**/*.test.{ts,tsx}"],
+    // One browser stand-in per worker, not one per file (#2342): each file still has a window
+    // of its own. Child processes rather than threads, so a test can set its time zone.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "shared",
+          pool: "vmForks",
+          vmMemoryLimit: "1GB",
+          include: ["tests/**/*.test.{ts,tsx}"],
+          exclude: [...defaultExclude, ...DRAWN_BY_VITE, RUNS_ESLINT],
+          // Loaded anew for each file: kept, it holds on to the first file's window.
+          server: { deps: { inline: [/@testing-library/] } },
+        },
+      },
+      {
+        extends: true,
+        test: { name: "own", pool: "forks", include: [...DRAWN_BY_VITE, RUNS_ESLINT] },
+      },
+    ],
     setupFiles: ["tests/setup.ts"],
     // Nothing in these tests waits on real time; a test that takes seconds is stuck.
     testTimeout: 10_000,

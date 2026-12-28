@@ -287,6 +287,7 @@ export interface BoardPlayer {
   readonly adp: number | null;
   readonly adpChange: number | null;
   readonly adpGap: number | null;
+  readonly bye: number | null;
   readonly injury: string | null;
   readonly label: "sleeper" | "overvalued" | null;
   readonly name: string;
@@ -295,6 +296,7 @@ export interface BoardPlayer {
   readonly points: number;
   readonly position: string | null;
   readonly positionTier: number;
+  readonly rookie?: boolean;
   readonly team: string | null;
   readonly value: number;
   readonly valueRank: number;
@@ -568,6 +570,7 @@ export interface DraftContext {
   readonly leagueName: string | null;
   readonly managers: readonly Manager[];
   readonly platform: Platform;
+  readonly positionLimits?: Readonly<Partial<Record<Position, number>>>;
   readonly roster: RosterRequirements;
   readonly scoring: ScoringSettings;
   readonly season: string;
@@ -984,6 +987,24 @@ export interface FeedTaken {
   readonly taken: boolean;
 }
 
+/**
+ * Your first rounds, played out many times (:mod:`ontheclock.practice.many`).
+ */
+export interface FirstRoundsOut {
+  readonly done: number;
+  readonly leftOut: readonly string[];
+  readonly message: string | null;
+  readonly playedAt: string | null;
+  readonly rounds: number;
+  readonly runs: readonly FirstRoundsRun[];
+  readonly state: "working" | "done" | "failed";
+  readonly total: number;
+}
+
+export interface FirstRoundsRun {
+  readonly picks: readonly TookOut[];
+}
+
 export interface FixtureOut {
   readonly home: boolean;
   readonly neutral: boolean;
@@ -1088,10 +1109,13 @@ export interface GradeRequest {
 
 export interface GradeTeam {
   readonly grade: string;
+  readonly lineup: readonly SlotStrength[];
   readonly name: string;
   readonly place: number;
   readonly players: readonly GradePlayer[];
+  readonly playoffs: number | null;
   readonly points: number;
+  readonly winRate: number;
 }
 
 export interface GroupOut {
@@ -1141,10 +1165,12 @@ export interface HandcuffOut {
 export interface HandcuffTeam {
   readonly backup: string;
   readonly backupId: string | null;
+  readonly backupSleeperId: string | null;
   readonly logo: string;
   readonly name: string;
   readonly starter: string;
   readonly starterId: string | null;
+  readonly starterSleeperId: string | null;
   readonly team: string;
 }
 
@@ -2356,6 +2382,17 @@ export interface PowerTeamOut {
   readonly team: number;
 }
 
+/**
+ * A kept player a practice draft of the league would start with.
+ */
+export interface PracticeKept {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly position: string | null;
+  readonly round: number | null;
+  readonly teamId: string;
+}
+
 export interface PracticePlayer {
   readonly adp: number;
   readonly name: string;
@@ -2397,6 +2434,7 @@ export interface PracticeTeam {
 
 export interface PracticeTeams {
   readonly defenders: number;
+  readonly kept: readonly PracticeKept[];
   readonly teams: readonly PracticeTeam[];
 }
 
@@ -2503,6 +2541,7 @@ export interface RecapOut {
 
 export interface RecentPickOut {
   readonly isYou: boolean;
+  readonly kept: boolean;
   readonly name: string;
   readonly nflTeam: string | null;
   readonly pickNo: number;
@@ -2947,8 +2986,11 @@ export interface ServedReport {
 
 export interface SessionOut {
   readonly createdAt: string;
+  readonly current: boolean;
   readonly expiresAt: string;
+  readonly id: number;
   readonly kind: string;
+  readonly lastUsedAt: string;
 }
 
 export interface SharedIn {
@@ -3392,6 +3434,15 @@ export interface TeamStrengthOut {
   readonly team: number;
 }
 
+export interface TookOut {
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly round: number;
+}
+
 export interface TradeAnalysisOut {
   readonly byesKnown: boolean;
   readonly confidence: ConfidenceOut;
@@ -3451,7 +3502,9 @@ export interface TradeIdeasOut {
 export interface TradeIdeasRequest {
   readonly get: string | null;
   readonly give: string | null;
+  readonly keep: readonly string[];
   readonly team: string;
+  readonly wants: "QB" | "RB" | "WR" | "TE" | null;
 }
 
 export interface TradeLeagueOut {

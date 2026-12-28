@@ -111,6 +111,9 @@ export const ANALYZER_CSS = `
 .otl-offers-found > h2, .otl-offers-found > p { margin: 0; }
 .otl-offers-found > h2 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otl-offers-found > .ot-btn { align-self: flex-start; }
+.ot-seg.otl-wants button { min-width: 44px; padding: 0 var(--ot-space-3); font-size: var(--ot-text-base); }
+.otl-spare { list-style: none; margin: 0; padding: 0; columns: 2 14em; }
+.otl-spare label { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); }
 .otl-ideas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 @media (min-width: 900px) { .otl-ideas { grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: var(--ot-space-4); } }
 .otl-idea { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
