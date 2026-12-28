@@ -8,6 +8,7 @@
 //
 // Nothing reaches the internet: both builds are served from 127.0.0.1. Every wait has
 // a limit, and the whole run is stopped after five minutes.
+import { answerAll } from "./league-answers.mjs";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -262,6 +263,27 @@ const leagueShown = {
         await page.getByRole("button", { name: "Use this league" }).click();
         await openTab(page, "Waivers");
         await page.getByRole("heading", { name: "Week 6 waiver moves" }).waitFor();
+    },
+};
+
+/** Draft vs reality with the colored board open, on the made-up league. */
+const resultBoardShown = {
+    prepare: (page) => answerAll(page, false),
+    act: async (page) => {
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            ),
+        );
+        await page.reload();
+        await page.getByText("Use a league link instead").click();
+        await page.getByLabel("Sleeper league link or number").fill("1180208371531350016");
+        await page.getByLabel("Your Sleeper username").fill("someone");
+        await page.getByRole("button", { name: "Use this league" }).click();
+        await openTab(page, "Draft vs reality");
+        await page.getByRole("button", { name: "Show the board" }).click();
+        await page.getByRole("region", { name: "Draft board", exact: true }).waitFor();
     },
 };
 
@@ -1288,6 +1310,14 @@ async function main(colorScheme) {
             const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
             const { prepare, act } = leagueShown;
             screen(`dashboard /league/ with advice ${name}`, url, device, null, prepare, act);
+            screen(
+                `dashboard /league/ draft board ${name}`,
+                url,
+                device,
+                null,
+                resultBoardShown.prepare,
+                resultBoardShown.act,
+            );
             screen(
                 `dashboard /league/ trades ${name}`,
                 url,
