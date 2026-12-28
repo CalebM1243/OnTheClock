@@ -7,9 +7,10 @@ import { Empty } from "../site/Empty";
 import { MoreHome } from "./more-home";
 import type { MORE } from "./more-meta";
 
-/** "Who's left" is not here: it reads this week's pickups, not the weeks played. Nor is a
- * dynasty roster: its value holds all year. "All players" says it in its own words. */
-type LookBack = Exclude<keyof typeof MORE, "who" | "roster" | "players" | "weeks">;
+/** "Who's left" is not here: it reads this week's pickups, not the weeks played. Nor are a
+ * dynasty roster, the weeks ahead and the league's rules: they hold whatever has been played.
+ * "All players" says it in its own words. */
+type LookBack = Exclude<keyof typeof MORE, "who" | "roster" | "players" | "weeks" | "rules">;
 
 const WILL_SHOW: Readonly<Record<LookBack, string>> = {
   standings: "This page will show every team's record and points.",
