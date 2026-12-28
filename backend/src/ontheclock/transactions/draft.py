@@ -173,7 +173,7 @@ def grade_draft(
     slots = _slots(picks, auction, rated)
     teams = len(classes)
     fitted = [p for p in picks if p.pick_no in rated and not p.keeper and share[p.team] > 0]
-    curve = _curve(
+    curve = slot_curve(
         [(slots[p.pick_no], values[p.pick_no] / share[p.team]) for p in fitted],
         max(teams, 4),
         max(slots[no] for no in rated or slots),
@@ -257,7 +257,7 @@ def _round_of(p: DraftPick, slots: Mapping[int, int], teams: int, auction: bool)
     return (slots[p.pick_no] - 1) // max(teams, 1) + 1
 
 
-def _curve(
+def slot_curve(
     points: Sequence[tuple[int, float]],
     bandwidth: int,
     last: int,

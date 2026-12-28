@@ -26,6 +26,9 @@ const SCALE = 1.5;
 /** The most a picture may weigh; its quality steps down until it does. */
 const MOST = 25_000;
 const WAIT = 15_000;
+/** Room above the first thing: a heading sits inside its card's padding, but a whole card is
+ * closer than that to what stands before it, whose foot would show as a cut-off line. */
+const ROOM = { inCard: 16, card: 8 };
 
 /** Each picture: the page's folder and the first thing in the picture. */
 const PAGES = {
@@ -36,7 +39,7 @@ const PAGES = {
         path: "start/?players=1.2.3",
         at: "h2:has-text('Start ')",
     },
-    board: { path: "board/", at: "text=In draft order" },
+    board: { path: "board/", at: "text=In draft order", room: ROOM.card },
     rookies: { path: "rookies/", at: "text=2027 rookies" },
     scouting: { path: "scouting/", at: "h2:has-text('past season')" },
     schedule: { path: "schedule/", at: "h2:has-text('NFL schedule')" },
@@ -76,10 +79,13 @@ const PAGES = {
     corrections: { path: "corrections/", at: ".osc-card:has(#osc-all-title)" },
     career: { path: "career/", at: "main .ots-card" },
     picks: { path: "picks/", at: "main section" },
+    survivor: { path: "survivor/", at: ".onv-card" },
+    offenses: { path: "offenses/", at: ".otof-card" },
     trending: { path: "trending/", at: "main section" },
     standings: { path: "standings/", at: "table" },
     roles: { path: "roles/", at: "main section" },
     injuries: { path: "injuries/", at: ".oti-games" },
+    seasons: { path: "seasons/", at: "main ol, main ul" },
 };
 
 /** The test report names real players at each pick: each gets an invented name. */
@@ -181,9 +187,11 @@ async function picture(browser, base, name, scheme) {
         });
         await page.waitForTimeout(700);
         const box = await first.boundingBox();
+        const room =
+            PAGES[name].room ?? (/^(h\d|text=)/.test(PAGES[name].at) ? ROOM.inCard : ROOM.card);
         const png = await page.screenshot({
             fullPage: true,
-            clip: { x: 0, y: Math.max(box.y - 16, 0), width: WIDTH, height: HEIGHT },
+            clip: { x: 0, y: Math.max(box.y - room, 0), width: WIDTH, height: HEIGHT },
         });
         const bytes = await webp(page, png);
         writeFileSync(join(out, `${name}-${scheme}.webp`), bytes);

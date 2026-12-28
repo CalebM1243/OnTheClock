@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { HurtOut, HurtPlayerOut } from "../core/api.gen";
 import { chosenLeague } from "./load";
 import { Tap } from "../player/Tap";
+import { CREDIT, dayWord, daysIn, MARKS } from "../core/practice-marks";
 import { Problem } from "../site/Problem";
 import { HURT_CSS } from "./hurt.styles";
 import { loadHurt, type LoadedHurt } from "./hurt-load";
@@ -22,6 +23,23 @@ import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"];
+
+function Practiced(props: { readonly player: HurtPlayerOut }): JSX.Element | null {
+  const days = daysIn(props.player.practice);
+  if (days.length === 0) return null;
+  return (
+    <small>
+      Practice:{" "}
+      {days.map(({ day, mark }, i) => (
+        <span key={day}>
+          {i > 0 ? ", " : ""}
+          {dayWord(day)} <span aria-hidden="true">{MARKS[mark][0]} </span>
+          {MARKS[mark][1]}
+        </span>
+      ))}
+    </small>
+  );
+}
 
 function Row(props: { readonly player: HurtPlayerOut; readonly now: number }): JSX.Element {
   const { player } = props;
@@ -37,6 +55,7 @@ function Row(props: { readonly player: HurtPlayerOut; readonly now: number }): J
         <span class="otl-tag">{tagOf(player)}</span>
         <small>{facts}</small>
         {more !== "" && <small>{more}</small>}
+        <Practiced player={player} />
       </span>
     </li>
   );
@@ -116,6 +135,7 @@ export function HurtView(props: {
       ) : (
         <Groups found={found} players={shown} now={now} />
       )}
+      {shown.some((p) => daysIn(p.practice).length > 0) && <p class="otl-note">{CREDIT}</p>}
       <p class="otl-note">
         <a href="/app/injuries/">Practice report: who practiced on which day, around the NFL</a>
       </p>

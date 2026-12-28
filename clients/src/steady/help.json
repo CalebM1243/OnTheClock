@@ -1,0 +1,8 @@
+{
+  "name": "Steady or up and down",
+  "href": "/app/steady/",
+  "answers": "How often each player has given you a good week so far this season.",
+  "read": "Each dot is one game and the bar is the middle half. A short bar far to the right is steady and good.",
+  "source": "This season's scores from Sleeper, in your league's scoring when one is set.",
+  "limits": "It needs six games, and past weeks don't promise the next one."
+}

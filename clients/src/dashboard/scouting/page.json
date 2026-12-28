@@ -12,5 +12,9 @@
     "words": "leaguemates report tendencies",
     "where": "Prep"
   },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "How do the people in my league draft?"
+  },
   "description": "See how each manager in your fantasy football league has drafted in past seasons."
 }

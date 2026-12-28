@@ -13,5 +13,9 @@
     "phone": false,
     "a11y": false
   },
+  "everything": {
+    "group": "NFL",
+    "line": "Will the weather matter this week?"
+  },
   "description": "This week's NFL game weather and each club's expected points, on one page."
 }

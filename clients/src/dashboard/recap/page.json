@@ -9,5 +9,6 @@
     "phone": false,
     "a11y": false
   },
+  "everything": null,
   "description": "A week of a fantasy football league, told in plain words."
 }

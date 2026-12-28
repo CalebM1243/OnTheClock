@@ -10,7 +10,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.api.search import NOINDEX, PAGES, PREVIEWED, SearchListing, with_address
+from ontheclock.api.search import (
+    NOINDEX,
+    PAGES,
+    PREVIEWED,
+    SearchListing,
+    with_address,
+    with_picture,
+)
 from ontheclock.api.web import PAGE_CACHE
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -146,7 +153,13 @@ def test_the_sitemap_holds_exactly_the_listed_pages(dashboard: Path) -> None:
         found = re.findall(r"<url><loc>([^<]*)</loc></url>", answer.text)
         assert found == [
             f"{SITE}{path}"
-            for path in [*ALWAYS, "/app/stats/", "/app/strategies/", "/app/handcuffs/"]
+            for path in [
+                *ALWAYS,
+                "/app/stats/",
+                "/app/strategies/",
+                "/app/handcuffs/",
+                "/app/milestones/",
+            ]
         ]
         for address in found:
             assert "X-Robots-Tag" not in web.get(address).headers
@@ -183,6 +196,17 @@ def test_with_no_address_known_the_pages_are_served_as_built(
     monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
     with client(dashboard) as web:
         assert web.get("/app/").text == HEAD.format("index.html")
+
+
+def test_a_pages_own_picture_gets_the_full_address_and_nothing_else_does() -> None:
+    page = (
+        '<meta property="og:image" content="/app/share-host.png" />\n'
+        '<link href="/app/icon.png"><p content="/app/share-host.png">'
+    )
+    assert with_picture(page, SITE) == page.replace(
+        '<meta property="og:image" content="/app/share-host.png"',
+        f'<meta property="og:image" content="{SITE}/app/share-host.png"',
+    )
 
 
 def test_the_structured_data_claims_nothing_we_do_not_have() -> None:

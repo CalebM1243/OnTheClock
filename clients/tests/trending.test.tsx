@@ -65,6 +65,49 @@ describe("the trending page", () => {
     expect(screen.getByText("Cy Tight")).toBeTruthy();
   });
 
+  it("shows each player's picture by his Sleeper id", async () => {
+    page();
+    await screen.findByText("Ann Back");
+    expect(
+      document.querySelector('img[src*="sleepercdn.com/content/nfl/players/thumb/1.jpg"]'),
+    ).toBeTruthy();
+  });
+
+  it("keeps the Sleeper picture and opens the ESPN id in an ESPN league", async () => {
+    const stored = new Map([
+      ["ontheclock.dashboard.v1", JSON.stringify({ token: "k".repeat(24), slots: {} })],
+      ["ontheclock.league.platform.v1", "espn"],
+      ["ontheclock.league.espn.v1", "7"],
+    ]);
+    const answers: Record<string, unknown> = {
+      "/api/v1/trending": LISTS,
+      "/api/v1/espn/leagues": [{ leagueId: "7", season: 2026, readAt: "2026-12-24T19:00:00Z" }],
+      "/api/v1/practice/espn-leagues": [{ leagueId: "7", name: "Made Up" }],
+      "/api/v1/trending/leagues?espn=7": {
+        leagues: [{ ...league("7", true, []), platform: "espn", ids: { "1": "4040" } }],
+      },
+    };
+    render(
+      <TrendingApp
+        serverUrl="https://site.test"
+        storage={{
+          getItem: (key) => stored.get(key) ?? null,
+          setItem: (key, value) => void stored.set(key, value),
+        }}
+        fetch={(url) => {
+          const body = answers[url.replace("https://site.test", "")];
+          return Promise.resolve(
+            new Response(JSON.stringify(body ?? {}), { status: body === undefined ? 404 : 200 }),
+          );
+        }}
+      />,
+    );
+    await screen.findByText("Ann Back");
+    await waitFor(() => expect(document.querySelector('[data-player="4040"]')).toBeTruthy());
+    const tap = document.querySelector('[data-player="4040"]');
+    expect(tap?.querySelector('img[src*="/players/thumb/1.jpg"]')).toBeTruthy();
+  });
+
   it("filters by position", async () => {
     page();
     await screen.findByText("Ann Back");

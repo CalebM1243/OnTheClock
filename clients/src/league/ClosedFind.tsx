@@ -1,13 +1,14 @@
 /**
- * The player look-up of a finished Sleeper league (issue #2500). The server's `/player`
+ * The player look-up of a finished league (issue #2500). The server's `/player`
  * answers nothing once the season is over, so the name is matched against the list site
  * search finds players in, and his view opens by his id. It shows nothing until a name is
- * asked for. ESPN's ids aren't in that list, so it stays out there.
+ * asked for. The list's ids are Sleeper's: an ESPN league's view matches them on the server.
  */
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { Tap } from "../player/Tap";
+import { PlayerPic } from "../ui/PlayerPic";
 import { nameFinder, words, type FoundName, type NameRow } from "../site/find-names";
 import { onFindWish, takeFindWish } from "./find-wish";
 import { LOAD_TIMEOUT_MS, request, UNEXPECTED, type LeagueFetch } from "./load";
@@ -75,12 +76,15 @@ function useLook(asking: Asking): Looked | null {
 }
 
 function Players({ players }: { readonly players: readonly FoundName[] }): JSX.Element {
+  // The picture is Sleeper's too, whatever site the page's league is on.
   return (
     <ul class="otl-rows">
       {players.map((one) => (
         <li key={one.playerId} class="ot-taps">
           <Tap
+            pic={<PlayerPic source="sleeper" player={one} />}
             player={{
+              bySleeperId: true,
               playerId: one.playerId,
               name: one.name,
               position: one.position,

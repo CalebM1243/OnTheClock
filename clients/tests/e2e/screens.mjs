@@ -9,7 +9,7 @@ import { NEW_SCREENS } from "./new-screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 export const TOKEN = "k".repeat(24);
-const BOARD = {
+export const BOARD = {
     season: "2027",
     standsInFor: null,
     unread: false,
@@ -40,7 +40,7 @@ const BOARD = {
         injury: null,
     })),
 };
-const ACCOUNT = {
+export const ACCOUNT = {
     name: "jake",
     signIn: "google",
     email: "jake@example.com",
@@ -66,7 +66,7 @@ const ACCOUNT = {
     ],
     kept: [{ what: "ESPN leagues read for waiver advice", count: 2 }],
 };
-const DYNASTY = {
+export const DYNASTY = {
     format: "1qb",
     season: "2027",
     horizon: 3,
@@ -105,10 +105,34 @@ const NFL_TEAM = {
     bye: 6,
     readAt: "2026-12-27T12:00:00Z",
 };
-const scoreboard = readFileSync(
+export const scoreboard = readFileSync(
     join(root, "../backend/src/ontheclock/showcase/scoreboard.json"),
     "utf8",
 );
+
+/** A made-up season of two clubs and a bye. */
+const CHANCES = {
+    season: 2026,
+    status: "open",
+    week: 16,
+    clubs: [
+        ["BUF", "MIA"],
+        ["MIA", "BUF"],
+        ["DET", "GB"],
+        ["GB", "DET"],
+    ].map(([team, other], i) => ({
+        team,
+        weeks: [15, 16, 18].map((week) => ({
+            week,
+            opponent: other,
+            home: i % 2 === 0,
+            neutral: false,
+            chance: i % 2 === 0 ? 0.83 : 0.17,
+            lined: week === 16,
+            won: week < 16 ? i % 2 === 0 : null,
+        })),
+    })),
+};
 
 /** A made-up table: every club, part way through a season. */
 const DIVISION_CLUBS = [
@@ -216,7 +240,7 @@ const LEADERS = {
 
 /** Every club plays the next one, every week but one. */
 const CLUB_CODES = ["BUF", "MIA", "NE", "NYJ", "KC", "DEN", "LV", "LAC"];
-const NFL_SCHEDULE = {
+export const NFL_SCHEDULE = {
     season: 2026,
     week: 16,
     clubs: CLUB_CODES.map((team, i) => ({
@@ -231,16 +255,64 @@ const NFL_SCHEDULE = {
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
 
+/** Made-up seasons for the best seasons page: a long name, and a place that is unknown. */
+export const SEASONS = {
+    first: 1999,
+    last: 2025,
+    season: 2025,
+    withoutBonuses: true,
+    closed: null,
+    rows: ["Alpha Back", "Bartholomew Featheringstonehaugh-Worthington", "Cy"].map((name, i) => ({
+        rank: i === 2 ? null : i + 1,
+        playerId: `00-000000${i + 1}`,
+        name,
+        position: "RB",
+        team: "SD",
+        year: 2006,
+        games: 16,
+        points: 481.1 - 40 * i,
+        perGame: 30.1 - 2 * i,
+        line: "348 car, 1815 yds, 28 TD · 56 rec, 508 yds, 3 TD",
+    })),
+};
+
 /** The pages' own server calls, answered: the League pages' answers, and these on top. */
+/** A made-up season's steals, busts and undrafted players. */
+export const SEASON_VALUES = {
+    season: "2026",
+    weeks: 17,
+    teams: 12,
+    readOn: "2027-01-05",
+    players: ["Amari Stonebridge", "Devin Okonkwo-Baptiste", "Bo Kettering", "Cal Marsh"].map(
+        (name, i) => ({
+            playerId: `sleeper:${i + 1}`,
+            name,
+            position: ["RB", "WR", "QB", "DEF"][i],
+            team: "KC",
+            pick: i === 3 ? null : 12 * i + 2,
+            round: i === 3 ? null : i + 1,
+            pickedRank: i === 3 ? null : i + 1,
+            finishedRank: i + 1,
+            points: 250 - 30 * i,
+            gave: 140 - 20 * i,
+            over: [118, -64, 41, 27][i],
+            missed: i === 1 ? 9 : 0,
+        }),
+    ),
+};
+
 export async function answers(page) {
     await answerAll(page, false);
     await noPictures(page);
     await page.route("**/api/v1/recaps/demo", (route) => json(route, SHARED));
     await page.route("**/api/v1/board?**", (route) => json(route, BOARD));
+    await page.route("**/api/v1/season-values?**", (route) => json(route, SEASON_VALUES));
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
+    await page.route("**/api/v1/win-chances", (route) => json(route, CHANCES));
     await page.route("**/api/v1/week-leaders?**", (route) => json(route, LEADERS));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
+    await page.route("**/season-leaders?**", (route) => json(route, SEASONS));
     await page.route("**/api/v1/nfl/standings", (route) => json(route, NFL_STANDINGS));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/picks", (route) => json(route, PICKS));
@@ -369,13 +441,16 @@ export const SCREENS = [
         "rookies",
         "practice",
         "dynasty",
+        "milestones",
         "keepers",
         "picks",
         "start",
         "touchdowns",
         "moves",
         "cheatsheet",
+        "season-values",
         "scouting",
+        "survivor",
         "leaders",
         "teams",
         "schedule",
@@ -387,10 +462,12 @@ export const SCREENS = [
         "strategies",
         "team-names",
         "rewind",
+        "seasons",
         "draft-order",
         "season",
         "account",
         "new",
+        "next-season",
         "guide",
         "privacy",
         "terms",

@@ -1,4 +1,4 @@
-// How three League pages sit on a laptop, where a screenshot would be the only other way
+// How a few pages sit on a laptop, where a screenshot would be the only other way
 // to notice.
 //
 //   npm run build:dashboard && node tests/e2e/laptop-pages.e2e.mjs
@@ -63,6 +63,24 @@ try {
     );
     const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
     check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
+
+    await page.goto(`${base}/draft-order/`);
+    const [teams, how] = await Promise.all(
+        ["#oto-teams", "#oto-how"].map((id) => page.locator(id).boundingBox()),
+    );
+    check(how.x > teams.x + teams.width, "draft order: how to draw stands beside the teams");
+
+    await page.goto(`${base}/standings/`);
+    const names = page.locator(".onf-table tbody .ot-club");
+    await names.first().waitFor();
+    const lefts = await names.evaluateAll((all) =>
+        all.slice(0, 4).map((name) => {
+            const words = document.createRange();
+            words.selectNodeContents(name);
+            return Math.round(words.getBoundingClientRect().left);
+        }),
+    );
+    check(new Set(lefts).size === 1, `standings: club names share a left edge (${lefts})`);
 } finally {
     await browser.close();
     server.close();

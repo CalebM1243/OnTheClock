@@ -1,0 +1,21 @@
+{
+  "label": "Near the goal line",
+  "report": "Near the goal line",
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 160,
+    "icon": "trending-up",
+    "words": "red zone carries targets touchdowns inside 20 10 5"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "everything": {
+    "group": "Players",
+    "line": "Who gets the ball near the goal line?"
+  },
+  "description": "Which players get the carries and targets inside the 20, the 10 and the 5, with each one's share of their team's."
+}

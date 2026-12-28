@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
+import { LATELY_PAGES_KEY } from "../src/site/lately-pages";
 import { clearSavedLeague, FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 
 class Memory {
@@ -100,6 +101,8 @@ const KEPT = [
   // How many times a person was forgotten here: other windows compare it.
   "ontheclock.forgotten.v1",
 ];
+/** Addresses of the pages opened lately, for Everything (#2223): no league in them. */
+KEPT.push("ontheclock.opened.v1");
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");
 
@@ -142,7 +145,7 @@ describe("every saved key", () => {
       }
     }
     // The front page's found name is forgotten with the league without being one of its keys.
-    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, ...KEPT]);
+    const known = new Set([...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, LATELY_PAGES_KEY, ...KEPT]);
     expect([...used].filter((key) => !known.has(key))).toEqual([]);
     expect(SAVED_LEAGUE_KEYS.filter((key) => !used.has(key))).toEqual([]);
   });

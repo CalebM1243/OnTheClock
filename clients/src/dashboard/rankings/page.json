@@ -18,5 +18,9 @@
     "phone": false,
     "a11y": false
   },
+  "everything": {
+    "group": "Players",
+    "line": "Who are the best players this week?"
+  },
   "description": "Fantasy football rankings for this week and the rest of the season, in your scoring."
 }

@@ -21,6 +21,19 @@ export function wishTradeTeam(teamId: string): void {
   team = teamId;
 }
 
+/** The team to set beside your own, handed from its team view to "Two teams". */
+let beside: number | null = null;
+
+export function wishCompareTeam(teamId: number): void {
+  beside = teamId;
+}
+
+export function takeCompareTeam(): number | null {
+  const taken = beside;
+  beside = null;
+  return taken;
+}
+
 export function takeTradeTeam(): string | null {
   const taken = team;
   team = null;

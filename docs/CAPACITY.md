@@ -323,7 +323,7 @@ under `/data` needs an entry there.
 | `imports.sqlite3` | sharedDrafts | 20 | the owner is told | a person's |
 | `notes.sqlite3` | notes | 10 | the owner is told | a person's |
 | `picks.sqlite3` | picks | 10 | the owner is told | a person's |
-| `followed.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
+| `followed.sqlite3`, `champions.sqlite3`, `trade_offers.sqlite3`, `connector.sqlite3`, `yahoo.sqlite3` | followed, champions, tradeOffers, connector, yahoo | 5 each | the owner is told | a person's |
 | `advice_record.sqlite3` | adviceRecord | 20 | the owner is told | a person's |
 | `problems.sqlite3`, `usage.sqlite3` | problems, usage | 10 each | the owner is told | a person's |
 | `shared_recaps.sqlite3` | sharedRecaps | 10 | the owner is told | a person's |
@@ -355,7 +355,9 @@ The alert names the three largest stores.
 **Why it was filling.** Measured by building versions of the pages, not read from the
 server: every version's scripts were kept (about 2.5 MB on disk each, up to 60 MB, about
 72 MB on disk), and 14 versions sampled from 25 to 27 December already held 26 MB of
-different files. The limit is now 24 MB, about 30 MB on disk.
+different files. The limit was then 24 MB of file lengths, expected to be about 30 MB on
+disk. It was not: the pages became hundreds of small files, each taking whole disk blocks, and
+`/healthz` showed 31.4 MB. The limit is now 28 MB counted on disk, the way `diskUse` counts.
 
 **What else could go, if room is ever needed** (nothing does this on its own): the weekly
 files, about 150 MB, which only the stand-in for Sleeper's weekly numbers reads

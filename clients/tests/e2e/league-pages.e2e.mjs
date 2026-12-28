@@ -52,11 +52,16 @@ const TABS = [
     ["standings", "Standings", null],
     ["weeks-ahead", "Weeks ahead", null],
     ["recap", "Season recap", null],
+    ["all-league", "All-league team", "First team"],
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],
     ["rivalries", "Rivalries", null],
     ["league-history", "League history", null],
+    ["records", "Record book", "Most points in a week"],
+    ["waiver-results", "Waiver results", "Week 7"],
+    ["built", "How teams were built", "Every team"],
+    ["awards", "Awards", "This season"],
     ["league-rules", "League rules", null],
     ["power", "Power rankings", null],
     ["nfl-games", "NFL games", "On now"],
@@ -659,6 +664,17 @@ async function landsOnHeading(page, id) {
 
 function screens() {
     const list = [];
+    // Two teams side by side has no row under More: it is opened by its address.
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-two-teams${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.evaluate(() => (globalThis.location.hash = "#two-teams"));
+                await page.getByRole("rowheader", { name: /Playoff chance/ }).waitFor();
+            },
+        });
     for (const extremes of [false, true])
         for (const [id, label, shown] of TABS)
             list.push({

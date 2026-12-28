@@ -16,5 +16,8 @@ export const TIMEOUT_CSS = `
 .otto-bar { flex: 1 1 0; height: 10px; border-radius: var(--ot-radius-sm); background: var(--ot-line); overflow: hidden; }
 .otto-bar span { display: block; height: 100%; background: var(--ot-gain); }
 .otto-share { min-width: 3em; text-align: right; }
+.otto-found { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); align-items: start; }
+/* A laptop holds everyone, the reserve and the rest next to each other. */
+@media (min-width: 900px) { .otto-found { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .otto-note { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;

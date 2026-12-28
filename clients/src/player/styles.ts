@@ -22,6 +22,9 @@ export const SHEET_CSS = `${SHEET_MOTION}
 /* Padding taken back by the margin: a 44 px tap area that takes no room, so the card can't grow. */
 .otv .otv-club { display: inline-block; box-sizing: content-box; min-width: 18px; padding: 12px 13px; margin: -12px -13px; color: var(--ot-link); text-align: center; text-decoration: underline; }
 .otv .otv-owner { margin-top: 6px; color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; overflow-wrap: anywhere; }
+.otv .otv-practice { margin-top: 6px; font-size: var(--ot-text-sm); }
+.otv .otv-practice a { display: inline-block; padding: 12px 0; margin: -12px 0; color: var(--ot-link); font-weight: 600; }
+.otv .otv-practice small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otv-close { align-self: start; display: grid; place-items: center; width: var(--ot-control); height: var(--ot-control); margin: -8px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ot-text); cursor: pointer; }
 .otv-close svg { width: 22px; height: 22px; }
 .otv-tools { align-self: start; display: flex; flex-direction: column; margin: -8px 0 -12px; }
