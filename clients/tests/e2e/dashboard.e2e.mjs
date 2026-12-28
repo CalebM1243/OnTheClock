@@ -355,15 +355,31 @@ async function main() {
         wentOffline = true;
         await context.setOffline(true);
         const lost = Date.now();
-        await page
-            .getByRole("alert")
-            .getByText(/Connection lost/)
-            .waitFor({ timeout: 2000 });
+        // The notice and the card read together, until both are right: read one after the
+        // other, WebKit once had the notice up and the check still failed (12-28), with
+        // nothing to say which half was wrong.
+        let lostSeen;
+        let right = false;
+        while (!right && Date.now() - lost < 2000) {
+            lostSeen = {
+                notice: await page
+                    .getByRole("alert")
+                    .getByText(/Connection lost/)
+                    .count(),
+                asOf: await page.getByLabel(/^Best pick as of /).count(),
+                now: await page.getByLabel("Best pick now").count(),
+            };
+            right = lostSeen.notice > 0 && lostSeen.asOf === 1 && lostSeen.now === 0;
+        }
+        const labels = right
+            ? []
+            : await page
+                  .locator("section[aria-label]")
+                  .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
         check(
-            Date.now() - lost < 2500 &&
-                (await page.getByLabel(/^Best pick as of /).count()) === 1 &&
-                (await page.getByLabel("Best pick now").count()) === 0,
-            "when the phone goes offline the panel says so within 2 s and ages the advice",
+            right,
+            "when the phone goes offline the panel says so within 2 s and ages the advice" +
+                (right ? "" : ` ${JSON.stringify({ ...lostSeen, labels })}`),
         );
         check(await fits(page), "the lost-connection notice fits a phone");
         if (process.env.OTC_SHOTS) {
