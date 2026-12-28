@@ -12,7 +12,7 @@ function Rows(props: {
   return (
     <div>
       <h3>{props.title}</h3>
-      <ul class="ottc-rows">
+      <ul class="ottc-rows ot-keeps">
         {props.players.map((p) => (
           <li key={p.playerId}>
             <PlayerCell source="sleeper" player={p} />

@@ -5,4 +5,5 @@ export const HURT_CSS = `
 .otl-hurt li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--ot-space-2); align-items: center; padding: var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); }
 .otl-hurt li small { display: block; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otl-hurt li .otl-tag { margin-left: var(--ot-space-1); }
+.otl-hurt .otl-note a { display: flex; align-items: center; min-height: 44px; }
 `;
