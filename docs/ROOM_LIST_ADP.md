@@ -123,3 +123,10 @@ Caveats:
   table's.
 - The same-season gain is small. A later retrain that sees more of the season's drafts
   could change the best share; the constant is in one place.
+
+## Names (issue 2464)
+
+A player the table and the list both know takes the list's spelling ("James Cook III"): the
+table comes from past drafts, whose names lack it. Matched by id, and no number changes.
+ESPN and Yahoo lists are spelled with Sleeper's name, which is the advice's. Practice
+drafts take the advice's name for every player the projections know, with or without a list.
