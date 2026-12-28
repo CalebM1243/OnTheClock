@@ -360,7 +360,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "What the advice would have done in past drafts, and how that was measured.",
     { hide: ["rewind"] },
   ),
-  // Not the strategies, handcuffs and guillotine pages: the build draws those whole
+  // Not the strategies, handcuffs, guillotine and team names pages: the build draws those whole
   // (scripts/drawn-page-plugin.mjs).
   "/rewind/index.html": gated(
     "rewind",
