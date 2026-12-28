@@ -308,12 +308,24 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             </AuctionContext.Provider>
           </DraftSpotContext.Provider>
         </StarContext.Provider>
-        <a class="ot-btn" data-wrap="true" href="/app/scoring/">
-          What your scoring changes
-        </a>
+        <MorePrep />
         <SiteFooter />
       </PlayerOpener>
     </div>
+  );
+}
+
+/** The pages reached from the Board, which Prep's row has no place for. */
+function MorePrep(): JSX.Element {
+  return (
+    <>
+      <a class="ot-btn" data-wrap="true" href="/app/scoring/">
+        What your scoring changes
+      </a>
+      <a class="ot-btn" data-wrap="true" href="/app/next-season/">
+        Next season's first picks
+      </a>
+    </>
   );
 }
 
