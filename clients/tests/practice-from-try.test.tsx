@@ -57,6 +57,9 @@ describe("the card for a tried draft", () => {
       "you have Ash Barlow, Eli Farrow, Ira Jessop and Max Norwood. Round 5 is next.",
     );
     expect(asked.every((a) => a.method === "GET")).toBe(true);
+    // Each of the four opens him, from his name and from his picture.
+    expect(screen.getByRole("button", { name: "Ash Barlow" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ash Barlow, player details" })).toBeTruthy();
     fireEvent.click(button);
     await waitFor(() => expect(started).toHaveBeenCalledWith(DRAFT));
     const post = asked.find((a) => a.method === "POST");
