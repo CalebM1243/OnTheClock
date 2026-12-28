@@ -106,11 +106,13 @@ def test_read_once_kept_and_not_read_again_until_it_changes(tmp_path: Path) -> N
     _mock('"a"')
     keeper = _keeper(tmp_path)
     assert keeper.refresh()
-    assert keeper.held is not None and keeper.held["through"] == 1
+    assert keeper.held is not None
+    assert keeper.held["through"] == 1
     again = _keeper(tmp_path)
     assert again.held == keeper.held
     before = again.held
-    assert again.refresh() and again.held is before
+    assert again.refresh()
+    assert again.held is before
 
 
 @respx.mock
@@ -130,7 +132,8 @@ def test_before_a_season_has_a_file_the_last_one_is_read(tmp_path: Path) -> None
     respx.get(play_reader.PLAYS_URL.format(season=2027)).mock(return_value=httpx.Response(404))
     keeper = _keeper(tmp_path, date(2027, 3, 2))
     assert keeper.refresh()
-    assert keeper.held is not None and keeper.held["season"] == 2026
+    assert keeper.held is not None
+    assert keeper.held["season"] == 2026
 
 
 def test_the_next_read_is_at_night() -> None:
