@@ -1072,6 +1072,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_WEEKLY_SOURCE` | `auto` | This week's numbers on the Sleeper League pages: `auto` (Sleeper's; the stand-in, for the owner, when they can't be read), `sleeper` or `own` |
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `300` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
+| `ONTHECLOCK_LIVE_DAY_DATES` | `2027-01-03,2027-01-10` | Days (Eastern) whose live scores are kept whole for tests, comma separated; empty: none. Needs the captures folder |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
 | `ONTHECLOCK_SEARCH_LISTING` | `false` | Lets search engines list the pages anyone can read, under `ONTHECLOCK_PUBLIC_URL` only, which must then be the site's own address ([DEPLOY.md](../docs/DEPLOY.md#being-found-on-google-and-bing)). Off: every answer says "noindex" |
 | `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |

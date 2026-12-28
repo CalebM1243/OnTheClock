@@ -30,6 +30,8 @@ import {
     waiverAdvice,
     weekStory,
     nflGames,
+    allowedByDefense,
+    nflBox,
 } from "./league-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
 
@@ -83,6 +85,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             if (path.endsWith("/story")) return json(route, weekStory(extremes));
             if (path.endsWith("/lineup/matchup")) return json(route, bothLineups(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/allowed")) return json(route, allowedByDefense());
             if (path.endsWith("/strengths")) return json(route, strengths());
             if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/injury-luck")) return json(route, injuryLuck(extremes));
@@ -103,6 +106,7 @@ export async function answerAll(page, extremes, guillotine = false, fine = false
             return json(route, { ...waiverAdvice(), guillotine: league });
         }
         if (path === "/api/v1/nfl/games") return json(route, nflGames());
+        if (path.startsWith("/api/v1/nfl/games/")) return json(route, nflBox());
         if (path.startsWith("/api/v1/sleeper/users/")) return json(route, userLeagues(extremes));
         if (path.endsWith("/stats")) return json(route, showcase("scoreboard.json"));
         if (path.endsWith("/strategies")) return json(route, showcase("strategies.json"));

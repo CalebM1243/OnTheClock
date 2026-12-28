@@ -21,7 +21,7 @@ import { useNotes, type NotesState } from "./use-notes";
 import { DraftSpotContext, type DraftSpot } from "./DraftOrder";
 import { spotPicks } from "../core/pick-order";
 import { StarContext } from "../ui/tags";
-import { NotesView } from "./NotesView";
+import { NotesLater } from "./notes-later";
 import {
   AuctionContext,
   CompareHost,
@@ -308,6 +308,9 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
             </AuctionContext.Provider>
           </DraftSpotContext.Provider>
         </StarContext.Provider>
+        <a class="ot-btn" data-wrap="true" href="/app/scoring/">
+          What your scoring changes
+        </a>
         <SiteFooter />
       </PlayerOpener>
     </div>
@@ -435,7 +438,7 @@ function Chosen(props: {
     case "movers":
       return <MoversView board={board} notes={notes} />;
     case "notes":
-      return <NotesView board={board} players={byId} notes={notes} />;
+      return <NotesLater board={board} players={byId} notes={notes} />;
   }
 }
 
