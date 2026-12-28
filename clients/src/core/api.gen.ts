@@ -869,6 +869,12 @@ export interface GameTextOut {
   readonly text: string;
 }
 
+export interface Group {
+  readonly again: number | null;
+  readonly back: readonly number[] | null;
+  readonly cases: number;
+}
+
 /**
  * A guillotine league: who is still in and what each can bid.
  */
@@ -950,6 +956,15 @@ export interface HistoryReport {
   readonly notes: readonly string[];
   readonly otherLeagueDrafts: number;
   readonly seasons: readonly string[];
+}
+
+export interface HurtPlayer {
+  readonly injury: string;
+  readonly name: string;
+  readonly part: string;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string | null;
 }
 
 export interface ImportedLeagueOut {
@@ -1694,6 +1709,11 @@ export interface PairOut {
   readonly ties: number;
   readonly winsA: number;
   readonly winsB: number;
+}
+
+export interface Part {
+  readonly label: string;
+  readonly part: string;
 }
 
 export const Platform_VALUES = ["sleeper", "espn", "yahoo"] as const;
@@ -2848,6 +2868,18 @@ export interface TeamState {
 export interface TeamStrengthOut {
   readonly positions: readonly PositionStrengthOut[];
   readonly team: number;
+}
+
+export interface TimeOut {
+  readonly everyone: Group;
+  readonly first: number;
+  readonly hurt: readonly HurtPlayer[];
+  readonly last: number;
+  readonly offReserve: Group;
+  readonly onReserve: Group;
+  readonly part: string;
+  readonly parts: readonly Part[];
+  readonly position: "ALL" | "QB" | "RB" | "WR" | "TE";
 }
 
 export interface TradeAnalysisOut {
