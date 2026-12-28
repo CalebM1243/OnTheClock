@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import time
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from typing import Any
 
@@ -149,7 +152,7 @@ def _ask(monkeypatch: pytest.MonkeyPatch, listed: Any = LISTED, **params: str) -
 
     async def played(self: WaiverService, year: str, week: int) -> Any:
         asked.append((year, week))
-        return weeks, 1
+        return lambda: weeks, 1
 
     monkeypatch.setattr(WaiverService, "played_rows", played)
     with _api() as api:
@@ -191,3 +194,35 @@ def test_before_the_player_list_is_in_it_says_to_try_again(
     league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert "Try again" in _ask(monkeypatch, {})["detail"]
+
+
+def test_the_weeks_are_unpacked_once_until_one_is_read_again(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    weeks = season([row("a", 30)] * 2 + [row("a", 70)] * 2)
+    unpacked: list[bool] = []
+    generation = [1]
+
+    def unpack() -> Any:
+        unpacked.append(threading.current_thread() is loop_thread[0])
+        time.sleep(0.2)
+        return weeks
+
+    async def played(self: WaiverService, year: str, week: int) -> Any:
+        loop_thread[0] = threading.current_thread()
+        return unpack, generation[0]
+
+    loop_thread: list[threading.Thread | None] = [None]
+    monkeypatch.setattr(WaiverService, "played_rows", played)
+    with _api() as api, ThreadPoolExecutor(4) as people:
+        api.app.state.sleeper_players = SimpleNamespace(positions=lambda: LISTED)  # type: ignore[attr-defined]
+
+        def ask(_: int) -> int:
+            return api.get("/api/v1/nfl/roles").status_code
+
+        assert list(people.map(ask, range(4))) == [200] * 4  # all at once: one build
+        assert ask(0) == 200
+        assert unpacked == [False], "once, and never on the thread everyone waits for"
+        generation[0] = 2
+        assert ask(0) == 200
+        assert len(unpacked) == 2

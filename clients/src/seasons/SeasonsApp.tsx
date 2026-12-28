@@ -64,6 +64,7 @@ export function SeasonsApp(props: SeasonsAppProps): JSX.Element {
       <PageHeader
         page={null}
         heading="Best seasons"
+        help="seasons"
         line="The best fantasy seasons of every year since 1999."
       />
       <div class="ots-page">

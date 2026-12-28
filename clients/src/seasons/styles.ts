@@ -16,6 +16,6 @@ export const SEASONS_CSS = `
 .otse-rank { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--ot-muted); }
 .otse-disc { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ot-inset); border: 1px solid var(--ot-line); font-size: var(--ot-text-sm); font-weight: 600; }
 .otse-who { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
-.otse-who button { min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-text); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.otse-who button { max-width: 100%; justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-text); font: inherit; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .otse-points { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 `;

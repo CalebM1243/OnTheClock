@@ -225,6 +225,8 @@ export function HandcuffsPage(props: {
   readonly words?: Words;
   /** The list was asked for and did not come. */
   readonly missing?: boolean;
+  /** False once it is known nobody's own backs are coming: no room is kept for them. */
+  readonly room?: boolean;
 }): JSX.Element {
   const { list, words = NO_WORDS } = props;
   // No teams to search, and none on their way: the search box's room would stay an empty
@@ -236,11 +238,13 @@ export function HandcuffsPage(props: {
         <PageHeader
           page={null}
           heading={HEADING}
+          help="handcuffs"
           line="A handcuff is the backup behind your starting running back. Tested on real drafts and real results."
         />
         <div class="ots-page">
           {nothingToFind ? null : <Find teams={list?.teams ?? []} words={words} />}
-          {props.yours}
+          {props.yours ??
+            (props.room === false ? null : <div class="oth-yours-room" aria-hidden="true" />)}
           <Answer />
           <HowOften />
           <PickedUpLate />

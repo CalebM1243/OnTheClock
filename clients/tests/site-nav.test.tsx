@@ -44,7 +44,22 @@ describe("SiteNav", () => {
   it.each(
     ALL_PAGES.filter(
       (p) =>
-        !["dynasty", "draft-order", "teams", "scoring", "rankings", "schedule"].includes(p.page),
+        ![
+          "dynasty",
+          "draft-order",
+          "teams",
+          "scoring",
+          "rankings",
+          "schedule",
+          "leaders",
+          "sample",
+          "trending",
+          "corrections",
+          "career",
+          "playoff-pool",
+          "nfl-playoffs",
+          "standings",
+        ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
@@ -62,6 +77,9 @@ describe("SiteNav", () => {
     expect(sectionOf("draft-order")).toBeNull();
     expect(sectionOf("teams")).toBeNull();
     expect(sectionOf("scoring")).toBeNull();
+    for (const page of ["leaders", "trending", "corrections", "career"] as const)
+      expect(sectionOf(page)).toBeNull();
+    expect(sectionOf("standings")).toBeNull();
     expect(sectionOf(null)).toBeNull();
   });
 

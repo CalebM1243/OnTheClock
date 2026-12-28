@@ -49,6 +49,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 1,
@@ -149,6 +150,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 2,
@@ -249,6 +251,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 3,
@@ -341,6 +344,7 @@
         "Reach rate (rounds 1-8)",
         "Rounds earlier than avg pick (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 4,
@@ -441,6 +445,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 5,
@@ -541,6 +546,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 6,
@@ -607,6 +613,7 @@
       "confidenceText": "No past drafts in this league",
       "habits": [],
       "noPattern": [],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 7,
@@ -699,6 +706,7 @@
         "Reach rate (rounds 1-8)",
         "Rounds earlier than avg pick (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 8,
@@ -799,6 +807,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 9,
@@ -899,6 +908,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 10,
@@ -999,6 +1009,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 11,
@@ -1091,6 +1102,7 @@
         "Reach rate (rounds 1-8)",
         "Rounds earlier than avg pick (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 12,

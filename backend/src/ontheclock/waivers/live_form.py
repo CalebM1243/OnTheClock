@@ -44,7 +44,7 @@ import time
 from array import array
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from functools import cached_property
+from functools import cached_property, partial
 from typing import NamedTuple
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -390,6 +390,10 @@ class WeeklyStatsStore:
     def age(self, week: int) -> float:
         """Seconds since the copy held of ``week`` was read."""
         return self._monotonic() - self._weeks[week].at
+
+    def unpacking(self, week: int) -> Callable[[], list[list[SleeperStatRow]]]:
+        """:meth:`rows` as held now, unpacked when called: safe on a thread."""
+        return partial(_unpack_weeks, self.held(week))
 
     def rows(self, week: int) -> list[list[SleeperStatRow]]:
         """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""

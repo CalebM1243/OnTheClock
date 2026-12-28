@@ -57,6 +57,11 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
         hide={rewindLinked ? [] : ["rewind"]}
       />
       <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
+      <p>
+        <a class="ot-btn" href="../record/">
+          Lineup record
+        </a>
+      </p>
       <SiteFooter />
     </div>
   );

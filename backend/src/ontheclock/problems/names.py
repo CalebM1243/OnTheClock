@@ -40,6 +40,7 @@ LEAGUE_TABS = (
     "weeks-ahead",
     "nfl-games",
     "defenses",
+    "who-is-hurt",
     "more",
 )
 """The League page's tab ids (``clients/src/league/tabs.ts``)."""

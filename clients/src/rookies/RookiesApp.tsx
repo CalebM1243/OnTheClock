@@ -63,7 +63,13 @@ function Row(props: {
       <Tap player={asTap(player, days)} pic={<PlayerPic player={player} source="sleeper" />} />
       <div class="otr-main">
         <p class="otr-name">
-          <b>{player.name}</b> <small>{`${player.position} · ${player.team ?? "no club"}`}</small>{" "}
+          <b>{player.name}</b>{" "}
+          <small>
+            <span class="op-pos" data-pos={player.position}>
+              {player.position}
+            </span>{" "}
+            {player.team ?? "no club"}
+          </small>{" "}
           {player.injury !== null && <StatusTag status={player.injury} />}
         </p>
         <p class="otr-where">{whereWords(player)}</p>

@@ -105,10 +105,10 @@ export const SHEET_CSS = `${SHEET_MOTION}
 .otv-near-value { font-variant-numeric: tabular-nums; }
 .otv-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .otv-actions .ot-btn { flex: 1 1 150px; }
-.otv-log { border-top: 1px solid var(--ot-line); }
-.otv-log summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; cursor: pointer; }
+.otv-log, .otv-past-box { border-top: 1px solid var(--ot-line); }
+.otv-log summary, .otv-past-box summary { display: flex; align-items: center; gap: var(--ot-space-2); min-height: var(--ot-control); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; cursor: pointer; }
 .otv-log summary small { color: var(--ot-muted); font-family: var(--ot-font); font-size: var(--ot-text-xs); font-weight: 400; }
-.otv .otv-log summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
+.otv .otv-log summary:focus-visible, .otv .otv-past-box summary:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; border-radius: var(--ot-radius-sm); }
 .otv-log ol { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .otv-log li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr) auto; gap: 0 var(--ot-space-2); align-items: baseline; padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
 .otv-log-wk { color: var(--ot-text-2); }
@@ -140,4 +140,7 @@ export const SHEET_CSS = `${SHEET_MOTION}
   .otv[data-place]::backdrop { background: transparent; }
 }
 @media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i, .otv-drop i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
+.otv-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-3) var(--ot-space-4) 0; }
+.otv-steps p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otv-step[aria-disabled="true"] { opacity: .45; cursor: default; }
 `;

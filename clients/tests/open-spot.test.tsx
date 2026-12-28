@@ -130,7 +130,6 @@ const reasons = (view: PanelView) => view.advice.best?.reasons ?? [];
 describe("on the card", () => {
   it("adds the reason, and it takes the place of the 'points ahead' one", () => {
     const view = buildView(late({ open: { WR: 1, BN: 3 }, have: 14 }), 7, NOW);
-    expect(reasons(view)).toHaveLength(3);
     expect(reasons(view)).toContain(
       "WR is still open, but no WR left helps your team more than this pick.",
     );

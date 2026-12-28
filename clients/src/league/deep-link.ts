@@ -4,8 +4,9 @@
  * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. Site search adds
  * `#player/{name}`: Waivers, looking that player up. It is after the `#`,
  * so no league, username or name reaches a server's request log. `#nfl-games/{week}/{home}`
- * opens that NFL game. No browser globals here.
+ * opens that NFL game, and `#waivers/p/{id}` a player on that tab. No browser globals here.
  */
+import { isPlayerId } from "../player/address";
 import {
   ESPN_CHOICE_KEY,
   saveChoice,
@@ -24,6 +25,7 @@ import { MORE } from "./more-meta";
 const MORE_LINKED = [
   "nfl",
   "allowed",
+  "hurt",
   "players",
   "standings",
   "weeks",
@@ -57,12 +59,16 @@ export interface DeepLink {
   readonly platform: "sleeper" | "espn" | "yahoo" | null;
   readonly leagueId: string | null;
   readonly username: string | null;
+  /** A player to open on that tab (`#{tab}/p/{id}`, player/address.ts). */
+  readonly player?: string;
   /** A player's name to look up on that tab (`#player/{name}`). */
   readonly find?: string;
   /** The colored draft board, opened (`#draft/board`). */
   readonly board?: true;
   /** One NFL game to open (`#nfl-games/{week}/{home}`). */
   readonly game?: { readonly week: number; readonly home: string };
+  /** This week's preview is to be opened (`#preview`). */
+  readonly preview?: boolean;
 }
 
 /** As long as a name the look-up card takes. */
@@ -95,18 +101,33 @@ function gameLink(hash: string): DeepLink | null {
 }
 
 export function parseDeepLink(hash: string): DeepLink | null {
-  return gameLink(hash) ?? pageLink(hash);
+  return previewLink(hash) ?? gameLink(hash) ?? pageLink(hash);
+}
+
+/** `#{tab}/p/{id}`; the tab alone where what follows isn't a player. */
+function playerLink(tab: DeepLink, id: string | undefined, more: string | undefined): DeepLink {
+  return isPlayerId(id) && more === undefined ? { ...tab, player: id } : tab;
+}
+
+/** `#player/{name}`: Waivers, looking that player up. */
+function findLink(name: string | undefined, more: string | undefined): DeepLink | null {
+  const find = nameIn(name);
+  if (find === null || more !== undefined) return null;
+  return { tab: "waivers", platform: null, leagueId: null, username: null, find };
+}
+
+/** `#preview`: This week, with its preview open. */
+function previewLink(hash: string): DeepLink | null {
+  if (hash.replace(/^#/, "") !== "preview") return null;
+  return { tab: "week", platform: null, leagueId: null, username: null, preview: true };
 }
 
 function pageLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
-  if (tab === "player") {
-    const find = nameIn(platform);
-    if (find === null || leagueId !== undefined) return null;
-    return { tab: "waivers", platform: null, leagueId: null, username: null, find };
-  }
+  if (tab === "player") return findLink(platform, leagueId);
   if (tab === undefined || !LINKED_TABS.has(tab)) return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
+  if (platform === "p") return playerLink(none, leagueId, username);
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;
     if (username === undefined || !validUsername(username)) return { ...none, platform };

@@ -12,6 +12,7 @@ import { browserStore } from "../site/browser-store";
 import { Brand } from "../site/Brand";
 import { Icon, type IconName } from "../site/Icon";
 import { openJump, watchJumpKeys } from "../site/jump-open";
+import { HelpButton } from "../site/help-button";
 import { addressOf } from "../site/page-address";
 import { FOOTER, MENU } from "../site/page-menu-rows";
 import { wasSignedIn } from "../site/signed-in-note";
@@ -100,6 +101,8 @@ const TURNED = "(min-width: 480px) and (max-height: 450px) and (pointer: coarse)
 const SAFE = "env(safe-area-inset-bottom, 0px)";
 
 /** CSS for the menu; each page adds it to its own styles. */
+// The bar's links are placed from the top, not centred: a page can be painted with a link's
+// icon before its label has been read, and a centred icon then jumps up as the label comes.
 export const SITE_NAV_CSS = `
 .ot-sitenav { display: flex; flex-wrap: wrap; gap: 2px; font-size: var(--ot-text-sm); max-width: 100%; }
 .ot-sitenav-list { display: flex; flex-wrap: wrap; gap: 2px; }
@@ -113,6 +116,12 @@ export const SITE_NAV_CSS = `
 .ot-jump-open:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: 2px; }
 @media (max-width: 1100px) { .ot-jump-open { width: 40px; height: 40px; margin: 0 0 0 4px; padding: 0; justify-content: center; border-color: transparent; color: var(--ot-text-2); } .ot-jump-open span { display: none; } }
 @media print { .ot-jump-open { display: none; } }
+.ot-help { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0 0 0 4px; padding: 0; border: 0; background: transparent; color: var(--ot-text-2); font: 700 var(--ot-text-base)/1 var(--ot-font-head); cursor: pointer; }
+.ot-help::before { content: ""; position: absolute; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 50%; }
+.ot-help:hover { color: var(--ot-text); }
+.ot-help:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
+.ot-help:disabled { visibility: hidden; }
+@media print { .ot-help { display: none; } }
 .ot-sitenav a:focus-visible, .ot-bar a:focus-visible { outline: 2px solid var(--ot-focus, #9cc4ff); outline-offset: -2px; }
 .ot-bar, .ot-sitefoot-more, .ots-here { display: none; }
 .ot-newdot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--ot-accent-mark); }
@@ -130,7 +139,8 @@ export const SITE_NAV_CSS = `
   /* A phone keeps only search from the menu (the bottom bar has the pages): 44 px, at the header's end,
      clear of a notch when the phone lies on its side. */
   .ot-sitenav { margin-left: auto; }
-  .ot-sitenav > :not(.ot-jump-open) { display: none; }
+  .ot-sitenav > :not(.ot-jump-open, .ot-help) { display: none; }
+  .ot-sitenav .ot-help { width: 44px; height: 44px; margin: 0; }
   .ot-sitenav .ot-jump-open { width: 44px; height: 44px; margin: 0 min(0px, env(safe-area-inset-right, 0px) - 10px) 0 0; color: var(--ot-text-2); }
   footer.ot-sitefoot { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); justify-content: center; gap: 0 var(--ot-space-3, 12px); }
   .ot-sitefoot a { justify-content: center; text-align: center; }
@@ -143,7 +153,7 @@ export const SITE_NAV_CSS = `
   .ot-sitefoot-fold:not([data-open]) :is(.ot-sitefoot-mark, a[data-folds]) { display: none; }
   .ot-sitefoot-fold[data-open] .ot-sitefoot-more { grid-column: 1 / -1; }
   .ot-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; height: calc(68px + ${SAFE}); padding: 0 env(safe-area-inset-right, 0px) ${SAFE} env(safe-area-inset-left, 0px); box-sizing: border-box; background: var(--ot-surface); border-top: 1px solid var(--ot-line); }
-  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
+  .ot-bar a { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: calc((37px - 1.2em) / 2); gap: 4px; min-width: 0; border-top: 3px solid transparent; color: var(--ot-muted); font-size: min(var(--ot-text-xs), 4vw); line-height: 1.2; text-decoration: none; white-space: nowrap; }
   .ot-bar a[aria-current="page"] { color: var(--ot-text); font-weight: 700; border-top-color: var(--ot-accent-mark); }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(68px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(76px + ${SAFE}); }
@@ -164,7 +174,7 @@ export const SITE_NAV_CSS = `
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) { .ot-bar { background: var(--ot-surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media ${TURNED} {
   .ot-bar { height: calc(48px + ${SAFE}); }
-  .ot-bar a { flex-direction: row; gap: 6px; }
+  .ot-bar a { flex-direction: row; justify-content: center; gap: 6px; padding-top: 0; }
   .ot-bar + .ot-sitefoot { padding-bottom: calc(48px + ${SAFE}); }
   html:has(.ot-bar) { scroll-padding-bottom: calc(56px + ${SAFE}); }
   body:has(.ot-bar) :is(.otl-whatsnew, .otl-analyze-bar.otl-picking) { bottom: calc(48px + ${SAFE}); }
@@ -356,6 +366,7 @@ export function SiteNav({ current }: { readonly current: SitePage | null }): JSX
           {news && <NewsDot />}
         </a>
       </div>
+      <HelpButton />
       <button
         type="button"
         class="ot-jump-open"

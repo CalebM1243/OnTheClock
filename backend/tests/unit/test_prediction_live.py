@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -33,7 +34,7 @@ from ontheclock.prediction.live import (
     load_predictor,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
-from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped
+from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.synthetic import LINEUP
 from ontheclock.prediction.training import replay
@@ -1035,12 +1036,79 @@ def test_a_looser_model_spreads_each_upcoming_pick_over_three_players() -> None:
     assert first == [p.player_id for p in report.current_pick_likely[:3]]
 
 
-def test_no_upcoming_picks_on_the_clock_or_with_no_turns_left() -> None:
+def test_no_upcoming_picks_between_two_turns_that_end_the_draft_or_after_it() -> None:
     context = context_for(rounds=2)
     engine = engine_with(context, ["p000", "p001", "p002"])
-    assert predictor().predict(engine, "m4", rng=rng()).upcoming_picks == ()  # on the clock
+    # m4 is on the clock and picks again at once: nobody else picks after.
+    assert predictor().predict(engine, "m4", rng=rng()).upcoming_picks == ()
     done = engine_with(context, [f"p{i:03d}" for i in range(8)])
     assert predictor().predict(done, "m1", rng=rng()).upcoming_picks == ()
+
+
+def on_the_clock_at(pick_no: int, **context: object) -> DraftEngine:
+    """A 12-team, three-round draft where ``pick_no`` is the next pick to make."""
+    players = [f"p{i:03d}" for i in range(pick_no - 1)]
+    return engine_with(context_for(teams=12, rounds=3, **context), players)
+
+
+@pytest.mark.parametrize(
+    ("spot", "pick_no", "named"),
+    [
+        (1, 1, range(2, 24)),  # to their own pick at 24
+        (6, 6, range(7, 19)),  # to 19
+        (12, 12, range(14, 36)),  # they pick at 12 and 13: the picks after both
+        (12, 13, range(14, 36)),
+    ],
+)
+def test_on_the_clock_the_picks_before_the_turn_after_are_named(
+    spot: int, pick_no: int, named: range
+) -> None:
+    report = predictor().predict(on_the_clock_at(pick_no), f"m{spot}", rng=rng())
+    assert report.on_the_clock
+    assert [one.pick_no for one in report.upcoming_picks] == list(named)
+    assert all(one.manager_id != f"m{spot}" and one.likely for one in report.upcoming_picks)
+    assert report.current_pick_likely == ()
+
+
+@pytest.mark.parametrize(
+    ("spot", "named"), [(1, []), (6, [4, 5]), (12, [4, 5, 6, 7, 8, 9, 10, 11])]
+)
+def test_off_the_clock_only_the_picks_before_the_next_turn_are_named(
+    spot: int, named: list[int]
+) -> None:
+    """Pick 4 is up: spot 1 waits to 24."""
+    report = predictor().predict(on_the_clock_at(4), f"m{spot}", rng=rng())
+    expected = named if spot != 1 else list(range(4, 24))
+    assert [one.pick_no for one in report.upcoming_picks] == expected
+
+
+def test_on_the_clock_in_the_last_round_nobody_is_left_to_name() -> None:
+    report = predictor().predict(on_the_clock_at(30), "m6", rng=rng())  # their last
+    assert (report.on_the_clock, report.upcoming_picks) == (True, ())
+
+
+def test_on_the_clock_a_traded_pick_is_named_under_its_new_owner() -> None:
+    traded = (TradedPick(round=2, original_manager_id="m8", owner_manager_id="m3"),)
+    engine = on_the_clock_at(6, traded=traded)
+    report = predictor().predict(engine, "m6", rng=rng())
+    owners = {one.pick_no: (one.manager_id, one.team_slot) for one in report.upcoming_picks}
+    assert owners[17] == ("m3", 3)  # round 2 runs backwards: 17 was m8's
+
+
+@pytest.mark.parametrize(("spot", "pick_no"), [(1, 1), (6, 6), (12, 12), (6, 4)])
+def test_naming_the_picks_moves_no_odds(
+    monkeypatch: pytest.MonkeyPatch, spot: int, pick_no: int
+) -> None:
+    named = predictor().predict(on_the_clock_at(pick_no), f"m{spot}", rng=rng())
+
+    def uncounted(*args: Any, **kwargs: Any) -> Any:
+        return simulate_availability(*args, **{**kwargs, "count_picks": 0})
+
+    monkeypatch.setattr("ontheclock.prediction.live.simulate_availability", uncounted)
+    bare = predictor().predict(on_the_clock_at(pick_no), f"m{spot}", rng=rng())
+    assert named.upcoming_picks
+    assert not bare.upcoming_picks
+    assert named.players == bare.players
 
 
 def test_traded_picks_are_listed_under_the_team_that_makes_them() -> None:

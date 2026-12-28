@@ -108,6 +108,8 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
         if isinstance(body, dict):
             # When this answer's betting lines were read (PR 494): now, on every ask.
             body.pop("linesAt", None)
+            # So is when the week's preview was written (#2201).
+            body.pop("madeAt", None)
         if isinstance(body, list):
             # How old a league's read is grows with the clock (#998): not part of "the same".
             for entry in body:
@@ -160,6 +162,9 @@ def test_another_account_sees_nothing_before_or_after(
             for path, (status, body) in _answers(api, sam).items():
                 if "{" not in path and path.endswith(("/leagues", "/espn-leagues")):
                     assert (status, body) == (200, []), path
+                elif path.endswith("-record"):
+                    # An empty record, not "no such league": it holds only the asker's rows.
+                    assert (status, body.get("weeks", body.get("pickups"))) == (200, []), path
                 else:
                     assert status == 404, (path, body)
 

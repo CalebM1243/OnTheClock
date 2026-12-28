@@ -5,11 +5,10 @@ each scoring, shared by everyone: the projections are read as the Lineup tab rea
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -19,9 +18,10 @@ from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.stat_lines import stat_lines_of
-from ontheclock.api.waivers import game_lines_of, get_waivers
+from ontheclock.api.waivers import game_lines_of, get_waivers, league_place
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
+from ontheclock.shared_read import SharedReads
 from ontheclock.waivers.rankings import FLEX, Ranked, Span, State, ranking, weeks_left
 from ontheclock.waivers.rankings_kept import Places
 from ontheclock.waivers.service import WaiverService
@@ -41,7 +41,11 @@ PER_RECEPTION = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 CLOSED = "Rankings open again when the NFL season does."
 
 Scoring = Literal["ppr", "half", "std"]
-Shown = Literal["all", "QB", "RB", "WR", "TE", "FLEX", "K", "DEF"]
+Shown = Literal["all", "QB", "RB", "WR", "TE", "FLEX", "K", "DEF", "four"]
+FOUR: tuple[Shown, ...] = ("QB", "RB", "WR", "TE")
+"""The lists ``position=four`` answers with, side by side on a wide screen."""
+FOUR_ROWS = 25
+"""The most players of each of them."""
 
 
 class RankedPlayer(DomainModel):
@@ -88,7 +92,7 @@ class _Store:
 
     def __init__(self) -> None:
         self.kept: dict[tuple[str, float, Span], _Kept] = {}
-        self.lock = asyncio.Lock()
+        self.reads = SharedReads[_Kept | None]()
 
 
 def _store(request: Request) -> _Store:
@@ -172,14 +176,18 @@ async def _kept(
 ) -> _Kept | None:
     store = _store(request)
     key = (scoring, te_premium, span)
-    async with store.lock:
-        found = store.kept.get(key)
-        if found is None or time.monotonic() - found.at >= KEPT_SECONDS:
-            found = await _made(request, service, scoring, te_premium, span)
-            if found is None:
-                return None
-            store.kept[key] = found
+    found = store.kept.get(key)
+    if found is not None and time.monotonic() - found.at < KEPT_SECONDS:
         return found
+
+    async def making() -> _Kept | None:
+        made = await _made(request, service, scoring, te_premium, span)
+        if made is not None:
+            store.kept[key] = made
+        return made
+
+    # One read for all who ask for the same; who asks for another scoring doesn't wait for it.
+    return await store.reads.get(f"{scoring}/{te_premium}/{span}", making)
 
 
 def _wanted(row: Ranked, position: Shown) -> bool:
@@ -190,7 +198,7 @@ def _wanted(row: Ranked, position: Shown) -> bool:
     return row.player.position == Position(position)
 
 
-@router.get("/rankings", response_model=Rankings)
+@router.get("/rankings", response_model=Rankings, dependencies=[Depends(league_place)])
 async def rankings(
     request: Request,
     service: Annotated[WaiverService, Depends(get_waivers)],
@@ -212,33 +220,47 @@ async def rankings(
         ) from exc
     if kept is None:
         return Rankings(week=0, weeks=0, projections_at=None, closed=CLOSED, players=[])
-    rows = [r for r in kept.rows if _wanted(r, position)]
-    moves = _places(request).moves(
-        f"{scoring}:{te_premium}:{span}:{position}:{kept.week}",
-        datetime.now().astimezone().date(),
-        [r.player.player_id for r in rows],
-    )
+    today = datetime.now().astimezone().date()
+    lists, most = (FOUR, FOUR_ROWS) if position == "four" else ((position,), ROWS)
     return Rankings(
         week=kept.week,
         weeks=kept.weeks,
         projections_at=kept.projections_at,
         closed=None,
         players=[
-            RankedPlayer(
-                rank=rank,
-                player_id=r.player.player_id,
-                name=r.player.name,
-                position=str(r.player.position),
-                team=r.player.team,
-                injury=r.player.injury,
-                opponent=r.opponent,
-                home=r.home,
-                kickoff=r.kickoff,
-                state=r.state,
-                points=r.points,
-                scored=kept.scored.get(r.player.player_id),
-                move=moves.get(r.player.player_id),
+            player
+            for shown in lists
+            for player in _listed(
+                kept, shown, _places(request), f"{scoring}:{te_premium}:{span}", today, most
             )
-            for rank, r in enumerate(rows[:ROWS], 1)
         ],
     )
+
+
+def _listed(
+    kept: _Kept, position: Shown, places: Places, asked: str, today: date, most: int
+) -> list[RankedPlayer]:
+    """One list, ranked from 1, with its moves since yesterday (kept by list, so that a list
+    shown beside others moves as it does alone)."""
+    rows = [r for r in kept.rows if _wanted(r, position)]
+    moves = places.moves(
+        f"{asked}:{position}:{kept.week}", today, [r.player.player_id for r in rows]
+    )
+    return [
+        RankedPlayer(
+            rank=rank,
+            player_id=r.player.player_id,
+            name=r.player.name,
+            position=str(r.player.position),
+            team=r.player.team,
+            injury=r.player.injury,
+            opponent=r.opponent,
+            home=r.home,
+            kickoff=r.kickoff,
+            state=r.state,
+            points=r.points,
+            scored=kept.scored.get(r.player.player_id),
+            move=moves.get(r.player.player_id),
+        )
+        for rank, r in enumerate(rows[:most], 1)
+    ]

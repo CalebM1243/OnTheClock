@@ -4,15 +4,16 @@
  * no mark on their own team.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import { sinceText } from "../core/clock";
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import { asOfWords } from "../league/AroundLeague";
-import { loadPlatform, type LeagueFetch } from "../league/load";
+import { BEFORE_WEEK_ONE, loadPlatform, type LeagueFetch } from "../league/load";
 import { LeaguePictures } from "../league/team-pictures";
 import { Empty } from "../site/Empty";
 import { PageHeader } from "../site/PageHeader";
+import { loadKnownEspn } from "../site/espn-known";
 import { Problem } from "../site/Problem";
 import { Board } from "./Board";
 import { leagueOf, useScores } from "./use-scores";
@@ -31,7 +32,7 @@ const LEAGUE_PAGE = "../league/";
 function Plain(props: { readonly children: JSX.Element }): JSX.Element {
   return (
     <div class="ots-frame">
-      <PageHeader page={null} heading="Sunday on the TV" />
+      <PageHeader page={null} heading="Sunday on the TV" help="sunday" />
       <div class="ots-page">{props.children}</div>
     </div>
   );
@@ -47,6 +48,25 @@ function ToLeague(props: { readonly heading: string; readonly words: string }): 
   );
 }
 
+/** Whether a failed read of an ESPN league is only a season not begun: its league page was
+ * read and says so (there are no weekly numbers to have before then). */
+function useNotBegun(props: SundayAppProps, token: string, leagueId: string | null): boolean {
+  const [early, setEarly] = useState(false);
+  const { fetch, serverUrl } = props;
+  useEffect(() => {
+    if (leagueId === null) return;
+    let live = true;
+    void loadKnownEspn(fetch, serverUrl, token).then((known) => {
+      const one = known.find((league) => league.leagueId === leagueId);
+      if (live) setEarly(one?.read === true && !one.drafted);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, leagueId]);
+  return early;
+}
+
 export function SundayApp(props: SundayAppProps): JSX.Element {
   const { storage, serverUrl, fetch } = props;
   const now = props.now ?? Date.now;
@@ -55,6 +75,8 @@ export function SundayApp(props: SundayAppProps): JSX.Element {
   const leagueId = leagueOf(storage, platform);
   const read = useScores({ serverUrl, storage, fetch, token, platform, now });
   const { loaded } = read;
+  const failed = loaded?.kind === "problem" && platform === "espn" ? leagueId : null;
+  const early = useNotBegun(props, token, failed);
   if (leagueId === null) {
     return <ToLeague heading="Choose your league first" words="Pick it on the League page once." />;
   }
@@ -67,6 +89,13 @@ export function SundayApp(props: SundayAppProps): JSX.Element {
   }
   if (loaded.kind === "needs-key") {
     return <ToLeague heading="Sign in to see your league" words="Sign in on the League page." />;
+  }
+  if (loaded.kind === "problem" && early) {
+    return <ToLeague heading="No scores yet" words={BEFORE_WEEK_ONE} />;
+  }
+  // The season over, or not begun, or a read a week behind: the server's own words.
+  if (loaded.kind === "stale") {
+    return <ToLeague heading="No scores yet" words={loaded.message} />;
   }
   if (loaded.kind === "problem") {
     return (
