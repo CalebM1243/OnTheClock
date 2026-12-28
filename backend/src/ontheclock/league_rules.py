@@ -8,7 +8,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from ontheclock.adapters.espn.mapping import UNREAD_PREFIX
+from ontheclock.adapters.espn.mapping import SCORING, UNREAD_PREFIX
+from ontheclock.espn_stat_names import NAMES
 
 MAX_DIFFERENT = 4
 
@@ -322,10 +323,33 @@ def _band_rows(facts: Facts) -> list[Row]:
     return [Row(label, value) for label, value in found if value is not None]
 
 
+_SHARED = frozenset({93, 94, 101, 102, 103, 104, 105, 122, 124, 125, 205, 206})
+"""ESPN rules that share one key: one of them left unread differs from the first, not by
+position."""
+_BAND_STATS = {121: "18 to 21", 125: "46 or more"}
+"""The points-allowed rules the mapping may leave unread although the band row says them."""
+
+
+def _unread_name(stat: int) -> str:
+    name = NAMES.get(stat)
+    if name is None:
+        return f"A rule we can't name (ESPN's number {stat})"
+    # A rule the mapping reads is only left over when a position is paid differently.
+    return f"{name}, for some positions" if stat in SCORING and stat not in _SHARED else name
+
+
 def _other(key: str, value: float) -> Row:
     if key.startswith(UNREAD_PREFIX):
-        return Row(f"ESPN stat {key.removeprefix(UNREAD_PREFIX)}", points(value))
+        return Row(_unread_name(int(key.removeprefix(UNREAD_PREFIX))), points(value))
     return Row(key, points(value))
+
+
+def _said_by_band(key: str, value: float, facts: Facts) -> bool:
+    """Whether "By points allowed" already says this very rule."""
+    if not key.startswith(UNREAD_PREFIX):
+        return False
+    band = _BAND_STATS.get(int(key.removeprefix(UNREAD_PREFIX)))
+    return (band, value) in (facts.points_allowed or ())
 
 
 def scoring_groups(facts: Facts) -> list[Group]:
@@ -340,7 +364,11 @@ def scoring_groups(facts: Facts) -> list[Group]:
             Row(label, points(paid.pop(key))) for key, label in labels.items() if key in paid
         )
     rows["Defense"].extend(_band_rows(facts))
-    rows["Other"].extend(_other(key, value) for key, value in sorted(paid.items()))
+    rows["Other"].extend(
+        _other(key, value)
+        for key, value in sorted(paid.items())
+        if not _said_by_band(key, value, facts)
+    )
     return [
         Group(title, tuple(rows[title]), closed=title == "Defenders")
         for title in GROUP_ORDER

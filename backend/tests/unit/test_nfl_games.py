@@ -66,6 +66,21 @@ def test_halftime_and_overtime(changes: dict[str, Any], time: str) -> None:
     assert _one(**changes).time == time
 
 
+@pytest.mark.parametrize(
+    ("sent", "shown"),
+    [
+        ("AMZN", "Prime Video"),
+        ("PEAK", "Peacock"),
+        ("NFLN", "NFL Network"),
+        ("NBC/Peacock", "NBC/Peacock"),
+        ("Netflix", "Netflix"),
+        (None, None),
+    ],
+)
+def test_a_channel_is_named_as_people_know_it(sent: str | None, shown: str | None) -> None:
+    assert _one(channel=sent).channel == shown
+
+
 def test_before_it_starts_there_is_no_score_ball_or_time() -> None:
     game = _one("pre_game", is_in_progress=False, away_score=0, home_score=0)
     assert (game.state, game.away_score, game.home_score) == ("before", None, None)
