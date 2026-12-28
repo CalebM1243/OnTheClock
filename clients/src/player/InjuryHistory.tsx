@@ -11,20 +11,20 @@ import { LOAD_TIMEOUT_MS, request, type LeagueFetch, type Platform } from "../le
 
 // Here, not with the sheet's styles: it comes with this script.
 const CSS = `
-.otv .otv-hurt summary { font-size: var(--ot-text-base); line-height: 1.35; }
-.otv .otv-hurt ul { margin: 0; padding: 0; list-style: none; }
-.otv-hurt li { padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); line-height: 1.45; }
-.otv-hurt-weeks { display: flex; gap: 2px; margin: var(--ot-space-1) 0; }
-.otv-hurt i { flex: 1; max-width: 12px; aspect-ratio: 1; border: 1px solid var(--ot-muted); border-radius: 2px; }
-.otv-hurt i[data-week="P"] { background: var(--ot-muted); }
-.otv-hurt i[data-week="H"] { border-color: var(--ot-text); background: var(--ot-text); }
-.otv-hurt i[data-week="O"], .otv-hurt i[data-week="D"] { background: linear-gradient(135deg, transparent 42%, var(--ot-muted) 42% 58%, transparent 58%); }
-.otv-hurt i[data-week="B"] { border-color: transparent; background: linear-gradient(var(--ot-muted), var(--ot-muted)) center / 100% 1px no-repeat; }
-.otv-hurt i[data-week="-"] { border: 1px dotted var(--ot-line); }
-.otv-hurt-key { display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-xs); }
-.otv-hurt-key span { display: inline-flex; align-items: center; gap: var(--ot-space-1); }
-.otv-hurt-key i { flex: none; width: 10px; }
-.otv .otv-hurt p:not(.otv-hurt-key), .otv .otv-hurt-new { margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otv .otv-missed summary { font-size: var(--ot-text-base); line-height: 1.35; }
+.otv .otv-missed ul { margin: 0; padding: 0; list-style: none; }
+.otv-missed li { padding: var(--ot-space-2) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); line-height: 1.45; }
+.otv-missed-weeks { display: flex; gap: 2px; margin: var(--ot-space-1) 0; }
+.otv-missed i { flex: 1; max-width: 12px; aspect-ratio: 1; border: 1px solid var(--ot-muted); border-radius: 2px; }
+.otv-missed i[data-week="P"] { background: var(--ot-line); }
+.otv-missed i[data-week="H"] { border-color: var(--ot-text); background: var(--ot-text); }
+.otv-missed i[data-week="O"], .otv-missed i[data-week="D"] { background: linear-gradient(135deg, transparent 42%, var(--ot-muted) 42% 58%, transparent 58%); }
+.otv-missed i[data-week="B"] { border-color: transparent; background: linear-gradient(var(--ot-muted), var(--ot-muted)) center / 100% 1px no-repeat; }
+.otv-missed i[data-week="-"] { border: 1px dotted var(--ot-line); }
+.otv-missed-key { display: flex; flex-wrap: wrap; gap: var(--ot-space-1) var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-xs); }
+.otv-missed-key span { display: inline-flex; align-items: center; gap: var(--ot-space-1); }
+.otv-missed-key i { flex: none; width: 10px; }
+.otv .otv-missed p:not(.otv-missed-key), .otv .otv-missed-new { margin-top: var(--ot-space-2); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 `;
 
 export interface HurtPlace {
@@ -101,7 +101,7 @@ function Season({ season }: { readonly season: InjurySeason }): JSX.Element {
   return (
     <li>
       <strong>{season.year}</strong>: {seasonWords(season)}
-      <span class="otv-hurt-weeks" aria-hidden="true">
+      <span class="otv-missed-weeks" aria-hidden="true">
         {season.weeks.split("").map((letter, week) => (
           <i key={week} data-week={letter} />
         ))}
@@ -111,16 +111,16 @@ function Season({ season }: { readonly season: InjurySeason }): JSX.Element {
 }
 
 function Block({ history }: { readonly history: InjuryHistory }): JSX.Element {
-  if (history.newPlayer) return <p class="otv-hurt-new">{NEW}</p>;
+  if (history.newPlayer) return <p class="otv-missed-new">{NEW}</p>;
   return (
-    <details class="otv-past-box otv-hurt">
+    <details class="otv-past-box otv-missed">
       <summary>{historyLine(history)}</summary>
       <ul>
         {history.seasons.map((season) => (
           <Season key={season.year} season={season} />
         ))}
       </ul>
-      <p class="otv-hurt-key" aria-hidden="true">
+      <p class="otv-missed-key" aria-hidden="true">
         {KEY.map(([letter, words]) => (
           <span key={letter}>
             <i data-week={letter} />
@@ -178,7 +178,7 @@ export function InjuryBoth(props: {
   const found = useHistories(props.at, props.ids);
   if (!found.some(Boolean)) return null;
   return (
-    <div class="otv-hurt">
+    <div class="otv-missed">
       <style>{CSS}</style>
       <h3>Earlier injuries</h3>
       <ul>
