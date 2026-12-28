@@ -1740,6 +1740,12 @@ export interface InjuryGame {
   readonly players: readonly InjuredPlayer[];
 }
 
+export interface InjuryHistory {
+  readonly newPlayer: boolean;
+  readonly playerId: string;
+  readonly seasons: readonly InjurySeason[];
+}
+
 export interface InjuryLuckOut {
   readonly matched: number;
   readonly mine: number | null;
@@ -1749,6 +1755,15 @@ export interface InjuryLuckOut {
   readonly unmatched: number;
   readonly weeks: readonly number[];
   readonly worst: WorstWeekOut | null;
+}
+
+export interface InjurySeason {
+  readonly games: number;
+  readonly hurt: number;
+  readonly injuries: readonly MissedStretch[];
+  readonly other: number;
+  readonly weeks: string;
+  readonly year: number;
 }
 
 export interface InjuryTeamOut {
@@ -2410,6 +2425,12 @@ export interface Milestones {
   readonly marks: readonly MilestoneMark[];
   readonly season: number;
   readonly week: number | null;
+}
+
+export interface MissedStretch {
+  readonly firstWeek: number;
+  readonly injury: string;
+  readonly lastWeek: number;
 }
 
 export interface MomentOut {
