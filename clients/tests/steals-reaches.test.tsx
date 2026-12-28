@@ -69,8 +69,10 @@ describe("steals and reaches", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy as text" }));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
     const text = writeText.mock.calls[0]![0];
-    expect(text).toMatch(/\n\nSteals\n1\. Mine Late \(.+\): pick 61, usually 38\n2\. Theirs Late/);
-    expect(text).toMatch(/\n\nReaches\n1\. Mine Early \(.+\): pick 10, usually 30$/);
+    expect(text).toMatch(/\n\nSteals\n1\. Mine Late \(.+\): pick 61\n2\. Theirs Late/);
+    expect(text).toMatch(/\n\nReaches\n1\. Mine Early \(.+\): pick 10$/);
+    // The platform's average places never leave the signed-in screen.
+    expect(text).not.toContain("usually");
   });
 
   it("words an auction in dollars", () => {
@@ -78,6 +80,7 @@ describe("steals and reaches", () => {
     const view = reportView(withReport([pick("m2", "Cheap", paid)], [], true), 7)!;
     expect(view.steals[0]!.words).toBe("$31 paid, about $44 expected");
     expect(view.swingNote).toContain("what he usually costs");
+    expect(view.shareText).toMatch(/1\. Cheap \(.*\): \$31 paid$/);
   });
 
   it("shows one list alone, and no card without either", () => {

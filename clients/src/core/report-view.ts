@@ -51,6 +51,9 @@ export interface ReportSwing {
   readonly mine: boolean;
   /** "pick 61, usually 38", or the auction's two prices. */
   readonly words: string;
+  /** What the copied text says: the league's own pick or price, without the platform's
+   * average, which stays on the signed-in screen. */
+  readonly copied: string;
 }
 
 export interface ReportSlotRow {
@@ -412,6 +415,7 @@ function swings(
         team: row?.name ?? "",
         mine: row?.mine ?? false,
         words: pickWords(pick, unit),
+        copied: auction ? `$${pick.paid ?? 0} paid` : `pick ${pick.pickNo ?? "?"}`,
       };
     });
   const against = auction ? "what he usually costs" : "where he usually goes";
@@ -424,7 +428,7 @@ function swings(
 
 function swingLines(title: string, rows: readonly ReportSwing[]): string[] {
   if (rows.length === 0) return [];
-  const lines = rows.map((r, i) => `${i + 1}. ${r.player.name} (${r.team}): ${r.words}`);
+  const lines = rows.map((r, i) => `${i + 1}. ${r.player.name} (${r.team}): ${r.copied}`);
   return ["", title, ...lines];
 }
 
