@@ -29,7 +29,7 @@ export function likeliest(places: readonly number[]): number {
 const expected = (team: OddsTeamOut): number =>
   team.places.reduce((sum, chance, at) => sum + chance * (at + 1), 0);
 
-/** The line drawn after a column: under the playoff places, or under the weeks off. */
+/** The line drawn after a column: after the playoff places, or after the weeks off. */
 function lineAfter(place: number, playoffTeams: number): "playoffs" | "rest" | undefined {
   if (place === playoffTeams) return "playoffs";
   return place === byes(playoffTeams) ? "rest" : undefined;
@@ -63,8 +63,8 @@ export function Places(props: Props): JSX.Element | null {
       <LastRace odds={odds} />
       <p class="otl-note">
         Places are at the end of the regular season, before the playoffs.{" "}
-        {odds.playoffTeams < count && "The solid line is under the last playoff place. "}
-        {byes(odds.playoffTeams) > 0 && "The dashed line is under the last place with a week off."}
+        {odds.playoffTeams < count && "The solid line is after the last playoff place. "}
+        {byes(odds.playoffTeams) > 0 && "The dashed line is after the last place with a week off."}
       </p>
     </section>
   );
