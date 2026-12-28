@@ -21,6 +21,7 @@ import { MORE } from "./more-meta";
 /** The tabs an address may name: the four that stay on screen, "Your leagues", and the
  * pages under More that every league has (site search opens those, site/jump-list.ts). */
 const MORE_LINKED = [
+  "nfl",
   "players",
   "standings",
   "weeks",

@@ -39,6 +39,7 @@ const LEAGUE_PLACES: readonly Place[] = [
   tab("trade", "Trades", "arrow-left-right", "offer deal analyzer"),
   tab("leagues", "Your leagues", "users", "all leagues switch other"),
   tab("your-players", "Your players", "users", "every league cheer against exposure"),
+  more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("players", "users", "every position free owned points stats"),
   more("odds", "trending-up", "playoffs chances title championship bracket"),
   more("rules", "book-open", "scoring settings points ppr deadline spots"),
