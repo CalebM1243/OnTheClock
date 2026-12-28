@@ -71,6 +71,14 @@ describe("the list", () => {
     expect(document.body.textContent).not.toMatch(/%|\bsafe\b|risky/i);
   });
 
+  it("gives each player a picture, and his position and club under the name", () => {
+    const page = render(<SteadyList list={list()} />).container;
+    expect(page.querySelectorAll(".ostd-row .op-pic")).toHaveLength(2);
+    const meta = page.querySelector(".ostd-row .op-meta");
+    expect(meta?.querySelector("[data-pos]")?.textContent).toBe("RB");
+    expect(meta?.textContent).toContain("KC");
+  });
+
   it("shows only my team when asked", () => {
     render(<SteadyList list={list()} />);
     fireEvent.click(screen.getByLabelText("Your team only"));

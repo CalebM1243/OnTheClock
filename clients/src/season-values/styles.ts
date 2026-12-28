@@ -13,6 +13,7 @@ export const SEASON_VALUES_CSS = `
 .ots-values-words { font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .ots-values-figure { font: 700 var(--ot-text-xl)/1.1 var(--ot-font-head); font-variant-numeric: tabular-nums; color: var(--ot-good); }
 .ots-values-figure[data-way="down"] { color: var(--ot-bad); }
+@media (min-width: 900px) { .ots-frame .ots-values-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-6); max-width: none; } .ots-values-row:nth-child(2) { border-top: 0; } }
 @media (max-width: 19em) { .ots-values-row { grid-template-columns: auto minmax(0, 1fr); } .ots-values-figure { grid-column: 2; } }
 @media (max-width: 360px) { .ots-values-choices { gap: var(--ot-space-2); } .ots-values-choices label { min-width: 0; } .ots-values-choices select { min-width: 0; font-size: var(--ot-text-sm); } .ot-chips .ots-values-chip { min-width: 36px; padding: 0 var(--ot-space-1); } .ots-frame .ots-values-tabs button { padding: 0 var(--ot-space-2); font-size: var(--ot-text-xs); } }
 `;
