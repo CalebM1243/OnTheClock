@@ -85,6 +85,7 @@ PREVIEWED: Final = tuple(
         "cheatsheet",
         "dynasty",
         "extension",
+        "grade",
         "hindsight",
         "host",
         "keepers",

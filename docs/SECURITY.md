@@ -186,7 +186,9 @@ default; off, both are a plain 404): `GET /api/v1/grade` (which season can be gr
 `POST /api/v1/grade` (a Sleeper draft or league id, digits only). The only address asked is
 Sleeper's. Limits (`api/grade.py`): the normal limit per address, 5 drafts an hour per
 address (in memory, forgotten after an hour), 500 calculations a day, 2 at a time, none
-while many live drafts are followed, and 9 seconds for a whole grade. An answer is kept by
+while many live drafts are followed, and 9 seconds for a whole grade, after which the work is
+stopped. The calculation runs on a worker of its own, so it never queues ahead of a followed
+draft's report. An answer is kept by
 draft id (200 of them). The id is not logged and nothing about the visitor is kept. The
 answer holds team names other people typed: the page shows them as text only.
 

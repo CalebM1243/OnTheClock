@@ -48,6 +48,7 @@ const WITHOUT = [
   "sunday",
   "host",
   "streamers",
+  "grade",
 ];
 
 describe("the first screens", () => {

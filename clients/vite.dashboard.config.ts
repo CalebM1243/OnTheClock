@@ -44,6 +44,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // Sunday on the TV (sunday/index.html, at /app/sunday/: the league's matchups on a big screen).
 // your season in cards (season/index.html, at /app/season/).
 // defenses and kickers ahead (streamers/index.html, at /app/streamers/).
+// The draft grade page (grade/index.html, at /app/grade/, behind the switch grade_draft).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -111,6 +112,7 @@ export default defineConfig({
         sunday: resolve(root, "sunday/index.html"),
         host: resolve(root, "host/index.html"),
         streamers: resolve(root, "streamers/index.html"),
+        grade: resolve(root, "grade/index.html"),
         rewind: resolve(root, "rewind/index.html"),
         hindsight: resolve(root, "hindsight/index.html"),
         outlook: resolve(root, "outlook/index.html"),
