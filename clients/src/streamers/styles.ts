@@ -17,6 +17,13 @@ export const STREAMERS_CSS = `
 .ost-grid tr[data-holder="free"] .ost-holder, .ost-grid tr[data-holder="yours"] .ost-holder { color: var(--ot-text); font-weight: 700; }
 .ost-points { font-size: var(--ot-text-md); font-weight: 700; }
 .ost-vs { font-size: var(--ot-text-xs); white-space: nowrap; }
+/* A small phone: all four weeks on screen, their headings on two lines. */
+@media (max-width: 479px) {
+  .ost-grid th, .ost-grid td { padding-inline: 2px; }
+  .ost-grid thead th { white-space: normal; }
+  .ost-grid thead button { min-width: 44px; padding: 0; }
+  .ost-grid tr > :first-child { min-width: 72px; padding-left: var(--ot-space-1); overflow-wrap: anywhere; }
+}
 .ost-grid td[data-shade="1"] { background: color-mix(in srgb, var(--ot-accent-mark) 8%, transparent); }
 .ost-grid td[data-shade="2"] { background: color-mix(in srgb, var(--ot-accent-mark) 16%, transparent); }
 .ost-grid td[data-shade="3"] { background: color-mix(in srgb, var(--ot-accent-mark) 24%, transparent); }

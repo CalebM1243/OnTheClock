@@ -25,7 +25,8 @@ const CLUBS = (
 const HOLDERS = ["taken", "yours", "free", "taken", "free"];
 const rows = CLUBS.map((team, at) => ({
     team,
-    name: `${team} defense`,
+    // As long as the real ones get: width is what hid the last week on a small phone.
+    name: at % 2 ? "Jacksonville Jaguars" : at % 4 ? "Christopher Vanderlinden" : `${team} defense`,
     opponentTotal: 17 + (at % 9),
     started: false,
     holder: HOLDERS[at % HOLDERS.length],
@@ -89,6 +90,11 @@ try {
         const problems = await axeProblems(page);
         check(problems.length === 0, `${at}: nothing for a screen reader to trip on`, problems);
         if (shots) await page.screenshot({ path: join(shots, `${width}-${scheme}.png`) });
+        const hidden = await page.evaluate(() => {
+            const scroll = globalThis.document.querySelector(".ost-scroll");
+            return scroll.scrollWidth - scroll.clientWidth;
+        });
+        check(hidden <= 0, `${at}: all four weeks are on screen`, hidden);
         const stays = await page.evaluate(() => {
             const scroll = globalThis.document.querySelector(".ost-scroll");
             const name = scroll.querySelector("tbody th");
