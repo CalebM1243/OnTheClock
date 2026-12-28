@@ -88,7 +88,7 @@ def _whole(text: str | None) -> int | None:
 def inches(text: str | None) -> int | None:
     """``6-4`` is 76."""
     feet, _, rest = (text or "").partition("-")
-    if not feet.isdigit() or not rest.isdigit():
+    if not feet.isdecimal() or not rest.isdecimal():
         return None
     return int(feet) * 12 + int(rest)
 
