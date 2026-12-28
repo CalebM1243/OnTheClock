@@ -195,3 +195,23 @@ def test_espn_reads_its_moves_from_the_kept_history() -> None:
     assert (trade["kind"], trade["week"], trade["at"], trade["paid"]) == ("trade", 1, None, None)
     sides = {s["team"]: [p["name"] for p in s["gets"]] for s in trade["sides"]}
     assert sides == {1: ["P20"], 2: ["P1", "P2"]}
+
+
+def test_only_the_newest_moves_of_a_league_stay_in_memory(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(activity, "MAX_MOVES", 3)
+
+    def add(at: int) -> dict[str, Any]:
+        return _move("free_agent", at, adds={"other": 1}, transaction_id=str(at))
+
+    for week in (1, 2, 3):
+        league.responses[f"/league/{LEAGUE}/transactions/{week}"] = [
+            add(week * 100 + n) for n in range(5)
+        ]
+    league.responses[RUNNING] = [add(900 + n) for n in range(2)]
+    with _api() as api:
+        assert len(api.get(ROUTE).json()["moves"]) == 3
+        kept = api.app.state.transactions  # type: ignore[attr-defined]
+        assert [m.at_ms for m in kept._seen[LEAGUE].finished] == [304, 303, 302]
+        assert len(kept._latest[LEAGUE][0]) == 2

@@ -161,6 +161,13 @@ def sleeper_moves(weeks: Mapping[int, Any], about: About, *, bids: bool) -> tupl
     return tuple(move for _, move in found[:MAX_MOVES])
 
 
+def newest(*groups: Sequence[Activity]) -> tuple[Activity, ...]:
+    """Lists of moves as one, newest first, and only so many."""
+    together = [move for group in groups for move in group]
+    together.sort(key=lambda m: (m.at_ms or 0, m.week), reverse=True)
+    return tuple(together[:MAX_MOVES])
+
+
 def _espn_move(move: HistoryMove, about: About) -> Activity:
     sides = tuple(
         ActivitySide(
