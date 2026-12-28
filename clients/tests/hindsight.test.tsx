@@ -75,6 +75,7 @@ function server(best: () => ReturnType<typeof answer>) {
   function route(url: string) {
     if (url.endsWith("/api/v1/rewind")) return answer(200, ["2025"]);
     if (url.includes("/hindsight")) return best();
+    if (url.endsWith("/rewind/espn/drafts")) return answer(200, []);
     return answer(200, [
       {
         draftId: "555",
@@ -90,6 +91,10 @@ function server(best: () => ReturnType<typeof answer>) {
       },
     ]);
   }
+}
+
+class EmptyStore extends Store {
+  override readonly data = new Map<string, string>();
 }
 
 const app = (get: RewindFetch, search: string) =>
@@ -133,7 +138,25 @@ describe("the best possible draft page", () => {
     expect(await screen.findByText(words)).toBeTruthy();
   });
 
+  it("opens an ESPN league's draft without a Sleeper username, and says how it was read", async () => {
+    const get = server(() => answer(200, { ...BEST, notes: ["No draft date from ESPN."] }));
+    render(
+      <HindsightApp
+        serverUrl="https://x.test"
+        storage={new EmptyStore()}
+        fetch={get}
+        search="?site=espn&draft=777&season=2025"
+      />,
+    );
+    expect(await screen.findByText("No draft date from ESPN.")).toBeTruthy();
+    expect(get.mock.calls.some(([url]) => url.endsWith("/rewind/espn/777/2025/hindsight"))).toBe(
+      true,
+    );
+  });
+
   it("takes only digits from the address", () => {
+    expect(askedDraft("?site=espn&draft=7")).toBeNull();
+    expect(askedDraft("?site=espn&draft=7&season=2025")?.site).toBe("espn");
     expect(askedDraft("?draft=12")?.draftId).toBe("12");
     expect(askedDraft("?draft=../x")).toBeNull();
     expect(askedDraft("")).toBeNull();

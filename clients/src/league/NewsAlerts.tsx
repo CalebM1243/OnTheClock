@@ -1,5 +1,6 @@
 /** The League page's news alerts card (see `news-alerts.ts`). */
 import type { JSX } from "preact";
+import type { Platform } from "./load";
 import { useEffect, useMemo } from "preact/hooks";
 
 import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
@@ -29,8 +30,13 @@ export interface SeenStore {
 }
 
 /** What the alerts' points and actions rest on, for the tab's fold. */
-export const ALERTS_HOW =
-  "Points are the best lineup your roster can field each week left in your league's regular season (this week alone in the playoffs), with the player as he is now against the same roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN) gives the player; a new role shows only as many people adding him, a count we get from Sleeper. What to do about the news is a suggestion. We haven't been able to test it against real managers yet.";
+export function alertsHow(platform: Platform | undefined): string {
+  const news =
+    platform === "espn"
+      ? "ESPN gives the player, or Sleeper where its news is newer"
+      : "your league's site gives the player";
+  return `Points are the best lineup your roster can field each week left in your league's regular season (this week alone in the playoffs), with the player as he is now against the same roster with him healthy. Injury news is the status ${news}; a new role shows only as many people adding him, a count we get from Sleeper. What to do about the news is a suggestion. We haven't been able to test it against real managers yet.`;
+}
 
 /** The page's alerts, by where they stand. */
 export interface SortedAlerts {

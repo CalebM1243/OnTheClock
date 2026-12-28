@@ -17,8 +17,8 @@ import { Icon, type IconName } from "../site/Icon";
 import { TeamDisc } from "../site/TeamDisc";
 import { describeSetup, type LeagueSetup } from "../site/league-setup";
 import { ago, dateWords, daysBetween, leagueKey, loadReady, readyList } from "../site/ready";
-import { PlayerCell } from "../ui/PlayerPic";
-import { loadAroundPick, loadDraftDay, SHOWN, type AroundList, type DraftDay } from "./draft-day";
+import { AroundPickCard } from "./AroundPick";
+import { loadDraftDay, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
 import type { TabProps } from "./types";
@@ -236,65 +236,6 @@ function practiced(props: BeforeDraftProps, day: DraftDay): number | undefined {
   return loadReady(props.storage).practiced[leagueKey(day.setup.source) ?? ""];
 }
 
-/** The players who usually go around the person's first pick (who goes first while no order
- * is set; the league's best in an auction). */
-function AroundPick(props: BeforeDraftProps & { readonly day: DraftDay }): JSX.Element | null {
-  const { day, fetch, serverUrl, token } = props;
-  const [list, setList] = useState<AroundList | null>(null);
-  useEffect(() => {
-    let live = true;
-    void loadAroundPick({ fetch, serverUrl, token }, day.setup).then((found) => {
-      if (live) setList(found);
-    });
-    return () => {
-      live = false;
-    };
-  }, [day, fetch, serverUrl, token]);
-  const players = list?.players ?? null;
-  if (players !== null && players.length === 0) return null;
-  const { auction, slot } = day.setup;
-  return (
-    <section class="ots-card otl-around" aria-labelledby="otl-around-title">
-      <div class="otl-around-head">
-        <h2 id="otl-around-title">
-          {auction
-            ? "The top players in your scoring"
-            : slot === 0
-              ? "Who usually goes first"
-              : "Who usually goes around your pick"}
-        </h2>
-        {auction ? null : <span aria-hidden="true">Usual pick</span>}
-      </div>
-      {list?.standIn && <p class="otl-note">{list.standIn}</p>}
-      {players === null ? (
-        <span class="ots-skel" aria-hidden="true">
-          {Array.from({ length: SHOWN }, (_, i) => (
-            <i key={i} />
-          ))}
-        </span>
-      ) : (
-        <ul>
-          {players.map((player) => (
-            <li key={player.playerId}>
-              <PlayerCell player={player} source="sleeper" />
-              {auction || player.adp === null ? null : (
-                <span class="otl-usual">
-                  <span class="otl-sr">usual pick </span>
-                  {Math.max(1, Math.round(player.adp))}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <a class="otl-around-all" href="/app/board/">
-        See every player, ranked for your league
-        <Icon name="chevron-right" />
-      </a>
-    </section>
-  );
-}
-
 interface Todo {
   readonly icon: IconName;
   readonly name: string;
@@ -409,7 +350,7 @@ export function BeforeDraft(props: BeforeDraftProps): JSX.Element {
   return (
     <div class="otl-predraft" data-cols={read.day === null ? undefined : ""}>
       <Lead {...props} read={read} />
-      {read.day === null || drafting ? null : <AroundPick {...props} day={read.day} />}
+      {read.day === null || drafting ? null : <AroundPickCard {...props} day={read.day} />}
       {drafting ? null : <Todos {...props} day={read.day} />}
     </div>
   );

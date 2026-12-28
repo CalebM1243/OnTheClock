@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 
 import { ordinal } from "../core/ordinal";
 import { RUNS_HIGH } from "../core/runs-high";
+import { PlayerOpener, Tap, type TapPlayer } from "../player/Tap";
 import { PlayerCell, PlayerPic, type PicSource } from "../ui/PlayerPic";
 import type { DraftRecord, RecordPick } from "./draft-record-store";
 
@@ -15,6 +16,18 @@ const picture = (pick: RecordPick) => ({
   position: pick.pos,
   team: pick.team,
 });
+
+/** What the kept record says of him, for his view: the pick, and no request. */
+function tapped(pick: RecordPick): TapPlayer {
+  const name = pick.at.startsWith("$") ? "Paid" : "Pick";
+  return { ...picture(pick), facts: { tiles: [{ name, value: pick.at, under: "your team" }] } };
+}
+
+function Face(props: { readonly pick: RecordPick; readonly source: PicSource; size?: "s" }) {
+  const { pick, source, size } = props;
+  const pic = <PlayerPic player={picture(pick)} source={source} {...(size ? { size } : {})} />;
+  return <Tap player={tapped(pick)} pic={pic} />;
+}
 
 /** The last name, or the whole of a one-word one (a defense). */
 function short(name: string): string {
@@ -33,8 +46,12 @@ function Folds(props: { readonly record: DraftRecord; readonly source: PicSource
           <summary>See every pick</summary>
           <ol>
             {record.picks.map((pick, i) => (
-              <li key={i}>
-                <PlayerCell player={picture(pick)} source={source} />
+              <li key={i} class="ot-taps">
+                <PlayerCell
+                  player={picture(pick)}
+                  source={source}
+                  pic={<Face pick={pick} source={source} />}
+                />
                 <b>{pick.at}</b>
               </li>
             ))}
@@ -51,7 +68,16 @@ function Folds(props: { readonly record: DraftRecord; readonly source: PicSource
   );
 }
 
-export function DraftRecordCard(props: {
+export function DraftRecordCard(props: Parameters<typeof Card>[0]): JSX.Element {
+  const platform = props.record.league.startsWith("espn:") ? "espn" : "sleeper";
+  return (
+    <PlayerOpener platform={platform}>
+      <Card {...props} />
+    </PlayerOpener>
+  );
+}
+
+function Card(props: {
   readonly record: DraftRecord;
   readonly name: string | null;
   readonly over: boolean;
@@ -90,8 +116,8 @@ export function DraftRecordCard(props: {
           {record.picks.length === 0 ? null : (
             <ol class="otd-faces" aria-label="Your first picks">
               {record.picks.slice(0, FIRST).map((pick, i) => (
-                <li key={i}>
-                  <PlayerPic player={picture(pick)} source={source} />
+                <li key={i} class="ot-taps">
+                  <Face pick={pick} source={source} />
                   <b>{pick.at}</b>
                   <span>{short(pick.name)}</span>
                 </li>

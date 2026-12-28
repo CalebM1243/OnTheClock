@@ -1711,6 +1711,17 @@ class AccountStore:
                 db.execute("DELETE FROM sessions WHERE token_hash = ?", (key_hash(token),)).rowcount
             )
 
+    def end_session_numbered(self, account_id: int, session_id: int) -> bool:
+        """End one of this account's sessions by its number. Whether it was theirs: one
+        statement names both, so a number alone ends nothing."""
+        with self._writing() as db:
+            return bool(
+                db.execute(
+                    "DELETE FROM sessions WHERE id = ? AND account_id = ?",
+                    (session_id, account_id),
+                ).rowcount
+            )
+
     def end_sessions(self, name: str) -> int:
         """Sign the account out everywhere. How many sessions ended."""
         with self._writing() as db:

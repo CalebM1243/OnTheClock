@@ -5,6 +5,7 @@
  */
 import { LeaguePictures } from "./team-pictures";
 import { PlayerOpener } from "../player/Tap";
+import { TeamOpener, useLeaveTeam } from "./TeamTap";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import type { JSX } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
@@ -13,6 +14,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
 import { wishFind } from "./find-wish";
+import { wishGame } from "./game-wish";
 import {
   rememberEspn,
   rememberPlatform,
@@ -344,6 +346,7 @@ function OpenPage(
   },
 ): JSX.Element {
   const { view, onOpen, onReplace, ...shared } = props;
+  const team = useLeaveTeam(onOpen);
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
   const from = `league-${view}` as ProblemFrom;
   if (view === MORE_ID) {
@@ -354,16 +357,18 @@ function OpenPage(
     );
   }
   return (
-    <PlayerOpener {...shared} view={view} onOpenTab={onOpen}>
+    <PlayerOpener {...shared} view={view} onOpenTab={team.open}>
       <WayBack view={view} onOpen={onOpen} />
-      <Guard key={view} from={from} what={tabLabel(view)}>
-        <OpponentsGate
-          {...shared}
-          onOpenTab={onOpen}
-          onReplaceTab={onReplace}
-          tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
-        />
-      </Guard>
+      <TeamOpener {...shared} view={view} onOpenTab={onOpen} leave={team.leave}>
+        <Guard key={view} from={from} what={tabLabel(view)}>
+          <OpponentsGate
+            {...shared}
+            onOpenTab={onOpen}
+            onReplaceTab={onReplace}
+            tab={TABS.find((tab) => tab.id === view) ?? FIRST_TAB}
+          />
+        </Guard>
+      </TeamOpener>
     </PlayerOpener>
   );
 }
@@ -504,6 +509,7 @@ function useStartLink(props: LeagueAppProps) {
     const link = parseDeepLink(props.startHash ?? "");
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
+    if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
   const startHash = useRef(startLink === null ? null : (props.startHash ?? null));
@@ -535,6 +541,7 @@ function useAlertLinks(
       followLink(storage, link);
       show(link.tab);
       changed();
+      if (link.game !== undefined) wishGame(link.game);
       if (link.find !== undefined) {
         stay();
         wishFind(link.find);
