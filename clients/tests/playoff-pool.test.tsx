@@ -100,6 +100,14 @@ describe("the playoff pool page", () => {
     expect(asked.map((url) => url.split("=")[1])).toEqual(["ppr", "std"]);
   });
 
+  it("lists nobody to take once the Super Bowl is over", async () => {
+    draw(answering({ ...POOL, status: "over", champion: "SEA" }));
+    expect(await screen.findByText("SEA won the Super Bowl.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Clubs" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Best left" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Expected points/ })).toBeNull();
+  });
+
   it("says when it opens, and when it couldn't load", async () => {
     draw(answering({ ...POOL, status: "waiting", clubs: [], players: [] }));
     await screen.findByText(WAITING);
