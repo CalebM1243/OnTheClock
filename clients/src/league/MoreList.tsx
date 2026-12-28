@@ -24,7 +24,7 @@ const shownOn = (
   items: readonly MoreItem[],
 ): readonly MoreItem[] =>
   platform === "yahoo"
-    ? items.filter((item) => item.page !== "weeks" && item.page !== "rules")
+    ? items.filter((item) => !["weeks", "rules", "hurt"].includes(item.page))
     : items;
 
 /** The rows of a page that has only some of them; a heading left with none goes. */
