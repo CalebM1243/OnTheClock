@@ -55,6 +55,7 @@ const WORDS = {
     "This week's expected points for any two to four players.",
   ],
   board: ["Board", "Sign in to see your tiers", "Every player ranked for your league's scoring."],
+  rookies: ["Rookies", "Sign in to see this year's rookies", "Depth chart, rank and average pick."],
   scouting: ["Scouting", "Sign in to scout your league", "How each manager in your league drafts."],
   teams: ["Depth charts", "Sign in to see depth charts", "Every NFL team and who is hurt."],
   scoring: ["Your scoring", "Sign in to see your scoring", "Who is worth more in your league."],
@@ -64,6 +65,7 @@ const WORDS = {
     "See how your draft would have gone with Handcuff.",
   ],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
+  outlook: ["Game weather", "Sign in to see this week's weather", ""],
   "next-season": [
     "Draft picks",
     "Sign in to see next season's picks",
@@ -89,9 +91,10 @@ const WORDS = {
 
 export type GatedPage = keyof typeof WORDS;
 
-/** The page the header marks as open: "Who should I start?" is in no part of the menu. */
-export const headerOf = (page: GatedPage): Exclude<GatedPage, "start"> | null =>
-  page === "start" ? null : page;
+/** The page the header marks as open: "Who should I start?" is in no part of the menu, and
+ * the weather page is reached by search, so none for either. */
+export const headerOf = (page: GatedPage): Exclude<GatedPage, "start" | "outlook"> | null =>
+  page === "start" || page === "outlook" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];
