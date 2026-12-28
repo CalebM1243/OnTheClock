@@ -75,6 +75,7 @@ from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import POSITION_GROUPS, Universe, universe_size_for
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.predictions import PredictionService
 
 log = logging.getLogger(__name__)
@@ -88,6 +89,10 @@ BUDGET_TOO_SMALL = (
     "This league's budget is less than $1 for each roster spot, so its auction can't be practiced."
 )
 NO_STYLES = "We found no past drafts to learn from, so the other teams pick like average managers."
+ESPN_NO_STYLES = (
+    "The computer teams pick like average managers. Open your league on ESPN with the "
+    "extension on, and they will pick like themselves."
+)
 TOO_MANY_PICKS = (
     "There aren't enough players for a draft this long. Use fewer teams or bench spots."
 )
@@ -920,6 +925,11 @@ def _take_spot(context: DraftContext, me: str, slot: int | None) -> tuple[DraftC
         raise PracticeError(str(exc), exc.code) from exc
 
 
+def _from_past(seasons: int) -> str:
+    said = "1 season" if seasons == 1 else f"{seasons} seasons"
+    return f"The other teams start from their own past drafts ({said})."
+
+
 def _order(by_hand: bool) -> dict[str, bool]:
     """What a league is read for: a draft entered by hand needs the league's real order; a
     practice draft keeps its kept players and traded picks."""
@@ -1201,7 +1211,12 @@ class PracticeDrafts:
     # ------------------------------------------------------------------- create
 
     async def create(
-        self, settings: PracticeSettings, *, owner: object | None, client: str
+        self,
+        settings: PracticeSettings,
+        *,
+        owner: object | None,
+        client: str,
+        styles: TeamStyles | None = None,
     ) -> HeldDraft:
         """A new practice draft, with the computer seats run up to the person's first
         turn. Raises :class:`PracticeError` (the person's settings can't be used),
@@ -1270,8 +1285,9 @@ class PracticeDrafts:
             )
         else:
             draft = await self._snake(
-                context, me, owner, client, np_rng, left_out.notes(auction=False)
-            )
+                context, me, owner, client, np_rng, left_out.notes(auction=False),
+                espn=settings.espn_league is not None, styles=styles,
+            )  # fmt: skip
         if not by_hand and draft.for_everyone < context.settings.total_picks:
             raise PracticeError(TOO_MANY_PICKS)
         await self._hold(draft, client, by_hand=by_hand)
@@ -1415,8 +1431,11 @@ class PracticeDrafts:
         client: str,
         rng: np.random.Generator,
         left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
     ) -> PracticeDraft:
-        seats = await self._seats(context, me, owner, client, left_out)
+        seats = await self._seats(context, me, owner, client, left_out, espn=espn, styles=styles)
         return seats.new(rng)
 
     async def _seats(
@@ -1426,6 +1445,9 @@ class PracticeDrafts:
         owner: object | None,
         client: str,
         left_out: Sequence[str] = (),
+        *,
+        espn: bool = False,
+        styles: TeamStyles | None = None,
     ) -> Rehearsals:
         """Everything a practice snake draft of ``context`` is made from, read once."""
         notes: list[str] = list(left_out)
@@ -1444,6 +1466,13 @@ class PracticeDrafts:
             if not priors:
                 log.info("practice draft %s: %s", context.draft_id, note)
             notes.append(note if priors else NO_STYLES)
+        elif espn:
+            kept = None if styles is None else styles.starts(predictor.model)
+            if kept and styles is not None:
+                priors = kept
+                notes.append(_from_past(styles.seasons))
+            else:
+                notes.append(ESPN_NO_STYLES)
         else:
             notes.append("The computer teams pick like average managers.")
         # The person's own seat is not a computer seat. A ``Starts`` stays one, so that
