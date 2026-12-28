@@ -58,8 +58,8 @@ describe("buildView: on the clock", () => {
     });
     expect(view.advice.best?.reasons).toEqual([
       "Only 7% likely to last to 4.06.",
-      "Fills your TE slot.",
       "11 points ahead of Kyren Williams.",
+      "Adds 64 points to your team against what you'd expect to get at tight end later.",
     ]);
   });
 
@@ -273,7 +273,8 @@ describe("buildView: what can be missing or wrong", () => {
       "Adjusted by research on 148 players, newest from 2027-08-20.",
       "No projection for 1 of your players; each counts as a free pickup.",
     ]);
-    expect(view.advice.best?.reasons[0]).toBe("Fills your TE slot.");
+    expect(view.advice.best?.role).toBe("Starts at TE");
+    expect(view.advice.best?.reasons.join(" ")).not.toContain("Fills your");
     // A mock draft for a season nobody has projected yet says whose numbers it shows.
     const early = structuredClone(advice);
     early.projections = { ...early.projections, season: "2026", standsInFor: "2027" };
@@ -669,16 +670,15 @@ describe("reasonsFor", () => {
     expect(reasonsFor(option, undefined, true, null, null)[0]).toBe(
       "50% likely to last to your next pick: about a coin flip.",
     );
-    // The words go by the percent shown: 35% is not a coin flip, 65% is the best value.
-    expect(reasonsFor({ ...option, stays: 0.351 }, undefined, true, null, null)[0]).toBe(
-      "Only 35% likely to last to your next pick.",
-    );
-    expect(reasonsFor({ ...option, stays: 0.36 }, undefined, true, null, null)[0]).toMatch(
-      /about a coin flip/,
-    );
-    expect(reasonsFor({ ...option, stays: 0.649 }, undefined, true, null, null)[0]).toMatch(
-      /but still the best value/,
-    );
+    // The words go by the percent shown: a coin flip from 45 to 55, only the chance beside.
+    const said = (stays: number) =>
+      reasonsFor({ ...option, stays }, undefined, true, null, null)[0];
+    expect(said(0.351)).toBe("Only 35% likely to last to your next pick.");
+    expect(said(0.44)).toBe("44% likely to last to your next pick.");
+    expect(said(0.45)).toBe("45% likely to last to your next pick: about a coin flip.");
+    expect(said(0.55)).toBe("55% likely to last to your next pick: about a coin flip.");
+    expect(said(0.56)).toBe("56% likely to last to your next pick.");
+    expect(said(0.649)).toMatch(/but still the best value/);
   });
 
   it("says a bench pick could start when the advice holds his slot open for later", () => {

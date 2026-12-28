@@ -212,6 +212,11 @@ export const PANEL_CSS = `
 .otc-lead-band { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
 .otc-lead .otc-best-value { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
 .otc-lead .otc-best-value span { color: var(--soft); white-space: nowrap; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { white-space: normal; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.otc-lead .otc-best-value small { display: block; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { flex: 1 1 12em; }
+.otc-lead .otc-lead-band[data-band="toss"] .otc-best-value b { color: var(--text); }
+.otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
 .otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; }
 .otc-card-lead .otc-reasons { gap: 4px; }
 /* An answer still being worked out: the same card, the name a size smaller and quiet, what
