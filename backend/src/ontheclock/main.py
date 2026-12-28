@@ -120,7 +120,7 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
-from ontheclock.api.lineup import hrrr_of
+from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.restore import release_league, restore_read
 from ontheclock.api.search import SearchListing
 from ontheclock.api.security import (
@@ -158,6 +158,7 @@ from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.playoffs import with_espn_playoffs
@@ -302,11 +303,36 @@ async def _public_files_kept(app: FastAPI) -> AsyncIterator[None]:
         asyncio.create_task(app.state.practice_days.run(), name="practice-days"),
     ]
     try:
-        yield
+        async with _corrections_kept(app, app.state.settings):
+            yield
     finally:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@asynccontextmanager
+async def _corrections_kept(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Keep what the NFL corrects after a week is over (:mod:`ontheclock.lineups.
+    corrections`), where the server keeps files."""
+    if settings.kept_dir is None:
+        yield
+        return
+
+    async def state() -> object:
+        return await app.state.sleeper_client.get_raw_nfl_state()
+
+    async def stats(season: int, week: int) -> object:
+        return await app.state.sleeper_client.get_raw_week_stats(str(season), week, fresh=True)
+
+    keeper = Corrections(settings.kept_dir / "corrections", state, stats, game_clock_of(app).games)
+    app.state.corrections = keeper
+    task = asyncio.create_task(keeper.run(), name="score-corrections")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @asynccontextmanager
