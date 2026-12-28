@@ -430,6 +430,7 @@ export interface CardTeamOut {
 export interface Career {
   readonly leagues: readonly CareerLeague[];
   readonly name: string | null;
+  readonly older: number;
   readonly read: number;
   readonly stopped: boolean;
   readonly total: number;
@@ -1063,6 +1064,7 @@ export interface EveryoneOut {
   readonly maxKeepers: number | null;
   readonly roundsEarlier: number;
   readonly teams: readonly TeamGuess[];
+  readonly unmatched?: number;
 }
 
 /**

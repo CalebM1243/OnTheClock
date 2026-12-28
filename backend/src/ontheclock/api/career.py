@@ -83,6 +83,8 @@ class Career(DomainModel):
     """``None``: the account follows no Sleeper league, so there is no name to read."""
     read: int = 0
     total: int = 0
+    older: int = 0
+    """Leagues past the newest ``total``, which are never read or counted."""
     stopped: bool = False
     """Sleeper stopped answering part way; ask again later."""
     totals: CareerTotals | None = None
@@ -142,6 +144,7 @@ async def career(
         name=held["username"],
         read=len(records),
         total=min(len(leagues), MOST_LEAGUES),
+        older=max(0, sum(map(len, held.get("lists", {}).values())) - MOST_LEAGUES),
         stopped=stopped,
         totals=CareerTotals.model_validate(totals(records)),
         leagues=[
