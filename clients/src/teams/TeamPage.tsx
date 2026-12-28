@@ -50,6 +50,9 @@ function Games(props: { readonly team: NflTeamOut }): JSX.Element | null {
         </ul>
       )}
       {bye !== null && <p class="otl-note">Bye: week {bye}</p>}
+      <a class="ont-full" href={`/app/schedule/#team/${props.team.team}`}>
+        Every week's schedule
+      </a>
     </section>
   );
 }
