@@ -5,6 +5,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
+import { SeasonCardsLink } from "../season/SeasonCardsLink";
 import { ShareSeason } from "../share/ShareSeason";
 import { TeamDisc } from "../site/TeamDisc";
 import { Figure } from "./TeamRow";
@@ -132,6 +133,7 @@ export function Recap(props: {
             Copy as text
           </button>
           {season !== null && <ShareSeason result={season} />}
+          <SeasonCardsLink input={input} you={you} />
         </span>
       </div>
       {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}

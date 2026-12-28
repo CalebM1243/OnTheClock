@@ -60,6 +60,8 @@ class WeekStats:
     rows: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     """By Sleeper's player number, his row as the feed sent it: what an ESPN league's
     running count is worked out from (:mod:`ontheclock.lineups.espn_count`)."""
+    at: datetime | None = None
+    """When the feed answered; ``None`` when nothing is held."""
 
 
 def parse_rows(raw: object) -> dict[str, Mapping[str, Any]]:
@@ -114,7 +116,7 @@ class StatLines:
                 return kept[2]
             try:
                 raw = await asyncio.wait_for(self._feed(season, week), WAIT_SECONDS)
-                read_at, lines = now, WeekStats(parse_lines(raw), parse_rows(raw))
+                read_at, lines = now, WeekStats(parse_lines(raw), parse_rows(raw), now)
             except Exception:  # an extra line on a row: nothing here may cost the answer
                 _LOG.warning("stat lines: the week's stats couldn't be read", exc_info=True)
                 held = kept is not None and now - kept[1] < STALE

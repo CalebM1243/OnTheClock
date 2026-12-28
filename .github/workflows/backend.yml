@@ -143,9 +143,16 @@ jobs:
           COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
           OTC_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         # The slowest tests are listed in the log, to see the next one nearing its limit.
-        run: >-
-          uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
-          $COVERAGE_FLAGS --durations=15
+        # A part nearing its time is said here, long before the step's limit stops it.
+        run: |
+          started=$SECONDS
+          uv run pytest -n auto --dist loadfile -m "not replay and not chaos" \
+            $COVERAGE_FLAGS --durations=15
+          took=$((SECONDS - started))
+          df -h /dev/shm
+          if [ "$took" -gt 450 ]; then
+            echo "::warning::This part took ${took} s. Measure the files again (backend/tests/measure_heavy.py)."
+          fi
       - name: Say how many parts there are
         if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
         run: echo "${{ strategy.job-total }}" > shards-total

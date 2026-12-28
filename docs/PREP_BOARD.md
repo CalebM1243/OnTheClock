@@ -114,6 +114,9 @@ No reminders, alerts or emails.
   the curves were fitted on), 120 days in `dynasty_values.json` beside the accounts file
   (`dynasty/value_history.py`). It is for showing who rose and fell: a day that isn't kept
   can't be shown later. Public data, nothing about any account.
+* **Who changed clubs, kept daily.** The same job looks once a day at which players changed
+  clubs (`club_changes.py`, `club_changes.json` beside it, kept all year; #2209), so that a
+  page can list the off-season's moves later.
 * **My notes.** A tag (Target, Avoid, My bargain, Watch) and a line of text per player,
   per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
   500 characters). Deleted with the account (`board-notes` holder). The live panel
@@ -137,6 +140,9 @@ No reminders, alerts or emails.
   save fails. Taking the star off a player keeps his note text. The panel beside ESPN or
   Sleeper (the extension) shows the list and the filter but no stars, because it has no
   way to save. Like the tags, the list is only shown: it changes no advice, value or order.
+
+Next season's list is kept apart (`board/early_picks.py`, `early_picks.json`): one copy a
+week of the top 300 of each list, all year, for the early picks page (#2260).
 
 ## Format, not league
 
