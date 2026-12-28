@@ -110,7 +110,7 @@ def count(plays: Iterator[Play], positions: Mapping[str, str]) -> dict[str, Any]
     before: tuple[str, str, str, int] | None = None
     through = 0
     for play in plays:
-        if play["season_type"] != "REG" or not play["week"].isdigit():
+        if play["season_type"] != "REG" or not play["week"].isdecimal():
             continue
         through = max(through, int(play["week"]))
         week = games.setdefault(play["week"], {})
