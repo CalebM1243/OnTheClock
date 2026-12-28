@@ -50,7 +50,7 @@ function ClubRow(props: {
   return (
     <tr>
       <th scope="row" data-used={used || undefined}>
-        <img src={logoUrl(club.team)} alt="" width="20" height="20" loading="lazy" />
+        <img alt="" width="20" height="20" loading="lazy" src={logoUrl(club.team)} />
         {club.team}
       </th>
       {weeks.map((week) => {

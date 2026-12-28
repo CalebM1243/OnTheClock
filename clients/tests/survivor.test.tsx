@@ -252,7 +252,7 @@ describe("the words", () => {
       "BUF week 17, at home to MIA, 80%, your pick",
     );
     expect(cellLabel("KC", { ...cell(2, "LV", 0.4), home: false, won: false }, null)).toBe(
-      "KC week 2, at LV, 40%, did not win",
+      "KC week 2, at LV, 40%, didn't win",
     );
     expect(nextWords(9)).toBe("its next good week is week 9");
     expect(nextWords(null)).toBe("no later week at 70% or better");

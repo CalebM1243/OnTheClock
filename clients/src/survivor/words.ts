@@ -17,6 +17,6 @@ export function nextWords(week: number | null): string {
 export function cellLabel(team: string, cell: WinCellOut, state: "picked" | "used" | null): string {
   const where = cell.neutral ? "against" : cell.home ? "at home to" : "at";
   const said = state === null ? "" : state === "picked" ? ", your pick" : ", used";
-  const result = cell.won === null ? "" : cell.won ? ", won" : ", did not win";
+  const result = cell.won === null ? "" : cell.won ? ", won" : ", didn't win";
   return `${team} week ${cell.week}, ${where} ${cell.opponent}, ${percent(cell.chance)}${said}${result}`;
 }
