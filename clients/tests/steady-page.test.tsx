@@ -133,7 +133,7 @@ describe("which list is asked for", () => {
       "",
       "RB",
     );
-    expect(found).toMatchObject({ kind: "ok", league: false });
+    expect(found).toMatchObject({ kind: "ok", league: false, unread: true });
     expect(asked).toHaveLength(2);
   });
 });

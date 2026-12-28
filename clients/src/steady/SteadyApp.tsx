@@ -67,7 +67,11 @@ function Body(props: {
     <>
       {!loaded.league && (
         <p class="ostd-key">
-          <a href="/app/league/">Open your league to see your own players</a>
+          {loaded.unread ? (
+            "Your league can't be read right now, so this lists every player."
+          ) : (
+            <a href="/app/league/">Open your league to see your own players</a>
+          )}
         </p>
       )}
       <SteadyList list={loaded.list} />
