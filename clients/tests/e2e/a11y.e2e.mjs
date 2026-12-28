@@ -741,6 +741,9 @@ const previewShown = {
         });
         await page.reload();
         await page.getByRole("button", { name: "Read the preview" }).click();
+        // The matchup card's other link is pressed anywhere on its card (a ::after), which the
+        // size check can't see; the card is behind the preview here.
+        await page.locator(".otl-seeboth").evaluate((e) => e.remove());
         await page.getByRole("table", { name: "Expected points by position" }).waitFor();
         await page
             .locator("dialog.otl-pre")

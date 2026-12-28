@@ -15,10 +15,11 @@ html:has(.otl-pre[open]) { overflow: hidden; }
 .otl-pre-facts { display: grid; gap: var(--ot-space-2); padding: 0; list-style: none; }
 .otl-pre-go { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ot-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .otl-pre-send { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); }
+.ots-frame .otl-pre-send .ot-btn { margin: 0; }
 :is(#app, .ots-frame) .otl-pre table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
 .otl-pre caption { text-align: left; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
-.otl-pre thead th { font-size: var(--ot-text-sm); font-weight: 600; text-align: right; vertical-align: bottom; padding: var(--ot-space-1) 0; }
-.otl-pre thead th:first-child { width: 6em; text-align: left; }
+.ots-frame .otl-pre thead th { font-size: var(--ot-text-sm); font-weight: 600; letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: anywhere; text-align: right; vertical-align: bottom; padding: var(--ot-space-1) 0 var(--ot-space-1) var(--ot-space-2); }
+.ots-frame .otl-pre thead th:first-child { width: 5em; padding-left: 0; text-align: left; }
 .otl-pre tbody :is(th, td) { padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); font-variant-numeric: tabular-nums; }
 .otl-pre tbody th { text-align: left; font-weight: 600; }
 .otl-pre tbody td { text-align: right; color: var(--ot-muted); }
