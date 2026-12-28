@@ -30,6 +30,8 @@ class HandcuffTeam(DomainModel):
     logo: str
     starter: str
     backup: str
+    starter_id: str | None = None
+    backup_id: str | None = None
 
 
 class Handcuffs(DomainModel):
