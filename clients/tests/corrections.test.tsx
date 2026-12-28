@@ -149,7 +149,7 @@ describe("the recap's line", () => {
         <CorrectedLine
           serverUrl="https://x.test"
           token="k"
-          fetch={(() => reply(200, found)) as never}
+          fetch={() => reply(200, found)}
           leagueId="1"
           username="sam"
           week={14}
