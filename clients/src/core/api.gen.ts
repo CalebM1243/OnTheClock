@@ -1010,6 +1010,7 @@ export interface EspnPracticeLeague {
   readonly season: number;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly tePremium: number | null;
+  readonly teamNames: readonly string[];
   readonly teams: number;
   readonly yourTeam: string | null;
   readonly yourTeamId: string | null;

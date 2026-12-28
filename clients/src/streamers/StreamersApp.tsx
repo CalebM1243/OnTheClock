@@ -105,6 +105,13 @@ function Body(props: {
       </Empty>
     );
   }
+  if (loaded.kind === "closed") {
+    return (
+      <Empty heading="Nothing to pick up now" action={{ label: "Open League", href: "../league/" }}>
+        {loaded.message}
+      </Empty>
+    );
+  }
   if (loaded.kind !== "ok") {
     const message = loaded.kind === "problem" ? loaded.message : "Couldn't read the grid.";
     return <Problem page what="the grid" message={message} onRetry={props.onRetry} />;

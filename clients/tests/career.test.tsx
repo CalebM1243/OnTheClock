@@ -2,7 +2,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CareerApp } from "../src/career/CareerApp";
-import { headline, leagueLine, notCounted, record, winShare } from "../src/career/words";
+import {
+  headline,
+  leagueLine,
+  notCounted,
+  record,
+  winShare,
+  ESPN_ONLY,
+  NO_NAME,
+} from "../src/career/words";
 import type { Career, CareerLeague, CareerTotals } from "../src/core/api.gen";
 import { careerData } from "../src/share/career-card";
 
@@ -68,6 +76,22 @@ function page(...answers: readonly Career[]) {
   render(<CareerApp serverUrl="https://example.test" storage={storage} fetch={fetch} />);
   return fetch;
 }
+
+describe("an ESPN league and no Sleeper name", () => {
+  it("is told the career is Sleeper's only, and where its own past seasons are", async () => {
+    const storage = {
+      getItem: (key: string) => (key === "ontheclock.league.platform.v1" ? "espn" : null),
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    };
+    const fetch = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(career({ name: null })), { status: 200 })),
+    );
+    render(<CareerApp serverUrl="https://example.test" storage={storage} fetch={fetch} />);
+    expect(await screen.findByText(ESPN_ONLY, { exact: false })).toBeTruthy();
+    expect(screen.queryByText(NO_NAME, { exact: false })).toBeNull();
+  });
+});
 
 describe("the career's words", () => {
   it("says the whole career in one line", () => {

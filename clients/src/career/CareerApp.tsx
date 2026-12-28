@@ -7,7 +7,7 @@ import { useState } from "preact/hooks";
 
 import type { Career } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { loadChoice } from "../league/choice";
+import { loadChoice, loadPlatform } from "../league/choice";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { PlayerOpener } from "../player/Tap";
@@ -19,7 +19,7 @@ import { SiteFooter } from "../ui/SiteNav";
 import type { Asking } from "./load";
 import { Leagues, Numbers, Seasons, Shelf, Taken } from "./Sections";
 import { useCareer } from "./use-career";
-import { headline, NO_NAME } from "./words";
+import { ESPN_ONLY, headline, NO_NAME } from "./words";
 
 export interface CareerAppProps {
   readonly serverUrl: string;
@@ -54,6 +54,7 @@ export function CareerApp(props: CareerAppProps): JSX.Element {
             token={token}
             fetch={props.fetch}
             username={loadChoice(storage)?.username ?? ""}
+            espn={loadPlatform(storage) === "espn"}
             onLock={setLocked}
           />
         </div>
@@ -64,7 +65,11 @@ export function CareerApp(props: CareerAppProps): JSX.Element {
 }
 
 function Read(
-  props: Asking & { readonly username: string; readonly onLock: (wrongKey: boolean) => void },
+  props: Asking & {
+    readonly username: string;
+    readonly espn: boolean;
+    readonly onLock: (wrongKey: boolean) => void;
+  },
 ): JSX.Element {
   const { found, again } = useCareer(props, props.username);
   if (found === null) {
@@ -80,16 +85,20 @@ function Read(
   if (found.kind !== "ok") {
     return <Problem page what="your career" message={found.message} onRetry={again} />;
   }
-  return <Told career={found.career} onRetry={again} />;
+  return <Told career={found.career} espn={props.espn} onRetry={again} />;
 }
 
-function Told(props: { readonly career: Career; readonly onRetry: () => void }): JSX.Element {
+function Told(props: {
+  readonly career: Career;
+  readonly espn: boolean;
+  readonly onRetry: () => void;
+}): JSX.Element {
   const { career } = props;
   const { totals, leagues } = career;
   if (career.name === null) {
     return (
       <p class="ots-card">
-        {NO_NAME} <a href="/app/league/">Go to League</a>
+        {props.espn ? ESPN_ONLY : NO_NAME} <a href="/app/league/">Go to League</a>
       </p>
     );
   }

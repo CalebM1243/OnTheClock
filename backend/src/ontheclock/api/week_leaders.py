@@ -439,7 +439,7 @@ async def espn_week_leaders(
     week: Week = None,
 ) -> WeekLeadersOut:
     """As :func:`week_leaders`, for a league the extension read on ESPN."""
-    kept, snapshot = await _espn_kept(request, league_id)
+    kept, snapshot = await _espn_kept(request, league_id, finished_ok=True)
     scoring = league_scoring_of(snapshot)
     if scoring is None:
         raise HTTPException(
