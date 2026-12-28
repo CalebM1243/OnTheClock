@@ -4,11 +4,11 @@ export const NOT_IN_SAMPLE = "Not in the sample";
 
 type Answer = (query: URLSearchParams) => Promise<unknown>;
 
-const week = () => import("./data/week");
-const lineup = () => import("./data/lineup");
-const trade = () => import("./data/trade");
-const race = () => import("./data/race");
-const recap = () => import("./data/recap");
+const week = () => import("./league/week");
+const lineup = () => import("./league/lineup");
+const trade = () => import("./league/trade");
+const race = () => import("./league/race");
+const recap = () => import("./league/recap");
 
 const ANSWERS: Readonly<Record<string, Answer>> = {
   format: async () => (await week()).format,

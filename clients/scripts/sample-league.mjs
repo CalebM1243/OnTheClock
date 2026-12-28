@@ -1,6 +1,6 @@
 // Makes the sample league's answers (/app/sample/, issue #2533): one made-up league, with
 // invented players, so every page tells one story. Run after changing it:
-//   node --experimental-strip-types scripts/sample-league.mjs && npx prettier --write src/sample/data
+//   node --experimental-strip-types scripts/sample-league.mjs && npx prettier --write src/sample/league
 // The files are typed against core/api.gen.ts, so an answer that changed shape fails tsc.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -892,7 +892,7 @@ const history = {
 };
 
 // ---- Write ----
-const OUT = resolve(import.meta.dirname, "../src/sample/data");
+const OUT = resolve(import.meta.dirname, "../src/sample/league");
 mkdirSync(OUT, { recursive: true });
 const HEAD = "// Made by scripts/sample-league.mjs. Don't edit by hand.\n";
 function write(file, answers) {
