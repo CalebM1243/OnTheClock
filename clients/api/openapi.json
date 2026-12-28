@@ -2261,6 +2261,28 @@
     "title": "DeletedOut",
     "type": "object"
    },
+   "Depth": {
+    "additionalProperties": false,
+    "description": "One team's season points at one position, best first.",
+    "properties": {
+     "points": {
+      "default": [],
+      "items": {
+       "type": "number"
+      },
+      "title": "Points",
+      "type": "array"
+     },
+     "position": {
+      "$ref": "#/components/schemas/Position"
+     }
+    },
+    "required": [
+     "position"
+    ],
+    "title": "Depth",
+    "type": "object"
+   },
    "DeviceIn": {
     "additionalProperties": false,
     "properties": {
@@ -2767,6 +2789,15 @@
       "default": false,
       "title": "Leaguesettings",
       "type": "boolean"
+     },
+     "left": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/LeftPlayer"
+      },
+      "title": "Left",
+      "type": "array",
+      "x-omitted": true
      },
      "medianGame": {
       "default": false,
@@ -6645,6 +6676,57 @@
      "name"
     ],
     "title": "LeftOutOut",
+    "type": "object"
+   },
+   "LeftPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "$ref": "#/components/schemas/Position"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "points"
+    ],
+    "title": "LeftPlayer",
     "type": "object"
    },
    "LikelyPick": {
@@ -15577,6 +15659,15 @@
    "TeamReport": {
     "additionalProperties": false,
     "properties": {
+     "depth": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Depth"
+      },
+      "title": "Depth",
+      "type": "array",
+      "x-omitted": true
+     },
      "finishBest": {
       "minimum": 1.0,
       "title": "Finishbest",

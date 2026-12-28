@@ -400,6 +400,14 @@ export interface DeletedOut {
   readonly sessionsEnded: number;
 }
 
+/**
+ * One team's season points at one position, best first.
+ */
+export interface Depth {
+  readonly points: readonly number[];
+  readonly position: Position;
+}
+
 export interface DeviceIn {
   readonly endpoint: string;
   readonly keys: DeviceKeys;
@@ -499,6 +507,7 @@ export interface DraftReport {
   readonly engineVersion: number;
   readonly guillotine: boolean;
   readonly leagueSettings: boolean;
+  readonly left?: readonly LeftPlayer[];
   readonly medianGame: boolean;
   readonly playoffTeams: number | null;
   readonly regularWeeks: number;
@@ -1191,6 +1200,15 @@ export interface LeftOutOut {
   readonly leagueId: string;
   readonly name: string;
   readonly platform: "sleeper" | "espn" | "yahoo";
+}
+
+export interface LeftPlayer {
+  readonly injury: string | null;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: Position;
 }
 
 export interface LikelyPick {
@@ -2820,6 +2838,7 @@ export interface TeamPresence {
 }
 
 export interface TeamReport {
+  readonly depth?: readonly Depth[];
   readonly finishBest: number;
   readonly finishWorst: number;
   readonly grade: string;
