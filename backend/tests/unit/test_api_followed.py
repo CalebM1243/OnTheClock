@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Iterator
 from datetime import datetime
@@ -12,10 +13,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.accounts import AccountStore
+from ontheclock.alerts_push.loop import SleeperWaiverReader
+from ontheclock.alerts_push.store import League
 from ontheclock.api import swap as swap_api
+from ontheclock.api.waivers import game_lines_of, get_waivers_of
 from ontheclock.config import Settings
 from ontheclock.followed import Followed
 from ontheclock.main import create_app
+from ontheclock.waivers.matchup import Slate
 from tests.conftest import FakeSleeperAPI
 from tests.swap_helpers import LEAGUE, MINE, ROUTE, install
 from tests.unit import test_api_swap_espn as espn
@@ -187,3 +192,26 @@ def test_signed_out_is_refused_and_each_account_sees_its_own(
         assert api.get(FOLLOWED, params=USER, headers=sam).json()["players"] == []
         assert api.delete(f"{FOLLOWED}/fa", headers=sam).status_code == 204
         assert len(api.get(FOLLOWED, params=USER, headers=jake).json()["players"]) == 1
+
+
+def test_only_one_followed_while_on_a_team_still_needs_telling(api: TestClient) -> None:
+    """The evening messages say when a followed player comes free (issue #1987): one who
+    was free as he was followed needs no telling."""
+    _follow(api, "theirs", "fa")
+    app: Any = api.app
+    [account] = [row[0] for row in app.state.followed._db.execute("SELECT account FROM followed")][
+        :1
+    ]
+    rows = app.state.followed.watched(account, "sleeper", LEAGUE)
+    assert [(player.player_id, told) for player, told in rows] == [("theirs", False), ("fa", True)]
+
+
+def test_the_sleeper_reads_pool_says_who_has_whom(api: TestClient) -> None:
+    app: Any = api.app
+    reader = SleeperWaiverReader(get_waivers_of(app), game_lines_of(app))
+    slate = Slate(2026, 11, {})
+    read = asyncio.run(reader(1, League("sleeper", LEAGUE, "me_user"), slate))
+    assert read.pool is not None, read
+    pool = asyncio.run(read.pool(["fa", "theirs", "r1"]))
+    assert {"theirs", "r1"} <= pool.taken
+    assert "fa" not in pool.taken

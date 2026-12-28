@@ -59,7 +59,8 @@ export const UNSURE_SAVED = "Couldn't tell whether that was saved.";
 
 const NOTES = {
   kickoff: "A starter who is out, or a swap worth a point or more",
-  waivers: "Before claims run and before your trade deadline",
+  waivers:
+    "Before claims run and before your trade deadline. Also says when a player you follow is free",
   recap: "Tuesday, when last week's recap is ready",
   drafts: "The evening before and an hour before",
 } as const;
