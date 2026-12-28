@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
@@ -14,8 +16,10 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api.streamers import _espn_holder
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.main import create_app
 from ontheclock.waivers.matchup import Candidate, Game, WeekLines, defense_points, picks
@@ -106,6 +110,32 @@ def test_the_kicker_is_the_one_projected_highest_this_week() -> None:
     assert _grid("K")["MIA"].player_id is None
 
 
+def test_a_kicker_on_bye_is_named_from_a_later_week() -> None:
+    later = {12: PROJECTIONS[12]}
+    games = {11: [("MIA", NYJ, SUNDAY)], 12: GAMES[12]}
+    found = streamers("K", 11, LINES, games, later, league_scoring(0.0), NOW)
+    row = next(r for r in found if r.team == KC)
+    assert (row.player_id, row.name) == ("k2", "KC k2")
+    assert row.cells[0].bye
+    assert row.cells[1].points == 8.5
+
+
+def test_an_espn_kicker_is_found_by_name_and_a_defense_by_club() -> None:
+    def player(player_id: str, name: str, position: Position) -> Any:
+        return SimpleNamespace(player_id=player_id, name=name, position=position, team=KC)
+
+    context: Any = SimpleNamespace(
+        players={"9": player("9", "K.C. K-Two", Position.K), "-1": player("-1", "d", Position.DEF)},
+        mine=frozenset({"9"}),
+        owners={"-1": "The Rivals"},
+    )
+    row: Any = SimpleNamespace(team=KC, name="KC KTwo")
+    assert _espn_holder(row, context, Position.K) == ("yours", None)
+    assert _espn_holder(row, context, Position.DEF) == ("taken", "The Rivals")
+    other: Any = SimpleNamespace(team=KC, name="Somebody Else")
+    assert _espn_holder(other, context, Position.K) == (None, None)
+
+
 def test_the_order_is_the_one_waivers_picks_from() -> None:
     """The first free defense in the grid is the one Waivers names for a team without."""
     teams = {
@@ -154,6 +184,10 @@ def _app(**settings: Any) -> TestClient:
 ROWS = [_row(KC, KC, "DEF", 9), _row(BUF, BUF, "DEF", 5), _row("k2", KC, "K", 9)]
 
 
+def _rows_without(team: str) -> list[dict[str, Any]]:
+    return [row for row in ROWS if row["player"]["team"] != team]
+
+
 def _with_defenses(sleeper: FakeSleeperAPI) -> None:
     install(sleeper)
     for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
@@ -195,6 +229,35 @@ def test_a_sleeper_league_says_who_has_each(fake_sleeper: FakeSleeperAPI) -> Non
     assert body["scoring"] == "league"
     assert rows[KC]["holder"] == "yours"
     assert (rows[BUF]["holder"], rows[BUF]["holderName"]) == ("taken", "The Rivals")
+
+
+@pytest.mark.parametrize("spot", ["DEF", "K"])
+def test_a_league_that_does_not_start_one_gets_no_grid_of_it(
+    fake_sleeper: FakeSleeperAPI, spot: str
+) -> None:
+    _with_defenses(fake_sleeper)
+    info = fake_sleeper.responses[f"/league/{LEAGUE}"]
+    info["roster_positions"] = [p for p in info["roster_positions"] if p != spot]
+    with _app() as api:
+        body = api.get(f"{ROUTE}/streamers", params={"user": "me_user", "position": spot}).json()
+    assert body["rows"] == []
+    assert body["week"] == 11
+    assert body["spots"] == [other for other in ("DEF", "K") if other != spot]
+
+
+def test_a_club_on_bye_still_says_who_has_it(fake_sleeper: FakeSleeperAPI) -> None:
+    _with_defenses(fake_sleeper)
+    # No projection this week for my defense: its club is on bye.
+    later = _rows_without(KC)
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(
+                200, json=later if request.url.path.endswith("/11") else ROWS
+            )
+        )
+    with _app() as api:
+        body = api.get(f"{ROUTE}/streamers", params={"user": "me_user"}).json()
+    assert _by_team(body)[KC]["holder"] == "yours"
 
 
 def test_sleeper_down_leaves_the_line_numbers(fake_sleeper: FakeSleeperAPI) -> None:

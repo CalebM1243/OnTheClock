@@ -45,10 +45,25 @@ function useGrid(props: StreamersAppProps, spot: Spot, attempt: number): Loaded 
   return read?.spot === spot ? read.loaded : null;
 }
 
+/** The positions the league starts, as last read; a grid it doesn't start is left for
+ * the one it does. */
+function useSpots(loaded: Loaded | null, spot: Spot, setSpot: (spot: Spot) => void) {
+  const [spots, setSpots] = useState<readonly Spot[]>(["DEF", "K"]);
+  const read = loaded?.kind === "ok" ? loaded.answer.spots : null;
+  useEffect(() => {
+    if (read === null) return;
+    setSpots(read);
+    const [other] = read;
+    if (other !== undefined && !read.includes(spot)) setSpot(other);
+  }, [read, spot]);
+  return spots;
+}
+
 export function StreamersApp(props: StreamersAppProps): JSX.Element {
   const [spot, setSpot] = useState<Spot>("DEF");
   const [attempt, setAttempt] = useState(0);
   const loaded = useGrid(props, spot, attempt);
+  const spots = useSpots(loaded, spot, setSpot);
   return (
     <div class="ots-frame">
       <PageHeader
@@ -57,13 +72,15 @@ export function StreamersApp(props: StreamersAppProps): JSX.Element {
         line="Four weeks at once, so you can pick up one that is good now and next week."
       />
       <div class="ots-page">
-        <div class="ot-seg" role="group" aria-label="Position">
-          {SPOTS.map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={spot === id} onClick={() => setSpot(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        {spots.length > 1 && (
+          <div class="ot-seg" role="group" aria-label="Position">
+            {SPOTS.filter(([id]) => spots.includes(id)).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={spot === id} onClick={() => setSpot(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         {spot === "K" && (
           <p class="ost-note">Our own test found no gain from swapping kickers each week.</p>
         )}
@@ -93,6 +110,18 @@ function Body(props: {
     return <Problem page what="the grid" message={message} onRetry={props.onRetry} />;
   }
   const { answer } = loaded;
+  if (answer.spots.length === 0) {
+    return (
+      <Empty
+        heading="Nothing to pick up here"
+        action={{ label: "Open League", href: "../league/" }}
+      >
+        Your league starts no defense and no kicker.
+      </Empty>
+    );
+  }
+  // On the way to the grid the league does start.
+  if (!answer.spots.includes(props.spot)) return <Loading shape="card">Reading…</Loading>;
   if (answer.week === null || answer.rows.length === 0) {
     return (
       <Empty heading="No games to show" action={{ label: "Open League", href: "../league/" }}>

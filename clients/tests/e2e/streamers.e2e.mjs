@@ -43,6 +43,7 @@ const answer = {
     weeks: [11, 12, 13, 14],
     rows,
     scoring: "league",
+    spots: ["DEF", "K"],
     projectionsRead: true,
     linesAt: null,
 };

@@ -15412,6 +15412,17 @@
       "title": "Scoring",
       "type": "string"
      },
+     "spots": {
+      "items": {
+       "enum": [
+        "DEF",
+        "K"
+       ],
+       "type": "string"
+      },
+      "title": "Spots",
+      "type": "array"
+     },
      "week": {
       "anyOf": [
        {
@@ -15437,6 +15448,7 @@
      "rows",
      "projectionsRead",
      "scoring",
+     "spots",
      "linesAt"
     ],
     "title": "StreamersAnswer",

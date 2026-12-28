@@ -2789,6 +2789,7 @@ export interface StreamersAnswer {
   readonly projectionsRead: boolean;
   readonly rows: readonly StreamerRow[];
   readonly scoring: "league" | "standard";
+  readonly spots: readonly ("DEF" | "K")[];
   readonly week: number | null;
   readonly weeks: readonly number[];
 }

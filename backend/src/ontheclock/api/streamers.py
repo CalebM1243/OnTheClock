@@ -40,7 +40,7 @@ from ontheclock.api.waivers import (
     league_place,
 )
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import DomainModel, ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.league_copies import Kind, restored
@@ -91,6 +91,9 @@ class StreamersAnswer(DomainModel):
     projections_read: bool
     """``False``: a week's projections couldn't be read, so its numbers are missing."""
     scoring: Literal["league", "standard"]
+    spots: list[Spot]
+    """The positions the league starts (both without a league). The grid of one it
+    doesn't start has no rows."""
     lines_at: datetime | None
 
 
@@ -119,21 +122,43 @@ async def _rows_of(request: Request, season: int, week: int) -> Sequence[Sleeper
 Holder = Literal["free", "yours", "taken"]
 
 
-def _holder(row: Row, context: Context, position: Position) -> tuple[Holder | None, str | None]:
-    """Who has this club's defense, or its kicker, in the league."""
-    found = [
-        p.player_id
-        for p in context.players.values()
-        if p.position == position
-        and (p.team == row.team if position == Position.DEF else p.player_id == row.player_id)
-    ]
-    if not found:
+def _sleeper_holder(row: Row, context: Context) -> tuple[Holder | None, str | None]:
+    """Who has this club's defense, or its kicker, in a Sleeper league. Asked by id, not of
+    ``context.players``: that lists this week's projections, so a club on bye isn't there."""
+    if row.player_id is None:
         return None, None
-    player_id = found[0]
-    if player_id in context.mine:
+    if row.player_id in context.mine:
         return "yours", None
-    owner = context.owners.get(player_id)
+    owner = context.owners.get(row.player_id)
     return ("free", None) if owner is None else ("taken", owner)
+
+
+def _plain(name: str) -> str:
+    return "".join(c for c in name.lower() if c.isalnum())
+
+
+def _espn_holder(
+    row: Row, context: Context, position: Position
+) -> tuple[Holder | None, str | None]:
+    """The same in an ESPN league, whose player ids are ESPN's own: a defense is found by
+    its club, a kicker by club and name."""
+    for player in context.players.values():
+        if player.position != position or player.team != row.team:
+            continue
+        if position == Position.DEF or _plain(player.name) == _plain(row.name):
+            if player.player_id in context.mine:
+                return "yours", None
+            owner = context.owners.get(player.player_id)
+            return ("free", None) if owner is None else ("taken", owner)
+    return None, None
+
+
+def _spots(context: Context | None) -> list[Spot]:
+    if context is None:
+        return ["DEF", "K"]
+    seats = context.view.seats
+    both: tuple[tuple[Spot, RosterSlot], ...] = (("DEF", RosterSlot.DEF), ("K", RosterSlot.K))
+    return [spot for spot, slot in both if slot in seats]
 
 
 async def _answer(
@@ -144,16 +169,19 @@ async def _answer(
     week: int | None,
     scoring: ScoringSettings | None = None,
     context: Context | None = None,
+    espn: bool = False,
 ) -> StreamersAnswer:
     """``scoring``: the league's own, or ``None`` for standard scoring."""
     league = scoring is not None
-    if week is None:
+    spots = _spots(context)
+    if week is None or spot not in spots:
         return StreamersAnswer(
-            week=None,
+            week=week,
             weeks=[],
             rows=[],
             projections_read=True,
             scoring="league" if league else "standard",
+            spots=spots,
             lines_at=None,
         )
     weeks = weeks_shown(week)
@@ -172,7 +200,11 @@ async def _answer(
     position = Position(spot)
     out: list[StreamerRow] = []
     for row in found:
-        holder, name = (None, None) if context is None else _holder(row, context, position)
+        holder, name = None, None
+        if context is not None:
+            holder, name = (
+                _espn_holder(row, context, position) if espn else _sleeper_holder(row, context)
+            )
         out.append(
             StreamerRow(
                 team=row.team,
@@ -199,6 +231,7 @@ async def _answer(
         rows=out,
         projections_read=all(rows is not None for rows in projections),
         scoring="league" if league else "standard",
+        spots=spots,
         lines_at=None if this is None else this.read_at,
     )
 
@@ -251,4 +284,6 @@ async def espn_streamers(
     standard scoring."""
     context = await _espn(request, league_id, lines)
     kept, _ = await _espn_kept(request, league_id)
-    return await _answer(request, lines, position, kept.season, kept.period, context=context)
+    return await _answer(
+        request, lines, position, kept.season, kept.period, context=context, espn=True
+    )

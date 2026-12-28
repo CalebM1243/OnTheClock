@@ -83,13 +83,18 @@ def streamers(
     each week's ``(away, home, kickoff)``; ``projections``: each week's rows."""
     weeks = weeks_shown(week)
     points = {w: week_points(projections.get(w, ()), ppr=0.0, scoring=scoring) for w in weeks}
-    held = _of_position(projections.get(week, ()), position)
+    held = [_of_position(projections.get(w, ()), position) for w in weeks]
     out: list[Row] = []
     for team in sorted(NFL_TEAMS):
-        # The club's kicker is the one projected highest this week.
+        # The club's kicker is the one projected highest this week; on a bye there is no
+        # row this week, so the first later week that lists the club names him.
+        shown, rows = next(
+            ((w, found[team]) for w, found in zip(weeks, held, strict=True) if team in found),
+            (week, []),
+        )
         best = max(
-            held.get(team, ()),
-            key=lambda r: (points[week].get(r.player_id, 0.0), r.player_id),
+            rows,
+            key=lambda r: (points[shown].get(r.player_id, 0.0), r.player_id),
             default=None,
         )
         player_id = team if position == "DEF" else (None if best is None else best.player_id)

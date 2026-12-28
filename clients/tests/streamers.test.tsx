@@ -37,6 +37,7 @@ const ANSWER: StreamersAnswer = {
   weeks: [11, 12],
   rows: ROWS,
   scoring: "standard",
+  spots: ["DEF", "K"],
   projectionsRead: true,
   linesAt: null,
 };
@@ -137,6 +138,22 @@ describe("the page", () => {
     await waitFor(() => expect(names()).toEqual(["KC defense"]));
     expect(screen.getByText(/no gain from swapping kickers/)).toBeTruthy();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves out the grid of a position the league doesn't start", async () => {
+    app((url) =>
+      url.includes("position=DEF")
+        ? json(200, { ...ANSWER, rows: [], spots: ["K"] })
+        : json(200, { ...ANSWER, rows: [row("KC", [7, 8])], spots: ["K"] }),
+    );
+    await waitFor(() => expect(names()).toEqual(["KC defense"]));
+    expect(screen.queryByRole("button", { name: "Defenses" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Position" })).toBeNull();
+  });
+
+  it("says so when the league starts neither", async () => {
+    app(() => json(200, { ...ANSWER, rows: [], spots: [] }));
+    expect(await screen.findByText("Nothing to pick up here")).toBeTruthy();
   });
 
   it("drops the two weeks' button in the last week", async () => {
