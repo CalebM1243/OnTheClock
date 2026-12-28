@@ -49,9 +49,10 @@ describe("SiteNav", () => {
           "draft-order",
           "teams",
           "scoring",
+          "rankings",
           "schedule",
-          "playoffpool",
-          "nflplayoffs",
+          "playoff-pool",
+          "nfl-playoffs",
         ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {

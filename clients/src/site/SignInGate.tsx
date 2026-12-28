@@ -49,6 +49,16 @@ const WORDS = {
     "You'll come back to this draft once you're signed in.",
   ],
   league: ["League", "Sign in to see your league", "Works with Sleeper and ESPN leagues."],
+  moves: [
+    "Who went where",
+    "Sign in to see who went where",
+    "Every NFL player Sleeper lists somewhere new.",
+  ],
+  touchdowns: [
+    "Touchdown luck",
+    "Sign in to see touchdown luck",
+    "Who has scored more or fewer than his chances were worth.",
+  ],
   start: [
     "Who to start",
     "Sign in to compare players",
@@ -65,10 +75,16 @@ const WORDS = {
     "Sign in to replay a draft",
     "See how your draft would have gone with Handcuff.",
   ],
-  nflplayoffs: ["Playoffs", "Sign in to see the playoff bracket", ""],
-  playoffpool: ["Playoff pool", "Sign in to see the playoff pool", ""],
+  "nfl-playoffs": ["Playoffs", "Sign in to see the playoff bracket", ""],
+  "playoff-pool": ["Playoff pool", "Sign in to see the playoff pool", ""],
   dynasty: ["Dynasty values", "Sign in to see dynasty values", ""],
   outlook: ["Game weather", "Sign in to see this week's weather", ""],
+  rankings: ["Rankings", "Sign in to see the rankings", "This week and the rest of the season."],
+  timeout: [
+    "How long out",
+    "Sign in to see how long players miss",
+    "What happened to others with the same injury.",
+  ],
   stats: [
     "How it did",
     "Sign in to see how it did",
@@ -89,10 +105,12 @@ const WORDS = {
 
 export type GatedPage = keyof typeof WORDS;
 
-/** The page the header marks as open: "Who should I start?" is in no part of the menu, and
- * the weather page is reached by search, so none for either. */
-export const headerOf = (page: GatedPage): Exclude<GatedPage, "start" | "outlook"> | null =>
-  page === "start" || page === "outlook" ? null : page;
+/** The page the header marks as open. Some are in no part of the menu: "Who should I start?",
+ * and the weather, touchdown and club change pages, so none for them. */
+export const headerOf = (
+  page: GatedPage,
+): Exclude<GatedPage, "start" | "outlook" | "touchdowns" | "moves"> | null =>
+  page === "start" || page === "outlook" || page === "touchdowns" || page === "moves" ? null : page;
 
 /** The title over the sign-in card. */
 export const gateTitle = (page: GatedPage): string => WORDS[page][0];

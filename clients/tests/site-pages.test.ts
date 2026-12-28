@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { pageInputs } from "../scripts/pages.mjs";
 import { ALL_PAGES, SITE_ACCOUNT, SITE_FOOTER, SITE_PAGES, sectionOf } from "../src/ui/SiteNav";
 
 /** Every address of the dashboard build as of 2026-12-23, before the menu was regrouped. */
@@ -18,6 +19,7 @@ const TODAYS_ADDRESSES = [
   "/app/board/",
   "/app/cheatsheet/",
   "/app/dynasty/",
+  "/app/rankings/",
   "/app/guide/",
   "/app/keepers/",
   "/app/league/",
@@ -40,13 +42,11 @@ const LINKED_FROM: Record<string, string> = { "/app/playoff-pool/": "/app/nfl-pl
 const folder = (address: string): string => address.replace(/^\/app\//, "");
 
 describe("the site's addresses", () => {
-  const config = readFileSync(resolve("vite.dashboard.config.ts"), "utf8");
+  const inputs = Object.values(pageInputs());
   it.each(TODAYS_ADDRESSES)("%s still has its page and build input", (address) => {
-    const dir = folder(address);
-    const file = resolve("src/dashboard", dir, "index.html");
+    const file = resolve("src/dashboard", folder(address), "index.html");
     expect(existsSync(file), `${file} is missing`).toBe(true);
-    const input = dir === "" ? 'resolve(root, "index.html")' : `resolve(root, "${dir}index.html")`;
-    expect(config, `vite.dashboard.config.ts lost ${address}`).toContain(input);
+    expect(inputs, `the build lost ${address}`).toContain(file);
   });
 
   it("are all in the menu, its rows or the footer, in at most two taps from the menu", () => {
@@ -120,6 +120,6 @@ describe("every page's header", () => {
     };
     walk(resolve("src"));
     // Every page of the site draws the shared header but the three script-free ones.
-    expect(seen).toHaveLength(32);
+    expect(seen).toHaveLength(37);
   });
 });

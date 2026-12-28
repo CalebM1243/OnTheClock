@@ -71,10 +71,10 @@ export function BracketApp({ serverUrl, storage, fetch }: BracketProps): JSX.Ele
   };
   const needsKey = loaded?.kind === "needs-key";
   if (useSignedOut(token, needsKey))
-    return <SignInPage page="nflplayoffs" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
+    return <SignInPage page="nfl-playoffs" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
   return (
     <div class="ots-frame">
-      <PageHeader page="nflplayoffs" line="Every round, its scores and its best players." />
+      <PageHeader page="nfl-playoffs" line="Every round, its scores and its best players." />
       {loaded === null && <Loading>Reading the playoffs…</Loading>}
       {loaded?.kind === "problem" && (
         <Problem
