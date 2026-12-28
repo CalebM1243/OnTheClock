@@ -45,6 +45,27 @@ const MARK = "ontheclock-league-tab";
 /** How many entries of things opened over the page the current one stands on, itself
  * included. It is in the entry, so a reload with something open still knows. */
 const OVER = "ontheclock-over";
+/** The entry has an address of its own (a player's page), so a reload or Forward that lands
+ * on it takes it up again in place of adding another. */
+const ADDRESSED = "ontheclock-addressed";
+
+const addressed = (state: unknown): boolean =>
+  typeof state === "object" && state !== null && ADDRESSED in state;
+
+/** Put an entry of its own over the page, or take up the one that is already there. */
+function takeEntry(page: HistoryPage, url: string | undefined): void {
+  const under = page.history.state;
+  if (url !== undefined && addressed(under)) {
+    page.history.replaceState(under, "", url);
+    return;
+  }
+  const state = typeof under === "object" ? (under as Record<string, unknown> | null) : null;
+  // The mark is the addressed entry's own: what stands over it doesn't take it along.
+  const others = Object.entries(state ?? {}).filter(([key]) => key !== ADDRESSED);
+  const kept = Object.fromEntries(others);
+  if (url !== undefined) kept[ADDRESSED] = true;
+  page.history.pushState({ ...kept, [OVER]: overOf(under) + 1 }, "", url ?? null);
+}
 
 function overOf(state: unknown): number {
   if (typeof state !== "object" || state === null) return 0;
@@ -86,12 +107,10 @@ interface Standing {
 const standing = new WeakMap<HistoryPage, Standing[]>();
 
 function overPage(page: HistoryPage): Over {
-  return (onGone) => {
+  return (onGone, url) => {
     const stack = standing.get(page) ?? [];
     standing.set(page, stack);
-    const under = page.history.state;
-    const kept = typeof under === "object" ? under : null;
-    page.history.pushState({ ...kept, [OVER]: overOf(under) + 1 }, "");
+    takeEntry(page, url);
     const stop = (): void => {
       page.removeEventListener("popstate", handler);
       const at = stack.indexOf(entry);
@@ -113,7 +132,10 @@ function overPage(page: HistoryPage): Over {
       // One step at a time: a second one waits until the first has landed.
       if (stack[stack.length - 1] === entry) page.history.back?.();
     };
-    return { back: () => page.history.back?.(), stop, drop };
+    const readdress = (to: string): void => {
+      if (stack[stack.length - 1] === entry) page.history.replaceState(page.history.state, "", to);
+    };
+    return { back: () => page.history.back?.(), stop, drop, readdress };
   };
 }
 

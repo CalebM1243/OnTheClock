@@ -138,4 +138,7 @@ export const SHEET_CSS = `${SHEET_MOTION}
   .otv[data-place]::backdrop { background: transparent; }
 }
 @media (forced-colors: active) { .otv { border: 1px solid CanvasText; } .otv-bar, .otv-key i, .otv-drop i { forced-color-adjust: none; } .otv-close { border: 1px solid; } }
+.otv-steps { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); padding: var(--ot-space-3) var(--ot-space-4) 0; }
+.otv-steps p { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otv-step[aria-disabled="true"] { opacity: .45; cursor: default; }
 `;

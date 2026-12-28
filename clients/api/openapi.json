@@ -12825,6 +12825,17 @@
       ],
       "title": "Usage",
       "x-omitted": true
+     },
+     "who": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlayerWho"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      }
     },
     "required": [
@@ -12842,6 +12853,44 @@
      "season"
     ],
     "title": "PlayerView",
+    "type": "object"
+   },
+   "PlayerWho": {
+    "additionalProperties": false,
+    "description": "Who he is, for a page that has only his id (a link followed to him).",
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "PlayerWho",
     "type": "object"
    },
    "PlayoffOdds": {
