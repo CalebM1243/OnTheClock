@@ -86,7 +86,7 @@ describe("finding a place", () => {
   });
 
   it("finds a place by the other words people use for it", () => {
-    expect(names("standings")).toEqual(["Standings"]);
+    expect(names("standings")).toEqual(["Standings", "NFL standings"]);
     expect(names("strongest")).toEqual(["Power rankings"]);
     expect(names("pickups")).toContain("Waivers");
     expect(names("mock")).toEqual(["Practice"]);

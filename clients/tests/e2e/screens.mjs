@@ -73,6 +73,51 @@ const scoreboard = readFileSync(
     "utf8",
 );
 
+/** A made-up table: every club, part way through a season. */
+const DIVISION_CLUBS = [
+    "BUF MIA NE NYJ",
+    "BAL CIN CLE PIT",
+    "HOU IND JAX TEN",
+    "DEN KC LAC LV",
+    "DAL NYG PHI WAS",
+    "CHI DET GB MIN",
+    "ATL CAR NO TB",
+    "ARI LAR SEA SF",
+];
+const recordOf = (wins, losses, ties = 0) => ({
+    wins,
+    losses,
+    ties,
+    percent: (wins + ties / 2) / Math.max(1, wins + losses + ties),
+});
+const NFL_STANDINGS = {
+    season: 2026,
+    final: false,
+    behind: false,
+    clubs: DIVISION_CLUBS.flatMap((teams, d) =>
+        teams.split(" ").map((team, place) => ({
+            team,
+            conference: d < 4 ? "AFC" : "NFC",
+            division: ["East", "North", "South", "West"][d % 4],
+            record: recordOf(11 - place * 2, 4 + place * 2),
+            home: recordOf(6 - place, 2 + place),
+            away: recordOf(5 - place, 2 + place),
+            inDivision: recordOf(4 - place, 1 + place),
+            inConference: recordOf(8 - place, 3 + place),
+            pointsFor: 401 - place * 33,
+            pointsAgainst: 280 + place * 29,
+            last: ["W", "L", "W", "W", "L"],
+            run: "L1",
+            playing: d === 0 && place < 2,
+            next: { week: 17, opponent: "KC", home: place % 2 === 0, kickoff: null },
+            place: place + 1,
+            level: false,
+            conferencePlace: place * 4 + 1,
+            conferenceLevel: true,
+        })),
+    ),
+};
+
 /** The players' and teams' pictures come from two servers: nothing here goes to them. */
 export const noPictures = (page) =>
     page.route(/^https:\/\/(sleepercdn\.com|a\.espncdn\.com)\//, (route) => route.abort());
@@ -85,6 +130,7 @@ export async function answers(page) {
     await page.route("**/api/v1/board/notes", (route) => json(route, []));
     await page.route("**/api/v1/account", (route) => json(route, ACCOUNT));
     await page.route("**/api/v1/dynasty/**", (route) => json(route, DYNASTY));
+    await page.route("**/api/v1/nfl/standings", (route) => json(route, NFL_STANDINGS));
     await page.route("**/api/v1/rewind", (route) => json(route, ["2025"]));
     await page.route("**/api/v1/stats", (route) =>
         route.fulfill({ contentType: "application/json", body: scoreboard }),
@@ -153,6 +199,7 @@ export const SCREENS = [
         "keepers",
         "cheatsheet",
         "scouting",
+        "standings",
         "stats",
         "strategies",
         "rewind",

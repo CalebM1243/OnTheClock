@@ -379,6 +379,27 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+export interface ClubStandingOut {
+  readonly away: StandingRecordOut;
+  readonly conference: "AFC" | "NFC";
+  readonly conferenceLevel: boolean;
+  readonly conferencePlace: number;
+  readonly division: "East" | "North" | "South" | "West";
+  readonly home: StandingRecordOut;
+  readonly inConference: StandingRecordOut;
+  readonly inDivision: StandingRecordOut;
+  readonly last: readonly ("W" | "L" | "T")[];
+  readonly level: boolean;
+  readonly next: NextGameOut | null;
+  readonly place: number;
+  readonly playing: boolean;
+  readonly pointsAgainst: number;
+  readonly pointsFor: number;
+  readonly record: StandingRecordOut;
+  readonly run: string | null;
+  readonly team: string;
+}
+
 /**
  * How often real trades like this one (gap, weeks left, players moved) went the way
  * the number says.
@@ -1535,6 +1556,13 @@ export interface MyReports {
   readonly reports: readonly MyReport[];
 }
 
+export interface NextGameOut {
+  readonly home: boolean;
+  readonly kickoff: string | null;
+  readonly opponent: string;
+  readonly week: number;
+}
+
 export interface NflGameOut {
   readonly away: string;
   readonly awayRecord: string | null;
@@ -1555,6 +1583,13 @@ export interface NflGamesOut {
   readonly games: readonly NflGameOut[];
   readonly scores: boolean;
   readonly week: number | null;
+}
+
+export interface NflStandingsOut {
+  readonly behind: boolean;
+  readonly clubs: readonly ClubStandingOut[];
+  readonly final: boolean;
+  readonly season: number;
 }
 
 export interface NoteIn {
@@ -2596,6 +2631,13 @@ export interface SpeedRow {
   readonly slowest: number;
   readonly slowestOwnOdds: number;
   readonly turns: number;
+}
+
+export interface StandingRecordOut {
+  readonly losses: number;
+  readonly percent: number;
+  readonly ties: number;
+  readonly wins: number;
 }
 
 /**

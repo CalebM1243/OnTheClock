@@ -2187,6 +2187,131 @@
     "title": "ClockOut",
     "type": "object"
    },
+   "ClubStandingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "away": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "conference": {
+      "enum": [
+       "AFC",
+       "NFC"
+      ],
+      "title": "Conference",
+      "type": "string"
+     },
+     "conferenceLevel": {
+      "title": "Conferencelevel",
+      "type": "boolean"
+     },
+     "conferencePlace": {
+      "title": "Conferenceplace",
+      "type": "integer"
+     },
+     "division": {
+      "enum": [
+       "East",
+       "North",
+       "South",
+       "West"
+      ],
+      "title": "Division",
+      "type": "string"
+     },
+     "home": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "inConference": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "inDivision": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "last": {
+      "items": {
+       "enum": [
+        "W",
+        "L",
+        "T"
+       ],
+       "type": "string"
+      },
+      "title": "Last",
+      "type": "array"
+     },
+     "level": {
+      "title": "Level",
+      "type": "boolean"
+     },
+     "next": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NextGameOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playing": {
+      "title": "Playing",
+      "type": "boolean"
+     },
+     "pointsAgainst": {
+      "title": "Pointsagainst",
+      "type": "integer"
+     },
+     "pointsFor": {
+      "title": "Pointsfor",
+      "type": "integer"
+     },
+     "record": {
+      "$ref": "#/components/schemas/StandingRecordOut"
+     },
+     "run": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Run"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "conference",
+     "division",
+     "record",
+     "home",
+     "away",
+     "inDivision",
+     "inConference",
+     "pointsFor",
+     "pointsAgainst",
+     "last",
+     "run",
+     "playing",
+     "next",
+     "place",
+     "level",
+     "conferencePlace",
+     "conferenceLevel"
+    ],
+    "title": "ClubStandingOut",
+    "type": "object"
+   },
    "ConfidenceOut": {
     "additionalProperties": false,
     "description": "How often real trades like this one (gap, weeks left, players moved) went the way\nthe number says.",
@@ -8578,6 +8703,43 @@
     "title": "MyReports",
     "type": "object"
    },
+   "NextGameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "home": {
+      "title": "Home",
+      "type": "boolean"
+     },
+     "kickoff": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kickoff"
+     },
+     "opponent": {
+      "title": "Opponent",
+      "type": "string"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "opponent",
+     "home",
+     "kickoff"
+    ],
+    "title": "NextGameOut",
+    "type": "object"
+   },
    "NflGameOut": {
     "additionalProperties": false,
     "properties": {
@@ -8756,6 +8918,38 @@
      "asOf"
     ],
     "title": "NflGamesOut",
+    "type": "object"
+   },
+   "NflStandingsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "behind": {
+      "title": "Behind",
+      "type": "boolean"
+     },
+     "clubs": {
+      "items": {
+       "$ref": "#/components/schemas/ClubStandingOut"
+      },
+      "title": "Clubs",
+      "type": "array"
+     },
+     "final": {
+      "title": "Final",
+      "type": "boolean"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "final",
+     "behind",
+     "clubs"
+    ],
+    "title": "NflStandingsOut",
     "type": "object"
    },
    "NoteIn": {
@@ -14358,6 +14552,35 @@
      "slowestOwnOdds"
     ],
     "title": "SpeedRow",
+    "type": "object"
+   },
+   "StandingRecordOut": {
+    "additionalProperties": false,
+    "properties": {
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "percent": {
+      "title": "Percent",
+      "type": "number"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "wins",
+     "losses",
+     "ties",
+     "percent"
+    ],
+    "title": "StandingRecordOut",
     "type": "object"
    },
    "StartOut": {
@@ -22091,6 +22314,27 @@
      }
     },
     "summary": "Nfl Games",
+    "tags": [
+     "nfl"
+    ]
+   }
+  },
+  "/api/v1/nfl/standings": {
+   "get": {
+    "operationId": "nfl_standings_api_v1_nfl_standings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NflStandingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Nfl Standings",
     "tags": [
      "nfl"
     ]

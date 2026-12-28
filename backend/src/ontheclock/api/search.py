@@ -90,6 +90,7 @@ PREVIEWED: Final = tuple(
         "problem",
         "rewind",
         "scouting",
+        "standings",
     )
 )
 """Pages that are never listed but whose links get sent to friends. A chat app shows the

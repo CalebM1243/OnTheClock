@@ -35,14 +35,14 @@ router = APIRouter(
 )
 
 
-class RecordOut(DomainModel):
+class StandingRecordOut(DomainModel):
     wins: int
     losses: int
     ties: int
     percent: float
 
 
-class NextOut(DomainModel):
+class NextGameOut(DomainModel):
     week: int
     opponent: str
     home: bool
@@ -53,17 +53,17 @@ class ClubStandingOut(DomainModel):
     team: str
     conference: Literal["AFC", "NFC"]
     division: Literal["East", "North", "South", "West"]
-    record: RecordOut
-    home: RecordOut
-    away: RecordOut
-    in_division: RecordOut
-    in_conference: RecordOut
+    record: StandingRecordOut
+    home: StandingRecordOut
+    away: StandingRecordOut
+    in_division: StandingRecordOut
+    in_conference: StandingRecordOut
     points_for: int
     points_against: int
     last: list[Literal["W", "L", "T"]]
     run: str | None
     playing: bool
-    next: NextOut | None
+    next: NextGameOut | None
     place: int
     level: bool
     conference_place: int
