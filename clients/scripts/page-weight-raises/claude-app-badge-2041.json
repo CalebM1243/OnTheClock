@@ -1,6 +1,8 @@
 {
-  ". +boot-app": 180,
+  ". +boot-app": 150,
+  ". +open": 140,
   "account+later": 800,
-  "league": 2550,
-  "rewind+later": 10
+  "keepers+later": 20,
+  "league": 2530,
+  "scouting+later": 20
 }
