@@ -50,6 +50,7 @@ const WHAT: Record<MoreId, string> = {
   who: "who's left",
   rules: "the league's rules",
   roster: "your dynasty roster",
+  compare: "the two teams",
   standings: "the standings",
   weeks: "the weeks ahead",
   odds: "playoff odds",
@@ -62,6 +63,7 @@ const WHAT: Record<MoreId, string> = {
   regret: "lineup regret",
   recap: "the season recap",
   story: "the week recap",
+  stars: "the all-league team",
   managers: "the managers page",
   draft: "draft vs reality",
 };

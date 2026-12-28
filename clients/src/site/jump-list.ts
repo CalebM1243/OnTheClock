@@ -214,6 +214,13 @@ export const LEAGUE_PLACES: readonly Place[] = [
     "Who won what this season?",
   ),
   more(
+    "stars",
+    "trophy",
+    "best players all star first team",
+    "For fun",
+    "Who was best at each spot?",
+  ),
+  more(
     "managers",
     "users",
     "leaguemates habits",
