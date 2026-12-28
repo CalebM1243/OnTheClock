@@ -26,6 +26,7 @@ import type { Client, PracticeSettings, PracticeState } from "./load";
 import { loadLast } from "./past-list";
 import type { Sender } from "./sender";
 import type { PracticeAppProps } from "./PracticeApp";
+import { useNotedPicks } from "./noted-picks";
 import { Tell, useSession, type Session } from "./session";
 
 export { PAGE_PANEL_CSS as PANEL_CSS } from "../dashboard/sideways.styles";
@@ -89,6 +90,7 @@ function Advice(props: AdviceProps): JSX.Element {
     setClient(made);
     return () => made.stop();
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
+  useNotedPicks(store, draftId, slot, props.session.auto.mode !== null);
   return (
     <LivePanel
       turnSignal={{}}

@@ -173,6 +173,14 @@ class PlayerLatest(DomainModel):
     """His place on his club's depth chart: "2nd RB", "1st slot WR"."""
 
 
+class PlayerWho(DomainModel):
+    """Who he is, for a page that has only his id (a link followed to him)."""
+
+    name: str
+    position: Position | None
+    team: str | None
+
+
 class PlayerView(DomainModel):
     player_id: str
     status: Literal["yours", "free", "taken"] | None
@@ -196,6 +204,10 @@ class PlayerView(DomainModel):
     games: list[PlayerGame]
     """This season's weeks so far, week 1 first; empty when they can't be read."""
     season: PlayerSeason | None
+    who: PlayerWho | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Left out where the league's numbers don't know him."""
     unrated: PlayerUnrated | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
@@ -336,8 +348,12 @@ async def _view(
     ahead = None if context is None or known is None else look(context, known)
     # This week and later he is with the team he has now; before, with the one he played for.
     clubs = {**past.clubs, **{w: team for w, _ in (() if ahead is None else ahead.weeks)}}
+    who = None
+    if known is not None:
+        who = PlayerWho(name=known.name, position=known.position, team=known.team)
     return PlayerView(
         player_id=player_id,
+        who=who,
         status=status,
         owner=owner,
         ahead=None if context is None or ahead is None else PlayerAnswer.of(ahead, context.read_at),
@@ -501,7 +517,10 @@ async def sleeper_player_view(
         and listed is not None
     ):
         where = None if listed.position is None else listed.position.value
-        view = view.model_copy(update={"unrated": PlayerUnrated(position=where, team=listed.team)})
+        who = PlayerWho(name=listed.name, position=listed.position, team=listed.team)
+        view = view.model_copy(
+            update={"unrated": PlayerUnrated(position=where, team=listed.team), "who": who}
+        )
     view = await _with_game(request, view, context, season, lines, None)
     view = await _latest(request, service, player_id, view)
     if view.ahead is None or context is None:
