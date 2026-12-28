@@ -4,7 +4,6 @@
  * site/early-start.ts too (the build fails until it is). */
 import type { MoreId } from "./more-meta";
 import type { LeagueTab } from "./types";
-
 export const PAGE_CODE: Readonly<Record<MoreId, () => Promise<LeagueTab>>> = {
   nfl: () => import("./NflGames").then((code) => code.nflTab),
   allowed: () => import("./Allowed").then((code) => code.allowedTab),

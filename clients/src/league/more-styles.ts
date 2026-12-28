@@ -1,6 +1,7 @@
 /** The styles of every page under More, in one script: a page may use a class another
  * page's file defines, so they arrive together, in this order, with the first page opened
  * (more-loader.tsx). Each page's own code is still fetched alone (more-pages.ts). */
+import { ALLOWED_CSS } from "./allowed.styles";
 import { BRACKET_CSS } from "./bracket.styles";
 import { SCRUB_CSS } from "./chart-scrub.styles";
 import { DRAFT_CSS } from "./draft-styles";

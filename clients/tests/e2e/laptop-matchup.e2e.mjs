@@ -29,19 +29,22 @@ try {
     await remember(page);
     for (const tab of ["This week", "Lineup"]) {
         await openTab(page, tab);
-        const card = page.locator("section.otl-match").filter({ visible: true });
-        // Measured once all three have a box: the card draws again as the scores arrive,
-        // and a box asked for in between is null.
-        const parts = [".otl-msides", "p.otl-note:not(.otl-left)", ".otl-seeboth"];
-        let boxes = [];
-        for (let tries = 0; tries < 50; tries++) {
-            boxes = await Promise.all(
-                parts.map((part) => card.locator(part).first().boundingBox()),
+        // All three measured at one moment in the page, once they are all there: a card just
+        // opened is drawn again as its reads arrive, and a part asked about alone can be gone
+        // by the time it is measured.
+        const found = await page.waitForFunction(() => {
+            const card = [...document.querySelectorAll("section.otl-match")].find((one) =>
+                one.checkVisibility(),
             );
-            if (boxes.every(Boolean)) break;
-            await page.waitForTimeout(100);
-        }
-        const [sides, note, link] = boxes;
+            const boxes = [".otl-msides", "p.otl-note:not(.otl-left)", ".otl-seeboth"].map((part) =>
+                [...(card?.querySelectorAll(part) ?? [])]
+                    .find((one) => one.checkVisibility())
+                    ?.getBoundingClientRect()
+                    .toJSON(),
+            );
+            return boxes.every(Boolean) ? boxes : null;
+        });
+        const [sides, note, link] = await found.jsonValue();
         check(note.x + note.width <= link.x, `${tab}: the line stands beside the link`);
         check(note.y >= sides.y + sides.height - 1, `${tab}: and under the scores`);
         check(note.y < link.y + link.height, `${tab}: in the link's row, not below it`);
