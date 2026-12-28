@@ -585,8 +585,6 @@ def _paid(
     settings: Settings, folder: Path, today: date
 ) -> tuple[anthropic.AsyncAnthropic | None, LiveBudget | None]:
     """The client and the caps when writing is on, else neither."""
-    import anthropic
-
     if not settings.story_ai:
         return None, None
     if (today - LIST_PRICES.as_of).days > MAX_PRICE_AGE_DAYS:
@@ -606,6 +604,8 @@ def _paid(
     budget = LiveBudget(caps, spend_file=folder / SPEND_FILE)
     log.warning("week recap writing is ON: it costs money (%s a month at most)",
                 dollars(caps.month_cap))  # fmt: skip
+    import anthropic  # only now that writing is on (tests/unit/test_start_memory.py)
+
     return anthropic.AsyncAnthropic(), budget
 
 

@@ -36,7 +36,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from ontheclock.config import Settings
 from ontheclock.recommend.live import DraftAdvice
@@ -57,10 +56,6 @@ from ontheclock.research.live import (
 )
 from ontheclock.research.plan import StepKind
 from ontheclock.sessions.tasks import stop_tasks
-
-# The SDK is some 50 MB of memory: it is imported only by the code that calls it.
-if TYPE_CHECKING:
-    pass
 
 log = logging.getLogger(__name__)
 
@@ -306,8 +301,6 @@ def checks_from_settings(settings: Settings, today: date | None = None) -> NewsC
     set and the price list is under :data:`MAX_PRICE_AGE_DAYS` old (the caps are
     dollars worked out from it). The key is the SDK's to read; only its presence is
     looked at here."""
-    import anthropic
-
     if not settings.live_news:
         return None
     age = ((today or datetime.now(UTC).date()) - LIST_PRICES.as_of).days
@@ -334,6 +327,8 @@ def checks_from_settings(settings: Settings, today: date | None = None) -> NewsC
     except (ValueError, OSError, SpendFileError) as exc:
         log.warning("live news is off: %s", exc)
         return None
+    import anthropic  # only now that the checks are on (tests/unit/test_start_memory.py)
+
     client = AnthropicResearchClient(
         anthropic.AsyncAnthropic(),
         ClientSettings(

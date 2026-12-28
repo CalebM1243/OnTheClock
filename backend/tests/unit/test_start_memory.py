@@ -12,11 +12,12 @@ HEAVY = {
 }
 
 
-def test_starting_the_app_leaves_the_heavy_libraries_out() -> None:
+def test_starting_the_server_leaves_the_heavy_libraries_out() -> None:
     probe = (
-        "import sys; from ontheclock.config import Settings;"
-        "from ontheclock.main import create_app;"
-        "create_app(Settings(environment='test'));"
+        "import sys; from fastapi.testclient import TestClient;"
+        "from ontheclock.config import Settings; from ontheclock.main import create_app;"
+        "app = create_app(Settings(environment='test'))\n"
+        "with TestClient(app): pass\n"
         f"print(*[name for name in {tuple(HEAVY)!r} if name in sys.modules])"
     )
     ran = subprocess.run(  # noqa: S603
