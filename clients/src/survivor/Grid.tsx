@@ -38,6 +38,11 @@ function Cell(props: {
   );
 }
 
+/** A logo that didn't come leaves its room, not a broken picture. */
+function hide(event: Event): void {
+  (event.currentTarget as HTMLImageElement).style.visibility = "hidden";
+}
+
 function ClubRow(props: {
   readonly club: ClubChancesOut;
   readonly weeks: readonly number[];
@@ -50,7 +55,7 @@ function ClubRow(props: {
   return (
     <tr>
       <th scope="row" data-used={used || undefined}>
-        <img alt="" width="20" height="20" loading="lazy" src={logoUrl(club.team)} />
+        <img alt="" width="20" height="20" loading="lazy" onError={hide} src={logoUrl(club.team)} />
         {club.team}
       </th>
       {weeks.map((week) => {

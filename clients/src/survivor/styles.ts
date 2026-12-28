@@ -1,10 +1,12 @@
 /** The survivor page's own styles. A darker cell is a better chance. */
 export const SURVIVOR_CSS = `
 .onv-bar { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin: 0 0 var(--ot-space-3); }
+.onv-bar [aria-pressed="true"] { border-color: var(--ot-text); box-shadow: 0 0 0 1px var(--ot-text); }
 .onv-card { margin: 0 0 var(--ot-space-3); }
 .onv-card h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .onv-choices { list-style: none; margin: 0; padding: 0; }
-.onv-choices li { display: flex; justify-content: space-between; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); }
+.onv-choices li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--ot-space-2); padding: var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); }
+.onv-choices li > span { flex: 1 1 12em; }
 .onv-choices small { display: block; font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .onv-note { font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .onv-scroll { max-width: 100%; max-height: 75vh; overflow: auto; border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }

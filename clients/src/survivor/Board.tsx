@@ -30,9 +30,13 @@ function ThisWeek(props: {
               </b>
               <small>{nextWords(nextGood)}</small>
             </span>
-            <button type="button" class="ot-btn" onClick={() => props.onPick(week, team)}>
+            <button
+              type="button"
+              class="ot-btn"
+              aria-label={`${picks.get(week) === team ? "Picked" : "Pick"} ${team}`}
+              onClick={() => props.onPick(week, team)}
+            >
               {picks.get(week) === team ? "Picked" : "Pick"}
-              <span class="ots-sr"> {team}</span>
             </button>
           </li>
         ))}
