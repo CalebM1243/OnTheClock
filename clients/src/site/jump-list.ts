@@ -77,7 +77,6 @@ const SECTION: Record<string, string> = {
   practice: "Prep",
   keepers: "Prep",
   scouting: "Prep",
-  "next-season": "Prep",
   cheatsheet: "Prep",
   strategies: "How it did",
   rewind: "How it did",

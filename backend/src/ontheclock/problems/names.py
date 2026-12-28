@@ -84,7 +84,7 @@ PAGE_LABELS = {
     "board": "Board",
     "league": "League",
     "scouting": "Scouting",
-    "next-season": "Early picks",
+    "next-season": "Next season",
     "dynasty": "Dynasty trades",
     "stats": "How it did",
     "strategies": "Strategies",

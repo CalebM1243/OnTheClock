@@ -7,7 +7,7 @@ export const NEXT_SEASON_CSS =
 .ots-card h2 { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-lg); line-height: 1.25; }
 .otns-bar { display: flex; flex-wrap: wrap; gap: var(--ot-space-2) var(--ot-space-4); }
 .otns-notes p { margin: 0 0 var(--ot-space-1); }
-.otns-notes a { display: inline-block; padding: var(--ot-space-1) 0; }
+.otns-notes a { display: inline-flex; align-items: center; min-height: 44px; }
 .otns-movers { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); }
 @media (min-width: 760px) { .otns-movers { grid-template-columns: 1fr 1fr; } }
 .otns-list, .otns-mover-list { list-style: none; margin: 0; padding: 0; }
