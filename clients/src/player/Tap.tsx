@@ -71,6 +71,8 @@ export function Tap(props: {
   readonly alone?: boolean;
   /** The picture the page draws itself (the prep pages say which site it is from). */
   readonly pic?: JSX.Element;
+  /** What the button calls him, where the words drawn on it are not his whole name. */
+  readonly called?: string;
 }): JSX.Element {
   const { player, alone = false } = props;
   const open = useContext(OpenPlayer);
@@ -92,7 +94,7 @@ export function Tap(props: {
       data-player={player.playerId}
       aria-haspopup="dialog"
       aria-busy={busy}
-      aria-label={`${player.name}, player details`}
+      aria-label={`${props.called ?? player.name}, player details`}
       onClick={press}
     >
       {pic}

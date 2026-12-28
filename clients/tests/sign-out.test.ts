@@ -181,6 +181,7 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whatsnew.v1",
   // Which order the Board page lists players in: a view choice, not a league.
   "ontheclock.board.order.v1",
+  "ontheclock.board.kind.v1",
 ];
 
 describe("every ontheclock.* browser key", () => {
