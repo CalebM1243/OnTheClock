@@ -23,7 +23,7 @@ const shownOn = (
   items: readonly MoreItem[],
 ): readonly MoreItem[] =>
   platform === "yahoo"
-    ? items.filter((item) => item.page !== "weeks" && item.page !== "rules")
+    ? items.filter((item) => !["weeks", "rules", "hurt"].includes(item.page))
     : items;
 
 export function MoreList(
