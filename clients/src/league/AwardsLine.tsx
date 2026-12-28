@@ -32,7 +32,10 @@ export function AwardsLine(props: {
   if (total === 0) return null;
   return (
     <p class="otl-note">
-      <a href="#awards">{plural(total, "weekly award")}</a> on your shelf.
+      <a href="#awards" style={{ display: "inline-flex", alignItems: "center", minHeight: "44px" }}>
+        {plural(total, "weekly award")}
+      </a>{" "}
+      on your shelf.
     </p>
   );
 }
