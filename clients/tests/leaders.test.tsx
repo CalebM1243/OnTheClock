@@ -233,4 +233,22 @@ describe("the page", () => {
     expect(within(document.body).getByText(UNREAD)).toBeTruthy();
     expect(problem).toBeTruthy();
   });
+
+  it("works out an ESPN team's best possible from Lineup regret", async () => {
+    const card = {
+      season: 2026,
+      mine: 3,
+      moves: [],
+      teams: [],
+      weeksGraded: 6,
+      regret: { teams: [{ team: 3, weeks: [{ week: 5, best: 148.2 }] }] },
+    };
+    const { fetch } = server({
+      "/api/v1/espn/leagues/11/week-leaders": () => json({ ...WEEK, total: 262.9 }),
+      "/api/v1/espn/leagues/11/transactions": () => json(card),
+    });
+    const storage = signedIn({ kind: "espn", id: "11" });
+    render(<LeadersApp serverUrl={SERVER} storage={storage} fetch={fetch} hash={hashAt("")} />);
+    await screen.findByText("Your best possible was 148.2, the week's was 262.9.");
+  });
 });

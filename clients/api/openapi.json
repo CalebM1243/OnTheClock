@@ -11821,6 +11821,59 @@
     "title": "RegretBlunderOut",
     "type": "object"
    },
+   "RegretManOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "starts": {
+      "title": "Starts",
+      "type": "integer"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points",
+     "starts"
+    ],
+    "title": "RegretManOut",
+    "type": "object"
+   },
    "RegretOut": {
     "additionalProperties": false,
     "description": "Each team's real starting lineup against its best lineup in hindsight.",
@@ -11921,6 +11974,17 @@
      "best": {
       "title": "Best",
       "type": "number"
+     },
+     "bestMan": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RegretManOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "regret": {
       "title": "Regret",
