@@ -41,6 +41,7 @@ import { buildIdPlugin } from "./scripts/build-id-plugin.mjs";
 // What's new (new/index.html, at /app/new/) and
 // the try-a-draft page (try/index.html, at /app/try/: four picks without an account) and
 // Sunday on the TV (sunday/index.html, at /app/sunday/: the league's matchups on a big screen).
+// your season in cards (season/index.html, at /app/season/).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -102,6 +103,7 @@ export default defineConfig({
         hindsight: resolve(root, "hindsight/index.html"),
         problem: resolve(root, "problem/index.html"),
         new: resolve(root, "new/index.html"),
+        season: resolve(root, "season/index.html"),
         // Not a page: the small script earlyStartPlugin puts at the top of every page.
         early: resolve(import.meta.dirname, "src/site/early-start.ts"),
       },

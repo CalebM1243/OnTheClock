@@ -63,6 +63,7 @@ export const PROBLEM_FROM = [
   "cheatsheet",
   "rewind",
   "hindsight",
+  "season",
   "guide",
   "privacy",
   "terms",
@@ -115,6 +116,7 @@ const WORDS: Readonly<Record<string, string>> = {
   "extension-settings": "Extension settings",
   problem: "Report a problem",
   front: "Front page",
+  season: "Season cards",
   other: "Other page",
 };
 
