@@ -1,0 +1,20 @@
+{
+  "label": "NFL schedule",
+  "report": "NFL schedule",
+  "menu": {
+    "section": null,
+    "order": 124
+  },
+  "footer": null,
+  "search": {
+    "order": 124,
+    "icon": "clock",
+    "words": "nfl schedule bye byes strength playoff weeks opponents grid"
+  },
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "The NFL schedule: every club's opponents, byes and weeks 15 to 17."
+}

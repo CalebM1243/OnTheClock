@@ -123,13 +123,13 @@ describe("Prep's links", () => {
   it("lists Keepers last for a redraft league, on every Prep page", () => {
     save(SUNDAY, "redraft");
     render(<PageHeader page="board" />);
-    expect(links()).toEqual(["Board", "Practice", "Scouting", "Sheet", "Keepers"]);
+    expect(links()).toEqual(["Board", "Rookies", "Practice", "Scouting", "Sheet", "Keepers"]);
   });
 
   it("keeps the usual order for a keeper league", () => {
     save(SUNDAY, "keeper");
     render(<PageHeader page="board" />);
-    expect(links()).toEqual(["Board", "Practice", "Keepers", "Scouting", "Sheet"]);
+    expect(links()).toEqual(["Board", "Rookies", "Practice", "Keepers", "Scouting", "Sheet"]);
   });
 
   it("moves no link while the page is open", () => {
@@ -137,10 +137,10 @@ describe("Prep's links", () => {
     const { rerender } = render(<PageHeader page="board" />);
     rememberKind(window.localStorage, ID, "redraft");
     rerender(<PageHeader page="board" line="Players" />);
-    expect(links()).toEqual(["Board", "Practice", "Keepers", "Scouting", "Sheet"]);
+    expect(links()).toEqual(["Board", "Rookies", "Practice", "Keepers", "Scouting", "Sheet"]);
     cleanup();
     render(<PageHeader page="scouting" />);
-    expect(links()).toEqual(["Board", "Practice", "Scouting", "Sheet", "Keepers"]);
+    expect(links()).toEqual(["Board", "Rookies", "Practice", "Scouting", "Sheet", "Keepers"]);
   });
 
   it("keeps the usual order with no league, an ESPN one, or storage that is blocked", () => {

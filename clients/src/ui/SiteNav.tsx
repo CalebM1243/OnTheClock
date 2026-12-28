@@ -250,7 +250,7 @@ export function SiteBar({ page }: { readonly page?: SitePage | null }): JSX.Elem
  * report link names the page with it. Only letters, from the path alone, never the query
  * or the `#` part; the report page turns a name it doesn't know into "other". Written out
  * here (not `fromForPath`) to keep the footer's few bytes on every page to a minimum. */
-const folder = (path: string): string => /^\/app\/([a-z]+)/.exec(path)?.[1] ?? "panel";
+const folder = (path: string): string => /^\/app\/([a-z-]+)/.exec(path)?.[1] ?? "panel";
 
 /** What a signed-in person's phone keeps in sight; the rest is behind "More links". */
 const IN_SIGHT: ReadonlySet<string> = new Set(["/app/guide/", PROBLEM_HREF]);

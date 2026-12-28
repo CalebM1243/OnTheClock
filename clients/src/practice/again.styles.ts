@@ -39,6 +39,15 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 .otp-draft:has(.otp-finish .otp-grade) .otc-report-mine-top { display: none; }
 .otp-draft:has(.otp-finish .otp-grade) .otc-report-mine .otc-odds-grid { padding-top: 0; border-top: 0; }
 
+.otp-finish-top > .otp-since { flex: 1 1 100%; }
+.otp-differently { flex: 1 1 100%; min-width: 0; }
+.otp-differently summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--ot-link); }
+.otp-differently ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.otp-differently li button { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-height: 48px; padding: 6px 12px; box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; }
+.otp-differently li button:disabled { opacity: .55; cursor: default; }
+.otp-differently .otp-no { flex: none; min-width: 64px; color: var(--ot-muted); }
+.otp-differently :is(summary, button):focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+
 .otp-past { margin-top: var(--ot-space-6); display: flex; flex-direction: column; gap: 12px; }
 .otp-past-list { list-style: none; margin: 0; padding: 0; border-radius: var(--ot-radius-lg); background: var(--ot-surface); overflow: hidden; }
 .otp-past-list > li + li { border-top: 1px solid var(--ot-line); }
@@ -50,6 +59,23 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 .otp-past-team { list-style: none; margin: 0; padding: 0 var(--ot-space-4) 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .otp-past-team li { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--ot-text-sm); }
 .otp-past-name { min-width: 0; overflow-wrap: anywhere; }
+.otp-habits { border-radius: var(--ot-radius-lg); background: var(--ot-surface); }
+.otp-past .otp-habits > summary { font-weight: 700; }
+.otp-habits-body { display: flex; flex-direction: column; gap: 8px; padding: 0 var(--ot-space-4) var(--ot-space-4); }
+.otp-habits > .otp-note { padding: 0 var(--ot-space-4) var(--ot-space-4); }
+.otp-habits-body :is(h3, p, ol, ul, dl, dd) { margin: 0; }
+.otp-habits-body h3 { margin-top: var(--ot-space-3); font-size: var(--ot-text-base); }
+.otp-habits-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; }
+.otp-habits-kind select { min-height: 44px; min-width: 0; max-width: 100%; flex: 1 1 12rem; }
+.otp-habits-players, .otp-habits-starts { list-style: none; padding: 0; }
+.otp-habits-players li { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--ot-text-sm); }
+.otp-habits-players .otp-past-name { flex: 1; }
+.otp-habits small { display: block; color: var(--ot-muted); }
+.otp-habits-share { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.otp-habits-all { align-self: flex-start; min-height: 44px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; }
+.otp-habits-spots div { display: flex; gap: var(--ot-space-3); padding-block: 4px; }
+.otp-habits-spots dt { flex: none; min-width: 4.5em; font-weight: 700; }
+.otp-habits-spots dd { min-width: 0; overflow-wrap: anywhere; }
 
 .otp-head h1 { flex: 1 1 90px; }
 .otp-head-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

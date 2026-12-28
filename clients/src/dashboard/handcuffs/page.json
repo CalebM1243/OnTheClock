@@ -3,7 +3,12 @@
   "report": "Handcuffs",
   "menu": null,
   "footer": null,
-  "search": null,
+  "search": {
+    "order": 131,
+    "icon": "users",
+    "words": "backup running back injury",
+    "where": "How it did"
+  },
   "listed": {
     "order": 90,
     "reads": ["/api/v1/handcuffs"]
