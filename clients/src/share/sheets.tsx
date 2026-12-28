@@ -2,7 +2,13 @@
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { LineupOut, PlayoffOdds, RivalriesOut, WeekStory } from "../core/api.gen";
+import type {
+  LineupOut,
+  PlayoffOdds,
+  RivalriesOut,
+  TradeAnalysisOut,
+  WeekStory,
+} from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { teamLabel } from "../league/names";
 import { loadPicked, savePicked } from "../league/PlayoffOdds";
@@ -15,6 +21,7 @@ import { seasonCard, seasonData } from "./season-card";
 import { previewCard, type PreviewData } from "./preview-card";
 import { ShareSheet } from "./ShareSheet";
 import { chopCard, chopData } from "./chop-card";
+import { judged, tradeCard, tradeData } from "./trade-card";
 import { titleCard, titleData, type TitleData } from "./title-card";
 import { weekCard, weekData } from "./week-card";
 
@@ -217,4 +224,30 @@ export function PreviewShareSheet(props: {
 }): JSX.Element {
   const card = useMemo(() => previewCard(props.data), [props.data]);
   return <ShareSheet card={card} onClose={props.onClose} />;
+}
+
+/** A checked trade. Our numbers are off each time the sheet opens: a rival may see the
+ * picture. */
+export function TradeSheet(props: {
+  readonly analysis: TradeAnalysisOut;
+  readonly you: string | null;
+  readonly onClose: () => void;
+}): JSX.Element {
+  const { analysis, you } = props;
+  const [ours, setOurs] = useState(false);
+  const card = useMemo(() => tradeCard(tradeData(analysis, you, ours)), [analysis, you, ours]);
+  return (
+    <ShareSheet card={card} onClose={props.onClose}>
+      {judged(analysis) && (
+        <label>
+          Show what Handcuff says
+          <input
+            type="checkbox"
+            checked={ours}
+            onChange={(e) => setOurs(e.currentTarget.checked)}
+          />
+        </label>
+      )}
+    </ShareSheet>
+  );
 }

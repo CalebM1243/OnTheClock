@@ -410,6 +410,7 @@ def test_a_league_is_switched_on_and_off(
             "waivers": False,
             "found": False,
             "recap": False,
+            "status": True,  # a new account
             "kickoff": True,
             "muted": False,
             "name": "",
