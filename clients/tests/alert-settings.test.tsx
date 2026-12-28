@@ -11,6 +11,7 @@ import {
   NO_LEAGUE,
   ONE_OFF,
   RECAP_LABEL,
+  STATUS_LABEL,
   THIS_OFF,
   UNREAD,
   UNSURE_PHONE,
@@ -82,7 +83,7 @@ function server(start: object = {}) {
         return Promise.resolve({ status: 200, json: () => Promise.resolve({ kept }) });
       }
       if (path === "/kinds") {
-        const kind = body["kind"] as "kickoff" | "waivers" | "recap";
+        const kind = body["kind"] as "kickoff" | "waivers" | "recap" | "status";
         held.leagues = held.leagues.map((l) => ({ ...l, [kind]: body["on"] === true }));
       }
       if (path === "/leagues/leave") {
@@ -153,6 +154,20 @@ describe("the account page's phone alerts", () => {
     expect((await box(RECAP_LABEL)).checked).toBe(true);
     await press(await box(DRAFTS_LABEL));
     await waitFor(() => expect(s.held.draftReminders).toBe(true));
+  });
+
+  it("has a status switch, counting no Yahoo league", async () => {
+    const s = server({
+      leagues: [league("1", { status: true }), league("2", { platform: "yahoo" })],
+    });
+    card(s.fetch);
+    const status = await box(STATUS_LABEL);
+    expect(status.checked).toBe(true);
+    expect(screen.queryByText(/On for 1 of 2/)).toBeNull();
+    await press(status);
+    await waitFor(() =>
+      expect(s.sent.at(-2)).toEqual({ path: "/kinds", body: { kind: "status", on: false } }),
+    );
   });
 
   it("shows what was chosen for later leagues when there is none", async () => {

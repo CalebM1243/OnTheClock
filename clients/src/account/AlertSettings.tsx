@@ -38,6 +38,7 @@ import { Messages } from "./Messages";
 export const KICKOFF_LABEL = "Before kickoff and Saturday evening";
 export const WAIVERS_LABEL = "Waivers and trade deadline";
 export const RECAP_LABEL = "Week recap";
+export const STATUS_LABEL = "When my player's status changes";
 export const DRAFTS_LABEL = "Before my drafts";
 export const ALL_LABEL = "All my leagues";
 export const ALL_NOTE =
@@ -65,9 +66,15 @@ const NOTES = {
   waivers:
     "Before claims run and before your trade deadline. Also says when a player you follow is free",
   recap: "Tuesday, when last week's recap is ready",
+  status: "Ruled out, on injured reserve or back, Tuesday to Saturday. Not for Yahoo leagues yet",
   drafts: "The evening before and an hour before",
 } as const;
-const LABELS = { kickoff: KICKOFF_LABEL, waivers: WAIVERS_LABEL, recap: RECAP_LABEL } as const;
+const LABELS = {
+  kickoff: KICKOFF_LABEL,
+  waivers: WAIVERS_LABEL,
+  recap: RECAP_LABEL,
+  status: STATUS_LABEL,
+} as const;
 type Kind = keyof typeof LABELS;
 /** The League page keeps the Sleeper name under this. */
 const LEAGUE_USER_KEY = "ontheclock.league.sleeperUser";
@@ -408,14 +415,18 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
     kickoff: status.allKickoff ?? true,
     waivers: status.allWaivers ?? false,
     recap: status.allRecap ?? false,
+    status: status.allStatus ?? false,
   };
   const has = (league: WatchedOut, kind: Kind): boolean =>
-    kind === "kickoff" ? league.kickoff : league[kind];
+    (kind === "kickoff" ? league.kickoff : league[kind]) === true;
   return (
     <>
       {(Object.keys(LABELS) as Kind[]).map((kind) => {
-        const on = included.filter((l) => has(l, kind)).length;
-        const some = on > 0 && on < included.length;
+        // Yahoo's leagues have no status alert, so they aren't counted for it.
+        const counted =
+          kind === "status" ? included.filter((l) => l.platform !== "yahoo") : included;
+        const on = counted.filter((l) => has(l, kind)).length;
+        const some = on > 0 && on < counted.length;
         return (
           <Box
             key={kind}
@@ -424,12 +435,12 @@ function Kinds(props: { readonly settings: Settings; readonly status: AlertsOut 
             label={LABELS[kind]}
             note={
               some
-                ? `On for ${on} of ${included.length} leagues.`
+                ? `On for ${on} of ${counted.length} leagues.`
                 : kind === "waivers"
                   ? waiverNote(included)
                   : NOTES[kind]
             }
-            checked={included.length > 0 ? on > 0 : chosen[kind]}
+            checked={counted.length > 0 ? on > 0 : chosen[kind]}
             onChange={(next) =>
               change(() => send("kinds", { kind, on: next }), { box: { key: kind, on: next } })
             }

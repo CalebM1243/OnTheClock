@@ -271,6 +271,12 @@
       "title": "Allrecap",
       "type": "boolean"
      },
+     "allStatus": {
+      "default": false,
+      "title": "Allstatus",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "allWaivers": {
       "default": false,
       "title": "Allwaivers",
@@ -5871,7 +5877,8 @@
       "enum": [
        "kickoff",
        "waivers",
-       "recap"
+       "recap",
+       "status"
       ],
       "title": "Kind",
       "type": "string"
@@ -8352,7 +8359,8 @@
        "midweek",
        "draft",
        "deadline",
-       "recap"
+       "recap",
+       "status"
       ],
       "title": "Kind",
       "type": "string"
@@ -17689,6 +17697,12 @@
       "default": false,
       "title": "Recap",
       "type": "boolean"
+     },
+     "status": {
+      "default": false,
+      "title": "Status",
+      "type": "boolean",
+      "x-omitted": true
      },
      "waivers": {
       "title": "Waivers",
