@@ -61,6 +61,17 @@ export interface AlertsOut {
   readonly reason: string | null;
 }
 
+export interface Alike {
+  readonly club: string | null;
+  readonly games: number | null;
+  readonly name: string;
+  readonly pick: number | null;
+  readonly proBowls: number | null;
+  readonly round: number | null;
+  readonly starts: number | null;
+  readonly year: number;
+}
+
 export interface AllIn {
   readonly on: boolean;
   readonly timeZone: string;
@@ -371,6 +382,25 @@ export interface ClaimResultsOut {
   readonly until: string;
 }
 
+export interface ClassPlayer {
+  readonly alike: readonly Alike[];
+  readonly club: string | null;
+  readonly college: string;
+  readonly height: number | null;
+  readonly name: string;
+  readonly pick: number | null;
+  readonly position: string;
+  readonly round: number | null;
+  readonly tests: readonly ClassTest[];
+  readonly weight: number | null;
+}
+
+export interface ClassTest {
+  readonly betterThan: number | null;
+  readonly test: string;
+  readonly value: number;
+}
+
 export interface ClockOut {
   readonly managerId: string;
   readonly pickNo: number;
@@ -432,6 +462,12 @@ export interface DraftAdvice {
   readonly rosterWithoutProjection: readonly string[];
   readonly waitingPickNo: number | null;
   readonly waiver: Readonly<Partial<Record<Position, number>>>;
+}
+
+export interface DraftClass {
+  readonly players: readonly ClassPlayer[];
+  readonly year: number | null;
+  readonly years: readonly number[];
 }
 
 /**

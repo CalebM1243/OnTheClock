@@ -284,13 +284,17 @@ PROBE_DELAY_SECONDS = 20.0
 
 @asynccontextmanager
 async def _handcuffs_kept(app: FastAPI) -> AsyncIterator[None]:
-    """Read the depth charts for the handcuffs page a little after a start and daily."""
-    task = asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list")
+    """Read the depth charts and the draft class a little after a start and daily."""
+    tasks = (
+        asyncio.create_task(app.state.handcuffs.run(), name="handcuff-list"),
+        asyncio.create_task(app.state.draft_class.run(), name="draft-class"),
+    )
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @asynccontextmanager

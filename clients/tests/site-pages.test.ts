@@ -107,7 +107,7 @@ describe("every page's header", () => {
     // the 15th is the public guillotine calculator, /app/guillotine/, reached from a search;
     // the 16th is the report form, /app/problem/, reached from every footer;
     // the 17th is the practice page again, over a finished draft; the 18th is What's new,
-    // /app/new/).
-    expect(seen).toHaveLength(19);
+    // /app/new/; the 19th is Everything and the 20th the draft class).
+    expect(seen).toHaveLength(20);
   });
 });
