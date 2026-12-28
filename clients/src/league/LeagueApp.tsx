@@ -14,6 +14,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "preact/hoo
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Back } from "./Back";
 import { parseDeepLink } from "./deep-link";
+import { wishBoard } from "./board-wish";
 import { wishFind } from "./find-wish";
 import { wishGame } from "./game-wish";
 import {
@@ -80,7 +81,6 @@ import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
 import { pageTitle } from "../site/name";
 import { PageTitle } from "../site/PageTitle";
-import type { ProblemFrom } from "../site/problem-from";
 import { Guard } from "../site/Guard";
 import { SiteFooter } from "../ui/SiteNav";
 
@@ -349,7 +349,7 @@ function OpenPage(
   const { view, onOpen, onReplace, ...shared } = props;
   const team = useLeaveTeam(onOpen);
   // A tab that breaks leaves the title and the tab buttons working; another tab starts afresh.
-  const from = `league-${view}` as ProblemFrom;
+  const from = `league-${view}`;
   if (view === MORE_ID) {
     return (
       <Guard key={view} from={from} what={tabLabel(view)}>
@@ -511,6 +511,7 @@ function useStartLink(props: LeagueAppProps) {
     if (link !== null) followLink(props.storage, link);
     if (link?.find !== undefined) wishFind(link.find);
     if (link?.player !== undefined) wishPlayer(link.player);
+    if (link?.board === true) wishBoard();
     if (link?.game !== undefined) wishGame(link.game);
     return link;
   });
@@ -541,6 +542,7 @@ function useAlertLinks(
       // "Your leagues" asked for by an alert: what was read a while ago isn't shown again.
       if (link.tab === LEAGUES_ID) forgetAllLeagues();
       followLink(storage, link);
+      if (link.board === true) wishBoard();
       show(link.tab);
       changed();
       if (link.game !== undefined) wishGame(link.game);
@@ -789,7 +791,7 @@ function whatPicksDo(
 function Foot(props: { readonly view: string; readonly yahooId: string | null }): JSX.Element {
   const { view, yahooId } = props;
   const lead = yahooId !== null && <YahooSource leagueId={yahooId} />;
-  return <SiteFooter from={`league-${view}` as ProblemFrom} lead={lead} />;
+  return <SiteFooter from={`league-${view}`} lead={lead} />;
 }
 
 function LeaguePage(
