@@ -27,6 +27,7 @@ import { ESPN_CHOICE_KEY, saveChoice, saveYahooChoice } from "../league/load";
 import { GameLog } from "./GameLog";
 import { howLong, PLAYING_TIME } from "../site/links-to";
 import { latestWords } from "./latest";
+import { Practice } from "./Practice";
 import { StandingPart } from "./Standing";
 import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
@@ -230,6 +231,7 @@ function Head(props: {
           {team !== null && <ClubLink team={team} onClose={props.onClose} />}
           <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
         </p>
+        <Practice line={view?.practice} team={team} />
         {owner !== null && (
           <p class="otv-owner" data-status={view?.status}>
             {owner}

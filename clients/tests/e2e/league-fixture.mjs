@@ -359,12 +359,22 @@ export function whoIsHurt(extremes) {
         ...{ kickoff: new Date(Date.now() + 2 * 864e5).toISOString(), handcuff: null },
         ...more,
     });
+    const days = ["none", "limited", "later"];
+    const practice = {
+        published: new Date(Date.now() - 36e5).toISOString(),
+        days: days.map((mark, i) => ({ day: `2026-11-0${4 + i}`, mark })),
+    };
     const backup = { name: "Dee Deep", status: "free", owner: null };
     return {
         ...{ week: WEEKS + 1, opponent: "Gridiron Gang", espnReadAt: null },
         readAt: new Date(Date.now() - 36e5).toISOString(),
         players: [
-            one("4034", "Al Arm", "mine", { position: "QB", injury: "Out", starter: true }),
+            one("4034", "Al Arm", "mine", {
+                position: "QB",
+                injury: "Out",
+                starter: true,
+                practice,
+            }),
             one("6794", long, "mine", { position: "RB", handcuff: backup }),
             one("4046", "Bo Back", "opponent", { owner: "Gridiron Gang", played: true }),
             one("4984", "Eli Edge", "others", { owner: "Sunday Scaries", injury: "IR" }),
