@@ -22,8 +22,7 @@ export const MORE_TITLE_ID = "otl-more-title";
 const shownOn = (platform: TabProps["platform"], items: readonly MoreItem[]): readonly MoreItem[] =>
   items.filter(
     (item) =>
-      (platform !== "yahoo" ||
-        (item.page !== "weeks" && item.page !== "rules" && item.page !== "built")) &&
+      (platform !== "yahoo" || !["weeks", "rules", "built", "hurt"].includes(item.page)) &&
       (platform === "sleeper" || item.page !== "claims"),
   );
 

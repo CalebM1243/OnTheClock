@@ -17,6 +17,7 @@ const MORE = [
     "Waiver results",
     "How teams were built",
     "What defenses give up",
+    "Who is hurt",
     "Standings",
     "Weeks ahead",
     "Playoff odds",

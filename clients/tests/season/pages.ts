@@ -39,6 +39,7 @@ export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   awards: always,
   claims: always,
   built: always,
+  hurt: always,
   moves: always,
   whatif: always,
   regret: always,
