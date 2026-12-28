@@ -8,6 +8,14 @@ import type {
 } from "../core/api.gen";
 
 export const NONE_YET = "None so far. They usually come by Thursday.";
+export const FIRST_ONES = "The first ones come in September, after week 1.";
+
+/** What to say when no week has been kept yet: from February to September, the first
+ * game's week is still to come or still being played. */
+export function noneKept(now: Date): string {
+  const month = now.getMonth();
+  return month >= 1 && month <= 8 ? FIRST_ONES : NONE_YET;
+}
 export const NO_COPY =
   "We have no copy of this week from its Tuesday, so we can't say what changed.";
 export const ESPN_MAY_DIFFER = "These are Sleeper's numbers. ESPN may differ.";
