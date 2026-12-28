@@ -175,10 +175,8 @@ describe("the row under More", () => {
     moreGroups(play).flatMap((group) => group.items.map((item) => item.page));
 
   it("stands second in The race, and stays in best ball and guillotine leagues", () => {
-    expect(MORE_GROUPS[0]?.items.map((item) => item.page).slice(0, 2)).toEqual([
-      "standings",
-      "weeks",
-    ]);
+    const race = MORE_GROUPS.find((group) => group.title === "The race");
+    expect(race?.items.map((item) => item.page).slice(0, 2)).toEqual(["standings", "weeks"]);
     for (const play of ["usual", "best", "settled", "guillotine"] as const) {
       expect(ids(play)).toContain("weeks");
     }
