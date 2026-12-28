@@ -44,6 +44,9 @@ function server(answer: () => Response | Promise<Response>) {
   );
 }
 
+/** The paste box, once the server said the page is open. */
+const opened = () => screen.findByLabelText("Paste your Sleeper draft or league link");
+
 function paste(text: string): void {
   fireEvent.input(screen.getByLabelText("Paste your Sleeper draft or league link"), {
     target: { value: text },
@@ -92,9 +95,10 @@ describe("the grade page", () => {
     expect(screen.getAllByRole("button", { name: "Share this grade" })).toHaveLength(2);
   });
 
-  it("says ESPN drafts need the extension, and asks the server nothing", () => {
+  it("says ESPN drafts need the extension, and asks the server nothing", async () => {
     const get = server(() => json(200, GRADE));
     render(<GradeApp get={get} />);
+    await opened();
     paste("fantasy.espn.com/football/league?leagueId=1");
     expect(screen.getByRole("alert").textContent).toContain(ESPN_DRAFTS);
     paste("not a link");
@@ -106,6 +110,7 @@ describe("the grade page", () => {
     render(
       <GradeApp get={server(() => json(409, { detail: "That draft isn't finished yet." }))} />,
     );
+    await opened();
     paste("123");
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe("That draft isn't finished yet."),
@@ -116,10 +121,39 @@ describe("the grade page", () => {
     let fail: (reason: Error) => void = () => undefined;
     const get = server(() => new Promise<Response>((_, reject) => (fail = reject)));
     render(<GradeApp get={get} />);
+    await opened();
     paste("123");
     paste("123");
     expect(posts(get)).toHaveLength(1);
     fail(new Error("offline"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(OFFLINE));
+  });
+});
+
+describe("the grade page before it is open", () => {
+  it("shows no form, only that grades aren't open and where to go", async () => {
+    render(
+      <GradeApp
+        get={vi.fn<GradeFetch>(() => Promise.resolve(json(404, { detail: "Not Found" })))}
+      />,
+    );
+    await screen.findByText("Draft grades aren't open yet.");
+    const practice = screen.getByRole("link", { name: "Try a practice draft" });
+    expect(practice.getAttribute("href")).toBe("/app/practice/");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.body.textContent).not.toContain("Not Found");
+  });
+
+  it.each([
+    ["no connection", () => Promise.reject(new Error("offline"))],
+    ["a fault", () => Promise.resolve(json(500, {}))],
+  ])("after %s offers to try again, and opens when it works", async (_name, first) => {
+    const get = vi
+      .fn<GradeFetch>(() => Promise.resolve(json(200, { season: "2027" })))
+      .mockImplementationOnce(first);
+    render(<GradeApp get={get} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    await opened();
+    expect(screen.queryByText("Draft grades aren't open yet.")).toBeNull();
   });
 });

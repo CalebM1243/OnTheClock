@@ -19,7 +19,7 @@ import { chromium } from "playwright-core";
 
 import { readPages } from "../../scripts/pages.mjs";
 import { PHONE, WAIT, check, serve } from "./audit.mjs";
-import { espnLeague } from "./league-fixture.mjs";
+import { espnLeague, nflGames } from "./league-fixture.mjs";
 import { ACCOUNT, BOARD, DYNASTY, answers, scoreboard } from "./screens.mjs";
 import { EARLY_PICKS } from "./early-fixture.mjs";
 import { SILHOUETTE } from "./trades-fixture.mjs";
@@ -279,6 +279,11 @@ const GENERAL = {
                 alike: [],
             },
         ],
+    },
+    // The games of the week the league is in: "Your Sunday" counts no other week's lineup.
+    "/api/v1/nfl/games": {
+        ...nflGames(),
+        week: league.answer(`/api/v1/espn/leagues/${league.leagueId}/lineup`).week,
     },
     "/api/v1/nfl/playoffs": PLAYOFFS,
     "/api/v1/nfl/playoffs/mine": { failed: false, players: [] },
