@@ -39,6 +39,15 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 .otp-draft:has(.otp-finish .otp-grade) .otc-report-mine-top { display: none; }
 .otp-draft:has(.otp-finish .otp-grade) .otc-report-mine .otc-odds-grid { padding-top: 0; border-top: 0; }
 
+.otp-finish-top > .otp-since { flex: 1 1 100%; }
+.otp-differently { flex: 1 1 100%; min-width: 0; }
+.otp-differently summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 700; color: var(--ot-link); }
+.otp-differently ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.otp-differently li button { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; min-height: 48px; padding: 6px 12px; box-sizing: border-box; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); text-align: left; cursor: pointer; }
+.otp-differently li button:disabled { opacity: .55; cursor: default; }
+.otp-differently .otp-no { flex: none; min-width: 64px; color: var(--ot-muted); }
+.otp-differently :is(summary, button):focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+
 .otp-past { margin-top: var(--ot-space-6); display: flex; flex-direction: column; gap: 12px; }
 .otp-past-list { list-style: none; margin: 0; padding: 0; border-radius: var(--ot-radius-lg); background: var(--ot-surface); overflow: hidden; }
 .otp-past-list > li + li { border-top: 1px solid var(--ot-line); }
