@@ -1305,10 +1305,8 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
         {best.band === null ? null : (
           <div class="otc-best-value">
             <b class="display num">{best.band.big}</b>
-            <span>
-              {best.band.words}
-              {best.band.small === null ? null : <small>{best.band.small}</small>}
-            </span>
+            <span>{best.band.words}</span>
+            {best.band.small === null ? null : <small>{best.band.small}</small>}
           </div>
         )}
         <span class="otc-card-role">{best.role}</span>

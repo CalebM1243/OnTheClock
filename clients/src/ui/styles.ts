@@ -212,9 +212,14 @@ export const PANEL_CSS = `
 .otc-lead-band { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
 .otc-lead .otc-best-value { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
 .otc-lead .otc-best-value span { color: var(--soft); white-space: nowrap; }
-.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { white-space: normal; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
-.otc-lead .otc-best-value small { display: block; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
-.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { flex: 1 1 12em; }
+/* A lead or a toss-up is words: they get the width, and the role stands at the end of
+ * the last line, so the card is no taller than it has to be. */
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 0; line-height: 1.25; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: contents; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value b { grid-column: 1; grid-row: 1 / span 2; }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value span { grid-column: 2 / -1; white-space: normal; overflow-wrap: anywhere; }
+.otc-lead .otc-best-value small { grid-column: 2; color: var(--muted); font-size: calc(12 * var(--otc-u)); }
+.otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-card-role { grid-column: 3; grid-row: 2; justify-self: end; }
 .otc-lead .otc-lead-band[data-band="toss"] .otc-best-value b { color: var(--text); }
 .otc-lead .otc-lead-band[data-band="role"] { justify-content: flex-end; }
 .otc-lead .otc-card-role { font-weight: 600; color: var(--text); white-space: nowrap; }
@@ -258,6 +263,8 @@ export const PANEL_CSS = `
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-who { gap: 20px; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead-band { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 4px; padding: 0; border: 0; }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-best-value { flex-direction: column; align-items: flex-end; gap: 0; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) { display: flex; }
+.otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-lead-band:is([data-band="lead"], [data-band="toss"]) .otc-best-value { display: flex; max-width: 16em; text-align: right; }
 /* A sentence, not a number: it gives way to the name, which has no place to break. */
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-block .otc-lead { grid-template-columns: minmax(0, 1fr) fit-content(42%); }
 .otc:is([data-rails="team"], [data-rails="both"]) .otc-lead .otc-block-verdict { align-items: flex-end; max-width: 340px; padding: 0; border: 0; text-align: right; --otc-key: calc(44 * var(--otc-u)); }

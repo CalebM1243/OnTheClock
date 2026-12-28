@@ -147,7 +147,12 @@ function onScreen() {
                 ".otc-card-lead .otc-best-name, .otc-block .otc-best-name, .otc-plan .otc-player-name",
             ),
         ),
-        number: whole(box(".otc-lead-band b, .otc-block-verdict b, .otc-plan .otc-chance b")),
+        // Before the whole-draft answer the band has no number, only the role.
+        number: whole(
+            box(
+                ".otc-lead-band b, .otc-lead-band .otc-card-role, .otc-block-verdict b, .otc-plan .otc-chance b",
+            ),
+        ),
         rows: list.filter((row) => whole(row.getBoundingClientRect())).length,
         beside: list.length > 0 && list[0].getBoundingClientRect().left >= card.right,
         wide: document.documentElement.scrollWidth > innerWidth,
