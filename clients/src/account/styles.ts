@@ -51,6 +51,7 @@ export const ACCOUNT_CSS = `
 .ota-switch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
 .ota-switch input[aria-disabled="true"] { cursor: not-allowed; opacity: 0.6; }
 .ota-switch span { min-width: 0; overflow-wrap: anywhere; }
+.ota-score-choices { padding-left: calc(22px + var(--ot-space-3)); }
 .ots-card .ota-switch p { margin: -4px 0 var(--ot-space-2); padding-left: calc(22px + var(--ot-space-3)); color: var(--ot-muted); font-size: var(--ot-text-base); }
 .ots-card .ota-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); margin: var(--ot-space-3) 0 0; }
 .ota-alert-actions:empty { display: none; }
