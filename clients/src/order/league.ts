@@ -1,5 +1,5 @@
 /** The team names of the person's own league, when they ask for them. */
-import type { SleeperLeagueTeams, TradeLeagueOut } from "../core/api.gen";
+import type { EspnPracticeLeague, SleeperLeagueTeams, TradeLeagueOut } from "../core/api.gen";
 import { failure, LOAD_TIMEOUT_MS, request, type Failure, type LeagueFetch } from "../league/load";
 
 export interface OwnLeague {
@@ -21,15 +21,41 @@ function namesOf(league: OwnLeague, body: unknown): readonly string[] | null {
   return (teams as SleeperLeagueTeams["teams"]).map((t) => t.name ?? `Team ${t.roster}`);
 }
 
-export function loadNames(
+/** An ESPN league has no weekly read before its season, which is when an order is drawn:
+ * the teams' names are then the ones its league page gave for practice drafts. */
+async function practiceNames(
+  fetchFn: LeagueFetch,
+  serverUrl: string,
+  token: string,
+  id: string,
+): Promise<readonly string[]> {
+  const got = await request<Names>(
+    fetchFn,
+    serverUrl,
+    token,
+    "/api/v1/practice/espn-leagues",
+    async (answer, sent) => {
+      if (answer.status !== 200) return failure(answer.status, sent, NOT_THERE.espn);
+      const list = await answer.json();
+      const found = Array.isArray(list)
+        ? (list as Partial<EspnPracticeLeague>[]).find((one) => one.leagueId === id)
+        : undefined;
+      return { kind: "ok", names: found?.teamNames ?? [] };
+    },
+    LOAD_TIMEOUT_MS,
+  );
+  return got.kind === "ok" ? got.names : [];
+}
+
+export async function loadNames(
   fetchFn: LeagueFetch,
   serverUrl: string,
   token: string,
   league: OwnLeague,
 ): Promise<Names> {
   const id = encodeURIComponent(league.id);
-  const page = league.kind === "sleeper" ? "teams" : "trade-league";
-  return request<Names>(
+  const page = league.kind === "sleeper" ? "teams" : "trade-league?rosters=true";
+  const read = await request<Names>(
     fetchFn,
     serverUrl,
     token,
@@ -43,4 +69,7 @@ export function loadNames(
     },
     LOAD_TIMEOUT_MS,
   );
+  if (read.kind === "ok" || read.kind === "needs-key" || league.kind !== "espn") return read;
+  const names = await practiceNames(fetchFn, serverUrl, token, league.id);
+  return names.length > 0 ? { kind: "ok", names } : read;
 }
