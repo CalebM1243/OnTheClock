@@ -19,6 +19,13 @@ export const RANKINGS_CSS = `
 .otrk-points { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; }
 .otrk-move { font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .otrk-move[data-up="true"] { color: var(--ot-gain); }
+/* A laptop has room for whom he plays in a column of its own, beside his name. */
+@media (min-width: 900px) {
+  .otrk-pickers [aria-label="Position"] { max-width: 560px; }
+  .otrk-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-4); align-content: center; }
+  .otrk-words > * { grid-column: 1; }
+  .otrk-words > .otrk-game { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
 .otrk > .ot-btn { margin-top: var(--ot-space-3); }
 ${PLAYER_PIC_CSS}
 `;

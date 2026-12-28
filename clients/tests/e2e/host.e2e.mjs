@@ -131,6 +131,11 @@ try {
         await page.goto(url, { waitUntil: "networkidle" });
         await audit(page, `${at} set-up`, touch, width);
         await shot(page, `set-up-${width}-${scheme}`);
+        if (width >= 900) {
+            const names = await page.locator(".oth-names").boundingBox();
+            const rules = await page.locator(".oth-setup .oth-row").first().boundingBox();
+            check(rules.x >= names.x + names.width, `${at} set-up: rules stand beside the teams`);
+        }
         await start(page);
         for (const name of NAMES.slice(0, 27)) await take(page, name);
         await page.getByRole("searchbox", { name: "Player" }).fill("cedar");
