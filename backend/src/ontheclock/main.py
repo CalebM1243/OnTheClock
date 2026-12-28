@@ -1433,6 +1433,7 @@ def _register_story(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register("week-recaps", "Written week recaps of ESPN leagues", count=count,
                      forget=forget)  # fmt: skip
+    _register_shared_recaps(app, holders)  # and the ones a person made links to
 
 
 @asynccontextmanager
@@ -1600,7 +1601,6 @@ def _add_account_data(app: FastAPI) -> None:
     holders = AccountDataHolders()
     settings: Settings = app.state.settings
     _register_story(app, holders)
-    _register_shared_recaps(app, holders)
     app.state.espn_waivers = EspnWaiverStore(
         max_upload_bytes=settings.espn_uploads_total_mb * 1_000_000
     )
