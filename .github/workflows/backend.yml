@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/settle_added.py"
+      - ".github/scripts/test_settle_added.py"
       - ".github/scripts/try_faults.py"
       - ".github/scripts/test_try_faults.py"
       - "backend/**"
@@ -21,6 +23,8 @@ on:
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"
+      - ".github/scripts/settle_added.py"
+      - ".github/scripts/test_settle_added.py"
       - ".github/scripts/try_faults.py"
       - ".github/scripts/test_try_faults.py"
       - "backend/**"
@@ -82,6 +86,11 @@ jobs:
         timeout-minutes: 2
         working-directory: .
         run: python3 .github/scripts/test_merge_together.py
+      - name: The settle-added-lines script's own tests
+        if: matrix.shard == 1
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_settle_added.py
       - id: affected
         name: Can these changes affect this job?
         working-directory: .
