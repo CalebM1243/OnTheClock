@@ -11,7 +11,7 @@ import { useEffect, useRef } from "preact/hooks";
 import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
 import { listed, unratedWords } from "../core/idp";
 import { ShareTrade } from "../share/ShareTrade";
-import { TeamDisc } from "../site/TeamDisc";
+import { TeamTap } from "./TeamTap";
 import type { Go } from "./GoLink";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
@@ -265,8 +265,8 @@ function SideView(props: {
   const { side, without } = props;
   return (
     <div class="otl-trade-side">
-      <div class="otl-half-team">
-        <TeamDisc team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
+      <div class="otl-half-team ot-taps">
+        <TeamTap team={teamNumber(side.teamId)} name={side.label} mine={props.you} />
         <h3>{props.you ? `${side.label} (you)` : side.label}</h3>
         {/* The person's own numbers stand once, in the answer above. */}
         {without === null && !props.you && <Change total={side.value} weeks={props.weeksCounted} />}
