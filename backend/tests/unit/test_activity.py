@@ -107,11 +107,12 @@ def test_the_newest_come_first_and_only_so_many(monkeypatch: pytest.MonkeyPatch)
     def add(at: int, tid: str) -> dict[str, Any]:
         return _move("free_agent", at, adds={tid: 1}, transaction_id=tid)
 
-    weeks = {1: [add(10, "old")], 2: [add(20, "a"), add(20, "b"), add(30, "new")], 3: None}
+    second = [add(20, "a"), add(20, "b"), add(30, "new")]
+    weeks = {1: [add(10, "old")], 2: second, 3: None}
     moves = sleeper_moves(weeks, _about, bids=False)
     assert [m.sides[0].gets[0].player_id for m in moves] == ["new", "b", "a", "old"]
     # Equal times keep one order however Sleeper lists them.
-    weeks[2].reverse()
+    second.reverse()
     assert sleeper_moves(weeks, _about, bids=False) == moves
     monkeypatch.setattr(activity, "MAX_MOVES", 2)
     assert sleeper_moves(weeks, _about, bids=False) == moves[:2]
