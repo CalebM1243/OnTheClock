@@ -1,11 +1,13 @@
 /** An ESPN league that has sent only its draft part is listed and opens before the season
  * (issue #2376). */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { joinEspnLists, loadListedEspn, type LeagueFetch } from "../src/league/load";
+import { LeagueChooser } from "../src/league/LeagueChooser";
+import { joinEspnLists, loadListedEspn } from "../src/league/espn-listed";
+import type { LeagueFetch } from "../src/league/load";
 
 afterEach(cleanup);
 
@@ -139,8 +141,30 @@ describe("the League page before the season", () => {
     await waitFor(() => expect(screen.getAllByText(/Office Legends/).length).toBeGreaterThan(0));
     await waitFor(() => expect(screen.getAllByText("Your draft").length).toBeGreaterThan(0));
     expect(document.body.textContent).not.toContain("No ESPN league yet");
-    fireEvent.click(screen.getByRole("button", { name: /Office Legends.*Choose another league/ }));
+  });
+
+  it("dates the league in the chooser", async () => {
+    const chosen = vi.fn();
+    render(
+      <LeagueChooser
+        serverUrl="https://x.test"
+        storage={new Store()}
+        fetch={server([200, []], [200, [coming("77"), coming("88", { draftDate: null })]]).fetch}
+        token="league-token-0123456789"
+        onKey={vi.fn()}
+        platform="espn"
+        onPlatform={vi.fn()}
+        choice={null}
+        onSleeper={vi.fn()}
+        onEspn={chosen}
+        onYahoo={vi.fn()}
+        now={() => NOW}
+      />,
+    );
     await waitFor(() => expect(screen.getByText(/^Draft August 30, /)).toBeTruthy());
+    expect(screen.getByText("No draft date yet")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Office Legends/ })[0] as HTMLElement);
+    expect(chosen).toHaveBeenCalledWith("77");
   });
 
   it("says there is no league only when both lists are empty", async () => {

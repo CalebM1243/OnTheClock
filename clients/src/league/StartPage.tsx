@@ -12,7 +12,8 @@ import { PageTitle } from "../site/PageTitle";
 import { useAccountProbe } from "../site/account-probe";
 import { isBetweenSeasons } from "./kickoff";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
-import { hasPlatform, loadListedEspn, TYPED_USER_KEY } from "./load";
+import { hasPlatform, TYPED_USER_KEY } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { NoLeagueYet } from "./StartFoot";
 
 const GIVES: readonly { readonly icon: IconName; readonly name: string; readonly text: string }[] =

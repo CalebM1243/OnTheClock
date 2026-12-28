@@ -16,13 +16,8 @@ import {
   type ComingDraft,
   type LeagueState,
 } from "./draft-state";
-import {
-  ESPN_CHOICE_KEY,
-  chosenLeague,
-  loadListedEspn,
-  type LeagueFetch,
-  type ServerRead,
-} from "./load";
+import { ESPN_CHOICE_KEY, chosenLeague, type LeagueFetch, type ServerRead } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { isRememberedDrafted, rememberDrafted } from "./drafted-leagues";
 import { chosenEspnLeague } from "./espn-choice";
 import { rememberPlay } from "./kind";

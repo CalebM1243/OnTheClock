@@ -5,13 +5,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
-import {
-  ESPN_CHOICE_KEY,
-  loadListedEspn,
-  rememberEspnLeagues,
-  type Failure,
-  type LeagueFetch,
-} from "./load";
+import { ESPN_CHOICE_KEY, rememberEspnLeagues, type Failure, type LeagueFetch } from "./load";
+import { loadListedEspn } from "./espn-listed";
 
 /** What the list of ESPN leagues came to. `none` is a good answer with no league in it. */
 export type EspnChoice =

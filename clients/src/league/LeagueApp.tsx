@@ -46,7 +46,6 @@ import {
   espnLeagueWasKnown,
   chosenLeague,
   YAHOO_CHOICE_KEY,
-  loadListedEspn,
   loadPlatform,
   loadUserLeagues,
   saveChoice,
@@ -55,6 +54,7 @@ import {
   type LeagueChoice,
   type Platform,
 } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { Loading } from "./Loading";
 import { FRONT_PEEK_KEY } from "../site/saved-league";
 import { KeyContext, LockContext } from "./NeedsKey";

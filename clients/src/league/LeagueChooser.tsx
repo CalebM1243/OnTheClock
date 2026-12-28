@@ -21,8 +21,6 @@ import {
   LOAD_TIMEOUT_MS,
   leagueIdFromInput,
   loadChoice,
-  loadListedEspn,
-  loadEspnNames,
   loadSleeperKind,
   loadUserLeagues,
   oldReadText,
@@ -37,6 +35,7 @@ import {
   rememberEspnLeagues,
   yahooForKey,
 } from "./load";
+import { loadListedEspn, loadEspnNames } from "./espn-listed";
 import { IDP_NOTICE } from "../core/idp";
 import { Icon } from "../site/Icon";
 import { KeyForm } from "../site/KeyForm";

@@ -12,7 +12,6 @@ import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   loadAdvice,
   loadEspnAdvice,
-  loadListedEspn,
   loadUserLeagues,
   loadYahooAdvice,
   loadYahooLeagues,
@@ -24,6 +23,7 @@ import {
   type Loaded,
   type Platform,
 } from "./load";
+import { loadListedEspn } from "./espn-listed";
 import { dueFirst, dueOf, nothingToDo, workOut, type Job, type Work } from "./this-week";
 
 /** At most this many leagues are read by themselves; the rest wait for a tap. */
