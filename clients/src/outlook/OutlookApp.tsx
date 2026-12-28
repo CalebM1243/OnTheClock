@@ -12,6 +12,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
 import { ProblemRow } from "../site/Problem";
+import { ClubLink } from "../site/ClubLink";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadOutlook, type LoadedOutlook } from "./load";
@@ -55,7 +56,8 @@ function Game(props: {
   return (
     <li class="ots-card">
       <h3>
-        {game.away} at {game.home}
+        <ClubLink code={game.away}>{game.away}</ClubLink> at{" "}
+        <ClubLink code={game.home}>{game.home}</ClubLink>
       </h3>
       <p class="oto-when">{kickoffWords(game.kickoff)}</p>
       <p class="oto-place">{place.join(" · ")}</p>
@@ -84,7 +86,10 @@ function ByPoints(props: { readonly games: readonly OutlookGame[] }): JSX.Elemen
       {clubs.map((club) => (
         <li key={club.team}>
           <span>
-            <b>{club.team}</b> <small>{club.against}</small>
+            <ClubLink code={club.team}>
+              <b>{club.team}</b>
+            </ClubLink>{" "}
+            <small>{club.against}</small>
           </span>
           <b>{club.points}</b>
         </li>
