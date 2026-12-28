@@ -113,6 +113,7 @@ describe("every page's header", () => {
     // /app/new/; the 19th is Playing time, /app/roles/).
     // /app/new/; the 19th is the NFL teams page).
     // /app/new/; the 19th is the best possible draft, /app/hindsight/).
+    // /app/new/; the 19th is the trade check, /app/trade-check/, reached from site search).
     expect(seen).toHaveLength(19);
   });
 });

@@ -83,6 +83,14 @@ const SECTION: Record<string, string> = {
   rewind: "How it did",
 };
 
+const TRADE_CHECK: Place = {
+  label: "Trade check",
+  where: "Page",
+  icon: "arrow-left-right",
+  href: "/app/trade-check/",
+  words: "trade calculator analyzer offer deal",
+};
+
 const PAGE_PLACES: readonly Place[] = ALL_PAGES.filter((p) => p.page !== "league").map((p) => ({
   label: p.page === "cheatsheet" ? "Cheat sheet" : p.label,
   where: SECTION[p.page] ?? "Page",
@@ -130,7 +138,12 @@ const OTHER_PLACES: readonly Place[] = [
 ];
 
 /** Every place, in the order shown before anything is typed. */
-export const PLACES: readonly Place[] = [...LEAGUE_PLACES, ...PAGE_PLACES, ...OTHER_PLACES];
+export const PLACES: readonly Place[] = [
+  ...LEAGUE_PLACES,
+  ...PAGE_PLACES,
+  TRADE_CHECK,
+  ...OTHER_PLACES,
+];
 
 const wordsOf = (text: string): readonly string[] =>
   text

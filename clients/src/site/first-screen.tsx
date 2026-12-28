@@ -282,6 +282,13 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "both",
     <LeagueLine />,
   ),
+  "/trade-check/index.html": plain(
+    null,
+    "Trade check",
+    "No league needed: name the players and see who gets more.",
+    "card",
+    <LeagueLine />,
+  ),
   "/scouting/index.html": gated(
     "scouting",
     plain(
