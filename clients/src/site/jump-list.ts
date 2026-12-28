@@ -46,6 +46,13 @@ const LEAGUE_PLACES: readonly Place[] = [
     href: "/app/sunday/",
     words: "big screen scoreboard matchups live full",
   },
+  {
+    label: "Defenses and kickers ahead",
+    where: "League",
+    icon: "plus",
+    href: "/app/streamers/",
+    words: "weekly defense dst kicker weeks pick up",
+  },
   more("nfl", "clock", "scores games channel tv kickoff red zone"),
   more("allowed", "list-ordered", "matchup points allowed defense against position"),
   more("players", "users", "every position free owned points stats"),
@@ -83,6 +90,7 @@ const PAGE_EXTRA: Record<string, { readonly icon: IconName; readonly words: stri
   rewind: { icon: "undo-2", words: "replay rewind" },
   guide: { icon: "book-open", words: "help how to" },
   dynasty: { icon: "arrow-left-right", words: "trade chart values" },
+  rankings: { icon: "list-ordered", words: "start this week rest of season best players" },
   account: { icon: "users", words: "settings sign out alerts profile" },
 };
 
@@ -154,6 +162,20 @@ const OTHER_PLACES: readonly Place[] = [
     words: "snaps targets carries usage share trends role",
   },
   {
+    label: "Who went where",
+    where: "Page",
+    icon: "arrow-left-right",
+    href: "/app/moves/",
+    words: "changed clubs moves signed cut",
+  },
+  {
+    label: "Touchdown luck",
+    where: "Page",
+    icon: "trending-up",
+    href: "/app/touchdowns/",
+    words: "regression expected scored",
+  },
+  {
     label: "Who should I start?",
     where: "Page",
     icon: "list-ordered",
@@ -173,6 +195,13 @@ const OTHER_PLACES: readonly Place[] = [
     icon: "users",
     href: "/app/host/",
     words: "living room tv board offline type picks party",
+  },
+  {
+    label: "How long out",
+    where: "Page",
+    icon: "clock",
+    href: "/app/how-long-out/",
+    words: "injury hurt injured hamstring knee return weeks",
   },
   {
     label: "What's new",
