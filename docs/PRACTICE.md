@@ -48,9 +48,23 @@ on the page is the live one, fed by the same `PracticeSource`.
   `unlisted` fills a pick with someone the list lacks (kept in `entered` as `unlisted`); a league
   whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
   aren't read (said in the draft's notes).
-- **What a league practice leaves out**: a computer draft of a league that has keepers, or
-  (in a snake) traded picks for the draft still to come, says so in its notes. A league auction
-  with less than $1 a roster spot is refused when practice starts (422).
+- **Kept players and traded picks** (`practice/kept.py`, `read_sleeper_league`,
+  `espn_practice_context`): a computer snake draft of a league keeps them while the draft is
+  still to be held. Sleeper's kept players are each team's list plus the keeper picks already on
+  the draft's board (which give the round). A kept player with a round is on the board on that
+  pick from the start; one without is on the team and costs no pick. The computer seats skip
+  those picks, count him on the team and can't take him; Undo and "Try it differently" keep
+  them. The setup lists a Sleeper league's kept players (`GET /practice/leagues/{id}`,
+  `practice/Kept.tsx`), and "Practice without them" (`withoutKept`) leaves them in the draft.
+  ESPN's kept players are those its league page lists on the draft board as kept
+  (`GET /practice/espn-leagues` lists them), matched to Sleeper's players by ESPN id. How ESPN
+  lists them before a real keeper draft is unverified. Players can be typed in over the league's list (`kept`: player, team, round; a team of
+  `null` leaves a listed player in the draft), up to 6 a team. A wrong entry (unknown player,
+  twice, no such team or round, no pick left in the round) starts nothing and says which. The
+  typed list stays in this browser for that league and is cleared on sign-out.
+- **What a league practice leaves out**: ESPN keepers its board doesn't list, and in an auction or after the league's
+  draft was held, any keepers; the draft's notes say so. A league auction with less than $1 a
+  roster spot is refused when practice starts (422).
 - **Registry**: a practice draft never ends a by-hand draft of the same account (it is refused
   with a 409 and a message if only by-hand drafts are left to make room, and the page offers to end
   them after asking: `DELETE .../by-hand` ends the account's by-hand drafts, 200 `{ended: n}`); a finished by-hand draft makes room like a practice draft; a new by-hand draft ends the oldest
@@ -281,3 +295,21 @@ draft. `POST /api/v1/practice/from-try` takes `{pack, path}` only: the picks and
 seed come from the server's own pack, placed one by one on an empty board, so the room is
 the one that was tried. It counts as one of the account's practice drafts, answers 404
 with `try_draft` off and 410 when the pack is gone or a player on it can't be taken.
+
+## Your first six rounds, many times
+
+`POST /api/v1/practice/first-rounds` takes the same settings as a new practice draft and
+plays the first six rounds 40 times (`ontheclock/practice/many.py`). The computer seats
+draft as they do in practice, and your seat takes the first advice each time, without the
+whole-draft planner. It answers only your picks in each run. Nothing is kept as a draft.
+
+- The first ask starts the work and answers `working` with how many runs are done. Ask
+  again later, with growing pauses. The runs are sent once all are played.
+- A live draft goes first. One run plays at a time for the whole server, on one thread at
+  the lowest priority with a pause after each draft, and none while a live draft is
+  followed. A run that was interrupted is played again, the same.
+- The seeds come from the settings, the season and the day, so the numbers hold for a day.
+  Results are in memory: a restart plays them again and gets the same ones, as long as the
+  projections have not changed.
+- At most four wait at a time. A fifth gets a 429.
+- Snake and linear drafts only. Without a league it needs your draft spot.

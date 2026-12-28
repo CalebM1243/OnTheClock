@@ -76,6 +76,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* The names take what one side is higher than the other, so the two scores share a line. */
 .otl-mside { display: grid; grid-template: minmax(32px, 1fr) auto auto / auto minmax(0, 1fr); gap: var(--ot-space-1) var(--ot-space-2); align-items: center; min-width: 0; flex: 1 1 7.5em; }
 .otl-crest { --ring: var(--ot-line-strong); grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--ring); background: var(--ot-raised); color: var(--ot-text-2); font-family: var(--ot-font-head); font-size: var(--ot-text-sm); font-weight: 700; line-height: 1; }
+.otl-mside > [data-team] { grid-area: 1 / 1; }
 .otl-crest::after { content: attr(data-letters); }
 .otl-mside[data-you="true"] .otl-crest { --ring: var(--ot-accent-mark); background: var(--ot-accent-bg); color: var(--ot-accent-text); }
 /* Whole, on two lines where it needs them; only a longer one is cut. */
@@ -86,6 +87,7 @@ export const WEEK_CSS = `${MARKED_CSS}
 /* A cut name shows its dots in the gap before the disc: at the right edge they would be hidden. */
 .otl-mside:last-child:not(:first-child) .otl-mside-name { padding-right: .5em; margin-right: -.5em; }
 .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2; }
+.otl-mside:last-child:not(:first-child) > [data-team] { grid-area: 1 / 2; }
 .otl-mside:last-child:not(:first-child) .otl-mside-name { grid-area: 1 / 1; }
 .otl-vs { flex: none; align-self: center; }
 @media (max-width: 520px) {
@@ -348,6 +350,9 @@ ${CALM_CSS}
   .otl-match:has(> .otl-seeboth) > .otl-left { padding-right: max(0px, 11.4 * var(--ot-text-sm) - var(--ot-large)); padding-bottom: min(var(--ot-control), var(--ot-large)); }
   .otl-match .otl-moved { margin-left: 0; }
   .ots-frame .otl-match > .otl-seeboth { grid-area: 4 / 2; justify-self: end; margin: min(var(--ot-control), var(--ot-large)) 0 0; }
+  /* The other lines stand under the scores, beside the link, not across a row of their own
+     below it. Their width is left out of the column's, so a long one doesn't squeeze the bar. */
+  .ots-card.otl-match > .otl-note:not(.otl-left) { grid-column: 1; width: 0; min-width: 100%; margin: 0; align-self: end; }
 }
 /* A move in one column: his face, then who, when, and who makes way under one another. */
 .otl-brief { display: grid; flex: 1 1 0; grid-template-columns: auto minmax(0, 1fr); align-items: start; min-width: 0; line-height: 1.3; }
@@ -366,6 +371,8 @@ ${CALM_CSS}
 .otl-match[data-small="true"] .otl-mside { gap: 0 var(--ot-space-2); }
 .otl-match[data-small="true"] .otl-crest { grid-row: 1 / span 2; width: 40px; height: 40px; }
 .otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-crest { grid-area: 1 / 2 / span 2; }
+.otl-match[data-small="true"] .otl-mside > [data-team] { grid-row: 1 / span 2; }
+.otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) > [data-team] { grid-area: 1 / 2 / span 2; }
 .otl-match[data-small="true"] .otl-mside-name { font-size: var(--ot-text-sm); }
 .otl-match[data-small="true"] .otl-mside-pts { grid-column: 2; font-size: var(--ot-text-title); line-height: 1; }
 .otl-match[data-small="true"] .otl-mside:last-child:not(:first-child) .otl-mside-pts { grid-column: 1; }

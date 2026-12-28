@@ -31,15 +31,33 @@ export const FIXED: readonly Known[] = [
     pattern: /This season is over(?![\s\S]*(this year|new season))/i,
     says: "nothing leads to this year's league",
   },
+  {
+    issue: 2124,
+    moment: "next August",
+    path: "/app/league/#nfl-games",
+    pattern: /season is over/i,
+    says: "NFL games says the season is over before it starts",
+  },
 ];
 
 const BROKEN = /NaN|undefined|\[object|Infinity/;
+/** The NFL has 18 weeks. */
+const NO_SUCH_WEEK = /\bweek (0|19|[2-9]\d)\b/i;
+
+/** What no page may say at a time of the year. */
+const NOT_THEN: Readonly<Record<string, RegExp>> = {
+  before: /season is over/i,
+  over: /\bthis week\b|\btonight\b|\bkickoff in\b/i,
+  season: NO_SUCH_WEEK,
+};
 
 export interface Seen {
   readonly moment: string;
   readonly tab: string;
   readonly text: string;
   readonly sidewaysPixels: number;
+  /** Before the season, after it, or neither. */
+  readonly when?: "before" | "season" | "over";
   /** What the This week page must say, to show it knows the time of year. */
   readonly expect?: RegExp;
 }
@@ -54,6 +72,13 @@ export function faultsOnPage(seen: Seen): string[] {
   }
   const broken = seen.text.match(BROKEN)?.[0];
   if (broken !== undefined) out.push(`${where}: a broken value (${broken}) on the page`);
+  for (const pattern of new Set([NO_SUCH_WEEK, NOT_THEN[seen.when ?? "season"]])) {
+    const said = pattern && seen.text.match(pattern);
+    if (said) {
+      const around = seen.text.slice(Math.max(0, (said.index ?? 0) - 80), (said.index ?? 0) + 80);
+      out.push(`${where}: "${said[0]}" at the wrong time of year: …${around}…`);
+    }
+  }
   if (seen.sidewaysPixels > 0) out.push(`${where}: scrolls sideways by ${seen.sidewaysPixels}px`);
   return out;
 }

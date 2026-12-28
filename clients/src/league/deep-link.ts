@@ -3,7 +3,8 @@
  * `#trade`, `#week-recap`), with the
  * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. Site search adds
  * `#player/{name}`: Waivers, looking that player up. It is after the `#`,
- * so no league, username or name reaches a server's request log. No browser globals here.
+ * so no league, username or name reaches a server's request log. `#nfl-games/{week}/{home}`
+ * opens that NFL game. No browser globals here.
  */
 import {
   ESPN_CHOICE_KEY,
@@ -22,8 +23,10 @@ import { MORE } from "./more-meta";
  * pages under More that every league has (site search opens those, site/jump-list.ts). */
 const MORE_LINKED = [
   "nfl",
+  "allowed",
   "players",
   "standings",
+  "weeks",
   "odds",
   "power",
   "rules",
@@ -56,6 +59,10 @@ export interface DeepLink {
   readonly username: string | null;
   /** A player's name to look up on that tab (`#player/{name}`). */
   readonly find?: string;
+  /** The colored draft board, opened (`#draft/board`). */
+  readonly board?: true;
+  /** One NFL game to open (`#nfl-games/{week}/{home}`). */
+  readonly game?: { readonly week: number; readonly home: string };
 }
 
 /** As long as a name the look-up card takes. */
@@ -74,7 +81,24 @@ function nameIn(part: string | undefined): string | null {
 /** What a league number looks like where the address carries nothing else. */
 const NUMBERED = { espn: /^\d{1,20}$/, yahoo: YAHOO_LEAGUE } as const;
 
+/** "#draft" opens the tab; "#draft/board" its colored board too. */
+function tabAlone(link: DeepLink, part: string | undefined): DeepLink {
+  return link.tab === "draft" && part === "board" ? { ...link, board: true } : link;
+}
+
+/** `#nfl-games/{week}/{home}`; null when the address names no game. */
+function gameLink(hash: string): DeepLink | null {
+  const [, week, home] = /^#?nfl-games\/([1-9]|1[0-8])\/([A-Z]{2,3})$/.exec(hash) ?? [];
+  if (week === undefined || home === undefined) return null;
+  const game = { week: Number(week), home };
+  return { tab: MORE.nfl.id, platform: null, leagueId: null, username: null, game };
+}
+
 export function parseDeepLink(hash: string): DeepLink | null {
+  return gameLink(hash) ?? pageLink(hash);
+}
+
+function pageLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
   if (tab === "player") {
     const find = nameIn(platform);
@@ -88,7 +112,7 @@ export function parseDeepLink(hash: string): DeepLink | null {
     if (username === undefined || !validUsername(username)) return { ...none, platform };
     return { tab, platform, leagueId, username };
   }
-  if (platform !== "espn" && platform !== "yahoo") return none;
+  if (platform !== "espn" && platform !== "yahoo") return tabAlone(none, platform);
   const numbered = leagueId !== undefined && NUMBERED[platform].test(leagueId);
   return { ...none, platform, leagueId: numbered ? leagueId : null };
 }

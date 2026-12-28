@@ -65,12 +65,15 @@ which a stranger gets at the same address, reads the visitor's own league for "S
 league first" (``clients/src/dashboard/front/peek-read.ts``)."""
 
 DRAFT_PAGE_PATHS = (DASHBOARD_PATH + "/", DASHBOARD_PATH + "/index.html")
+HOST_PAGE_PATHS = (DASHBOARD_PATH + "/host/", DASHBOARD_PATH + "/host/index.html")
+"""The page that hosts a living room draft: it reads Sleeper's list of players."""
 
 
 def dashboard_csp(*, pictures: bool = True, draft_page: bool = False) -> str:
     """The dashboard's policy. With ``pictures`` off, the image servers are left out, so
     the browser never asks them for anything and every player shows his letters. The
-    ``draft_page`` alone may also connect to Sleeper's API."""
+    ``draft_page`` kind (the draft page and the
+    one that hosts a draft) may also connect to Sleeper's API."""
     images = f"'self' data: {PICTURE_HOSTS}" if pictures else "'self' data:"
     connect = f"'self' {SLEEPER_API_HOST}" if draft_page else "'self'"
     return (
@@ -150,7 +153,7 @@ def add_security_headers(
         if getattr(request.state, "server_page", False):
             pass  # a page the server made (e.g. "no such page"): it set its own policy
         elif _is_dashboard(path):
-            draft = path in DRAFT_PAGE_PATHS
+            draft = path in DRAFT_PAGE_PATHS + HOST_PAGE_PATHS
             headers["Content-Security-Policy"] = draft_policy if draft else dashboard_policy
             # Built scripts carry a hash in their name, fonts a version: neither changes.
             kept = (DASHBOARD_PATH + "/assets/", DASHBOARD_PATH + "/fonts/")

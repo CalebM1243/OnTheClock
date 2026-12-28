@@ -18,6 +18,7 @@ import { ChartBox } from "./chartkit";
 import { More } from "./More";
 import { ShowAll } from "./ShowAll";
 import { Figure, TeamRow, toneOf } from "./TeamRow";
+import { ResultBoard } from "./ResultBoard";
 import { markMine, teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap-text";
@@ -77,6 +78,7 @@ export function recapDraft(report: SeasonDraftReport): DraftPickResult[] {
       player: p.name,
       round: p.round,
       surplus: p.over,
+      value: p.value,
     }));
 }
 
@@ -314,6 +316,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
   return (
     <div class="otl-page" data-cols="">
       {mine !== undefined && <YourDraft team={mine} report={report} />}
+      {report.picks.length > 0 && <ResultBoard report={report} names={names} />}
       <div class="otl-col">
         <section
           class={mine === undefined ? "ots-card otl-topcard" : "ots-card"}

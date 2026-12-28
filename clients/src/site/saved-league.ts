@@ -5,7 +5,7 @@
  * when a different key replaces the saved one, so the next person starts clean.
  */
 import { clearJobs } from "./app-badge-clear";
-import { dropKeptSheet } from "./kept-sheet-store";
+import { dropKeptSheet } from "./drop-sheet";
 import type { TextStore } from "../dashboard/remembered";
 import { dropCarry, type CookieJar } from "./carry-cookie";
 
@@ -15,9 +15,12 @@ export const TAB_LEAGUE_KEY = "ontheclock.league.tab.v1";
 
 export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.setup.v1",
+  // A draft hosted here (#2236): the names typed for its teams.
+  "ontheclock.host.v1",
   "ontheclock.read.v1",
   "ontheclock.espn.seen.v1",
   "ontheclock.cheatsheet.v1",
+  "ontheclock.moneyplan.v1",
   "ontheclock.keepers.format.v1",
   "ontheclock.keepers.sleeperUser.v1",
   "ontheclock.board.format.v1",
@@ -29,6 +32,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.drafts.v1",
   "ontheclock.league.guillotine.v1",
   "ontheclock.league.nomoves.v1",
+  "ontheclock.league.keep.v1",
   "ontheclock.league.espn.v1",
   "ontheclock.league.yahoo.v1",
   "ontheclock.league.espn.seen.v1",
@@ -54,6 +58,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.draft-record.v1",
   "ontheclock.practice.v1",
   "ontheclock.practice.hand.v1",
+  "ontheclock.practice.kept.v1",
   TAB_LEAGUE_KEY,
 ];
 
@@ -61,6 +66,10 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
  * Not one of the keys above: it alone doesn't make its browser a known visitor, who would
  * lose the front page. It is forgotten with them. */
 export const FRONT_PEEK_KEY = "ontheclock.front.peek.v1";
+
+/** The draft order draw's teams (order/keep.ts), which may be a league's. Forgotten like
+ * the one above, and for the same reason not one of the keys above. */
+export const DRAFT_ORDER_KEY = "ontheclock.draft-order.v1";
 
 /** Changes each time a person is forgotten here (signing out, another key, a deleted account),
  * so a window that slept through it can tell. It says nothing about anyone. */
@@ -102,7 +111,7 @@ export function clearSavedLeague(
     // Blocked or full storage: the other windows go by the key and the sign-in note.
   }
   const target = store as Clearable;
-  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY]) {
+  for (const key of [...SAVED_LEAGUE_KEYS, FRONT_PEEK_KEY, DRAFT_ORDER_KEY]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

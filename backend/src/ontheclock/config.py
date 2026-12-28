@@ -293,6 +293,9 @@ class Settings(BaseSettings):
     captures_max_mb: int = Field(default=300, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
+    live_day_dates: str = "2027-01-03,2027-01-10"
+    """Days (Eastern) whose live scores are kept whole for tests (docs/CAPTURES.md,
+    "A Sunday of live scores"), comma separated; empty: none. Needs ``captures_dir``."""
     captures_min_free_mb: int = Field(default=100, ge=0, le=100_000)
     """Captures are not saved when the disk has less than this left, so they can
     never fill the volume the accounts and models live on."""
@@ -373,7 +376,7 @@ class Settings(BaseSettings):
     for longest leaves memory and comes back from its saved copy on the next page or alert
     (``ONTHECLOCK_ESPN_LEAGUES_IN_MEMORY``; only leagues whose copies are on disk;
     docs/CAPACITY.md)."""
-    espn_leagues_memory_mb: int = Field(default=120, ge=10, le=100_000)
+    espn_leagues_memory_mb: int = Field(default=60, ge=10, le=100_000)
     """The most the ESPN leagues in memory may take in all, in MB, worked out from the size
     of what was sent (10 bytes for each; a real league counts about 2.5 MB, the largest allowed
     about 5.4 MB). Past it the league unused for longest leaves memory like for the count
