@@ -87,14 +87,12 @@ def test_an_unordered_list_is_made_again_soon() -> None:
 
 
 def test_the_list_is_ordered_when_the_average_picks_can_be_read() -> None:
-    client = app_with(
-        listed(player("1", "Zed Last", "DET"), player("2", "Amy Second", "KC"))
-    )
+    client = app_with(listed(player("1", "Zed Last", "DET"), player("2", "Amy Second", "KC")))
 
     async def season_inputs() -> SimpleNamespace:
         rows = [
-            {"player_id": "2", "stats": {"adp_half_ppr": 9.0}},
-            {"player_id": "1", "stats": {"adp_half_ppr": 3.0}},
+            SimpleNamespace(player_id="2", stats={"adp_half_ppr": 9.0}),
+            SimpleNamespace(player_id="1", stats={"adp_half_ppr": 3.0}),
         ]
         return SimpleNamespace(payload=SimpleNamespace(rows=rows))
 
