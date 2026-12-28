@@ -14,8 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.nfl_games import current_week
-from ontheclock.api.player import sleeper_key
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.swap import sleeper_key
 from ontheclock.api.waivers import current_league, game_lines_of, get_waivers_of
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import DomainModel

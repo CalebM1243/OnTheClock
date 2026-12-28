@@ -43,7 +43,16 @@ describe("SiteNav", () => {
 
   it.each(
     ALL_PAGES.filter(
-      (p) => !["dynasty", "teams", "scoring", "schedule", "trending"].includes(p.page),
+      (p) =>
+        ![
+          "dynasty",
+          "draft-order",
+          "teams",
+          "scoring",
+          "rankings",
+          "schedule",
+          "trending",
+        ].includes(p.page),
     ).map((p) => p.page),
   )("from %s marks its own section", (current) => {
     render(<SiteNav current={current} />);
@@ -56,8 +65,9 @@ describe("SiteNav", () => {
     );
   });
 
-  it("is in no section on Dynasty or the depth charts (footer pages)", () => {
+  it("is in no section on Dynasty, the draft order draw or the depth charts", () => {
     expect(sectionOf("dynasty")).toBeNull();
+    expect(sectionOf("draft-order")).toBeNull();
     expect(sectionOf("teams")).toBeNull();
     expect(sectionOf("scoring")).toBeNull();
     expect(sectionOf("trending")).toBeNull();

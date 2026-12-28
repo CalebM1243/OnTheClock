@@ -20,9 +20,9 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import league_table, played_scorer
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.listed import listed_players
-from ontheclock.api.player import PlayerId, sleeper_key
+from ontheclock.api.player import PlayerId
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.swap import SleeperLeagueId
+from ontheclock.api.swap import SleeperLeagueId, sleeper_key
 from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
     EspnLeagueId,

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SleeperUserLeague } from "../src/core/api.gen";
 import { App, type AppProps } from "../src/dashboard/app";
 import { countdown } from "../src/dashboard/countdown";
-import { pickNumber } from "../src/dashboard/Lobby";
+import { pickNumber } from "../src/site/pick-number";
 import { LOBBY_CSS } from "../src/dashboard/lobby.styles";
 import type { TextStore } from "../src/dashboard/remembered";
 import type { DraftDay } from "../src/league/draft-day";

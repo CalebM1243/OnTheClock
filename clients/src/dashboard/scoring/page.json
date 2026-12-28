@@ -1,0 +1,19 @@
+{
+  "label": "Your scoring",
+  "report": "Your scoring",
+  "menu": {
+    "section": null,
+    "order": 123
+  },
+  "footer": null,
+  "search": {
+    "order": 123,
+    "icon": "trending-up",
+    "words": "ppr superflex te premium rankings values my league"
+  },
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "See which players your fantasy football league's scoring makes worth more, and which less."
+}
