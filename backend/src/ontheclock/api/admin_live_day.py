@@ -14,7 +14,8 @@ from fastapi.responses import FileResponse
 
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
-from ontheclock.inseason.live_day import FOLDER, MAX_DAY_BYTES, SUFFIX
+from ontheclock.inseason.live_day import FOLDER, SUFFIX
+from ontheclock.inseason.live_day import MAX_DAY_BYTES as LARGEST_FILE
 
 NAME = re.compile(r"\d{4}-\d{2}-\d{2}" + re.escape(SUFFIX))
 """The only names listed or sent."""
@@ -43,7 +44,7 @@ def live_days(root: Root) -> dict[str, Any]:
     found = []
     try:
         for path in sorted(root.iterdir()) if root.is_dir() else []:
-            if NAME.fullmatch(path.name) and path.stat().st_size <= MAX_DAY_BYTES:
+            if NAME.fullmatch(path.name) and path.stat().st_size <= LARGEST_FILE:
                 data = path.read_bytes()
                 digest = hashlib.sha256(data).hexdigest()
                 found.append({"file": path.name, "size": len(data), "sha256": digest})
