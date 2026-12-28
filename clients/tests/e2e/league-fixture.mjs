@@ -1975,3 +1975,30 @@ export function valueLine() {
         ],
     };
 }
+
+/** The week's matchup in words, before it is played (made-up clubs). */
+export function weekPreview() {
+    return {
+        week: 9,
+        state: "preview",
+        me: "Ferret Legion",
+        them: "The Extraordinarily Long Named Crab Syndicate",
+        headline:
+            "Ferret Legion are favored by 6 over The Extraordinarily Long Named Crab Syndicate",
+        sentences: [
+            "Ferret Legion have a 66% chance to win.",
+            "You have won 3 of your 5 games with them.",
+        ],
+        positions: [
+            { position: "QB", mine: 21.4, theirs: 17.2 },
+            { position: "RB", mine: 24.1, theirs: 28.9 },
+        ],
+        others: ["Night Newts are favored by 2 over Quiet Otters."],
+        first: { away: "KC", home: "BUF", kickoff: "2026-11-06T01:15:00Z" },
+        last: { away: "DAL", home: "NYG", kickoff: "2026-11-10T01:15:00Z" },
+        madeAt: "2026-11-05T18:00:00Z",
+        started: false,
+        late: false,
+        swapOpen: true,
+    };
+}
