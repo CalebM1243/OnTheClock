@@ -10,7 +10,9 @@ line holds the scores answer and the stat rows that changed since the line befor
 of them on the first line after a start). It is kept out of the captures' manifest, so a
 copy made by an older version still reads the record.
 
-It runs on its own loop, so it never makes another capture late.
+It runs on its own loop, so it never makes another capture late. A day that can't be
+kept for lack of room can't be read afterwards, so ``/healthz`` says so from the day
+before (:meth:`LiveDay.short_of_room`) and the owner's alert tells them.
 """
 
 from __future__ import annotations
@@ -42,6 +44,8 @@ LONGEST_AFTER_KICKOFF = timedelta(hours=6)
 """A game still not over this long after the last kickoff ends the day anyway."""
 MAX_DAY_BYTES = 15_000_000
 MIN_FREE_TO_START = 180_000_000
+MARGIN = 1_000_000
+"""More than one read packs to: a day under way needs this much over the floor."""
 FETCH_SECONDS = 120.0
 MAX_LINE_BYTES = 10_000_000
 
@@ -174,6 +178,19 @@ class LiveDay:
         while not folder.exists() and folder != folder.parent:
             folder = folder.parent
         return shutil.disk_usage(folder).free
+
+    def short_of_room(self) -> tuple[date, int] | None:
+        """The day kept today or tomorrow that there isn't room for, with the MB free."""
+        today = self.clock().astimezone(EASTERN).date()
+        for day in (today, today + timedelta(days=1)):
+            if day not in self.days or day in self._done:
+                continue
+            begun = self.path(day).exists()
+            need = self.min_free_bytes + MARGIN if begun else MIN_FREE_TO_START
+            free = self.free()
+            if free < need:
+                return day, free // 1_000_000
+        return None
 
     async def tick(self) -> str:
         """One look. Says what was done: "off", "no room", "no games", "waiting",

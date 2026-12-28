@@ -469,7 +469,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
-            live_day.running(_live_day(settings, reader)),
+            live_day.running(_live_day(app, settings, reader)),
             _standing_in(app, client),
         ):
             hub = DraftHub(
@@ -1819,6 +1819,7 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             **_signup_health(request.app),
             **_unused_health(request.app),
             **_disk_health(settings),
+            **_live_day_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -2402,15 +2403,32 @@ def _capture_loop(
     return loop
 
 
-def _live_day(settings: Settings, reader: SleeperClient) -> live_day.LiveDay | None:
+def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_day.LiveDay | None:
     """The kept Sundays of live scores, beside the captures (``live_day_dates``)."""
     if settings.captures_dir is None:
         return None
-    return live_day.LiveDay(
+    loop = live_day.LiveDay(
         reader,
         settings.captures_dir / live_day.FOLDER,
         live_day.days_from(settings.live_day_dates),
         min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+    )
+    app.state.live_day = loop
+    return loop
+
+
+def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
+    """Only when a Sunday of live scores due today or tomorrow has no room."""
+    loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
+    if loop is None:
+        return {}
+    try:
+        short = loop.short_of_room()
+    except OSError as exc:
+        log.warning("live day: room not read (%s)", type(exc).__name__)
+        return {}
+    return (
+        {} if short is None else {"liveDayShort": {"day": short[0].isoformat(), "freeMb": short[1]}}
     )
 
 

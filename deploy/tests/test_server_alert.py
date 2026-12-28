@@ -211,6 +211,15 @@ class WhatIsWrong(unittest.TestCase):
         )
         self.assertTrue(drafts.startswith("Shared past drafts are 90% full"))
 
+    def test_a_sunday_of_live_scores_with_no_room_alerts(self) -> None:
+        short = {"day": "2027-01-03", "freeMb": 150}
+        (found,) = sa.problems_in({**HEALTHY, "liveDayShort": short})
+        self.assertTrue(found.startswith("Sunday scores will not be saved: "))
+        self.assertIn("2027-01-03", found)
+        self.assertIn("150 MB free", found)
+        self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": {"day": 3}}), [])
+        self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": True}), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 

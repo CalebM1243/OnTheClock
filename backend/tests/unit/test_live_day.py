@@ -195,6 +195,51 @@ def test_it_does_not_start_with_little_room(
     assert made.sleeper.asked == []
 
 
+@pytest.mark.parametrize(
+    ("when", "free", "found"),
+    [
+        (datetime(2027, 1, 1, 12, tzinfo=EASTERN), 150, None),  # two days ahead
+        (datetime(2027, 1, 2, 0, 5, tzinfo=EASTERN), 150, (DAY, 150)),
+        (datetime(2027, 1, 2, 12, tzinfo=EASTERN), 180, None),
+        (datetime(2027, 1, 3, 9, tzinfo=EASTERN), 179, (DAY, 179)),
+        (datetime(2027, 1, 4, 9, tzinfo=EASTERN), 10, None),  # nothing left to save
+    ],
+)
+def test_too_little_room_is_said_from_the_day_before(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    when: datetime,
+    free: int,
+    found: tuple[date, int] | None,
+) -> None:
+    monkeypatch.setattr(LiveDay, "free", lambda self: free * 1_000_000)
+    assert Made(tmp_path, when).loop.short_of_room() == found
+
+
+def test_a_day_under_way_needs_only_its_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = Made(tmp_path, at("13:00"), min_free_bytes=100_000_000)
+    made.tick(at("13:00"))
+    monkeypatch.setattr(LiveDay, "free", lambda self: 150_000_000)
+    assert made.loop.short_of_room() is None
+    monkeypatch.setattr(LiveDay, "free", lambda self: 100_500_000)
+    assert made.loop.short_of_room() == (DAY, 100)
+
+
+def test_healthz_says_a_day_has_no_room(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(LiveDay, "free", lambda self: 150_000_000)
+    today = datetime.now(EASTERN).date()
+    settings = Settings(environment="test", captures_dir=tmp_path, live_day_dates=today.isoformat())
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/healthz").json()["liveDayShort"] == {
+            "day": today.isoformat(),
+            "freeMb": 150,
+        }
+    with TestClient(create_app(settings.model_copy(update={"live_day_dates": ""}))) as api:
+        assert "liveDayShort" not in api.get("/healthz").json()
+
+
 def test_a_kept_day_plays_back_with_a_moved_clock(tmp_path: Path) -> None:
     made = Made(tmp_path, at("13:00"))
     made.tick(at("13:00"))
