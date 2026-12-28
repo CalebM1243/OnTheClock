@@ -11,7 +11,7 @@ import { useState, useEffect } from "preact/hooks";
 
 import { Brand } from "./Brand";
 import { PageTitle } from "./PageTitle";
-import { HelpButton } from "./help-button";
+import { useHelp } from "./help-button";
 import { browserStore, storageBlocked } from "./browser-store";
 import { watchLeaving } from "./left-elsewhere";
 import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
@@ -127,7 +127,7 @@ export function PageHeader(props: {
   const links = useLinks(section, props.page, props.hide);
   const named = ALL_PAGES.find((p) => p.page === props.page)?.label;
   const heading = props.heading === undefined ? (props.title ?? named ?? "") : props.heading;
-  const help = helpOf(props.page, props.help);
+  useHelp(helpOf(props.page, props.help));
   const extra = props.class === undefined ? "" : ` ${props.class}`;
   return (
     <>
@@ -147,12 +147,9 @@ export function PageHeader(props: {
       {heading !== null &&
         heading !== "" &&
         (TITLE_UNSEEN.includes(props.page) ? (
-          <div class="ots-title">
-            <h1 class="ot-sr">{heading}</h1>
-            {help !== undefined && <HelpButton help={help} />}
-          </div>
+          <h1 class="ot-sr">{heading}</h1>
         ) : (
-          <PageTitle line={props.line} said={saidAbove(props.page, heading)} help={help}>
+          <PageTitle line={props.line} said={saidAbove(props.page, heading)}>
             {heading}
           </PageTitle>
         ))}

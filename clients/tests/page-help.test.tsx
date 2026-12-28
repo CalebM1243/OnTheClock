@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAIN_TABS } from "../src/league/tabs";
 import { MORE } from "../src/league/more-meta";
-import { HELP_LABEL, HelpButton } from "../src/site/help-button";
+import { HELP_LABEL, HelpButton, useHelp } from "../src/site/help-button";
 import { HELP_FILES, HELP_PARTS, helpKey, loadHelp, showHelp } from "../src/site/PageHelp";
 import { ALL_PAGES } from "../src/ui/SiteNav";
 
@@ -44,8 +44,12 @@ describe("page help", () => {
   });
 
   it("opens from the question mark, closes, and gives focus back", async () => {
-    render(<HelpButton help="board" />);
-    const button = screen.getByRole("button", { name: HELP_LABEL });
+    function Page() {
+      useHelp("board");
+      return <HelpButton />;
+    }
+    render(<Page />);
+    const button = await screen.findByRole("button", { name: HELP_LABEL });
     button.focus();
     button.click();
     await vi.waitFor(() => screen.getByRole("dialog"));

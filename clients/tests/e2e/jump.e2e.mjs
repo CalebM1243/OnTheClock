@@ -127,7 +127,7 @@ try {
     );
     check(
         await narrow.page.evaluate(() =>
-            [...globalThis.document.querySelectorAll(".ot-sitenav > :not(.ot-jump-open)")].every(
+            [...globalThis.document.querySelectorAll(".ot-sitenav > :not(.ot-jump-open, .ot-help)")].every(
                 (part) => part.getClientRects().length === 0,
             ),
         ),
