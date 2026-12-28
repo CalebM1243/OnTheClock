@@ -64,14 +64,19 @@ describe("every page", () => {
 });
 
 describe("the pictures", () => {
-  it("are what the code draws", () => {
-    for (const size of APP_ICON_SIZES)
-      expect(file(`icons/icon-${size}.png`).equals(appIconPng(size)), String(size)).toBe(true);
-    expect(file("icons/icon-maskable-512.png").equals(maskableIconPng())).toBe(true);
-    expect(file("icons/badge-96.png").equals(badgePng())).toBe(true);
+  // One test a picture: drawing them all takes longer than one test may on a busy machine.
+  const icons: [string, () => Buffer][] = [
+    ...APP_ICON_SIZES.map((size): [string, () => Buffer] => [
+      `icons/icon-${size}.png`,
+      () => appIconPng(size),
+    ]),
+    ["icons/icon-maskable-512.png", maskableIconPng],
+    ["icons/badge-96.png", badgePng],
+  ];
+  it.each(icons)("has %s as the code draws it", (name, draw) => {
+    expect(file(name).equals(draw())).toBe(true);
   });
 
-  // One test a picture: drawing them all takes longer than one test may on a busy machine.
   const splashes = SCREENS.flatMap((screen) =>
     SPLASH_MODES.map((mode) => ({ screen, mode, name: splashName(screen, mode) })),
   );
