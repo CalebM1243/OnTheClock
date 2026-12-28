@@ -12,6 +12,8 @@ import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
 import { ProblemRow } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
+import { PlayerMeta } from "../ui/PlayerMeta";
+import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
 import { loadInjuries, type LoadedInjuries } from "./load";
 import { useRoster } from "./mine";
@@ -38,7 +40,12 @@ function Man(props: { readonly player: InjuredPlayer; readonly game: InjuryGame 
   return (
     <li class="oti-man">
       <p class="oti-who">
-        <b>{player.name}</b> <small>{`${player.position} · ${player.team}`}</small>
+        {/* nflverse's number is no site's picture id: his letters, with his club's logo. */}
+        <PlayerPic player={{ ...player, playerId: "" }} source="sleeper" />
+        <span class="oti-name">
+          <b>{player.name}</b>
+          <PlayerMeta player={{ position: player.position, team: player.team }} />
+        </span>
       </p>
       {player.injury !== "" && <p class="oti-part">{player.injury}</p>}
       <ul class="oti-days" aria-label="Practice">

@@ -118,6 +118,12 @@ describe("the page", () => {
     expect(screen.getByText("Questionable")).toBeTruthy();
     expect(screen.getByText("Out")).toBeTruthy();
     expect(screen.getByText(/CC BY 4.0/)).toBeTruthy();
+    // His letters and club logo, never another site's face for nflverse's number.
+    const pictures = [...document.querySelectorAll(".oti-man img")].map((i) =>
+      i.getAttribute("src"),
+    );
+    expect(document.querySelector(".oti-man .op-pic")).not.toBeNull();
+    expect(pictures.every((src) => src?.includes("teamlogos"))).toBe(true);
     // A game with nobody listed is not drawn.
     expect(screen.queryByRole("heading", { name: "BUF at MIA" })).toBeNull();
   });
