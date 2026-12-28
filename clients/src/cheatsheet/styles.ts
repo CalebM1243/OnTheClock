@@ -81,6 +81,8 @@ export const CHEATSHEET_CSS = `
   .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 8px; border: 0; border-bottom: 1px solid #e6e1d8; font-size: calc(13 * var(--ot-u)); } .ots-frame .cs-windows thead th { background: #f4f0e8; }
   .cs-foot { font-size: calc(12 * var(--ot-u)); }
 }
+/* A name is a thing to tap: a full 24 px line of its own, so two lines' never overlap. */
+@media screen { .cs-sheet .ot-tapname { display: inline-block; min-width: 24px; padding: 0; line-height: 24px; } }
 @media screen and (max-width: 720px) { .cs-sheet { padding: var(--ot-space-4); } .cs-head p { flex: 1 0 100%; } .cs-head button { flex: 1 1 0; } .ots-frame .cs-windows th, .ots-frame .cs-windows td { padding: 7px 5px; } }
 /* The names of the positions, to jump by: a phone only. */
 .cs-jump { display: none; }
