@@ -12,6 +12,7 @@ const PAGES = [
     "/board/",
     "/practice/",
     "/keepers/",
+    "/start/",
     "/scouting/",
     "/cheatsheet/",
     "/stats/",
@@ -28,6 +29,7 @@ const TABS = ["This week", "Lineup", "Waivers", "Trades", "More"];
 const MORE = [
     "NFL games",
     "Waiver results",
+    "What defenses give up",
     "Standings",
     "Weeks ahead",
     "Playoff odds",
