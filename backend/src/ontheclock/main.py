@@ -911,6 +911,19 @@ def _open_pickups(app: FastAPI, beside: Path | None, key: DataKey | None) -> Pic
     ) or PickupStore(None, key=key)
 
 
+def _open_notes(app: FastAPI, beside: Path | None, key: DataKey | None) -> NoteStore:
+    """The prep board's notes, beside the accounts file when there is one. A damaged
+    file is moved aside; a locked one or a full disk keeps notes in memory for now
+    (#860)."""
+    if beside is None:
+        return NoteStore(None, key=key)
+    path = beside.with_name(NOTES_FILE)
+    notes = opened_or_replaced(
+        lambda: NoteStore(path, key=key), path, "notes", app.state.data_health
+    )
+    return notes or NoteStore(None, key=key)
+
+
 @contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
@@ -918,15 +931,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     only), open while the server runs."""
     beside = settings.accounts_db
     key = _data_key(settings)
-    notes_path = None if beside is None else beside.with_name(NOTES_FILE)
-    if notes_path is None:
-        notes = NoteStore(None, key=key)
-    else:
-        # A damaged file is moved aside; a locked one or a full disk keeps notes in
-        # memory for now (#860).
-        notes = opened_or_replaced(
-            lambda: NoteStore(notes_path, key=key), notes_path, "notes", app.state.data_health
-        ) or NoteStore(None, key=key)
+    notes = _open_notes(app, beside, key)
     app.state.notes = notes
     offers_path = None if beside is None else beside.with_name(OFFERS_FILE)
     if offers_path is None:
