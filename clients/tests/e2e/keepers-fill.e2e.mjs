@@ -38,6 +38,40 @@ const json = (body, status = 200) => ({
 const READ = { ...keeperLeague(), leagueName: NAME };
 READ.players = READ.players.map((p, i) => (i < 6 ? p : { ...p, round: null, drafted: false }));
 
+const kept = (playerId, name, over) => ({
+    playerId,
+    name,
+    position: "WR",
+    team: "KC",
+    round: 9,
+    price: null,
+    named: false,
+    likely: "likely",
+    ...over,
+});
+const EVERYONE = {
+    leagueName: NAME,
+    draftType: "snake",
+    maxKeepers: 3,
+    final: false,
+    costSeason: "2026",
+    roundsEarlier: 0,
+    teams: [
+        { name: "Mine", mine: true, noCost: 0, keepers: [] },
+        {
+            name: "The Very Long Named Porch Sitters Of The County",
+            mine: false,
+            noCost: 2,
+            keepers: [
+                kept("11", "Alexandrina Worthington-Smythe", { named: true, likely: null }),
+                kept("12", "Bo Catcher"),
+                kept("13", "Cy Runner", { likely: "maybe", round: 12 }),
+            ],
+        },
+        { name: "Nobody Here", mine: false, noCost: 0, keepers: [] },
+    ],
+    back: [{ playerId: "21", name: "Dee Passer", position: "QB", team: "KC", pick: 4 }],
+};
 const fill = (page) => page.getByRole("button", { name: "Fill in my players" });
 const list = (page) => page.locator(".otk-list > li");
 
@@ -94,6 +128,14 @@ const STEPS = [
         },
     },
     {
+        name: "others",
+        async act(page) {
+            await page.getByRole("button", { name: "Show the other teams" }).click();
+            await page.getByRole("heading", { name: "Back in the draft" }).waitFor();
+            await page.getByText("Likely · round 9").waitFor();
+        },
+    },
+    {
         name: "espn",
         path: "keepers/#fill",
         source: { kind: "espn", id: "11111111" },
@@ -121,7 +163,10 @@ async function run(browser, base, step, device, settings, scheme) {
                 json([{ playerId: "99", name: "Hand Typed", position: "RB", team: "KC" }]),
             ),
         );
-        await page.route("**/api/v1/keepers/sleeper/**", (route) => {
+        await page.route("**/api/v1/keepers/sleeper/*/everyone?**", (route) =>
+            route.fulfill(json(EVERYONE)),
+        );
+        await page.route("**/api/v1/keepers/sleeper/*?**", (route) => {
             asked.push(route.request().url());
             return route.fulfill(step.answer ?? json(READ));
         });
