@@ -18,7 +18,9 @@ from ontheclock.main import create_app
 URL = "/api/v1/nfl/players/names"
 
 
-def player(pid: str, name: str, team: str | None, position: Position | None = Position.RB):
+def player(
+    pid: str, name: str, team: str | None, position: Position | None = Position.RB
+) -> SleeperPlayer:
     return SleeperPlayer(player_id=pid, name=name, position=position, team=team)
 
 
