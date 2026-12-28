@@ -176,7 +176,7 @@ def test_an_older_server_is_skipped_with_one_line_each(tmp_path: Path) -> None:
     old = Stand(store)  # every other route answers 404
     pulled = run(old, tmp_path / "pc")
     assert pulled.stores == 0
-    assert len(pulled.notes) == 3
+    assert len(pulled.notes) == 4  # one a store, and the copy's time
     assert not (tmp_path / "pc" / "wednesday").exists()
 
 
