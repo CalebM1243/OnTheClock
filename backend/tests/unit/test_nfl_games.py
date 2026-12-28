@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from ontheclock.api import nfl_games
 from ontheclock.lineups.game_clock import GameClock, _time
 from ontheclock.lineups.nfl_games import NflGame, parse_games
 from tests.conftest import FakeSleeperAPI
@@ -180,3 +181,26 @@ def test_after_the_regular_season_there_is_no_week(league: FakeSleeperAPI) -> No
     league.responses["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 1}
     status, body = _ask(_clock(LIVE)[0])
     assert (status, body["week"], body["games"]) == (200, None, [])
+
+
+def test_the_last_read_week_stands_in_when_sleeper_is_too_slow(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A busy server queues the read past the route's wait; the week hasn't changed."""
+    now = [1000.0]
+    monkeypatch.setattr(nfl_games, "_now", lambda: now[0])
+
+    async def too_slow() -> object:
+        raise TimeoutError
+
+    with _api() as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        state.game_clock = _clock(LIVE)[0]
+        first = api.get("/api/v1/nfl/games")
+        monkeypatch.setattr(state.sleeper_client, "get_raw_nfl_state", too_slow)
+        now[0] += 3600
+        kept = api.get("/api/v1/nfl/games")
+        now[0] += 1
+        old = api.get("/api/v1/nfl/games")
+    assert (first.status_code, kept.status_code, old.status_code) == (200, 200, 503)
+    assert kept.json()["week"] == first.json()["week"] == 9
