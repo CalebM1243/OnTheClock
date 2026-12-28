@@ -93,3 +93,19 @@ export function sundayPace(
   const moves = platform === "sleeper" || counted(lineup);
   return moves && now - movedAt < MOVING_MS ? LIVE_MS : null;
 }
+
+/** A phone's list: your own game first, taken out of where it stood. A turn that leaves it
+ * out still has it. */
+export function yoursFirst(
+  cards: readonly Card[],
+  mine: string | undefined,
+  lead: Card | null,
+  rest: readonly Card[],
+): { readonly first: Card | null; readonly lead: Card | null; readonly rest: readonly Card[] } {
+  const first = cards.find((card) => card.some((side) => side.teamId === mine)) ?? null;
+  return {
+    first,
+    lead: lead === first ? null : lead,
+    rest: rest.filter((card) => card !== first),
+  };
+}

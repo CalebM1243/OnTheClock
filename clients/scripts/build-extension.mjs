@@ -19,6 +19,7 @@
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -35,6 +36,8 @@ import { sourceFingerprint } from "./source-fingerprint.mjs";
 import { forWebStore } from "./webstore.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+// The types are not committed. In a process of its own: it exits when they are current.
+execFileSync(process.execPath, [`${root}scripts/gen-api.mjs`], { stdio: "inherit" });
 const source = `${root}src/extension`;
 const webstore = process.argv.includes("--webstore");
 const hand = process.argv.includes("--hand");

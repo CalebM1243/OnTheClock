@@ -1,0 +1,226 @@
+{
+ "paths": {
+  "/api/v1/milestones": {
+   "get": {
+    "operationId": "milestones_api_v1_milestones_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Milestones"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Milestones",
+    "tags": [
+     "milestones"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "MilestoneBirthday": {
+   "additionalProperties": false,
+   "properties": {
+    "age": {
+     "title": "Age",
+     "type": "integer"
+    },
+    "on": {
+     "format": "date",
+     "title": "On",
+     "type": "string"
+    },
+    "player": {
+     "$ref": "#/components/schemas/MilestonePlayer"
+    }
+   },
+   "required": [
+    "player",
+    "on",
+    "age"
+   ],
+   "title": "MilestoneBirthday",
+   "type": "object"
+  },
+  "MilestoneFormer": {
+   "additionalProperties": false,
+   "properties": {
+    "club": {
+     "title": "Club",
+     "type": "string"
+    },
+    "player": {
+     "$ref": "#/components/schemas/MilestonePlayer"
+    }
+   },
+   "required": [
+    "player",
+    "club"
+   ],
+   "title": "MilestoneFormer",
+   "type": "object"
+  },
+  "MilestoneMark": {
+   "additionalProperties": false,
+   "properties": {
+    "average": {
+     "title": "Average",
+     "type": "number"
+    },
+    "gamesLeft": {
+     "title": "Gamesleft",
+     "type": "integer"
+    },
+    "have": {
+     "title": "Have",
+     "type": "integer"
+    },
+    "kind": {
+     "enum": [
+      "season",
+      "pace",
+      "best",
+      "career"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "mark": {
+     "title": "Mark",
+     "type": "integer"
+    },
+    "missing": {
+     "title": "Missing",
+     "type": "integer"
+    },
+    "player": {
+     "$ref": "#/components/schemas/MilestonePlayer"
+    },
+    "stat": {
+     "enum": [
+      "rush_yd",
+      "rec_yd",
+      "pass_yd",
+      "td",
+      "pass_td",
+      "rec"
+     ],
+     "title": "Stat",
+     "type": "string"
+    }
+   },
+   "required": [
+    "player",
+    "stat",
+    "kind",
+    "mark",
+    "have",
+    "missing",
+    "average",
+    "gamesLeft"
+   ],
+   "title": "MilestoneMark",
+   "type": "object"
+  },
+  "MilestonePlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "injury": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Injury"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "team"
+   ],
+   "title": "MilestonePlayer",
+   "type": "object"
+  },
+  "Milestones": {
+   "additionalProperties": false,
+   "properties": {
+    "birthdays": {
+     "items": {
+      "$ref": "#/components/schemas/MilestoneBirthday"
+     },
+     "title": "Birthdays",
+     "type": "array"
+    },
+    "former": {
+     "items": {
+      "$ref": "#/components/schemas/MilestoneFormer"
+     },
+     "title": "Former",
+     "type": "array"
+    },
+    "live": {
+     "title": "Live",
+     "type": "boolean"
+    },
+    "marks": {
+     "items": {
+      "$ref": "#/components/schemas/MilestoneMark"
+     },
+     "title": "Marks",
+     "type": "array"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "week": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Week"
+    }
+   },
+   "required": [
+    "season",
+    "week",
+    "live",
+    "marks",
+    "birthdays",
+    "former"
+   ],
+   "title": "Milestones",
+   "type": "object"
+  }
+ }
+}
