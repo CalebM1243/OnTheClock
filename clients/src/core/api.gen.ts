@@ -447,6 +447,7 @@ export interface DraftContext {
   readonly leagueName: string | null;
   readonly managers: readonly Manager[];
   readonly platform: Platform;
+  readonly positionLimits?: Readonly<Partial<Record<Position, number>>>;
   readonly roster: RosterRequirements;
   readonly scoring: ScoringSettings;
   readonly season: string;

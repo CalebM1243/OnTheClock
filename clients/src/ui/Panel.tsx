@@ -10,6 +10,7 @@
  * in a new tab with no referrer and no access back to this page.
  */
 import { useLookPast, type Past } from "./FurtherDown";
+import { LimitNote, LimitsContext } from "./LimitNote";
 import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
@@ -258,6 +259,8 @@ export function Player(props: {
   readonly tagBelow?: boolean;
   /** The row, for the website's player view. */
   readonly of?: object;
+  /** Already drafted: a league limit is no longer anything to say. */
+  readonly gone?: boolean;
 }) {
   const tag =
     props.playerId === undefined ? null : (
@@ -295,6 +298,7 @@ export function Player(props: {
           ) : null}
           {props.tagBelow === true ? tag : null}
         </span>
+        {props.gone === true ? null : <LimitNote position={props.position} />}
       </span>
     </span>
   );
@@ -927,6 +931,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
                 High bid {block.bidLine}
               </span>
             </span>
+            <LimitNote position={block.position} />
           </div>
         </div>
         <div class="otc-block-verdict">
@@ -1290,6 +1295,7 @@ function LeadPick({ best, working }: { readonly best: BestPick; readonly working
           {best.dynastyLine === null ? null : (
             <span class="otc-dynasty-line num">{best.dynastyLine}</span>
           )}
+          <LimitNote position={best.position} />
           <NewsBadge news={best.news} />
         </div>
       </div>
@@ -1525,7 +1531,13 @@ function GoneList({ hits }: { readonly hits: readonly GoneHit[] }) {
       <ul class="otc-gonelist" aria-label="Already drafted">
         {hits.slice(0, shown).map((hit) => (
           <li key={`${hit.playerId}-${hit.by}`}>
-            <Player of={hit} name={hit.name} position={hit.position} playerId={hit.playerId} />
+            <Player
+              of={hit}
+              name={hit.name}
+              position={hit.position}
+              playerId={hit.playerId}
+              gone
+            />
             <span class="otc-gone-by">Gone: {hit.by}</span>
           </li>
         ))}
@@ -1995,7 +2007,9 @@ export function Panel(props: PanelProps): JSX.Element {
   const ways = useMemo(() => [boardView, setBoardView] as const, [boardView]);
   return (
     <BoardViewContext.Provider value={ways}>
-      <PanelFrame {...props} />
+      <LimitsContext.Provider value={props.view.limits ?? {}}>
+        <PanelFrame {...props} />
+      </LimitsContext.Provider>
     </BoardViewContext.Provider>
   );
 }
