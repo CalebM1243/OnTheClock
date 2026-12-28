@@ -302,7 +302,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "Who gave more or less than his usual pick.",
     { shape: "rows" },
   ),
-  "/season/index.html": titled(null, "Your season", undefined, { shape: "card" }),
+  "/season/index.html": gated("season", titled(null, "Your season", undefined, { shape: "card" })),
   "/milestones/index.html": titled(
     null,
     "Milestones",

@@ -543,3 +543,16 @@ export function adviceRecord() {
         ],
     };
 }
+
+/** A made-up league whose champion is you, for the season cards' picture. */
+export function championOdds() {
+    return {
+        weeks: [],
+        teams: [],
+        swings: [],
+        playoffTeams: 2,
+        mine: 1,
+        teamNames: {},
+        bracket: { teams: [{ team: 1, state: "champion", outRound: null }] },
+    };
+}

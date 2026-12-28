@@ -12,6 +12,7 @@ import type { LeagueFetch, Platform } from "../league/load";
 import { Loading } from "../league/Loading";
 import { teamLabel } from "../league/names";
 import { Empty } from "../site/Empty";
+import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
@@ -117,23 +118,25 @@ export function SeasonApp(props: SeasonAppProps): JSX.Element {
       saveRemembered(storage, { ...loadRemembered(storage), token: key });
       setToken(key);
     };
-    return <SignInPage page="league" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
+    return <SignInPage page="season" wrongKey={needsKey && loaded.wrongKey} onKey={useKey} />;
   }
   return (
     <div class="ots-frame otss-frame">
-      <header class="otss-head">
-        <h1 data-page-heading>Your season</h1>
-        <a class="ot-btn" href={RECAP_HREF}>
-          Close
+      <PageHeader page={null} title="Your season" help="season" />
+      <div class="ots-page">
+        <a class="ot-btn otss-back" href={RECAP_HREF}>
+          Back to the recap
         </a>
-      </header>
-      {league === "none" && (
-        <Said heading="No league yet">Choose your league on the League page first.</Said>
-      )}
-      {league !== "none" && loaded === null && <Loading shape="card">Reading your season…</Loading>}
-      {league !== "none" && loaded !== null && (
-        <Body loaded={loaded} storage={storage} onRetry={() => setAttempt((n) => n + 1)} />
-      )}
+        {league === "none" && (
+          <Said heading="No league yet">Choose your league on the League page first.</Said>
+        )}
+        {league !== "none" && loaded === null && (
+          <Loading shape="card">Reading your season…</Loading>
+        )}
+        {league !== "none" && loaded !== null && (
+          <Body loaded={loaded} storage={storage} onRetry={() => setAttempt((n) => n + 1)} />
+        )}
+      </div>
       <SiteFooter from="season" />
     </div>
   );

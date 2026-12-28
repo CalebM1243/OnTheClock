@@ -38,6 +38,7 @@ const PAGES = [
   "milestones",
   "steady",
   "record",
+  "season",
   "near-the-goal",
   "offenses",
   "seasons",
